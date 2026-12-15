@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "cropsimpy"
-version = "0.0.1"
+version = "0.0.3"
 description = "A pure-Python implementation of the DSSAT Cropping System Model (DSSAT-CSM)"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -37,11 +37,19 @@ classifiers = [
 ]
 dependencies = []
 
+[project.urls]
+Documentation = "https://cropsimpy.agronomia.uy/"
+Source = "https://github.com/joaquinperaza/cropsimpy"
+Issues = "https://github.com/joaquinperaza/cropsimpy/issues"
+
 [project.optional-dependencies]
 dev = ["pytest", "ruff"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/cropsimpy"]
+
+[tool.hatch.build.targets.sdist]
+only-include = ["src/cropsimpy", "pyproject.toml", "README.md", "LICENSE", "NOTICE"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

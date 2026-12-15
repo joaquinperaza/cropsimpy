@@ -17,6 +17,6 @@ The packages follow the structure of DSSAT-CSM: `core` (the simulation driver), 
 
 from cropsimpy.core.phases import Phase
 
-__version__ = "0.0.1"
+__version__ = "0.0.3"
 
 __all__ = ["Phase", "__version__"]

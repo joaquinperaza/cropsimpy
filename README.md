@@ -12,12 +12,20 @@ executable, so it needs neither a DSSAT installation nor a Fortran compiler.
 
 <!-- --8<-- [end:intro] -->
 <!-- --8<-- [start:status] -->
+## Installation
+
+Install [cropsimpy 0.0.3 from PyPI](https://pypi.org/project/cropsimpy/0.0.3/) with Python 3.11 or newer.
+
+```bash
+python -m pip install cropsimpy==0.0.3
+```
+
 ## Status
 
-**Early development.** Version 0.0.1 has not been published.
+**Early development.** The package supports wheat, barley, maize, soybean and canola.
 
-CROPGRO runs all [189 soybean treatments](tests/data/README.md#soybean-seasons) and
-[14 canola treatments](tests/data/README.md#canola-seasons) from the original DSSAT inputs.
+CROPGRO runs all [189 soybean treatments](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#soybean-seasons) and
+[14 canola treatments](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#canola-seasons) from the original DSSAT inputs.
 
 What works today:
 
@@ -105,13 +113,13 @@ What works today:
   senescence and harvest. Six treatments use pest damage observations from FileT.
   The 189 treatments of 36 experiments reproduce all 18,711 fields of `Summary.OUT`
   within tolerance. The maximum relative errors for yield and biomass are below 0.356% and 0.933%.
-  All 189 runs also generate `OVERVIEW.OUT`. The [validation results](tests/data/README.md#coupled-results)
+  All 189 runs also generate `OVERVIEW.OUT`. The [validation results](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#coupled-results)
   detail 1,078 discrepancies in the numeric tables, five in the overviews and 267
   residuals in detailed soil balances. Some balances appear in both sets of reports.
 - **Canola** (`CN`, `CRGRO`) uses long-day development and disables symbiotic nitrogen
   fixation as DSSAT does. All 14 treatments in five experiments agree within tolerance for
   every field in `Summary.OUT`, `Evaluate.OUT`, `PlantGro.OUT`, `PlantN.OUT` and `PlantC.OUT`.
-  The [canola tests](tests/data/README.md#canola-seasons) track 50 discrepancies in soil
+  The [canola tests](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#canola-seasons) track 50 discrepancies in soil
   and gas reports and in water and carbon balance residuals. One more nitrogen stress
   value differs in the printed `OVERVIEW.OUT` after rounding to two decimals.
 
@@ -192,7 +200,7 @@ Both the documentation and the Web IDE run the real package in the browser with 
   that anyone with the link can read. Write Python files, upload your own `.WTH`, `.SOL`,
   `.CUL` or CSV files, run, and see the console, the plots and the tables. numpy, pandas,
   matplotlib and scipy can be imported. Its home page has examples for wheat,
-  barley, maize, soybean and canola. The [soybean examples](docs/web-ide.md) show growth against
+  barley, maize, soybean and canola. The [soybean examples](https://cropsimpy.agronomia.uy/web-ide/#examples) show growth against
   field observations and nitrogen fixation against soil uptake. The canola example compares
   four nitrogen rates in Ontario.
 
@@ -255,12 +263,9 @@ The first crops are wheat, barley, maize, soybean and canola.
 | Canola  | CROPGRO-Canola (`CRGRO`)  | Coupled validation on 14 treatments          |
 
 For soybean, pass the experiment, treatment, soil, weather, cultivar, ecotype and species
-to `simulate`. The [season tests](tests/test_crgro_seasons.py) provide a runnable example.
-The [validation guide](tests/data/README.md#soybean-seasons) separates coupled runs from
+to `simulate`. The [season tests](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/test_crgro_seasons.py) provide a runnable example.
+The [validation guide](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#soybean-seasons) separates coupled runs from
 the independent PHENOL replay. Some daily records differ from DSSAT by more than 5%.
-
-Version 0.0.1 will not be published until the examples and tests of the Fortran DSSAT-CSM have
-been migrated to cropsimpy and its results compared with the official ones.
 
 ## Validation
 
@@ -275,7 +280,7 @@ coefficients before it hands them to the wheat model, and cropsimpy does the sam
 For soybean, cropsimpy combines native Python arithmetic with single precision at selected
 steps. Across the 189 treatments, the largest differences in final biomass and seed yield
 were 0.933% and 0.356%, respectively, rounded up. The
-[validation guide](tests/data/README.md#tracking-the-remaining-differences) explains how to
+[validation guide](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#tracking-the-remaining-differences) explains how to
 inspect every exception and check for regressions.
 
 For the CERES crops, differences between single and double precision are usually invisible at the
@@ -339,8 +344,8 @@ Joaquín Peraza and Gonzalo Rizzo.
 <!-- --8<-- [end:authors] -->
 ## License
 
-BSD 3-Clause; see [LICENSE](LICENSE). cropsimpy is derived from DSSAT-CSM, which is also
-distributed under the BSD 3-Clause License; see [NOTICE](NOTICE).
+BSD 3-Clause; see [LICENSE](https://github.com/joaquinperaza/cropsimpy/blob/main/LICENSE). cropsimpy is derived from DSSAT-CSM, which is also
+distributed under the BSD 3-Clause License; see [NOTICE](https://github.com/joaquinperaza/cropsimpy/blob/main/NOTICE).
 
 cropsimpy is an independent project. It is not affiliated with or endorsed by the DSSAT
 Foundation.
