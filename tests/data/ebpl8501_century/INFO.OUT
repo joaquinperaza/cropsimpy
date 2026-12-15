@@ -1,0 +1,414 @@
+*INFO DETAIL FILE
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 14:15:47
+
+*RUN   1        : NO MUCUNA TOPS, MAIZE              EBPL8501    1
+
+ EXPERIMENT     : EBPL8501 MZ MAIZE RESPONSE TO MUCUNA GREEN MANURE, BRAZIL
+ DATA PATH      :
+ TREATMENT  1   : NO MUCUNA TOPS, MAIZE
+  
+
+ MAKEFW  YEAR DOY =    0   0
+ Y4KDOY - Weather file                                                         
+ Not able to find 7-digits first weather date                                  
+ Set simulation to 5-digits first weather date                                 
+
+ CSM     YEAR DOY = 1984 357
+ RNMODE = A                                                                    
+ PATHEX =                                                                      
+ FILEX  = EBPL8501.MZX                                                         
+ FILEB  =                                                                      
+ FILEIO = DSSAT48.INP                                                          
+ MODEL  = MZCER048                                                             
+ TRTNUM =     1                                                                
+
+ SOILDYN  YEAR DOY = 1984 357
+ The soil file has missing or invalid data.                                    
+ Default values have been used for these variables:                            
+   CEC, STONES, ADCOEF, SAEA                                                   
+ These defaults may or may not be important to your results.                   
+
+ RETC  YEAR DOY = 1984 357
+ Soil RETC parameters:                                                         
+  LYR DS  SWCN   WCR    Hb Lambd  Alpha     m     n Texture                    
+   1   5-99.00 0.073  18.0 0.222  0.003 0.215 1.273 ClayLoam                   
+   2  15-99.00 0.073  18.0 0.222  0.003 0.215 1.273 ClayLoam                   
+   3  30-99.00 0.090  15.3 0.138  0.003 0.143 1.168 ClayLoam                   
+   4  45-99.00 0.095   7.2 0.108  0.008 0.111 1.125 ClayLoam                   
+   5  60-99.00 0.097   3.7 0.099  0.013 0.104 1.116 ClayLoam                   
+   6  75-99.00 0.100   2.0 0.087  0.020 0.095 1.104 ClayLoam                   
+   7  90-99.00 0.101   0.7 0.074  0.035 0.088 1.097 ClayLoam                   
+   8 105-99.00 0.103   0.6 0.071  0.036 0.084 1.092 ClayLoam                   
+   9 120-99.00 0.105   0.9 0.071  0.032 0.083 1.090 ClayLoam                   
+
+ SETPM     YEAR DOY = 1984 357
+ Simulating flat surface with no plastic mulch.                                                                               
+
+ SOILDYN  YEAR DOY = 1984 357
+ Soil ID: EBMZ850001                                                           
+ LATOSSOLO VERMELHO AMARELLO                                                   
+ CLAYEY, OXIDIC, ISOTHERMIC ANIONIC ACRUSTOX                                   
+   SALB SWCON    CN  DMOD  SLPF SMPX                                           
+   0.14  0.50  76.0  1.00  1.00 IB001                                          
+ Soil layer distribution method: 2                                             
+      DS DLAYR    LL   DUL   SAT  Root    BD    OC  CLAY  SILT  SAND           
+ LYR  cm    cm  frac  frac  frac  Grow g/cm3     %     %     %     %    pH     
+   1   5     5 0.191 0.349 0.389 1.000  0.93  1.81  30.0  30.0  40.0   5.9     
+   2  15    10 0.191 0.349 0.389 1.000  0.93  1.81  30.0  30.0  40.0   5.9     
+   3  30    15 0.237 0.339 0.367 0.200  1.03  1.45  30.0  30.0  40.0   5.3     
+   4  45    15 0.250 0.329 0.371 0.200  1.01  1.20  30.0  30.0  40.0   5.2     
+   5  60    15 0.256 0.329 0.385 0.200  0.95  1.03  30.0  30.0  40.0   4.8     
+   6  75    15 0.263 0.327 0.389 0.200  0.93  0.81  30.0  30.0  40.0   4.5     
+   7  90    15 0.266 0.320 0.394 0.200  0.91  0.76  30.0  30.0  40.0   4.7     
+   8 105    15 0.271 0.323 0.394 0.020  0.91  0.69  30.0  30.0  40.0   4.8     
+   9 120    15 0.275 0.328 0.394 0.010  0.91  0.63  30.0  30.0  40.0   4.9     
+
+ SOILDYN  YEAR DOY = 1984 357
+ Additional soil properties                                                    
+                Convert                                                        
+    Cation Adsrp  ppm /  SLCF                                                  
+   L  Exch  Coef  kg/ha     %                                                  
+   1  15.5   0.0   2.15   0.0                                                  
+   2  15.5   0.0   1.08   0.0                                                  
+   3  15.5   0.0   0.65   0.0                                                  
+   4  15.5   0.0   0.66   0.0                                                  
+   5  15.5   0.4   0.70   0.0                                                  
+   6  15.5   0.8   0.72   0.0                                                  
+   7  15.5   1.0   0.73   0.0                                                  
+   8  15.5   1.2   0.73   0.0                                                  
+   9  15.5   1.6   0.73   0.0                                                  
+
+ IPWTH   YEAR DOY = 1984 357
+ EBCH8401.WTH                                                                  
+ Found daily weather data headers for:                                         
+   SRAD           Col   7 -  11                                                
+   TMAX           Col  13 -  17                                                
+   TMIN           Col  19 -  23                                                
+   RAIN           Col  25 -  29                                                
+
+ CO2VAL  YEAR DOY = 1984 357
+  818 CO2 data points read from file.                                          
+ ///opt/dssat/StandardData/CO2048.WDA                                          
+
+ SOMINI  YEAR DOY = 1984 357
+ Initial SOM fractions (fraction of total soil organic matter):                
+                      SAND   TOC  FOMC  SOMC  SOM1  SOM2  SOM3                 
+  Lyr Dep Texture       %     %     %     %   frac  frac  frac Method          
+   1   5 ClayLoam     40.0 1.810 0.010 1.800 0.023 0.439 0.538 Regression eqn  
+   2  15 ClayLoam     40.0 1.810 0.009 1.801 0.023 0.439 0.538 Regression eqn  
+   3  30 ClayLoam     40.0 1.450 0.006 1.444 0.016 0.312 0.671 Regression eqn  
+   4  45 ClayLoam     40.0 1.200 0.004 1.196 0.009 0.180 0.810 Regression eqn  
+   5  60 ClayLoam     40.0 1.030 0.003 1.027 0.003 0.054 0.943 Regression eqn  
+   6  75 ClayLoam     40.0 0.810 0.002 0.808 0.001 0.019 0.980 Regression eqn  
+   7  90 ClayLoam     40.0 0.760 0.001 0.759 0.001 0.019 0.980 Regression eqn  
+   8 105 ClayLoam     40.0 0.690 0.001 0.689 0.001 0.019 0.980 Regression eqn  
+   9 120 ClayLoam     40.0 0.630 0.001 0.629 0.001 0.019 0.980 Regression eqn  
+
+ ENDRUN  YEAR DOY = 1985 154
+ Normal end of run        1                                                    
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 14:15:47
+
+*RUN   2        : MUCUNA TOPS, MAIZE        MZCER048 EBPL8501    2
+ MODEL          : MZCER048 - Maize
+ EXPERIMENT     : EBPL8501 MZ MAIZE RESPONSE TO MUCUNA GREEN MANURE, BRAZIL
+ DATA PATH      :
+ TREATMENT  2   : MUCUNA TOPS, MAIZE        MZCER048
+  
+
+ CSM     YEAR DOY = 1984 357
+ RNMODE = A                                                                    
+ PATHEX =                                                                      
+ FILEX  = EBPL8501.MZX                                                         
+ FILEB  =                                                                      
+ FILEIO = DSSAT48.INP                                                          
+ MODEL  = MZCER048                                                             
+ TRTNUM =     2                                                                
+
+ SOILDYN  YEAR DOY = 1984 357
+ The soil file has missing or invalid data.                                    
+ Default values have been used for these variables:                            
+   CEC, STONES, ADCOEF, SAEA                                                   
+ These defaults may or may not be important to your results.                   
+
+ RETC  YEAR DOY = 1984 357
+ Soil RETC parameters:                                                         
+  LYR DS  SWCN   WCR    Hb Lambd  Alpha     m     n Texture                    
+   1   5-99.00 0.073  18.0 0.222  0.003 0.215 1.273 ClayLoam                   
+   2  15-99.00 0.073  18.0 0.222  0.003 0.215 1.273 ClayLoam                   
+   3  30-99.00 0.090  15.3 0.138  0.003 0.143 1.168 ClayLoam                   
+   4  45-99.00 0.095   7.2 0.108  0.008 0.111 1.125 ClayLoam                   
+   5  60-99.00 0.097   3.7 0.099  0.013 0.104 1.116 ClayLoam                   
+   6  75-99.00 0.100   2.0 0.087  0.020 0.095 1.104 ClayLoam                   
+   7  90-99.00 0.101   0.7 0.074  0.035 0.088 1.097 ClayLoam                   
+   8 105-99.00 0.103   0.6 0.071  0.036 0.084 1.092 ClayLoam                   
+   9 120-99.00 0.105   0.9 0.071  0.032 0.083 1.090 ClayLoam                   
+
+ SETPM     YEAR DOY = 1984 357
+ Simulating flat surface with no plastic mulch.                                                                               
+
+ SOILDYN  YEAR DOY = 1984 357
+ Soil ID: EBMZ850001                                                           
+ LATOSSOLO VERMELHO AMARELLO                                                   
+ CLAYEY, OXIDIC, ISOTHERMIC ANIONIC ACRUSTOX                                   
+   SALB SWCON    CN  DMOD  SLPF SMPX                                           
+   0.14  0.50  76.0  1.00  1.00 IB001                                          
+ Soil layer distribution method: 2                                             
+      DS DLAYR    LL   DUL   SAT  Root    BD    OC  CLAY  SILT  SAND           
+ LYR  cm    cm  frac  frac  frac  Grow g/cm3     %     %     %     %    pH     
+   1   5     5 0.191 0.349 0.389 1.000  0.93  1.81  30.0  30.0  40.0   5.9     
+   2  15    10 0.191 0.349 0.389 1.000  0.93  1.81  30.0  30.0  40.0   5.9     
+   3  30    15 0.237 0.339 0.367 0.200  1.03  1.45  30.0  30.0  40.0   5.3     
+   4  45    15 0.250 0.329 0.371 0.200  1.01  1.20  30.0  30.0  40.0   5.2     
+   5  60    15 0.256 0.329 0.385 0.200  0.95  1.03  30.0  30.0  40.0   4.8     
+   6  75    15 0.263 0.327 0.389 0.200  0.93  0.81  30.0  30.0  40.0   4.5     
+   7  90    15 0.266 0.320 0.394 0.200  0.91  0.76  30.0  30.0  40.0   4.7     
+   8 105    15 0.271 0.323 0.394 0.020  0.91  0.69  30.0  30.0  40.0   4.8     
+   9 120    15 0.275 0.328 0.394 0.010  0.91  0.63  30.0  30.0  40.0   4.9     
+
+ SOILDYN  YEAR DOY = 1984 357
+ Additional soil properties                                                    
+                Convert                                                        
+    Cation Adsrp  ppm /  SLCF                                                  
+   L  Exch  Coef  kg/ha     %                                                  
+   1  15.5   0.0   2.15   0.0                                                  
+   2  15.5   0.0   1.08   0.0                                                  
+   3  15.5   0.0   0.65   0.0                                                  
+   4  15.5   0.0   0.66   0.0                                                  
+   5  15.5   0.4   0.70   0.0                                                  
+   6  15.5   0.8   0.72   0.0                                                  
+   7  15.5   1.0   0.73   0.0                                                  
+   8  15.5   1.2   0.73   0.0                                                  
+   9  15.5   1.6   0.73   0.0                                                  
+
+ IPWTH   YEAR DOY = 1984 357
+ EBCH8401.WTH                                                                  
+ Found daily weather data headers for:                                         
+   SRAD           Col   7 -  11                                                
+   TMAX           Col  13 -  17                                                
+   TMIN           Col  19 -  23                                                
+   RAIN           Col  25 -  29                                                
+
+ SOMINI  YEAR DOY = 1984 357
+ Initial SOM fractions (fraction of total soil organic matter):                
+                      SAND   TOC  FOMC  SOMC  SOM1  SOM2  SOM3                 
+  Lyr Dep Texture       %     %     %     %   frac  frac  frac Method          
+   1   5 ClayLoam     40.0 1.810 0.010 1.800 0.023 0.439 0.538 Regression eqn  
+   2  15 ClayLoam     40.0 1.810 0.009 1.801 0.023 0.439 0.538 Regression eqn  
+   3  30 ClayLoam     40.0 1.450 0.006 1.444 0.016 0.312 0.671 Regression eqn  
+   4  45 ClayLoam     40.0 1.200 0.004 1.196 0.009 0.180 0.810 Regression eqn  
+   5  60 ClayLoam     40.0 1.030 0.003 1.027 0.003 0.054 0.943 Regression eqn  
+   6  75 ClayLoam     40.0 0.810 0.002 0.808 0.001 0.019 0.980 Regression eqn  
+   7  90 ClayLoam     40.0 0.760 0.001 0.759 0.001 0.019 0.980 Regression eqn  
+   8 105 ClayLoam     40.0 0.690 0.001 0.689 0.001 0.019 0.980 Regression eqn  
+   9 120 ClayLoam     40.0 0.630 0.001 0.629 0.001 0.019 0.980 Regression eqn  
+
+ ENDRUN  YEAR DOY = 1985 154
+ Normal end of run        2                                                    
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 14:15:48
+
+*RUN   3        : NO MUCUNA TOPS, FALLOW    CRGRO048 EBPL8501    3
+ MODEL          : CRGRO048 - Fallow
+ EXPERIMENT     : EBPL8501 MZ MAIZE RESPONSE TO MUCUNA GREEN MANURE, BRAZIL
+ DATA PATH      :
+ TREATMENT  3   : NO MUCUNA TOPS, FALLOW    CRGRO048
+  
+
+ CSM     YEAR DOY = 1984 357
+ RNMODE = A                                                                    
+ PATHEX =                                                                      
+ FILEX  = EBPL8501.MZX                                                         
+ FILEB  =                                                                      
+ FILEIO = DSSAT48.INP                                                          
+ MODEL  = CRGRO048                                                             
+ TRTNUM =     3                                                                
+
+ SOILDYN  YEAR DOY = 1984 357
+ The soil file has missing or invalid data.                                    
+ Default values have been used for these variables:                            
+   CEC, STONES, ADCOEF, SAEA                                                   
+ These defaults may or may not be important to your results.                   
+
+ RETC  YEAR DOY = 1984 357
+ Soil RETC parameters:                                                         
+  LYR DS  SWCN   WCR    Hb Lambd  Alpha     m     n Texture                    
+   1   5-99.00 0.073  18.0 0.222  0.003 0.215 1.273 ClayLoam                   
+   2  15-99.00 0.073  18.0 0.222  0.003 0.215 1.273 ClayLoam                   
+   3  30-99.00 0.090  15.3 0.138  0.003 0.143 1.168 ClayLoam                   
+   4  45-99.00 0.095   7.2 0.108  0.008 0.111 1.125 ClayLoam                   
+   5  60-99.00 0.097   3.7 0.099  0.013 0.104 1.116 ClayLoam                   
+   6  75-99.00 0.100   2.0 0.087  0.020 0.095 1.104 ClayLoam                   
+   7  90-99.00 0.101   0.7 0.074  0.035 0.088 1.097 ClayLoam                   
+   8 105-99.00 0.103   0.6 0.071  0.036 0.084 1.092 ClayLoam                   
+   9 120-99.00 0.105   0.9 0.071  0.032 0.083 1.090 ClayLoam                   
+
+ SETPM     YEAR DOY = 1984 357
+ Simulating flat surface with no plastic mulch.                                                                               
+
+ SOILDYN  YEAR DOY = 1984 357
+ Soil ID: EBMZ850001                                                           
+ LATOSSOLO VERMELHO AMARELLO                                                   
+ CLAYEY, OXIDIC, ISOTHERMIC ANIONIC ACRUSTOX                                   
+   SALB SWCON    CN  DMOD  SLPF SMPX                                           
+   0.14  0.50  76.0  1.00  1.00 IB001                                          
+ Soil layer distribution method: 2                                             
+      DS DLAYR    LL   DUL   SAT  Root    BD    OC  CLAY  SILT  SAND           
+ LYR  cm    cm  frac  frac  frac  Grow g/cm3     %     %     %     %    pH     
+   1   5     5 0.191 0.349 0.389 1.000  0.93  1.81  30.0  30.0  40.0   5.9     
+   2  15    10 0.191 0.349 0.389 1.000  0.93  1.81  30.0  30.0  40.0   5.9     
+   3  30    15 0.237 0.339 0.367 0.200  1.03  1.45  30.0  30.0  40.0   5.3     
+   4  45    15 0.250 0.329 0.371 0.200  1.01  1.20  30.0  30.0  40.0   5.2     
+   5  60    15 0.256 0.329 0.385 0.200  0.95  1.03  30.0  30.0  40.0   4.8     
+   6  75    15 0.263 0.327 0.389 0.200  0.93  0.81  30.0  30.0  40.0   4.5     
+   7  90    15 0.266 0.320 0.394 0.200  0.91  0.76  30.0  30.0  40.0   4.7     
+   8 105    15 0.271 0.323 0.394 0.020  0.91  0.69  30.0  30.0  40.0   4.8     
+   9 120    15 0.275 0.328 0.394 0.010  0.91  0.63  30.0  30.0  40.0   4.9     
+
+ SOILDYN  YEAR DOY = 1984 357
+ Additional soil properties                                                    
+                Convert                                                        
+    Cation Adsrp  ppm /  SLCF                                                  
+   L  Exch  Coef  kg/ha     %                                                  
+   1  15.5   0.0   2.15   0.0                                                  
+   2  15.5   0.0   1.08   0.0                                                  
+   3  15.5   0.0   0.65   0.0                                                  
+   4  15.5   0.0   0.66   0.0                                                  
+   5  15.5   0.4   0.70   0.0                                                  
+   6  15.5   0.8   0.72   0.0                                                  
+   7  15.5   1.0   0.73   0.0                                                  
+   8  15.5   1.2   0.73   0.0                                                  
+   9  15.5   1.6   0.73   0.0                                                  
+
+ IPWTH   YEAR DOY = 1984 357
+ EBCH8401.WTH                                                                  
+ Found daily weather data headers for:                                         
+   SRAD           Col   7 -  11                                                
+   TMAX           Col  13 -  17                                                
+   TMIN           Col  19 -  23                                                
+   RAIN           Col  25 -  29                                                
+
+ SOMINI  YEAR DOY = 1984 357
+ Initial SOM fractions (fraction of total soil organic matter):                
+                      SAND   TOC  FOMC  SOMC  SOM1  SOM2  SOM3                 
+  Lyr Dep Texture       %     %     %     %   frac  frac  frac Method          
+   1   5 ClayLoam     40.0 1.810 0.002 1.808 0.023 0.441 0.536 Regression eqn  
+   2  15 ClayLoam     40.0 1.810 0.002 1.808 0.023 0.441 0.536 Regression eqn  
+   3  30 ClayLoam     40.0 1.450 0.001 1.449 0.017 0.315 0.669 Regression eqn  
+   4  45 ClayLoam     40.0 1.200 0.001 1.199 0.010 0.182 0.808 Regression eqn  
+   5  60 ClayLoam     40.0 1.030 0.001 1.029 0.003 0.056 0.941 Regression eqn  
+   6  75 ClayLoam     40.0 0.810 0.000 0.810 0.001 0.019 0.980 Regression eqn  
+   7  90 ClayLoam     40.0 0.760 0.000 0.760 0.001 0.019 0.980 Regression eqn  
+   8 105 ClayLoam     40.0 0.690 0.000 0.690 0.001 0.019 0.980 Regression eqn  
+   9 120 ClayLoam     40.0 0.630 0.000 0.630 0.001 0.019 0.980 Regression eqn  
+
+ ENDRUN  YEAR DOY = 1985 171
+ Normal end of run        3                                                    
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 14:15:48
+
+*RUN   4        : MUCUNA TOPS, FALLOW       CRGRO048 EBPL8501    4
+ MODEL          : CRGRO048 - Fallow
+ EXPERIMENT     : EBPL8501 MZ MAIZE RESPONSE TO MUCUNA GREEN MANURE, BRAZIL
+ DATA PATH      :
+ TREATMENT  4   : MUCUNA TOPS, FALLOW       CRGRO048
+  
+
+ CSM     YEAR DOY = 1984 357
+ RNMODE = A                                                                    
+ PATHEX =                                                                      
+ FILEX  = EBPL8501.MZX                                                         
+ FILEB  =                                                                      
+ FILEIO = DSSAT48.INP                                                          
+ MODEL  = CRGRO048                                                             
+ TRTNUM =     4                                                                
+
+ SOILDYN  YEAR DOY = 1984 357
+ The soil file has missing or invalid data.                                    
+ Default values have been used for these variables:                            
+   CEC, STONES, ADCOEF, SAEA                                                   
+ These defaults may or may not be important to your results.                   
+
+ RETC  YEAR DOY = 1984 357
+ Soil RETC parameters:                                                         
+  LYR DS  SWCN   WCR    Hb Lambd  Alpha     m     n Texture                    
+   1   5-99.00 0.073  18.0 0.222  0.003 0.215 1.273 ClayLoam                   
+   2  15-99.00 0.073  18.0 0.222  0.003 0.215 1.273 ClayLoam                   
+   3  30-99.00 0.090  15.3 0.138  0.003 0.143 1.168 ClayLoam                   
+   4  45-99.00 0.095   7.2 0.108  0.008 0.111 1.125 ClayLoam                   
+   5  60-99.00 0.097   3.7 0.099  0.013 0.104 1.116 ClayLoam                   
+   6  75-99.00 0.100   2.0 0.087  0.020 0.095 1.104 ClayLoam                   
+   7  90-99.00 0.101   0.7 0.074  0.035 0.088 1.097 ClayLoam                   
+   8 105-99.00 0.103   0.6 0.071  0.036 0.084 1.092 ClayLoam                   
+   9 120-99.00 0.105   0.9 0.071  0.032 0.083 1.090 ClayLoam                   
+
+ SETPM     YEAR DOY = 1984 357
+ Simulating flat surface with no plastic mulch.                                                                               
+
+ SOILDYN  YEAR DOY = 1984 357
+ Soil ID: EBMZ850001                                                           
+ LATOSSOLO VERMELHO AMARELLO                                                   
+ CLAYEY, OXIDIC, ISOTHERMIC ANIONIC ACRUSTOX                                   
+   SALB SWCON    CN  DMOD  SLPF SMPX                                           
+   0.14  0.50  76.0  1.00  1.00 IB001                                          
+ Soil layer distribution method: 2                                             
+      DS DLAYR    LL   DUL   SAT  Root    BD    OC  CLAY  SILT  SAND           
+ LYR  cm    cm  frac  frac  frac  Grow g/cm3     %     %     %     %    pH     
+   1   5     5 0.191 0.349 0.389 1.000  0.93  1.81  30.0  30.0  40.0   5.9     
+   2  15    10 0.191 0.349 0.389 1.000  0.93  1.81  30.0  30.0  40.0   5.9     
+   3  30    15 0.237 0.339 0.367 0.200  1.03  1.45  30.0  30.0  40.0   5.3     
+   4  45    15 0.250 0.329 0.371 0.200  1.01  1.20  30.0  30.0  40.0   5.2     
+   5  60    15 0.256 0.329 0.385 0.200  0.95  1.03  30.0  30.0  40.0   4.8     
+   6  75    15 0.263 0.327 0.389 0.200  0.93  0.81  30.0  30.0  40.0   4.5     
+   7  90    15 0.266 0.320 0.394 0.200  0.91  0.76  30.0  30.0  40.0   4.7     
+   8 105    15 0.271 0.323 0.394 0.020  0.91  0.69  30.0  30.0  40.0   4.8     
+   9 120    15 0.275 0.328 0.394 0.010  0.91  0.63  30.0  30.0  40.0   4.9     
+
+ SOILDYN  YEAR DOY = 1984 357
+ Additional soil properties                                                    
+                Convert                                                        
+    Cation Adsrp  ppm /  SLCF                                                  
+   L  Exch  Coef  kg/ha     %                                                  
+   1  15.5   0.0   2.15   0.0                                                  
+   2  15.5   0.0   1.08   0.0                                                  
+   3  15.5   0.0   0.65   0.0                                                  
+   4  15.5   0.0   0.66   0.0                                                  
+   5  15.5   0.4   0.70   0.0                                                  
+   6  15.5   0.8   0.72   0.0                                                  
+   7  15.5   1.0   0.73   0.0                                                  
+   8  15.5   1.2   0.73   0.0                                                  
+   9  15.5   1.6   0.73   0.0                                                  
+
+ IPWTH   YEAR DOY = 1984 357
+ EBCH8401.WTH                                                                  
+ Found daily weather data headers for:                                         
+   SRAD           Col   7 -  11                                                
+   TMAX           Col  13 -  17                                                
+   TMIN           Col  19 -  23                                                
+   RAIN           Col  25 -  29                                                
+
+ SOMINI  YEAR DOY = 1984 357
+ Initial SOM fractions (fraction of total soil organic matter):                
+                      SAND   TOC  FOMC  SOMC  SOM1  SOM2  SOM3                 
+  Lyr Dep Texture       %     %     %     %   frac  frac  frac Method          
+   1   5 ClayLoam     40.0 1.810 0.002 1.808 0.023 0.441 0.536 Regression eqn  
+   2  15 ClayLoam     40.0 1.810 0.002 1.808 0.023 0.441 0.536 Regression eqn  
+   3  30 ClayLoam     40.0 1.450 0.001 1.449 0.017 0.315 0.669 Regression eqn  
+   4  45 ClayLoam     40.0 1.200 0.001 1.199 0.010 0.182 0.808 Regression eqn  
+   5  60 ClayLoam     40.0 1.030 0.001 1.029 0.003 0.056 0.941 Regression eqn  
+   6  75 ClayLoam     40.0 0.810 0.000 0.810 0.001 0.019 0.980 Regression eqn  
+   7  90 ClayLoam     40.0 0.760 0.000 0.760 0.001 0.019 0.980 Regression eqn  
+   8 105 ClayLoam     40.0 0.690 0.000 0.690 0.001 0.019 0.980 Regression eqn  
+   9 120 ClayLoam     40.0 0.630 0.000 0.630 0.001 0.019 0.980 Regression eqn  
+
+ ENDRUN  YEAR DOY = 1985 171
+ Normal end of run        4                                                    

@@ -222,4 +222,14 @@ def test_json_round_trip(tmp_path):
         "evap": None,
         "rhum": None,
         "vapr": None,
+        "dco2": None,
+        "ozon7": None,
     }
+
+
+def test_the_end_of_each_file_is_kept():
+    # DSSAT-CSM starts a season with the records of one file: the series keeps where each
+    # file ended, in the order they were read.
+    weather = Weather.from_wth(KSAS82, KSAS81)
+    assert weather.ends == [date(1982, 7, 31), date(1981, 12, 31)]
+    assert Weather.from_json(weather.to_json()).ends == weather.ends

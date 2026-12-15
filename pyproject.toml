@@ -54,3 +54,4 @@ target-version = "py311"
 # These modules list Fortran variable names by the hundred, as blank-separated text.
 "src/cropsimpy/crops/cscer/state.py" = ["SIM905"]
 "src/cropsimpy/crops/cscer/init.py" = ["SIM905"]
+"src/cropsimpy/soil/century/century.py" = ["SIM905"]

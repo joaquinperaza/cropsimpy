@@ -1,0 +1,26 @@
+*WARNING DETAIL FILE
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 09:19:30
+
+*RUN   1        : IRRIGATED HIGH NITROGEN   MZCER048 UFGA8201    4
+ MODEL          : MZCER048 - Maize
+ EXPERIMENT     : UFGA8201 MZ NIT X IRR, GAINESVILLE 2N*3I
+ DATA PATH      :
+ TREATMENT  4   : IRRIGATED HIGH NITROGEN   MZCER048
+  
+
+ IPSOIL
+ Saturated hydraulic conductivity equal to zero for one or more soil layers.   
+ Data will be treated as missing.                                              
+
+ SOILDYN  YEAR DOY = 1982  56
+ Soil photosynthesis factor (SLPF) is 0.92                                     
+ This will reduce your potential biomass by 0.92                               
+
+ IPWTH   YEAR DOY = 1982  98
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ ///opt/dssat/Weather/UFGA8201.WTH                                             
+ Line      103                                                                 
+ SRAD =   0.80 MJ.m-2.d-1                                                      

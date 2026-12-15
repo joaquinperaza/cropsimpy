@@ -9,10 +9,12 @@ Fortran source: ``Plant/CERES-Wheat_Barley/CER_Integrate.for``.
 from math import exp
 
 from cropsimpy.core.dates import from_yrdoy
+from cropsimpy.core.fortran import single
 from cropsimpy.crops.cscer.state import State
 from cropsimpy.crops.csuts import yval1
 
 NOT_REACHED = 9999999  # Placeholder date of a stage that has not been reached.
+_R0_9 = single(0.9)  # A REAL constant
 
 
 def integrate(s: State) -> None:
@@ -361,25 +363,36 @@ def _stages(s: State) -> None:
     else:
         s.gestage = min(1.0, 0.5 + 0.5 * (s.cumgeu - s.pegd) / (s.pemrg * s.sdepth))
 
-    # Leaf numbers
-    max_leaf_number = (s.lnumx - 1) + 0.9
+    # Leaf numbers. In single precision, operation by operation: the leaf number reaches a
+    # whole number (a new leaf, whose potential area and weight per area differ) a hair below
+    # it in DSSAT's REALs, where double precision gives it exactly (three days of 14.2, 13.5
+    # and 12.95 degree-days on a phyllochron of 45 make 0.99999994 leaves in DSSAT).
+    f = single
+    tt = f(s.tt)
+    phint = f(s.phint)
+    max_leaf_number = f((s.lnumx - 1) + _R0_9)
     lnumsg = s.lnumsg
+    lnumsd = f(s.lnumsd)
     if lnumsg > 0 and s.istage <= 2:
-        if (s.tt / s.phint) > (lnumsg - s.lnumsd):
+        leaves = f(tt / phint)
+        if leaves > f(lnumsg - lnumsd):
             # A new leaf is produced.
-            tttmp = s.tt - s.phint * (lnumsg - s.lnumsd)
-            third_phase = s.phintl[1] + s.phintl[2]
-            if s.lnumsd <= third_phase and s.lnumsd + (s.tt / s.phint) > third_phase:
+            tttmp = f(tt - f(phint * f(lnumsg - lnumsd)))
+            third_phase = f(s.phintl[1] + s.phintl[2])
+            if lnumsd <= third_phase and f(lnumsd + leaves) > third_phase:
                 # It is in the third phyllochron phase.
-                s.lnumsd += (s.tt - tttmp) / s.phint + tttmp / (s.phints * s.phintf[3])
-            elif s.lnumsd <= s.phintl[1] and s.lnumsd + (s.tt / s.phint) > s.phintl[1]:
+                part = f(f(tt - tttmp) / phint)
+                lnumsd = f(f(lnumsd + part) + f(tttmp / f(s.phints * s.phintf[3])))
+            elif lnumsd <= s.phintl[1] and f(lnumsd + leaves) > s.phintl[1]:
                 # It is in the second phyllochron phase.
-                s.lnumsd += (s.tt - tttmp) / s.phint + tttmp / s.phints
+                part = f(f(tt - tttmp) / phint)
+                lnumsd = f(f(lnumsd + part) + f(tttmp / s.phints))
             else:
-                s.lnumsd = min(max_leaf_number, s.lnumsd + s.tt / s.phint)
-            s.lnumsd = min(max_leaf_number, s.lnumsd)
+                lnumsd = min(max_leaf_number, f(lnumsd + leaves))
+            lnumsd = min(max_leaf_number, lnumsd)
         else:
-            s.lnumsd = min(max_leaf_number, s.lnumsd + s.tt / s.phint)
+            lnumsd = min(max_leaf_number, f(lnumsd + leaves))
+        s.lnumsd = lnumsd
     if s.lnumsd >= max_leaf_number:
         # Maximum leaf number reached. After 50 days, presumably the vernalization
         # requirement could not be met: assume crop failure.

@@ -1,0 +1,943 @@
+*SIMULATION OVERVIEW FILE
+  
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 10:52:35
+
+*RUN   1        : 0 KG N/HA                 CSCER048 RORO7401    1
+ MODEL          : CSCER048 - Wheat
+ EXPERIMENT     : RORO7401 WH N RESPONSE,ROTHAMSTED  8FE(N)  (DSSAT3)
+ DATA PATH      :
+ TREATMENT  1   : 0 KG N/HA                 CSCER048
+
+
+ CROP           : Wheat            CULTIVAR : MARIS FUNDIN     ECOTYPE :UKWH01
+ STARTING DATE  : NOV  1 1974
+ PLANTING DATE  : NOV  6 1974      PLANTS/m2 :   277.0    ROW SPACING :  17.cm
+ WEATHER        : RORO   1974
+ SOIL           : IBWH980020     TEXTURE : -99   - Rothamsted
+ SOIL INIT COND : DEPTH:155cm EXTR. H2O:237.5mm  NO3: 44.4kg/ha  NH4: 34.3kg/ha
+ WATER BALANCE  : IRRIGATE ON REPORTED DATE(S)
+ IRRIGATION     :        0 mm IN     0 APPLICATIONS
+ NITROGEN BAL.  : SOIL-N & N-UPTAKE SIMULATION; NO N-FIXATION
+ N-FERTILIZER   :        0 kg/ha IN     0 APPLICATIONS
+ RESIDUE/MANURE : INITIAL :  3000 kg/ha ;       0 kg/ha IN     0 APPLICATIONS
+ ENVIRONM. OPT. : DAYL=    0.00  SRAD=    0.00  TMAX=    0.00  TMIN=    0.00
+                  RAIN=    0.00  CO2 =    0.00  DEW =    0.00  WIND=    0.00
+ SIMULATION OPT : WATER   :Y  NITROGEN:Y  N-FIX:N  PHOSPH :N  PESTS  :N
+                  PHOTO   :C  ET      :R  INFIL:S  HYDROL :R  SOM    :G
+                  CO2 330ppm  NSWIT   :1  EVAP :R  SOIL   :2  STEMP  :D
+ MANAGEMENT OPT : PLANTING:R  IRRIG   :R  FERT :R  RESIDUE:N  HARVEST:M
+                  WEATHER :W  TILLAGE :N
+
+*SUMMARY OF SOIL AND GENETIC INPUT PARAMETERS
+
+   SOIL LOWER UPPER   SAT  EXTR  INIT   ROOT   BULK     pH    NO3    NH4    ORG
+  DEPTH LIMIT LIMIT    SW    SW    SW   DIST   DENS                          C
+   cm   cm3/cm3    cm3/cm3    cm3/cm3         g/cm3         ugN/g  ugN/g     %
+-------------------------------------------------------------------------------
+  0-  5 0.110 0.280 0.330 0.170 0.330   1.00   1.10   7.00   6.00   3.00   1.16
+  5- 15 0.130 0.300 0.375 0.170 0.330   0.95   1.15   7.00   5.50   3.00   1.08
+ 15- 25 0.150 0.320 0.420 0.170 0.330   0.90   1.20   7.00   5.00   3.00   1.00
+ 25- 35 0.220 0.370 0.420 0.150 0.330   0.70   1.25   7.00   4.00   3.00   0.68
+ 35- 45 0.220 0.370 0.420 0.150 0.330   0.70   1.25   7.00   4.00   3.00   0.68
+ 45- 55 0.220 0.370 0.420 0.150 0.330   0.50   1.25   7.00   3.00   2.00   0.26
+ 55- 65 0.220 0.370 0.420 0.150 0.330   0.50   1.25   7.00   3.00   2.00   0.26
+ 65- 95 0.220 0.370 0.420 0.150 0.330   0.20   1.25   7.00   2.00   2.00   0.25
+ 95-125 0.220 0.370 0.420 0.150 0.330   0.10   1.25   7.00   0.50   1.00   0.20
+125-155 0.220 0.370 0.420 0.150 0.330   0.05   1.25   7.00   0.50   0.50   0.20
+
+TOT-155  32.0  55.7  64.2  23.8  51.2  <--cm   -  kg/ha-->   44.4   34.3  78675
+SOIL ALBEDO    : 0.14      EVAPORATION LIMIT : 6.00         MIN. FACTOR  : 1.00
+RUNOFF CURVE # :60.00      DRAINAGE RATE     : 0.50         FERT. FACTOR : 1.00
+
+ Wheat            CULTIVAR: IB1015-MARIS FUNDIN       ECOTYPE: UKWH01
+   P1V   P1D    P5    G1    G2    G3 PHINT
+  53.0  82.6 529.3  47.0  60.9  6.67 100.0
+
+
+*SIMULATED CROP AND SOIL STATUS AT MAIN DEVELOPMENT STAGES
+  
+ RUN NO.      1   N RESPONSE,ROTHAMSTED  8FE(N)  (DSSAT3)                     
+
+ ...... DATE ......  GROWTH STAGE BIOMASS   LEAF       CROP N      STRESS
+ YEARDOY DOM MON DAP ............. kg/ha AREA NUMBER  kg/ha   %   H2O    N
+ 1974310   6 Nov 365 7 Sowing         0  0.00   0.0     0   0.0  0.00  0.00
+ 1974312   8 Nov   2 8 Germinate      0  0.00   0.0     0   0.0  0.00  0.00
+ 1974320  16 Nov  10 9 Emergence      0  0.00   0.0     0   0.0  0.00  0.00
+ 1975125   5 May 180 1 Term Spklt  1919  1.19  10.6    15   0.8  0.00  0.03
+ 1975154   3 Jun 209 2 End Veg     3960  1.87  13.6    19   0.5  0.00  0.47
+ 1975170  19 Jun 225 3 End Ear Gr  5453  1.60  13.6    22   0.4  0.00  0.41
+ 1975182   1 Jul 237 4 Beg Gr Fil  6855  1.35  13.6    28   0.4  0.00  0.33
+ 1975213   1 Aug 268 5 End Gr Fil  7073  0.26  13.6    36   0.5  0.00  0.96
+ 1975213   1 Aug 268 6 Harvest     7073  0.26  13.6    36   0.5  0.00  1.00
+  
+ BIOMASS = Above-ground dry wt (kg/ha)
+ LEAF AREA  = Leaf area index (m2/m2)
+ LEAF NUMBER  = Leaf number produced on main axis
+ CROP N  = Above-ground N (kg/ha)
+ CROP N% = Above-ground N conc (%)
+ H2O STRESS = Photosynthesis stress,average (0-1,0=none)
+ N STRESS = Photosynthesis stress,average (0-1,0=none)
+  
+
+*MAIN GROWTH AND DEVELOPMENT VARIABLES
+
+@     VARIABLE                             SIMULATED     MEASURED
+      --------                             ---------     --------
+      Emergence (DAP)                           10          -99
+      Anthesis (DAP)                           228            0
+      Maturity (DAP)                           268          -99
+      Product wt (kg dm/ha;no loss)           2708          -99
+      Product unit weight (g dm)             0.010        -99.0
+      Product number (no/m2)                 28255          -99
+      Product number (no/group)              101.8        -99.0
+      Product harvest index (ratio)           0.38       -99.00
+      Maximum leaf area index                  1.9        -99.0
+      Final leaf number (one axis)            13.6        -99.0
+      Final shoot number (#/m2)                278          -99
+      Canopy (tops) wt (kg dm/ha)             7073          -99
+      Vegetative wt (kg dm/ha)                4365          -99
+      Root wt (kg dm/ha)                      1043          -99
+      Assimilate wt (kg dm/ha)                8935          -99
+      Senesced wt (kg dm/ha)                   150          -99
+      Reserves wt (kg dm/ha)                  2736          -99
+      N uptake (kg/ha)                        49.5        -99.0
+      N senesced (kg/ha)                       2.1        -99.0
+      Above-ground N (kg/ha)                  35.8        -99.0
+      Root N (kg/ha)                          13.2        -99.0
+      Vegetative N (kg/ha)                     8.7        -99.0
+      Product N (kg/ha)                       27.1        -99.0
+      Product N harvest index (ratio)         0.76       -99.00
+      Product N (%)                            1.0        -99.0
+      Vegetative N (%)                         0.2        -99.0
+      Leaf+stem wt,anthesis (kg dm/ha)        5892          -99
+      Leaf+stem N,anthesis (kg/ha)            22.9        -99.0
+      Leaf N,anthesis (%)                      2.5        -99.0
+
+  Seed N must be added to N uptake to obtain a         
+  balance with N in above-ground plus root material    
+
+  Measured data are obtained from the A file,either    
+  directly or by calculation from other other variables
+  using the expressions given below:                   
+                                                       
+  Product wt       Harvest wt (HWAH) /                 
+                               (Harvest%/100) (HPC)    
+  Canopy wt        Grain wt (HWAM)+Vegetative wt (VWAm)
+  Vegetative wt    Canopy wt (CWAM) - grain wt (HWAM)  
+    = leaf+stem+retained dead material                 
+  Product unit wt  Grain yield (HWAM)/Grain # (G#AM)   
+  Product #/area   Product#/tiller (H#SM) *            
+                                   tiller number (T#AM)
+  Product #/group  Product#/area (H#AM) /              
+                                tiller number (T#AM)   
+  Harvest index    Product wt (HWAM)/Canopy wt.(CWAM)  
+                                                       
+  The same procedure is followed for nitrogen aspects  
+
+
+*ENVIRONMENTAL AND STRESS FACTORS
+
+ |-----Development Phase------|-------------Environment--------------|----------------Stress-----------------|
+                              |--------Average-------|---Cumulative--|         (0=Min, 1=Max Stress)         |
+                         Time  Temp  Temp Solar Photop         Evapo |----Water---|--Nitrogen--|--Phosphorus-|
+                         Span   Max   Min   Rad  [day]   Rain  Trans  Photo         Photo         Photo
+                         days    °C    °C MJ/m2     hr     mm     mm  synth Growth  synth Growth  synth Growth
+--------------------------------------------------------------------------------------------------------------
+ Germinate  - Term Spklt  170   9.1   2.1   5.8  11.46  355.7  161.7  0.000  0.000  0.034  0.034 -99.00 -99.00
+ Term Spklt - End Veg      29  15.0   5.8  18.1  17.35   39.8   93.7  0.000  0.000  0.473  0.473 -99.00 -99.00
+ End Veg    - End Ear Gr   16  16.8   7.9  17.5  18.35   57.1   52.1  0.000  0.000  0.406  0.406 -99.00 -99.00
+ End Ear Gr - Beg Gr Fil   12  22.3  12.9  18.3  18.48    3.7   40.9  0.000  0.000  0.326  0.326 -99.00 -99.00
+ Beg Gr Fil - End Gr Fil   31  22.5  11.7  18.4  17.82   35.1   73.5  0.000  0.001  0.956  0.956 -99.00 -99.00
+  
+ Germinate  - End Gr Fil  258  12.4   4.5  10.0  13.64  491.4  421.9  0.000  0.000  0.231  0.231 -99.00 -99.00
+--------------------------------------------------------------------------------------------------------------
+
+
+*RESOURCE PRODUCTIVITY
+
+ Growing season length: 258 days 
+
+ Precipitation during growth season        491.4 mm[rain]
+   Dry Matter Productivity                  1.44 kg[DM]/m3[rain]          =   14.4 kg[DM]/ha per mm[rain]
+   Yield Productivity                       0.55 kg[grain yield]/m3[rain] =    5.5 kg[yield]/ha per mm[rain]
+
+ Evapotranspiration during growth season   421.9 mm[ET]
+   Dry Matter Productivity                  1.68 kg[DM]/m3[ET]            =   16.8 kg[DM]/ha per mm[ET]
+   Yield Productivity                       0.64 kg[grain yield]/m3[ET]   =    6.4 kg[yield]/ha per mm[ET]
+
+ Transpiration during growth season        222.6 mm[EP]
+   Dry Matter Productivity                  3.18 kg[DM]/m3[EP]            =   31.8 kg[DM]/ha per mm[EP]
+   Yield Productivity                       1.22 kg[grain yield]/m3[EP]   =   12.2 kg[yield]/ha per mm[EP]
+
+ N uptake during growing season             49.5 kg[N uptake]/ha
+   Dry Matter Productivity                 142.8 kg[DM]/kg[N uptake]
+   Yield Productivity                       54.7 kg[yield]/kg[N uptake]
+
+--------------------------------------------------------------------------------------------------------------
+
+          WHEAT YIELD :     2708 kg/ha    [Dry weight] 
+
+**************************************************************************************************************
+  
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 10:52:35
+
+*RUN   2        : 0 KG N/HA                 CSCER048 RORO7401    1
+ MODEL          : CSCER048 - Wheat
+ EXPERIMENT     : RORO7401 WH N RESPONSE,ROTHAMSTED  8FE(N)  (DSSAT3)
+ DATA PATH      :
+ TREATMENT  1   : 0 KG N/HA                 CSCER048
+
+
+ CROP           : Wheat            CULTIVAR : MARIS FUNDIN     ECOTYPE :UKWH01
+ STARTING DATE  : NOV  1 1975
+ PLANTING DATE  : NOV  6 1974      PLANTS/m2 :   277.0    ROW SPACING :  17.cm
+ WEATHER        : RORO.CLI
+ SOIL           : IBWH980020     TEXTURE : -99   - Rothamsted
+ SOIL INIT COND : DEPTH:155cm EXTR. H2O:237.5mm  NO3: 44.4kg/ha  NH4: 34.3kg/ha
+ WATER BALANCE  : IRRIGATE ON REPORTED DATE(S)
+ IRRIGATION     :        0 mm IN     0 APPLICATIONS
+ NITROGEN BAL.  : SOIL-N & N-UPTAKE SIMULATION; NO N-FIXATION
+ N-FERTILIZER   :        0 kg/ha IN     0 APPLICATIONS
+ RESIDUE/MANURE : INITIAL :  3000 kg/ha ;       0 kg/ha IN     0 APPLICATIONS
+ ENVIRONM. OPT. : DAYL=    0.00  SRAD=    0.00  TMAX=    0.00  TMIN=    0.00
+                  RAIN=    0.00  CO2 =    0.00  DEW =    0.00  WIND=    0.00
+ SIMULATION OPT : WATER   :Y  NITROGEN:Y  N-FIX:N  PHOSPH :N  PESTS  :N
+                  PHOTO   :C  ET      :R  INFIL:S  HYDROL :R  SOM    :G
+                  CO2 331ppm  NSWIT   :1  EVAP :R  SOIL   :2  STEMP  :D
+ MANAGEMENT OPT : PLANTING:R  IRRIG   :R  FERT :R  RESIDUE:N  HARVEST:M
+                  WEATHER :W  TILLAGE :N
+
+*SUMMARY OF SOIL AND GENETIC INPUT PARAMETERS
+
+   SOIL LOWER UPPER   SAT  EXTR  INIT   ROOT   BULK     pH    NO3    NH4    ORG
+  DEPTH LIMIT LIMIT    SW    SW    SW   DIST   DENS                          C
+   cm   cm3/cm3    cm3/cm3    cm3/cm3         g/cm3         ugN/g  ugN/g     %
+-------------------------------------------------------------------------------
+  0-  5 0.110 0.280 0.330 0.170 0.330   1.00   1.10   7.00   6.00   3.00   1.16
+  5- 15 0.130 0.300 0.375 0.170 0.330   0.95   1.15   7.00   5.50   3.00   1.08
+ 15- 25 0.150 0.320 0.420 0.170 0.330   0.90   1.20   7.00   5.00   3.00   1.00
+ 25- 35 0.220 0.370 0.420 0.150 0.330   0.70   1.25   7.00   4.00   3.00   0.68
+ 35- 45 0.220 0.370 0.420 0.150 0.330   0.70   1.25   7.00   4.00   3.00   0.68
+ 45- 55 0.220 0.370 0.420 0.150 0.330   0.50   1.25   7.00   3.00   2.00   0.26
+ 55- 65 0.220 0.370 0.420 0.150 0.330   0.50   1.25   7.00   3.00   2.00   0.26
+ 65- 95 0.220 0.370 0.420 0.150 0.330   0.20   1.25   7.00   2.00   2.00   0.25
+ 95-125 0.220 0.370 0.420 0.150 0.330   0.10   1.25   7.00   0.50   1.00   0.20
+125-155 0.220 0.370 0.420 0.150 0.330   0.05   1.25   7.00   0.50   0.50   0.20
+
+TOT-155  32.0  55.7  64.2  23.8  51.2  <--cm   -  kg/ha-->   44.4   34.3  78675
+SOIL ALBEDO    : 0.14      EVAPORATION LIMIT : 6.00         MIN. FACTOR  : 1.00
+RUNOFF CURVE # :60.00      DRAINAGE RATE     : 0.50         FERT. FACTOR : 1.00
+
+ Wheat            CULTIVAR: IB1015-MARIS FUNDIN       ECOTYPE: UKWH01
+   P1V   P1D    P5    G1    G2    G3 PHINT
+  53.0  82.6 529.3  47.0  60.9  6.67 100.0
+
+
+*SIMULATED CROP AND SOIL STATUS AT MAIN DEVELOPMENT STAGES
+  
+ RUN NO.      2   N RESPONSE,ROTHAMSTED  8FE(N)  (DSSAT3)                     
+
+ ...... DATE ......  GROWTH STAGE BIOMASS   LEAF       CROP N      STRESS
+ YEARDOY DOM MON DAP ............. kg/ha AREA NUMBER  kg/ha   %   H2O    N
+ 1975310   6 Nov 365 7 Sowing         0  0.00   0.0     0   0.0  0.00  0.00
+ 1975312   8 Nov   2 8 Germinate      0  0.00   0.0     0   0.0  0.00  0.00
+ 1975316  12 Nov   6 9 Emergence      0  0.00   0.0     0   0.0  0.00  0.00
+ 1976124   3 May 179 1 Term Spklt  2267  1.33  11.1    18   0.8  0.00  0.04
+ 1976150  29 May 205 2 End Veg     4104  2.09  14.1    24   0.6  0.00  0.45
+ 1976164  12 Jun 219 3 End Ear Gr  5297  1.77  14.1    27   0.5  0.00  0.35
+ 1976176  24 Jun 231 4 Beg Gr Fil  7155  1.57  14.1    33   0.5  0.00  0.19
+ 1976210  28 Jul 265 5 End Gr Fil  7466  0.30  14.1    40   0.5  0.00  0.94
+ 1976210  28 Jul 265 6 Harvest     7466  0.30  14.1    40   0.5  0.00  1.00
+  
+
+*MAIN GROWTH AND DEVELOPMENT VARIABLES
+
+@     VARIABLE                             SIMULATED     MEASURED
+      --------                             ---------     --------
+      Emergence (DAP)                            6          -99
+      Anthesis (DAP)                           222            0
+      Maturity (DAP)                           265          -99
+      Product wt (kg dm/ha;no loss)           3007          -99
+      Product unit weight (g dm)             0.011        -99.0
+      Product number (no/m2)                 27510          -99
+      Product number (no/group)               99.1        -99.0
+      Product harvest index (ratio)           0.40       -99.00
+      Maximum leaf area index                  2.1        -99.0
+      Final leaf number (one axis)            14.1        -99.0
+      Final shoot number (#/m2)                278          -99
+      Canopy (tops) wt (kg dm/ha)             7466          -99
+      Vegetative wt (kg dm/ha)                4459          -99
+      Root wt (kg dm/ha)                       939          -99
+      Assimilate wt (kg dm/ha)                9155          -99
+      Senesced wt (kg dm/ha)                   156          -99
+      Reserves wt (kg dm/ha)                  2887          -99
+      N uptake (kg/ha)                        52.4        -99.0
+      N senesced (kg/ha)                       2.2        -99.0
+      Above-ground N (kg/ha)                  39.9        -99.0
+      Root N (kg/ha)                          11.9        -99.0
+      Vegetative N (kg/ha)                     9.8        -99.0
+      Product N (kg/ha)                       30.1        -99.0
+      Product N harvest index (ratio)         0.75       -99.00
+      Product N (%)                            1.0        -99.0
+      Vegetative N (%)                         0.2        -99.0
+      Leaf+stem wt,anthesis (kg dm/ha)        5750          -99
+      Leaf+stem N,anthesis (kg/ha)            27.4        -99.0
+      Leaf N,anthesis (%)                      2.7        -99.0
+
+*ENVIRONMENTAL AND STRESS FACTORS
+
+ |-----Development Phase------|-------------Environment--------------|----------------Stress-----------------|
+                              |--------Average-------|---Cumulative--|         (0=Min, 1=Max Stress)         |
+                         Time  Temp  Temp Solar Photop         Evapo |----Water---|--Nitrogen--|--Phosphorus-|
+                         Span   Max   Min   Rad  [day]   Rain  Trans  Photo         Photo         Photo
+                         days    °C    °C MJ/m2     hr     mm     mm  synth Growth  synth Growth  synth Growth
+--------------------------------------------------------------------------------------------------------------
+ Germinate  - Term Spklt  173   9.6   2.0   5.5  11.39  341.7  162.1  0.000  0.000  0.043  0.043 -99.00 -99.00
+ Term Spklt - End Veg      26  16.0   7.1  16.1  17.21   34.7   74.8  0.000  0.000  0.454  0.454 -99.00 -99.00
+ End Veg    - End Ear Gr   14  18.8  10.5  14.1  18.21   35.9   38.9  0.000  0.000  0.348  0.348 -99.00 -99.00
+ End Ear Gr - Beg Gr Fil   12  21.4  10.8  19.8  18.48    5.0   45.4  0.000  0.000  0.193  0.193 -99.00 -99.00
+ Beg Gr Fil - End Gr Fil   34  21.0  10.4  16.5  17.99   66.8  100.6  0.000  0.008  0.942  0.942 -99.00 -99.00
+  
+ Germinate  - End Gr Fil  259  12.8   4.5   9.1  13.54  484.2  421.9  0.000  0.001  0.226  0.226 -99.00 -99.00
+--------------------------------------------------------------------------------------------------------------
+
+
+*RESOURCE PRODUCTIVITY
+
+ Growing season length: 259 days 
+
+ Precipitation during growth season        484.2 mm[rain]
+   Dry Matter Productivity                  1.54 kg[DM]/m3[rain]          =   15.4 kg[DM]/ha per mm[rain]
+   Yield Productivity                       0.62 kg[grain yield]/m3[rain] =    6.2 kg[yield]/ha per mm[rain]
+
+ Evapotranspiration during growth season   421.9 mm[ET]
+   Dry Matter Productivity                  1.77 kg[DM]/m3[ET]            =   17.7 kg[DM]/ha per mm[ET]
+   Yield Productivity                       0.71 kg[grain yield]/m3[ET]   =    7.1 kg[yield]/ha per mm[ET]
+
+ Transpiration during growth season        220.3 mm[EP]
+   Dry Matter Productivity                  3.39 kg[DM]/m3[EP]            =   33.9 kg[DM]/ha per mm[EP]
+   Yield Productivity                       1.36 kg[grain yield]/m3[EP]   =   13.6 kg[yield]/ha per mm[EP]
+
+ N uptake during growing season             52.4 kg[N uptake]/ha
+   Dry Matter Productivity                 142.4 kg[DM]/kg[N uptake]
+   Yield Productivity                       57.4 kg[yield]/kg[N uptake]
+
+--------------------------------------------------------------------------------------------------------------
+
+          WHEAT YIELD :     3007 kg/ha    [Dry weight] 
+
+**************************************************************************************************************
+  
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 10:52:35
+
+*RUN   3        : 0 KG N/HA                 CSCER048 RORO7401    1
+ MODEL          : CSCER048 - Wheat
+ EXPERIMENT     : RORO7401 WH N RESPONSE,ROTHAMSTED  8FE(N)  (DSSAT3)
+ DATA PATH      :
+ TREATMENT  1   : 0 KG N/HA                 CSCER048
+
+
+ CROP           : Wheat            CULTIVAR : MARIS FUNDIN     ECOTYPE :UKWH01
+ STARTING DATE  : OCT 31 1976
+ PLANTING DATE  : NOV  6 1974      PLANTS/m2 :   277.0    ROW SPACING :  17.cm
+ WEATHER        : RORO.CLI
+ SOIL           : IBWH980020     TEXTURE : -99   - Rothamsted
+ SOIL INIT COND : DEPTH:155cm EXTR. H2O:237.5mm  NO3: 44.4kg/ha  NH4: 34.3kg/ha
+ WATER BALANCE  : IRRIGATE ON REPORTED DATE(S)
+ IRRIGATION     :        0 mm IN     0 APPLICATIONS
+ NITROGEN BAL.  : SOIL-N & N-UPTAKE SIMULATION; NO N-FIXATION
+ N-FERTILIZER   :        0 kg/ha IN     0 APPLICATIONS
+ RESIDUE/MANURE : INITIAL :  3000 kg/ha ;       0 kg/ha IN     0 APPLICATIONS
+ ENVIRONM. OPT. : DAYL=    0.00  SRAD=    0.00  TMAX=    0.00  TMIN=    0.00
+                  RAIN=    0.00  CO2 =    0.00  DEW =    0.00  WIND=    0.00
+ SIMULATION OPT : WATER   :Y  NITROGEN:Y  N-FIX:N  PHOSPH :N  PESTS  :N
+                  PHOTO   :C  ET      :R  INFIL:S  HYDROL :R  SOM    :G
+                  CO2 333ppm  NSWIT   :1  EVAP :R  SOIL   :2  STEMP  :D
+ MANAGEMENT OPT : PLANTING:R  IRRIG   :R  FERT :R  RESIDUE:N  HARVEST:M
+                  WEATHER :W  TILLAGE :N
+
+*SUMMARY OF SOIL AND GENETIC INPUT PARAMETERS
+
+   SOIL LOWER UPPER   SAT  EXTR  INIT   ROOT   BULK     pH    NO3    NH4    ORG
+  DEPTH LIMIT LIMIT    SW    SW    SW   DIST   DENS                          C
+   cm   cm3/cm3    cm3/cm3    cm3/cm3         g/cm3         ugN/g  ugN/g     %
+-------------------------------------------------------------------------------
+  0-  5 0.110 0.280 0.330 0.170 0.330   1.00   1.10   7.00   6.00   3.00   1.16
+  5- 15 0.130 0.300 0.375 0.170 0.330   0.95   1.15   7.00   5.50   3.00   1.08
+ 15- 25 0.150 0.320 0.420 0.170 0.330   0.90   1.20   7.00   5.00   3.00   1.00
+ 25- 35 0.220 0.370 0.420 0.150 0.330   0.70   1.25   7.00   4.00   3.00   0.68
+ 35- 45 0.220 0.370 0.420 0.150 0.330   0.70   1.25   7.00   4.00   3.00   0.68
+ 45- 55 0.220 0.370 0.420 0.150 0.330   0.50   1.25   7.00   3.00   2.00   0.26
+ 55- 65 0.220 0.370 0.420 0.150 0.330   0.50   1.25   7.00   3.00   2.00   0.26
+ 65- 95 0.220 0.370 0.420 0.150 0.330   0.20   1.25   7.00   2.00   2.00   0.25
+ 95-125 0.220 0.370 0.420 0.150 0.330   0.10   1.25   7.00   0.50   1.00   0.20
+125-155 0.220 0.370 0.420 0.150 0.330   0.05   1.25   7.00   0.50   0.50   0.20
+
+TOT-155  32.0  55.7  64.2  23.8  51.2  <--cm   -  kg/ha-->   44.4   34.3  78675
+SOIL ALBEDO    : 0.14      EVAPORATION LIMIT : 6.00         MIN. FACTOR  : 1.00
+RUNOFF CURVE # :60.00      DRAINAGE RATE     : 0.50         FERT. FACTOR : 1.00
+
+ Wheat            CULTIVAR: IB1015-MARIS FUNDIN       ECOTYPE: UKWH01
+   P1V   P1D    P5    G1    G2    G3 PHINT
+  53.0  82.6 529.3  47.0  60.9  6.67 100.0
+
+
+*SIMULATED CROP AND SOIL STATUS AT MAIN DEVELOPMENT STAGES
+  
+ RUN NO.      3   N RESPONSE,ROTHAMSTED  8FE(N)  (DSSAT3)                     
+
+ ...... DATE ......  GROWTH STAGE BIOMASS   LEAF       CROP N      STRESS
+ YEARDOY DOM MON DAP ............. kg/ha AREA NUMBER  kg/ha   %   H2O    N
+ 1976310   5 Nov 366 7 Sowing         0  0.00   0.0     0   0.0  0.00  0.00
+ 1976312   7 Nov   2 8 Germinate      0  0.00   0.0     0   0.0  0.00  0.00
+ 1976316  11 Nov   6 9 Emergence      0  0.00   0.0     0   0.0  0.00  0.00
+ 1977128   8 May 184 1 Term Spklt  1574  0.84  11.2     9   0.6  0.00  0.17
+ 1977154   3 Jun 210 2 End Veg     2520  1.24  14.2    13   0.5  0.00  0.58
+ 1977167  16 Jun 223 3 End Ear Gr  3476  1.06  14.2    15   0.4  0.00  0.42
+ 1977183   2 Jul 239 4 Beg Gr Fil  4714  0.92  14.2    22   0.5  0.00  0.27
+ 1977214   2 Aug 270 5 End Gr Fil  4891  0.20  14.2    35   0.7  0.00  0.95
+ 1977214   2 Aug 270 6 Harvest     4891  0.20  14.2    35   0.7  0.00  1.00
+  
+
+*MAIN GROWTH AND DEVELOPMENT VARIABLES
+
+@     VARIABLE                             SIMULATED     MEASURED
+      --------                             ---------     --------
+      Emergence (DAP)                            6          -99
+      Anthesis (DAP)                           227            0
+      Maturity (DAP)                           270          -99
+      Product wt (kg dm/ha;no loss)           2831          -99
+      Product unit weight (g dm)             0.015        -99.0
+      Product number (no/m2)                 18560          -99
+      Product number (no/group)               67.0        -99.0
+      Product harvest index (ratio)           0.58       -99.00
+      Maximum leaf area index                  1.2        -99.0
+      Final leaf number (one axis)            14.2        -99.0
+      Final shoot number (#/m2)                277          -99
+      Canopy (tops) wt (kg dm/ha)             4891          -99
+      Vegetative wt (kg dm/ha)                2060          -99
+      Root wt (kg dm/ha)                       675          -99
+      Assimilate wt (kg dm/ha)                6146          -99
+      Senesced wt (kg dm/ha)                   171          -99
+      Reserves wt (kg dm/ha)                   920          -99
+      N uptake (kg/ha)                        44.4        -99.0
+      N senesced (kg/ha)                       2.4        -99.0
+      Above-ground N (kg/ha)                  35.0        -99.0
+      Root N (kg/ha)                           8.5        -99.0
+      Vegetative N (kg/ha)                     6.6        -99.0
+      Product N (kg/ha)                       28.3        -99.0
+      Product N harvest index (ratio)         0.81       -99.00
+      Product N (%)                            1.0        -99.0
+      Vegetative N (%)                         0.3        -99.0
+      Leaf+stem wt,anthesis (kg dm/ha)        3816          -99
+      Leaf+stem N,anthesis (kg/ha)            16.0        -99.0
+      Leaf N,anthesis (%)                      2.5        -99.0
+
+*ENVIRONMENTAL AND STRESS FACTORS
+
+ |-----Development Phase------|-------------Environment--------------|----------------Stress-----------------|
+                              |--------Average-------|---Cumulative--|         (0=Min, 1=Max Stress)         |
+                         Time  Temp  Temp Solar Photop         Evapo |----Water---|--Nitrogen--|--Phosphorus-|
+                         Span   Max   Min   Rad  [day]   Rain  Trans  Photo         Photo         Photo
+                         days    °C    °C MJ/m2     hr     mm     mm  synth Growth  synth Growth  synth Growth
+--------------------------------------------------------------------------------------------------------------
+ Germinate  - Term Spklt  178   9.4   2.0   5.7  11.50  420.6  170.2  0.000  0.000  0.171  0.171 -99.00 -99.00
+ Term Spklt - End Veg      26  15.9   7.1  14.9  17.44   54.1   71.6  0.000  0.000  0.585  0.585 -99.00 -99.00
+ End Veg    - End Ear Gr   13  20.7  10.8  18.5  18.32   40.5   48.8  0.000  0.000  0.423  0.423 -99.00 -99.00
+ End Ear Gr - Beg Gr Fil   16  16.4   8.6  14.5  18.48   66.6   44.1  0.000  0.000  0.266  0.266 -99.00 -99.00
+ Beg Gr Fil - End Gr Fil   31  22.7  11.6  18.9  17.77   25.3   81.1  0.000  0.000  0.953  0.953 -99.00 -99.00
+  
+ Germinate  - End Gr Fil  264  12.6   4.4   9.3  13.58  607.1  415.9  0.000  0.000  0.322  0.322 -99.00 -99.00
+--------------------------------------------------------------------------------------------------------------
+
+
+*RESOURCE PRODUCTIVITY
+
+ Growing season length: 264 days 
+
+ Precipitation during growth season        607.1 mm[rain]
+   Dry Matter Productivity                  0.81 kg[DM]/m3[rain]          =    8.1 kg[DM]/ha per mm[rain]
+   Yield Productivity                       0.47 kg[grain yield]/m3[rain] =    4.7 kg[yield]/ha per mm[rain]
+
+ Evapotranspiration during growth season   415.9 mm[ET]
+   Dry Matter Productivity                  1.18 kg[DM]/m3[ET]            =   11.8 kg[DM]/ha per mm[ET]
+   Yield Productivity                       0.68 kg[grain yield]/m3[ET]   =    6.8 kg[yield]/ha per mm[ET]
+
+ Transpiration during growth season        171.7 mm[EP]
+   Dry Matter Productivity                  2.85 kg[DM]/m3[EP]            =   28.5 kg[DM]/ha per mm[EP]
+   Yield Productivity                       1.65 kg[grain yield]/m3[EP]   =   16.5 kg[yield]/ha per mm[EP]
+
+ N uptake during growing season             44.4 kg[N uptake]/ha
+   Dry Matter Productivity                 110.2 kg[DM]/kg[N uptake]
+   Yield Productivity                       63.8 kg[yield]/kg[N uptake]
+
+--------------------------------------------------------------------------------------------------------------
+
+          WHEAT YIELD :     2831 kg/ha    [Dry weight] 
+
+**************************************************************************************************************
+  
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 10:52:35
+
+*RUN   4        : 210 KG N/HA               CSCER048 RORO7401    8
+ MODEL          : CSCER048 - Wheat
+ EXPERIMENT     : RORO7401 WH N RESPONSE,ROTHAMSTED  8FE(N)  (DSSAT3)
+ DATA PATH      :
+ TREATMENT  8   : 210 KG N/HA               CSCER048
+
+
+ CROP           : Wheat            CULTIVAR : MARIS FUNDIN     ECOTYPE :UKWH01
+ STARTING DATE  : NOV  1 1974
+ PLANTING DATE  : NOV  6 1974      PLANTS/m2 :   277.0    ROW SPACING :  17.cm
+ WEATHER        : RORO   1974
+ SOIL           : IBWH980020     TEXTURE : -99   - Rothamsted
+ SOIL INIT COND : DEPTH:155cm EXTR. H2O:237.5mm  NO3: 44.4kg/ha  NH4: 34.3kg/ha
+ WATER BALANCE  : IRRIGATE ON REPORTED DATE(S)
+ IRRIGATION     :        0 mm IN     0 APPLICATIONS
+ NITROGEN BAL.  : SOIL-N & N-UPTAKE SIMULATION; NO N-FIXATION
+ N-FERTILIZER   :      210 kg/ha IN     1 APPLICATIONS
+ RESIDUE/MANURE : INITIAL :  3000 kg/ha ;       0 kg/ha IN     0 APPLICATIONS
+ ENVIRONM. OPT. : DAYL=    0.00  SRAD=    0.00  TMAX=    0.00  TMIN=    0.00
+                  RAIN=    0.00  CO2 =    0.00  DEW =    0.00  WIND=    0.00
+ SIMULATION OPT : WATER   :Y  NITROGEN:Y  N-FIX:N  PHOSPH :N  PESTS  :N
+                  PHOTO   :C  ET      :R  INFIL:S  HYDROL :R  SOM    :G
+                  CO2 330ppm  NSWIT   :1  EVAP :R  SOIL   :2  STEMP  :D
+ MANAGEMENT OPT : PLANTING:R  IRRIG   :R  FERT :R  RESIDUE:N  HARVEST:M
+                  WEATHER :W  TILLAGE :N
+
+*SUMMARY OF SOIL AND GENETIC INPUT PARAMETERS
+
+   SOIL LOWER UPPER   SAT  EXTR  INIT   ROOT   BULK     pH    NO3    NH4    ORG
+  DEPTH LIMIT LIMIT    SW    SW    SW   DIST   DENS                          C
+   cm   cm3/cm3    cm3/cm3    cm3/cm3         g/cm3         ugN/g  ugN/g     %
+-------------------------------------------------------------------------------
+  0-  5 0.110 0.280 0.330 0.170 0.330   1.00   1.10   7.00   6.00   3.00   1.16
+  5- 15 0.130 0.300 0.375 0.170 0.330   0.95   1.15   7.00   5.50   3.00   1.08
+ 15- 25 0.150 0.320 0.420 0.170 0.330   0.90   1.20   7.00   5.00   3.00   1.00
+ 25- 35 0.220 0.370 0.420 0.150 0.330   0.70   1.25   7.00   4.00   3.00   0.68
+ 35- 45 0.220 0.370 0.420 0.150 0.330   0.70   1.25   7.00   4.00   3.00   0.68
+ 45- 55 0.220 0.370 0.420 0.150 0.330   0.50   1.25   7.00   3.00   2.00   0.26
+ 55- 65 0.220 0.370 0.420 0.150 0.330   0.50   1.25   7.00   3.00   2.00   0.26
+ 65- 95 0.220 0.370 0.420 0.150 0.330   0.20   1.25   7.00   2.00   2.00   0.25
+ 95-125 0.220 0.370 0.420 0.150 0.330   0.10   1.25   7.00   0.50   1.00   0.20
+125-155 0.220 0.370 0.420 0.150 0.330   0.05   1.25   7.00   0.50   0.50   0.20
+
+TOT-155  32.0  55.7  64.2  23.8  51.2  <--cm   -  kg/ha-->   44.4   34.3  78675
+SOIL ALBEDO    : 0.14      EVAPORATION LIMIT : 6.00         MIN. FACTOR  : 1.00
+RUNOFF CURVE # :60.00      DRAINAGE RATE     : 0.50         FERT. FACTOR : 1.00
+
+ Wheat            CULTIVAR: IB1015-MARIS FUNDIN       ECOTYPE: UKWH01
+   P1V   P1D    P5    G1    G2    G3 PHINT
+  53.0  82.6 529.3  47.0  60.9  6.67 100.0
+
+
+*SIMULATED CROP AND SOIL STATUS AT MAIN DEVELOPMENT STAGES
+  
+ RUN NO.      4   N RESPONSE,ROTHAMSTED  8FE(N)  (DSSAT3)                     
+
+ ...... DATE ......  GROWTH STAGE BIOMASS   LEAF       CROP N      STRESS
+ YEARDOY DOM MON DAP ............. kg/ha AREA NUMBER  kg/ha   %   H2O    N
+ 1974310   6 Nov 365 7 Sowing         0  0.00   0.0     0   0.0  0.00  0.00
+ 1974312   8 Nov   2 8 Germinate      0  0.00   0.0     0   0.0  0.00  0.00
+ 1974320  16 Nov  10 9 Emergence      0  0.00   0.0     0   0.0  0.00  0.00
+ 1975125   5 May 180 1 Term Spklt  2387  1.46  10.6    29   1.2  0.00  0.01
+ 1975154   3 Jun 209 2 End Veg     7249  3.24  13.6    62   0.9  0.00  0.00
+ 1975170  19 Jun 225 3 End Ear Gr 10300  2.78  13.6    59   0.6  0.00  0.00
+ 1975182   1 Jul 237 4 Beg Gr Fil 12600  2.43  13.6    69   0.5  0.00  0.11
+ 1975213   1 Aug 268 5 End Gr Fil 12985  0.38  13.6   113   0.9  0.16  0.93
+ 1975213   1 Aug 268 6 Harvest    12985  0.38  13.6   113   0.9  0.00  1.00
+  
+
+*MAIN GROWTH AND DEVELOPMENT VARIABLES
+
+@     VARIABLE                             SIMULATED     MEASURED
+      --------                             ---------     --------
+      Emergence (DAP)                           10          -99
+      Anthesis (DAP)                           228            0
+      Maturity (DAP)                           268          -99
+      Product wt (kg dm/ha;no loss)           9514          -99
+      Product unit weight (g dm)             0.018        -99.0
+      Product number (no/m2)                 52517          -99
+      Product number (no/group)              181.1        -99.0
+      Product harvest index (ratio)           0.73       -99.00
+      Maximum leaf area index                  3.2        -99.0
+      Final leaf number (one axis)            13.6        -99.0
+      Final shoot number (#/m2)                290          -99
+      Canopy (tops) wt (kg dm/ha)            12985          -99
+      Vegetative wt (kg dm/ha)                3472          -99
+      Root wt (kg dm/ha)                      1443          -99
+      Assimilate wt (kg dm/ha)               15552          -99
+      Senesced wt (kg dm/ha)                   174          -99
+      Reserves wt (kg dm/ha)                   438          -99
+      N uptake (kg/ha)                       131.8        -99.0
+      N senesced (kg/ha)                       2.4        -99.0
+      Above-ground N (kg/ha)                 112.7        -99.0
+      Root N (kg/ha)                          18.2        -99.0
+      Vegetative N (kg/ha)                    17.6        -99.0
+      Product N (kg/ha)                       95.1        -99.0
+      Product N harvest index (ratio)         0.84       -99.00
+      Product N (%)                            1.0        -99.0
+      Vegetative N (%)                         0.5        -99.0
+      Leaf+stem wt,anthesis (kg dm/ha)       11000          -99
+      Leaf+stem N,anthesis (kg/ha)            58.2        -99.0
+      Leaf N,anthesis (%)                      3.0        -99.0
+
+*ENVIRONMENTAL AND STRESS FACTORS
+
+ |-----Development Phase------|-------------Environment--------------|----------------Stress-----------------|
+                              |--------Average-------|---Cumulative--|         (0=Min, 1=Max Stress)         |
+                         Time  Temp  Temp Solar Photop         Evapo |----Water---|--Nitrogen--|--Phosphorus-|
+                         Span   Max   Min   Rad  [day]   Rain  Trans  Photo         Photo         Photo
+                         days    °C    °C MJ/m2     hr     mm     mm  synth Growth  synth Growth  synth Growth
+--------------------------------------------------------------------------------------------------------------
+ Germinate  - Term Spklt  170   9.1   2.1   5.8  11.46  355.7  161.6  0.000  0.000  0.008  0.008 -99.00 -99.00
+ Term Spklt - End Veg      29  15.0   5.8  18.1  17.35   39.8   92.8  0.000  0.000  0.000  0.000 -99.00 -99.00
+ End Veg    - End Ear Gr   16  16.8   7.9  17.5  18.35   57.1   51.8  0.000  0.000  0.000  0.000 -99.00 -99.00
+ End Ear Gr - Beg Gr Fil   12  22.3  12.9  18.3  18.48    3.7   44.9  0.000  0.000  0.113  0.113 -99.00 -99.00
+ Beg Gr Fil - End Gr Fil   31  22.5  11.7  18.4  17.82   35.1   73.8  0.160  0.256  0.932  0.932 -99.00 -99.00
+  
+ Germinate  - End Gr Fil  258  12.4   4.5  10.0  13.64  491.4  424.8  0.019  0.031  0.122  0.122 -99.00 -99.00
+--------------------------------------------------------------------------------------------------------------
+
+
+*RESOURCE PRODUCTIVITY
+
+ Growing season length: 258 days 
+
+ Precipitation during growth season        491.4 mm[rain]
+   Dry Matter Productivity                  2.64 kg[DM]/m3[rain]          =   26.4 kg[DM]/ha per mm[rain]
+   Yield Productivity                       1.94 kg[grain yield]/m3[rain] =   19.4 kg[yield]/ha per mm[rain]
+
+ Evapotranspiration during growth season   424.8 mm[ET]
+   Dry Matter Productivity                  3.06 kg[DM]/m3[ET]            =   30.6 kg[DM]/ha per mm[ET]
+   Yield Productivity                       2.24 kg[grain yield]/m3[ET]   =   22.4 kg[yield]/ha per mm[ET]
+
+ Transpiration during growth season        257.1 mm[EP]
+   Dry Matter Productivity                  5.05 kg[DM]/m3[EP]            =   50.5 kg[DM]/ha per mm[EP]
+   Yield Productivity                       3.70 kg[grain yield]/m3[EP]   =   37.0 kg[yield]/ha per mm[EP]
+
+ N applied during growing season           210.0 kg[N applied]/ha
+   Dry Matter Productivity                  61.8 kg[DM]/kg[N applied]
+   Yield Productivity                       45.3 kg[yield]/kg[N applied]
+
+ N uptake during growing season            131.8 kg[N uptake]/ha
+   Dry Matter Productivity                  98.5 kg[DM]/kg[N uptake]
+   Yield Productivity                       72.2 kg[yield]/kg[N uptake]
+
+--------------------------------------------------------------------------------------------------------------
+
+          WHEAT YIELD :     9514 kg/ha    [Dry weight] 
+
+**************************************************************************************************************
+  
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 10:52:35
+
+*RUN   5        : 210 KG N/HA               CSCER048 RORO7401    8
+ MODEL          : CSCER048 - Wheat
+ EXPERIMENT     : RORO7401 WH N RESPONSE,ROTHAMSTED  8FE(N)  (DSSAT3)
+ DATA PATH      :
+ TREATMENT  8   : 210 KG N/HA               CSCER048
+
+
+ CROP           : Wheat            CULTIVAR : MARIS FUNDIN     ECOTYPE :UKWH01
+ STARTING DATE  : NOV  1 1975
+ PLANTING DATE  : NOV  6 1974      PLANTS/m2 :   277.0    ROW SPACING :  17.cm
+ WEATHER        : RORO.CLI
+ SOIL           : IBWH980020     TEXTURE : -99   - Rothamsted
+ SOIL INIT COND : DEPTH:155cm EXTR. H2O:237.5mm  NO3: 44.4kg/ha  NH4: 34.3kg/ha
+ WATER BALANCE  : IRRIGATE ON REPORTED DATE(S)
+ IRRIGATION     :        0 mm IN     0 APPLICATIONS
+ NITROGEN BAL.  : SOIL-N & N-UPTAKE SIMULATION; NO N-FIXATION
+ N-FERTILIZER   :      210 kg/ha IN     1 APPLICATIONS
+ RESIDUE/MANURE : INITIAL :  3000 kg/ha ;       0 kg/ha IN     0 APPLICATIONS
+ ENVIRONM. OPT. : DAYL=    0.00  SRAD=    0.00  TMAX=    0.00  TMIN=    0.00
+                  RAIN=    0.00  CO2 =    0.00  DEW =    0.00  WIND=    0.00
+ SIMULATION OPT : WATER   :Y  NITROGEN:Y  N-FIX:N  PHOSPH :N  PESTS  :N
+                  PHOTO   :C  ET      :R  INFIL:S  HYDROL :R  SOM    :G
+                  CO2 331ppm  NSWIT   :1  EVAP :R  SOIL   :2  STEMP  :D
+ MANAGEMENT OPT : PLANTING:R  IRRIG   :R  FERT :R  RESIDUE:N  HARVEST:M
+                  WEATHER :W  TILLAGE :N
+
+*SUMMARY OF SOIL AND GENETIC INPUT PARAMETERS
+
+   SOIL LOWER UPPER   SAT  EXTR  INIT   ROOT   BULK     pH    NO3    NH4    ORG
+  DEPTH LIMIT LIMIT    SW    SW    SW   DIST   DENS                          C
+   cm   cm3/cm3    cm3/cm3    cm3/cm3         g/cm3         ugN/g  ugN/g     %
+-------------------------------------------------------------------------------
+  0-  5 0.110 0.280 0.330 0.170 0.330   1.00   1.10   7.00   6.00   3.00   1.16
+  5- 15 0.130 0.300 0.375 0.170 0.330   0.95   1.15   7.00   5.50   3.00   1.08
+ 15- 25 0.150 0.320 0.420 0.170 0.330   0.90   1.20   7.00   5.00   3.00   1.00
+ 25- 35 0.220 0.370 0.420 0.150 0.330   0.70   1.25   7.00   4.00   3.00   0.68
+ 35- 45 0.220 0.370 0.420 0.150 0.330   0.70   1.25   7.00   4.00   3.00   0.68
+ 45- 55 0.220 0.370 0.420 0.150 0.330   0.50   1.25   7.00   3.00   2.00   0.26
+ 55- 65 0.220 0.370 0.420 0.150 0.330   0.50   1.25   7.00   3.00   2.00   0.26
+ 65- 95 0.220 0.370 0.420 0.150 0.330   0.20   1.25   7.00   2.00   2.00   0.25
+ 95-125 0.220 0.370 0.420 0.150 0.330   0.10   1.25   7.00   0.50   1.00   0.20
+125-155 0.220 0.370 0.420 0.150 0.330   0.05   1.25   7.00   0.50   0.50   0.20
+
+TOT-155  32.0  55.7  64.2  23.8  51.2  <--cm   -  kg/ha-->   44.4   34.3  78675
+SOIL ALBEDO    : 0.14      EVAPORATION LIMIT : 6.00         MIN. FACTOR  : 1.00
+RUNOFF CURVE # :60.00      DRAINAGE RATE     : 0.50         FERT. FACTOR : 1.00
+
+ Wheat            CULTIVAR: IB1015-MARIS FUNDIN       ECOTYPE: UKWH01
+   P1V   P1D    P5    G1    G2    G3 PHINT
+  53.0  82.6 529.3  47.0  60.9  6.67 100.0
+
+
+*SIMULATED CROP AND SOIL STATUS AT MAIN DEVELOPMENT STAGES
+  
+ RUN NO.      5   N RESPONSE,ROTHAMSTED  8FE(N)  (DSSAT3)                     
+
+ ...... DATE ......  GROWTH STAGE BIOMASS   LEAF       CROP N      STRESS
+ YEARDOY DOM MON DAP ............. kg/ha AREA NUMBER  kg/ha   %   H2O    N
+ 1975310   6 Nov 365 7 Sowing         0  0.00   0.0     0   0.0  0.00  0.00
+ 1975312   8 Nov   2 8 Germinate      0  0.00   0.0     0   0.0  0.00  0.00
+ 1975316  12 Nov   6 9 Emergence      0  0.00   0.0     0   0.0  0.00  0.00
+ 1976124   3 May 179 1 Term Spklt  2482  1.49  11.1    30   1.2  0.00  0.03
+ 1976150  29 May 205 2 End Veg     6548  3.25  14.1    64   1.0  0.00  0.00
+ 1976164  12 Jun 219 3 End Ear Gr  8695  2.76  14.1    61   0.7  0.00  0.00
+ 1976176  24 Jun 231 4 Beg Gr Fil 11257  2.44  14.1    68   0.6  0.02  0.04
+ 1976210  28 Jul 265 5 End Gr Fil 11728  0.45  14.1   103   0.9  0.13  0.91
+ 1976210  28 Jul 265 6 Harvest    11728  0.45  14.1   103   0.9  0.00  1.00
+  
+
+*MAIN GROWTH AND DEVELOPMENT VARIABLES
+
+@     VARIABLE                             SIMULATED     MEASURED
+      --------                             ---------     --------
+      Emergence (DAP)                            6          -99
+      Anthesis (DAP)                           222            0
+      Maturity (DAP)                           265          -99
+      Product wt (kg dm/ha;no loss)           8695          -99
+      Product unit weight (g dm)             0.020        -99.0
+      Product number (no/m2)                 44362          -99
+      Product number (no/group)              156.0        -99.0
+      Product harvest index (ratio)           0.74       -99.00
+      Maximum leaf area index                  3.3        -99.0
+      Final leaf number (one axis)            14.1        -99.0
+      Final shoot number (#/m2)                284          -99
+      Canopy (tops) wt (kg dm/ha)            11728          -99
+      Vegetative wt (kg dm/ha)                3032          -99
+      Root wt (kg dm/ha)                      1208          -99
+      Assimilate wt (kg dm/ha)               13891          -99
+      Senesced wt (kg dm/ha)                   174          -99
+      Reserves wt (kg dm/ha)                   470          -99
+      N uptake (kg/ha)                       118.9        -99.0
+      N senesced (kg/ha)                       2.4        -99.0
+      Above-ground N (kg/ha)                 102.7        -99.0
+      Root N (kg/ha)                          15.3        -99.0
+      Vegetative N (kg/ha)                    15.8        -99.0
+      Product N (kg/ha)                       87.0        -99.0
+      Product N harvest index (ratio)         0.85       -99.00
+      Product N (%)                            1.0        -99.0
+      Vegetative N (%)                         0.5        -99.0
+      Leaf+stem wt,anthesis (kg dm/ha)        9318          -99
+      Leaf+stem N,anthesis (kg/ha)            60.5        -99.0
+      Leaf N,anthesis (%)                      3.0        -99.0
+
+*ENVIRONMENTAL AND STRESS FACTORS
+
+ |-----Development Phase------|-------------Environment--------------|----------------Stress-----------------|
+                              |--------Average-------|---Cumulative--|         (0=Min, 1=Max Stress)         |
+                         Time  Temp  Temp Solar Photop         Evapo |----Water---|--Nitrogen--|--Phosphorus-|
+                         Span   Max   Min   Rad  [day]   Rain  Trans  Photo         Photo         Photo
+                         days    °C    °C MJ/m2     hr     mm     mm  synth Growth  synth Growth  synth Growth
+--------------------------------------------------------------------------------------------------------------
+ Germinate  - Term Spklt  173   9.6   2.0   5.5  11.39  341.7  162.2  0.000  0.000  0.033  0.033 -99.00 -99.00
+ Term Spklt - End Veg      26  16.0   7.1  16.1  17.21   34.7   74.5  0.000  0.000  0.000  0.000 -99.00 -99.00
+ End Veg    - End Ear Gr   14  18.8  10.5  14.1  18.21   35.9   38.3  0.000  0.000  0.000  0.000 -99.00 -99.00
+ End Ear Gr - Beg Gr Fil   12  21.4  10.8  19.8  18.48    5.0   45.9  0.021  0.055  0.044  0.044 -99.00 -99.00
+ Beg Gr Fil - End Gr Fil   34  21.0  10.4  16.5  17.99   66.8   93.0  0.128  0.207  0.914  0.914 -99.00 -99.00
+  
+ Germinate  - End Gr Fil  259  12.8   4.5   9.1  13.54  484.2  413.9  0.018  0.030  0.144  0.144 -99.00 -99.00
+--------------------------------------------------------------------------------------------------------------
+
+
+*RESOURCE PRODUCTIVITY
+
+ Growing season length: 259 days 
+
+ Precipitation during growth season        484.2 mm[rain]
+   Dry Matter Productivity                  2.42 kg[DM]/m3[rain]          =   24.2 kg[DM]/ha per mm[rain]
+   Yield Productivity                       1.80 kg[grain yield]/m3[rain] =   18.0 kg[yield]/ha per mm[rain]
+
+ Evapotranspiration during growth season   413.9 mm[ET]
+   Dry Matter Productivity                  2.83 kg[DM]/m3[ET]            =   28.3 kg[DM]/ha per mm[ET]
+   Yield Productivity                       2.10 kg[grain yield]/m3[ET]   =   21.0 kg[yield]/ha per mm[ET]
+
+ Transpiration during growth season        240.7 mm[EP]
+   Dry Matter Productivity                  4.87 kg[DM]/m3[EP]            =   48.7 kg[DM]/ha per mm[EP]
+   Yield Productivity                       3.61 kg[grain yield]/m3[EP]   =   36.1 kg[yield]/ha per mm[EP]
+
+ N applied during growing season           210.0 kg[N applied]/ha
+   Dry Matter Productivity                  55.8 kg[DM]/kg[N applied]
+   Yield Productivity                       41.4 kg[yield]/kg[N applied]
+
+ N uptake during growing season            118.9 kg[N uptake]/ha
+   Dry Matter Productivity                  98.7 kg[DM]/kg[N uptake]
+   Yield Productivity                       73.1 kg[yield]/kg[N uptake]
+
+--------------------------------------------------------------------------------------------------------------
+
+          WHEAT YIELD :     8695 kg/ha    [Dry weight] 
+
+**************************************************************************************************************
+  
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 10:52:35
+
+*RUN   6        : 210 KG N/HA               CSCER048 RORO7401    8
+ MODEL          : CSCER048 - Wheat
+ EXPERIMENT     : RORO7401 WH N RESPONSE,ROTHAMSTED  8FE(N)  (DSSAT3)
+ DATA PATH      :
+ TREATMENT  8   : 210 KG N/HA               CSCER048
+
+
+ CROP           : Wheat            CULTIVAR : MARIS FUNDIN     ECOTYPE :UKWH01
+ STARTING DATE  : OCT 31 1976
+ PLANTING DATE  : NOV  6 1974      PLANTS/m2 :   277.0    ROW SPACING :  17.cm
+ WEATHER        : RORO.CLI
+ SOIL           : IBWH980020     TEXTURE : -99   - Rothamsted
+ SOIL INIT COND : DEPTH:155cm EXTR. H2O:237.5mm  NO3: 44.4kg/ha  NH4: 34.3kg/ha
+ WATER BALANCE  : IRRIGATE ON REPORTED DATE(S)
+ IRRIGATION     :        0 mm IN     0 APPLICATIONS
+ NITROGEN BAL.  : SOIL-N & N-UPTAKE SIMULATION; NO N-FIXATION
+ N-FERTILIZER   :      210 kg/ha IN     1 APPLICATIONS
+ RESIDUE/MANURE : INITIAL :  3000 kg/ha ;       0 kg/ha IN     0 APPLICATIONS
+ ENVIRONM. OPT. : DAYL=    0.00  SRAD=    0.00  TMAX=    0.00  TMIN=    0.00
+                  RAIN=    0.00  CO2 =    0.00  DEW =    0.00  WIND=    0.00
+ SIMULATION OPT : WATER   :Y  NITROGEN:Y  N-FIX:N  PHOSPH :N  PESTS  :N
+                  PHOTO   :C  ET      :R  INFIL:S  HYDROL :R  SOM    :G
+                  CO2 333ppm  NSWIT   :1  EVAP :R  SOIL   :2  STEMP  :D
+ MANAGEMENT OPT : PLANTING:R  IRRIG   :R  FERT :R  RESIDUE:N  HARVEST:M
+                  WEATHER :W  TILLAGE :N
+
+*SUMMARY OF SOIL AND GENETIC INPUT PARAMETERS
+
+   SOIL LOWER UPPER   SAT  EXTR  INIT   ROOT   BULK     pH    NO3    NH4    ORG
+  DEPTH LIMIT LIMIT    SW    SW    SW   DIST   DENS                          C
+   cm   cm3/cm3    cm3/cm3    cm3/cm3         g/cm3         ugN/g  ugN/g     %
+-------------------------------------------------------------------------------
+  0-  5 0.110 0.280 0.330 0.170 0.330   1.00   1.10   7.00   6.00   3.00   1.16
+  5- 15 0.130 0.300 0.375 0.170 0.330   0.95   1.15   7.00   5.50   3.00   1.08
+ 15- 25 0.150 0.320 0.420 0.170 0.330   0.90   1.20   7.00   5.00   3.00   1.00
+ 25- 35 0.220 0.370 0.420 0.150 0.330   0.70   1.25   7.00   4.00   3.00   0.68
+ 35- 45 0.220 0.370 0.420 0.150 0.330   0.70   1.25   7.00   4.00   3.00   0.68
+ 45- 55 0.220 0.370 0.420 0.150 0.330   0.50   1.25   7.00   3.00   2.00   0.26
+ 55- 65 0.220 0.370 0.420 0.150 0.330   0.50   1.25   7.00   3.00   2.00   0.26
+ 65- 95 0.220 0.370 0.420 0.150 0.330   0.20   1.25   7.00   2.00   2.00   0.25
+ 95-125 0.220 0.370 0.420 0.150 0.330   0.10   1.25   7.00   0.50   1.00   0.20
+125-155 0.220 0.370 0.420 0.150 0.330   0.05   1.25   7.00   0.50   0.50   0.20
+
+TOT-155  32.0  55.7  64.2  23.8  51.2  <--cm   -  kg/ha-->   44.4   34.3  78675
+SOIL ALBEDO    : 0.14      EVAPORATION LIMIT : 6.00         MIN. FACTOR  : 1.00
+RUNOFF CURVE # :60.00      DRAINAGE RATE     : 0.50         FERT. FACTOR : 1.00
+
+ Wheat            CULTIVAR: IB1015-MARIS FUNDIN       ECOTYPE: UKWH01
+   P1V   P1D    P5    G1    G2    G3 PHINT
+  53.0  82.6 529.3  47.0  60.9  6.67 100.0
+
+
+*SIMULATED CROP AND SOIL STATUS AT MAIN DEVELOPMENT STAGES
+  
+ RUN NO.      6   N RESPONSE,ROTHAMSTED  8FE(N)  (DSSAT3)                     
+
+ ...... DATE ......  GROWTH STAGE BIOMASS   LEAF       CROP N      STRESS
+ YEARDOY DOM MON DAP ............. kg/ha AREA NUMBER  kg/ha   %   H2O    N
+ 1976310   5 Nov 366 7 Sowing         0  0.00   0.0     0   0.0  0.00  0.00
+ 1976312   7 Nov   2 8 Germinate      0  0.00   0.0     0   0.0  0.00  0.00
+ 1976316  11 Nov   6 9 Emergence      0  0.00   0.0     0   0.0  0.00  0.00
+ 1977128   8 May 184 1 Term Spklt  1977  1.12  11.2    22   1.1  0.00  0.14
+ 1977154   3 Jun 210 2 End Veg     5472  2.96  14.2    58   1.1  0.00  0.00
+ 1977167  16 Jun 223 3 End Ear Gr  8039  2.52  14.2    55   0.7  0.00  0.00
+ 1977183   2 Jul 239 4 Beg Gr Fil 10671  2.23  14.2    93   0.9  0.00  0.00
+ 1977214   2 Aug 270 5 End Gr Fil 13220  0.25  14.2   226   1.7  0.00  0.60
+ 1977214   2 Aug 270 6 Harvest    13220  0.25  14.2   226   1.7  0.00  1.00
+  
+
+*MAIN GROWTH AND DEVELOPMENT VARIABLES
+
+@     VARIABLE                             SIMULATED     MEASURED
+      --------                             ---------     --------
+      Emergence (DAP)                            6          -99
+      Anthesis (DAP)                           227            0
+      Maturity (DAP)                           270          -99
+      Product wt (kg dm/ha;no loss)          10506          -99
+      Product unit weight (g dm)             0.025        -99.0
+      Product number (no/m2)                 41943          -99
+      Product number (no/group)              147.3        -99.0
+      Product harvest index (ratio)           0.79       -99.00
+      Maximum leaf area index                  3.0        -99.0
+      Final leaf number (one axis)            14.2        -99.0
+      Final shoot number (#/m2)                285          -99
+      Canopy (tops) wt (kg dm/ha)            13220          -99
+      Vegetative wt (kg dm/ha)                2714          -99
+      Root wt (kg dm/ha)                      1166          -99
+      Assimilate wt (kg dm/ha)               15295          -99
+      Senesced wt (kg dm/ha)                   157          -99
+      Reserves wt (kg dm/ha)                    15          -99
+      N uptake (kg/ha)                       241.0        -99.0
+      N senesced (kg/ha)                       2.2        -99.0
+      Above-ground N (kg/ha)                 225.6        -99.0
+      Root N (kg/ha)                          14.7        -99.0
+      Vegetative N (kg/ha)                    16.0        -99.0
+      Product N (kg/ha)                      209.6        -99.0
+      Product N harvest index (ratio)         0.93       -99.00
+      Product N (%)                            2.0        -99.0
+      Vegetative N (%)                         0.6        -99.0
+      Leaf+stem wt,anthesis (kg dm/ha)        8698          -99
+      Leaf+stem N,anthesis (kg/ha)            54.3        -99.0
+      Leaf N,anthesis (%)                      3.0        -99.0
+
+*ENVIRONMENTAL AND STRESS FACTORS
+
+ |-----Development Phase------|-------------Environment--------------|----------------Stress-----------------|
+                              |--------Average-------|---Cumulative--|         (0=Min, 1=Max Stress)         |
+                         Time  Temp  Temp Solar Photop         Evapo |----Water---|--Nitrogen--|--Phosphorus-|
+                         Span   Max   Min   Rad  [day]   Rain  Trans  Photo         Photo         Photo
+                         days    °C    °C MJ/m2     hr     mm     mm  synth Growth  synth Growth  synth Growth
+--------------------------------------------------------------------------------------------------------------
+ Germinate  - Term Spklt  178   9.4   2.0   5.7  11.50  420.6  170.4  0.000  0.000  0.137  0.137 -99.00 -99.00
+ Term Spklt - End Veg      26  15.9   7.1  14.9  17.44   54.1   70.3  0.000  0.000  0.001  0.001 -99.00 -99.00
+ End Veg    - End Ear Gr   13  20.7  10.8  18.5  18.32   40.5   47.9  0.000  0.000  0.000  0.000 -99.00 -99.00
+ End Ear Gr - Beg Gr Fil   16  16.4   8.6  14.5  18.48   66.6   42.9  0.000  0.000  0.000  0.000 -99.00 -99.00
+ Beg Gr Fil - End Gr Fil   31  22.7  11.6  18.9  17.77   25.3   97.9  0.000  0.000  0.602  0.602 -99.00 -99.00
+  
+ Germinate  - End Gr Fil  264  12.6   4.4   9.3  13.58  607.1  429.5  0.000  0.000  0.163  0.163 -99.00 -99.00
+--------------------------------------------------------------------------------------------------------------
+
+
+*RESOURCE PRODUCTIVITY
+
+ Growing season length: 264 days 
+
+ Precipitation during growth season        607.1 mm[rain]
+   Dry Matter Productivity                  2.18 kg[DM]/m3[rain]          =   21.8 kg[DM]/ha per mm[rain]
+   Yield Productivity                       1.73 kg[grain yield]/m3[rain] =   17.3 kg[yield]/ha per mm[rain]
+
+ Evapotranspiration during growth season   429.5 mm[ET]
+   Dry Matter Productivity                  3.08 kg[DM]/m3[ET]            =   30.8 kg[DM]/ha per mm[ET]
+   Yield Productivity                       2.45 kg[grain yield]/m3[ET]   =   24.5 kg[yield]/ha per mm[ET]
+
+ Transpiration during growth season        246.6 mm[EP]
+   Dry Matter Productivity                  5.36 kg[DM]/m3[EP]            =   53.6 kg[DM]/ha per mm[EP]
+   Yield Productivity                       4.26 kg[grain yield]/m3[EP]   =   42.6 kg[yield]/ha per mm[EP]
+
+ N applied during growing season           210.0 kg[N applied]/ha
+   Dry Matter Productivity                  63.0 kg[DM]/kg[N applied]
+   Yield Productivity                       50.0 kg[yield]/kg[N applied]
+
+ N uptake during growing season            241.0 kg[N uptake]/ha
+   Dry Matter Productivity                  54.8 kg[DM]/kg[N uptake]
+   Yield Productivity                       43.6 kg[yield]/kg[N uptake]
+
+--------------------------------------------------------------------------------------------------------------
+
+          WHEAT YIELD :    10506 kg/ha    [Dry weight] 
+
+**************************************************************************************************************

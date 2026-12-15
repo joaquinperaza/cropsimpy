@@ -178,9 +178,17 @@ class Stemp:
 
     def daily_output(self, yrdoy: int, das: int) -> dict[str, float]:
         """Return today's values of the variables DSSAT writes to ``SoilTemp.OUT``."""
-        year, doy = divmod(yrdoy, 1000)
-        record = {"YEAR": year, "DOY": doy, "DAS": das, "TS0D": self.srftemp}
-        n_lyr = min(10, max(4, self.soilprop.nlayr))
-        for layer in range(1, n_lyr + 1):
-            record[f"TS{layer}D" if layer < 10 or n_lyr < 10 else "TS10"] = self.st[layer]
-        return record
+        return opstemp_record(yrdoy, das, self.srftemp, self.st, self.soilprop.nlayr)
+
+
+def opstemp_record(
+    yrdoy: int, das: int, srftemp: float, st: Sequence[float], nlayr: int
+) -> dict[str, float]:
+    """Return the values that ``OPSTEMP`` writes to ``SoilTemp.OUT`` for a day: the temperature
+    of the surface and of the first layers (at least 4, at most 10)."""
+    year, doy = divmod(yrdoy, 1000)
+    record = {"YEAR": year, "DOY": doy, "DAS": das, "TS0D": srftemp}
+    n_lyr = min(10, max(4, nlayr))
+    for layer in range(1, n_lyr + 1):
+        record[f"TS{layer}D" if layer < 10 or n_lyr < 10 else "TS10"] = st[layer]
+    return record

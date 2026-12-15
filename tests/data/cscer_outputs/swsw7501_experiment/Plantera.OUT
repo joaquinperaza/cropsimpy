@@ -1,0 +1,30 @@
+$ERRORS (A-FILE DATA)
+
+! This file presents the differences between simulated and
+! single-time measured values (eg.date of anthesis,yield) for
+! individual runs. The abbreviations are based on those
+! listed in the DATA.CDE file, with the simple abbreviation
+! indicating the simulated value,the basic abbreviation plus
+! a final E the error. The units for the latter are days for
+! time differences (EDAP,ADAP,MDAP) and percentages of
+! simulated values for the remainder.,
+ 
+! As usual, a -99 indicates that no data were available.
+
+*ERRORS(A)::SWSW7501WH 1 N RESPONSE,SWIF CSCER048                             
+
+@  RUN EXCODE       TRNO RN    CR    EDAP   EDAPE    ADAP   ADAPE    MDAP   MDAPE    HWAH   HWAHE    HWUM   HWUME    H#AM   H#AME    H#GM   H#GME    LAIX   LAIXE    L#SM   L#SME    S#AM   S#AME    CWAM   CWAME    VWAM   VWAME    HIAM   HIAME    HN%M   HN%ME    CNAM   CNAME    HNAM   HNAME
+     1 SWSW7501WH      1  0    WH       5     -99      59     -99      88    -220    1340     -21   0.042      53    3165    -158     6.1    -239     1.6      24     8.9     -99     520      24    3501      -8    2161       0   0.383     -12     2.0     -34      36     -45      27     -61
+     2 SWSW7501WH      2  0    WH       5     -99      59     -99      88    -220    1892      17   0.056      65    3387    -144     6.1    -228     1.9      14     8.9     -99     553      26    4077       3    2186      -9   0.464      14     2.0     -36      48     -11      38     -13
+     3 SWSW7501WH      3  0    WH       5     -99      59     -99      88    -220    2111      17   0.059      70    3564    -177     6.3    -199     1.8      17     8.9     -99     569       8    4358      -6    2247     -27   0.484      21     2.3     -25      59     -12      48      -4
+     4 SWSW7501WH      4  0    WH       5     -99      59     -99      88    -220    2173      20   0.059      73    3668    -202     6.4    -200     1.7       0     8.9     -99     572      -1    4482     -12    2309     -43   0.485      29     2.6     -14      66      -7      56       9
+     5 SWSW7501WH      5  0    WH       5     -99      59     -99      88    -220    2227       9   0.059      67    3760    -174     6.5    -175     1.7     -20     8.9     -99     577       0    4555     -11    2328     -30   0.489      18     2.6     -13      69     -14      59      -3
+     6 SWSW7501WH      6  0    WH       5     -99      59     -99      88    -220    2282       4   0.059      62    3852    -163     6.6    -167     1.7     -47     8.9     -99     584       2    4597     -12    2315     -28   0.496      14     2.7      -7      72     -13      62      -3
+     7 SWSW7501WH      7  0    WH       5     -99      59     -99      88    -220    2311      -2   0.059      65    3902    -192     6.6    -201     1.7     -12     8.9     -99     593       3    4634     -20    2323     -37   0.499      14     2.7      -8      73     -21      63     -11
+     8 SWSW7501WH      8  0    WH       5     -99      59     -99      88    -220    1817     -52   0.032      17    5721     -84     8.9    -167     2.1      36     8.9     -99     644      31    6495       6    4678      28   0.280     -61     2.0     -21      52     -57      36     -84
+     9 SWSW7501WH      9  0    WH       5     -99      59     -99      88    -220    2522     -50   0.034      25    7314     -99    10.1    -138     2.6      45     8.9     -99     727      16    8336      -2    5814      19   0.303     -48     2.0     -25      70     -66      50     -88
+    10 SWSW7501WH     10  0    WH       5     -99      59     -99      88    -220    3313     -25   0.041      40    8111    -107    10.6    -141     2.9      26     8.9     -99     766      14    9367       4    6054      19   0.354     -30     2.0     -30      88     -52      66     -63
+    11 SWSW7501WH     11  0    WH       5     -99      59     -99      88    -220    4063      -8   0.048      46    8464    -102    10.8    -140     3.0      23     8.9     -99     782      16   10052       6    5988      16   0.404     -15     2.0     -28     104     -36      81     -38
+    12 SWSW7501WH     12  0    WH       5     -99      59     -99      88    -220    4840       9   0.056      56    8645    -106    11.0    -130     3.0      10     8.9     -99     789      10   10323       2    5484      -4   0.469       7     2.0     -30     120     -23      97     -18
+    13 SWSW7501WH     13  0    WH       5     -99      59     -99      88    -220    5174      -5   0.059      59    8735    -115    11.0    -131     3.0      -6     8.9     -99     795       7   10682       7    5508      18   0.484     -13     2.4      -9     148     -15     124     -14
+    14 SWSW7501WH     14  0    WH       5     -99      59     -99      88    -220    5196       6   0.059      60    8772    -137    11.0    -121     3.1      -6     8.9     -99     799      -7   11170       9    5974      12   0.465      -4     2.8       4     171       3     147      10

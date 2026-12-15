@@ -1,0 +1,89 @@
+*INFO DETAIL FILE
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 08:22:39
+
+*RUN   1        : RAINFED LOW NITROGEN               UFGA8201    1
+
+ EXPERIMENT     : UFGA8201 MZ NIT X IRR, GAINESVILLE 2N*3I
+ DATA PATH      :
+ TREATMENT  1   : RAINFED LOW NITROGEN
+  
+
+ MAKEFW  YEAR DOY =    0   0
+ Y4KDOY - Weather file                                                         
+ Not able to find 7-digits first weather date                                  
+ Set simulation to 5-digits first weather date                                 
+
+ CSM     YEAR DOY = 1982  56
+ RNMODE = C                                                                    
+ PATHEX =                                                                      
+ FILEX  = UFGA8201.MZX                                                         
+ FILEB  =                                                                      
+ FILEIO = DSSAT48.INP                                                          
+ MODEL  = MZCER048                                                             
+ TRTNUM =     1                                                                
+
+ SOILDYN  YEAR DOY = 1982  56
+ The soil file has missing or invalid data.                                    
+ Default values have been used for these variables:                            
+   STONES, ADCOEF, SAEA, CEC                                                   
+ These defaults may or may not be important to your results.                   
+
+ RETC  YEAR DOY = 1982  56
+ Soil RETC parameters:                                                         
+  LYR DS  SWCN   WCR    Hb Lambd  Alpha     m     n Texture                    
+   1   5-99.00 0.010   3.9 0.439  0.009 0.387 1.632 ClayLoam                   
+   2  15-99.00 0.010   2.6 0.419  0.010 0.394 1.651 ClayLoam                   
+   3  30-99.00 0.010   2.6 0.419  0.010 0.394 1.651 ClayLoam                   
+   4  45-99.00 0.010   2.6 0.419  0.010 0.394 1.651 ClayLoam                   
+   5  60-99.00 0.010   2.6 0.419  0.010 0.394 1.651 ClayLoam                   
+   6  90-99.00 0.011   2.6 0.398  0.010 0.377 1.606 ClayLoam                   
+   7 120-99.00 0.011   2.6 0.398  0.010 0.377 1.606 ClayLoam                   
+   8 150-99.00 0.011   9.6 0.495  0.006 0.383 1.620 ClayLoam                   
+   9 180-99.00 0.027  14.4 0.439  0.004 0.345 1.527 ClayLoam                   
+
+ SETPM     YEAR DOY = 1982  56
+ Simulating flat surface with no plastic mulch.                                                                               
+
+ SOILDYN  YEAR DOY = 1982  56
+ Soil ID: IBMZ910014                                                           
+ MILLHOPPER FINE SAND                                                          
+ LOAMY,SILIC,HYPERTH ARENIC PALEUDULT                                          
+   SALB SWCON    CN  DMOD  SLPF SMPX                                           
+   0.18  0.65  60.0  1.00  0.92 IB001                                          
+ Soil layer distribution method: 2                                             
+      DS DLAYR    LL   DUL   SAT  Root    BD    OC  CLAY  SILT  SAND           
+ LYR  cm    cm  frac  frac  frac  Grow g/cm3     %     %     %     %    pH     
+   1   5     5 0.026 0.096 0.230 1.000  1.30  2.00  30.0  30.0  40.0   7.0     
+   2  15    10 0.025 0.086 0.230 1.000  1.30  1.00  30.0  30.0  40.0   7.0     
+   3  30    15 0.025 0.086 0.230 0.700  1.40  1.00  30.0  30.0  40.0   7.0     
+   4  45    15 0.025 0.086 0.230 0.300  1.40  0.50  30.0  30.0  40.0   7.0     
+   5  60    15 0.025 0.086 0.230 0.300  1.40  0.50  30.0  30.0  40.0   7.0     
+   6  90    30 0.028 0.090 0.230 0.050  1.45  0.10  30.0  30.0  40.0   7.0     
+   7 120    30 0.028 0.090 0.230 0.030  1.45  0.10  30.0  30.0  40.0   7.0     
+   8 150    30 0.029 0.130 0.230 0.002  1.45  0.04  30.0  30.0  40.0   7.0     
+   9 180    30 0.070 0.258 0.360 0.000  1.20  0.24  30.0  30.0  40.0   7.0     
+
+ SOILDYN  YEAR DOY = 1982  56
+ Additional soil properties                                                    
+                Convert                                                        
+    Cation Adsrp  ppm /  SLCF                                                  
+   L  Exch  Coef  kg/ha     %                                                  
+   1  20.0   0.0   1.54   0.0                                                  
+   2  15.5   0.0   0.77   0.0                                                  
+   3  15.5   0.0   0.48   0.0                                                  
+   4  15.5   0.0   0.48   0.0                                                  
+   5  15.5   0.0   0.48   0.0                                                  
+   6  15.5   0.0   0.23   0.0                                                  
+   7  15.5   0.0   0.23   0.0                                                  
+   8  15.5   0.0   0.23   0.0                                                  
+   9  15.5   0.0   0.28   0.0                                                  
+
+ CO2VAL  YEAR DOY = 1982  56
+  818 CO2 data points read from file.                                          
+ ///opt/dssat/StandardData/CO2048.WDA                                          
+
+ ENDRUN  YEAR DOY = 1982 187
+ Normal end of run        1                                                    

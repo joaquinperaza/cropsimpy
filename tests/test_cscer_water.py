@@ -37,6 +37,8 @@ SUMMARY_CODES = [
     "ROCM",
     "DRCM",
     "SWXM",
+    "CRST",
+    "CH4EM",  # -99: no methane without the nitrogen balance
 ]
 
 
@@ -149,9 +151,8 @@ def test_soil_temperature_matches_dssat_at_the_printed_precision(case_and_result
 
 def test_weather_matches_dssat_at_the_printed_precision(case_and_result):
     case, result = case_and_result
-    # All but VPDF, VPD, OZON7 and WDATE, which cropsimpy does not produce.
-    codes = check(case, "Weather.OUT", result.weather, case.days, 19)
-    assert len(codes) == 23
+    codes = check(case, "Weather.OUT", result.weather, case.days, 23)
+    assert len(codes) == 23  # Every column of Weather.OUT
 
 
 def test_season_results_match_dssat_summary(case_and_result):
@@ -217,18 +218,9 @@ def ksas(**changes: str) -> dict:
 @pytest.mark.parametrize(
     ("option", "value"),
     [
-        ("mesom", "P"),  # CENTURY organic matter
-        ("irrig", "A"),  # Automatic irrigation
-        ("resid", "A"),  # Automatic residue application
+        ("evapo", "Z"),  # The hourly energy balance (ETPHOT), with leaf photosynthesis
     ],
 )
 def test_an_option_that_is_not_ported_is_refused(option, value):
     with pytest.raises(NotImplementedError):
         simulate(**ksas(**{option: value}))
-
-
-def test_flood_operations_are_refused():
-    arguments = ksas() | {"treatment": 4}
-    arguments["experiment"].irrigation(1).events[0].irop = "IR009"  # Bund height
-    with pytest.raises(NotImplementedError, match="IR009"):
-        simulate(**arguments)

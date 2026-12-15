@@ -1,0 +1,15 @@
+*WATER BALANCE SUMMARY OUTPUT FILE
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 09:20:18
+
+*RUN   1        : N1*C1 40N;A.Abiad         CSCER048 IEBR8201    3
+ MODEL          : CSCER048 - Barley
+ EXPERIMENT     : IEBR8201 BA N RESPONSE,ICARDA  2FE(N)*2CU  (DSSAT3)
+ DATA PATH      :
+ TREATMENT  3   : N1*C1 40N;A.Abiad         CSCER048
+  
+
+!                           |----- Initial Water Content (mm) -----|------ Final Water Content (mm) -------|-------- Water Additions (mm) ---------|--------------- Water Losses (mm) ---------------|-----------|
+!                           |    Soil     Mulch     Flood      Snow      Soil     Mulch     Flood      Snow    Precip     Irrig   LatFlow   Residue      Evap  Transpir    Runoff  Drainage   Tile Dr     Balance
+@  Run FILEX          TN CR     SWTDi     MWTDi     FWTDi    SNOWDi      SWTD      MWTD      FWTD     SNOWD      PRCM      IRRC     LATFC     RESAC      ESCM      EPCM      ROCM      DRCM      TDFC     CUMWBAL
+     1 IEBR8201.BAX    3 BA    248.50      0.00      0.00      0.00    244.54      0.02      0.00      0.00    247.10      0.00      0.00      0.02    172.23     78.73      0.10      0.00      0.00      0.0001

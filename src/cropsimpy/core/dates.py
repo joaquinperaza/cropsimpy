@@ -43,14 +43,53 @@ def yr_doy(yrdoy: int) -> tuple[int, int]:
     return divmod(yrdoy, 1000)
 
 
+def add_years(yrdoy: int, years: int) -> int:
+    """Move a ``YRDOY`` date by a number of years, keeping its day of the year.
+
+    That is how DSSAT-CSM moves the dates of the operations in the seasons of a seasonal run
+    and in the runs of a sequence: ``(YR + MULTI - 1) * 1000 + IDATE``. Day 366 stays day 366
+    in a year that has 365 days, as in DSSAT.
+    """
+    yr = int(yrdoy / 1000)  # YR_DOY: Fortran's division, which truncates toward zero
+    doy = yrdoy - yr * 1000
+    return (yr + years) * 1000 + doy
+
+
 def incyd(yrdoy: int, days: int) -> int:
     """Return the ``YRDOY`` that lies ``days`` after ``yrdoy`` (before it if negative)."""
     return to_yrdoy(from_yrdoy(yrdoy) + timedelta(days=days))
 
 
+def doyc(yr: int, doy: int) -> int:
+    """Return the day of the century of a year and a day of the year (``DOYC``).
+
+    Every fourth year counts as a leap year, with no exception for century years.
+    """
+    nleap = _int(yr - 1, 4)
+    return nleap * 366 + (yr - nleap - 1) * 365 + doy
+
+
 def timdif(yrdoy1: int, yrdoy2: int) -> int:
-    """Return the number of days from ``yrdoy1`` to ``yrdoy2``."""
-    return (from_yrdoy(yrdoy2) - from_yrdoy(yrdoy1)).days
+    """Return the number of days from ``yrdoy1`` to ``yrdoy2`` (``TIMDIF``).
+
+    A literal translation: DSSAT-CSM calls it with placeholder dates too (-99 for a date that
+    is not known, 9999999 for a planting that has not happened yet), and the management
+    modules rely on what it returns for them: days since the year 0 for the first, a negative
+    number for the second.
+    """
+    difference = yrdoy2 - yrdoy1
+    # If the time difference involves a change of year, use the days of the century.
+    if difference > 365 or difference < -365:
+        yr1 = _int(yrdoy1, 1000)
+        yr2 = _int(yrdoy2, 1000)
+        difference = doyc(yr2, yrdoy2 - yr2 * 1000) - doyc(yr1, yrdoy1 - yr1 * 1000)
+    return difference
+
+
+def _int(numerator: int, denominator: int) -> int:
+    """Return ``INT(numerator / denominator)`` of integers: truncated toward zero."""
+    quotient = abs(numerator) // denominator
+    return quotient if numerator >= 0 else -quotient
 
 
 def cstimdif(yrdoy1: int, yrdoy2: int) -> int:

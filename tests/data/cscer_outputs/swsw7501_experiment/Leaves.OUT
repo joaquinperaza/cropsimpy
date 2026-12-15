@@ -1,0 +1,252 @@
+$LEAF SIZES
+
+*RUN 1    :SWSW7501WH 1 N RESPONSE,SWIF CSCER048                             
+
+! LEAF NUMBER    8.9
+! LEAF NUMBER WHEN INCREASE FACTOR CHANGED   4.0
+! AREA OF LEAF WHEN FACTOR CHANGED   3.65
+
+@ LNUM AREAP AREA1 AREAT AREAS  T#PL  T#AL  WFLF  NFLF  AFLF  TFLF DAYSG
+     1   3.0   1.5   1.5   1.5   1.0   250   0.4   0.0   0.0   0.0   4.0
+     2   3.1   2.2   2.2   2.2   1.0   250   0.3   0.4   0.0   0.0   3.0
+     3   3.3   1.5   1.5   1.5   1.0   250   0.2   0.5   0.0   0.0   7.0
+     4   3.5   1.8   2.0   2.0   1.5   364   0.0   0.5   0.0   0.0   6.0
+     5   3.6   2.3   3.7   3.7   2.3   574   0.0   0.3   0.0   0.0   6.0
+     6   4.7   3.8   9.9   9.9   3.0   742   0.0   0.2   0.0   0.0   5.0
+     7   6.2   4.3  13.3  13.3   4.1  1029   0.0   0.2   0.0   0.1   4.0
+     8   8.0   4.1  16.5  16.5   4.7  1170   0.0   0.4   0.0   0.1   4.0
+     9  10.4   4.8  19.6  19.6   2.1   520   0.2   0.5   0.1   0.0   4.0
+  
+! LNUM  = Number of leaf on main axis
+! AREAP = Potential area of leaf (cm2)
+! AREA1 = Area of leaf on main axis (cm2)
+! AREAT = Area of leaves on all axes at leaf position (cm2) 
+! AREAS = Area of leaves senesced at leaf position (cm2)
+! T#PL  = Tiller number/plant at leaf position
+! T#AL  = Tiller number/area(m2) at leaf position
+! WFLF  = Water stress factor for leaf (0-1,0=0 stress)
+! NFLF  = N stress factor for leaf (0-1,0=0 stress)
+! AFLF  = Assimilate factor for leaf (0-1,0=0 no limitation)
+! TFLF  = Temperature factor for leaf (0-1,1=0 no limitation)
+! DAYSG = Number of days of growth   
+
+*RUN 2    :SWSW7501WH 2 N RESPONSE,SWIF CSCER048                             
+
+! LEAF NUMBER    8.9
+! LEAF NUMBER WHEN INCREASE FACTOR CHANGED   4.0
+! AREA OF LEAF WHEN FACTOR CHANGED   3.65
+
+@ LNUM AREAP AREA1 AREAT AREAS  T#PL  T#AL  WFLF  NFLF  AFLF  TFLF DAYSG
+     1   3.0   1.4   1.4   1.4   1.0   250   0.4   0.0   0.0   0.0   4.0
+     2   3.1   2.3   2.3   2.3   1.0   250   0.3   0.3   0.0   0.0   3.0
+     3   3.3   1.7   1.7   1.7   1.0   250   0.3   0.4   0.0   0.0   7.0
+     4   3.5   2.1   2.4   2.4   1.5   386   0.0   0.4   0.0   0.0   6.0
+     5   3.6   2.6   4.8   4.8   2.5   614   0.0   0.3   0.0   0.0   6.0
+     6   4.7   4.1  11.1  11.1   3.2   797   0.0   0.1   0.0   0.0   5.0
+     7   6.2   4.7  16.4  16.4   4.4  1112   0.0   0.2   0.0   0.1   4.0
+     8   8.0   4.5  19.5  19.5   5.1  1267   0.1   0.3   0.0   0.1   4.0
+     9  10.4   5.1  21.7  21.7   2.2   553   0.4   0.5   0.3   0.0   4.0
+
+*RUN 3    :SWSW7501WH 3 N RESPONSE,SWIF CSCER048                             
+
+! LEAF NUMBER    8.9
+! LEAF NUMBER WHEN INCREASE FACTOR CHANGED   4.0
+! AREA OF LEAF WHEN FACTOR CHANGED   3.65
+
+@ LNUM AREAP AREA1 AREAT AREAS  T#PL  T#AL  WFLF  NFLF  AFLF  TFLF DAYSG
+     1   3.0   1.5   1.5   1.5   1.0   250   0.4   0.0   0.0   0.0   4.0
+     2   3.1   2.2   2.2   2.2   1.0   250   0.3   0.3   0.0   0.0   3.0
+     3   3.3   1.9   1.9   1.9   1.0   250   0.2   0.4   0.0   0.0   7.0
+     4   3.5   2.3   2.7   2.7   1.6   401   0.0   0.3   0.0   0.0   6.0
+     5   3.6   2.8   5.3   5.3   2.6   647   0.0   0.2   0.0   0.0   6.0
+     6   4.7   4.4  12.6  12.6   3.4   843   0.0   0.1   0.0   0.0   5.0
+     7   6.2   4.9  17.8  17.8   4.7  1177   0.1   0.1   0.0   0.1   4.0
+     8   8.0   4.3  19.3  19.3   5.2  1307   0.3   0.3   0.0   0.1   4.0
+     9  10.4   4.2  18.6  18.6   2.3   569   0.6   0.4   0.3   0.0   4.0
+
+*RUN 4    :SWSW7501WH 4 N RESPONSE,SWIF CSCER048                             
+
+! LEAF NUMBER    8.9
+! LEAF NUMBER WHEN INCREASE FACTOR CHANGED   4.0
+! AREA OF LEAF WHEN FACTOR CHANGED   3.65
+
+@ LNUM AREAP AREA1 AREAT AREAS  T#PL  T#AL  WFLF  NFLF  AFLF  TFLF DAYSG
+     1   3.0   1.6   1.6   1.6   1.0   250   0.4   0.0   0.0   0.0   4.0
+     2   3.1   2.2   2.2   2.2   1.0   250   0.3   0.4   0.0   0.0   3.0
+     3   3.3   2.0   2.0   2.0   1.0   250   0.2   0.4   0.0   0.0   7.0
+     4   3.5   2.5   3.0   3.0   1.6   411   0.0   0.3   0.0   0.0   6.0
+     5   3.6   2.9   6.1   6.1   2.7   667   0.0   0.2   0.0   0.0   6.0
+     6   4.7   4.5  12.9  12.9   3.5   868   0.0   0.0   0.0   0.0   5.0
+     7   6.2   4.9  17.9  17.9   4.8  1199   0.1   0.1   0.0   0.1   4.0
+     8   8.0   4.1  18.5  18.5   5.2  1308   0.4   0.2   0.0   0.1   4.0
+     9  10.4   3.8  16.6  16.6   2.3   572   0.6   0.4   0.3   0.0   4.0
+
+*RUN 5    :SWSW7501WH 5 N RESPONSE,SWIF CSCER048                             
+
+! LEAF NUMBER    8.9
+! LEAF NUMBER WHEN INCREASE FACTOR CHANGED   4.0
+! AREA OF LEAF WHEN FACTOR CHANGED   3.65
+
+@ LNUM AREAP AREA1 AREAT AREAS  T#PL  T#AL  WFLF  NFLF  AFLF  TFLF DAYSG
+     1   3.0   1.6   1.6   1.6   1.0   250   0.4   0.0   0.0   0.0   4.0
+     2   3.1   2.2   2.2   2.2   1.0   250   0.3   0.3   0.0   0.0   3.0
+     3   3.3   2.0   2.0   2.0   1.0   250   0.2   0.3   0.0   0.0   7.0
+     4   3.5   2.6   3.1   3.1   1.7   416   0.0   0.3   0.0   0.0   6.0
+     5   3.6   3.0   6.2   6.2   2.7   677   0.0   0.1   0.0   0.0   6.0
+     6   4.7   4.6  13.6  13.6   3.5   880   0.0   0.0   0.0   0.0   5.0
+     7   6.2   4.9  18.0  18.0   4.8  1209   0.1   0.1   0.0   0.1   4.0
+     8   8.0   4.0  18.1  18.1   5.3  1319   0.4   0.2   0.0   0.1   4.0
+     9  10.4   3.6  16.2  16.2   2.3   577   0.6   0.3   0.3   0.0   4.0
+
+*RUN 6    :SWSW7501WH 6 N RESPONSE,SWIF CSCER048                             
+
+! LEAF NUMBER    8.9
+! LEAF NUMBER WHEN INCREASE FACTOR CHANGED   4.0
+! AREA OF LEAF WHEN FACTOR CHANGED   3.65
+
+@ LNUM AREAP AREA1 AREAT AREAS  T#PL  T#AL  WFLF  NFLF  AFLF  TFLF DAYSG
+     1   3.0   1.6   1.6   1.6   1.0   250   0.4   0.0   0.0   0.0   4.0
+     2   3.1   2.2   2.2   2.2   1.0   250   0.3   0.3   0.0   0.0   3.0
+     3   3.3   2.0   2.0   2.0   1.0   250   0.2   0.3   0.0   0.0   7.0
+     4   3.5   2.6   3.1   3.1   1.7   420   0.0   0.2   0.0   0.0   6.0
+     5   3.6   3.0   6.3   6.3   2.7   684   0.0   0.1   0.0   0.0   6.0
+     6   4.7   4.6  13.8  13.8   3.6   890   0.0   0.0   0.0   0.0   5.0
+     7   6.2   5.0  18.1  18.1   4.9  1225   0.1   0.1   0.0   0.1   4.0
+     8   8.0   3.9  17.6  17.6   5.4  1342   0.4   0.2   0.0   0.1   4.0
+     9  10.4   3.4  15.2  15.2   2.3   584   0.6   0.3   0.2   0.0   4.0
+
+*RUN 7    :SWSW7501WH 7 N RESPONSE,SWIF CSCER048                             
+
+! LEAF NUMBER    8.9
+! LEAF NUMBER WHEN INCREASE FACTOR CHANGED   4.0
+! AREA OF LEAF WHEN FACTOR CHANGED   3.65
+
+@ LNUM AREAP AREA1 AREAT AREAS  T#PL  T#AL  WFLF  NFLF  AFLF  TFLF DAYSG
+     1   3.0   1.6   1.6   1.6   1.0   250   0.4   0.0   0.0   0.0   4.0
+     2   3.1   2.2   2.2   2.2   1.0   250   0.3   0.3   0.0   0.0   3.0
+     3   3.3   2.1   2.1   2.1   1.0   250   0.2   0.3   0.0   0.0   7.0
+     4   3.5   2.6   3.2   3.2   1.7   421   0.0   0.2   0.0   0.0   6.0
+     5   3.6   3.0   6.4   6.4   2.7   687   0.0   0.1   0.0   0.0   6.0
+     6   4.7   4.6  13.8  13.8   3.6   893   0.0   0.0   0.0   0.0   5.0
+     7   6.2   5.0  18.4  18.4   5.0  1241   0.1   0.1   0.0   0.1   4.0
+     8   8.0   3.8  17.0  17.0   5.5  1375   0.4   0.2   0.0   0.1   4.0
+     9  10.4   3.3  15.2  15.2   2.4   593   0.7   0.3   0.2   0.0   4.0
+
+*RUN 8    :SWSW7501WH 8 N RESPONSE,SWIF CSCER048                             
+
+! LEAF NUMBER    8.9
+! LEAF NUMBER WHEN INCREASE FACTOR CHANGED   4.0
+! AREA OF LEAF WHEN FACTOR CHANGED   3.65
+
+@ LNUM AREAP AREA1 AREAT AREAS  T#PL  T#AL  WFLF  NFLF  AFLF  TFLF DAYSG
+     1   3.0   2.1   2.1   2.1   1.0   250   0.2   0.0   0.0   0.0   4.0
+     2   3.1   1.9   1.9   1.9   1.0   250   0.4   0.4   0.0   0.0   3.0
+     3   3.3   1.7   1.7   1.7   1.0   250   0.3   0.4   0.0   0.0   7.0
+     4   3.5   2.7   3.2   3.2   1.7   425   0.0   0.2   0.0   0.0   6.0
+     5   3.6   3.2   6.8   6.8   2.8   704   0.0   0.1   0.0   0.0   6.0
+     6   4.7   4.4  13.2  13.2   3.6   899   0.0   0.1   0.0   0.0   5.0
+     7   6.2   4.6  16.9  16.9   4.8  1211   0.0   0.2   0.0   0.1   4.0
+     8   8.0   4.6  20.7  20.7   5.5  1369   0.0   0.3   0.0   0.1   4.0
+     9  10.4   5.5  25.8  25.8   2.6   644   0.0   0.4   0.1   0.0   4.0
+
+*RUN 9    :SWSW7501WH 9 N RESPONSE,SWIF CSCER048                             
+
+! LEAF NUMBER    8.9
+! LEAF NUMBER WHEN INCREASE FACTOR CHANGED   4.0
+! AREA OF LEAF WHEN FACTOR CHANGED   3.65
+
+@ LNUM AREAP AREA1 AREAT AREAS  T#PL  T#AL  WFLF  NFLF  AFLF  TFLF DAYSG
+     1   3.0   2.1   2.1   2.1   1.0   250   0.2   0.0   0.0   0.0   4.0
+     2   3.1   2.0   2.0   2.0   1.0   250   0.5   0.4   0.0   0.0   3.0
+     3   3.3   2.1   2.1   2.1   1.0   250   0.2   0.3   0.0   0.0   7.0
+     4   3.5   3.0   3.7   3.7   1.8   447   0.0   0.1   0.0   0.0   6.0
+     5   3.6   3.4   7.8   7.8   3.0   742   0.0   0.0   0.0   0.0   6.0
+     6   4.7   4.7  14.7  14.7   3.8   951   0.0   0.0   0.0   0.0   5.0
+     7   6.2   5.3  20.4  20.4   5.2  1312   0.0   0.0   0.0   0.1   4.0
+     8   8.0   5.6  27.2  27.2   6.0  1504   0.0   0.1   0.0   0.1   4.0
+     9  10.4   6.7  32.2  32.2   2.9   727   0.0   0.3   0.1   0.0   4.0
+
+*RUN 10   SWSW7501WH 10,0 N RESPONSE,SWIF CSCER048                           
+
+! LEAF NUMBER    8.9
+! LEAF NUMBER WHEN INCREASE FACTOR CHANGED   4.0
+! AREA OF LEAF WHEN FACTOR CHANGED   3.65
+
+@ LNUM AREAP AREA1 AREAT AREAS  T#PL  T#AL  WFLF  NFLF  AFLF  TFLF DAYSG
+     1   3.0   2.1   2.1   2.1   1.0   250   0.2   0.0   0.0   0.0   4.0
+     2   3.1   2.0   2.0   2.0   1.0   250   0.5   0.3   0.0   0.0   3.0
+     3   3.3   2.1   2.1   2.1   1.0   250   0.2   0.2   0.0   0.0   7.0
+     4   3.5   3.1   3.9   3.9   1.8   455   0.0   0.1   0.0   0.0   6.0
+     5   3.6   3.4   7.9   7.9   3.0   753   0.0   0.0   0.0   0.0   6.0
+     6   4.7   4.7  15.3  15.3   3.8   962   0.0   0.0   0.0   0.0   5.0
+     7   6.2   5.5  21.0  21.0   5.3  1337   0.0   0.0   0.0   0.1   4.0
+     8   8.0   6.3  30.4  30.4   6.2  1548   0.0   0.0   0.0   0.1   4.0
+     9  10.4   7.6  37.6  37.6   3.1   766   0.0   0.2   0.1   0.0   4.0
+
+*RUN 11   SWSW7501WH 11,0 N RESPONSE,SWIF CSCER048                           
+
+! LEAF NUMBER    8.9
+! LEAF NUMBER WHEN INCREASE FACTOR CHANGED   4.0
+! AREA OF LEAF WHEN FACTOR CHANGED   3.65
+
+@ LNUM AREAP AREA1 AREAT AREAS  T#PL  T#AL  WFLF  NFLF  AFLF  TFLF DAYSG
+     1   3.0   2.1   2.1   2.1   1.0   250   0.2   0.0   0.0   0.0   4.0
+     2   3.1   2.0   2.0   2.0   1.0   250   0.5   0.3   0.0   0.0   3.0
+     3   3.3   2.1   2.1   2.1   1.0   250   0.3   0.2   0.0   0.0   7.0
+     4   3.5   3.2   3.9   3.9   1.8   457   0.0   0.1   0.0   0.0   6.0
+     5   3.6   3.5   7.9   7.9   3.0   755   0.0   0.0   0.0   0.0   6.0
+     6   4.7   4.7  15.3  15.3   3.9   965   0.0   0.0   0.0   0.0   5.0
+     7   6.2   5.5  21.0  21.0   5.4  1340   0.0   0.0   0.0   0.1   4.0
+     8   8.0   6.4  31.3  31.3   6.2  1553   0.0   0.0   0.0   0.1   4.0
+     9  10.4   8.3  40.7  40.7   3.1   782   0.0   0.1   0.1   0.0   4.0
+
+*RUN 12   SWSW7501WH 12,0 N RESPONSE,SWIF CSCER048                           
+
+! LEAF NUMBER    8.9
+! LEAF NUMBER WHEN INCREASE FACTOR CHANGED   4.0
+! AREA OF LEAF WHEN FACTOR CHANGED   3.65
+
+@ LNUM AREAP AREA1 AREAT AREAS  T#PL  T#AL  WFLF  NFLF  AFLF  TFLF DAYSG
+     1   3.0   2.1   2.1   2.1   1.0   250   0.2   0.0   0.0   0.0   4.0
+     2   3.1   2.0   2.0   2.0   1.0   250   0.4   0.3   0.0   0.0   3.0
+     3   3.3   2.1   2.1   2.1   1.0   250   0.2   0.2   0.0   0.0   7.0
+     4   3.5   3.2   4.0   4.0   1.8   457   0.0   0.1   0.0   0.0   6.0
+     5   3.6   3.5   8.0   8.0   3.0   756   0.0   0.0   0.0   0.0   6.0
+     6   4.7   4.7  15.3  15.3   3.9   966   0.0   0.0   0.0   0.0   5.0
+     7   6.2   5.5  21.0  21.0   5.4  1341   0.0   0.0   0.0   0.1   4.0
+     8   8.0   6.5  31.5  31.5   6.2  1554   0.0   0.0   0.0   0.1   4.0
+     9  10.4   8.6  42.4  42.4   3.2   789   0.0   0.1   0.1   0.0   4.0
+
+*RUN 13   SWSW7501WH 13,0 N RESPONSE,SWIF CSCER048                           
+
+! LEAF NUMBER    8.9
+! LEAF NUMBER WHEN INCREASE FACTOR CHANGED   4.0
+! AREA OF LEAF WHEN FACTOR CHANGED   3.65
+
+@ LNUM AREAP AREA1 AREAT AREAS  T#PL  T#AL  WFLF  NFLF  AFLF  TFLF DAYSG
+     1   3.0   2.1   2.1   2.1   1.0   250   0.2   0.0   0.0   0.0   4.0
+     2   3.1   2.0   2.0   2.0   1.0   250   0.4   0.3   0.0   0.0   3.0
+     3   3.3   2.1   2.1   2.1   1.0   250   0.2   0.2   0.0   0.0   7.0
+     4   3.5   3.2   4.0   4.0   1.8   458   0.0   0.1   0.0   0.0   6.0
+     5   3.6   3.5   8.0   8.0   3.0   757   0.0   0.0   0.0   0.0   6.0
+     6   4.7   4.7  15.3  15.3   3.9   966   0.0   0.0   0.0   0.0   5.0
+     7   6.2   5.5  21.0  21.0   5.4  1341   0.0   0.0   0.0   0.1   4.0
+     8   8.0   6.5  31.6  31.6   6.2  1555   0.0   0.0   0.0   0.1   4.0
+     9  10.4   8.9  43.7  43.7   3.2   795   0.0   0.1   0.1   0.0   4.0
+
+*RUN 14   SWSW7501WH 14,0 N RESPONSE,SWIF CSCER048                           
+
+! LEAF NUMBER    8.9
+! LEAF NUMBER WHEN INCREASE FACTOR CHANGED   4.0
+! AREA OF LEAF WHEN FACTOR CHANGED   3.65
+
+@ LNUM AREAP AREA1 AREAT AREAS  T#PL  T#AL  WFLF  NFLF  AFLF  TFLF DAYSG
+     1   3.0   2.1   2.1   2.1   1.0   250   0.2   0.0   0.0   0.0   4.0
+     2   3.1   2.0   2.0   2.0   1.0   250   0.4   0.3   0.0   0.0   3.0
+     3   3.3   2.1   2.1   2.1   1.0   250   0.2   0.2   0.0   0.0   7.0
+     4   3.5   3.2   4.0   4.0   1.8   458   0.0   0.1   0.0   0.0   6.0
+     5   3.6   3.5   8.0   8.0   3.0   757   0.0   0.0   0.0   0.0   6.0
+     6   4.7   4.7  15.3  15.3   3.9   967   0.0   0.0   0.0   0.0   5.0
+     7   6.2   5.5  21.0  21.0   5.4  1342   0.0   0.0   0.0   0.1   4.0
+     8   8.0   6.5  31.6  31.6   6.2  1555   0.0   0.0   0.0   0.1   4.0
+     9  10.4   9.0  44.4  44.4   3.2   799   0.0   0.0   0.1   0.0   4.0

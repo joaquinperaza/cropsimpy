@@ -17,34 +17,99 @@ executable, so it needs neither a DSSAT installation nor a Fortran compiler.
 **Early development.** Version 0.0.1 has not been published.
 
 The [soybean port](tests/data/README.md#soybean-seasons) runs CROPGRO through harvest.
-The crop and the CENTURY soil model are being developed on separate branches.
+All 189 soybean treatments run from their original inputs, including 34 with CENTURY.
 
 What works today:
 
-- Reading DSSAT's files into Python objects: experiments (FileX), weather (`.WTH`), soils
-  (`.SOL`), genotypes (`.CUL`, `.ECO`, `.SPE`) and daily outputs (`PlantGro.OUT` and the like).
+- Reading DSSAT's files into Python objects: experiments (FileX), weather (`.WTH`), climate
+  (`.CLI`), soils (`.SOL`), genotypes (`.CUL`, `.ECO`, `.SPE`) and daily outputs (`PlantGro.OUT`
+  and the like); writing experiment files that DSSAT-CSM reads and simulates as the originals
+  (`Experiment.to_filex()`).
 - **Wheat, barley and maize** (the CERES models, DSSAT modules `CSCER` and `MZCER`), with the
   soil water balance and the nitrogen balance:
   - water: runoff, infiltration, drainage, soil evaporation, transpiration, root water uptake,
     reported irrigation, surface mulch and soil temperature;
   - nitrogen: soil nitrate and ammonium, mineralization and immobilization of organic matter,
     nitrification, denitrification, leaching, reported fertilizer applications, uptake by the
-    crop and the nitrogen of the plant.
+    crop and the nitrogen of the plant;
+  - soil organic matter: the CERES model (`MESOM = G`, the default) or CENTURY (`MESOM = P`,
+    `cropsimpy.soil.century`), with its surface and soil litter (metabolic and structural, with
+    lignin), its microbial, intermediate and passive pools, the history of the field, residues
+    and tillage, its daily files (`SOMLITC.OUT`, `SOMLITN.OUT`, `SOMLIT1.OUT`) and balances;
+  - flooded fields: bunds, puddling and percolation, flood irrigation to a depth and constant
+    flood depths, the flood water balance with its runoff over the bunds, the nitrogen of the
+    flood water (fertilizer into it, its algae, ammonia losses, N lost over the bunds, and the
+    nitrogen switches `NSWIT` 7 and 10);
+  - greenhouse gases: N2O and NO, and the methane of flooded and wet soils (the steady-state
+    model of Arah), with the daily report of DSSAT (`GHG.OUT`, `Methane.OUT`);
+  - soil temperature and denitrification methods: DSSAT's soil temperature (`METMP = D`, the
+    default) and EPIC's (`METMP = E`), and the denitrification and N2O of CERES (`MEGHG = 0`)
+    or of DayCent (`MEGHG = 1`).
+- Management: planting on a date or automatic (by soil water and temperature, or forced),
+  irrigation on dates, on days after planting or automatic (by soil water or by
+  evapotranspiration, by growth stage, with limits of water and frequency), water table
+  management, every fertilizer material and application method (slow release, urease and
+  nitrification inhibitors), residue and organic fertilizer applications, tillage, harvest at
+  maturity, on a date, on days after planting, at a growth stage or automatic, chemical
+  applications (which DSSAT-CSM only reads) and fallow; the report of the management events
+  (`MgmtEvent.OUT`).
+- Environment and soil: environmental modifications of the weather, the CO2 concentration from
+  the table of measurements, the weather file or the default, ozone damage of maize, the
+  methods of potential evapotranspiration, water tables, tile drains, soil analyses, plastic
+  mulch, and weather files with missing or wrong records (DSSAT's weather that starts the
+  season, and the end of the season on a day without weather).
+- Generated weather: the WGEN generator with the parameters of a climate file (`WTHER = W`) or
+  with those that SIMMETEO derives from its monthly means (`S`), value by value as DSSAT-CSM
+  generates it, also over the seasons of a seasonal run; and weather files generated
+  beforehand (`.WTG`, `G`).
+- Every output file that DSSAT-CSM writes for these modules, value by value: besides the daily
+  files of the crop, the soil, the weather and the management, the balances of the soil water,
+  nitrogen and carbon (`SoilWatBal.OUT`, `SWBalSum.OUT`, `SoilNiBal.OUT`, `SoilNoBal.OUT`,
+  `SoilCBal.OUT`, `SoilCBalSum.OUT`), the daily soil organic matter and soil properties
+  (`SoilOrg.OUT`, `SoilDyn.OUT`, `SoilWater.OUT`), the secondary files of the wheat and barley
+  model (`PlantGr2.OUT`, `PlantGrf.OUT`, `Plantsum.OUT`, `Plantres.OUT`, `Plantrem.OUT`,
+  `Leaves.OUT`, `Measured.OUT`), the report of the run (`OVERVIEW.OUT`: the crop at its
+  development stages, simulated against measured values, environment and stress of each phase,
+  resource productivity), `Evaluate.OUT`, `EnvSum.OUT`, `OUTPUT.LST`, `Summary.OUT` with the site
+  and identifiers of each run (`Summary.site`), and the warnings and notes of `WARNING.OUT` and
+  `INFO.OUT` as structured messages. The daily records are the lines DSSAT writes: every
+  `FROPT` days of the output switches, with the means of the interval where DSSAT prints means
+  (`cropsimpy.core.outputs.OutputDays`). The comma-separated files of the output format
+  `FMOPT = C` (`plantgro.csv`, `et.csv`, `summary.csv`, `somlitc.csv`...) are written as DSSAT
+  writes them (`cropsimpy.io.csvout.write_csv`). The measured values come from the
+  experiment's FileA and FileT (`observed`, `observed_daily`). The output switches of the
+  experiment file say which files DSSAT writes (`cropsimpy.core.outputs.dssat_outputs`); a
+  simulation produces the files it is asked for (`outputs=`), by default every file but the
+  detailed daily ones.
+- Run control as DSSAT-CSM does it: seasonal runs (a treatment over the years of its simulation
+  controls, `simulate_seasons`), crop rotations (`simulate_sequence`: each run goes on with the
+  soil water, nitrogen, organic matter, residues, mulch, soil temperature and soil properties
+  that the run before left, and the rotation repeats over its years and replications), and
+  several treatments in one session (`simulate_treatments`), and yield forecasts
+  (`simulate_forecast`: the weather of the season up to the forecast date, then that of each
+  year of the ensemble), with what DSSAT's modules keep from one run to the next. DSSAT's
+  seasonal, sequence and forecast examples with wheat, maize and fallow run unmodified
+  (`UFGA8201.SNX`, `DTCM0301.SNX`, `CAPE8404.SNX`, `CAPE8405.SNX`, `EBAF1101.SQX`,
+  `CAPE2002.FCX`); `QUKY1101.SQX` to `QUKY1103.SQX` stop at their fallow, as they stop DSSAT
+  itself (a fallow with the leaf photosynthesis takes the species file of the wheat before
+  it). See `cropsimpy.core.session` for what each run mode of DSSAT does.
 - The wheat and barley experiments distributed with DSSAT (41 treatments) run unmodified, and
-  so do 43 of the 76 treatments of the maize experiments. Their end-of-season results agree
-  with DSSAT-CSM v4.8.6.4 at the precision DSSAT prints. The other 33 maize treatments ask for
-  something that is not supported yet and are refused. For a subset the daily outputs are
-  compared too, value by value (see [Validation](#validation)).
+  so do 53 of the 76 treatments of the maize experiments. Their end-of-season results agree
+  with DSSAT-CSM v4.8.6.4 at the precision DSSAT prints. The other 23 maize treatments ask for
+  pests and diseases (14) or for phosphorus (9), and are refused. For a subset, and for
+  variants of the experiments made to run every option, the daily outputs are compared too,
+  value by value (see [Validation](#validation)).
 
 - **Soybean** (`CRGRO`) uses hourly leaf photosynthesis (`PHOTO=L`), phenology, root
   growth, nodulation, nitrogen uptake and fixation, vegetative and reproductive growth,
-  senescence and harvest. The six pest treatments use the damage observations in FileT.
-  The driver in this branch can simulate 155 treatments. The other 34 request CENTURY
-  (`MESOM=P`) and run with the development driver. The same crop code runs in both.
+  senescence and harvest. Six treatments use pest damage observations from FileT.
+  All 18,711 values in `Summary.OUT` agree within 5% across 36 experiments.
+  The [report tests](tests/test_soybean_reports.py) track 1,162 remaining differences
+  outside tolerance in other reports.
 
-The standalone driver has limited management and pest options. It does not yet support
-CENTURY, flooded soils, methane, phosphorus and potassium, or writing experiment files.
-Unsupported crop options raise `NotImplementedError`.
+Other CROPGRO crops, CERES-Rice, CROPSIM-CSCRP, IXIM, sweet corn, NWheat, phosphorus,
+potassium and the hourly energy balance (`EVAPO = Z`) are still unsupported. Pest and
+disease options outside the soybean implementation raise `NotImplementedError`.
 
 <!-- --8<-- [end:status] -->
 ## Example
@@ -77,8 +142,27 @@ result.et[100]["ETAA"]  # evapotranspiration on the 101st day of the simulation,
 Results use DSSAT's own output codes (`HWAM`, `CWAD`, `LAID`...). Each list of daily records
 corresponds to one of DSSAT's output files: `daily` (`PlantGro.OUT`), `plant_n`
 (`PlantN.OUT`), `soil_water` (`SoilWat.OUT`), `soil_n` (`SoilNi.OUT`), `et` (`ET.OUT`),
-`soil_temperature` (`SoilTemp.OUT`), `mulch` (`Mulch.OUT`), `n2o` (`N2O.OUT`) and `weather`
-(`Weather.OUT`).
+`soil_temperature` (`SoilTemp.OUT`), `mulch` (`Mulch.OUT`), `n2o` (`N2O.OUT`), `ghg`
+(`GHG.OUT`), `methane` (`Methane.OUT`), `flood` (`FloodW.OUT`), `flood_n` (`FloodN.OUT`),
+`weather` (`Weather.OUT`) and `management` (`MgmtOps.OUT`, the management operations);
+`management_events` holds the events of `MgmtEvent.OUT`. The end-of-season files are
+dictionaries (`summary`, `n_balance`, `water_balance_summary`, `carbon_balance_summary`,
+`env_summary`, `evaluate`, `plant_sum`...), `overview` is the text of `OVERVIEW.OUT` and
+`messages` holds the warnings and notes. `cropsimpy.core.outputs.OUTPUT_FILES` maps every file
+to its field; the detailed daily files (`PlantGr2.OUT`, `SoilOrg.OUT`, `SoilDyn.OUT`...) are
+produced when they are asked for: `simulate(..., outputs={"PlantGro.OUT", "SoilOrg.OUT"})`.
+
+Several seasons or runs give a list of results, one per season:
+
+```python
+from cropsimpy.core.session import simulate_seasons, simulate_sequence, simulate_treatments
+
+experiment.simulation_control(1).general.nyers = 6  # six seasons, with the weather of six years
+seasons = simulate_seasons(experiment, 1, weather=..., soil=..., cultivar=..., ...)
+runs = simulate_treatments(experiment, weather=..., soil=..., genotypes={"WH": (cul, eco, spe)})
+rotation = simulate_sequence(Experiment.from_filex("EBAF1101.SQX"), 1, climate=..., soil=...,
+                             genotypes={"MZ": (cul, eco, spe)})
+```
 
 <!-- --8<-- [start:details] -->
 ## In the browser
@@ -92,8 +176,9 @@ browser with Pyodide (Python compiled to WebAssembly), and nothing is sent to a 
 - **The Web IDE**, https://cropsimpy.agronomia.uy/ide/: an editor (Monaco, VS Code's editor)
   with a workspace kept in the browser. Write Python files, upload your own `.WTH`, `.SOL`,
   `.CUL` or CSV files, run, and see the console, the plots and the tables. numpy, pandas,
-  matplotlib and scipy can be imported. Its home page has examples for wheat, barley and maize:
-  simulations, management, weather, calibration, validation and plots over the season.
+  matplotlib and scipy can be imported. Its home page has examples for wheat,
+  barley, maize and soybean. The [soybean examples](docs/web-ide.md) show growth against
+  field observations and nitrogen fixation against soil uptake.
 
 ## Data model and file formats
 
@@ -117,7 +202,8 @@ weather.to_wth("UFGA8201.WTH")  # legacy format
 | ------------------------ | -------------------------------- | ---- | ---- | ------------ |
 | `.WTH`                   | `Weather`                        | yes  | yes  | `to_wth()`   |
 | `.SOL`                   | `Soil`                           | yes  | yes  | `to_sol()`   |
-| FileX (`.WHX`, `.BAX`..) | `Experiment`                     | yes  | yes  | not yet      |
+| `.CLI`                   | `Climate`                        | yes  | yes  | `to_cli()`   |
+| FileX (`.WHX`, `.BAX`..) | `Experiment`                     | yes  | yes  | `to_filex()` |
 | `.CUL`, `.ECO`, `.SPE`   | `Cultivar`, `Ecotype`, `Species` | yes  | yes  | not yet      |
 | Daily `.OUT` files       | `OutputTable`                    | yes  | yes  | no           |
 | FileA, FileT (observed)  | list of dictionaries             | yes  | no   | no           |
@@ -131,13 +217,13 @@ Each package corresponds to a part of DSSAT-CSM:
 
 | Package                | DSSAT-CSM counterpart                                                |
 | ---------------------- | -------------------------------------------------------------------- |
-| `cropsimpy.core`       | CSM main program, `LAND` unit, phase control (`DYNAMIC`)             |
-| `cropsimpy.weather`    | `WEATHR`                                                             |
-| `cropsimpy.soil`       | `SOIL`                                                               |
+| `cropsimpy.core`       | CSM main program and run modes, `LAND` unit, phase control (`DYNAMIC`), `CONTROL`, `WARNING` and `INFO`, `OPHEAD` |
+| `cropsimpy.weather`    | `WEATHR`, with the weather generators (`WGEN`, SIMMETEO)             |
+| `cropsimpy.soil`       | `SOIL`, with the CERES and the CENTURY organic matter (`cropsimpy.soil.century`) |
 | `cropsimpy.spam`       | `SPAM`: evapotranspiration, root water uptake, soil temperature      |
 | `cropsimpy.crops`      | Crop models: CERES, CROPGRO, CROPSIM                                 |
 | `cropsimpy.management` | `MGMT`                                                               |
-| `cropsimpy.io`         | File formats: FileX, `.WTH`, `.SOL`, `.CUL`, `.ECO`, `.SPE`, outputs |
+| `cropsimpy.io`         | File formats: FileX, `.WTH`, `.CLI`, `.SOL`, `.CUL`, `.ECO`, `.SPE`, outputs |
 
 ## Roadmap
 
@@ -168,13 +254,25 @@ outputs were produced.
 Where DSSAT-CSM has a quirk, cropsimpy reproduces it. For example, DSSAT rounds the cultivar
 coefficients before it hands them to the wheat model, and cropsimpy does the same.
 
-DSSAT-CSM computes in single precision and cropsimpy in double. That is invisible at the
+For soybean, cropsimpy combines native Python arithmetic with single precision at selected
+steps. Across the 189 treatments, the largest differences in final biomass and seed yield
+were 0.933% and 0.356%, respectively, rounded up. The
+[validation guide](tests/data/README.md#tracking-the-remaining-differences) explains how to
+inspect every exception and check for regressions.
+
+For the CERES crops, differences between single and double precision are usually invisible at the
 printed precision except, rarely, when a value sits on a rounding boundary: DSSAT rounds the
 water content of each soil layer to six decimals every day, and now and then a layer rounds to
 the other side. In the daily comparisons this shows in a few values of soil evaporation (0.456
 mm in DSSAT, 0.455 mm in cropsimpy) and of the daily denitrification written to `N2O.OUT`.
 The tests list each of those values by run, day and variable, and `tests/data/README.md`
-explains them; tolerances are not widened to hide them. No end-of-season result is affected.
+explains them; tolerances are not widened to hide them. No end-of-season result is affected,
+but one: the methane of a flooded field. The steady-state model of methane stops its iterations
+where the change of the concentrations no longer decreases, a point that the last bit of its
+inputs decides; cropsimpy computes the model in single precision, operation by operation, and
+given the inputs that DSSAT's model received it gives every value DSSAT gives, but the inputs
+it computes itself differ from DSSAT's in their last bits, and in some flooded seasons the
+methane emitted differs by a few percent.
 
 ## Development
 

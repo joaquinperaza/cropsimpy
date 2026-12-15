@@ -1,8 +1,9 @@
 """Nitrogen gases of the soil: denitrification and the emission of N2O, N2 and NO.
 
-Denitrification is computed with the CERES method (option ``MEGHG = 0``, the default). The
-gases produced in each layer by nitrification and denitrification diffuse to the surface at a
-rate that depends on the water content of the soil (functions taken from DayCent).
+Denitrification is computed with the CERES method (option ``MEGHG = 0``, the default) or with
+DayCent's (``MEGHG = 1``, `cropsimpy.soil.denit_daycent`). The gases produced in each layer by
+nitrification and denitrification diffuse to the surface at a rate that depends on the water
+content of the soil (functions taken from DayCent).
 
 Arrays keep their Fortran indices: index 0 is not used and layer 1 is the top layer.
 
@@ -15,8 +16,10 @@ Fortran source: ``Soil/GHG/Denit_Ceres.for`` (``Denit_Ceres``), ``Soil/GHG/GHG_m
 from collections.abc import Sequence
 from math import exp
 
-from cropsimpy.core.fortran import NL
+from cropsimpy.core.fortran import NL, single
 from cropsimpy.soil.soildyn import SoilProp
+
+S0_1 = single(0.1)
 
 
 class N2OData:
@@ -95,7 +98,7 @@ class NoxPulse:
 
         if snow > 0.0:
             self.mtplr[self.mptr] = 0.0
-        elif sumppt <= 1.0 and rain > 0.1:
+        elif sumppt <= 1.0 and single(rain) > S0_1:  # REALs: generated rain may be 0.1 exactly
             # A new pulse starts.
             if rain < 0.5:
                 for ii in range(self.PLDAYS):
@@ -307,13 +310,17 @@ class N2OEmit:
         self.n2_soil: list[float] = [0.0] * (NL + 1)
         self.no_soil: list[float] = [0.0] * (NL + 1)
 
-    def seasinit(self, n2o: N2OData) -> None:
+    def seasinit(self, n2o: N2OData, carry: bool = False) -> None:
+        """Start a season. ``carry``: a run of a sequence after the first, which keeps the
+        gases of the soil layers (N2Oemit resets them only in the first run of a sequence)."""
         n2o.n2_emitted = 0.0
         n2o.n2o_emitted = 0.0
         n2o.no_emitted = 0.0
         n2o.cn2_emitted = 0.0
         n2o.cn2o_emitted = 0.0
         n2o.cno_emitted = 0.0
+        if carry:
+            return
         self.n2o_soil = [0.0] * (NL + 1)
         self.no_soil = [0.0] * (NL + 1)
         self.n2_soil = [0.0] * (NL + 1)

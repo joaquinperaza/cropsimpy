@@ -1,0 +1,247 @@
+*WARNING DETAIL FILE
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 13:33:52
+
+*RUN   1        : WH forecast Jul 1, 2020            CAPE2002    2
+
+ EXPERIMENT     : CAPE2002 FC 2020 YIELD FORECAST - USING FORECAST RUNMODE
+ DATA PATH      :
+ TREATMENT  2   : WH forecast Jul 1, 2020
+  
+
+ IPEXP 
+ Photosynthesis method (PHOTO in FILEX) has been changed                       
+ from "L" to "C" for compatibility with crop model, CSCER.                     
+
+ IPWTH   YEAR DOY = 2020   1
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ ///opt/dssat/Weather/CAPE8437.WTH                                             
+ Line    13156                                                                 
+ SRAD =   0.70 MJ.m-2.d-1                                                      
+
+ SOLORG  YEAR DOY = 2020   1
+ The initialized C:N ratio of the soil organic                                 
+ matter (humus) in layer   2 is unlikely:      9.7                             
+ A C:N ratio of 10.0 will be used to calculate initial soil organic N.         
+ Please check your SOIL.SOL file.                                              
+
+ SOLORG  YEAR DOY = 2020   1
+ The initialized C:N ratio of the soil organic                                 
+ matter (humus) in layer   3 is unlikely:      9.9                             
+ A C:N ratio of 10.0 will be used to calculate initial soil organic N.         
+ Please check your SOIL.SOL file.                                              
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 13:33:52
+
+*RUN   2        : WH forecast Jul 1, 2020   CSCER048 CAPE2002    2
+ MODEL          : CSCER048 - Wheat
+ EXPERIMENT     : CAPE2002 FC 2020 YIELD FORECAST - USING FORECAST RUNMODE
+ DATA PATH      :
+ TREATMENT  2   : WH forecast Jul 1, 2020   CSCER048
+  
+
+ SOLORG  YEAR DOY = 2020   1
+ The initialized C:N ratio of the soil organic                                 
+ matter (humus) in layer   2 is unlikely:      9.7                             
+ A C:N ratio of 10.0 will be used to calculate initial soil organic N.         
+ Please check your SOIL.SOL file.                                              
+
+ SOLORG  YEAR DOY = 2020   1
+ The initialized C:N ratio of the soil organic                                 
+ matter (humus) in layer   3 is unlikely:      9.9                             
+ A C:N ratio of 10.0 will be used to calculate initial soil organic N.         
+ Please check your SOIL.SOL file.                                              
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 13:33:52
+
+*RUN   3        : WH forecast Jul 1, 2020   CSCER048 CAPE2002    2
+ MODEL          : CSCER048 - Wheat
+ EXPERIMENT     : CAPE2002 FC 2020 YIELD FORECAST - USING FORECAST RUNMODE
+ DATA PATH      :
+ TREATMENT  2   : WH forecast Jul 1, 2020   CSCER048
+  
+
+ SOLORG  YEAR DOY = 2020   1
+ The initialized C:N ratio of the soil organic                                 
+ matter (humus) in layer   2 is unlikely:      9.7                             
+ A C:N ratio of 10.0 will be used to calculate initial soil organic N.         
+ Please check your SOIL.SOL file.                                              
+
+ SOLORG  YEAR DOY = 2020   1
+ The initialized C:N ratio of the soil organic                                 
+ matter (humus) in layer   3 is unlikely:      9.9                             
+ A C:N ratio of 10.0 will be used to calculate initial soil organic N.         
+ Please check your SOIL.SOL file.                                              
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 13:33:52
+
+*RUN   4        : WH forecast Jul 1, 2020   CSCER048 CAPE2002    2
+ MODEL          : CSCER048 - Wheat
+ EXPERIMENT     : CAPE2002 FC 2020 YIELD FORECAST - USING FORECAST RUNMODE
+ DATA PATH      :
+ TREATMENT  2   : WH forecast Jul 1, 2020   CSCER048
+  
+
+ SOLORG  YEAR DOY = 2020   1
+ The initialized C:N ratio of the soil organic                                 
+ matter (humus) in layer   2 is unlikely:      9.7                             
+ A C:N ratio of 10.0 will be used to calculate initial soil organic N.         
+ Please check your SOIL.SOL file.                                              
+
+ SOLORG  YEAR DOY = 2020   1
+ The initialized C:N ratio of the soil organic                                 
+ matter (humus) in layer   3 is unlikely:      9.9                             
+ A C:N ratio of 10.0 will be used to calculate initial soil organic N.         
+ Please check your SOIL.SOL file.                                              
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 13:33:52
+
+*RUN   5        : WH forecast Jul 1, 2020   CSCER048 CAPE2002    2
+ MODEL          : CSCER048 - Wheat
+ EXPERIMENT     : CAPE2002 FC 2020 YIELD FORECAST - USING FORECAST RUNMODE
+ DATA PATH      :
+ TREATMENT  2   : WH forecast Jul 1, 2020   CSCER048
+  
+
+ SOLORG  YEAR DOY = 2020   1
+ The initialized C:N ratio of the soil organic                                 
+ matter (humus) in layer   2 is unlikely:      9.7                             
+ A C:N ratio of 10.0 will be used to calculate initial soil organic N.         
+ Please check your SOIL.SOL file.                                              
+
+ SOLORG  YEAR DOY = 2020   1
+ The initialized C:N ratio of the soil organic                                 
+ matter (humus) in layer   3 is unlikely:      9.9                             
+ A C:N ratio of 10.0 will be used to calculate initial soil organic N.         
+ Please check your SOIL.SOL file.                                              
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 13:33:52
+
+*RUN   6        : WH forecast Jul 1, 2020   CSCER048 CAPE2002    2
+ MODEL          : CSCER048 - Wheat
+ EXPERIMENT     : CAPE2002 FC 2020 YIELD FORECAST - USING FORECAST RUNMODE
+ DATA PATH      :
+ TREATMENT  2   : WH forecast Jul 1, 2020   CSCER048
+  
+
+ WTHINIT  YEAR DOY = 2020   1
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ ///opt/dssat/Weather/CAPE8437.WTH                                             
+ Line    11200                                                                 
+ SRAD =   0.90 MJ.m-2.d-1                                                      
+
+ SOLORG  YEAR DOY = 2020   1
+ The initialized C:N ratio of the soil organic                                 
+ matter (humus) in layer   2 is unlikely:      9.7                             
+ A C:N ratio of 10.0 will be used to calculate initial soil organic N.         
+ Please check your SOIL.SOL file.                                              
+
+ SOLORG  YEAR DOY = 2020   1
+ The initialized C:N ratio of the soil organic                                 
+ matter (humus) in layer   3 is unlikely:      9.9                             
+ A C:N ratio of 10.0 will be used to calculate initial soil organic N.         
+ Please check your SOIL.SOL file.                                              
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 13:33:52
+
+*RUN   7        : WH forecast Jul 1, 2020   CSCER048 CAPE2002    2
+ MODEL          : CSCER048 - Wheat
+ EXPERIMENT     : CAPE2002 FC 2020 YIELD FORECAST - USING FORECAST RUNMODE
+ DATA PATH      :
+ TREATMENT  2   : WH forecast Jul 1, 2020   CSCER048
+  
+
+ SOLORG  YEAR DOY = 2020   1
+ The initialized C:N ratio of the soil organic                                 
+ matter (humus) in layer   2 is unlikely:      9.7                             
+ A C:N ratio of 10.0 will be used to calculate initial soil organic N.         
+ Please check your SOIL.SOL file.                                              
+
+ SOLORG  YEAR DOY = 2020   1
+ The initialized C:N ratio of the soil organic                                 
+ matter (humus) in layer   3 is unlikely:      9.9                             
+ A C:N ratio of 10.0 will be used to calculate initial soil organic N.         
+ Please check your SOIL.SOL file.                                              
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 13:33:52
+
+*RUN   8        : WH forecast Jul 1, 2020   CSCER048 CAPE2002    2
+ MODEL          : CSCER048 - Wheat
+ EXPERIMENT     : CAPE2002 FC 2020 YIELD FORECAST - USING FORECAST RUNMODE
+ DATA PATH      :
+ TREATMENT  2   : WH forecast Jul 1, 2020   CSCER048
+  
+
+ SOLORG  YEAR DOY = 2020   1
+ The initialized C:N ratio of the soil organic                                 
+ matter (humus) in layer   2 is unlikely:      9.7                             
+ A C:N ratio of 10.0 will be used to calculate initial soil organic N.         
+ Please check your SOIL.SOL file.                                              
+
+ SOLORG  YEAR DOY = 2020   1
+ The initialized C:N ratio of the soil organic                                 
+ matter (humus) in layer   3 is unlikely:      9.9                             
+ A C:N ratio of 10.0 will be used to calculate initial soil organic N.         
+ Please check your SOIL.SOL file.                                              
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 13:33:52
+
+*RUN   9        : WH forecast Jul 1, 2020   CSCER048 CAPE2002    2
+ MODEL          : CSCER048 - Wheat
+ EXPERIMENT     : CAPE2002 FC 2020 YIELD FORECAST - USING FORECAST RUNMODE
+ DATA PATH      :
+ TREATMENT  2   : WH forecast Jul 1, 2020   CSCER048
+  
+
+ SOLORG  YEAR DOY = 2020   1
+ The initialized C:N ratio of the soil organic                                 
+ matter (humus) in layer   2 is unlikely:      9.7                             
+ A C:N ratio of 10.0 will be used to calculate initial soil organic N.         
+ Please check your SOIL.SOL file.                                              
+
+ SOLORG  YEAR DOY = 2020   1
+ The initialized C:N ratio of the soil organic                                 
+ matter (humus) in layer   3 is unlikely:      9.9                             
+ A C:N ratio of 10.0 will be used to calculate initial soil organic N.         
+ Please check your SOIL.SOL file.                                              
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 13:33:52
+
+*RUN  10        : WH forecast Jul 1, 2020   CSCER048 CAPE2002    2
+ MODEL          : CSCER048 - Wheat
+ EXPERIMENT     : CAPE2002 FC 2020 YIELD FORECAST - USING FORECAST RUNMODE
+ DATA PATH      :
+ TREATMENT  2   : WH forecast Jul 1, 2020   CSCER048
+  
+
+ SOLORG  YEAR DOY = 2020   1
+ The initialized C:N ratio of the soil organic                                 
+ matter (humus) in layer   2 is unlikely:      9.7                             
+ A C:N ratio of 10.0 will be used to calculate initial soil organic N.         
+ Please check your SOIL.SOL file.                                              
+
+ SOLORG  YEAR DOY = 2020   1
+ The initialized C:N ratio of the soil organic                                 
+ matter (humus) in layer   3 is unlikely:      9.9                             
+ A C:N ratio of 10.0 will be used to calculate initial soil organic N.         
+ Please check your SOIL.SOL file.                                              

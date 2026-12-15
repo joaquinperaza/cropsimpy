@@ -1,0 +1,15 @@
+*WATER BALANCE SUMMARY OUTPUT FILE
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 09:20:18
+
+*RUN   1        : IRRIGATED - 0 KG N/HA     CSCER048 KSAS8101    4
+ MODEL          : CSCER048 - Wheat
+ EXPERIMENT     : KSAS8101 WH N RESPONSE,KANSAS STATE  3FE(N)*2IR  (DSSAT3)
+ DATA PATH      :
+ TREATMENT  4   : IRRIGATED - 0 KG N/HA     CSCER048
+  
+
+!                           |----- Initial Water Content (mm) -----|------ Final Water Content (mm) -------|-------- Water Additions (mm) ---------|--------------- Water Losses (mm) ---------------|-----------|
+!                           |    Soil     Mulch     Flood      Snow      Soil     Mulch     Flood      Snow    Precip     Irrig   LatFlow   Residue      Evap  Transpir    Runoff  Drainage   Tile Dr     Balance
+@  Run FILEX          TN CR     SWTDi     MWTDi     FWTDi    SNOWDi      SWTD      MWTD      FWTD     SNOWD      PRCM      IRRC     LATFC     RESAC      ESCM      EPCM      ROCM      DRCM      TDFC     CUMWBAL
+     1 KSAS8101.WHX    4 WH    162.75      1.14      0.00      0.00    219.93      1.01      0.00      0.00    600.30    149.10      0.00      0.03    108.37    206.02      0.00    378.00      0.00     -0.0048

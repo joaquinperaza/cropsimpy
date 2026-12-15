@@ -1,0 +1,18 @@
+*RUN-TIME ERRORS OUTPUT FILE
+
+
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 05:05:16
+
+*RUN   1        : N1*C1 40N;A.Abiad         CSCER048 IEBR8201    3
+ MODEL          : CSCER048 - Barley
+ EXPERIMENT     : IEBR8201 BA N RESPONSE,ICARDA  2FE(N)*2CU  (DSSAT3)
+ DATA PATH      :
+ TREATMENT  3   : N1*C1 40N;A.Abiad         CSCER048
+  
+IEBR8201.BAX, Trt    3
+
+ Invalid combination of flooded field parameters.                                
+Error key: FIRRIG
+
+Additional information may be available in WARNING.OUT file.

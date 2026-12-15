@@ -12,6 +12,7 @@ rounding ``InputModule/optempy2k.for`` and ``IPPLNT_Inp`` of ``InputModule/ipexp
 
 from dataclasses import dataclass
 from math import sqrt
+from typing import Any
 
 from cropsimpy.core.fortran import as_written
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
@@ -52,6 +53,11 @@ class Inputs:
     iswdis: str = "N"  # Pests and diseases simulated
     slpf: float = 1.0  # Soil fertility factor
     harvfrac: tuple[float, float] = (1.0, 0.0)  # Fractions of product and by-product harvested
+    # The volume of soil in contact with roots, which the plant and the soil P models share
+    # (cropsimpy.crops.plantp.RootSoilVol): a new one if not given
+    rootsoilvol: Any = None
+    # The outputs of the plant P model (cropsimpy.crops.plantp.OpPlantP), if they are asked for
+    plantp_outputs: Any = None
 
 
 def cultivar_as_read(cultivar: Cultivar) -> dict[str, float]:
@@ -65,14 +71,8 @@ def cultivar_as_read(cultivar: Cultivar) -> dict[str, float]:
 
 def init(s: State, inputs: Inputs) -> None:
     """Fill a fresh `State` with the coefficients and the options of a run."""
-    if inputs.iswpho != "N":
-        raise NotImplementedError("phosphorus in the maize plant (P_Ceres) is not simulated yet")
-    if inputs.iswpot == "Y":
-        raise NotImplementedError("potassium in the maize plant is not simulated yet")
     if inputs.iswdis == "Y":
         raise NotImplementedError("pest and disease damage (PEST) is not simulated yet")
-    if inputs.iswdis == "O":
-        raise NotImplementedError("ozone damage needs ozone in the weather: not simulated yet")
 
     s.crop = inputs.crop.upper()
     s.iswwat = inputs.iswwat
@@ -158,8 +158,9 @@ def init(s: State, inputs: Inputs) -> None:
     s.fslfw = sp("FSLFW")[0]
     s.fslfn = sp("FSLFN")[0]
     # The response to phosphorus stress is read only when phosphorus is simulated: without
-    # it the coefficient keeps the zero of a variable that was never set.
-    s.fslfp = 0.0
+    # it the coefficient keeps the zero of a variable that was never set (or the value of a
+    # run before, which does not matter: without phosphorus there is no phosphorus stress).
+    s.fslfp = sp("FSLFP")[0] if s.iswpho != "N" else 0.0
     s.sdsz = sp("SDSZ")[0]
     s.rsgr = sp("RSGR")[0]
     s.rsgrt = sp("RSGRT")[0]

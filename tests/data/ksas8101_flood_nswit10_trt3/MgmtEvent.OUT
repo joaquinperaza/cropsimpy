@@ -1,0 +1,49 @@
+*MANAGEMENT OPERATIONS EVENT SUMMARY
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -  DEC 15, 2026 05:07:01
+
+*RUN   1        : DRYLAND  - 180 KG N/HA SP CSCER048 KSAS8101    3
+ MODEL          : CSCER048 - Wheat
+ EXPERIMENT     : KSAS8101 WH N RESPONSE,KANSAS STATE  3FE(N)*2IR  (DSSAT3)
+ DATA PATH      :
+ TREATMENT  3   : DRYLAND  - 180 KG N/HA SP CSCER048
+  
+!---------------------------------------------------------------------------------------------
+@RUN Date........  DOY    DAS    DAP  CR  Stage         Operation       Quantities
+!---------------------------------------------------------------------------------------------
+   1 OCT 16, 1981  289     11      0  WH                Planting       
+   1 OCT 16, 1981  289     11      0  WH                Fertilizer         60. kg[N]/ha 
+   1 OCT 27, 1981  300     22     11  WH                Irrigation       172.1 mm
+   1 OCT 28, 1981  301     23     12  WH                Irrigation         3.8 mm
+   1 OCT 29, 1981  302     24     13  WH                Irrigation         6.7 mm
+   1 OCT 30, 1981  303     25     14  WH                Irrigation         4.1 mm
+   1 OCT 31, 1981  304     26     15  WH                Irrigation         1.2 mm
+   1 NOV  3, 1981  307     29     18  WH                Irrigation         1.2 mm
+   1 NOV  6, 1981  310     32     21  WH                Fertilizer          0. kg[N]/ha 
+   1 NOV  6, 1981  310     32     21  WH                Irrigation         4.1 mm
+   1 NOV  7, 1981  311     33     22  WH                Irrigation         3.4 mm
+   1 NOV 10, 1981  314     36     25  WH                Irrigation         3.0 mm
+   1 NOV 11, 1981  315     37     26  WH                Irrigation         3.3 mm
+   1 NOV 12, 1981  316     38     27  WH                Irrigation         3.2 mm
+   1 NOV 13, 1981  317     39     28  WH                Irrigation         3.4 mm
+   1 NOV 14, 1981  318     40     29  WH                Irrigation         3.2 mm
+   1 NOV 15, 1981  319     41     30  WH                Irrigation         2.7 mm
+   1 NOV 16, 1981  320     42     31  WH                Fertilizer         14. kg[N]/ha 
+   1 NOV 16, 1981  320     42     31  WH                Irrigation         3.1 mm
+   1 NOV 17, 1981  321     43     32  WH                Irrigation         4.2 mm
+   1 NOV 18, 1981  322     44     33  WH                Irrigation         3.3 mm
+   1 NOV 19, 1981  323     45     34  WH                Irrigation         2.5 mm
+   1 NOV 20, 1981  324     46     35  WH                Irrigation         1.4 mm
+   1 NOV 21, 1981  325     47     36  WH                Irrigation         2.6 mm
+   1 NOV 22, 1981  326     48     37  WH                Irrigation         3.3 mm
+   1 NOV 23, 1981  327     49     38  WH                Irrigation         2.3 mm
+   1 NOV 24, 1981  328     50     39  WH                Irrigation         3.4 mm
+   1 NOV 25, 1981  329     51     40  WH                Irrigation         2.5 mm
+   1 FEB 19, 1982  050    137    126  WH                Irrigation       118.9 mm
+   1 FEB 25, 1982  056    143    132  WH                Fertilizer         60. kg[N]/ha 
+   1 APR 10, 1982  100    187    176  WH                Irrigation       143.2 mm
+   1 APR 11, 1982  101    188    177  WH                Fertilizer         30. kg[N]/ha 
+   1 JUN 23, 1982  174    261    250  WH                End simulation 
+                                             100.0 % yield harvested     4405. kg/ha
+                                               0.0 % by-product harv        0. kg/ha
+ 

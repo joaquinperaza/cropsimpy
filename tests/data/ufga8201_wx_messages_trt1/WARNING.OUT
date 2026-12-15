@@ -1,0 +1,70 @@
+*WARNING DETAIL FILE
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 08:54:11
+
+*RUN   1        : RAINFED LOW NITROGEN      MZCER048 UFGA8201    1
+ MODEL          : MZCER048 - Maize
+ EXPERIMENT     : UFGA8201 MZ NIT X IRR, GAINESVILLE 2N*3I
+ DATA PATH      :
+ TREATMENT  1   : RAINFED LOW NITROGEN      MZCER048
+  
+
+ IPSOIL
+ Saturated hydraulic conductivity equal to zero for one or more soil layers.   
+ Data will be treated as missing.                                              
+
+ SOILDYN  YEAR DOY = 1982  56
+ Soil photosynthesis factor (SLPF) is 0.92                                     
+ This will reduce your potential biomass by 0.92                               
+
+ IPWTH   YEAR DOY = 1982  56
+ Value of TAV, average annual soil temperature, is missing.                    
+ A default value of 20.0°C is being used for this simulation,                 
+ which may produce inaccurate results.                                         
+
+ IPWTH   YEAR DOY = 1982  56
+ Value of TAMP, amplitude of soil temperature function, is missing.            
+ A default value of  5.0°C is being used for this simulation,                 
+ which may produce inaccurate results.                                         
+
+ IPWTH   YEAR DOY = 1982  98
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ UFGA8201.WTH                                                                  
+ Line      103                                                                 
+ SRAD =   0.80 MJ.m-2.d-1                                                      
+
+ IPWTH   YEAR DOY = 1982 101
+ Duplicate record found in weather file.                                       
+ Year 1982 DOY 100                                                             
+ File: UFGA8201.WTH                                                            
+ Record will be ignored.                                                       
+
+ IPWTH   YEAR DOY = 1982 110
+ Warning: TMAX ~= TMIN                                                         
+ UFGA8201.WTH                                                                  
+ Line      116                                                                 
+ TMAX =  20.00 TMIN =  20.00                                                   
+
+ IPWTH   YEAR DOY = 1982 120
+ Warning: SRAD < 0.1 MJ.m-2.d-1.                                               
+ UFGA8201.WTH                                                                  
+ Line      126                                                                 
+ SRAD =   0.05 MJ.m-2.d-1                                                      
+ SRAD will be set equal to 0.1 MJ.m-2.d-1.                                     
+
+ IPWTH   YEAR DOY = 1982 130
+ Error in weather data:                                                        
+ UFGA8201.WTH                                                                  
+ Line  136                                                                     
+ SRAD =  26.30 MJ.m-2.d-1                                                      
+ TMAX =  12.00 oC                                                              
+ TMIN =  13.30 oC                                                              
+ RAIN =   0.00 mm                                                              
+ This run will stop.                                                           
+
+ IPWTH   YEAR DOY = 1982 130
+ Tmax is less than Tmin on YR DOY:  1982 130                                   
+   UFGA8201.WTH                                                                
+ Simulation will end.                                                          

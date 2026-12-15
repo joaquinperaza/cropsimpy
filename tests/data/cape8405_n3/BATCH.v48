@@ -1,0 +1,6 @@
+$BATCH(SEASONAL)
+@FILEX                                                                                        TRTNO     RP     SQ     OP     CO
+CAPE8405.SNX                                                                                     11      1      0      0      0
+CAPE8405.SNX                                                                                     12      1      0      0      0
+CAPE8405.SNX                                                                                     13      1      0      0      0
+CAPE8405.SNX                                                                                     14      1      0      0      0

@@ -1,0 +1,5 @@
+$BATCH(FORECAST)
+@FILEX                                                                                      TRTNO     RP     SQ     OP     CO
+CAPE2002.FCX                                                                                      1      1      0      0      0
+CAPE2002.FCX                                                                                      2      1      0      0      0
+CAPE2002.FCX                                                                                      3      1      0      0      0

@@ -1,0 +1,17 @@
+*SOIL TEMPERATURE OUTPUT FILE (DAILY)
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 04:12:17
+
+*RUN   1        : RAINFED LOW NITROGEN      MZCER048 UFGA8201    1
+ MODEL          : MZCER048 - Maize
+ EXPERIMENT     : UFGA8201 MZ NIT X IRR, GAINESVILLE 2N*3I
+ DATA PATH      :
+ TREATMENT  1   : RAINFED LOW NITROGEN      MZCER048
+  
+! TAV  =    20.9
+! TAMP =    13.0
+!               Temperature (oC) by soil depth (cm):
+!               Surface     0-5    5-15   15-30   30-45   45-60   60-90  90-120 120-150 150-180
+@YEAR DOY   DAS    TS0D    TS1D    TS2D    TS3D    TS4D    TS5D    TS6D    TS7D    TS8D    TS9D    
+ 1982 056     1    14.6    14.7    14.7    14.9    15.0    15.2    15.5    16.0    16.4    16.9
+ 1982 056     1    14.6    14.7    14.7    14.9    15.0    15.2    15.5    16.0    16.4    16.9

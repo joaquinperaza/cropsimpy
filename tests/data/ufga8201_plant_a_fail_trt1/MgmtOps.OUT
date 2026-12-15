@@ -1,0 +1,27 @@
+*MANAGEMENT OPERATIONS DAILY OUTPUT FILE
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 03:40:04
+
+*RUN   1        : RAINFED LOW NITROGEN      MZCER048 UFGA8201    1
+ MODEL          : MZCER048 - Maize
+ EXPERIMENT     : UFGA8201 MZ NIT X IRR, GAINESVILLE 2N*3I
+ DATA PATH      :
+ TREATMENT  1   : RAINFED LOW NITROGEN      MZCER048
+  
+
+@YEAR DOY   DAS   DAP  IR#C  IRRC  TL#C  TLDD DLYR3   TLBD  NAPC  NICM  R#AC RESNC RESPC
+ 1982 056     1     0     0     0     0     0    30  1.350     0     0     0     0     0
+ 1982 057     2     0     0     0     0     0    30  1.350     0     0     0     0     0
+ 1982 058     3     0     0     0     0     0    30  1.350     0     0     0     0     0
+ 1982 059     4     0     0     0     0     0    30  1.350     0     0     0     0     0
+ 1982 060     5     0     0     0     0     0    30  1.350     0     0     0     0     0
+ 1982 061     6     0     0     0     0     0    30  1.350     0     0     0     0     0
+ 1982 062     7     0     0     0     0     0    30  1.350     0     0     0     0     0
+ 1982 063     8     0     1    13     0     0    30  1.350     0     0     0     0     0
+ 1982 064     9     0     1    13     0     0    30  1.350     0     0     0     0     0
+ 1982 065    10     0     1    13     0     0    30  1.350     0     0     0     0     0
+ 1982 066    11     0     1    13     0     0    30  1.350     0     0     0     0     0
+ 1982 067    12     0     1    13     0     0    30  1.350     0     0     0     0     0
+ 1982 068    13     0     1    13     0     0    30  1.350     0     0     0     0     0
+ 1982 069    14     0     1    13     0     0    30  1.350     0     0     0     0     0
+ 1982 070    15     0     1    13     0     0    30  1.350     0     0     0     0     0

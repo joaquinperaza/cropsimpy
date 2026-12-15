@@ -36,7 +36,7 @@ class PetCase(Case):
     """A reference run of this file: the option it changes and the files kept besides ET.OUT."""
 
     evapo: str = "R"  # Method of potential evapotranspiration of the run
-    values: int = 63  # Values of Summary.OUT that cropsimpy computes: 63 for maize, 51 for wheat
+    values: int = 83  # Values of Summary.OUT that cropsimpy computes: all
     # Other daily files kept: the attribute of the result, its rows and its columns.
     others: dict[str, tuple[str, int, int]] = field(default_factory=dict)
 
@@ -106,7 +106,7 @@ def ksas(method: str, **more) -> PetCase:
         experiment="KSAS8101.WHX",
         treatment=6,
         evapo=method,
-        values=51,
+        values=83,
         **KSAS,
         **more,
     )
@@ -129,7 +129,7 @@ def swif(method: str, **more) -> PetCase:
         crop_days=89,
         layers=9,
         evapo=method,
-        values=51,
+        values=83,
         **more,
     )
 
@@ -142,10 +142,10 @@ CASES = [
     # FAO-56 Penman-Monteith
     ufga("F"),
     ksas("F"),
-    emsc("F", others={"Weather.OUT": ("weather", 145, 19)}),
+    emsc("F", others={"Weather.OUT": ("weather", 145, 23)}),
     irlb(
         "F",
-        others={"Weather.OUT": ("weather", 104, 19)},
+        others={"Weather.OUT": ("weather", 104, 23)},
         known={
             # A day of severe water stress: the uptake of the roots limits the transpiration.
             "ET.OUT": [
@@ -155,7 +155,7 @@ CASES = [
             ],
         },
     ),
-    swif("F", others={"Weather.OUT": ("weather", 102, 19)}),
+    swif("F", others={"Weather.OUT": ("weather", 102, 23)}),
     # ASCE standardized reference with the dual crop coefficient: short and tall reference
     ksas("S"),
     emsc("S"),
@@ -184,7 +184,7 @@ CASES = [
         folder="ksas8101_infil_n_trt6",
         experiment="KSAS8101.WHX",
         treatment=6,
-        values=51,
+        values=83,
         others={"SoilWat.OUT": ("soil_water", 262, 27)},
         **KSAS,
     ),

@@ -5,11 +5,12 @@ and ammonia is lost to the air, hour by hour during the ten days that follow an 
 and day by day afterwards. The module is only active once a fertilizer has been applied
 without being fully incorporated; until then it does nothing.
 
-Only upland conditions are translated: there is no flood water.
+Under flood water the layer does not work: the flood chemistry (`cropsimpy.soil.floodn`)
+takes its place, and `equil2` moves the N between the flood water, the layer and the soil.
 
 Fortran source: ``Soil/Inorganic_N/OXLAYER.for`` (``OXLAYER``), ``Soil/Inorganic_N/EQUIL2.for``
-(``EQUIL2`` and ``AMTHERM``, their paths for soils that are not flooded) and the initial
-values that ``Soil/FloodN/Flood_Chem.for`` gives to the variables they share.
+(``EQUIL2`` and ``AMTHERM``) and the initial values that ``Soil/FloodN/Flood_Chem.for`` gives
+to the variables they share.
 """
 
 from collections.abc import Sequence
@@ -54,10 +55,16 @@ class OxLayer:
         snh4: Sequence[float],
         sno3: Sequence[float],
         urea: Sequence[float],
+        carry: bool = False,
     ) -> None:
+        """Start a season. ``carry``: a run of a sequence after the first, whose oxidized
+        layer goes on from the run before (OXLAYER initializes it only in the first)."""
         s = soilprop
         self.bd1 = s.bd[1]  # Set by the flood chemistry routine
         self.fpi = 0.50
+        if carry:
+            self.algact = 0.1
+            return
 
         self.oxlt = 0.50 - 0.1 * s.oc[1]
         self.oxlt = max(0.001, self.oxlt)
@@ -121,6 +128,7 @@ class OxLayer:
         oxlt = self.oxlt
         oxmin3 = self.oxmin3
         oxmin4 = self.oxmin4
+        yrdry = -99  # Without flood water EQUIL2 does not look at the day the flood dried up
 
         oxfac = 1.0 / (bd1 * oxlt * 1.0e-01)
 
@@ -315,15 +323,18 @@ class OxLayer:
             tmpoxn3 = tmpoxn3 + hoxrnt
 
             # Equilibrium between the layer and the rest of the top soil layer
-            tmpoxu, tmpurea = equil2(
-                bd1, surcec, dlayr, ihday, UREA, oxlt, oxmin3, oxmin4, sw1, tmpoxu, tmpurea
-            )
-            tmpoxn3, tmpno3 = equil2(
-                bd1, surcec, dlayr, ihday, NITRATE, oxlt, oxmin3, oxmin4, sw1, tmpoxn3, tmpno3
-            )
-            tmpoxh4, tmpnh4 = equil2(
-                bd1, surcec, dlayr, ihday, AMMONIUM, oxlt, oxmin3, oxmin4, sw1, tmpoxh4, tmpnh4
-            )
+            _, tmpoxu, tmpurea = equil2(
+                bd1, surcec, dlayr, 0.0, ihday, UREA, oxlt, oxmin3, oxmin4, sw1, yrdoy, yrdry,
+                0.0, tmpoxu, tmpurea,
+            )  # fmt: skip
+            _, tmpoxn3, tmpno3 = equil2(
+                bd1, surcec, dlayr, 0.0, ihday, NITRATE, oxlt, oxmin3, oxmin4, sw1, yrdoy, yrdry,
+                0.0, tmpoxn3, tmpno3,
+            )  # fmt: skip
+            _, tmpoxh4, tmpnh4 = equil2(
+                bd1, surcec, dlayr, 0.0, ihday, AMMONIUM, oxlt, oxmin3, oxmin4, sw1, yrdoy, yrdry,
+                0.0, tmpoxh4, tmpnh4,
+            )  # fmt: skip
 
         # Changes of the top soil layer
         dlturea[1] = max(0.0, tmpurea) - urea[1]
@@ -348,32 +359,42 @@ def equil2(
     bd1: float,
     surcec: float,
     dlayr: Sequence[float],
+    flood: float,
     ihday: int,
     isi: int,
     oxlt: float,
     oxmin3: float,
     oxmin4: float,
     sw1: float,
+    yrdoy: int,
+    yrdry: int,
+    fspec: float,
     oxspec: float,
     sspec: float,
-) -> tuple[float, float]:
-    """Diffusion of a species of N between the oxidized layer and the soil under it.
+) -> tuple[float, float, float]:
+    """Diffusion of a species of N between the flood water, the oxidized layer and the soil.
 
-    ``oxspec`` is the amount in the oxidized layer and ``sspec`` the amount in the whole top
-    soil layer, kg N/ha; both are returned updated. ``ihday`` is the number of time steps in
-    the day. This is the path of ``EQUIL2`` for a soil that is not flooded.
+    ``fspec`` is the amount in the flood water, ``oxspec`` that in the oxidized layer and
+    ``sspec`` that in the whole top soil layer, kg N/ha; the three are returned updated.
+    ``ihday`` is the number of time steps in the day. Without flood water (``flood``, mm) the
+    exchange is between the oxidized layer and the soil under it; with it, between the soil and
+    the flood water, but on the day the flood dried up (``yrdry``), when the oxidized layer
+    takes the place of the soil if it is richer.
     """
-    oxfac = 1.0 / (bd1 * oxlt * 1.0e-01)
-    # Without flood water, the top layer is what lies under the oxidized layer.
+    # VOLFLD, the water of the flood in a hectare, litres (FLOOD in mm)
     dlayr1 = dlayr[1]
     fac1 = 1.0 / (bd1 * 1.0e-01 * dlayr1)
+    oxfac = 1.0 / (bd1 * oxlt * 1.0e-01)
     oxc = oxspec * oxfac
     sppm = sspec * fac1
-    dlayr1 = dlayr[1] - oxlt
-    fac1 = 1.0 / (bd1 * 1.0e-01 * dlayr1)
-    if sppm > oxc:
-        oxc = sppm
-        oxspec = oxc / oxfac
+
+    # Without flood water the top layer is what lies under the oxidized layer.
+    if flood <= 1.0e-6:
+        dlayr1 = dlayr[1] - oxlt
+        fac1 = 1.0 / (bd1 * 1.0e-01 * dlayr1)
+        if sppm > oxc:
+            oxc = sppm
+            oxspec = oxc / oxfac
 
     if isi == UREA:
         smin = 0.0
@@ -395,32 +416,57 @@ def equil2(
     volsw = dlayr1 * sw1 * 1.0e5
     volox = oxlt * sw1 * 1.0e5
 
-    # Concentrations of the oxidized layer
-    if oxspec < 1.0e-10:
-        oxspec = 0.0
-    if (sspec - oxspec) < smin:
-        oxspec = sspec - smin
-        sspec = smin
-        oxspec = max(oxspec, oxmin)
+    oxdiff = 0.0
+    oxsc = 0.0
+    oxspp = 0.0
+    volfld = 0.0
+    floodc = 0.0
+    yssspec = ysmin = yoxspec = 0.0
+    if flood > 1.0e-6:
+        # Flooded
+        volfld = 1.0e4 * flood
+        # FLOODC (mg/l) = amount (kg/ha) / VOLFLD (l) * 1.E6
+        floodc = fspec / flood * 100.0
+        delx = dlayr1 * 0.5
+        if yrdoy == yrdry and oxc > sppm:
+            yssspec = sspec
+            ysmin = smin
+            yoxspec = oxspec
+            sspec = oxspec
+            oxc = oxspec * oxfac
+            sppm = oxc
+            smin = oxmin
+            volsw = volox
+            delx = oxlt * 0.5
+            oxdiff = 1.0
     else:
-        sspec = sspec - oxspec
-    oxc = oxspec * oxfac
-    sppm = sspec * fac1
-    oxspp = (oxspec - oxmin) * fis
-    if volox > 0.0:
-        oxsc = oxspp / volox * 1.0e6
-    else:
-        oxsc = 0.0
-    if oxspec < 1.0e-6:
-        oxspp = 0.0
+        # Not flooded: the concentrations of the oxidized layer
+        if oxspec < 1.0e-10:
+            oxspec = 0.0
+        if (sspec - oxspec) < smin:
+            oxspec = sspec - smin
+            sspec = smin
+            oxspec = max(oxspec, oxmin)
+        else:
+            sspec = sspec - oxspec
+        oxc = oxspec * oxfac
+        sppm = sspec * fac1
+        oxspp = (oxspec - oxmin) * fis
+        if volox > 0.0:
+            oxsc = oxspp / volox * 1.0e6
+        else:
+            oxsc = 0.0
+        if oxspec < 1.0e-6:
+            oxspp = 0.0
 
     bps = 1.0
     soilc = 0.0
     if isi == AMMONIUM:
         oxminc = 0.0
         soilc, bps = amtherm(sppm, bd1, surcec, 1, bps, oxminc)
-        oxsc, bpoxl = amtherm(oxc, bd1, surcec, 2, 0.0, oxminc)
-        bps = min(bpoxl, bps)
+        if flood <= 1.0e-6:
+            oxsc, bpoxl = amtherm(oxc, bd1, surcec, 2, 0.0, oxminc)
+            bps = min(bpoxl, bps)
 
     # Concentration (mg/l) = amount (kg/ha) / volume (l) * 1.E6
     sspp = (sspec - smin) * fis
@@ -428,7 +474,8 @@ def equil2(
         sspp = 0.0
 
     if isi == AMMONIUM:
-        oxspp = oxsc * volox * 1.0e-6
+        if flood <= 1.0e-6:
+            oxspp = oxsc * volox * 1.0e-6
         sspp = soilc * volsw * 1.0e-6
         if sspp < 1.0e-6:
             sspp = 0.0
@@ -439,35 +486,67 @@ def equil2(
 
     soilc = max(soilc, 0.0)
 
-    # The diffusion distance is from the middle of the oxidized layer to the middle of the
-    # soil under it.
-    delx = dlayr1 * 0.5 - oxlt * 0.5
-    delc = soilc - oxsc
+    # If POTFLUX is positive the flow is from the soil to the flood water.
+    jump = False
+    if flood > 1.0e-6:
+        equilc = (fspec + sspp) / (volfld + volsw) * 1.0e6
+        potflux = (equilc * volfld * 1.0e-6) - fspec
+        if potflux >= 1.0e-10:
+            potflux = 0.0
+        else:
+            exdfac = 2.25 * potflux
+            exdfac = max(exdfac, -40.0)
+            dfac = 1 - exp(-(0.025 + exp(exdfac)) * surcec)
+            diffn = (potflux / float(ihday)) * dfac
+            if (fspec + diffn) < 1.0e-10:
+                diffn = -fspec
+            if oxdiff == 1.0:
+                sspec = yssspec
+                smin = ysmin
+                oxdiff = 0.0
+            jump = True
 
-    # Effective diffusion coefficient; AQDC is in 1.E-5 cm2/s.
-    de = aqdc * 1.0e-5 * sqrt(sw1) * sw1 / bps
-    if abs(delc) > 1.0e-10 and abs(de) > 1.0e-10:
-        diffn = delc / delx * de * 360.0 * 24.0 / float(ihday)
-    else:
-        diffn = 0.0
+    if not jump:
+        # The diffusion distance is half the thickness of the top layer; once in the flood
+        # water there is no resistance to diffusion.
+        if flood > 1.0e-6:
+            delc = soilc - floodc
+        else:
+            delx = dlayr1 * 0.5 - oxlt * 0.5
+            delc = soilc - oxsc
 
-    if diffn < 1.0e-10:
-        # From the oxidized layer to the soil under it
-        if (diffn + oxspec - oxmin) < 1.0e-6:
-            diffn = oxmin - oxspec
-    elif diffn > sspec - smin:
-        # From the soil to the oxidized layer
-        diffn = sspec - smin
+        # Effective diffusion coefficient; AQDC is in 1.E-5 cm2/s.
+        de = aqdc * 1.0e-5 * sqrt(sw1) * sw1 / bps
+        if abs(delc) > 1.0e-10 and abs(de) > 1.0e-10:
+            diffn = delc / delx * de * 360.0 * 24.0 / float(ihday)
+        else:
+            diffn = 0.0
 
+        if diffn < 1.0e-10:
+            # From the oxidized layer to the soil
+            if (diffn + oxspec - oxmin) < 1.0e-6:
+                diffn = oxmin - oxspec
+        elif diffn > sspec - smin:
+            # From the soil to the flood water or to the oxidized layer
+            diffn = sspec - smin
+
+    # Keep the mass balance: from the flood water to the soil when the diffusion is negative.
     sspec = sspec - diffn
     if (smin - sspec) > 1.0e-10:
         sspec = smin
 
-    oxspec = oxspec + diffn
-    if (oxmin - oxspec) > 1.0e-10:
-        oxspec = oxmin
-    sspec = sspec + oxspec
-    return oxspec, sspec
+    if flood > 1.0e-6:
+        fspec = fspec + diffn
+        if oxdiff == 1.0:
+            # From the flood water to the oxidized layer
+            oxspec = sspec
+            sspec = yssspec - yoxspec + oxspec
+    else:
+        oxspec = oxspec + diffn
+        if (oxmin - oxspec) > 1.0e-10:
+            oxspec = oxmin
+        sspec = sspec + oxspec
+    return fspec, oxspec, sspec
 
 
 def amtherm(

@@ -1,0 +1,13 @@
+*Surface Mulch daily output file
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 04:12:17
+
+*RUN   1        : RAINFED LOW NITROGEN      MZCER048 UFGA8201    1
+ MODEL          : MZCER048 - Maize
+ EXPERIMENT     : UFGA8201 MZ NIT X IRR, GAINESVILLE 2N*3I
+ DATA PATH      :
+ TREATMENT  1   : RAINFED LOW NITROGEN      MZCER048
+  
+@YEAR DOY   DAS    MCFD   MDEPD    MWAD    MWTD
+ 1982 055     0   0.000    0.00       0    0.00
+ 1982 056     1   0.000    0.00       0    0.00

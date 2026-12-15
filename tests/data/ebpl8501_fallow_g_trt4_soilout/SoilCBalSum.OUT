@@ -1,0 +1,15 @@
+*Soil Carbon Balance Summary
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 09:20:19
+
+*RUN   1        : MUCUNA TOPS, FALLOW       CRGRO048 EBPL8501    4
+ MODEL          : CRGRO048 - Fallow
+ EXPERIMENT     : EBPL8501 MZ MAIZE RESPONSE TO MUCUNA GREEN MANURE, BRAZIL
+ DATA PATH      :
+ TREATMENT  4   : MUCUNA TOPS, FALLOW       CRGRO048
+  
+!                             <----------------- Initial State Variables ----------------><------------------ Final State Variables -----------------><----------- Added ----------><---------------- Lost ---------------->
+!                             <-------- SOM-C -------><-------- FOM-C -------><-----CH4--><-------- SOM-C -------><-------- FOM-C -------><-----CH4--><---OM---><Senesced><-HarvRes><----------------- GHG ----------------><--Balance->
+!                                     Surf        Soil        Surf        Soil     Storage        Surf        Soil        Surf        Soil     Storage 
+@Run FILEX               TN CR       SC0Di      SOMCTi       LC0Di       LCTDi     CH4STDi        SC0D       SOMCT        LC0D        LCTD      CH4STD      OMAC     SENCC      HRCH     CO2EC     CH4EC    CH4LCC    CH4COC      CUMBAL
+   1 EBPL8501.MZX         4 FA        0.00   120201.00        0.00       80.00        0.00        0.00   120046.95        0.00      269.66        0.00   2208.00      0.00      0.00   2172.40      0.00      0.00      0.00     -0.0038

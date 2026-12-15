@@ -12,15 +12,13 @@ from datetime import date
 
 import pytest
 from conftest import DATA, INPUTS, Case, check, load, printed_tolerance, read_summary
-from test_cscer_nitrogen import SUMMARY_CODES as WHEAT_SUMMARY_CODES
-from test_mzcer_nitrogen import SUMMARY_CODES as MAIZE_SUMMARY_CODES
 
 from cropsimpy.core.fortran import NL
 from cropsimpy.core.phases import Phase
 from cropsimpy.core.simulation import Land, SimulationResult, simulate
-from cropsimpy.management import Experiment, IrrigationEvent, Tillage, TillageEvent
+from cropsimpy.management import Experiment, Tillage, TillageEvent
 from cropsimpy.management.tillage import Till, TillVals, tillage_operation, tillevent
-from cropsimpy.soil.soilmixing import soilmix, soilmixing
+from cropsimpy.soil.soilmixing import MixingMemory, soilmix, soilmixing
 
 # ----------------------------------------------------------------------------------------------
 # The tillage level of the experiment
@@ -254,10 +252,19 @@ def test_mixing_of_a_state_variable_takes_in_the_changes_of_the_day():
     assert dltvar[1:4] == [0.0, 0.0, 0.0]
 
 
-def test_tillage_deeper_than_the_soil_profile_is_refused():
-    # DSSAT-CSM then uses a number of layers that it has not set.
-    with pytest.raises(NotImplementedError, match="deeper than the soil profile"):
-        soilmixing(layers(5.0, 10.0, 15.0), 50.0, 3, 31.0, layers(1.0, 1.0, 1.0))
+def test_tillage_deeper_than_the_soil_profile_mixes_the_layers_of_the_previous_call():
+    # SoilMixing sets the number of tilled layers only when the depth lies in the profile.
+    # Deeper, it keeps the number of its previous call (none before any call), and gives back
+    # to those layers their part of what was mixed in the whole profile, over the tillage
+    # depth: some of it is lost, as in DSSAT-CSM (see the run ksas8101_till_deep_trt6).
+    memory = MixingMemory()
+    dlayr = layers(5.0, 10.0, 15.0)
+    value = layers(1.0, 2.0, 3.0)
+    assert soilmixing(dlayr, 50.0, 3, 31.0, value, memory) == value
+    soilmixing(dlayr, 50.0, 3, 10.0, value, memory)  # Two layers
+    assert memory.nlayrt == 2
+    mixed = soilmixing(dlayr, 50.0, 3, 31.0, value, memory)
+    assert mixed[1:4] == pytest.approx([3.0 * 5.0 / 31.0 + 0.5, 3.0 * 10.0 / 31.0 + 1.0, 3.0])
 
 
 def test_a_tillage_event_changes_the_properties_down_to_its_depth():
@@ -414,8 +421,9 @@ def test_mulch_matches_dssat_at_the_printed_precision(case_and_result):
 def test_season_results_match_dssat_summary(case_and_result):
     case, result = case_and_result
     expected = read_summary(DATA / case.folder / "Summary.OUT")
-    codes = WHEAT_SUMMARY_CODES if case.genotype == "WHCER048" else MAIZE_SUMMARY_CODES
-    assert len(codes) == (51 if case.genotype == "WHCER048" else 63)
+    # Every value of Summary.OUT but the treatment number
+    codes = [code for code in expected if code in result.summary.values]
+    assert len(codes) == 83
     for code in codes:
         printed = expected[code]
         assert result.summary[code] == pytest.approx(
@@ -606,10 +614,14 @@ def test_tillage_is_off_with_any_other_value(option):
     assert simulate(**wheat(till=option)).summary["HWAM"] != simulate(**wheat()).summary["HWAM"]
 
 
-def test_without_a_water_balance_tillage_does_nothing():
+def test_without_a_water_balance_tillage_mixes_only_the_organic_matter():
+    # SoilOrg runs without a water balance too, and mixes the soil on the days of tillage:
+    # the organic carbon left in the soil changes (ksas8101_potential_till_trt6 of
+    # test_options_management.py has DSSAT's values), and nothing else.
     tilled = simulate(**wheat(water="N")).summary
     untilled = simulate(**wheat(water="N", till="N")).summary
-    assert tilled.values == untilled.values
+    changed = {code for code in tilled.values if tilled[code] != untilled[code]}
+    assert changed == {"OCAM", "OCTAM"}
 
 
 @pytest.mark.parametrize(
@@ -650,16 +662,3 @@ def test_a_tillage_level_that_the_experiment_lacks_is_an_error():
     values["experiment"].treatment(6).mt = 2
     with pytest.raises(KeyError):
         simulate(**values)
-
-
-def test_drip_irrigation_of_a_tilled_soil_is_refused():
-    # The irrigation that settles a tilled soil excludes drip irrigation, which the irrigation
-    # module does not tell apart yet.
-    values = wheat()
-    values["experiment"].irrigation(1).events[0] = IrrigationEvent(
-        idate=date(1982, 4, 6), irop="IR005", irval=65.0
-    )
-    with pytest.raises(NotImplementedError, match="drip"):
-        simulate(**values)
-    values["experiment"].simulation_control(1).options.till = "N"
-    simulate(**values)

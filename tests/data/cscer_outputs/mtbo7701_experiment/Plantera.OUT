@@ -1,0 +1,25 @@
+$ERRORS (A-FILE DATA)
+
+! This file presents the differences between simulated and
+! single-time measured values (eg.date of anthesis,yield) for
+! individual runs. The abbreviations are based on those
+! listed in the DATA.CDE file, with the simple abbreviation
+! indicating the simulated value,the basic abbreviation plus
+! a final E the error. The units for the latter are days for
+! time differences (EDAP,ADAP,MDAP) and percentages of
+! simulated values for the remainder.,
+ 
+! As usual, a -99 indicates that no data were available.
+
+*ERRORS(A)::MTBO7701BA 1 Bozeman, MT 197 CSCER048                             
+
+@  RUN EXCODE       TRNO RN    CR    EDAP   EDAPE    ADAP   ADAPE    MDAP   MDAPE    HWAH   HWAHE    HWUM   HWUME    H#AM   H#AME    H#GM   H#GME    LAIX   LAIXE    L#SM   L#SME    S#AM   S#AME    CWAM   CWAME    VWAM   VWAME    HIAM   HIAME    HN%M   HN%ME    CNAM   CNAME    HNAM   HNAME
+     1 MTBO7701BA      1  0    BA       4     -99      69     -99     120     112    1405      12   0.037     -37    3766      37     9.2     -63     0.8     -99    10.5     -99     409      62    5253      61    3848      78   0.267    -124     1.9     -99      33     -99      27     -99
+     2 MTBO7701BA      2  0    BA       4     -99      69     -99     120     112    4162      27   0.037     -33   11159      44    20.4      21     2.3     -99    10.5     -99     548      29   10545      49    6383      63   0.395     -43     1.5     -99      78     -99      62     -99
+     3 MTBO7701BA      3  0    BA       4     -99      69     -99     120     112    4417       4   0.037     -37   11841      22    21.3     -13     2.5     -99    10.5     -99     556      30   12452      31    8035      45   0.355     -39     1.9     -99     100     -99      83     -99
+     4 MTBO7701BA      4  0    BA       4     -99      69     -99     120     112    4404      -4   0.037     -34   11808      22    21.2       6     2.5     -99    10.5     -99     558      18   12506      27    8101      44   0.352     -42     2.0     -99     107     -99      89     -99
+     5 MTBO7701BA      5  0    BA       4     -99      69     -99     120     112    4404       0   0.037     -40   11808      29    21.3      -3     2.5     -99    10.5     -99     555      31   12566      36    8162      55   0.350     -56     1.9     -99     101     -99      84     -99
+     6 MTBO7701BA      6  0    BA       4     -99      69     -99     120     112    4405       5   0.037     -36   11810      21    21.3     -27     2.5     -99    10.5     -99     555      38   12580      37    8175      54   0.350     -51     1.9     -99     101     -99      83     -99
+     7 MTBO7701BA      7  0    BA       4     -99      69     -99     120     112    4162       0   0.037     -42   11159      22    20.4       7     2.3     -99    10.5     -99     548      16   12286      34    8124      51   0.339     -51     2.0     -99      99     -99      83     -99
+     8 MTBO7701BA      8  0    BA       4     -99      69     -99     120     112    4162      11   0.037     -39   11159      30    20.4      26     2.3     -99    10.5     -99     548       6   12202      46    8040      64   0.341     -65     2.0     -99      98     -99      81     -99
+     9 MTBO7701BA      9  0    BA       4     -99      69     -99     120     112    3077     -34   0.037     -45    8248       6    16.4      21     1.7     -99    10.5     -99     504     -18   10367      23    7290      47   0.297     -74     2.0     -99      77     -99      62     -99

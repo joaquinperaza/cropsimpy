@@ -1,13 +1,8 @@
-"""Coupled CROPGRO soybean seasons using the unmodified FileX treatments.
-
-The baseline driver and the development driver with CENTURY share the same crop
-code. Run the full inventory on the latter. Neither run uses the PHENOL traces.
-"""
+"""Run all 189 unmodified CROPGRO soybean treatments without PHENOL traces."""
 
 import gzip
 from collections import defaultdict
 from functools import cache
-from importlib.util import find_spec
 
 import pytest
 from conftest import DATA, INPUTS, read_summary
@@ -20,7 +15,6 @@ from cropsimpy.weather import Weather
 
 REFERENCES = DATA / "soybean"
 DRIVERS = INPUTS / "soybean"
-CENTURY = find_spec("cropsimpy.soil.century") is not None
 PROFILES = {
     line[1:11].strip(): path
     for path in (DRIVERS / "Soil").glob("*.SOL")
@@ -100,12 +94,6 @@ def test_soybean_season(case):
         "ecotype": e,
         "species": s,
     }
-    if controls.methods.mesom == "P" and not CENTURY:
-        # The baseline driver must reject these, never replace CENTURY with
-        # the Godwin organic matter model. The integration suite runs all 189.
-        with pytest.raises(NotImplementedError, match="CENTURY"):
-            simulate(**inputs)
-        return
     result = simulate(**inputs)
     ref = read_summary(filex.parent / "Summary.OUT", run)
     assert int(ref["TRNO"]) == trt.n

@@ -1,0 +1,30 @@
+*MANAGEMENT OPERATIONS EVENT SUMMARY
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 03:40:09
+
+*RUN   1        : MUCUNA TOPS, MAIZE        MZCER048 EBPL8501    2
+ MODEL          : MZCER048 - Maize
+ EXPERIMENT     : EBPL8501 MZ MAIZE RESPONSE TO MUCUNA GREEN MANURE, BRAZIL
+ DATA PATH      :
+ TREATMENT  2   : MUCUNA TOPS, MAIZE        MZCER048
+  
+!---------------------------------------------------------------------------------------------
+@RUN Date........  DOY    DAS    DAP  CR  Stage         Operation       Quantities
+!---------------------------------------------------------------------------------------------
+   1 DEC 22, 1984  357      1      0  MZ  14 Start Sim 
+   1 DEC 22, 1984  357      1      0  MZ                Organic matter    5590 kg[DM]/ha
+   1 DEC 26, 1984  361      5      0  MZ                Planting       
+   1 DEC 26, 1984  361      5      0  MZ  07 Sowing    
+   1 DEC 26, 1984  361      5      0  MZ                Fertilizer         10. kg[N]/ha 
+   1 DEC 27, 1984  362      6      1  MZ  08 Germinate 
+   1 JAN  3, 1985  003     13      8  MZ  09 Emergence 
+   1 JAN 27, 1985  027     37     32  MZ  01 End Juveni
+   1 FEB  1, 1985  032     42     37  MZ  02 Floral Ini
+   1 MAR 18, 1985  077     87     82  MZ  03 75% Silkin
+   1 MAR 30, 1985  089     99     94  MZ  04 Beg Gr Fil
+   1 MAY 29, 1985  149    159    154  MZ  05 End Gr Fil
+   1 JUN  3, 1985  154    164    159  MZ  16 Harvest   
+   1 JUN  3, 1985  154    164    159  MZ                End simulation 
+                                             100.0 % yield harvested     6734. kg/ha
+                                               0.0 % by-product harv        0. kg/ha
+ 

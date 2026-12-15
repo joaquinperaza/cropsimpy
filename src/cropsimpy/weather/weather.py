@@ -14,6 +14,25 @@ from os import PathLike
 from cropsimpy.io.serialization import JsonMixin
 
 
+@dataclass(eq=False)
+class WeatherSource:
+    """A weather file that records of a `Weather` were read from.
+
+    DSSAT-CSM names the file, and the line of a record, in its messages about the weather
+    (``WARNING.OUT``, ``INFO.OUT``). The reader of ``.WTH`` files keeps them: the series
+    gives its files as `Weather.sources`, and `Weather.source_of` gives the file and the line
+    of a record. A series built in Python, or read from JSON, has none.
+    """
+
+    path: str  # the path the file was read from
+    headers: list[tuple[str, int, int]]  # daily headers, with their first and last column
+    y4k: bool = False  # a "$WEATHER" title and a first date of seven digits (MAKEFILEW)
+    lat_error: bool = False  # the latitude is NaN: IPWTH takes zero and warns
+    # The first record dated before the one above it: its number and date, and those of the
+    # record above it (IpWRec stops on it).
+    nonsequential: tuple[int, int, int, int] | None = None
+
+
 @dataclass
 class WeatherDay(JsonMixin):
     """The weather of one day."""
@@ -29,11 +48,18 @@ class WeatherDay(JsonMixin):
     evap: float | None = None  # pan evaporation, mm
     rhum: float | None = None  # relative humidity, %
     vapr: float | None = None  # vapor pressure, kPa
+    dco2: float | None = None  # atmospheric CO2 of the day (header DCO2 or CO2), ppm
+    ozon7: float | None = None  # mean ozone concentration from 9:00 to 16:00, ppb
 
 
 @dataclass
 class Weather(JsonMixin):
     """A weather station and its daily records, in date order.
+
+    ``ends`` keeps where each weather file of the series ended, when it was read from files:
+    DSSAT-CSM starts a season with the records of one file, the one of the start date, and
+    when the record of the day before the start is missing it takes the last record of that
+    file. A series without ``ends`` is taken as one file.
 
     Examples:
         Read two yearly files of a station as one series, look at it, and export a day as JSON.
@@ -85,6 +111,7 @@ class Weather(JsonMixin):
     wndht: float | None = None  # height of the wind measurements, m
     cco2: float | None = None  # atmospheric CO2 (header column CO2 or CCO2), ppm
     title: str = ""  # text of the title line, after "*WEATHER DATA :"
+    ends: list[datetime.date] = field(default_factory=list, compare=False)  # last date of each file
     days: list[WeatherDay] = field(default_factory=list)
 
     @classmethod
@@ -120,6 +147,23 @@ class Weather(JsonMixin):
             if i < len(self.days) and self.days[i].date == date:
                 return self.days[i]
         raise KeyError(date)
+
+    @property
+    def sources(self) -> list[WeatherSource]:
+        """The files the series was read from, in the order they were read.
+
+        Empty for a series built in Python or read from JSON. It is not part of the data: it
+        stays out of the JSON and of comparisons.
+        """
+        return self.__dict__.get("_sources", [])
+
+    @staticmethod
+    def source_of(record: WeatherDay) -> tuple[WeatherSource | None, int]:
+        """Return the file a record was read from and its line in it.
+
+        ``(None, 0)`` for a record that was not read from a file.
+        """
+        return record.__dict__.get("_source"), record.__dict__.get("_line", 0)
 
     @property
     def first_date(self) -> datetime.date | None:

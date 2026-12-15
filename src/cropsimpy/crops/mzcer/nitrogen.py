@@ -180,9 +180,30 @@ def nuptak(s: State) -> None:
 
 
 def kuptak(s: State) -> None:
-    """Set the potassium stress to none (``MZ_KUPTAK`` without a potassium balance)."""
+    """The potassium uptake and stress of the crop (``MZ_KUPTAK``).
+
+    The crop takes up as much K from each layer as N, if the soil has it; the stress is the
+    K taken up over the N taken up. Without the potassium model (``ISWPOT`` not Y) there is
+    no uptake and no stress. DSSAT-CSM v4.8.6.4 stops every run that asks for potassium
+    (`cropsimpy.core.simulation`), so the uptake is never computed in a run of DSSAT.
+    """
     s.kuptake = [0.0] * (NL + 1)
     if s.iswpot != "Y":
         s.kstres = 1.0
         return
-    raise NotImplementedError("potassium uptake is not simulated yet")
+    for layer in range(1, s.nlayr + 1):
+        s.kuptake[layer] = min(s.unh4[layer] + s.uno3[layer], s.ski_avail[layer])
+        s.kuptake[layer] = max(s.kuptake[layer], 0.0)
+    # SUM of the arrays, over all of their elements
+    kuptake_tot = 0.0
+    nh4_tot = 0.0
+    no3_tot = 0.0
+    for layer in range(1, NL + 1):
+        kuptake_tot = kuptake_tot + s.kuptake[layer]
+        nh4_tot = nh4_tot + s.unh4[layer]
+        no3_tot = no3_tot + s.uno3[layer]
+    nuptake_tot = nh4_tot + no3_tot
+    if nuptake_tot > 1.0e-6:
+        s.kstres = kuptake_tot / nuptake_tot
+    else:
+        s.kstres = 1.0

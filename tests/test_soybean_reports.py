@@ -9,7 +9,6 @@ import math
 import zipfile
 from collections import Counter, defaultdict
 from contextlib import ExitStack
-from importlib.util import find_spec
 from types import SimpleNamespace
 
 import pytest
@@ -17,7 +16,6 @@ from conftest import DATA, INPUTS
 from reference.validate_soybean import DAILY, SEASONAL, open_reports, validate
 
 CASES = DATA / "soybean"
-DRIVER = find_spec("cropsimpy.core.session") and find_spec("cropsimpy.soil.century")
 
 
 class PendingDifference(AssertionError):
@@ -27,17 +25,22 @@ class PendingDifference(AssertionError):
 def known_differences():
     """Index individual cells, never a blanket exclusion for a variable or a run."""
     result = {}
+    tighter = {}
     lines = (CASES / "known_differences.txt").read_text(encoding="ascii").splitlines()
     for line in lines[1:]:
-        group, variable, exp, trt, day, reference, error = line.split()
+        group, variable, exp, trt, day, reference, error, prior = line.split()
         key = (exp, trt, group.split("-")[-1] + ".OUT", day, variable)
         if key in result:
             raise ValueError(f"Duplicate exception for {key}")
         result[key] = (group, reference, float(error))
-    return result
+        if prior != "-":
+            if not 0 <= float(prior) < float(error):
+                raise ValueError(f"Invalid prior limit for {key}")
+            tighter[key] = float(prior)
+    return result, tighter
 
 
-KNOWN = known_differences()
+KNOWN, TIGHTER = known_differences()
 
 
 def diagnostics(row):
@@ -52,6 +55,20 @@ def diagnostics(row):
     )
 
 
+def cell(row):
+    return (
+        row["experiment"],
+        row["treatment"],
+        row["file"],
+        row.get("yrdoy") or "-",
+        row["variable"],
+    )
+
+
+def exceeds(error, limit):
+    return error > limit and not math.isclose(error, limit, rel_tol=1e-9, abs_tol=1e-12)
+
+
 def classify(rows, known):
     """Reject new, duplicated or larger errors before considering any xfail mark."""
     pending = defaultdict(list)
@@ -60,21 +77,13 @@ def classify(rows, known):
     for row in rows:
         if row["status"] in ("match", "difference"):
             continue
-        key = (
-            row["experiment"],
-            row["treatment"],
-            row["file"],
-            row.get("yrdoy") or "-",
-            row["variable"],
-        )
+        key = cell(row)
         if key in seen or key not in known or row["status"] not in ("over_5pct", "from_zero"):
             regressions.append(diagnostics(row))
         else:
             group, reference, limit = known[key]
             error = float(row["absolute_error"])
-            if reference != row["reference"] or (
-                error > limit and not math.isclose(error, limit, rel_tol=1e-9, abs_tol=1e-12)
-            ):
+            if reference != row["reference"] or exceeds(error, limit):
                 regressions.append(f"{diagnostics(row)} (previous abs={limit})")
             else:
                 pending[group].append(row)
@@ -85,8 +94,6 @@ def classify(rows, known):
 @pytest.fixture(scope="module")
 def comparison(tmp_path_factory):
     """Simulate each treatment once and share the results across all checks."""
-    if not DRIVER:
-        pytest.skip("Requires the mode-A driver with CENTURY. See tests/data/README.md")
     out = tmp_path_factory.mktemp("soybean-reports")
     args = SimpleNamespace(
         data=INPUTS / "soybean", genotypes=INPUTS, reference=CASES, only=None, quiet=True
@@ -141,8 +148,27 @@ def test_remaining_differences(comparison, group):
         )
 
 
+@pytest.mark.parametrize("group", sorted({KNOWN[key][0] for key in TIGHTER}))
+@pytest.mark.xfail(
+    raises=PendingDifference, strict=True, reason="Recover accuracy before CENTURY integration"
+)
+def test_recover_prior_accuracy(comparison, group):
+    """Keep earlier, tighter limits visible independently of the current regression guard."""
+    pending, _ = comparison
+    remaining = []
+    for row in pending[group]:
+        limit = TIGHTER.get(cell(row))
+        if limit is not None and exceeds(float(row["absolute_error"]), limit):
+            target = f"abs <= {limit}" if limit else "within DSSAT tolerance"
+            remaining.append(f"{diagnostics(row)} (prior target: {target})")
+    if remaining:
+        raise PendingDifference(
+            f"{group}: {len(remaining)} above prior limits\n" + "\n".join(remaining)
+        )
+
+
 def test_reference_inventory():
-    """Check the fixtures even if this checkout has no CENTURY implementation."""
+    """Check the integrity and inventory of the original Fortran fixtures."""
     with zipfile.ZipFile(CASES / "reports.zip") as archive:
         members = archive.namelist()
         assert len(members) == len(set(members)) == 631

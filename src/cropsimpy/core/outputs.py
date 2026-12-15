@@ -1,0 +1,727 @@
+"""Which output files a simulation produces, and which ones DSSAT-CSM writes.
+
+Every output file of DSSAT-CSM that cropsimpy reproduces is a field of
+`cropsimpy.core.simulation.SimulationResult`: a list of daily records, a dictionary of
+end-of-season values or a text. `OUTPUT_FILES` maps the name of each file to that field.
+
+DSSAT decides which files to write from the output switches of the simulation controls of the
+experiment file (``*SIMULATION CONTROLS``, line ``OUTPUTS``): `OutputSwitches` holds them as
+the input module sets them (``IPSIM``), with the defaults and the verbosity rules of
+``VBOSE``. `dssat_outputs` gives the files that DSSAT writes for a treatment.
+
+cropsimpy does not have to produce them all. A simulation produces the files that it is asked
+for (the ``outputs`` argument of `cropsimpy.core.simulation.simulate`); by default, those of
+`default_outputs`: the daily files of the crop, the soil water, the soil nitrogen, the weather
+and the management, and every file that is written once a season. Files that cost time every
+day and that few users need (the detailed outputs of ``VBOSE = D``) are produced only when they
+are asked for.
+
+The daily files hold the lines that DSSAT writes: every ``FROPT`` days of the output switches
+(`OutputSwitches.frop`), with the first and the last day as each routine decides
+(`OutputDays`), and, in the files that print means over the days between two lines, those
+means.
+
+With the output format ``FMOPT = C`` DSSAT writes comma-separated files (``plantgro.csv``,
+``et.csv``, ``summary.csv``...) instead of the text files of the same routines, and
+``Version.OUT`` instead of ``Summary.OUT``; the wheat and barley model writes both. They are
+registered too, not produced by default: asked for, a simulation produces the records of their
+text file (`CSV_SOURCES`) and what only they hold (``SimulationResult.csv_values``), from
+which `cropsimpy.io.csvout.write_csv` writes them.
+
+Fortran source: ``InputModule/IPSIM.for`` (the output switches, and ``FILL_ISWITCH``), and the
+output routine of each file.
+"""
+
+from collections.abc import Callable, Collection
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from cropsimpy.management.experiment import SimulationOutputs
+
+
+@dataclass
+class OutputSwitches:
+    """The output switches of a treatment, as the input module sets them (``ISWITCH``)."""
+
+    fname: str = "N"  # name the output files after the experiment (IOX)
+    ideto: str = "Y"  # overview (OVERVIEW.OUT); E: Evaluate.OUT only
+    idets: str = "Y"  # summary (Summary.OUT); A: all of the end-of-season files
+    frop: int = 1  # frequency of the daily outputs, days
+    idetg: str = "Y"  # growth
+    idetc: str = "N"  # carbon
+    idetw: str = "Y"  # water
+    idetn: str = "Y"  # nitrogen
+    idetp: str = "N"  # phosphorus and potassium
+    idetd: str = "N"  # diseases and pests
+    idetl: str = "N"  # verbosity: 0, N, Y, D or A (VBOSE)
+    ideth: str = "N"  # chemicals
+    idetr: str = "Y"  # management operations
+    fmopt: str = "A"  # format: A for text, C for comma-separated values
+
+    @classmethod
+    def from_controls(
+        cls, outputs: "SimulationOutputs | None", rnmode: str = "C"
+    ) -> "OutputSwitches":
+        """Return the switches of a level of the simulation controls (``IPSIM``).
+
+        A missing line of outputs gives the defaults of ``IPSIM``; ``rnmode`` is the run mode,
+        which changes what ``VBOSE = 0`` leaves.
+        """
+        if outputs is None:
+            # IPSIM without the line: the defaults of its first block
+            switches = cls(
+                ideto="Y", idets="Y", frop=3, idetg="Y", idetn="N", idetc="N", idetw="N",
+                idetp="N", idetd="N", idetl="N", ideth="N", idetr="Y",
+            )  # fmt: skip
+        else:
+
+            def flag(value: str | None, default: str = " ") -> str:
+                return (value or default)[:1].upper() if value else default
+
+            switches = cls(
+                fname=flag(outputs.fname, "N"),
+                ideto=flag(outputs.ovvew),
+                idets=flag(outputs.sumry),
+                frop=outputs.fropt if outputs.fropt is not None else 0,
+                idetg=flag(outputs.grout),
+                idetc=flag(outputs.caout),
+                idetw=flag(outputs.waout),
+                idetn=flag(outputs.niout),
+                idetp=flag(outputs.miout),
+                idetd=flag(outputs.diout),
+                idetl=flag(outputs.vbose),
+                ideth=flag(outputs.chout),
+                idetr=flag(outputs.opout),
+                fmopt=flag(outputs.fmopt),
+            )
+        # IPSIM, line 5 of the outputs
+        if switches.fmopt not in ("C", "A"):
+            switches.fmopt = "A"
+        if switches.idetl == " ":
+            switches.idetl = "N"
+        if switches.ideth == " ":
+            switches.ideth = "N"
+        if switches.idetr == " ":
+            switches.idetr = "Y"
+        if switches.idetl == "0":
+            # VBOSE = 0: only Summary.OUT and Evaluate.OUT
+            switches.idets = "Y"
+            for name in ("idetg", "idetc", "idetw", "idetn", "idetp", "idetd", "ideth", "idetr"):
+                setattr(switches, name, "N")
+            # Seasonal, spatial and yield forecast runs do not get Evaluate.OUT either.
+            switches.ideto = "N" if rnmode in ("S", "N", "Y") else "E"
+        elif switches.idetl in ("A", "D"):
+            switches.idets = "A"
+            for name in ("ideto", "idetg", "idetc", "idetw", "idetn", "idetp", "idetd", "ideth"):
+                setattr(switches, name, "Y")
+            switches.idetr = "Y"
+            switches.frop = 1
+        if switches.frop <= 0:
+            switches.frop = 10
+        return switches
+
+
+@dataclass(frozen=True)
+class OutputDays:
+    """The days on which a daily output routine of DSSAT-CSM writes a line (``FROPT``).
+
+    DSSAT writes its daily files every ``FROPT`` days (`OutputSwitches.frop`): in its
+    ``OUTPUT`` phase a routine writes when the days after the start of the run (``DAS``) are a
+    multiple of the frequency, ``MOD(DAS, FROP) == 0``. Some routines also write on the first
+    day of the run (``DAS == 1``), and some write the last day once more in their ``SEASEND``
+    phase if their ``OUTPUT`` phase left it out (``MOD(DAS, FROP) /= 0``), so that the file
+    ends with the end of the season. With a frequency of 1 every day is written, and only a
+    season that ends on its first day gets a line at ``SEASEND`` (from the routines of
+    `EVERY_FROP_FIRST_AND_LAST_DAY`, which write that day twice).
+
+    | Rule                            | Routines (files)                                         |
+    | ------------------------------- | -------------------------------------------------------- |
+    | `EVERY_FROP`                    | `OPSOILNI` (`SoilNi.OUT`), `OpN2O` (`N2O.OUT`), `OpGHG` (`GHG.OUT`), `OPSWBL` (`SoilWater.OUT`), `SOILCBAL` (`SoilCBal.OUT`), `OPSOILDYN` (`SoilDyn.OUT`, also on the days a layer settles after tillage) |
+    | `EVERY_FROP_AND_FIRST_DAY`      | `OPFLOODN` (`FloodN.OUT`), `OpMgmt` (`MgmtOps.OUT`)       |
+    | `EVERY_FROP_AND_LAST_DAY`       | `OPWBAL` (`SoilWat.OUT`), `OpFlood` (`FloodW.OUT`), `OPMULCH` (`Mulch.OUT`), `OpSoilOrg` (`SoilOrg.OUT`), `OPSOMLIT_C` (`SOMLITC.OUT`, `SOMLITN.OUT`) |
+    | `EVERY_FROP_FIRST_AND_LAST_DAY` | `OPWEATH` (`Weather.OUT`), `OPSPAM` (`ET.OUT`), `OpStemp` (`SoilTemp.OUT`) |
+
+    The crop models have rules of their own: ``CER_Output`` (wheat and barley) writes every
+    ``FROPT`` days of its own count of days, on the sowing day and on the harvest day, and
+    also when it is called at the end of a season; ``MZ_OPGROW`` and ``MZ_OPNIT``
+    (CERES-Maize) every ``FROPT`` days, on the planting day and on the day of maturity.
+    ``OpMethane`` writes every day, but only with ``VBOSE = D``, which sets the frequency to 1.
+    The line of the initial conditions that some files start with (``DAS`` 0, in the
+    ``SEASINIT`` phase, only in the first run of a sequence) is not decided by the frequency.
+
+    Most files print the values of the day. ``ET.OUT`` prints the means of the evaporation,
+    the transpiration and the weather over the days since its last line (`OPSPAM`),
+    ``SoilWat.OUT`` the mean depth of the water table (`OPWBAL`), and ``PlantGro.OUT`` of
+    CERES-Maize the stresses of the day divided by the days since its last line
+    (``MZ_OPGROW``): their modules keep the sums only when the frequency is above 1.
+
+    A routine asks `output` in its ``OUTPUT`` phase and `season_end` in its ``SEASEND``
+    phase, with the ``DAS`` of the run (each run of a sequence counts them from its own
+    start, as DSSAT's ``CONTROL % DAS``) and the frequency of the run.
+    """
+
+    first_day: bool = False  # also writes on the first day of the run (DAS = 1)
+    last_day: bool = False  # writes the last day at SEASEND if OUTPUT left it out
+
+    def output(self, das: int, frop: int) -> bool:
+        """Whether the routine writes today's line in its ``OUTPUT`` phase."""
+        return das % frop == 0 or (self.first_day and das == 1)
+
+    def season_end(self, das: int, frop: int) -> bool:
+        """Whether the routine writes a line for the last day in its ``SEASEND`` phase."""
+        return self.last_day and (das % frop != 0 or (self.first_day and das == 1))
+
+
+EVERY_FROP = OutputDays()
+EVERY_FROP_AND_FIRST_DAY = OutputDays(first_day=True)
+EVERY_FROP_AND_LAST_DAY = OutputDays(last_day=True)
+EVERY_FROP_FIRST_AND_LAST_DAY = OutputDays(first_day=True, last_day=True)
+
+
+@dataclass(frozen=True)
+class OutputFile:
+    """An output file of DSSAT-CSM and where a simulation result keeps it."""
+
+    name: str  # the file name, as DSSAT writes it
+    attribute: str  # the field of SimulationResult that holds it
+    default: bool  # produced unless the simulation is asked for other files
+    # Whether DSSAT writes the file in a run (the run's Land, with its switches and options)
+    written: Callable[[Any], bool] | None = None
+
+
+OUTPUT_FILES: dict[str, OutputFile] = {}
+
+
+def register(
+    name: str, attribute: str, default: bool, written: Callable[[Any], bool] | None = None
+) -> None:
+    """Add an output file to `OUTPUT_FILES`."""
+    OUTPUT_FILES[name] = OutputFile(name, attribute, default, written)
+
+
+# The daily files produced before the output switches were reproduced, and the messages. They
+# are produced by default. Their rules are those of the routines that write them.
+
+
+def _water(land: Any) -> bool:
+    return land.iswwat == "Y"
+
+
+def _nitrogen(land: Any) -> bool:
+    return land.iswwat == "Y" and land.iswnit == "Y"
+
+
+def _plantgro_written(land: Any) -> bool:
+    # CER_Output (IDETG not N, VBOSE not 0) and MZ_OPGROW (IDETG not N); none in a fallow.
+    s = land.switches
+    if land.fallow:
+        return False
+    if land.model == "CSCER":
+        return s.idetg != "N" and s.idetl != "0"
+    return s.idetg != "N"
+
+
+def _plantn_written(land: Any) -> bool:
+    # CER_Output with the N balance; MZ_OPNIT (IDETG and IDETN not N), with or without it.
+    s = land.switches
+    if land.fallow:
+        return False
+    if land.model == "CSCER":
+        return s.idetg != "N" and s.idetl != "0" and land.iswnit == "Y"
+    if land.crop_code == "SB":
+        return s.idetg != "N"  # OPGROW writes PlantGro, PlantC and PlantN together.
+    return s.idetg != "N" and s.idetn != "N"
+
+
+def _soilwat_written(land: Any) -> bool:  # OPWBAL
+    s = land.switches
+    return _water(land) and s.idetw != "N" and s.idetl != "0"
+
+
+def _et_written(land: Any) -> bool:  # OPSPAM
+    return _water(land) and land.switches.idetw == "Y"
+
+
+def _soiltemp_written(land: Any) -> bool:  # OpStemp
+    s = land.switches
+    return _water(land) and s.idetw != "N" and s.idetl != "0"
+
+
+def _weather_written(land: Any) -> bool:  # OPWEATH
+    s = land.switches
+    return s.idetg == "Y" and s.idetl != "0"
+
+
+def _soilni_written(land: Any) -> bool:  # OPSOILNI, OpN2O and OpGHG
+    return _nitrogen(land) and land.switches.idetn == "Y"
+
+
+def _mulch_written(land: Any) -> bool:  # OPMULCH, with the effects of the mulch on
+    s = land.switches
+    return _water(land) and land.mulch_effects and s.idetw == "Y" and s.idetl != "0"
+
+
+def _nbalsum_written(land: Any) -> bool:  # SoilNBalSum
+    s = land.switches
+    return land.iswnit == "Y" and s.idetn != "N" and s.idetl not in ("0", "N")
+
+
+def _mgmt_written(land: Any) -> bool:  # OpMgmt
+    return land.switches.idetr == "Y"
+
+
+def _methane_written(land: Any) -> bool:  # OpMethane
+    s = land.switches
+    return _nitrogen(land) and s.idetl == "D" and s.idetn == "Y"
+
+
+def _floodw_written(land: Any) -> bool:  # OpFlood
+    return _water(land) and land.switches.idetw != "N" and land.floodwat.nbund > 0
+
+
+def _floodn_written(land: Any) -> bool:  # OPFLOODN
+    s = land.switches
+    return land.iswnit != "N" and s.idetn != "N" and land.floodwat.nbund > 0
+
+
+def _summary_written(land: Any) -> bool:  # OPSUM
+    return land.switches.idets in ("A", "D", "Y")
+
+
+def _warning_written(land: Any) -> bool:  # WARNING
+    return land.switches.idetl != "0"
+
+
+def _info_written(land: Any) -> bool:  # INFO
+    return land.switches.idetl not in ("0", "N")
+
+
+for _name, _attribute, _rule in (
+    ("PlantGro.OUT", "daily", _plantgro_written),
+    ("PlantN.OUT", "plant_n", _plantn_written),
+    ("PlantC.OUT", "plant_c", lambda land: land.crop_code == "SB" and _plantgro_written(land)),
+    (
+        "PlantNBal.OUT",
+        "plant_n_balance",
+        lambda land: land.crop_code == "SB" and _nbalsum_written(land),
+    ),
+    ("ETPhot.OUT", "etphot", lambda land: land.crop_code == "SB" and land.switches.idetc == "Y"),
+    ("Pest.OUT", "pest", lambda land: land.iswdis == "Y" and land.switches.idetd == "Y"),
+    ("SoilWat.OUT", "soil_water", _soilwat_written),
+    ("ET.OUT", "et", _et_written),
+    ("SoilTemp.OUT", "soil_temperature", _soiltemp_written),
+    ("Weather.OUT", "weather", _weather_written),
+    ("SoilNi.OUT", "soil_n", _soilni_written),
+    ("N2O.OUT", "n2o", _soilni_written),
+    ("Mulch.OUT", "mulch", _mulch_written),
+    ("SoilNBalSum.OUT", "n_balance", _nbalsum_written),
+    ("MgmtOps.OUT", "management", _mgmt_written),
+    ("MgmtEvent.OUT", "management_events", _mgmt_written),
+    ("GHG.OUT", "ghg", _soilni_written),
+    ("Methane.OUT", "methane", _methane_written),
+    ("FloodW.OUT", "flood", _floodw_written),
+    ("FloodN.OUT", "flood_n", _floodn_written),
+    ("Summary.OUT", "summary", _summary_written),
+    ("WARNING.OUT", "messages", _warning_written),
+    ("INFO.OUT", "messages", _info_written),
+):
+    register(_name, _attribute, True, _rule)
+
+# ----------------------------------------------------------------------------------------------
+# The reports of the run (cropsimpy.core.reports): OVERVIEW.OUT, Evaluate.OUT, EnvSum.OUT and
+# OUTPUT.LST. The crop model writes its part of them: CSCER writes OVERVIEW.OUT and
+# Evaluate.OUT itself (CER_Output); the CERES models of OPVIEW and OPSUM, such as CERES-Maize,
+# through those routines.
+
+# The models that write Evaluate.OUT themselves (OPSUM leaves them out)
+_OWN_EVALUATE = ("CSCER", "CSCRP", "CSCAS", "CSYCA")
+
+
+def _overview_written(land: Any) -> bool:
+    """OVERVIEW.OUT: OPVIEW opens it for IDETO = Y (not for a fallow); CER_Output also for
+    VBOSE = A."""
+    if land.model == "CSCER":
+        return cscer_overview_written(land)  # of the CSCER block below
+    return land.switches.ideto == "Y" and not land.fallow
+
+
+def _evaluate_written(land: Any) -> bool:
+    """Evaluate.OUT: OPSUM writes it for IDETO = Y or E in text format; CER_Output for any
+    IDETO but N, or VBOSE = A, in both formats."""
+    switches = land.switches
+    if land.model == "CSCER":
+        return cscer_evaluate_written(land)  # of the CSCER block below
+    if land.model in _OWN_EVALUATE:
+        return switches.ideto != "N" or switches.idetl == "A"
+    return switches.ideto in ("Y", "E") and switches.fmopt == "A"
+
+
+def _env_summary_written(land: Any) -> bool:
+    """EnvSum.OUT: OPSUM writes it for IDETO = Y or E in text format, but for the models that
+    do not use OPSTRESS (CSCER among them) and for a fallow."""
+    switches = land.switches
+    if land.model in (*_OWN_EVALUATE, "PRFRM") or land.fallow:
+        return False
+    return switches.ideto in ("Y", "E") and switches.fmopt == "A"
+
+
+def _output_list_written(land: Any) -> bool:
+    """OUTPUT.LST: OPNAMES writes it at the end of the session, and deletes it for VBOSE = 0
+    or N."""
+    return land.switches.idetl not in ("0", "N")
+
+
+register("OVERVIEW.OUT", "overview", True, _overview_written)
+register("Evaluate.OUT", "evaluate", True, _evaluate_written)
+register("EnvSum.OUT", "env_summary", True, _env_summary_written)
+register("OUTPUT.LST", "output_list", True, _output_list_written)
+
+
+# The list of the runs of a session (Utilities/RunList.for): one line per run, written when the
+# run starts. DSSAT deletes the file at the end of the session with VBOSE = 0 or N.
+def _run_list_written(land: Any) -> bool:
+    return land.switches.idetl not in ("0", "N")
+
+
+register("RunList.OUT", "run_list", True, _run_list_written)
+
+
+# The reports of the soil modules (cropsimpy.soil.reports): SoilWatBal.OUT, SWBalSum.OUT,
+# SoilWater.OUT, SoilNiBal.OUT, SoilNoBal.OUT, SoilCBal.OUT, SoilCBalSum.OUT, SoilOrg.OUT and
+# SoilDyn.OUT. The rules are those of WBAL, OPSWBL, SoilNiBal, SoilNoPoBal, SOILCBAL,
+# OpSoilOrg and OPSOILDYN. The files with a daily table are produced only when they are asked
+# for; the seasonal summaries by default.
+def _water_balance_written(land: Any) -> bool:
+    # WBAL: no output without the water balance or without the water outputs (WAOUT).
+    return land.iswwat == "Y" and land.switches.idetw != "N"
+
+
+def _soil_water_written(land: Any) -> bool:
+    # OPSWBL, in text format (with FMOPT = C DSSAT writes a CSV file instead).
+    s = land.switches
+    return land.iswwat == "Y" and s.idetw != "N" and s.idetl != "0" and s.fmopt in ("A", " ")
+
+
+def _nitrogen_balance_written(land: Any) -> bool:
+    # SoilNiBal and SoilNoPoBal: the N balance, the N outputs (NIOUT) and a verbosity other
+    # than 0 and N.
+    s = land.switches
+    return land.iswnit == "Y" and s.idetn != "N" and s.idetl not in ("N", "0")
+
+
+def _century_off(land: Any) -> bool:
+    # CENTURY without the water balance returns at once: it calls neither SOILCBAL nor OpSoilOrg.
+    return getattr(land, "mesom", "G") == "P" and land.iswwat != "Y"
+
+
+def _carbon_balance_written(land: Any) -> bool:
+    # SOILCBAL: the carbon outputs (CAOUT), with or without the water and N balances.
+    s = land.switches
+    return s.idetc != "N" and s.idetl != "0" and not _century_off(land)
+
+
+def _soil_organic_written(land: Any) -> bool:
+    # OpSoilOrg, in text format.
+    s = land.switches
+    return s.idetc == "Y" and s.fmopt in ("A", " ") and not _century_off(land)
+
+
+def _soil_organic_csv_written(land: Any) -> bool:
+    # OpSoilOrg, in comma-separated format (soilorg.csv)
+    return land.switches.idetc == "Y" and not _century_off(land)
+
+
+def _soil_dynamics_written(land: Any) -> bool:
+    # OPSOILDYN: a verbosity of A or D and the water outputs; SOILDYN returns without the
+    # water balance.
+    s = land.switches
+    return land.iswwat == "Y" and s.idetl in ("A", "D") and s.idetw == "Y"
+
+
+register("SoilWatBal.OUT", "soil_water_balance", False, _water_balance_written)
+register("SWBalSum.OUT", "water_balance_summary", True, _water_balance_written)
+register("SoilWater.OUT", "soil_water_layers", False, _soil_water_written)
+register("SoilNiBal.OUT", "inorganic_n_balance", False, _nitrogen_balance_written)
+register("SoilNoBal.OUT", "organic_n_balance", False, _nitrogen_balance_written)
+register("SoilCBal.OUT", "carbon_balance", False, _carbon_balance_written)
+register("SoilCBalSum.OUT", "carbon_balance_summary", True, _carbon_balance_written)
+register("SoilOrg.OUT", "soil_organic", False, _soil_organic_written)
+register("SoilDyn.OUT", "soil_dynamics", False, _soil_dynamics_written)
+
+
+# The files of the wheat and barley model, CSCER (cropsimpy.crops.cscer.output): PlantGr2.OUT,
+# PlantGrf.OUT, Plantsum.OUT, Leaves.OUT, Measured.OUT, Plantres.OUT, Plantrem.OUT,
+# Plantera.OUT and Plantert.OUT. The rules are those of CER_Output; it writes nothing for a
+# crop that is never sown. The two daily files are produced only when they are asked for.
+def _cscer_sown(land: Any) -> bool:
+    cscer = getattr(land.plant, "cscer", None) if land.model == "CSCER" else None
+    return cscer is not None and cscer.planted
+
+
+def _cscer_daily_written(land: Any) -> bool:
+    # PlantGr2.OUT and PlantGrf.OUT, opened on the sowing day with PlantGro.OUT
+    s = land.switches
+    return _cscer_sown(land) and s.idetg != "N" and s.idetl != "0"
+
+
+def _cscer_plantsum_written(land: Any) -> bool:
+    s = land.switches
+    return _cscer_sown(land) and ((s.idets != "N" and s.idetl != "0") or s.idetl == "A")
+
+
+def _cscer_leaves_written(land: Any) -> bool:
+    return _cscer_sown(land) and land.switches.idetl in ("Y", "A")
+
+
+def _cscer_measured_written(land: Any) -> bool:
+    # Its title is written in the first run of a session, its lines when there is a FileT.
+    s = land.switches
+    switched = (s.idetg != "N" and s.idetl != "0") or s.idetl in ("D", "A")
+    return _cscer_sown(land) and switched and (land.control.run == 1 or bool(land.observed_daily))
+
+
+def _cscer_responses_written(land: Any) -> bool:
+    # Plantres.OUT and Plantrem.OUT
+    return _cscer_sown(land) and land.switches.idetl in ("D", "A")
+
+
+def _cscer_errors_a_written(land: Any) -> bool:
+    return _cscer_sown(land) and land.switches.idetl == "A"
+
+
+def _cscer_errors_t_written(land: Any) -> bool:
+    # Its heading, in the first run of a session with a FileT; never a line (see
+    # cropsimpy.crops.cscer.output).
+    return _cscer_errors_a_written(land) and bool(land.observed_daily) and land.control.run == 1
+
+
+def cscer_overview_written(land: Any) -> bool:
+    """Whether CSCER writes its part of ``OVERVIEW.OUT`` (``OVVEW = Y``, or ``VBOSE = A``)."""
+    s = land.switches
+    return _cscer_sown(land) and (s.ideto == "Y" or s.idetl == "A")
+
+
+def cscer_evaluate_written(land: Any) -> bool:
+    """Whether CSCER writes its line of ``Evaluate.OUT`` (``OVVEW`` not N, or ``VBOSE = A``)."""
+    s = land.switches
+    return _cscer_sown(land) and (s.ideto != "N" or s.idetl == "A")
+
+
+# The files of the CENTURY organic matter model (cropsimpy.soil.century.outputs): SOMLITC.OUT,
+# SOMLITN.OUT (OPSOMLIT_C) and SOMLIT1.OUT (SOMLITPRINT_C). CENTURY does nothing without the
+# water balance. Its organic N balance is SoilNoBal.OUT, of the soil reports above.
+def _century(land: Any) -> bool:
+    return getattr(land, "mesom", "G") == "P" and land.iswwat == "Y"
+
+
+def _somlitc_written(land: Any) -> bool:
+    s = land.switches
+    return _century(land) and s.idetl not in ("N", "0") and s.idetc == "Y" and s.fmopt in "A "
+
+
+def _somlitn_written(land: Any) -> bool:
+    s = land.switches
+    return (
+        _century(land)
+        and s.idetl not in ("N", "0")
+        and s.idetn == "Y"
+        and land.iswnit == "Y"
+        and s.fmopt in "A "
+    )
+
+
+def _somlit1_written(land: Any) -> bool:
+    return _century(land) and land.switches.idetl in ("A", "D")
+
+
+def _somlit_csv_written(land: Any) -> bool:
+    s = land.switches
+    return _century(land) and s.idetl not in ("N", "0") and s.idetn == "Y" and land.iswnit == "Y"
+
+
+register("SOMLITC.OUT", "som_carbon", False, _somlitc_written)
+register("SOMLITN.OUT", "som_nitrogen", False, _somlitn_written)
+register("SOMLIT1.OUT", "som_layers", False, _somlit1_written)
+
+register("PlantGr2.OUT", "plant_gr2", False, _cscer_daily_written)
+register("PlantGrf.OUT", "plant_grf", False, _cscer_daily_written)
+register("Plantsum.OUT", "plant_sum", True, _cscer_plantsum_written)
+register("Leaves.OUT", "leaves", True, _cscer_leaves_written)
+register("Measured.OUT", "measured", True, _cscer_measured_written)
+register("Plantres.OUT", "plant_res", True, _cscer_responses_written)
+register("Plantrem.OUT", "plant_rem", True, _cscer_responses_written)
+register("Plantera.OUT", "plant_errors_a", True, _cscer_errors_a_written)
+register("Plantert.OUT", "plant_errors_t", True, _cscer_errors_t_written)
+
+
+# ----------------------------------------------------------------------------------------------
+# The comma-separated files (FMOPT = C; cropsimpy.io.csvout). DSSAT writes them instead of the
+# text files of the same routines (CSCER writes both), and Version.OUT instead of Summary.OUT.
+# A result holds what a file is made of: the records of its text file (`CSV_SOURCES`, which a
+# simulation produces when the file is asked for) and the values that only the
+# comma-separated file holds (SimulationResult.csv_values), which a simulation computes only
+# when the file is asked for. The rules are those of the routines that write them, with the
+# format of the switches; DSSAT writes a file at the end of the session, from the lines of
+# every run, and the files of the crop for the crop model of the last run only.
+
+
+def _csv(land: Any) -> bool:
+    return land.switches.fmopt == "C"
+
+
+def _csv_plantgro_written(land: Any) -> bool:
+    # CER_Output (CsvOut) and MZ_OPGROW (CsvOut_mzcer); CROPGRO writes none for a fallow.
+    if land.model == "CSCER":
+        return _csv(land) and _cscer_daily_written(land)
+    return _csv(land) and not land.fallow and land.switches.idetg != "N"
+
+
+def _csv_plantn_written(land: Any) -> bool:
+    # CER_Output (CsvOutPlNCsCer) with the N balance; MZ_OPNIT (CsvOutPlNMzCer).
+    s = land.switches
+    if land.model == "CSCER":
+        return _csv(land) and _cscer_daily_written(land) and land.iswnit == "Y"
+    return _csv(land) and not land.fallow and s.idetg != "N" and s.idetn != "N"
+
+
+def _csv_cscer_daily_written(land: Any) -> bool:  # CsvOutPlGr2, CsvOutPlGrf
+    return _csv(land) and _cscer_daily_written(land)
+
+
+def _csv_evaluate_written(land: Any) -> bool:
+    # CER_Output (CsvOutEvalCsCer); OPSUM (CsvOutEvOpsum) for the other models.
+    if land.model == "CSCER":
+        return _csv(land) and cscer_evaluate_written(land)
+    return _csv(land) and land.switches.ideto in ("Y", "E")
+
+
+def _csv_env_summary_written(land: Any) -> bool:  # OPSUM (CsvOutEnvSum)
+    s = land.switches
+    if land.model in (*_OWN_EVALUATE, "PRFRM") or land.fallow:
+        return False
+    return _csv(land) and s.ideto in ("Y", "E")
+
+
+def _csv_rule(rule: Callable[[Any], bool]) -> Callable[[Any], bool]:
+    """The rule of a comma-separated file that its routine writes instead of a text file."""
+
+    def written(land: Any) -> bool:
+        return _csv(land) and rule(land)
+
+    return written
+
+
+def _text_rule(rule: Callable[[Any], bool], cscer: bool = False) -> Callable[[Any], bool]:
+    """The rule of a text file that its routine writes only in text format (``FMOPT = A``).
+
+    ``cscer``: CSCER writes it in both formats.
+    """
+
+    def written(land: Any) -> bool:
+        return rule(land) and (not _csv(land) or (cscer and land.model == "CSCER"))
+
+    return written
+
+
+for _name, _attribute, _rule in (
+    ("plantgro.csv", "daily", _csv_plantgro_written),
+    ("plantn.csv", "plant_n", _csv_plantn_written),
+    ("plantgr2.csv", "plant_gr2", _csv_cscer_daily_written),
+    ("plantgrf.csv", "plant_grf", _csv_cscer_daily_written),
+    ("evaluate.csv", "evaluate", _csv_evaluate_written),
+    ("soilwat.csv", "soil_water", _csv_rule(_soilwat_written)),
+    ("soiltemp.csv", "soil_temperature", _csv_rule(_soiltemp_written)),
+    ("et.csv", "et", _csv_rule(_et_written)),
+    ("soilni.csv", "soil_n", _csv_rule(_soilni_written)),
+    ("weather.csv", "weather", _csv_rule(_weather_written)),
+    ("summary.csv", "summary", _csv_rule(_summary_written)),
+    ("EnvSum.csv", "env_summary", _csv_env_summary_written),
+    ("soilorg.csv", "soil_organic", _csv_rule(_soil_organic_csv_written)),
+    ("mulch.csv", "mulch", _csv_rule(_mulch_written)),
+    ("n2o.csv", "n2o", _csv_rule(_soilni_written)),
+    # OPSOMLIT_C writes both files with its N file, whatever the carbon outputs (CAOUT)
+    ("somlitc.csv", "som_carbon", _csv_rule(_somlit_csv_written)),
+    ("somlitn.csv", "som_nitrogen", _csv_rule(_somlit_csv_written)),
+    # OPSUM writes the version and the date of the run there instead of Summary.OUT's header.
+    ("Version.OUT", "summary", _csv_rule(_summary_written)),
+):
+    register(_name, _attribute, False, _rule)
+# The text files that their routines write only in text format
+for _name in (
+    "SoilWat.OUT", "ET.OUT", "SoilTemp.OUT", "Weather.OUT", "SoilNi.OUT", "N2O.OUT", "Mulch.OUT",
+    "Summary.OUT",
+):  # fmt: skip
+    _file = OUTPUT_FILES[_name]
+    if _file.written is not None:
+        register(_name, _file.attribute, _file.default, _text_rule(_file.written))
+for _name in ("PlantGro.OUT", "PlantN.OUT"):  # MZ_OPGROW and MZ_OPNIT; CER_Output writes both
+    _file = OUTPUT_FILES[_name]
+    if _file.written is not None:
+        register(_name, _file.attribute, _file.default, _text_rule(_file.written, cscer=True))
+
+# The text file whose records a comma-separated file is made of
+CSV_SOURCES = {
+    "plantgro.csv": "PlantGro.OUT",
+    "plantn.csv": "PlantN.OUT",
+    "plantgr2.csv": "PlantGr2.OUT",
+    "plantgrf.csv": "PlantGrf.OUT",
+    "evaluate.csv": "Evaluate.OUT",
+    "soilwat.csv": "SoilWat.OUT",
+    "soiltemp.csv": "SoilTemp.OUT",
+    "et.csv": "ET.OUT",
+    "soilni.csv": "SoilNi.OUT",
+    "weather.csv": "Weather.OUT",
+    "summary.csv": "Summary.OUT",
+    "EnvSum.csv": "EnvSum.OUT",
+    "soilorg.csv": "SoilOrg.OUT",
+    "mulch.csv": "Mulch.OUT",
+    "n2o.csv": "N2O.OUT",
+    "somlitc.csv": "SOMLITC.OUT",
+    "somlitn.csv": "SOMLITN.OUT",
+}
+
+
+def with_csv_sources(outputs: frozenset[str]) -> frozenset[str]:
+    """Add to the files to produce the text files whose records the comma-separated ones need."""
+    sources = [CSV_SOURCES[name] for name in outputs if name in CSV_SOURCES]
+    return outputs | frozenset(sources) if sources else outputs
+
+
+def wants_csv(outputs: Collection[str]) -> bool:
+    """Whether the files to produce include a comma-separated one."""
+    return any(name in CSV_SOURCES for name in outputs)
+
+
+def default_outputs() -> frozenset[str]:
+    """Return the files that a simulation produces when it is not asked for others."""
+    return frozenset(name for name, file in OUTPUT_FILES.items() if file.default)
+
+
+def selected(outputs: Collection[str] | None) -> frozenset[str]:
+    """Return the files to produce: those named, or the default ones for ``None``.
+
+    A comma-separated file brings the text file whose records it is made of
+    (`CSV_SOURCES`). Raises ``ValueError`` for a name that is not an output file of
+    `OUTPUT_FILES`.
+    """
+    if outputs is None:
+        return default_outputs()
+    if isinstance(outputs, str):
+        outputs = [outputs]
+    unknown = [name for name in outputs if name not in OUTPUT_FILES]
+    if unknown:
+        raise ValueError(f"not an output file that cropsimpy produces: {', '.join(unknown)}")
+    return with_csv_sources(frozenset(outputs))
+
+
+def dssat_outputs(land: Any) -> frozenset[str]:
+    """Return the files that DSSAT-CSM writes for the run of ``land``, by its output switches.
+
+    ``land`` is a `cropsimpy.core.simulation.Land`. Files whose rule is not known are left out.
+    """
+    return frozenset(
+        name
+        for name, file in OUTPUT_FILES.items()
+        if file.written is not None and file.written(land)
+    )

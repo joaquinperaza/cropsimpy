@@ -1,0 +1,24 @@
+*WARNING DETAIL FILE
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 08:25:52
+
+*RUN   1        : RAINFED LOW NITROGEN               UFGA8201    1
+
+ EXPERIMENT     : UFGA8201 SN GAINESVILLE, FLORIDA, MAIZE, IR*N-FERT
+ DATA PATH      :
+ TREATMENT  1   : RAINFED LOW NITROGEN
+  
+
+ IPEXP 
+ Photosynthesis method (PHOTO in FILEX) has been changed                       
+ from "L" to "C" for compatibility with crop model, MZCER.                     
+
+ IPSOIL
+ Saturated hydraulic conductivity equal to zero for one or more soil layers.   
+ Data will be treated as missing.                                              
+
+ SOILDYN  YEAR DOY = 1982  56
+ Soil photosynthesis factor (SLPF) is 0.92                                     
+ This will reduce your potential biomass by 0.92                               

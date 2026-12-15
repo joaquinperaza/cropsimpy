@@ -10,18 +10,43 @@ by ``MZ_OPGROW.for``, ``MZ_OPNIT.for`` and ``MZ_OPHARV.for``, and
 ``Plant/CERES-SharedFiles/HResCeres.for`` (``HRes_Ceres``).
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from cropsimpy.core.dates import timdif
-from cropsimpy.core.fortran import NL, one_based
+from cropsimpy.core.fortran import NL, one_based, single
 from cropsimpy.crops.mzcer.grosub import grosub, grosub_output, grosub_seasend, grosub_seasinit
 from cropsimpy.crops.mzcer.init import Inputs, init
+from cropsimpy.crops.mzcer.opharv import Evaluation, evaluate, new_plant_stres, plant_stres
 from cropsimpy.crops.mzcer.phenol import phenol, phenol_seasinit
 from cropsimpy.crops.mzcer.roots import rootgr, rootgr_seasinit
 from cropsimpy.crops.mzcer.state import State
 from cropsimpy.crops.opstress import OpStress
+from cropsimpy.crops.opview import OpView
+from cropsimpy.crops.plantp import PCeres, RootSoilVol
 from cropsimpy.crops.summary import Summary
+
+# Names of the growth stages, by their number in ``STGDOY`` (index 0 not used), as
+# ``MZ_OPHARV`` gives them to ``OPVIEW``: the stages that ``MgmtEvent.OUT`` reports.
+STNAME = (
+    "",
+    "End Juveni",
+    "Floral Ini",
+    "75% Silkin",
+    "Beg Gr Fil",
+    "End Gr Fil",
+    "Maturity  ",
+    "Sowing    ",
+    "Germinate ",
+    "Emergence ",
+    *(["          "] * 4),
+    "Start Sim ",
+    "End Sim   ",
+    "Harvest   ",
+    *(["          "] * 3),
+    "Harvest   ",
+)
 
 
 @dataclass
@@ -50,7 +75,10 @@ class Environment:
     et: float = 0.0  # Evapotranspiration, mm/d
     evap: float = 0.0  # Evaporation from the soil and the mulch, mm/d
     trwup: float = 0.0  # Potential root water uptake, cm/d
+    ozon7: float = -99.0  # Mean ozone concentration from 9:00 to 16:00, ppb
     yrend: int = -99  # Date on which the season ends, once the management module knows it
+    spi_avail: Sequence[float] = ()  # Soil P available for uptake, kg/ha
+    ski_avail: Sequence[float] = ()  # Soil K available for uptake, kg/ha
 
 
 @dataclass
@@ -75,7 +103,15 @@ class Mzcer:
         init(s, inputs)
         s.nlayr = len(soil.dlayr)
         self.update_soil(soil)
-        self.opstress = OpStress()
+        # The plant phosphorus model (P_Ceres), with the root zone that it shares with the soil
+        rootsoilvol = inputs.rootsoilvol if inputs.rootsoilvol is not None else RootSoilVol()
+        s.pceres = PCeres(rootsoilvol, inputs.species, inputs.plantp_outputs)
+        # MZ_OPHARV: the phases and stresses that OPSTRESS sums, and the part of the crop in
+        # OVERVIEW.OUT (OPVIEW), which the driver asks for with `report`.
+        self.plantstres = new_plant_stres()
+        self.opstress = OpStress(phases=False)
+        self.opview: OpView | None = None
+        self.evaluation: Evaluation | None = None  # Simulated and measured, at the end
 
         s.stgdoy[14] = s.yrsim
         s.mdate = -99
@@ -87,11 +123,45 @@ class Mzcer:
         s.cumsensoil = 0.0
         s.cumsensurfn = 0.0
         s.cumsensoiln = 0.0
+        # MZ_OPGROW's count of the days since its last line (COUNT). DSSAT never sets it back
+        # to zero when a season starts: what a season leaves reaches the first line of the
+        # next, on its planting day, where it divides stresses that are zero then.
+        s.count_opgrow = 0
         # MZ_OPHARV: it sets the date of silking back to "not reached".
         s.maxlai_opharv = 0.0
         s.yremrg = -99
         s.isdate = -99
-        self.opstress.seasinit()
+        self.opstress.seasinit(self.plantstres)
+
+    def report(self, ideto: str, titlet: str, run: int = 1) -> None:
+        """Report the season to ``OVERVIEW.OUT`` and ``EnvSum.OUT`` (``OPVIEW``, ``OPSTRESS``).
+
+        ``ideto`` is the overview switch, ``titlet`` the name of the treatment and ``run`` the
+        number of the run. Without this call only the season is summed, for ``Summary.OUT``.
+        """
+        self.opstress = OpStress(phases=True)
+        self.opstress.seasinit(self.plantstres, ideto)
+        self.opview = OpView(list(STNAME), self.state.crop, titlet, run)
+
+    def overview_day(self, yrdoy: int, header: list[str]) -> None:
+        """Write today's lines of the crop to ``OVERVIEW.OUT`` (``MZ_OPHARV`` and ``OPVIEW``).
+
+        Called every day of the simulation, after `output` on the days the crop is in the
+        field; ``header`` holds the header of the run, which goes to the file on the
+        planting day.
+        """
+        s = self.state
+        if self.opview is None:
+            return
+        plantstres = self.plantstres
+        plantstres.w_grow = s.turfac
+        plantstres.n_grow = s.agefac
+        plantstres.p_grow = s.pstres2
+        plantstres.p_phot = s.pstres1
+        self.opview.output(
+            yrdoy, s.yrplt, s.yrsim, plantstres, s.stgdoy, s.topwt * 10.0, s.xlai, s.xn,
+            s.wtncan, s.istage, header,
+        )  # fmt: skip
 
     def update_soil(self, soil: SoilLayers) -> None:
         """Take the properties of the soil layers, which the soil module may change daily."""
@@ -112,6 +182,7 @@ class Mzcer:
         s.tmax = env.tmax
         s.tmin = env.tmin
         s.co2 = env.co2
+        s.ozon7 = env.ozon7
         s.dayl = env.dayl
         s.twilen = env.twilen
         s.snow = env.snow
@@ -121,6 +192,10 @@ class Mzcer:
         s.eop = env.eop
         s.trwup = env.trwup
         s.yrend = env.yrend
+        if env.spi_avail:
+            s.spi_avail = one_based(env.spi_avail)
+        if env.ski_avail:
+            s.ski_avail = one_based(env.ski_avail)
 
     def rate(self) -> None:
         """Nothing is computed in the ``RATE`` phase; yesterday's senescence is forgotten.
@@ -132,6 +207,7 @@ class Mzcer:
         s.senesce_reswt = [0.0] * (NL + 1)
         s.senesce_reslig = [0.0] * (NL + 1)
         s.senesce_rese = [0.0] * (NL + 1)
+        s.senesce_resp = [0.0] * (NL + 1)
 
     def integrate(self, env: Environment) -> None:
         """Develop and grow the crop for a day (the ``INTEGR`` phase).
@@ -163,10 +239,15 @@ class Mzcer:
         """True once the crop has reached maturity or has failed."""
         return self.state.mdate > 0
 
-    def output(self, env: Environment) -> tuple[dict[str, float], dict[str, float]]:
+    def output(
+        self, env: Environment, frop: int = 1
+    ) -> tuple[dict[str, float] | None, dict[str, float] | None]:
         """Return today's values of ``PlantGro.OUT`` and of ``PlantN.OUT`` (``OUTPUT`` phase).
 
-        The keys are DSSAT's output codes. Call it after `integrate`, from the planting day on.
+        The keys are DSSAT's output codes. Call it after `integrate`, from the planting day on,
+        every day. ``frop`` is the frequency of the daily outputs (``FROPT``): ``MZ_OPGROW``
+        and ``MZ_OPNIT`` write every ``frop`` days after the start of the run, on the planting
+        day and on the day of maturity, and the values are ``None`` on the other days.
         """
         s = self.state
         s.yrdoy = env.yrdoy
@@ -177,23 +258,29 @@ class Mzcer:
 
         if s.yrdoy >= s.yrplt:
             grosub_output(s)
+            s.pceres.output(s, frop)  # P_Ceres, at the end of MZ_GROSUB's OUTPUT
 
-        growth = self._opgrow()
-        nitrogen = self._opnit()
+        prints = s.das % frop == 0 or s.yrdoy == s.yrplt or s.yrdoy == s.mdate
+        growth = self._opgrow(prints)
+        nitrogen = self._opnit(prints)
 
-        # MZ_OPHARV: the maximum leaf area index and the environment from planting to harvest
+        # MZ_OPHARV: the maximum leaf area index and the environment and stresses of each
+        # phase (OPSTRESS)
         s.maxlai_opharv = max(s.maxlai_opharv, s.xlai)
-        active = False
-        if s.yrdoy >= s.yrplt:
-            active = s.stgdoy[16] < 0 or (s.stgdoy[16] > 0 and s.yrdoy < s.stgdoy[16])
         self.opstress.output(
-            active, env.tmax, env.tmin, env.rain, env.dayl, env.srad, env.co2,
-            env.et, env.ep, env.eo, env.evap,
+            plant_stres(s, self.plantstres), env.tmax, env.tmin, env.rain, env.dayl, env.srad,
+            env.co2, env.et, env.ep, env.eo, env.evap,
         )  # fmt: skip
         return growth, nitrogen
 
-    def _opgrow(self) -> dict[str, float]:
-        """Return the variables of ``PlantGro.OUT`` (``MZ_OPGROW``)."""
+    def _opgrow(self, prints: bool = True) -> dict[str, float] | None:
+        """Return the variables of ``PlantGro.OUT`` (``MZ_OPGROW``), ``None`` if not ``prints``.
+
+        ``MZ_OPGROW`` means to print the stresses averaged over the days since its last line,
+        but it sets their sums back to zero every day: what it prints are the stresses of the
+        day divided by the number of days since its last line. With a line every day they
+        are the stresses of the day.
+        """
         s = self.state
         nlayr = s.nlayr
         year, doy = divmod(s.yrdoy, 1000)
@@ -206,6 +293,12 @@ class Mzcer:
         s.cumsensurf = s.cumsensurf + s.senesce_reswt[0]
         for layer in range(1, nlayr + 1):
             s.cumsensoil = s.cumsensoil + s.senesce_reswt[layer]
+
+        s.count_opgrow = s.count_opgrow + 1
+        if not prints:
+            return None
+        count = s.count_opgrow
+        s.count_opgrow = 0
 
         if s.seedno > 0.0:
             sdsize = s.sdwt / s.seedno * 1000.0
@@ -231,14 +324,14 @@ class Mzcer:
             "HIAD": s.hi,
             "PWAD": s.podwt * 10.0,
             "P#AD": s.podno,
-            # Stresses of the day: with an output every day, the mean since the last output.
-            "WSPD": 1.0 - s.swfac,
-            "WSGD": 1.0 - s.turfac,
-            "NSTD": 1.0 - s.nstres,
-            "EWSD": s.satfac,
-            "PST1A": 1.0 - s.pstres1,
-            "PST2A": 1.0 - s.pstres2,
-            "KSTD": 1.0 - s.kstres,
+            # The stresses of the day over the days since the last line (see above)
+            "WSPD": (1.0 - s.swfac) / count,
+            "WSGD": (1.0 - s.turfac) / count,
+            "NSTD": (1.0 - s.nstres) / count,
+            "EWSD": s.satfac / count,
+            "PST1A": (1.0 - s.pstres1) / count,
+            "PST2A": (1.0 - s.pstres2) / count,
+            "KSTD": (1.0 - s.kstres) / count,
             "LN%D": s.pcnl,
             "SH%D": s.shelpc,
             "HIPD": s.hip,
@@ -264,8 +357,8 @@ class Mzcer:
         )
         return record
 
-    def _opnit(self) -> dict[str, float]:
-        """Return the variables of ``PlantN.OUT`` (``MZ_OPNIT``)."""
+    def _opnit(self, prints: bool = True) -> dict[str, float] | None:
+        """Return the variables of ``PlantN.OUT`` (``MZ_OPNIT``), ``None`` if not ``prints``."""
         s = self.state
         year, doy = divmod(s.yrdoy, 1000)
 
@@ -274,6 +367,8 @@ class Mzcer:
         for layer in range(1, s.nlayr + 1):
             s.cumsensoiln = s.cumsensoiln + s.senesce_rese[layer]
 
+        if not prints:
+            return None
         return {
             "YEAR": year,
             "DOY": doy,
@@ -295,12 +390,22 @@ class Mzcer:
         }
 
     def summary(
-        self, hdate: int, totir: float = 0.0, cep: float = 0.0, cumnit: float = 0.0
+        self,
+        hdate: int,
+        totir: float = 0.0,
+        cep: float = 0.0,
+        cumnit: float = 0.0,
+        observed: Sequence[Mapping[str, Any]] = (),
+        trtnum: int = 1,
+        iplti: str = "R",
+        errcode: int = 0,
     ) -> Summary:
         """Return the end-of-season results (the ``SEASEND`` phase).
 
         ``hdate`` is the last day of the season, ``totir`` the irrigation applied during it
         (mm), ``cep`` the transpiration (mm) and ``cumnit`` the fertilizer N applied (kg/ha).
+        ``observed`` holds the rows of the FileA, ``trtnum`` the treatment and ``iplti`` the
+        planting option: the simulated and measured values are left in `evaluation`.
         """
         s = self.state
         grosub_seasend(s)
@@ -354,24 +459,85 @@ class Mzcer:
             "HIAM": s.hi,
             "CRST": s.cropstatus,
         }
+        # The comparison with the measurements: OPVIEW sets it in OVERVIEW.OUT and OPSUM in
+        # Evaluate.OUT.
+        # BWAM is a single-precision sum: the by-product of a run can fall on a half kg/ha.
+        bwam = single(s.stover + stovsenes)
+        self.evaluation = evaluate(s, observed, trtnum, iplti, pbioms, bwam)
         values.update(
-            self.opstress.seasend(s.yield_, pbioms, totir, cep, cumnit, values["NUCM"], s.iswnit)
-        )
+            self.opstress.seasend(
+                s.yield_, pbioms, totir, cep, cumnit, values["NUCM"], s.iswnit, s.iswwat,
+                s.crop, errcode,
+            )
+        )  # fmt: skip
 
         self._hres_ceres()
         # The senesced matter is set to zero for the next season.
         s.senesce_reswt = [0.0] * (NL + 1)
         s.senesce_reslig = [0.0] * (NL + 1)
         s.senesce_rese = [0.0] * (NL + 1)
+        s.senesce_resp = [0.0] * (NL + 1)
         return Summary(values)
 
     def _hres_ceres(self) -> None:
         """Compute the residues that the crop leaves at harvest (``HRes_Ceres``).
 
-        DSSAT-CSM computes them only when a rotation is simulated: a single season leaves
-        none to the soil.
+        DSSAT-CSM computes them only in a sequence or farm run (run modes ``Q`` and ``F``), for
+        the next crop of the rotation: what is not harvested of the stover, the grain and the
+        cob, the roots, and the matter that senesced on the last day. Elsewhere a season leaves
+        none to the soil. Index 0 is the surface. ``rnmode`` is set by the driver.
         """
         s = self.state
-        s.harvres_reswt = [0.0] * (NL + 1)
-        s.harvres_reslig = [0.0] * (NL + 1)
-        s.harvres_rese = [0.0] * (NL + 1)
+        nlayr = s.nlayr
+        hreswt = [0.0] * (NL + 1)
+        hreslig = [0.0] * (NL + 1)
+        hrese = [0.0] * (NL + 1)
+        hresp = [0.0] * (NL + 1)  # HResE(L,P)
+        pp = s.pceres.pp  # The P concentrations of the plant parts (P_Ceres)
+        n_elems = 1 if s.iswnit == "Y" else 0  # CONTROL % N_ELEMS
+        if n_elems == 1 and s.iswpho in ("Y", "H"):
+            n_elems = 2
+        if getattr(self, "rnmode", "C") in ("Q", "F"):
+            harvfrac = s.harvfrac
+            # Stover, grain and cob not harvested, kg/ha
+            topres = max(0.0, s.stovwt * s.pltpop * 10.0 * (1.0 - harvfrac[2]))
+            grnres = max(0.0, s.grnwt * s.pltpop * 10.0 * (1.0 - harvfrac[1]))
+            cobres = max(0.0, (s.podwt - s.grnwt * s.pltpop) * 10.0)
+            cobres = cobres * (1.0 - harvfrac[2])
+            hreswt[0] = topres + grnres + cobres
+            hreslig[0] = topres * s.pliglf + grnres * s.pligsd + cobres * s.pligsh
+            if s.stovwt > 1.0e-5:
+                hrese[0] = s.stovn * topres / s.stovwt + s.wtnsd * 10.0 * (1.0 - harvfrac[1])
+            else:
+                hrese[0] = s.wtnsd * 10.0 * (1.0 - harvfrac[1])
+            if n_elems > 1:
+                hresp[0] = pp.pconc_shut * topres + pp.pconc_seed * grnres + pp.pconc_shel * cobres
+            # The roots, distributed as their length
+            trlv = 0.0
+            for layer in range(1, nlayr + 1):
+                trlv = trlv + s.rlv[layer] * s.dlayr[layer]
+            trtres = s.rtwt * s.pltpop * 10.0  # kg/ha
+            trtrese = s.rootn * s.pltpop * 10.0  # kg N/ha
+            trtresp = pp.pconc_root * trtres  # kg P/ha
+            if trlv > 1.0e-6:
+                for layer in range(1, nlayr + 1):
+                    hreswt[layer] = trtres * s.rlv[layer] * s.dlayr[layer] / trlv
+                    hreslig[layer] = hreswt[layer] * s.pligrt
+                    if n_elems >= 1:
+                        hrese[layer] = trtrese * s.rlv[layer] * s.dlayr[layer] / trlv
+                    if n_elems >= 2:
+                        hresp[layer] = trtresp * s.rlv[layer] * s.dlayr[layer] / trlv
+            # The matter that senesced on the last day, which the soil has not taken up
+            hreswt[0] = hreswt[0] + s.senesce_reswt[0] * (1.0 - harvfrac[2])
+            hreslig[0] = hreslig[0] + s.senesce_reslig[0] * (1.0 - harvfrac[2])
+            hrese[0] = hrese[0] + s.senesce_rese[0] * (1.0 - harvfrac[2])
+            hresp[0] = hresp[0] + s.senesce_resp[0] * (1.0 - harvfrac[2])
+            for layer in range(1, nlayr + 1):
+                hreswt[layer] = hreswt[layer] + s.senesce_reswt[layer]
+                hreslig[layer] = hreslig[layer] + s.senesce_reslig[layer]
+                hrese[layer] = hrese[layer] + s.senesce_rese[layer]
+                hresp[layer] = hresp[layer] + s.senesce_resp[layer]
+        s.harvres_reswt = hreswt
+        s.harvres_reslig = hreslig
+        s.harvres_rese = hrese
+        s.harvres_resp = hresp

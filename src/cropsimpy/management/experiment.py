@@ -82,6 +82,8 @@ class Field(JsonMixin):
     slas: float | None = None  # slope aspect, degrees clockwise from north
     flhst: str | None = None  # field history, code
     fhdur: int | None = None  # duration of the field history, years
+    pmalb: float | None = None  # albedo of the plastic mulch (a third line of the section)
+    pmwd: float | None = None  # width of the plastic mulch, cm
 
 
 @dataclass
@@ -178,6 +180,7 @@ class IrrigationEvent(JsonMixin):
     iday: int | None = None  # days after planting, if the file gives them instead of a date
     irop: str | None = None  # irrigation operation, code
     irval: float | None = None  # amount of water, or depth, mm
+    iirv: int | None = None  # old rice files: 6, 7 or 8, a single, permanent or continuous flood
 
 
 @dataclass
@@ -263,6 +266,27 @@ class Tillage(JsonMixin):
 
     level: int
     events: list[TillageEvent] = field(default_factory=list)
+
+
+@dataclass
+class ChemicalApplication(JsonMixin):
+    """One application of a chemical (a pesticide, for example)."""
+
+    cdate: date | None = None  # date
+    chcod: str | None = None  # chemical material, code
+    chamt: float | None = None  # amount, kg/ha
+    chme: str | None = None  # application method, code
+    chdep: float | None = None  # application depth, cm
+    cht: str | None = None  # targets, code
+    chname: str | None = None  # name of the level
+
+
+@dataclass
+class Chemicals(JsonMixin):
+    """A level of chemical applications."""
+
+    level: int
+    applications: list[ChemicalApplication] = field(default_factory=list)
 
 
 @dataclass
@@ -367,6 +391,8 @@ class SimulationMethods(JsonMixin):
     mesom: str | None = None  # soil organic matter
     mesev: str | None = None  # soil evaporation
     mesol: str | None = None  # soil layer distribution
+    metmp: str | None = None  # soil temperature: D (DSSAT, Kimball) or E (EPIC)
+    meghg: str | None = None  # denitrification and N2O: 0 (DSSAT) or 1 (DayCent)
 
 
 @dataclass
@@ -456,6 +482,28 @@ class AutomaticHarvest(JsonMixin):
     hlast: date | None = None  # latest harvest date
     hpcnp: float | None = None  # harvested part of the product, %
     hpcnr: float | None = None  # harvested part of the residue, %
+    hmfrq: int | None = None  # automatic mowing of forages: days between two mowings
+    hmgdd: int | None = None  # automatic mowing: growing degree days between two mowings
+    hmcut: float | None = None  # automatic mowing: cutting height, m
+    hmmow: int | None = None  # automatic mowing: stubble mass left, kg/ha
+    hrspl: int | None = None  # automatic mowing: leaf part of the stubble, %
+    hmvs: int | None = None  # automatic mowing: vegetative stage left (0 to 80); old header AMVS
+
+
+@dataclass
+class SimulationDates(JsonMixin):
+    """Simulation controls, line ``SIMDATES``: the dates of a yield forecast (run mode ``Y``).
+
+    DSSAT-CSM 4.8 reads only the forecast date; the other columns are for future use.
+    """
+
+    endat: date | None = None  # end of the simulation
+    sdur: int | None = None  # longest duration of a season, days
+    fodat: date | None = None  # forecast date: the day after the last weather record
+    fstryr: int | None = None  # first year of the ensemble
+    fendyr: int | None = None  # last year of the ensemble
+    fwfile: str | None = None  # weather file of a short-term forecast
+    foname: str | None = None  # name of the forecast
 
 
 @dataclass
@@ -476,6 +524,30 @@ class SimulationControls(JsonMixin):
     harvest: AutomaticHarvest | None = None
     # Further lines of automatic irrigation, each used from the growth stage of its IROFF on
     irrigation_stages: list[AutomaticIrrigation] = field(default_factory=list)
+    simdates: SimulationDates | None = None  # the line after the automatic management
+
+
+@dataclass
+class General(JsonMixin):
+    """The section ``*GENERAL``: the people, the site, the plots and notes.
+
+    DSSAT-CSM does not read it. A text of several lines has them separated by ``"\\n"``.
+    """
+
+    people: str | None = None  # names of the scientists
+    address: str | None = None  # contact address of the principal scientist
+    site: str | None = None  # site
+    parea: float | None = None  # gross plot area per replication, m2
+    prno: int | None = None  # rows per plot
+    plen: float | None = None  # plot length, m
+    pldr: float | None = None  # plots relative to drains, degrees
+    plsp: float | None = None  # plot spacing, cm
+    play: str | None = None  # plot layout
+    harea: float | None = None  # harvest area, m2
+    hrno: int | None = None  # harvest row number
+    hlen: float | None = None  # harvest row length, m
+    harm: str | None = None  # harvest method
+    notes: str | None = None  # notes
 
 
 @dataclass
@@ -530,16 +602,18 @@ class Experiment(JsonMixin):
     treatments: list[Treatment] = field(default_factory=list)
     cultivars: list[CultivarEntry] = field(default_factory=list)
     fields: list[Field] = field(default_factory=list)
+    soil_analyses: list[SoilAnalysis] = field(default_factory=list)
     initial_conditions: list[InitialConditions] = field(default_factory=list)
     plantings: list[Planting] = field(default_factory=list)
     irrigations: list[Irrigation] = field(default_factory=list)
     fertilizers: list[Fertilizer] = field(default_factory=list)
     residues: list[Residue] = field(default_factory=list)
+    chemicals: list[Chemicals] = field(default_factory=list)
     tillages: list[Tillage] = field(default_factory=list)
     environments: list[EnvironmentModifications] = field(default_factory=list)
     harvests: list[Harvest] = field(default_factory=list)
     simulation_controls: list[SimulationControls] = field(default_factory=list)
-    soil_analyses: list[SoilAnalysis] = field(default_factory=list)
+    general: General | None = None  # the section *GENERAL, which DSSAT-CSM does not read
 
     @classmethod
     def from_filex(cls, path: str | PathLike[str]) -> "Experiment":
@@ -547,6 +621,12 @@ class Experiment(JsonMixin):
         from cropsimpy.io.filex import read_filex  # not at the top: that module imports this one
 
         return read_filex(path)
+
+    def to_filex(self, path: str | PathLike[str] | None = None) -> str:
+        """Return the experiment as the text of a FileX, and write it to ``path`` if given."""
+        from cropsimpy.io.filex import write_filex  # not at the top: that module imports this one
+
+        return write_filex(self, path)
 
     def treatment(self, number: int) -> Treatment:
         """Return the treatment of a number. Raises ``KeyError`` if there is none.
@@ -592,6 +672,10 @@ class Experiment(JsonMixin):
     def residue(self, level: int) -> Residue | None:
         """Return the residue applications of a level."""
         return _of_level(self.residues, level)
+
+    def chemical(self, level: int) -> Chemicals | None:
+        """Return the chemical applications of a level."""
+        return _of_level(self.chemicals, level)
 
     def tillage(self, level: int) -> Tillage | None:
         """Return the tillage operations of a level."""

@@ -1,0 +1,76 @@
+*MANAGEMENT OPERATIONS EVENT SUMMARY
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 10:23:56
+
+*RUN   1        : RAINFED LOW NITROGEN      MZCER048 UFGA8201    1
+ MODEL          : MZCER048 - Maize
+ EXPERIMENT     : UFGA8201 MZ NIT X IRR, GAINESVILLE 2N*3I
+ DATA PATH      :
+ TREATMENT  1   : RAINFED LOW NITROGEN      MZCER048
+  
+!---------------------------------------------------------------------------------------------
+@RUN Date........  DOY    DAS    DAP  CR  Stage         Operation       Quantities
+!---------------------------------------------------------------------------------------------
+   1 FEB 25, 1982  056      1      0  MZ  14 Start Sim 
+   1 FEB 26, 1982  057      2      0  MZ                Planting       
+   1 FEB 26, 1982  057      2      0  MZ  07 Sowing    
+   1 FEB 27, 1982  058      3      1  MZ  08 Germinate 
+   1 MAR  4, 1982  063      8      6  MZ                Irrigation        13.0 mm
+   1 MAR  9, 1982  068     13     11  MZ  09 Emergence 
+   1 MAR 27, 1982  086     31     29  MZ  01 End Juveni
+   1 APR  1, 1982  091     36     34  MZ  02 Floral Ini
+   1 APR  7, 1982  097     42     40  MZ                Fertilizer         27. kg[N]/ha 
+   1 APR 12, 1982  102     47     45  MZ                Fertilizer         35. kg[N]/ha 
+   1 MAY 13, 1982  133     78     76  MZ  03 75% Silkin
+   1 MAY 17, 1982  137     82     80  MZ                Fertilizer         54. kg[N]/ha 
+   1 MAY 24, 1982  144     89     87  MZ  04 Beg Gr Fil
+   1 JUL  2, 1982  183    128    126  MZ  05 End Gr Fil
+   1 JUL  4, 1982  185    130    128  MZ  16 Harvest   
+   1 JUL  4, 1982  185    130    128  MZ                End simulation 
+                                             100.0 % yield harvested     2293. kg/ha
+                                               0.0 % by-product harv        0. kg/ha
+ 
+!---------------------------------------------------------------------------------------------
+@RUN Date........  DOY    DAS    DAP  CR  Stage         Operation       Quantities
+!---------------------------------------------------------------------------------------------
+   2 FEB 25, 1983  056      1      0  MZ  14 Start Sim 
+   2 FEB 26, 1983  057      2      0  MZ                Planting       
+   2 FEB 26, 1983  057      2      0  MZ  07 Sowing    
+   2 FEB 27, 1983  058      3      1  MZ  08 Germinate 
+   2 MAR  4, 1983  063      8      6  MZ                Irrigation        13.0 mm
+   2 MAR  7, 1983  066     11      9  MZ  09 Emergence 
+   2 APR  5, 1983  095     40     38  MZ  01 End Juveni
+   2 APR  7, 1983  097     42     40  MZ                Fertilizer         27. kg[N]/ha 
+   2 APR 11, 1983  101     46     44  MZ  02 Floral Ini
+   2 APR 12, 1983  102     47     45  MZ                Fertilizer         35. kg[N]/ha 
+   2 MAY 17, 1983  137     82     80  MZ                Fertilizer         54. kg[N]/ha 
+   2 MAY 27, 1983  147     92     90  MZ  03 75% Silkin
+   2 JUN  5, 1983  156    101     99  MZ  04 Beg Gr Fil
+   2 JUL 14, 1983  195    140    138  MZ  05 End Gr Fil
+   2 JUL 17, 1983  198    143    141  MZ  16 Harvest   
+   2 JUL 17, 1983  198    143    141  MZ                End simulation 
+                                             100.0 % yield harvested     4962. kg/ha
+                                               0.0 % by-product harv        0. kg/ha
+ 
+!---------------------------------------------------------------------------------------------
+@RUN Date........  DOY    DAS    DAP  CR  Stage         Operation       Quantities
+!---------------------------------------------------------------------------------------------
+   3 FEB 25, 1984  056      1      0  MZ  14 Start Sim 
+   3 FEB 26, 1984  057      2      0  MZ                Planting       
+   3 FEB 26, 1984  057      2      0  MZ  07 Sowing    
+   3 FEB 27, 1984  058      3      1  MZ  08 Germinate 
+   3 MAR  3, 1984  063      8      6  MZ                Irrigation        13.0 mm
+   3 MAR 12, 1984  072     17     15  MZ  09 Emergence 
+   3 APR  3, 1984  094     39     37  MZ  01 End Juveni
+   3 APR  6, 1984  097     42     40  MZ                Fertilizer         27. kg[N]/ha 
+   3 APR  9, 1984  100     45     43  MZ  02 Floral Ini
+   3 APR 11, 1984  102     47     45  MZ                Fertilizer         35. kg[N]/ha 
+   3 MAY 16, 1984  137     82     80  MZ                Fertilizer         54. kg[N]/ha 
+   3 MAY 19, 1984  140     85     83  MZ  03 75% Silkin
+   3 MAY 29, 1984  150     95     93  MZ  04 Beg Gr Fil
+   3 JUL  8, 1984  190    135    133  MZ  05 End Gr Fil
+   3 JUL 10, 1984  192    137    135  MZ  16 Harvest   
+   3 JUL 10, 1984  192    137    135  MZ                End simulation 
+                                             100.0 % yield harvested     2268. kg/ha
+                                               0.0 % by-product harv        0. kg/ha
+ 

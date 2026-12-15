@@ -1,0 +1,34 @@
+*WATER BALANCE OUTPUT FILE
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 09:20:19
+
+*RUN   1        : IRRIGATED 180 KG N/HA SPL CSCER048 KSAS8101    6
+ MODEL          : CSCER048 - Wheat
+ EXPERIMENT     : KSAS8101 WH N RESPONSE,KANSAS STATE  3FE(N)*2IR  (DSSAT3)
+ DATA PATH      :
+ TREATMENT  6   : IRRIGATED 180 KG N/HA SPL CSCER048
+  
+
+!     WATER BALANCE PARAMETERS
+!     ========================                 --mm--
+
+!     Soil H20 (start) on Year/day 1981/279    162.75
+!     Soil H20 (final) on Year/day 1982/174    205.63
+!     Effective Irrigation                     149.10
+!     Precipitation                            600.30
+!     Water added with new mulch                 0.03
+!     Net lateral flow                           0.00
+!     Drainage                                 240.44
+!     Tiledrain flow                             0.00
+!     Runoff                                     8.10
+!     Mulch evaporation                          0.24
+!     Soil Evaporation                         234.34
+!     Transpiration                            223.38
+!     Total evapotranspiration                 457.71
+!     Total potential evapotranspiration       570.29
+
+!     Initial mulch water content                0.00
+!     Final mulch water content                  0.06
+
+!     Final Balance                            -0.003
+

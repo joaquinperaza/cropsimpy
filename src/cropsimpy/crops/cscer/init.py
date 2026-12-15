@@ -22,6 +22,22 @@ from cropsimpy.io.genotype import MISSING, array, scalar
 # that. The rounding is part of the model's behaviour: P1V = 48.45 reaches the model as 48.5.
 _CULTIVAR_DECIMALS = {"P1V": 1, "P1D": 1, "P5": 1, "G1": 1, "G2": 1, "G3": 2, "PHINT": 1}
 
+# Names of the growth stages (BASTGNAM and WHSTGNAM of CER_First_Trans_m), by stage number;
+# index 0 is not used. Stage 11 of wheat is "End crop", of barley "End Crop".
+_BLANK10 = " " * 10
+BASTGNAM = [
+    _BLANK10,
+    *("Max Prim  ", "End Veg   ", "End Ear Gr", "Bg Gr Fill", "End Gr Fil", "Harvest   "),
+    *("Sowing    ", "Germinate ", "Emergence ", "Failure   ", "End Crop  "),
+    *[_BLANK10] * 9,
+]
+WHSTGNAM = [
+    _BLANK10,
+    *("Term Spklt", "End Veg   ", "End Ear Gr", "Beg Gr Fil", "End Gr Fil", "Harvest   "),
+    *("Sowing    ", "Germinate ", "Emergence ", "Failure   ", "End crop  "),
+    *[_BLANK10] * 9,
+]
+
 
 @dataclass
 class Inputs:
@@ -58,6 +74,16 @@ class Inputs:
     iswnit: str = "N"  # Nitrogen balance simulated: Y or N
     slpf: float = 1.0  # Soil fertility factor
     harvfrac: tuple[float, float] = (1.0, 0.0)  # Fractions of product and by-product harvested
+    # The run, which the outputs name and the evaluation needs
+    excode: str = ""  # Experiment code and crop (EXPER), e.g. "KSAS8101WH"
+    ename: str = ""  # Experiment description (ENAME)
+    tn: int = 1  # Treatment number
+    sn: int = 1  # Rotation number of the treatment (its R column)
+    tname: str = ""  # Treatment name (TNAME)
+    runname: str = ""  # Title of the simulation controls (SNAME)
+    varno: str = ""  # Cultivar identifier (INGENO)
+    vrname: str = ""  # Cultivar name (CNAME)
+    edate: int = -99  # Emergence date reported in the experiment (EDATE), YRDOY
 
 
 def cultivar_as_read(cultivar: Cultivar) -> dict[str, float]:
@@ -134,6 +160,22 @@ def init(s: State, inputs: Inputs) -> None:
             s.yearpltp = plyear * 1000 + plday
         else:
             s.yearpltp = (year + 1) * 1000 + plday
+
+    # The run: the outputs of CER_Output name it. CER_Init reads the treatment from the
+    # temporary file of the input module, which has the treatment number and its rotation
+    # column; the replicate is 0 and the option and crop component 1.
+    s.emdatm = inputs.edate
+    s.tn = inputs.tn
+    s.rn = 0
+    s.sn = inputs.sn
+    s.on = 1
+    s.cn = 1
+    s.varno = inputs.varno[:6]
+    s.vrname = inputs.vrname[:16]
+    s.tname = inputs.tname.lstrip()[:25]
+    s.runname = inputs.runname.lstrip()[:25]
+    s.ename = inputs.ename.lstrip()[:60]  # LTRIM
+    s.excode = inputs.excode.upper()[:10]  # UCASE
 
     # Planting details reach the module rounded, like the cultivar coefficients.
     s.pltpopp = as_written(inputs.ppop, 1)
@@ -511,8 +553,10 @@ def init(s: State, inputs: Inputs) -> None:
     per_plant = 1.0 / (s.pltpopp * 10.0)
     if sdrate <= 0.0:
         sdrate = sdsz * s.pltpopp * 10.0
+    s.sdrate = sdrate  # Sent to Summary.OUT as DWAP
     s.seedrsi = sdrate * per_plant * 0.8
     s.sdcoat = sdrate * per_plant * 0.2  # Material that cannot be used
+    s.sdnap = (sdnpci / 100.0) * sdrate  # Seed N at planting, kg/ha (Plantsum.OUT)
     s.seedni = (sdnpci / 100.0) * sdrate * per_plant
 
     # Dormancy
@@ -520,6 +564,13 @@ def init(s: State, inputs: Inputs) -> None:
 
     s.tkill = s.lt50s
     s.df = s.ppfpe
+    # Names of the growth stages
+    if s.crop == "BA":
+        s.stname = list(BASTGNAM)
+    elif s.crop == "WH":
+        s.stname = list(WHSTGNAM)
+    else:
+        s.stname = [" " * 10] * 21
     if s.slpf <= 0.0 or s.slpf > 1.0:
         s.slpf = 1.0
 

@@ -1,0 +1,88 @@
+*WARNING DETAIL FILE
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 08:50:00
+
+*RUN   1        : DRYLAND  - 180 KG N/HA SP CSCER048 KSAS8101    3
+ MODEL          : CSCER048 - Wheat
+ EXPERIMENT     : KSAS8101 WH N RESPONSE,KANSAS STATE  3FE(N)*2IR  (DSSAT3)
+ DATA PATH      :
+ TREATMENT  3   : DRYLAND  - 180 KG N/HA SP CSCER048
+  
+
+ IPSOIL
+ Saturated hydraulic conductivity equal to zero for one or more soil layers.   
+ Data will be treated as missing.                                              
+
+ WGEN    YEAR DOY = 1981 344
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ RORO.CLI                                                                      
+ Line        0                                                                 
+ SRAD =   1.00 MJ.m-2.d-1                                                      
+
+ WGEN    YEAR DOY = 1981 345
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ RORO.CLI                                                                      
+ Line        0                                                                 
+ SRAD =   0.99 MJ.m-2.d-1                                                      
+
+ WGEN    YEAR DOY = 1981 346
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ RORO.CLI                                                                      
+ Line        0                                                                 
+ SRAD =   0.99 MJ.m-2.d-1                                                      
+
+ WGEN    YEAR DOY = 1981 348
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ RORO.CLI                                                                      
+ Line        0                                                                 
+ SRAD =   0.98 MJ.m-2.d-1                                                      
+
+ WGEN    YEAR DOY = 1981 349
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ RORO.CLI                                                                      
+ Line        0                                                                 
+ SRAD =   0.97 MJ.m-2.d-1                                                      
+
+ WGEN    YEAR DOY = 1981 351
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ RORO.CLI                                                                      
+ Line        0                                                                 
+ SRAD =   0.96 MJ.m-2.d-1                                                      
+
+ WGEN    YEAR DOY = 1981 352
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ RORO.CLI                                                                      
+ Line        0                                                                 
+ SRAD =   0.96 MJ.m-2.d-1                                                      
+
+ WGEN    YEAR DOY = 1981 353
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ RORO.CLI                                                                      
+ Line        0                                                                 
+ SRAD =   0.96 MJ.m-2.d-1                                                      
+
+ WGEN    YEAR DOY = 1981 354
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ RORO.CLI                                                                      
+ Line        0                                                                 
+ SRAD =   0.96 MJ.m-2.d-1                                                      
+
+ WGEN    YEAR DOY = 1981 356
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ RORO.CLI                                                                      
+ Line        0                                                                 
+ SRAD =   0.96 MJ.m-2.d-1                                                      
+
+ WGEN    YEAR DOY = 1981 357
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ RORO.CLI                                                                      
+ Line        0                                                                 
+ SRAD =   0.96 MJ.m-2.d-1                                                      
+
+ WGEN    YEAR DOY = 1981 358
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ RORO.CLI                                                                      
+ Line        0                                                                 
+ SRAD =   0.96 MJ.m-2.d-1                                                      

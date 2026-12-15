@@ -24,8 +24,11 @@ translated.
 
 from collections.abc import Sequence
 
-from cropsimpy.core.dates import timdif, to_yrdoy
+from cropsimpy.core import overview
+from cropsimpy.core.control import Control
+from cropsimpy.core.dates import add_years, timdif, to_yrdoy
 from cropsimpy.core.fortran import as_written
+from cropsimpy.core.messages import warning
 from cropsimpy.management.experiment import AutomaticHarvest, AutomaticPlanting, Harvest
 
 # Harvest options that end the season on the reported date.
@@ -140,6 +143,27 @@ class AutHar:
         # Fractions of the product and of the by-product harvested
         self.harvfrac = (hpc[0] / 100.0, hbpc[0] / 100.0)
 
+    def move_dates(self, control: Control) -> None:
+        """Move the harvest dates to the season of a seasonal run or to a run of a sequence.
+
+        ``AUTHAR``'s ``INIT`` phase: a year a season in the seasons after the first of a
+        seasonal run; by the years of the sequence (``CONTROL % YRDIF``) in a sequence or farm
+        run, if the first date is before the start of the run.
+        """
+        multi = control.multi
+        nhar = len(self.hdate)
+        if multi > 1:
+            if nhar > 0 and self.ihari != "D":
+                self.hdate = [add_years(date, multi - 1) for date in self.hdate]
+            if self.ihari == "A":
+                self.hlate = add_years(self.hlate, multi - 1)
+        if control.rnmode in ("F", "Q"):
+            yrsim, yrdif = control.yrsim, control.yrdif
+            if nhar > 0 and self.hdate[0] < yrsim and self.ihari != "D":
+                self.hdate = [add_years(date, yrdif) for date in self.hdate]
+            if self.ihari == "A" and self.hlate < yrsim:
+                self.hlate = add_years(self.hlate, yrdif)
+
     def integr(
         self,
         yrdoy: int,
@@ -180,7 +204,7 @@ class AutHar:
                 self.cropstatus = 2
         elif ihari == "D":
             # Harvest on the reported day after planting
-            dap = max(0, timdif(yrplt, yrdoy)) if 0 < yrplt < 9000000 else _dap(yrplt, yrdoy)
+            dap = max(0, timdif(yrplt, yrdoy))
             if dap >= self.hdate[0]:
                 self.yrend = yrdoy
                 self.cropstatus = 2
@@ -206,6 +230,15 @@ class AutHar:
                 if yrdoy > self.hlate:
                     # Too late: the harvest is taken to happen on the first day after the
                     # window, to end the simulation.
+                    yrearly, dearly = divmod(self.hearly, 1000)
+                    yr, idate = divmod(self.hlate, 1000)
+                    message = [
+                        "Conditions not met during defined window for harvesting",
+                        f"between DAY {yrearly:4d} {dearly:3d} and DAY {yr:4d} {idate:3d}",
+                    ]
+                    warning("AUTHAR", message)
+                    # Format 120 to OVERVIEW.OUT
+                    overview.write("", f"     {message[0]:78s}", f"     {message[1]:78s}", "")
                     self.yrend = yrdoy
                     self.cropstatus = 11
                     return self.yrend
@@ -230,11 +263,3 @@ class AutHar:
                     self.yrend = yrdoy
                     self.cropstatus = 6
         return self.yrend
-
-
-def _dap(yrplt: int, yrdoy: int) -> int:
-    """Return the days after a planting date that is not a day (``TIMDIF``)."""
-    if yrplt > 9000000:
-        return 0  # Not planted yet: TIMDIF is negative.
-    # No planting date (-99): TIMDIF returns the days since the year 0.
-    return 9999999

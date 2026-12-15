@@ -1,0 +1,5 @@
+*Environmental Summary: DSSAT Cropping System Model Ver. 4.8.6.004      -HEAD    DEC 15, 2026; 09:19:32
+
+!                                                                                    SEASONAL ENVIRONMENTAL DATA
+!IDENTIFIERS..........................................  GHG Emissions (kg/ha) ....   Planting to Harvest ...........................................................................  
+@   RUNNO   TRNO R# O# P# CR MODEL... EXNAME..    HDAT  N2OEM  CO2EM  CH4EM  TCEQM   NDCH  DAYLA   CO2A  TMINA  TAVGA  TMAXA  SRADA   PRCP   PETP   ETCP   ESCP   EPCP   WSGA   NSTA        1      1  1  0  1 MZ MZCER048 UFGA8201 1982070  0.005    23.  0.000    87.    -99    -99    -99    -99    -99    -99    -99    -99    -99    -99    -99    -99 -99.00 -99.00

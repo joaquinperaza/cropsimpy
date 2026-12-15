@@ -69,6 +69,7 @@ SUMMARY_CODES = [
     "OCTAM",
     "OCAM",
     "CO2EM",
+    "CH4EM",
     "DMPPM",
     "DMPEM",
     "DMPTM",
@@ -81,6 +82,7 @@ SUMMARY_CODES = [
     "DPNUM",
     "YPNAM",
     "YPNUM",
+    "CRST",
 ]
 
 KSAS_WEATHER = ("KSAS8101.WTH", "KSAS8201.WTH")
@@ -517,10 +519,16 @@ def test_season_results_of_every_treatment_match_dssat_summary(experiment, treat
             simulate(**values)
         return
 
-    result = simulate(**values)
+    # DSSAT-CSM ran the treatments in one go: the run number is that of the treatment,
+    # and the methane module starts each run after the first without the buffer of its
+    # first call.
+    result = simulate(**values, run=treatment)
     expected = read_summary(folder / "Summary.OUT", treatment - 1)
     assert expected["TRNO"] == str(treatment)
-    for code in SUMMARY_CODES:
+    # Every value of the line but the treatment number
+    codes = [code for code in expected if code in result.summary.values]
+    assert len(codes) == 83
+    for code in codes:
         printed = expected[code]
         assert result.summary[code] == pytest.approx(
             float(printed), abs=printed_tolerance(printed)
@@ -547,49 +555,22 @@ def ksas3(**changes) -> dict:
 @pytest.mark.parametrize(
     ("option", "value"),
     [
-        ("ferti", "A"),  # Automatic fertilization
-        ("ferti", "D"),  # Fertilizer on days after planting
-        ("nswit", 7),  # No loss of ammonia from the floodwater: flooded fields
         ("phosp", "Y"),  # Phosphorus
         ("potas", "Y"),  # Potassium
-        ("mesom", "P"),  # CENTURY organic matter
-        ("resid", "R"),  # Residue applications (with a residue level)
+        ("evapo", "Z"),  # The hourly energy balance (ETPHOT), with leaf photosynthesis
     ],
 )
 def test_an_option_that_is_not_ported_is_refused(option, value):
     values = ksas3(**{option: value})
-    if option in ("resid", "till"):
-        treatment = values["experiment"].treatment(3)
-        treatment.mr = treatment.mt = 1
     with pytest.raises(NotImplementedError):
         simulate(**values)
 
 
-@pytest.mark.parametrize(
-    ("material", "method", "message"),
-    [
-        ("FE202", "AP002", "inhibitors"),  # Urea with a urease inhibitor
-        ("FE203", "AP002", "inhibitors"),  # Urea with a nitrification inhibitor
-        ("FE201", "AP002", "slow-release"),
-        ("FE001", "AP005", "AP005"),  # In the irrigation water
-        ("FE001", "AP006", "AP006"),  # Foliar spray
-    ],
-)
-def test_a_fertilizer_or_an_application_method_that_is_not_ported_is_refused(
-    material, method, message
-):
-    values = ksas3()
-    application = values["experiment"].fertilizer(3).applications[0]
-    application.fmcd = material
-    application.facd = method
-    with pytest.raises(NotImplementedError, match=message):
-        simulate(**values)
-
-
-def test_a_soil_analysis_is_refused():
+def test_a_soil_analysis_that_the_experiment_lacks_is_an_error():
+    # The soil analyses are validated in test_options_management.py.
     values = ksas3()
     values["experiment"].treatment(3).sa = 1
-    with pytest.raises(NotImplementedError, match="soil analyses"):
+    with pytest.raises(KeyError):
         simulate(**values)
 
 
@@ -598,7 +579,7 @@ def test_without_a_water_balance_there_is_no_nitrogen_balance():
     result = simulate(**ksas3(water="N"))
     assert result.soil_n == result.plant_n == result.n2o == []
     assert result.n_balance == {}
-    assert "NICM" not in result.summary.values
+    assert result.summary["NICM"] == -99.0  # The default of OPSUM: not simulated
 
 
 def test_fertilizer_that_is_fully_incorporated_is_spread_over_the_layers():

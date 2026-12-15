@@ -1,0 +1,39 @@
+*WARNING DETAIL FILE
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 13:33:53
+
+*RUN   1        : WH forecast Jul 1, 2020            CAPE2002    2
+
+ EXPERIMENT     : CAPE2002 FC 2020 YIELD FORECAST - USING FORECAST RUNMODE
+ DATA PATH      :
+ TREATMENT  2   : WH forecast Jul 1, 2020
+  
+
+ IPEXP 
+ Photosynthesis method (PHOTO in FILEX) has been changed                       
+ from "L" to "C" for compatibility with crop model, CSCER.                     
+
+ IPWTH   YEAR DOY = 2020   1
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ ///opt/dssat/Weather/CAPE8437.WTH                                             
+ Line    13156                                                                 
+ SRAD =   0.70 MJ.m-2.d-1                                                      
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 13:33:53
+
+*RUN   6        : WH forecast Jul 1, 2020   CSCER048 CAPE2002    2
+ MODEL          : CSCER048 - Wheat
+ EXPERIMENT     : CAPE2002 FC 2020 YIELD FORECAST - USING FORECAST RUNMODE
+ DATA PATH      :
+ TREATMENT  2   : WH forecast Jul 1, 2020   CSCER048
+  
+
+ WTHINIT  YEAR DOY = 2020   1
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ ///opt/dssat/Weather/CAPE8437.WTH                                             
+ Line    11200                                                                 
+ SRAD =   0.90 MJ.m-2.d-1                                                      

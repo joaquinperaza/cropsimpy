@@ -1,0 +1,499 @@
+"""The reports of a run: ``OVERVIEW.OUT``, ``Evaluate.OUT``, ``EnvSum.OUT`` and ``OUTPUT.LST``.
+
+`Reports` gathers, for the simulation driver, what those files need from the modules and
+writes them at the end of the season into the fields of
+`cropsimpy.core.simulation.SimulationResult`: ``overview`` (the text of ``OVERVIEW.OUT``),
+``evaluate`` (the line of ``Evaluate.OUT``), ``env_summary`` (the line of ``EnvSum.OUT``),
+``output_list`` (the text of ``OUTPUT.LST``) and ``header`` (the header of the daily output
+files).
+
+Which model writes what:
+
+- CERES-Maize writes its part of ``OVERVIEW.OUT`` through ``OPVIEW`` and ``OPSTRESS``
+  (`cropsimpy.crops.opview`, `cropsimpy.crops.opstress`) and sends its simulated and
+  measured values to ``OPSUM``, which writes ``Evaluate.OUT`` and ``EnvSum.OUT``.
+- CSCER (wheat and barley) writes ``OVERVIEW.OUT`` and ``Evaluate.OUT`` itself, and has no
+  ``EnvSum.OUT``: ``OPSUM`` leaves out the models that do not use ``OPSTRESS``.
+- A fallow has no ``OVERVIEW.OUT`` and no ``EnvSum.OUT``; CROPGRO, which DSSAT-CSM calls for
+  it, sends ``OPSUM`` the values of an absent crop for ``Evaluate.OUT``, which has then no
+  header line.
+
+Fortran source: ``Utilities/OPSUM.for`` (``Evaluate.OUT``, ``EnvSum.OUT``),
+``Utilities/OPVIEW.for``, ``InputModule/OPHEAD.for`` and ``Utilities/UTILS.for``
+(``OPNAMES``).
+"""
+
+from datetime import datetime
+from typing import Any
+
+from cropsimpy.core import overview
+from cropsimpy.core.dates import to_yrdoy
+from cropsimpy.core.fortran import nint
+from cropsimpy.core.messages import current_log
+from cropsimpy.core.outputs import OUTPUT_FILES, dssat_outputs
+from cropsimpy.core.overview import CROPD, HeaderInputs, environment_text, input_soil
+
+# The text that stands for the part of OVERVIEW.OUT that CSCER writes, until the model gives it
+CSCER_PLACEHOLDER = "*** The part of OVERVIEW.OUT that CSCER writes is not produced yet ***"
+
+
+def _upper(value: str | None, default: str = " ") -> str:
+    return (value or default)[:1].upper()
+
+
+class Reports:
+    """What the reports of a run need, gathered while it runs (created with the ``Land``)."""
+
+    def __init__(self, land: Any) -> None:
+        """Start the reports of a season (``SEASINIT``), once the modules have started theirs."""
+        self.land = land
+        self.now = datetime.now()  # The date and time of the run, in the headers
+        experiment, trt, controls, cultivar, *_ = land._inputs
+        self.experiment = experiment
+        self.trt = trt
+        self.controls = controls
+        self.wants_overview = land.wants("OVERVIEW.OUT")
+        plant = land.plant
+        control = land.control
+        if control.multi <= 1 and not (control.rnmode == "Y" and control.endyrs > 1):
+            # (The input module runs once a run: not in the members of a forecast after the first.)
+            input_messages(land)
+        # MZ_OPHARV and OPHARV: what the crop compares with the measurements at the end
+        rotnum = trt.r if control.rnmode in ("F", "Q") else trt.n
+        plant.evaluate_inputs = {
+            "observed": land.observed,
+            "trtnum": rotnum,
+            "iplti": land.autplt.iplti,
+        }
+        mz = plant.mzcer
+        if mz is not None and (self.wants_overview or land.wants("EnvSum.OUT")):
+            # OPVIEW reads the name of the treatment from the temporary file one column to
+            # the left of where the input module wrote it ('(I3,6X,A25)'): a blank, then
+            # its first 24 characters.
+            titlet = " " + f"{trt.tname:25s}"[:24]
+            mz.report("Y" if self.wants_overview else "N", titlet, control.run)
+        # OVERVIEW.OUT, which the modules write to while the run goes on: OPVIEW opens it for
+        # the models that use it (not for a fallow)
+        self.file: overview.OverviewFile | None = None
+        self._token = None
+        if self.wants_overview:
+            self.file = overview.OverviewFile()
+            self._token = overview.open_file(self.file)
+            if mz is not None:
+                self.file.open = True
+                if control.run == 1:
+                    # The title of the file, which the first run of a session opens
+                    self.file.lines.append("*SIMULATION OVERVIEW FILE")
+        self.inputs = self._header_inputs(land.soil_input, cultivar)
+        # CO2Header: the concentration of the start of the season
+        self.inputs.co2 = land.wvars.co2
+        self.header = overview.header_lines(self.inputs, self.now) if self.wants_overview else []
+        if self.header and (control.multi > 1 or (control.rnmode == "Y" and control.endyrs > 1)):
+            # CSM calls MULTIRUN before each season after the first (each member of a forecast),
+            # with the weather station of the file read last in the season before.
+            overview.multirun(self.header, control.run, control.yrsim, 0, land.wsta_before)
+        log = current_log()
+        if log is not None:
+            # WARNING calls it too, before the first warning of each season: now, if the season
+            # has already warned (the weather that starts it), or when it first does.
+            log.first_warning_hook = None
+            if self.header and control.multi > 1:
+                if control.run in log.warned:
+                    self._first_warning()
+                else:
+                    log.first_warning_hook = self._first_warning
+
+    def _first_warning(self) -> None:
+        """``MULTIRUN``, as ``WARNING`` calls it before the first warning of a season."""
+        land = self.land
+        overview.multirun(self.header, land.control.run, land.control.yrsim, 0, land.weathr.wsta)
+
+    def _header_inputs(self, soil: Any, cultivar: Any) -> HeaderInputs:
+        """Return what the input module reports of the run (``OPHEAD``, ``OPSOIL``)."""
+        land = self.land
+        experiment = self.experiment
+        trt = self.trt
+        controls = self.controls
+        options = controls.options
+        methods = controls.methods
+        management = controls.management
+        control = land.control
+        planting = experiment.planting(trt.mp)
+        field_ = experiment.field(trt.fl)
+        harvest = experiment.harvest(trt.mh)
+        hdate = -99
+        if harvest is not None and harvest.events and harvest.events[0].hdate is not None:
+            hdate = to_yrdoy(harvest.events[0].hdate)
+        iswnit = land.iswnit
+        iswwat = land.iswwat
+        mesol = methods.mesol if methods.mesol in ("1", "2", "3") else "2"
+        mepho = _upper(methods.photo)
+        if mepho == "L":
+            mepho = "C"  # IPSIM, for any model but CROPGRO
+        ico2 = _upper(options.co2)
+        if ico2 not in ("W", "M", "D"):
+            ico2 = "D" if control.rnmode in "FNQS" else "M"
+        nswitch = methods.nswit or 0
+        if nswitch <= 0 and iswnit == "Y":
+            nswitch = 1
+        switches = {
+            "iswwat": iswwat,
+            "iswnit": iswnit,
+            "iswsym": "N",  # IPSIM: these crops do not fix N
+            "iswpho": _upper(options.phosp, "N") if iswwat == "Y" else "N",
+            "iswdis": _upper(options.dises, "N"),
+            "mepho": mepho,
+            "meevp": _upper(methods.evapo),
+            "meinf": _upper(methods.infil),
+            "mehyd": _upper(methods.hydro, "R"),
+            "mesom": methods.mesom if methods.mesom in ("P", "G") else "G",
+            "ico2": ico2,
+            "mesev": "S" if _upper(methods.mesev, "R") == "S" else "R",
+            "mesol": mesol,
+            "metmp": methods.metmp if methods.metmp in ("E", "D", "R") else "D",
+            "iplti": land.autplt.iplti,
+            "iirri": land.irrig.iirri,
+            "iferi": _upper(management.ferti),
+            "iresi": _upper(management.resid),
+            "ihari": _upper(management.harvs, "M"),
+            "mewth": _upper(methods.wther),
+            "iswtil": _upper(options.till, "N"),
+        }
+        # IPMAN: the irrigations, fertilizer and residue applications reported
+        totapw, napw = 0.0, 0
+        irrigation = experiment.irrigation(trt.mi)
+        amt = [0.0]  # The amounts of the events read, from index 1 (AMT of IPIRR)
+        for event in irrigation.events if irrigation is not None else []:
+            code = (event.irop or "")[2:5]
+            if switches["iirri"] == "D" and (event.iday or 0) < 0:
+                continue
+            amt.append(event.irval if event.irval is not None else -99.0)
+            if code not in ("007", "008", "009", "010"):
+                napw = napw + 1
+                # IPIRR adds the amount of the NAPW-th event read, not that of this one: they
+                # differ after an event of the bunds (codes 7 to 10).
+                if amt[napw] > 0.0:
+                    totapw = totapw + amt[napw]
+        totnap, nfert = 0.0, 0
+        fertilizer = experiment.fertilizer(trt.mf)
+        for application in fertilizer.applications if fertilizer is not None else []:
+            totnap = totnap + (application.famn if application.famn is not None else -99.0)
+            nfert = nfert + 1
+        resamt, nares = 0.0, 0
+        residue = experiment.residue(trt.mr)
+        for application in residue.applications if residue is not None else []:
+            resamt = resamt + (application.ramt if application.ramt is not None else -99.0)
+            nares = nares + 1
+        initial = experiment.initial_condition(trt.ic)
+        icres = 0.0
+        if initial is not None and initial.icres is not None:
+            icres = max(initial.icres, 0.0) if iswnit == "Y" else initial.icres
+        automatic = controls.irrigation
+        if automatic is not None:
+            dsoil = automatic.imdep if automatic.imdep is not None else -99.0
+            thetac = automatic.ithrl if automatic.ithrl is not None else -99.0
+        else:
+            dsoil, thetac = 200.0, 10.0
+        nitrogen = controls.nitrogen
+        environment = experiment.environment(trt.me)
+        modifications = environment.modifications if environment is not None else []
+        model = (control.model or land.model)[:5] + "048"
+        return HeaderInputs(
+            run=control.run,
+            exper=experiment.name[:8],
+            cg=experiment.name[8:10],
+            ename=experiment.description,
+            trtno=trt.n,
+            titlet=trt.tname,
+            model=model,
+            crop=control.crop,
+            vrname=cultivar.name if cultivar is not None else "",
+            varty=cultivar.id if cultivar is not None else "",
+            econo=(cultivar.eco or "") if cultivar is not None else "",
+            yrsim=land.yrsim,
+            yrplt=to_yrdoy(planting.pdate) if planting is not None and planting.pdate else -99,
+            pltpop=_population(planting),
+            rowspc=_row_spacing(planting),
+            hdate=hdate,
+            wsta=(field_.wsta or "")[:4] if field_ is not None else "",
+            pedon=soil.id,
+            sldesc=soil.description or "",
+            soil=input_soil(
+                soil,
+                mesol,
+                iswwat,
+                iswnit,
+                initial,
+                experiment.soil_analysis(trt.sa),
+                field_.sltx if field_ is not None else None,
+            ),
+            salb=soil.salb if soil.salb is not None else -99.0,
+            u=soil.slu1 if soil.slu1 is not None else -99.0,
+            slnf=soil.slnf if soil.slnf is not None and 0.0 <= soil.slnf <= 1.0 else 1.0,
+            cn2=soil.slro if soil.slro is not None else -99.0,
+            swcon=soil.sldr if soil.sldr is not None else -99.0,
+            slpf=soil.slpf if soil.slpf is not None else -99.0,
+            switches=switches,
+            nswitch=nswitch,
+            totapw=totapw,
+            napw=napw,
+            dsoil=dsoil,
+            thetac=thetac,
+            totnap=totnap,
+            nfert=nfert,
+            soilnx=_or_missing(nitrogen.namnt) if nitrogen is not None else 30.0,
+            dsoiln=_or_missing(nitrogen.nmdep) if nitrogen is not None else 30.0,
+            soilnc=_or_missing(nitrogen.nmthr) if nitrogen is not None else -99.0,
+            icres=icres,
+            resamt=resamt,
+            nares=nares,
+            wthstr=environment_text(modifications[0] if modifications else None),
+            rnmode=control.rnmode,
+            coefficients=dict(cultivar.coefficients) if cultivar is not None else {},
+        )
+
+    def daily(self) -> None:
+        """Write today's lines of the crop to ``OVERVIEW.OUT`` (the ``OUTPUT`` phase)."""
+        land = self.land
+        mz = land.plant.mzcer
+        if mz is not None and self.file is not None:
+            control = land.control
+            if land.yrdoy == land.yrplt and (control.multi > 1 or control.rnmode in "NQFY"):
+                # OPVIEW calls MULTIRUN on the planting day of a season of these run modes,
+                # with the planting date and the weather station of the season.
+                overview.multirun(
+                    self.header, control.run, control.yrsim, land.yrplt, land.weathr.wsta
+                )
+            mz.overview_day(land.yrdoy, self.header)
+
+    def seasend(self, result: Any) -> None:
+        """Write the reports of the season into the simulation result (``SEASEND``)."""
+        from cropsimpy.crops.summary import (
+            env_summary_record,
+            env_summary_text,
+            evaluate_record,
+            evaluate_text,
+        )
+
+        land = self.land
+        control = land.control
+        plant = land.plant
+        trt = self.trt
+        crop = control.crop
+        errcode = control.errcode
+        if self._token is not None:
+            overview.close_file(self._token)
+            self._token = None
+        # HEADER, SEASINIT: the first line and those of the short header, then a blank one
+        short = [line.rstrip() for line in overview.short_header(self.inputs, self.now)[:7]]
+        result.header = "\n".join(["", *short, "  "]) + "\n"
+        evaluation = plant.evaluation
+        mz = plant.mzcer
+        record = None
+        if land.model != "CSCER" and evaluation is not None:
+            record = evaluate_record(
+                control.run,
+                self.experiment.name[:10],
+                trt.n,
+                trt.r,
+                crop,
+                evaluation.olap,
+                evaluation.simulated,
+                evaluation.measured,
+                errcode,
+                header=crop != "FA",
+                csv=land.wants("evaluate.csv"),  # the crop group, a column of evaluate.csv
+            )
+            if land.wants("Evaluate.OUT"):
+                result.evaluate = record
+                self.evaluate_file = evaluate_text(record, self.experiment.description, self.now)
+        crop_model = mz or plant.crgro
+        if crop_model is not None and land.wants("EnvSum.OUT"):
+            env = crop_model.opstress.env
+            result.env_summary = env_summary_record(
+                control.run,
+                trt.n,
+                trt.r,
+                trt.o,
+                control.repno,
+                crop,
+                self.inputs.model,
+                self.experiment.name[:8],
+                land.yrdoy,
+                result.summary,
+                env,
+                raw=land.wants("EnvSum.csv"),  # the values as EnvSum.csv writes them
+            )
+            self.env_summary_file = env_summary_text(result.env_summary, self.now)
+        if self.wants_overview:
+            result.overview = self._overview(evaluation, errcode)
+        if land.wants("OUTPUT.LST"):
+            result.output_list = overview.output_list(
+                self._written(result),
+                self.experiment.name[:8] if land.switches.fname == "Y" else "OVERVIEW",
+            )
+
+    def _overview(self, evaluation: Any, errcode: int) -> str:
+        """Return the text of ``OVERVIEW.OUT``."""
+        land = self.land
+        plant = land.plant
+        mz = plant.mzcer
+        crop = land.control.crop
+        if mz is not None and self.file is not None:
+            lines = self.file.lines
+            assert mz.opview is not None
+            simulated = evaluation.simulated
+            if errcode > 0:
+                simulated = [""] + ["     -99"] * (len(simulated) - 1)
+            lines.extend(mz.opview.variables(evaluation.descrip, simulated, evaluation.measured))
+            lines.extend(mz.opstress.lines)
+            lines.extend(mz.opview.yield_lines(CROPD.get(crop, ""), nint(mz.state.yield_), errcode))
+            return "\n".join(lines) + "\n"
+        if plant.cscer is not None:
+            # CER_Output: CSCER writes the header of the run (HEADER) and its own part.
+            # The title of the file only in the first run of a session, and nothing in a run
+            # whose crop wrote nothing.
+            own = plant.cscer.overview_lines()
+            if not own:
+                return ""
+            lines = [*plant.cscer.overview_preamble(land.control.run), "", *self.header, *own]
+            return "\n".join(lines) + "\n"
+        return ""
+
+    def _written(self, result: Any) -> set[str]:
+        """Return the files that DSSAT-CSM writes in the run, for ``OUTPUT.LST``."""
+        written = set(dssat_outputs(self.land))
+        kinds = {message.kind for message in result.messages}
+        for name, kind in (("WARNING.OUT", "WARNING"), ("INFO.OUT", "INFO")):
+            file = OUTPUT_FILES.get(name)
+            if file is not None and file.written is None and kind in kinds:
+                written.add(name)
+        return written
+
+
+def _or_missing(value: float | None) -> float:
+    return -99.0 if value is None else value
+
+
+def _population(planting: Any) -> float:
+    """Return the plant population of the header: at emergence, or at seeding (``IPPLNT``)."""
+    if planting is None:
+        return -99.0
+    ppoe = _or_missing(planting.ppoe)
+    ppop = _or_missing(planting.ppop)
+    return ppop if ppoe <= 0.0 and ppop > 0.0 else ppoe
+
+
+def input_messages(land: Any) -> None:
+    """Write the warnings of the input module about the experiment of a run.
+
+    They are those of ``IPPLNT`` (a missing row spacing), ``IPSIM`` (the photosynthesis
+    method, the mulch of a sequence) and ``IPRES`` (the incorporation of the residue
+    applications), in that order, dated as the input module dates them: before the run has a
+    date (zero). The soil routines of the input module (``IPSOIL``, ``IPSLIN``) write theirs
+    from `cropsimpy.soil.soildyn.read_soil`, and the weather ones from the weather module.
+
+    Fortran source: ``InputModule/ipexp.for`` (``IPPLNT``), ``InputModule/IPSIM.for``,
+    ``InputModule/IPMAN.for`` (``IPRES``).
+    """
+    from cropsimpy.core.fortran import f_fmt
+    from cropsimpy.core.messages import warning
+
+    experiment, trt, controls, *_ = land._inputs
+    control = land.control
+    saved = control.yrdoy
+    control.yrdoy = 0  # The input module writes before the run is dated.
+    try:
+        planting = experiment.planting(trt.mp)
+        model = land.model
+        if planting is not None and _or_missing(planting.plrs) <= 0.0 and model != "SCCAN":
+            pltpop = _population(planting)
+            rowspc = 1.0 / pltpop**0.5 * 100.0 if pltpop > 0.0 else float("inf")
+            warning(
+                "IPPLNT",
+                [
+                    "Missing row spacing in experiment file.",
+                    f"Value set to {f_fmt(rowspc, 8, 1)} cm",
+                ],
+            )
+        methods = controls.methods
+        if _upper(methods.photo) == "L" and model not in ("CRGRO", "PRFRM"):
+            warning(
+                "IPEXP ",
+                [
+                    "Photosynthesis method (PHOTO in FILEX) has been changed",
+                    f'from "L" to "C" for compatibility with crop model, {model[:5]}.',
+                ],
+            )
+        mesom = methods.mesom if methods.mesom in ("P", "G") else "G"
+        mulch = mesom == "G" and control.rnmode in ("F", "Q") and _upper(methods.infil) != "N"
+        if mulch and control.run == 1:  # MulchWarn: once a session
+            warning(
+                "IPSIM ",
+                [
+                    "Long-term simulation of surface residues may not be accurate",
+                    "when using Godwin soil organic matter module.  The effects of",
+                    "a surface mulch layer on runoff and evaporation will not be modeled.",
+                    "Simulation Options/Methods/Infiltration = 'No mulch effects'",
+                    "You may want to consider using the Parton (CENTURY) method of",
+                    "modeling soil organic matter.",
+                ],
+            )
+        residue = experiment.residue(trt.mr)
+        for number, application in enumerate(
+            residue.applications if residue is not None else [], start=1
+        ):
+            rinp = _or_missing(application.rinp)
+            depres = _or_missing(application.rdep)
+            head = f"Residue application {number:3d}"
+            if rinp < 0.0:
+                if depres > 0.0:
+                    rinp = 100.0
+                    depres = max(depres, 15.0)
+                    warning(
+                        "IPRES ",
+                        [
+                            head,
+                            "Incorporation percentage not specified, and incorporation depth > 0.",
+                            (
+                                "Applied residues will be incorporated to a depth of "
+                                f"{f_fmt(depres, 5, 1)} cm."
+                            ),
+                        ],
+                    )
+                else:
+                    rinp = 0.0
+                    warning(
+                        "IPRES ",
+                        [
+                            head,
+                            (
+                                "Neither residue incorporation percentage nor depth specified. "
+                                "Applied residues"
+                            ),
+                            "will remain on surface until a tillage event is specified.",
+                        ],
+                    )
+            if rinp > 0.0 and depres < 15.0:
+                depres = max(depres, 15.0)
+                warning(
+                    "IPRES ",
+                    [
+                        head,
+                        f"Applied residues will be incorporated to a depth of {f_fmt(depres, 5, 1)} cm.",
+                    ],
+                )
+    finally:
+        control.yrdoy = saved
+
+
+def _row_spacing(planting: Any) -> float:
+    """Return the row spacing of the header: a missing one from the population (``IPPLNT``)."""
+    if planting is None:
+        return -99.0
+    rowspc = _or_missing(planting.plrs)
+    if rowspc <= 0.0:
+        pltpop = _population(planting)
+        if pltpop > 0.0:
+            rowspc = 1.0 / pltpop**0.5 * 100.0
+    return rowspc

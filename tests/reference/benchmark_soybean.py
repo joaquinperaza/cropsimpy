@@ -1,6 +1,6 @@
 """Measure the cost of explicit REAL rounding in Python's CROPGRO growth routines.
 
-PYTHONPATH=/path/to/integrated-src python tests/reference/benchmark_soybean.py
+PYTHONPATH=src python tests/reference/benchmark_soybean.py
 
 This is a timing experiment, not a second simulator. In a scratch copy only,
 instrument six Python kernels so real arithmetic goes through the project's
@@ -117,14 +117,14 @@ def measure():
     inputs = Inputs(DEFAULT_GENOTYPES / "soybean", DEFAULT_GENOTYPES)
     first, exp = experiments[0]
     inputs.start_experiment(first)
-    inputs.run(exp, exp.treatments[0].n, 1)
+    inputs.run(exp, exp.treatments[0].n)
     count = days = 0
     start = time.perf_counter()
     cpu = time.process_time()
     for path, exp in experiments:
         inputs.start_experiment(path)
-        for run, trt in enumerate(exp.treatments, 1):
-            result = inputs.run(exp, trt.n, run)
+        for trt in exp.treatments:
+            result = inputs.run(exp, trt.n)
             days += len(result.daily)
             count += 1
     report = {

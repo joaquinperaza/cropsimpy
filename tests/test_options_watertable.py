@@ -15,13 +15,10 @@ from conftest import DATA, INPUTS, Case, check, load, printed_tolerance, read_su
 from test_cscer_nitrogen import SUMMARY_CODES as CSCER_SUMMARY_CODES
 from test_mzcer_nitrogen import SUMMARY_CODES as MZCER_SUMMARY_CODES
 
-from cropsimpy.core.dates import to_yrdoy
-from cropsimpy.core.fortran import as_written, single
-from cropsimpy.core.phases import Phase
+from cropsimpy.core.fortran import single
 from cropsimpy.core.simulation import Land, SimulationResult, simulate
 from cropsimpy.soil.retc_vg import calbrokcrypara
 from cropsimpy.soil.soil import Soil
-from cropsimpy.soil.soilni import check_nswitch
 from cropsimpy.soil.tiledrain import TileDrain
 from cropsimpy.soil.watertable import capfringe
 
@@ -35,7 +32,6 @@ class Run(Case):
     """A reference run of which only some of DSSAT's daily files are kept."""
 
     files: tuple[str, ...] = ()  # Daily files in the folder, besides Summary.OUT
-    managed: bool = False  # The experiment has irrigation operations IR007 (water table)
 
 
 def ufga(folder: str, files: tuple[str, ...], **more) -> Run:
@@ -73,7 +69,7 @@ RUNS = [
     ufga("ufga8201_wt250_trt1", WATER),
     # None at the start; irrigation operations IR007 bring it to 150 cm, raise it to 60 cm,
     # lower it to 140 cm, remove it and bring it back at 100 cm.
-    ufga("ufga8201_wt_ir007_trt1", WATER_GROWTH, managed=True),
+    ufga("ufga8201_wt_ir007_trt1", WATER_GROWTH),
     # At 120 cm, in a soil whose file gives the Van Genuchten parameters of its layers.
     ufga("ufga8201_wt120_vg_trt1", WATER, soil_file="SOIL.SOL"),
     # Wheat with the water table at 100 cm, in the sixth layer: less than half the yield.
@@ -145,41 +141,11 @@ def shown(layers: int) -> int:
     return min(10, max(4, layers))
 
 
-def simulate_with_water_table_operations(values: dict) -> SimulationResult:
-    """Simulate a treatment whose irrigation level has ``IR007`` operations.
-
-    The irrigation module does not read those operations yet. They are taken out of the
-    experiment and their depths handed to the water balance on their dates, which is what
-    ``IRRIG`` does in DSSAT-CSM (``CALL PUT('MGMT','WATTAB',MgmtWTD)``). The amounts reach it
-    through the temporary file of the input module, with one decimal.
-    """
-    experiment = values["experiment"]
-    level = experiment.irrigation(experiment.treatment(values["treatment"]).mi)
-    depths = {}
-    for event in list(level.events):
-        if event.irop == "IR007":
-            depths[to_yrdoy(event.idate)] = as_written(event.irval, 1)
-            level.events.remove(event)
-
-    land = Land(**values)
-    result = SimulationResult()
-    land.run(Phase.SEASINIT, result)
-    while not land.ended:
-        land.next_day()
-        if land.yrdoy in depths:
-            land.watbal.mgmtwtd = depths[land.yrdoy]
-        land.run(Phase.RATE, result)
-        land.run(Phase.INTEGR, result)
-        land.run(Phase.OUTPUT, result)
-    land.run(Phase.SEASEND, result)
-    return result
-
-
 @cache
 def run(folder: str) -> SimulationResult:
     case = BY_FOLDER[folder]
     values = load(DATA / folder, case)
-    return simulate_with_water_table_operations(values) if case.managed else simulate(**values)
+    return simulate(**values)
 
 
 def runs_with(file: str):
@@ -521,10 +487,12 @@ def test_a_nitrogen_switch_that_no_routine_looks_for_changes_nothing(nswit):
     assert result.summary["NLCM"] > 100.0  # Leached all the same
 
 
-def test_the_nitrogen_switches_of_flooded_fields_are_refused():
-    for nswit in (1, 2, 3, 4, 5, 6, 8, 9):
-        check_nswitch(nswit)
-    with pytest.raises(NotImplementedError, match="floodwater"):
-        land("ksas8101_nswit5_trt3", nswit=7)
-    with pytest.raises(NotImplementedError, match="NSWIT = 10"):
-        land("ksas8101_nswit5_trt3", nswit=10)
+@pytest.mark.parametrize("nswit", [7, 10])
+def test_the_nitrogen_switches_of_flooded_fields_change_nothing_in_an_upland_field(nswit):
+    # 7 turns off the loss of ammonia from the flood water and 10 the loss of N with the water
+    # over the bunds: without bunds the run is that of NSWIT = 1 (see test_options_flood.py).
+    base = BY_FOLDER["ksas8101_nswit5_trt3"]
+    values = load(DATA / "ksas8101_trt3", base)
+    values["experiment"].simulation_control(1).methods.nswit = nswit
+    result = simulate(**values)
+    assert result.summary.values == simulate(**load(DATA / "ksas8101_trt3", base)).summary.values

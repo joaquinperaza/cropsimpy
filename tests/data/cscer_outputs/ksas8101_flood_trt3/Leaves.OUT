@@ -1,0 +1,37 @@
+$LEAF SIZES
+
+*RUN 1    :KSAS8101WH 3 N x IR ASHLAND, CSCER048                             
+
+! LEAF NUMBER   14.1
+! LEAF NUMBER WHEN INCREASE FACTOR CHANGED   8.6
+! AREA OF LEAF WHEN FACTOR CHANGED   6.12
+
+@ LNUM AREAP AREA1 AREAT AREAS  T#PL  T#AL  WFLF  NFLF  AFLF  TFLF DAYSG
+     1   2.0   1.6   1.6   1.6   1.0   162   0.0   0.0   0.0   0.3   7.0
+     2   2.3   2.2   2.2   2.2   1.0   162   0.3   0.0   0.0   0.0   3.0
+     3   2.6   0.0   0.0   0.0   1.0   162   1.0   0.0   0.4   0.1   9.0
+     4   3.0   0.0   0.0   0.0   1.0   162   1.0   0.0   1.0   0.1   9.0
+     5   3.5   0.0   0.0   0.0   1.0   162   1.0   0.0   1.0   0.5  16.0
+     6   4.0   0.0   0.0   0.0   1.0   162   1.0   0.0   1.0   0.6  23.0
+     7   4.6   0.0   0.1   0.1   1.4   230   0.5   0.0   1.0   0.3  13.0
+     8   5.3   0.1   0.1   0.1   2.0   322   0.4   0.0   1.0   0.2  10.0
+     9   6.1   0.4   0.9   0.9   3.1   499   0.2   0.0   0.9   0.2  11.0
+    10   6.2   2.5   8.4   8.4   4.0   654   0.1   0.0   0.3   0.3  11.0
+    11   6.2   0.7   2.9   2.9   4.0   656   0.8   0.0   0.2   0.1   5.0
+    12   6.3   5.4  21.2  21.2   3.9   631   0.1   0.0   0.1   0.1   9.0
+    13   6.4   4.8  16.3  13.4   3.5   570   0.2   0.0   0.0   0.1   6.0
+    14   6.4   4.3  14.6   0.0   3.3   536   0.2   0.0   0.1   0.0   5.0
+    15   6.5   0.2   0.8   0.0   3.1   499   1.0   1.0   1.0   1.0   0.0
+  
+! LNUM  = Number of leaf on main axis
+! AREAP = Potential area of leaf (cm2)
+! AREA1 = Area of leaf on main axis (cm2)
+! AREAT = Area of leaves on all axes at leaf position (cm2) 
+! AREAS = Area of leaves senesced at leaf position (cm2)
+! T#PL  = Tiller number/plant at leaf position
+! T#AL  = Tiller number/area(m2) at leaf position
+! WFLF  = Water stress factor for leaf (0-1,0=0 stress)
+! NFLF  = N stress factor for leaf (0-1,0=0 stress)
+! AFLF  = Assimilate factor for leaf (0-1,0=0 no limitation)
+! TFLF  = Temperature factor for leaf (0-1,1=0 no limitation)
+! DAYSG = Number of days of growth   

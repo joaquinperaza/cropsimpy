@@ -1,0 +1,24 @@
+*MANAGEMENT OPERATIONS EVENT SUMMARY
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 05:05:15
+
+*RUN   1        : N1*C1 40N;A.Abiad         CSCER048 IEBR8201    3
+ MODEL          : CSCER048 - Barley
+ EXPERIMENT     : IEBR8201 BA N RESPONSE,ICARDA  2FE(N)*2CU  (DSSAT3)
+ DATA PATH      :
+ TREATMENT  3   : N1*C1 40N;A.Abiad         CSCER048
+  
+!---------------------------------------------------------------------------------------------
+@RUN Date........  DOY    DAS    DAP  CR  Stage         Operation       Quantities
+!---------------------------------------------------------------------------------------------
+   1 NOV 15, 1982  319     22      0  BA                Planting       
+   1 NOV 15, 1982  319     22      0  BA                Fertilizer         20. kg[N]/ha 
+   1 NOV 26, 1982  330     33     11  BA                Irrigation       285.8 mm
+   1 DEC  6, 1982  340     43     21  BA                Fertilizer         30. kg[N]/ha 
+   1 JAN 20, 1983  020     88     66  BA                Irrigation       197.1 mm
+   1 FEB 14, 1983  045    113     91  BA                Fertilizer         20. kg[N]/ha 
+   1 MAR 21, 1983  080    148    126  BA                Irrigation        30.0 mm
+   1 MAY 11, 1983  131    199    177  BA                End simulation 
+                                             100.0 % yield harvested     3408. kg/ha
+                                               0.0 % by-product harv        0. kg/ha
+ 

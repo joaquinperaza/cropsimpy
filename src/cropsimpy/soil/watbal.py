@@ -7,18 +7,29 @@ computed by the soil-plant-atmosphere module; all the changes are added to the w
 of the layers in the ``INTEGR`` phase. On the day of a tillage operation the water of the
 tilled layers is mixed.
 
+A field with bunds (`cropsimpy.management.flood`) has no runoff: the rain, the irrigation and
+the flood water infiltrate as far as the soil takes them, and what it does not take stays in
+the flood. A puddled field fills its layers to saturation from the top and drains only at the
+percolation rate of the puddled soil; its runoff is not computed and keeps the value of the
+last day that it was. Under flood water the water table is not kept (its lateral flow and its
+changes of the layers stay those of the last day without a flood, and are added again every
+day), and no water rises from below.
+
 Arrays keep their Fortran indices: index 0 is not used and layer 1 is the top layer.
 
 Fortran source: ``Soil/SoilWater/WATBAL.for`` (``WATBAL``, ``SUMSW``), ``WBSUM`` and ``IPWBAL``
-of ``Soil/SoilWater/WBSUBS.for`` and the daily values that ``Soil/SoilWater/OPWBAL.for`` writes
-to ``SoilWat.OUT``. The water table is in `cropsimpy.soil.watertable` and the tile drains in
-`cropsimpy.soil.tiledrain`.
+of ``Soil/SoilWater/WBSUBS.for``, the daily values that ``Soil/SoilWater/OPWBAL.for`` writes
+to ``SoilWat.OUT`` and those that ``Soil/SoilWater/OPSWBL.for`` writes to ``SoilWater.OUT``.
+The water table is in `cropsimpy.soil.watertable`, the tile drains in
+`cropsimpy.soil.tiledrain` and the reports of the water balance (``Wbal``) in
+`cropsimpy.soil.wbal`.
 """
 
 from collections.abc import Sequence
 from datetime import date
 
 from cropsimpy.core.fortran import NL, anint, as_written, single
+from cropsimpy.management.flood import FloodWat
 from cropsimpy.management.tillage import TillVals
 from cropsimpy.soil.infil import infil
 from cropsimpy.soil.mulch import Mulch, MulchWater
@@ -82,6 +93,11 @@ class Watbal:
         self.snow = 0.0  # Snow on the ground, mm
         self.watavl = 0.0  # Water available for infiltration or runoff, mm
         self.mulchwater = MulchWater(meinf)
+        # A run of a sequence after the first: the soil water goes on (see runinit_sequence)
+        self.carry = False
+        # A season after the first of a seasonal run, or a forecast: the water balance reads
+        # the initial conditions again (set by the driver)
+        self.reread = False
 
         self.swdelts: list[float] = [0.0] * (NL + 1)  # Change of water content with drainage
         self.swdeltu: list[float] = [0.0] * (NL + 1)  # ... with upward flow
@@ -109,6 +125,28 @@ class Watbal:
         self.nap = 0
         self.totir = 0.0
         self.irramt = 0.0
+        # OPWBAL's sums of the depth of the water table since the last line of SoilWat.OUT,
+        # kept when the daily files are written every FROPT > 1 days (see `daily_output`)
+        self.means = False
+        self.navwb = 0
+        self.avwtd = 0.0
+        self.avmwtd = 0.0
+
+    def runinit_sequence(self, iswwat: str, meinf: str, mesev: str, meevp: str) -> None:
+        """Start a run of a sequence after the first (``RUNINIT``, run mode ``Q`` or ``F``).
+
+        The input module reads no initial conditions (``IPWBAL``): the soil water is the one
+        that the run before left, and so is the depth of the managed water table. ``RUNINIT``
+        melts the snow, and the switches are those of the new run.
+        """
+        self.iswwat = iswwat
+        self.meinf = meinf
+        self.mesev = mesev
+        self.meevp = meevp
+        self.mulchwater.meinf = meinf
+        self.sw_init = list(self.sw)
+        self.snow = 0.0
+        self.carry = True
 
     def seasinit(self, mulch: Mulch) -> dict[str, float] | None:
         """Start a season. Returns the first record of ``SoilWat.OUT``, if water is simulated."""
@@ -120,9 +158,18 @@ class Watbal:
         self.netlatflow = 0.0
         if self.iswwat == "Y":
             # The management module starts the season with the initial water table (IRRIG).
-            self.mgmtwtd = self.icwd
+            if not self.carry:
+                # IRRIG: not in a run of a sequence after the first, which keeps the depth.
+                self.mgmtwtd = self.icwd
             # The initial water table and its capillary rise set the initial water content.
-            self.netlatflow, self.swdeltw = self.watertable.seasinit(self.sw, self.icwd)
+            # WaterTable takes the initial depth that the irrigation module put (ICWD of the
+            # initial conditions). In the seasons after the first of a seasonal run (`reread`)
+            # the water balance reads its own copy again (IPWBAL), in which a missing depth is
+            # 9999 cm.
+            icwd = self.icwd
+            if self.reread and icwd < 0.0:
+                icwd = 9999.0
+            self.netlatflow, self.swdeltw = self.watertable.seasinit(self.sw, icwd)
             self.actwtd = self.watertable.actwtd
             self.adjwtd = self.watertable.adjwtd
             for layer in range(1, nlayr + 1):
@@ -144,7 +191,7 @@ class Watbal:
         self.tsw = self.tswini
 
         self.snow = 0.0
-        self.mulchwater.seasinit(mulch)
+        self.mulchwater.seasinit(mulch, carry=self.carry)
         self.tiledrain.seasinit()
 
         record = None
@@ -159,6 +206,10 @@ class Watbal:
             record = self._record(mulch)
             # The water that the initial water table added is the first lateral flow (OPWBAL).
             self.cumnetlatflow = self.cumnetlatflow + self.netlatflow
+            # OPWBAL starts the sums of the depth of the water table at the end of SEASINIT.
+            self.navwb = 0
+            self.avwtd = 0.0
+            self.avmwtd = 0.0
 
         self.drain = 0.0
         self.drn = [0.0] * (NL + 1)
@@ -180,63 +231,101 @@ class Watbal:
         mulch: Mulch,
         yrdoy: int = 0,
         tillvals: TillVals | None = None,
+        floodwat: FloodWat | None = None,
     ) -> None:
         """Compute today's runoff, infiltration, drainage and flow between layers.
 
         ``irramt`` is the irrigation that reaches the soil today, mm. ``tillvals`` holds
-        today's tillage, if the soil is tilled on ``yrdoy``.
+        today's tillage, if the soil is tilled on ``yrdoy``. ``floodwat`` holds the flood water
+        of a field with bunds: its depth at the start of the day, and the infiltration and the
+        runoff of today when the method returns.
         """
         s = self.soilprop
         nlayr = s.nlayr
         self.irramt = irramt
+        if floodwat is None:
+            floodwat = FloodWat()
+        flood = floodwat.flood
 
         # Snow is tracked even without a water balance.
         self.snow, self.watavl = snowfall(self.snow, tmax, rain)
         if self.iswwat != "Y":
             return
 
-        # Keep the water table at its managed depth, with its capillary rise.
-        self.netlatflow, self.swdeltw = self.watertable.rate(self.sw, self.mgmtwtd)
-        self.actwtd = self.watertable.actwtd
-        self.adjwtd = self.watertable.adjwtd
+        # Keep the water table at its managed depth, with its capillary rise. Not under flood
+        # water: its lateral flow and its changes of the water content stay those of the last
+        # day without it, and the integration adds them again.
+        if flood < 1.0e-6:
+            self.netlatflow, self.swdeltw = self.watertable.rate(self.sw, self.mgmtwtd)
+            self.actwtd = self.watertable.actwtd
+            self.adjwtd = self.watertable.adjwtd
 
         self.swdelts = [0.0] * (NL + 1)
         self.swdeltu = [0.0] * (NL + 1)
         self.swdeltl = [0.0] * (NL + 1)
         self.tiledrain.swdeltt = [0.0] * (NL + 1)
+        self.winf = 0.0
         self.infilt = 0.0
         self.excs = 0.0
         self.drain = 0.0
 
-        # Water held by the mulch does not reach the soil.
-        self.watavl = self.mulchwater.rate(self.watavl, mulch)
-
-        self.runoff = rnoff(s.cn, s.ll, self.meinf, mulch, s.sat, self.sw, self.watavl)
-
-        # Potential infiltration: water available minus runoff, plus irrigation.
-        self.winf = self.watavl - self.runoff + irramt  # mm
-        pinf = self.winf * 0.1  # cm
-
-        if pinf > 0.0001:
-            self.drain, self.drn, self.excs, self.swdelts = infil(
-                s.dlayr, s.ds, s.dul, nlayr, pinf, s.sat, self.sw, s.swcn, s.swcon, self.actwtd
-            )
+        if floodwat.puddled:
+            # A puddled field (rice): the soil fills to saturation, and drains only at the
+            # percolation rate. The runoff is left as it was: it is not set in this case.
+            self.winf = max(0.0, flood + irramt + rain)  # Water available for infiltration
             self.infilt = 0.0
             for layer in range(1, nlayr + 1):
-                self.infilt = self.infilt + self.swdelts[layer] * s.dlayr[layer] * 10.0
+                self.swdelts[layer] = s.sat[layer] - self.sw[layer]
+                self.infilt = self.infilt + self.swdelts[layer] * s.dlayr[layer] * 10.0  # mm
+                if self.infilt > self.winf:
+                    self.swdelts[layer] = (
+                        self.swdelts[layer] - (self.infilt - self.winf) / s.dlayr[layer] / 10.0
+                    )
+                    self.infilt = self.winf
+                    break
+            # Drainage, if any, limited to the percolation of the puddled soil
+            self.drain = min(floodwat.pudperc, self.winf - self.infilt)
             self.infilt = self.infilt + self.drain
-            # Water that the soil could not take runs off.
-            if self.excs > 0:
-                self.runoff = self.runoff + self.excs * 10.0
+            for layer in range(1, nlayr + 1):
+                self.drn[layer] = self.drain  # For the movement of N with the water
         else:
-            self.drain, self.drn, self.swdelts = satflo(
-                s.dlayr, s.dul, nlayr, s.sat, self.sw, s.swcn, s.swcon
-            )
+            if floodwat.bunded:
+                # The potential for flooding exists: no runoff from a field with bunds, and
+                # the flood water is available for infiltration.
+                self.runoff = 0.0
+                self.winf = max(0.0, flood + irramt + rain)  # mm
+            else:
+                # Upland field. Water held by the mulch does not reach the soil.
+                self.watavl = self.mulchwater.rate(self.watavl, mulch)
+                self.runoff = rnoff(
+                    s.cn, s.ll, self.meinf, mulch, s.sat, self.sw, self.watavl, s.pmfraction
+                )
+                # Potential infiltration: water available minus runoff, plus irrigation.
+                self.winf = self.watavl - self.runoff + irramt  # mm
+            pinf = self.winf * 0.1  # cm
 
-        if self.tiledrain.tdlno > 0:
-            self.tiledrain.rate(s.dlayr, s.dul, s.etdr, s.sat, self.sw, self.swdelts, self.drn)
+            if pinf > 0.0001:
+                self.drain, self.drn, self.excs, self.swdelts = infil(
+                    s.dlayr, s.ds, s.dul, nlayr, pinf, s.sat, self.sw, s.swcn, s.swcon,
+                    self.actwtd,
+                )  # fmt: skip
+                self.infilt = 0.0
+                for layer in range(1, nlayr + 1):
+                    self.infilt = self.infilt + self.swdelts[layer] * s.dlayr[layer] * 10.0
+                self.infilt = self.infilt + self.drain
+                # Water that the soil could not take runs off; with bunds it stays in the
+                # flood water.
+                if self.excs > 0 and not floodwat.bunded:
+                    self.runoff = self.runoff + self.excs * 10.0
+            else:
+                self.drain, self.drn, self.swdelts = satflo(
+                    s.dlayr, s.dul, nlayr, s.sat, self.sw, s.swcn, s.swcon
+                )
 
-        if self.mesev != "S":
+            if self.tiledrain.tdlno > 0:
+                self.tiledrain.rate(s.dlayr, s.dul, s.etdr, s.sat, self.sw, self.swdelts, self.drn)
+
+        if flood <= 0.0 and self.mesev != "S":
             # Upward flow, with the water content after infiltration and drainage.
             sw_avail = [0.0] * (NL + 1)
             for layer in range(1, nlayr + 1):
@@ -252,9 +341,13 @@ class Watbal:
             sw_unmix = [0.0] * (NL + 1)
             for layer in range(1, nlayr + 1):
                 sw_unmix[layer] = self.sw[layer] * s.dlayr[layer]  # Depth of water, cm
-            sw_mix = soilmixing(s.dlayr, mixpct, nlayr, tdep, sw_unmix)
+            sw_mix = soilmixing(s.dlayr, mixpct, nlayr, tdep, sw_unmix, s.mixing)
             for layer in range(1, nlayr + 1):
                 self.swdeltl[layer] = sw_mix[layer] / s.dlayr[layer] - self.sw[layer]
+
+        # The infiltration and the runoff of the day, for the flood water
+        floodwat.infilt = self.infilt
+        floodwat.runoff = self.runoff
 
     def integr(self, rain: float, es: float, swdeltx: Sequence[float], mulch: Mulch) -> None:
         """Update the water content of the layers.
@@ -348,18 +441,71 @@ class Watbal:
         tll = sumsw(s.nlayr, s.dlayr, s.ll)
         return max(0.0, tsw - tll) / 10.0
 
-    def daily_output(self, day: date, das: int, mulch: Mulch) -> dict[str, float]:
-        """Return today's values of the variables DSSAT writes to ``SoilWat.OUT``.
+    def daily_output(
+        self, day: date, das: int, mulch: Mulch, prints: bool = True
+    ) -> dict[str, float] | None:
+        """Return today's values of the variables DSSAT writes to ``SoilWat.OUT`` (``OPWBAL``).
 
-        Call it once a day, after `integr`: it counts the irrigations.
+        Call it once a day, after `integr`: it counts the irrigations, and with `means` on it
+        adds the depth of the water table to its sums. ``prints`` says whether DSSAT writes
+        today's line (every ``FROPT`` days, `cropsimpy.core.outputs.EVERY_FROP_AND_LAST_DAY`);
+        ``None`` is returned on the days it does not. The depth of the water table (``DTWT``,
+        ``DTWTM``) is then the mean over the days since the line before on which there was
+        one (deeper than 1e-6 cm).
         """
         if self.irramt > 1.0e-4:
             self.totir = self.totir + self.irramt
             self.nap = self.nap + 1
         self.cumnetlatflow = self.cumnetlatflow + self.netlatflow
+        if self.means:
+            watertable = min(self.actwtd, self.wtdep)
+            if watertable > 1.0e-6:
+                self.navwb = self.navwb + 1
+                self.avwtd = self.avwtd + watertable
+                self.avmwtd = self.avmwtd + self.adjwtd
+        if not prints:
+            return None
+        return self._line(day, das, mulch)
+
+    def season_end_output(self, day: date, das: int, mulch: Mulch) -> dict[str, float]:
+        """Return the line that ``OPWBAL`` writes at the end of the season (``SEASEND``).
+
+        DSSAT writes it when the last day was left out of the daily lines (``MOD(DAS, FROP)
+        /= 0``). ``OPWBAL`` adds the values of the day to its counters again before it writes:
+        the irrigation of the last day (``IR#C``, ``IRRC``) and its lateral flow (``LATFC``)
+        are counted twice, and so is the depth of the water table in its mean.
+        """
+        return self.daily_output(day, das, mulch)  # type: ignore[return-value]
+
+    def _line(self, day: date, das: int, mulch: Mulch) -> dict[str, float]:
         record = self._record(mulch)
+        if self.means:
+            # The mean depth of the water table since the last line, or today's depth if
+            # there was none (OPWBAL); the sums start again.
+            if self.navwb > 0:
+                record["DTWT"] = self.avwtd / self.navwb
+                record["DTWTM"] = self.avmwtd / self.navwb
+            self.navwb = 0
+            self.avwtd = 0.0
+            self.avmwtd = 0.0
         year, doy = day.year, day.timetuple().tm_yday
         return {"YEAR": year, "DOY": doy, "DAS": das, **record}
+
+    def layer_output(self, yrdoy: int, das: int) -> dict[str, float]:
+        """Return today's values of the variables DSSAT writes to ``SoilWater.OUT`` (``OPSWBL``).
+
+        The water limits, the bulk density and the water content of every layer, as the soil
+        has them today (tillage and the organic matter change the first four).
+        """
+        s = self.soilprop
+        nlayr = s.nlayr
+        record: dict[str, float] = {"YEAR": yrdoy // 1000, "DOY": yrdoy % 1000, "DAS": das % 100000}
+        for code, values in (("LL", s.ll), ("DUL", s.dul), ("SAT", s.sat), ("BD", s.bd)):
+            for layer in range(1, nlayr + 1):
+                record[f"{code}{layer}D"] = values[layer]
+        for layer in range(1, nlayr + 1):
+            record[f"SW{layer}D"] = self.sw[layer]
+        return record
 
     def _record(self, mulch: Mulch) -> dict[str, float]:
         s = self.soilprop

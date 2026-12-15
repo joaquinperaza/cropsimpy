@@ -64,7 +64,13 @@ class MulchWater:
         self.mulwatadd = 0.0  # Rain taken up by the mulch today, mm
         self.reswatadd = 0.0  # Water that comes with the residues added today, mm
 
-    def seasinit(self, mulch: Mulch) -> None:
+    def seasinit(self, mulch: Mulch, carry: bool = False) -> None:
+        """Start a season.
+
+        ``carry`` is a run of a sequence after the first: ``MULCHWATER`` initializes the water
+        of the mulch only in the first run of a sequence, after setting it to zero. The mulch
+        of a later run starts dry, with the saturation that the run before left.
+        """
         self.cnrain = 0.0
         self.nrain = 0.0
         self.mulchwat = 0.0
@@ -74,7 +80,9 @@ class MulchWater:
             mulch.mulchwat = 0.0
             mulch.mulchsat = 0.0
             return
-        if mulch.mulchmass > 0.0:
+        if carry:
+            mulchsat = mulch.mulchsat
+        elif mulch.mulchmass > 0.0:
             # The initial mulch is half saturated.
             mulchsat = mulch.mul_watfac * 1.0e-4 * mulch.mulchmass
             self.mulchwat = mulchsat / 2.0

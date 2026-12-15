@@ -1,6 +1,6 @@
 """Run the 36 soybean experiments from inputs alone, without reference outputs.
 
-From the checkout use PYTHONPATH=/path/to/staged-src python tests/reference/run_soybean.py
+From the checkout use PYTHONPATH=src python tests/reference/run_soybean.py
 --out /path/to/results. Use --experiment CLMO8501 to run a single experiment.
 """
 
@@ -60,8 +60,8 @@ def run(out: Path, experiment: str | None = None) -> int:
         for filex in cases:
             exp = Experiment.from_filex(filex)
             inputs.start_experiment(filex)
-            for position, trt in enumerate(exp.treatments, 1):
-                result = inputs.run(exp, trt.n, position)
+            for trt in exp.treatments:
+                result = inputs.run(exp, trt.n)
                 key = filex.stem, trt.n
                 summaries.writerow((*key, *(result.summary[name] for name in FIELDS)))
                 for record in result.daily:

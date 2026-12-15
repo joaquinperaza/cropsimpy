@@ -18,7 +18,7 @@ the CROPGRO models and is not ported.
 The routines are translated literally. Names are the Fortran names in lowercase.
 
 Fortran source: ``SPAM/PET.for`` (``PET``, ``PETPT``, ``PETPEN``, ``PETASCE``, ``PETDYN``,
-``PETPNO``, ``PETMEY``, ``PETPTH``, ``PSE``).
+``PETPNO``, ``PETMEY``, ``PETPTH``, ``PSE``) and ``SPAM/SPAM.for`` (``FLOOD_EVAP``).
 """
 
 from dataclasses import dataclass, field
@@ -683,3 +683,15 @@ def pse(eo: float, ksevap: float, xlai: float, ke: float = -99.0, refet: float =
     else:
         eos = eo * exp(-ksevap * xlai)
     return max(eos, 0.0)
+
+
+def flood_evap(xlai: float, eo: float) -> float:
+    """Return the potential evaporation of the flood water, mm/d (``FLOOD_EVAP`` of ``SPAM.for``).
+
+    It is the potential evapotranspiration less what the canopy intercepts: linearly with the
+    leaf area index up to 0.85, exponentially above it (without a discontinuity).
+    """
+    ef = eo * (1.0 - 0.53 * xlai)
+    if xlai > 0.85:
+        ef = eo / 1.1 * exp(-0.60 * xlai)
+    return ef

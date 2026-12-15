@@ -4,8 +4,8 @@ Run from the checkout with ``PYTHONPATH=src python tests/reference/validate_soyb
 --reference /path/to/baseline --data /path/to/dssat-csm-data --out /tmp/soy-check``.
 The reference directory has one folder per experiment, with the SBX, SBT and OUT
 files from a DSSAT run in mode A. The data directory supplies Soil and Weather.
-Use ``--only CLMO8501 UFGA7802:2`` to report a subset. When Session is available,
-any earlier treatments are also simulated, since a few soil variables persist
+Use ``--only CLMO8501 UFGA7802:2`` to report a subset. The validator also
+simulates earlier treatments, since a few soil variables persist
 between treatments in mode A. No model executable is used.
 
 Each daily row is matched by date and occurrence within the date. Only the
@@ -31,12 +31,13 @@ from collections import Counter, defaultdict, deque
 from contextlib import ExitStack
 from dataclasses import asdict, dataclass
 from functools import cache
-from importlib.util import find_spec
-from inspect import signature
 from pathlib import Path
 
-from cropsimpy.core.simulation import simulate
+from cropsimpy.core.outputs import OUTPUT_FILES
+from cropsimpy.core.session import Session
+from cropsimpy.crops.crgro.evaluate import read_filea
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
+from cropsimpy.io.observed import read_observed_text
 from cropsimpy.management import Experiment
 from cropsimpy.soil import Soil
 from cropsimpy.weather import Weather
@@ -135,31 +136,15 @@ class Inputs:
 
     def start_experiment(self, filex):
         """Keep state between treatments of a FileX, as in a DSSAT mode A run."""
-        self.session = None
+        outputs = {name + ".OUT" for name in DAILY | SEASONAL if name + ".OUT" in OUTPUT_FILES}
+        self.session = Session("A", outputs=outputs)
         self.options = {}
-        parameters = signature(simulate).parameters
-        if "outputs" in parameters:
-            from cropsimpy.core.outputs import OUTPUT_FILES
+        for key, ext in (("observed", ".SBA"), ("observed_daily", ".SBT")):
+            path = filex.with_suffix(ext)
+            if path.is_file():
+                self.options[key] = read_filea(path) if ext == ".SBA" else read_observed_text(path)
 
-            outputs = {name + ".OUT" for name in DAILY | SEASONAL if name + ".OUT" in OUTPUT_FILES}
-            if find_spec("cropsimpy.core.session") is not None:
-                from cropsimpy.core.session import Session
-
-                self.session = Session("A", outputs=outputs)
-            else:
-                self.options["outputs"] = outputs
-        if "observed" in parameters:
-            from cropsimpy.crops.crgro.evaluate import read_filea
-            from cropsimpy.io.observed import read_observed_text
-
-            for key, ext in (("observed", ".SBA"), ("observed_daily", ".SBT")):
-                path = filex.with_suffix(ext)
-                if path.is_file():
-                    self.options[key] = (
-                        read_filea(path) if ext == ".SBA" else read_observed_text(path)
-                    )
-
-    def run(self, experiment, number, run):
+    def run(self, experiment, number):
         trt = experiment.treatment(number)
         field = experiment.field(trt.fl)
         date = experiment.simulation_control(trt.sm).general.sdate
@@ -174,11 +159,7 @@ class Inputs:
             species=self.species,
             **self.options,
         )
-        if self.session is not None:
-            return self.session.run(experiment, number, **options)[0]
-        if "run" in signature(simulate).parameters:
-            options["run"] = run
-        return simulate(experiment, number, **options)
+        return self.session.run(experiment, number, **options)[0]
 
 
 def read_reference(folder, reports=None):
@@ -389,8 +370,7 @@ def validate(args, writers, *, reports=None):
         for run, entry in enumerate(experiment.treatments, 1):
             labels = {name, f"{name}:{entry.n}"}
             if selected and not labels & selected:
-                if inputs.session is not None:
-                    pending.append((entry.n, run))
+                pending.append(entry.n)
                 continue
             matched.update(labels & selected)
             start = time.perf_counter()
@@ -401,12 +381,12 @@ def validate(args, writers, *, reports=None):
                 if int(tables["Summary"]["TRNO"]) != entry.n:
                     raise ValueError("Summary.OUT and FileX treatment numbers differ")
                 if pending:
-                    for earlier, position in pending:
-                        inputs.run(experiment, earlier, position)
+                    for earlier in pending:
+                        inputs.run(experiment, earlier)
                     pending.clear()
                     record["preparation_seconds"] = time.perf_counter() - start
                 simulation_start = time.perf_counter()
-                result = inputs.run(experiment, entry.n, run)
+                result = inputs.run(experiment, entry.n)
                 record["simulation_seconds"] = time.perf_counter() - simulation_start
                 for table, expected in tables.items():
                     key = name, entry.n, run, table + ".OUT"
