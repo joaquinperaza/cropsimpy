@@ -173,7 +173,14 @@ rotation = simulate_sequence(Experiment.from_filex("EBAF1101.SQX"), 1, climate=.
 ```
 
 <!-- --8<-- [start:details] -->
-## In the browser
+## Desktop and web IDE
+
+The [IDE guide and downloads](https://cropsimpy.agronomia.uy/web-ide/) offer native
+CPython apps for macOS on Apple silicon, Windows x64 and Ubuntu or Debian amd64.
+Each preview includes Python 3.13 and the scientific packages. Use workspace ZIPs to
+move projects between desktop and the browser. Large batches can take several minutes
+in the Web IDE. Google Drive sharing is available in the browser.
+
 
 Both the documentation and the Web IDE run the real package in the browser with Pyodide
 (Python compiled to WebAssembly). No installation is needed.

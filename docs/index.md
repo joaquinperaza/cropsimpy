@@ -6,6 +6,12 @@ description: Explore cropsimpy, a pure-Python implementation of the DSSAT Croppi
 
 --8<-- "README.md:intro"
 
+[Open the Web IDE](/ide/){ .md-button .md-button--primary target="_blank" rel="noopener" }
+[Download the desktop IDE](web-ide.md){ .md-button }
+
+Try the examples in your browser or download the desktop preview for macOS, Windows or Linux.
+You can move your files between the two editions as a workspace ZIP.
+
 --8<-- "README.md:status"
 
 ## Try it in your browser
