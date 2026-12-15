@@ -172,7 +172,6 @@ rotation = simulate_sequence(Experiment.from_filex("EBAF1101.SQX"), 1, climate=.
                              genotypes={"MZ": (cul, eco, spe)})
 ```
 
-<!-- --8<-- [start:details] -->
 ## Desktop and web IDE
 
 The [IDE guide and downloads](https://cropsimpy.agronomia.uy/web-ide/) offer native
@@ -197,6 +196,7 @@ Both the documentation and the Web IDE run the real package in the browser with 
   field observations and nitrogen fixation against soil uptake. The canola example compares
   four nitrogen rates in Ontario.
 
+<!-- --8<-- [start:details] -->
 ## Data model and file formats
 
 cropsimpy reads the legacy DSSAT files into Python objects: a `.SOL` file becomes a
@@ -304,6 +304,7 @@ pytest
 ruff check
 ```
 
+<!-- --8<-- [end:details] -->
 GitHub Pages hosts the documentation and Web IDE as a static site. The Pages workflow
 builds the documentation from docstrings and runs the examples with the same Python
 runtime as the browser. For an optional local preview, use the development container.
@@ -330,11 +331,12 @@ and Chromium installed, run `node website/test_drive_browser.mjs path/to/_runtim
 against the built site's runtime. This uses simulated Google responses and real
 Monaco and Pyodide sessions.
 
+<!-- --8<-- [start:authors] -->
 ## Authors
 
 Joaquín Peraza and Gonzalo Rizzo.
 
-<!-- --8<-- [end:details] -->
+<!-- --8<-- [end:authors] -->
 ## License
 
 BSD 3-Clause; see [LICENSE](LICENSE). cropsimpy is derived from DSSAT-CSM, which is also

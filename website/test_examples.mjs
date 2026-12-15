@@ -77,7 +77,7 @@ function markdownFiles(folder) {
 
 const fromPages = markdownFiles(docsDir).flatMap((path) => {
   const text = readFileSync(path, "utf8");
-  return [...text.matchAll(/^```pyrun[ \t]*\n([\s\S]*?)^```[ \t]*$/gm)].map((match) => [
+  return [...text.matchAll(/^```pyrun(?:[ \t]+\{[^}\n]*\})?[ \t]*\n([\s\S]*?)^```[ \t]*$/gm)].map((match) => [
     path.slice(docsDir.length + 1),
     match[1],
   ]);
