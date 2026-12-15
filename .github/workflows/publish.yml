@@ -1,0 +1,65 @@
+name: Publish to PyPI
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Set distribution and runtime version
+        shell: python
+        run: |
+          import os
+          import re
+          import tomllib
+          from pathlib import Path
+
+          project = Path("pyproject.toml")
+          base = tomllib.loads(project.read_text())["project"]["version"]
+          major, minor, patch = map(int, base.split("."))
+          version = f"{major}.{minor}.{patch + int(os.environ['GITHUB_RUN_NUMBER']) - 1}"
+          for path, field in [(project, "version"), (Path("src/cropsimpy/__init__.py"), "__version__")]:
+              text, count = re.subn(
+                  rf'^{field} = "{re.escape(base)}"$',
+                  f'{field} = "{version}"',
+                  path.read_text(),
+                  flags=re.MULTILINE,
+              )
+              if count != 1:
+                  raise ValueError(f"Expected one {field} matching {base} in {path}")
+              path.write_text(text)
+          print(f"Building cropsimpy {version}")
+      - run: python -m pip install build twine
+      - run: python -m build
+      - run: python -m twine check --strict dist/*
+      - name: Verify installed wheel
+        run: |
+          python -m pip install --no-deps dist/*.whl
+          python -c 'import cropsimpy, importlib.metadata as m; assert cropsimpy.__version__ == m.version("cropsimpy")'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: distributions
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: distributions
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          password: ${{ secrets.PYPI_API_TOKEN }}
+          skip-existing: true
