@@ -1,0 +1,48 @@
+{
+  "name": "cropsimpy-ide",
+  "productName": "cropsimpy IDE",
+  "description": "Run cropsimpy simulations in a desktop Python editor",
+  "version": "0.0.1",
+  "author": "cropsimpy contributors <joaquinperaza@users.noreply.github.com>",
+  "homepage": "https://cropsimpy.agronomia.uy/web-ide/",
+  "license": "BSD-3-Clause",
+  "main": "main.cjs",
+  "private": true,
+  "scripts": {
+    "prepare-app": "python prepare.py",
+    "start": "electron .",
+    "dist": "electron-builder --publish never"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "2.6.2",
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0",
+    "monaco-editor": "0.58.0"
+  },
+  "build": {
+    "appId": "uy.agronomia.cropsimpy.ide",
+    "directories": {"buildResources": "packaging"},
+    "files": ["main.cjs", "preload.cjs", "session.cjs", "build/site/**/*"],
+    "extraResources": [{"from": "build/native", "to": "native"}],
+    "asar": true,
+    "icon": "build/icon.png",
+    "mac": {
+      "category": "public.app-category.education",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "artifactName": "cropsimpy-ide-macos-arm64.dmg",
+      "target": ["dmg"]
+    },
+    "win": {
+      "target": ["nsis"],
+      "artifactName": "cropsimpy-ide-windows-x64.exe"
+    },
+    "nsis": {"oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true},
+    "linux": {
+      "target": ["deb"],
+      "executableName": "cropsimpy-ide",
+      "category": "Education",
+      "artifactName": "cropsimpy-ide-linux-amd64.deb"
+    }
+  }
+}
