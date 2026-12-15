@@ -69,9 +69,10 @@ passwords, credentials and private data. **Anyone with the link can read the who
    Local saves alone do not change the shared ZIP. To stop sharing, restrict access to
    `cropsimpy-workspace.zip` in Drive or delete it.
 
-When opening someone else's link, choose **Download ZIP** to back up existing files before
-replacing them, or **Cancel** to keep working locally. Review the shared code before pressing
-**Run**. Sharing your edits creates a new file in your Drive with its own link.
+When you open a link, **Backup ZIP & Open** downloads your current workspace as a ZIP
+before opening the shared files. **Discard & Open** replaces your files without a backup.
+Press **Escape** or click outside the dialog to keep your current workspace.
+Sharing your edits creates a new file in your Drive with its own link.
 
 The IDE accepts shared ZIPs up to 50 MiB and 5,000 entries, with up to 100 MiB of extracted
 data. If your organization blocks public links, the file stays in your Drive. Only share

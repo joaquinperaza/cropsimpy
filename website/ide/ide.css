@@ -1197,10 +1197,18 @@ svg {
   cursor: pointer;
 }
 
-.dialog-buttons button[type="submit"] {
+#dialog-backup,
+#dialog-backup[hidden] ~ #dialog-ok {
   border-color: var(--focus);
   background: var(--focus);
   color: #fff;
+}
+
+@media (max-width: 480px) {
+  #dialog-backup:not([hidden]),
+  #dialog-backup:not([hidden]) ~ #dialog-ok {
+    width: 100%;
+  }
 }
 
 #lightbox {

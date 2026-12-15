@@ -156,10 +156,10 @@ function ask(message, value = null, { ok = "OK", backup = false, link = false, s
   const input = document.getElementById("dialog-input");
   const cancel = document.getElementById("dialog-cancel");
   const downloadButton = document.getElementById("dialog-backup");
-  document.getElementById("dialog-ok").textContent = ok;
-  cancel.hidden = link;
+  const okButton = document.getElementById("dialog-ok");
+  okButton.textContent = ok;
+  cancel.hidden = link || backup;
   downloadButton.hidden = !backup;
-  downloadButton.onclick = backup ? () => commands.downloadWorkspace() : null;
   input.readOnly = link;
   document.getElementById("dialog-message").textContent = message;
   input.hidden = value === null;
@@ -175,26 +175,33 @@ function ask(message, value = null, { ok = "OK", backup = false, link = false, s
     const dot = input.value.lastIndexOf(".");
     input.setSelectionRange(input.value.lastIndexOf("/") + 1, dot > 0 ? dot : input.value.length);
   } else {
-    // Accidental Enter must not replace a workspace.
-    (backup ? cancel : document.getElementById("dialog-ok")).focus();
+    // Only an explicit choice of Discard should skip the backup.
+    (backup ? downloadButton : okButton).focus();
   }
   return new Promise((resolve) => {
     const finish = (answer) => {
       backdrop.hidden = true;
       app.inert = wasInert;
-      downloadButton.onclick = null;
       form.removeEventListener("submit", submit);
       cancel.removeEventListener("click", dismiss);
       signal?.removeEventListener("abort", dismiss);
       backdrop.removeEventListener("keydown", escape);
+      backdrop.removeEventListener("click", outside);
       editor?.focus();
       resolve(answer);
     };
     const submit = (event) => {
       event.preventDefault();
+      if (backup) {
+        finish(event.submitter === okButton ? "discard" : "backup");
+        return;
+      }
       finish(value === null ? true : input.value);
     };
     const dismiss = () => finish(null);
+    const outside = (event) => {
+      if (event.target === backdrop) dismiss();
+    };
     const escape = (event) => {
       if (event.key === "Escape") {
         dismiss();
@@ -204,6 +211,7 @@ function ask(message, value = null, { ok = "OK", backup = false, link = false, s
     cancel.addEventListener("click", dismiss);
     signal?.addEventListener("abort", dismiss, { once: true });
     backdrop.addEventListener("keydown", escape);
+    if (backup) backdrop.addEventListener("click", outside);
   });
 }
 
@@ -604,15 +612,24 @@ async function importWorkspace(file, { shared = false, firstVisit = false, signa
   }
   if (shared) {
     if (signal.aborted) return false;
-    if (!firstVisit && !workspace.isEmpty) {
-      const accepted = await ask(
-        "Replace your local workspace with " + paths.length + " shared files? This removes all current files in this browser. Download a backup first if you want to keep them. Review shared code before running it.",
-        null, { ok: "Replace files", backup: true, signal },
-      );
-      if (!accepted || signal.aborted) return false;
-    }
+    // Save pending editor changes before asking so the ZIP includes the latest text
+    // and its download can start directly from the user's click.
     await saveAll();
     if (signal.aborted) return false;
+    if (!firstVisit && !workspace.isEmpty) {
+      const choice = await ask(
+        "Opening this link will replace your current workspace. Download a ZIP backup first?",
+        null, { ok: "Discard & Open", backup: true, signal },
+      );
+      if (!choice || signal.aborted) return false;
+      if (choice === "backup") {
+        try {
+          downloadFolder("");
+        } catch {
+          throw new Error("Could not start the ZIP backup. Your current workspace is unchanged.");
+        }
+      }
+    }
     await workspace.replace(files);
     // A received snapshot is independent of any file this tab previously published.
     detachDrive();
@@ -633,7 +650,7 @@ async function importWorkspace(file, { shared = false, firstVisit = false, signa
     if (entry) openFile(entry);
     else openPage("welcome");
     renderTree();
-    logInfo("Opened " + paths.length + " shared files. Review the code before you run it. Share creates your own copy.");
+    logInfo("Opened " + paths.length + " shared files. Share creates your own copy.");
     return true;
   }
   const replaced = paths.filter((path) => workspace.exists(path));
@@ -1089,8 +1106,9 @@ function renderHelp() {
     }),
     element("p", {
       text:
-        "Opening a shared link loads a copy. Download a backup before replacing your local files. " +
-        "Review the code before pressing Run. If you choose Share, you get a new link to your own copy.",
+        "Backup ZIP & Open downloads your current files before opening the shared workspace. " +
+        "Discard & Open replaces them without a backup. Press Escape to keep your current files. " +
+        "Sharing your edits creates a new link to your own copy.",
     }),
     element("p", {
       text:
