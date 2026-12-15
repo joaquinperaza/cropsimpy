@@ -33,6 +33,15 @@ export class Python extends EventTarget {
     if (this.worker) {
       return;
     }
+    if (window.cropsimpyDesktop) {
+      this.worker = window.cropsimpyDesktop.connect((message) => {
+        if (message.type === "fatal") this.#fail(message.text);
+        else this.#receive(message);
+      });
+      this.#setState("starting", "Starting native Python…");
+      this.worker.postMessage({ type: "start" });
+      return;
+    }
     this.worker = new Worker(WORKER, { type: "module", name: "python" });
     this.worker.onmessage = ({ data }) => this.#receive(data);
     this.worker.onerror = (event) => {

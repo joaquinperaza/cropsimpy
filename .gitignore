@@ -35,3 +35,6 @@ dist/
 
 # Documentation build
 site/
+
+# Desktop IDE build tools
+/desktop/node_modules/

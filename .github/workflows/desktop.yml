@@ -1,0 +1,129 @@
+name: Build native IDE
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Update all three desktop preview downloads after testing
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/desktop.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'desktop/**'
+      - 'website/ide/**'
+      - 'website/runtime/webrun*.py'
+      - 'src/cropsimpy/**'
+      - '.github/workflows/desktop.yml'
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: CPython · ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS Apple silicon
+            runner: macos-15
+            file: cropsimpy-ide-macos-arm64.dmg
+          - name: Windows x64
+            runner: windows-2025
+            file: cropsimpy-ide-windows-x64.exe
+          - name: Ubuntu and Debian amd64
+            runner: ubuntu-22.04
+            file: cropsimpy-ide-linux-amd64.deb
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Install build tools
+        run: |
+          python -m pip install uv==0.13.15
+          npm ci --no-audit --no-fund
+          node node_modules/electron/install.js
+      - name: Stage native Python, installed cropsimpy and offline UI
+        run: python prepare.py
+      - name: Test the bundled interpreter
+        shell: python
+        run: |
+          import subprocess, sys
+          exe = "build/native/python/python.exe" if sys.platform == "win32" else "build/native/python/bin/python3.13"
+          subprocess.run([exe, "-I", "-B", "-X", "utf8", "test_runner.py", "-v"], check=True)
+      - name: Open the IDE, run a simulation and check a plot, table and file
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            xvfb-run -a npm start -- --smoke-test
+          else
+            npm start -- --smoke-test
+          fi
+      - name: Package desktop installer
+        run: npm run dist
+      - name: Check packaged CPython and installer
+        run: python check_package.py "${{ matrix.file }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ matrix.runner }}
+          path: desktop/dist/${{ matrix.file }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  publish:
+    name: Publish all three installers
+    needs: build
+    if: >-
+      github.event_name == 'release' ||
+      (github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish))
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    concurrency:
+      group: desktop-downloads
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: installer-*
+          merge-multiple: true
+          path: installers
+      - name: Publish verified downloads with checksums
+        working-directory: installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          files=(cropsimpy-ide-macos-arm64.dmg cropsimpy-ide-windows-x64.exe cropsimpy-ide-linux-amd64.deb)
+          sha256sum "${files[@]}" > desktop-sha256.txt
+          if [[ -n "$RELEASE_TAG" ]]; then
+            gh release upload "$RELEASE_TAG" "${files[@]}" desktop-sha256.txt --clobber
+          elif gh release view desktop-preview > /dev/null 2>&1; then
+            gh release upload desktop-preview "${files[@]}" desktop-sha256.txt --clobber
+            gh release edit desktop-preview --notes "Native CPython desktop preview built from $GITHUB_SHA. Installers are not publisher-signed. Only run trusted Python code."
+          else
+            gh release create desktop-preview "${files[@]}" desktop-sha256.txt \
+              --prerelease --target "$GITHUB_SHA" --title "cropsimpy IDE · Desktop preview" \
+              --notes "Native CPython desktop preview built from $GITHUB_SHA. Installers are not publisher-signed. Only run trusted Python code."
+          fi

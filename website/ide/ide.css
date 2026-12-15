@@ -518,6 +518,12 @@ svg {
   font-size: 12.5px;
 }
 
+#workspace-note strong {
+  display: block;
+  color: var(--warning);
+  margin-bottom: 2px;
+}
+
 .sash {
   flex: none;
   background: transparent;

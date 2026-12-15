@@ -1,16 +1,19 @@
 /*
- * cropsimpy Web IDE: write and run Python with cropsimpy in the browser.
- *
- * The editor is Monaco (VS Code's editor). Python is Pyodide, in a web worker (python.js). The
- * files are kept in this browser (workspace.js). Drive sharing is optional.
+ * The Web and Desktop IDE share Monaco and the workspace. The desktop build uses
+ * the native CPython adapter in python.js. Only the web app handles incoming links.
  */
 
 import { Python } from "./python.js";
-import { detachDrive, driveDestination, ownedId, readSharedWorkspace, shareWorkspace } from "./drive.js";
 import { icon } from "./icons.js";
 import { download, element, parseCsv, renderTable, tableToCsv, unzipFiles, validateSharedWorkspace, zipFiles } from "./util.js";
 import { Workspace, baseName, cleanPath, folderOf } from "./workspace.js";
 
+const DESKTOP = Boolean(window.cropsimpyDesktop);
+const drive = DESKTOP ? null : await import("./drive.js");
+const IDE_NAME = DESKTOP ? "cropsimpy Desktop IDE" : "cropsimpy Web IDE";
+const DOCS = DESKTOP ? "https://cropsimpy.agronomia.uy/" : "../";
+const TRUST_NOTICE = "Run trusted code only.";
+const FILE_ACCESS = "Native Python can access files on this computer.";
 const RUNTIME = new URL("../_runtime/", import.meta.url);
 const EXAMPLES = new URL("./examples/", import.meta.url);
 const SETTINGS_KEY = "cropsimpy-ide-settings";
@@ -78,6 +81,22 @@ let figureCount = 0;
 let cropFilter = "all";
 let driveBusy = false;
 let pendingDownload = null;
+
+function setupDesktop() {
+  document.title = IDE_NAME;
+  document.querySelector('meta[name="description"]').content = "Run DSSAT crop models locally with native Python.";
+  const brand = document.querySelector(".brand");
+  brand.title = IDE_NAME;
+  brand.href = "./index.html";
+  brand.querySelector(".brand-sub").textContent = "Desktop IDE";
+  document.getElementById("docs-link").href = DOCS;
+  document.getElementById("workspace-note").replaceChildren(
+    element("strong", { text: TRUST_NOTICE }), FILE_ACCESS,
+  );
+  for (const node of document.querySelectorAll(
+    '[data-command="shareDrive"], #drive-status, #dialog-file-label, #dialog-destination',
+  )) node.remove();
+}
 
 function loadSettings() {
   try {
@@ -155,13 +174,15 @@ function ask(message, value = null, { ok = "OK", backup = false, link = false, s
   const form = document.getElementById("dialog");
   const input = document.getElementById("dialog-input");
   const folder = document.getElementById("dialog-folder-input");
-  const saving = folderName !== undefined;
-  document.getElementById("dialog-file-label").hidden = !saving;
-  document.getElementById("dialog-destination").hidden = !saving;
+  const saving = !DESKTOP && folderName !== undefined;
+  if (folder) {
+    document.getElementById("dialog-file-label").hidden = !saving;
+    document.getElementById("dialog-destination").hidden = !saving;
+    folder.value = folderName ?? "";
+    folder.disabled = !saving;
+  }
   input.setAttribute("aria-labelledby", saving ? "dialog-file-label" : "dialog-message");
-  folder.value = folderName ?? "";
-  folder.disabled = !saving;
-  for (const field of [input, folder]) {
+  for (const field of folder ? [input, folder] : [input]) {
     field.required = saving;
     field.setCustomValidity("");
     field.oninput = () => field.setCustomValidity("");
@@ -645,7 +666,7 @@ async function importWorkspace(file, { shared = false, firstVisit = false, signa
 
   await workspace.replace(files);
   // A received snapshot is independent of any file this tab previously published.
-  if (shared) detachDrive();
+  if (shared) drive.detachDrive();
   else disconnectWorkspace();
   editor.setModel(null);
   for (const tab of tabs) {
@@ -687,7 +708,8 @@ function workspaceArchive(folder = "", shared = false) {
 }
 
 function disconnectWorkspace() {
-  detachDrive();
+  if (!drive) return;
+  drive.detachDrive();
   if (new URLSearchParams(location.hash.slice(1)).has("gdrive")) {
     history.replaceState(null, "", location.pathname + location.search);
   }
@@ -702,17 +724,18 @@ function driveStatus(message) {
 }
 
 async function shareDrive() {
-  if (driveBusy || !workspace) return;
+  if (!drive || driveBusy || !workspace) return;
   try {
-    const defaults = driveDestination();
+    const defaults = drive.driveDestination();
+    const updating = drive.ownedId();
     const destination = await ask(
-      ownedId() ? "Update the shared ZIP in Google Drive" : "Save a workspace ZIP to Google Drive",
-      defaults.name, { ok: ownedId() ? "Update link" : "Save & share", folderName: defaults.folderName },
+      updating ? "Update the shared ZIP in Google Drive" : "Save a workspace ZIP to Google Drive",
+      defaults.name, { ok: updating ? "Update link" : "Save & share", folderName: defaults.folderName },
     );
     if (!destination) return;
     driveStatus("Connecting to Drive…");
     // Keep sign-in within the submit gesture, before any network or IndexedDB work.
-    const id = await shareWorkspace(destination, async () => {
+    const id = await drive.shareWorkspace(destination, async () => {
       driveStatus("Saving to Drive…");
       await saveAll();
       return workspaceArchive("", true);
@@ -739,11 +762,12 @@ async function shareDrive() {
 }
 
 async function openLink(firstVisit = false) {
+  if (!drive) return;
   pendingDownload?.abort();
   const id = new URLSearchParams(location.hash.slice(1)).get("gdrive");
   if (id === null) return openFromDocumentation();
   // Reloading a link just created here must keep any edits since the last upload.
-  if (id === ownedId() && !firstVisit) return;
+  if (id === drive.ownedId() && !firstVisit) return;
   if (driveBusy && !pendingDownload) return;
   if (python.state === "running") {
     await ask("Stop the current Python run before opening a shared workspace.");
@@ -756,7 +780,7 @@ async function openLink(firstVisit = false) {
   let loaded = false;
   try {
     const timeout = AbortSignal.timeout(60000);
-    const bytes = await readSharedWorkspace(id, AbortSignal.any([controller.signal, timeout]));
+    const bytes = await drive.readSharedWorkspace(id, AbortSignal.any([controller.signal, timeout]));
     if (controller.signal.aborted) return;
     loaded = await importWorkspace(new Blob([bytes]), { shared: true, firstVisit, signal: controller.signal });
   } catch (error) {
@@ -769,7 +793,8 @@ async function openLink(firstVisit = false) {
     if (pendingDownload === controller) {
       pendingDownload = null;
       if (!loaded && !controller.signal.aborted) {
-        history.replaceState(null, "", ownedId() ? "#gdrive=" + ownedId() : location.pathname + location.search);
+        const previous = drive.ownedId();
+        history.replaceState(null, "", previous ? "#gdrive=" + previous : location.pathname + location.search);
       }
       app.inert = false;
       driveStatus("");
@@ -990,12 +1015,13 @@ function renderPage(tab) {
 function renderWelcome() {
   const page = element("div", { class: "page-content" });
   page.append(
-    element("h1", { text: "cropsimpy Web IDE" }),
+    element("h1", { text: IDE_NAME }),
     element("p", {
       class: "lead",
-      text:
-        "Run DSSAT crop models in your browser with Python. Files stay in your browser by default. " +
-        "Share saves the whole workspace to your Google Drive for anyone with the link.",
+      text: DESKTOP
+        ? `Run DSSAT crop models locally with CPython ${runtime.python}. Open an example or import a workspace ZIP, then review the code before choosing Run.`
+        : "Run DSSAT crop models in your browser with Python. Files stay in your browser by default. " +
+          "Share saves the whole workspace to your Google Drive for anyone with the link.",
     }),
     element(
       "div",
@@ -1004,7 +1030,7 @@ function renderWelcome() {
       element("button", { type: "button", text: "Open a file from your computer…", onclick: () => commands.openFromComputer() }),
       element("button", { type: "button", text: "Upload data (.WTH, .SOL, .CUL, .CSV…)", onclick: () => commands.upload() }),
       element("button", { type: "button", text: "Help", onclick: () => commands.showHelp() }),
-      element("button", { type: "button", text: "Documentation ↗", onclick: () => window.open("../", "_blank", "noopener") }),
+      element("button", { type: "button", text: "Documentation ↗", onclick: () => window.open(DOCS, "_blank", "noopener") }),
     ),
   );
 
@@ -1080,21 +1106,32 @@ function renderWelcome() {
   return page;
 }
 
-function renderHelp() {
-  const page = element("div", { class: "page-content" });
-  const shortcuts = [
-    ["Ctrl+Enter (Cmd+Enter on a Mac) or F5", "Run the file"],
-    ["Shift+Enter", "Run the selection, or the line, in the namespace of the last run"],
-    ["Ctrl+S", "Save (files are also saved as you type)"],
-    ["Ctrl+O", "Open a file from your computer"],
-    ["Ctrl+Shift+S", "Download the file"],
-    ["Alt+N", "New file"],
-    ["Ctrl+B / Ctrl+J", "Show or hide the side bar / the panel"],
-    ["Ctrl+Space", "Suggestions; hover a name to read its documentation"],
-    ["F1", "The editor's command palette"],
-  ];
+function appendDesktopHelp(page) {
   page.append(
-    element("h1", { text: "Help" }),
+    element("h2", { text: "Running code" }),
+    element("p", {
+      text: `This app runs CPython ${runtime.python} locally. ${TRUST_NOTICE} ${FILE_ACCESS} ` +
+        "Opening a file or importing a ZIP leaves the code idle until you choose Run.",
+    }),
+    element("h2", { text: "Files and workspaces" }),
+    element("p", {
+      text: "Use File › Upload files to add inputs to the current workspace. Use paths like data/KSAS8101.WTH " +
+        "in your scripts. To save a copy of all files, choose File › Download the workspace (.zip).",
+    }),
+    element("p", {
+      text: "Importing a workspace ZIP replaces the current files. Choose Backup ZIP & Open to save your " +
+        "existing files first, Discard & Open to replace them directly, or Escape to cancel.",
+    }),
+    element("h2", { text: "Plots and tables" }),
+    element("p", { text: "Use plt.show() to view Matplotlib figures in Plots and display(table) to view data in Tables." }),
+    element("h2", { text: "Included packages" }),
+    element("p", { text: ["cropsimpy", ...(runtime.packages ?? [])].join(", ") }),
+    element("a", { href: DOCS, target: "_blank", rel: "noopener", text: "Read the cropsimpy documentation ↗" }),
+  );
+}
+
+function appendWebHelp(page) {
+  page.append(
     element("h2", { text: "How it works" }),
     element("p", {
       text:
@@ -1176,8 +1213,26 @@ function renderHelp() {
         "and upload it.",
     }),
     element("p", {}, "More in the ", element("a", { href: "../web-ide/", target: "_blank", rel: "noopener", text: "guide to the Web IDE" }), "."),
-    element("h2", { text: "Keyboard" }),
   );
+}
+
+function renderHelp() {
+  const page = element("div", { class: "page-content" });
+  const shortcuts = [
+    ["Ctrl+Enter (Cmd+Enter on a Mac) or F5", "Run the file"],
+    ["Shift+Enter", "Run the selection, or the line, in the namespace of the last run"],
+    ["Ctrl+S", "Save (files are also saved as you type)"],
+    ["Ctrl+O", "Open a file from your computer"],
+    ["Ctrl+Shift+S", "Download the file"],
+    ["Alt+N", "New file"],
+    ["Ctrl+B / Ctrl+J", "Show or hide the side bar / the panel"],
+    ["Ctrl+Space", "Suggestions; hover a name to read its documentation"],
+    ["F1", "The editor's command palette"],
+  ];
+  page.append(element("h1", { text: "Help" }));
+  if (DESKTOP) appendDesktopHelp(page);
+  else appendWebHelp(page);
+  page.append(element("h2", { text: "Keyboard" }));
   const table = element("table", { class: "shortcuts" });
   for (const [keys, action] of shortcuts) {
     const row = table.insertRow();
@@ -1188,9 +1243,10 @@ function renderHelp() {
   page.append(
     element("h2", { text: "Stopping a run" }),
     element("p", {
-      text:
-        "Stop interrupts the code. In browsers without cross-origin isolation it restarts Python. " +
-        "The next run reloads any packages it needs.",
+      text: DESKTOP
+        ? "Choose Stop to end a run. Use Run › Restart Python to start a new Python session."
+        : "Stop interrupts the code. In browsers without cross-origin isolation it restarts Python. " +
+          "The next run reloads any packages it needs.",
     }),
   );
   return page;
@@ -1212,7 +1268,9 @@ function renderAbout() {
     ["Version", version],
     ["Authors", "Joaquín Peraza and Gonzalo Rizzo"],
     ["License", "BSD 3-Clause"],
-    ["Python in this page", `Pyodide ${runtime.pyodide ?? ""}: CPython compiled to WebAssembly`],
+    DESKTOP
+      ? ["Native Python", `CPython ${runtime.python}`]
+      : ["Python in this page", `Pyodide ${runtime.pyodide ?? ""}: CPython compiled to WebAssembly`],
     ["Packages", ["cropsimpy", ...(runtime.packages ?? [])].join(", ")],
   ]) {
     const row = facts.insertRow();
@@ -1230,13 +1288,15 @@ function renderAbout() {
         "distributed with DSSAT. The IDE includes wheat, barley, maize, soybean and canola, with " +
         "their soil water and nitrogen balances.",
     }),
-    element("p", {}, "Read the ", link("documentation", "../"), " for the API, with examples that run in the browser."),
-    element("h2", { text: "This Web IDE" }),
+    element("p", {}, "Read the ", link("documentation", DOCS),
+      DESKTOP ? " for the API and examples." : " for the API, with examples that run in the browser."),
+    element("h2", { text: DESKTOP ? "This Desktop IDE" : "This Web IDE" }),
     element("p", {
-      text:
-        "Python, cropsimpy and your code run in your browser. Files are saved locally by default. " +
-        "The IDE loads Google Identity Services for optional Drive sharing. Only Share uploads your " +
-        "workspace to Google Drive. Use File to download a private ZIP instead.",
+      text: DESKTOP
+        ? `The app keeps your workspace on this computer and runs scripts with native CPython. ${TRUST_NOTICE} ${FILE_ACCESS}`
+        : "Python, cropsimpy and your code run in your browser. Files are saved locally by default. " +
+          "The IDE loads Google Identity Services for optional Drive sharing. Only Share uploads your " +
+          "workspace to Google Drive. Use File to download a private ZIP instead.",
     }),
     element("h2", { text: "Credits" }),
     element(
@@ -1244,7 +1304,9 @@ function renderAbout() {
       {},
       element("li", {}, link("DSSAT-CSM", "https://github.com/DSSAT/dssat-csm-os"), ", by the DSSAT Foundation, BSD 3-Clause License: the model cropsimpy translates."),
       element("li", {}, link("DSSAT data", "https://github.com/DSSAT/dssat-csm-data"), ": the experiments, weather, soils and observations of the examples."),
-      element("li", {}, link("Pyodide", "https://pyodide.org"), " (Mozilla Public License 2.0), with numpy, pandas, matplotlib, scipy and jedi, each under its own license."),
+      DESKTOP
+        ? element("li", {}, link("CPython", "https://www.python.org/"), ", by the Python Software Foundation and contributors.")
+        : element("li", {}, link("Pyodide", "https://pyodide.org"), " (Mozilla Public License 2.0), with numpy, pandas, matplotlib, scipy and jedi, each under its own license."),
       element("li", {}, link("Monaco Editor", "https://github.com/microsoft/monaco-editor"), " (MIT License), the editor of Visual Studio Code."),
       element("li", {}, "The full list: ", link("third-party notices", "../_runtime/THIRD-PARTY.txt"), "."),
     ),
@@ -1492,8 +1554,10 @@ async function runCode(code, filename, fresh) {
     write(`${result.text}\n`, "console-error");
     if (/ModuleNotFoundError/.test(result.text)) {
       write(
-        `Available packages: ${(runtime.packages ?? []).join(", ")}, and the standard library. ` +
-          "Install others for this session with a line like %pip install tqdm.\n",
+        DESKTOP
+          ? `Included packages are ${["cropsimpy", ...(runtime.packages ?? [])].join(", ")}.\n`
+          : `Available packages: ${(runtime.packages ?? []).join(", ")}, and the standard library. ` +
+            "Install others for this session with a line like %pip install tqdm.\n",
         "console-stderr",
       );
     }
@@ -1539,7 +1603,7 @@ function setupPython() {
     status.className = `status-item python-${detail.state === "stopped" ? "error" : detail.state}`;
     let text = detail.text;
     if (detail.state === "ready") {
-      text = "Python ready";
+      text = DESKTOP ? "Native CPython ready" : "Python ready";
     }
     status.querySelector(".text").textContent = text;
     const running = detail.state === "running";
@@ -2051,6 +2115,7 @@ function closeMenus() {
 
 async function main() {
   app.inert = true;
+  if (DESKTOP) setupDesktop();
   applyTheme();
   applyLayout();
   setupSashes();
@@ -2067,7 +2132,7 @@ async function main() {
   examples = examplesResponse?.ok ? (await examplesResponse.json()).examples : [];
   // The manifest is needed for help and documentation examples, even in a custom workspace.
   // Only a new, unlinked workspace should start with the bundled files.
-  if (firstVisit && !new URLSearchParams(location.hash.slice(1)).has("gdrive")) {
+  if (firstVisit && (DESKTOP || !new URLSearchParams(location.hash.slice(1)).has("gdrive"))) {
     await seedData();
     await workspace.write("main.py", STARTER);
   }
@@ -2106,9 +2171,12 @@ async function main() {
   app.classList.remove("loading");
   app.inert = false;
   editor.layout();
-  driveStatus("");
-  window.addEventListener("hashchange", () => openLink());
-  await openLink(firstVisit);
+  // Native Python must never receive workspace or code input from a URL.
+  if (!DESKTOP) {
+    driveStatus("");
+    window.addEventListener("hashchange", () => openLink());
+    await openLink(firstVisit);
+  }
 }
 
 /* Examples sent by the documentation ---------------------------------------------------------- */
@@ -2121,6 +2189,7 @@ async function main() {
  * folder, are read from data/: "KSAS8101.WTH" becomes "data/KSAS8101.WTH".
  */
 async function openFromDocumentation() {
+  if (DESKTOP) return;
   const parameters = new URLSearchParams(location.hash.slice(1));
   const encoded = parameters.get("code");
   if (encoded === null) {
