@@ -70,6 +70,7 @@ class SessionPackages:
     def install(self, arguments):
         specs = []
         options = []
+        needed = False
         for word in shlex.split(arguments, comments=True):
             if word in ("-q", "--quiet", "--no-deps", "--no-index"):
                 options.append(word)
@@ -77,14 +78,19 @@ class SessionPackages:
                 raise ValueError(f"Unsupported pip option {word}. Packages are installed for this session only.")
             elif word.lower().endswith(".whl"):
                 wheel = Path(word).resolve()
-                if not wheel.is_relative_to(self.workspace) or not wheel.is_file():
+                # Windows temporary paths can use a short name such as RUNNER~1.
+                # Compare canonical paths on both sides of the workspace boundary.
+                if not wheel.is_relative_to(self.workspace.resolve()) or not wheel.is_file():
                     raise ValueError(f"Wheel not found in this workspace: {word}")
                 specs.append(str(wheel))
+                needed = True
             else:
+                if not satisfied(word):
+                    needed = True
                 specs.append(word)
         if not specs:
             raise ValueError("Provide a package name, for example %pip install tqdm")
-        if all(not spec.endswith(".whl") and satisfied(spec) for spec in specs):
+        if not needed:
             return
         if self.python is None:
             # Reuse the app's scientific stack. pip can only write into this venv.
