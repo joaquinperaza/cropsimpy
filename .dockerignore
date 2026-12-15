@@ -1,0 +1,11 @@
+.git
+.venv
+site
+dist
+**/__pycache__
+.pytest_cache
+.ruff_cache
+
+# Of the test data, the image only needs the example inputs.
+tests/data/*
+!tests/data/inputs

@@ -1,0 +1,36 @@
+# Byte-compiled files and caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Build and packaging
+build/
+dist/
+*.egg-info/
+*.egg
+.eggs/
+
+# Local environment files
+.env
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Documentation build
+site/

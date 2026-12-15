@@ -1,0 +1,260 @@
+"""Applications of residues and organic fertilizers (DSSAT-CSM ``OM_Place``).
+
+On the day of an application its dry matter, its nitrogen and its lignin are divided between
+the soil surface and the layers down to the incorporation depth, according to the part of it
+that is incorporated. The organic matter module adds them to the mulch and to the fresh organic
+matter of the layers the same day.
+
+The residue option of the simulation controls (``RESID``) says when: ``R``, on the reported
+dates; ``D``, on the reported days after planting; ``A``, the applications of the residue
+level a fixed number of days after planting (``RTIME`` of the automatic management); ``N``,
+never. With any other value DSSAT-CSM warns that the option is not supported and applies
+nothing, and so does this module.
+
+Arrays keep their Fortran indices: index 0 is the soil surface and layer 1 is the top layer.
+
+Fortran source: ``Management/OM_Place.for`` (``OM_Place``) and, for what the input module does
+with the residue level of the experiment, ``IPRES`` in ``InputModule/IPMAN.for`` and the
+formats of ``InputModule/optempy2k.for``. The call that ``MgmtOps`` makes at the end of the
+season, which only repeats the day for the report of the operations, is not translated.
+"""
+
+from collections.abc import Sequence
+
+from cropsimpy.core.dates import timdif, to_yrdoy
+from cropsimpy.core.fortran import NL, as_written
+from cropsimpy.management.experiment import AutomaticResidues, Residue
+from cropsimpy.soil.organic import ipsoil_restype
+
+
+class OMAData:
+    """What the residue module tells the soil modules (DSSAT-CSM's ``OrgMatAppType``)."""
+
+    def __init__(self) -> None:
+        self.napres = 0  # Number of applications
+        self.resdat = 0  # Date of the last application, YRDOY
+        self.resdepth = 0.0  # Its incorporation depth, cm
+        self.restype = "     "  # Its residue material, code
+        self.resmixperc = 0.0
+        # Applied today, on the surface (index 0) and in each layer, kg/ha
+        self.reswt: list[float] = [0.0] * (NL + 1)  # Dry matter
+        self.rese: list[float] = [0.0] * (NL + 1)  # Nitrogen
+        self.reslig: list[float] = [0.0] * (NL + 1)  # Lignin
+        self.cumreswt = 0.0  # Dry matter applied since the start of the season, kg/ha
+        self.cumresn = 0.0  # Nitrogen applied since the start of the season, kg/ha
+
+
+class OmPlace:
+    """The residue module: one method per phase."""
+
+    def __init__(
+        self,
+        level: Residue | None,
+        automatic: AutomaticResidues | None,
+        iresi: str,
+        yrsim: int,
+    ) -> None:
+        """Read the residue applications of the experiment (the ``SEASINIT`` phase).
+
+        ``level`` is the residue level of the treatment, if it has one, ``automatic`` the
+        residues line of the automatic management, ``iresi`` the residue option of the
+        simulation controls and ``yrsim`` the start of the simulation.
+        """
+        self.iresi = iresi
+        self.resday: list[int] = []  # Dates of the applications, YRDOY, or days after planting
+        self.restyp: list[str] = []  # Residue materials, codes
+        self.residue: list[float] = []  # Amounts, kg/ha
+        self.resn: list[float] = []  # N concentrations, %
+        self.rip: list[float] = []  # Incorporated parts, %
+        self.resdep: list[float] = []  # Incorporation depths, cm
+        self.reslignin: list[float] = []  # Lignin, fraction
+        self.omadata = OMAData()
+        # Kept between days, as the Fortran routine keeps them.
+        self.resdepth = 0.0
+        self.restype = "     "
+        self.resmixperc = 0.0
+
+        # Automatic management, as the input module writes it (FORMAT 950 of OPTEMPY2K): the
+        # days after planting and the depth of the automatic applications.
+        nresdl = -99 if automatic is None or automatic.rtime is None else automatic.rtime
+        dresmg = -99.0 if automatic is None or automatic.ridep is None else automatic.ridep
+        self.nresdl = nresdl
+        self.dresmg = as_written(dresmg, 0)
+
+        # Input module (IPRES): checks and defaults of each application of the level.
+        for number, application in enumerate(level.applications if level else [], start=1):
+            rescod = (application.rcod or "").strip()
+            try:
+                irescd = int(rescod[2:5])
+            except ValueError:
+                raise ValueError(f"residue code {rescod!r} is not valid") from None
+            if irescd < 1 or irescd >= 999:
+                raise ValueError(f"residue code {rescod!r} is not valid")
+            if iresi == "R":
+                if application.rdate is None:
+                    raise ValueError(f"residue application {number} has no date")
+                resday = to_yrdoy(application.rdate)
+                if resday < yrsim:
+                    raise ValueError(
+                        f"residue application {number} is dated before the start of simulation"
+                    )
+            elif application.rday is not None:
+                resday = application.rday
+            elif application.rdate is not None:
+                # The number as it is in the file, whatever the option makes of it.
+                resday = to_yrdoy(application.rdate) % 100000
+            else:
+                resday = 0  # A blank or missing day is read as zero.
+            residue = -99.0 if application.ramt is None else application.ramt
+            if residue < 0.0 or residue > 99999.0:
+                raise ValueError(f"the amount of residue application {number} is not valid")
+            resn = max(-99.0 if application.resn is None else application.resn, 0.0)
+            if resn > 99999.0:
+                raise ValueError(f"the N of residue application {number} is not valid")
+            rinp = -99.0 if application.rinp is None else application.rinp
+            depres = -99.0 if application.rdep is None else application.rdep
+            if rinp < 0.0:
+                if depres > 0.0:
+                    # Incorporation percentage not specified, and incorporation depth > 0.
+                    rinp = 100.0
+                    depres = max(depres, 15.0)
+                else:
+                    # Neither is specified: the residues stay on the surface.
+                    rinp = 0.0
+            if rinp > 0.0 and depres < 15.0:
+                depres = max(depres, 15.0)
+
+            # The temporary file of the input module: the amount without decimals
+            # (truncated), the concentration with two and the others with none.
+            self.resday.append(resday)
+            self.restyp.append("RE" + rescod[2:5].ljust(3))
+            self.residue.append(float(int(residue)))
+            self.resn.append(as_written(resn, 2))
+            rip = as_written(rinp, 0)
+            if rip < 0.001:
+                rip = 0.0
+            self.rip.append(rip)
+            self.resdep.append(as_written(depres, 0))
+            self.reslignin.append(0.0)
+
+        if iresi == "N":
+            # The residue section is not read.
+            self.nresap = 0
+        else:
+            self.nresap = len(self.resday)
+        for i in range(self.nresap):
+            properties = ipsoil_restype(self.restyp[i])
+            # Default values if the lignin content is not specified, which it never is.
+            if self.reslignin[i] < 1.0e-4:
+                self.reslignin[i] = properties.pslig
+            # Default values if N is not specified.
+            if self.resn[i] < 1.0e-3:
+                self.resn[i] = properties.scn  # %
+
+    def rate(self, yrdoy: int, yrplt: int, nlayr: int, dlayr: Sequence[float]) -> OMAData:
+        """Apply today's residues. Returns what is added to the soil today.
+
+        ``yrplt`` is the planting date, -99 while it is not known.
+        """
+        omadata = self.omadata
+        iresi = self.iresi
+        # Days after planting: zero before it. Without a planting date TIMDIF returns the days
+        # since the year 0, which no application has.
+        dap = max(0, timdif(yrplt, yrdoy)) if yrplt > 0 else 9999999
+        # Set back to zero every time the rate section is entered.
+        reswt = omadata.reswt = [0.0] * (NL + 1)
+        rese = omadata.rese = [0.0] * (NL + 1)
+        reslig = omadata.reslig = [0.0] * (NL + 1)
+
+        ressol = 0.0
+        ressoln = 0.0
+        ressollig = 0.0
+
+        ressrf = 0.0
+        ressrfn = 0.0
+        ressrflig = 0.0
+
+        for i in range(self.nresap):
+            resday = self.resday[i]
+            if (
+                # Residue application on a specified date.
+                (iresi == "R" and yrdoy == resday)
+                # Residue application on a specified day after planting.
+                or (iresi == "D" and resday != 0 and dap == resday)
+                # Residue application on planting day
+                or (iresi == "D" and resday == 0 and yrdoy == yrplt)
+                # Automatic multiyear residue application.
+                or (iresi == "A" and dap == self.nresdl)
+            ):
+                # Apply residue today.
+                omadata.napres = omadata.napres + 1
+                omadata.resdat = yrdoy
+
+                # If the residue depth is zero, the incorporation percentage should also be
+                # zero.
+                if iresi in ("R", "D"):
+                    if self.resdep[i] < 0.001:
+                        self.rip[i] = 0.0
+                elif iresi == "A" and self.dresmg < 0.001:
+                    self.rip[i] = 0.0
+
+                # Divide the residue over soil and surface.
+                ressol = ressol + self.residue[i] * self.rip[i] / 100.0
+                ressrf = ressrf + self.residue[i] * (1.0 - self.rip[i] / 100.0)
+
+                # Additional N added:
+                resnit = self.resn[i] / 100.0 * self.residue[i]  # kg[N]/ha
+                ressoln = ressoln + resnit * self.rip[i] / 100.0
+                ressrfn = ressrfn + resnit * (1.0 - self.rip[i] / 100.0)
+
+                # Additional lignin added:
+                reslign = self.reslignin[i] * self.residue[i]
+                ressollig = ressollig + reslign * self.rip[i] / 100.0
+                ressrflig = ressrflig + reslign * (1.0 - self.rip[i] / 100.0)
+
+                # The incorporation depth and the type of residue: those of the last
+                # application of the day.
+                self.resdepth = self.resdep[i]
+                self.restype = self.restyp[i]
+
+            # If it is not yet a residue application day, jump out of the loop.
+            elif (iresi == "R" and resday > yrdoy) or (iresi == "D" and resday > dap):
+                break
+
+        # Surface residues
+        reswt[0] = ressrf
+        rese[0] = ressrfn
+        reslig[0] = ressrflig
+
+        # Soil-deposited residues
+        if ressol > 0.001 and self.resdepth > 0.001:
+            resdepth = self.resdepth
+            depth = 0.0
+            for layer in range(1, nlayr + 1):
+                hold = depth  # Depth to top of layer
+                depth = depth + dlayr[layer]  # Depth to bottom of layer
+                if resdepth <= depth:
+                    # Fraction of the residue added to this layer
+                    fr = (resdepth - hold) / resdepth
+                else:
+                    fr = dlayr[layer] / resdepth
+
+                reswt[layer] = ressol * fr
+                rese[layer] = rese[layer] + ressoln * fr  # kg[N]/ha
+                reslig[layer] = reslig[layer] + ressollig * fr  # lignin
+
+                # If there are no more soil layers over which to distribute the residue,
+                # jump out of the loop.
+                if depth >= resdepth:
+                    break
+        else:
+            self.resdepth = 0.0
+            self.resmixperc = 0.0
+
+        omadata.cumreswt = omadata.cumreswt + ressol + ressrf
+        omadata.cumresn = omadata.cumresn + ressoln + ressrfn
+
+        omadata.resdepth = self.resdepth
+        omadata.restype = self.restype
+        omadata.resmixperc = self.resmixperc
+        return omadata

@@ -1,0 +1,523 @@
+"""Fertilizer applications (DSSAT-CSM ``Fert_Place``).
+
+On the day of an application its nitrogen is split into nitrate, ammonium and urea according
+to the fertilizer material and distributed over the soil layers according to the application
+method. The fertilizer option of the simulation controls (``FERTI``) says when: ``R``, on the
+reported dates; ``D``, on the reported days after planting; ``N``, never. With ``A`` and ``F``
+(automatic applications) DSSAT-CSM v4.8.6.4 applies nothing, because the automatic
+fertilization is commented out in its source, and neither does this module. Any other value
+is taken as ``N``.
+
+A material may carry a urease inhibitor or a nitrification inhibitor, which slow the
+hydrolysis of urea or the nitrification in the layers down to the application depth for a
+number of days, and it may release its nitrogen slowly, along a sigmoid curve of time (see
+the materials ``FE201`` to ``FE208`` of ``FERCH048.SDA``). Only the last inhibitor of each
+kind acts, and DSSAT-CSM follows at most five slow-release applications.
+
+The application methods ``AP006`` (foliar spray) and ``AP010`` are not active in DSSAT-CSM:
+it counts the application and adds nothing to the soil, and so does this module. Fertilizer
+on flooded fields and phosphorus and potassium are not simulated yet.
+
+Arrays keep their Fortran indices: index 0 is not used and layer 1 is the top layer.
+
+Fortran source: ``Management/Fert_Place.for`` (``Fert_Place``, ``FertLayers``, ``FertApply``,
+``IDLAYR``), ``Management/FertType_mod.for`` (``FertTypeRead``, ``FERTILIZERTYPE``,
+``HASE_check``, the inhibitor and slow-release data; the fertilizer materials are those of
+``FERCH048.SDA``) and, for what the input module does with the fertilizer level of the
+experiment, ``IPFERT`` in ``InputModule/IPMAN.for`` and the formats of
+``InputModule/optempy2k.for``.
+"""
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from functools import cache
+from importlib import resources
+
+from math import exp
+
+from cropsimpy.core.dates import incyd, timdif, to_yrdoy
+from cropsimpy.core.fortran import NL, as_written, nint
+from cropsimpy.management.experiment import Fertilizer
+
+# Fraction of the fertilizer that is mixed into the soil with the application methods AP011 to
+# AP020 (Buresh et al.); the rest stays on the surface.
+FME = (0.0, 0.15, 0.30, 0.45, 0.60, 0.75, 0.90, 0.92, 0.95, 1.0)
+
+
+@dataclass
+class FertilizerType:
+    """Properties of a fertilizer material (a line of ``FERCH048.SDA``)."""
+
+    code: str  # "FE001"...
+    name: str
+    no3_n_pct: float  # Nitrate N in the total N, %
+    nh4_n_pct: float  # Ammonium N in the total N, %
+    urea_n_pct: float  # Urea N in the total N, %
+    uieff: float  # Urease inhibitor: effectiveness, %
+    uidur: float  # ... and duration, d
+    nieff: float  # Nitrification inhibitor: effectiveness, %
+    nidur: float  # ... and duration, d
+    nrl50: float  # Controlled release: days to release half of the N
+    nrfnc: str  # ... shape of the release: LIN, STP or a sigmoid
+    nsigk: float  # ... and the K of the sigmoid curve
+    fertn: str  # Content of N, P and K by weight, %, as text ("var" when it varies)
+    fertp: str
+    fertk: str
+
+
+@cache
+def fertilizer_types() -> dict[int, FertilizerType]:
+    """Return the fertilizer materials distributed with DSSAT-CSM, by the number of their code."""
+    types: dict[int, FertilizerType] = {}
+    source = resources.files("cropsimpy") / "data" / "FERCH048.SDA"
+    lines = source.read_text(encoding="latin-1").splitlines()
+    start = next(index for index, line in enumerate(lines) if line.startswith("@CDE"))
+    for line in lines[start + 1 :]:
+        if line[:1] in ("*", "$"):
+            break
+        if not line.strip() or line[0] in "!@":
+            continue
+        # FORMAT (2X,I3) and (6X,A35,3X,8F6.0,3X,A3,F6.0,6A6)
+        line = line.ljust(122)
+        numbers = [_real(line[a : a + 6]) for a in range(44, 92, 6)]
+        types[int(line[2:5])] = FertilizerType(
+            line[0:5],
+            line[6:41].strip(),
+            *numbers,
+            line[95:98],
+            _real(line[98:104]),
+            line[104:110],
+            line[110:116],
+            line[116:122],
+        )
+    return types
+
+
+def _real(text: str) -> float:
+    return float(text) if text.strip() else 0.0
+
+
+def has_element(content: str) -> bool:
+    """True if a fertilizer has an element, given its content as text (``HASE_check``)."""
+    if content[3:6] in ("var", "VAR"):
+        return True
+    try:
+        return _real(content) > 1.0e-6
+    except ValueError:
+        return False
+
+
+class FertData:
+    """What the fertilizer module tells the soil modules (DSSAT-CSM's ``FertType``)."""
+
+    def __init__(self) -> None:
+        # Fertilizer added today to each soil layer and to the oxidized layer, kg N/ha
+        self.addsnh4: list[float] = [0.0] * (NL + 1)
+        self.addsno3: list[float] = [0.0] * (NL + 1)
+        self.addurea: list[float] = [0.0] * (NL + 1)
+        self.addoxu = 0.0
+        self.addoxh4 = 0.0
+        self.addoxn3 = 0.0
+        self.amtfer = 0.0  # N applied since the start of the season, kg/ha
+        self.napfer = 0  # Number of applications
+        self.fertday = 0  # Date of today's application, YRDOY (0: none today)
+        self.fertype = 0  # Number of the code of the last fertilizer applied
+        self.uninco = False  # A fertilizer was applied without being fully incorporated
+        self.nactivesr = 0  # Slow-release applications that are still releasing N
+        self.unreleasedn = 0.0  # N that they have not released yet, kg/ha
+        # The last urease inhibitor and the last nitrification inhibitor applied: their
+        # effectiveness (%), the day they end (YRDOY) and the deepest layer they act in
+        self.uieff = 0.0
+        self.uiend = 0
+        self.uilyr = 0
+        self.nieff = 0.0
+        self.niend = 0
+        self.nilyr = 0
+
+
+@dataclass
+class SlowRelease:
+    """A slow-release application that is releasing its N (``SlowReleaseNType``)."""
+
+    startyrdoy: int  # Date of the application
+    n0: float  # N applied, kg/ha
+    no3_frac: float  # Parts of it that are nitrate, ammonium and urea
+    nh4_frac: float
+    urea_frac: float
+    nrl50: float  # Days to release half of the N
+    kn: float  # K of the sigmoid curve
+    an: float
+    cumreltoday: float = 0.0  # N released, kg/ha
+    cumrelyesterday: float = 0.0
+    active: bool = True
+
+
+NSLOWRELN = 5  # Most slow-release applications that DSSAT-CSM follows
+
+
+def idlayr(nlayr: int, dlayr: Sequence[float], fdepth: float) -> int:
+    """Return the layer in which a depth (cm) lies; the last one if it is deeper."""
+    depth = 0.0
+    for layer in range(1, nlayr + 1):
+        depth = depth + dlayr[layer]
+        if fdepth <= depth:
+            return layer
+    return nlayr
+
+
+class FertPlace:
+    """The fertilizer module: one method per phase."""
+
+    def __init__(self, level: Fertilizer | None, iferi: str, yrsim: int) -> None:
+        """Read the fertilizer applications of the experiment (the ``SEASINIT`` phase).
+
+        ``level`` is the fertilizer level of the treatment, if it has one, ``iferi`` the
+        fertilizer option of the simulation controls and ``yrsim`` the start of the simulation.
+        """
+        # An option that is not one of DSSAT-CSM's adds no fertilizer.
+        if iferi not in ("A", "F", "R", "D", "N"):
+            iferi = "N"
+        self.iferi = iferi
+        self.fday: list[int] = []  # Dates of the applications, YRDOY, or days after planting
+        self.fertyp: list[int] = []  # Fertilizer materials, numbers of their codes
+        self.metfer: list[int] = []  # Application methods, numbers of their codes
+        self.ferdep: list[float] = []  # Depths, cm
+        self.anfer: list[float] = []  # N applied, kg/ha
+        self.apfer: list[float] = []  # P applied, kg/ha
+        self.akfer: list[float] = []  # K applied, kg/ha
+        self.fertdata = FertData()
+        # Distribution over the layers of the last application: they keep their values.
+        self.fmixeff = 0.0
+        self.kmax = 1
+        self.prof: list[float] = [0.0] * (NL + 1)
+        self.slowreln: list[SlowRelease] = []  # Slow-release applications of the season
+        self.nsigk: dict[int, float] = {}  # K of the release curve, by fertilizer material
+
+        types = fertilizer_types()
+        for application in level.applications if level is not None else []:
+            if iferi == "R":
+                if application.fdate is None:
+                    raise ValueError("a fertilizer application has no date")
+                fday = to_yrdoy(application.fdate)
+                if fday < yrsim:
+                    raise ValueError(
+                        "a fertilizer application is dated before the simulation starts"
+                    )
+            elif application.fday is not None:
+                fday = application.fday  # Days after planting
+            elif application.fdate is not None:
+                # The number as it is in the file, whatever the option makes of it.
+                fday = to_yrdoy(application.fdate) % 100000
+            else:
+                raise ValueError("a fertilizer application has no date")
+            # The input module writes the depth and the amounts without decimals.
+            dfert = as_written(0.0 if application.fdep is None else application.fdep, 0)
+            anfer = as_written(0.0 if application.famn is None else application.famn, 0)
+            apfer = as_written(0.0 if application.famp is None else application.famp, 0)
+            akfer = as_written(0.0 if application.famk is None else application.famk, 0)
+            if dfert < 0:
+                raise ValueError("the depth of a fertilizer application is negative or missing")
+            if anfer < 0:
+                raise ValueError("the N of a fertilizer application is negative or missing")
+            fmcd = (application.fmcd or "").strip()
+            try:
+                fertyp = int(fmcd[2:5])
+            except ValueError:
+                raise ValueError(f"fertilizer code {fmcd!r} is not valid") from None
+            if fertyp not in types:
+                raise ValueError(f"fertilizer code {fmcd!r} is not in FERCH048.SDA")
+            facd = (application.facd or "").strip()
+            try:
+                metfer = int(facd[2:5])
+            except ValueError:
+                metfer = 1
+            if metfer < 1 or metfer > 20:
+                metfer = 1  # An application method that is not valid is taken as AP001.
+            self.fday.append(fday)
+            self.fertyp.append(fertyp)
+            self.metfer.append(metfer)
+            self.ferdep.append(dfert)
+            self.anfer.append(anfer)
+            self.apfer.append(apfer)
+            self.akfer.append(akfer)
+
+    def rate(
+        self,
+        yrdoy: int,
+        nlayr: int,
+        dlayr: Sequence[float],
+        yrplt: int = -99,
+        ds: Sequence[float] = (),
+    ) -> FertData:
+        """Apply today's fertilizer. Returns what is added to the soil today.
+
+        ``yrplt`` is the planting date (-99 while it is not known) and ``ds`` the depth of
+        the base of each layer, cm.
+        """
+        fertdata = self.fertdata
+        types = fertilizer_types()
+        fertdata.addoxu = 0.0
+        fertdata.addoxh4 = 0.0
+        fertdata.addoxn3 = 0.0
+        fertdata.addsnh4 = [0.0] * (NL + 1)
+        fertdata.addsno3 = [0.0] * (NL + 1)
+        fertdata.addurea = [0.0] * (NL + 1)
+
+        fertdata.fertday = 0
+        ferphos = 0.0
+        ferpot = 0.0
+
+        # An inhibitor stops acting on the day its duration ends.
+        if yrdoy == fertdata.uiend:
+            fertdata.uieff = 0.0
+            fertdata.uiend = yrdoy
+        if yrdoy == fertdata.niend:
+            fertdata.nieff = 0.0
+            fertdata.niend = yrdoy
+
+        for i in range(len(self.fday)):
+            fertilize_today = False
+            if self.iferi == "R":
+                # Fertilize on the reported dates.
+                if yrdoy == self.fday[i]:
+                    fertilize_today = True
+                elif self.fday[i] > yrdoy:
+                    break
+            elif self.iferi == "D":
+                # Fertilize on the reported days after planting. Without a planting date
+                # TIMDIF returns the days since the year 0, which no application has.
+                if 0 < yrplt < 9000000:
+                    dap = max(0, timdif(yrplt, yrdoy))
+                else:
+                    dap = 0 if yrplt > 9000000 else 9999999
+                if (self.fday[i] != 0 and dap == self.fday[i]) or (
+                    self.fday[i] == 0 and yrdoy == yrplt
+                ):
+                    fertilize_today = True
+                elif self.fday[i] > dap:
+                    break
+            if not fertilize_today:
+                continue
+
+            ferdepth = self.ferdep[i]
+            metfer = self.metfer[i]
+            fertype = self.fertyp[i]
+            properties = types[fertype]
+            fertdata.fertype = fertype
+
+            # FERTILIZERTYPE: what the fertilizer contains.
+            hasn = has_element(properties.fertn)
+            hasp = has_element(properties.fertp)
+            hask = has_element(properties.fertk)
+            # Controlled or slow release, with the K of its curve
+            hascr = properties.nrl50 > 1.0e-6
+            if hascr:
+                if properties.nrfnc == "LIN":
+                    self.nsigk[fertype] = 0.2
+                elif properties.nrfnc == "STP":
+                    self.nsigk[fertype] = 2.0
+                else:
+                    self.nsigk[fertype] = min(max(properties.nsigk, 0.2), 2.0)
+
+            if hasn:
+                # The N applied, split into its forms; an application counts even if it has
+                # no N, as in DSSAT-CSM.
+                fernit = self.anfer[i]
+                ferno3 = self.anfer[i] * properties.no3_n_pct / 100.0
+                fernh4 = self.anfer[i] * properties.nh4_n_pct / 100.0
+                ferurea = self.anfer[i] * properties.urea_n_pct / 100.0
+                fertdata.amtfer = fertdata.amtfer + self.anfer[i]
+                fertdata.napfer = fertdata.napfer + 1
+            else:
+                fernit = 0.0
+                ferno3 = 0.0
+                fernh4 = 0.0
+                ferurea = 0.0
+
+            # P and K are not simulated, but an application that has them is placed too.
+            ferphos = ferphos + self.apfer[i] if hasp else 0.0
+            ferpot = ferpot + self.akfer[i] if hask else 0.0
+
+            if hascr:
+                if len(self.slowreln) >= NSLOWRELN:
+                    # DSSAT-CSM would write outside its array.
+                    raise ValueError(
+                        f"more than {NSLOWRELN} applications of slow-release fertilizer"
+                    )
+                kn = self.nsigk[fertype]
+                self.slowreln.append(
+                    SlowRelease(
+                        startyrdoy=yrdoy,
+                        n0=self.anfer[i],
+                        # How the fertilizer is distributed between its N components
+                        no3_frac=properties.no3_n_pct / 100.0,
+                        nh4_frac=properties.nh4_n_pct / 100.0,
+                        urea_frac=properties.urea_n_pct / 100.0,
+                        # The release curve
+                        nrl50=properties.nrl50,
+                        kn=kn,
+                        an=properties.nrl50 * kn,
+                    )
+                )
+
+            if fernit > 1.0e-3 or ferphos > 1.0e-3 or ferpot > 1.0e-3:
+                fertdata.fertday = yrdoy
+                self._fertlayers(dlayr, ferdepth, metfer, nlayr)
+                if hascr:
+                    # No N is added now for a slow-release fertilizer.
+                    fernh4 = 0.0
+                    ferno3 = 0.0
+                    ferurea = 0.0
+                self._fertapply(fernh4, ferno3, ferurea)
+
+            # Inhibitors: only the last application of each kind is kept, down to the
+            # layer that holds the application depth.
+            if properties.uieff > 1.0e-6:
+                fertdata.uieff = properties.uieff
+                fertdata.uiend = incyd(yrdoy, nint(properties.uidur))
+                for layer in range(1, nlayr + 1):
+                    if ds[layer] > ferdepth:
+                        fertdata.uilyr = layer
+                        break
+            if properties.nieff > 1.0e-6:
+                fertdata.nieff = properties.nieff
+                fertdata.niend = incyd(yrdoy, nint(properties.nidur))
+                for layer in range(1, nlayr + 1):
+                    if ds[layer] > ferdepth:
+                        fertdata.nilyr = layer
+                        break
+
+        # Slow-release N of today
+        for slow in self.slowreln:
+            if not slow.active:
+                continue
+            n0 = slow.n0
+            kn = slow.kn
+            an = slow.an
+            cumrelyesterday = slow.cumrelyesterday
+            if n0 - cumrelyesterday < 0.001:
+                slow.active = False
+                continue
+
+            time = float(timdif(slow.startyrdoy, yrdoy))
+            cumreltoday = n0 / (1.0 + exp(an - kn * time))
+
+            # With a low K and a (relatively) long duration the sigmoid curve starts before
+            # time zero: it is replaced with a line for the first days.
+            if kn < 0.3:
+                tlinear = slow.nrl50 / 4.0  # Duration of the linear phase
+                if time == 0.0:
+                    cumreltoday = 0.0
+                elif time <= tlinear:
+                    y = time / tlinear * n0 / (1.0 + exp(an - kn * tlinear))
+                    cumreltoday = min(y, cumreltoday)
+
+            # If the N is almost gone, release it all.
+            if cumreltoday > 0.999 * n0:
+                cumreltoday = n0
+
+            amtreltoday = cumreltoday - cumrelyesterday
+            ferno3 = amtreltoday * slow.no3_frac
+            fernh4 = amtreltoday * slow.nh4_frac
+            ferurea = amtreltoday * slow.urea_frac
+            slow.cumreltoday = cumreltoday
+            slow.cumrelyesterday = cumreltoday  # Saved for tomorrow
+
+            # It goes to the layers of the last application of any fertilizer, as in
+            # DSSAT-CSM.
+            self._fertapply(fernh4, ferno3, ferurea)
+
+        fertdata.nactivesr = 0
+        fertdata.unreleasedn = 0.0
+        for slow in self.slowreln:
+            if slow.active:
+                fertdata.nactivesr = fertdata.nactivesr + 1
+                fertdata.unreleasedn = fertdata.unreleasedn + slow.n0 - slow.cumreltoday
+        return fertdata
+
+    def _fertlayers(self, dlayr: Sequence[float], ferdepth: float, metfer: int, nlayr: int) -> None:
+        """Work out how an application is distributed over the soil layers (``FertLayers``)."""
+        # Fraction of the fertilizer that is mixed into the soil.
+        if metfer in (1, 3):
+            self.fmixeff = FME[0]  # Not incorporated
+        elif metfer == 2 or 4 <= metfer <= 9:
+            self.fmixeff = FME[9]  # Incorporated
+        elif 11 <= metfer <= 20:
+            self.fmixeff = FME[metfer - 11]
+        else:
+            self.fmixeff = FME[9]
+
+        if self.fmixeff < 0.98:
+            self.fertdata.uninco = True
+
+        self.kmax = 1
+        self.prof = prof = [0.0] * (NL + 1)
+
+        if metfer in (1, 3, 11):
+            # On the surface
+            self.kmax = 1
+            prof[1] = 1.0
+        elif metfer in (2, 4) or 12 <= metfer <= 18:
+            # Incorporated: distributed over the layers down to the application depth.
+            self.kmax = idlayr(nlayr, dlayr, ferdepth)
+            if self.kmax == 1:
+                prof[1] = 1.0
+            else:
+                cumdep = dlayr[1]
+                prof[1] = dlayr[1] / ferdepth
+                for layer in range(2, self.kmax + 1):
+                    cumdep = cumdep + dlayr[layer]
+                    if ferdepth <= cumdep:
+                        prof[layer] = (ferdepth - (cumdep - dlayr[layer])) / ferdepth
+                    else:
+                        prof[layer] = dlayr[layer] / ferdepth
+        elif metfer in (7, 8, 9, 19, 20):
+            # Deep placement: all in one layer, never the top one.
+            kd = idlayr(nlayr, dlayr, ferdepth)
+            if kd == 1:
+                kd = 2
+            prof[kd] = 1.0
+            self.kmax = kd
+        elif metfer == 5:
+            # Applied with the irrigation water: all in the layer of the application depth.
+            kd = idlayr(nlayr, dlayr, ferdepth)
+            prof[kd] = 1.0
+            self.kmax = kd
+        # Any other method (AP006, foliar spray, and AP010) is not active in DSSAT-CSM: no
+        # fertilizer is added to the soil, though the application is counted.
+
+        if self.kmax > 1 and self.fmixeff < 0.95:
+            for i in range(1, self.kmax + 1):
+                if i == 1:
+                    if prof[i] * 1.2 < 1.0:
+                        prof[i] = prof[i] * 1.2
+                elif i == 2:
+                    prof[i] = 1.0 - prof[i - 1]
+                elif i == 3:
+                    prof[i] = prof[i - 1] - prof[i]
+                    prof[i] = max(prof[i], 0.0)
+                    prof[i - 1] = prof[i - 1] - prof[i]
+                else:
+                    prof[i] = 0.0
+
+    def _fertapply(self, fernh4: float, ferno3: float, ferurea: float) -> None:
+        """Add an application to the soil layers and to the oxidized layer (``FertApply``)."""
+        fertdata = self.fertdata
+        fmixeff = self.fmixeff
+        # What is not mixed into the soil would go to the flood water.
+        addfno3 = ferno3 * (1.0 - fmixeff)
+        addfnh4 = fernh4 * (1.0 - fmixeff)
+        addfurea = ferurea * (1.0 - fmixeff)
+        for k in range(1, self.kmax + 1):
+            fertdata.addsno3[k] = fertdata.addsno3[k] + ferno3 * fmixeff * self.prof[k]
+            fertdata.addsnh4[k] = fertdata.addsnh4[k] + fernh4 * fmixeff * self.prof[k]
+            fertdata.addurea[k] = fertdata.addurea[k] + ferurea * fmixeff * self.prof[k]
+
+        # There is no flood: it goes to the oxidized layer, which is part of the top layer.
+        fertdata.addoxu = fertdata.addoxu + addfurea
+        fertdata.addoxh4 = fertdata.addoxh4 + addfnh4
+        fertdata.addoxn3 = fertdata.addoxn3 + addfno3
+
+        fertdata.addurea[1] = fertdata.addurea[1] + addfurea
+        fertdata.addsnh4[1] = fertdata.addsnh4[1] + addfnh4
+        fertdata.addsno3[1] = fertdata.addsno3[1] + addfno3

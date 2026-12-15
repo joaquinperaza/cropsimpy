@@ -1,0 +1,80 @@
+*EXP.DETAILS: IEBR8201BA N RESPONSE,ICARDA  2FE(N)*2CU  (DSSAT3)                     
+
+*FILES
+@N  EXP.DATA    AFILE        ADIR
+  1 EXP         IEBR8201.BAA                                                                                 
+@N  SPECIES     SPFILE       SPDIR
+  1 SPE         BACER048.SPE ///opt/dssat/Genotype/                                                          
+@N  ECOTYPE     EFILE        EDIR
+  1 ECO         BACER048.ECO ///opt/dssat/Genotype/                                                          
+@N  CULTIVAR    CFILE        CDIR
+  1 CUL         BACER048.CUL ///opt/dssat/Genotype/                                                          
+@N  SOIL        SFILE        SDIR
+  1 SOIL        SOIL.SOL     ///opt/dssat/Soil/                                                              
+@N  WEATHER     WFILE        WDIR
+  1 WEATH       IEBR8201.WTH ///opt/dssat/Weather/                                                           
+
+*SIMULATION CONTROL
+@N  GENERAL     NYERS NREPS START   SDATE RSEED SNAME.................... MODEL...
+  1 GE              1     1     S 1982298  2150 Breda, Syria 1982/83      CSCER048
+@N  OPTIONS     WATER NITRO SYMBI PHOSP POTAS DISES  CHEM  TILL   CO2
+  1 OP              N     N     N     N     N     N     N     N     M
+@N  METHODS     WTHER INCON LIGHT EVAPO INFIL PHOTO HYDRO NSWIT SOMDY MESEV MESOL METMP MEGHG
+  1 ME              M     M     E     R     S     C     R     1     G     R     2     D     0
+@N  MANAGEMENT  PLANT IRRIG FERTI RESID HARVS
+  1 MA              R     R     R     N     M
+@N  OUTPUTS     FNAME OVVEW SUMRY FROPT GROUT CAOUT WAOUT NIOUT MIOUT DIOUT  LONG CHOUT OPOUT
+  1 OU              N     Y     Y     1     Y     N     Y     Y     N     N     Y     N     N
+
+!AUTOMATIC MANAGEM
+@N  PLANTING      PFRST   PLAST PH2OL PH2OU PH2OD PSTMX PSTMN
+  1 PL              -99     -99   40.  100.   30.   40.   10.
+@N  IRRIGATION  IMDEP ITHRL ITHRU IROFF IMETH IRAMT IREFF
+  1 IR            30.   50.  100. GS001 IR001  10.0 1.000
+@N  NITROGEN    NMDEP NMTHR NAMNT NCODE NAOFF
+  1 NI            30.   50.   25. FE001 GS001
+@N  RESIDUES    RIPCN RTIME RIDEP
+  1 RE           100.     1   20.
+@N  HARVEST     HFRST   HLAST HPCNP HRCNR
+  1 HA              0     -99  100.    0.
+
+*TREATMENTS
+@N   R O C TNAME....................  CU  FL  SA  IC  MP  MI  MF  MR  MC  MT  ME  MH  SM
+  2  1 0 0 N0*C2 0N;Beecher            2   1   0   1   1   0   0   0   0   0   0   0   1
+
+*CULTIVARS
+@C  CR INGENO CNAME...   ECO#   P1V   P1D    P5    G1    G2    G3 PHINT
+  2 BA IB0102 Beecher  SY0002  14.1  33.8 223.7  13.7  38.9  5.34  92.0
+
+*FIELDS
+@L  ID_FIELD WSTA....  FLSA  FLOB  FLDT  FLDD  FLDS  FLST SLTX   SLDP ID_SOIL    PMALB  PMWD
+  1 IEBR0001 IEBR8201   0.0    0. DR000    0.  100. 00000 CL     105. IBBA980008-99.00 -99.0
+@L             XCRD            YCRD      ELEV              AREA  SLEN  FLWR  SLAS PRMGT
+  1         0.00000         0.00000      0.00               1.0  100.   1.0   0.0   -99   -99
+
+*PLANTING DETAILS
+@P    PDATE   EDATE  PPOP  PPOE  PLME  PLDS  PLRS  PLRD  PLDP  PLWT  PAGE  PENV  PLPH  SPRL
+  1 1982319     -99 225.0 225.0     S     R   15.    0.   2.0  -99.  -99. -99.0 -99.0   0.0
+
+*IRRIGATION
+@I   IEFF  IDEP  ITHR  IEPT  IOFF  IAME  IAMT
+  0 1.000    0.    0.    0. GS000 IR001   0.0
+@I    IDATE  IROP IRVAL
+
+*FERTILIZERS
+@F    FDATE  FMCD  FACD  FDEP  FAMN  FAMP  FAMK  FAMC  FAMO  FOCD
+
+*RESIDUES
+@R    RDATE  RCOD  RAMT  RESN  RESP  RESK  RINP  RDEP  RMET
+
+*CHEMICALS
+@C    CDATE CHCOD CHAMT  CHME CHDEP   CHT
+
+*TILLAGE
+@T    TDATE TIMPL  TDEP
+
+*ENVIRONMENT
+@E    ODATE  EDAY  ERAD  EMAX  EMIN ERAIN  ECO2  EDEW EWIND
+
+*HARVEST
+@H    HDATE  HSTG  HCOM HSIZE   HPC  HBPC

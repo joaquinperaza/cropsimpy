@@ -1,0 +1,56 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "cropsimpy"
+version = "0.0.1"
+description = "A pure-Python implementation of the DSSAT Cropping System Model (DSSAT-CSM)"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "BSD-3-Clause"
+license-files = ["LICENSE", "NOTICE"]
+authors = [
+    { name = "Joaquín Peraza" },
+    { name = "Gonzalo Rizzo" },
+]
+keywords = [
+    "dssat",
+    "dssat-csm",
+    "crop model",
+    "crop simulation",
+    "ceres",
+    "cropgro",
+    "agronomy",
+]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering",
+    "Typing :: Typed",
+]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/cropsimpy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint.per-file-ignores]
+# These modules list Fortran variable names by the hundred, as blank-separated text.
+"src/cropsimpy/crops/cscer/state.py" = ["SIM905"]
+"src/cropsimpy/crops/cscer/init.py" = ["SIM905"]

@@ -1,0 +1,186 @@
+"""Soil temperature by layer.
+
+The temperature of a layer follows the annual cycle of the air temperature, damped and delayed
+with depth, and corrected with the departure of the last five days from that cycle.
+
+Arrays keep their Fortran indices: index 0 is not used and layer 1 is the top layer.
+
+Fortran source: ``SPAM/STEMP.for`` (``STEMP``, ``SOILT``) and the daily values that
+``SPAM/OpStemp.for`` writes to ``SoilTemp.OUT``.
+"""
+
+from collections.abc import Sequence
+from math import cos, exp, log, sqrt
+
+from cropsimpy.core.fortran import NL, nint
+from cropsimpy.soil.soildyn import SoilProp
+
+
+class Stemp:
+    """Soil temperature: the state it carries from day to day and one method per phase."""
+
+    def __init__(self, soilprop: SoilProp, iswwat: str, metmp: str = "D") -> None:
+        self.soilprop = soilprop
+        self.iswwat = iswwat
+        self.metmp = metmp
+        self.st: list[float] = [0.0] * (NL + 1)  # Temperature of the layers, deg C
+        self.srftemp = 0.0  # Temperature of the soil surface, deg C
+        self.tma: list[float] = [0.0] * 6  # Temperature of the last five days
+        self.atot = 0.0  # Their sum
+        self.cumdpt = 0.0  # Depth of the profile, mm
+        self.dsmid: list[float] = [0.0] * (NL + 1)  # Depth to the middle of each layer, mm
+        self.hday = 200.0  # Day of the year of the hottest day
+        self.tdl = 0.0
+
+    def seasinit(
+        self,
+        doy: int,
+        srad: float,
+        sw: Sequence[float],
+        tavg: float,
+        tmax: float,
+        xlat: float,
+        tav: float,
+        tamp: float,
+    ) -> None:
+        """Start a season, with the weather of the day that initializes it."""
+        s = self.soilprop
+        nlayr = s.nlayr
+        swi = list(sw)
+        dsi = list(s.ds)
+        dli = [0.0] * (NL + 1)
+
+        self.hday = 20.0 if xlat < 0.0 else 200.0
+
+        tbd = 0.0
+        tll = 0.0
+        tsw = 0.0
+        self.tdl = 0.0
+        self.cumdpt = 0.0
+        for layer in range(1, nlayr + 1):
+            if layer == 1:
+                dli[layer] = dsi[layer]
+            else:
+                dli[layer] = dsi[layer] - dsi[layer - 1]
+            self.dsmid[layer] = self.cumdpt + dli[layer] * 5.0  # mm depth to the midpoint
+            self.cumdpt = self.cumdpt + dli[layer] * 10.0  # mm profile depth
+            tbd = tbd + s.bd[layer] * dli[layer]
+            tll = tll + s.ll[layer] * dli[layer]
+            tsw = tsw + swi[layer] * dli[layer]
+            self.tdl = self.tdl + s.dul[layer] * dli[layer]
+
+        if self.iswwat == "Y":
+            pesw = max(0.0, tsw - tll)  # cm
+        else:
+            pesw = max(0.0, self.tdl - tll)
+
+        abd = tbd / dsi[nlayr]
+        fx = abd / (abd + 686.0 * exp(-5.63 * abd))
+        dp = 1000.0 + 2500.0 * fx
+        ww = 0.356 - 0.144 * abd
+        b = log(500.0 / dp)
+        albedo = s.msalb
+
+        for i in range(1, 6):
+            self.tma[i] = nint(tavg * 10000.0) / 10000.0
+        self.atot = self.tma[1] * 5.0
+
+        for layer in range(1, nlayr + 1):
+            self.st[layer] = tavg
+
+        for _ in range(8):
+            self._soilt(albedo, b, doy, dp, pesw, srad, tamp, tav, tavg, tmax, ww)
+
+    def rate(
+        self,
+        doy: int,
+        srad: float,
+        sw: Sequence[float],
+        tavg: float,
+        tmax: float,
+        tav: float,
+        tamp: float,
+    ) -> None:
+        """Compute today's soil temperatures."""
+        s = self.soilprop
+        nlayr = s.nlayr
+        tbd = 0.0
+        tll = 0.0
+        tsw = 0.0
+        for layer in range(1, nlayr + 1):
+            tbd = tbd + s.bd[layer] * s.dlayr[layer]
+            # Not reset: accumulates from day to day, as in STEMP. It is used only when the
+            # water balance is switched off.
+            self.tdl = self.tdl + s.dul[layer] * s.dlayr[layer]
+            tll = tll + s.ll[layer] * s.dlayr[layer]
+            tsw = tsw + sw[layer] * s.dlayr[layer]
+
+        abd = tbd / s.ds[nlayr]
+        fx = abd / (abd + 686.0 * exp(-5.63 * abd))
+        dp = 1000.0 + 2500.0 * fx  # mm
+        ww = 0.356 - 0.144 * abd  # Volume fraction
+        b = log(500.0 / dp)
+        albedo = s.msalb
+
+        if self.iswwat == "Y":
+            pesw = max(0.0, tsw - tll)  # cm
+        else:
+            pesw = max(0.0, self.tdl - tll)  # cm
+
+        self._soilt(albedo, b, doy, dp, pesw, srad, tamp, tav, tavg, tmax, ww)
+
+    def _soilt(
+        self,
+        albedo: float,
+        b: float,
+        doy: int,
+        dp: float,
+        pesw: float,
+        srad: float,
+        tamp: float,
+        tav: float,
+        tavg: float,
+        tmax: float,
+        ww: float,
+    ) -> None:
+        """Update the five-day memory and the temperature of each layer (``SOILT``)."""
+        tma = self.tma
+        alx = (float(doy) - self.hday) * 0.0174
+        self.atot = self.atot - tma[5]
+
+        for k in range(5, 1, -1):
+            tma[k] = tma[k - 1]
+
+        if self.metmp == "D":  # Kimball's method
+            tma[1] = tavg
+        else:  # The old equation of DSSAT
+            tma[1] = (1.0 - albedo) * (tavg + (tmax - tavg) * sqrt(srad * 0.03)) + albedo * tma[1]
+
+        # Keeps tiny differences between compilers from showing in the results.
+        tma[1] = nint(tma[1] * 10000.0) / 10000.0
+        self.atot = self.atot + tma[1]
+
+        # Water content of the profile
+        wc = max(0.01, pesw) / (ww * self.cumdpt) * 10.0
+
+        fx = exp(b * ((1.0 - wc) / (1.0 + wc)) ** 2)
+        dd = fx * dp  # Damping depth, mm
+
+        ta = tav + tamp * cos(alx) / 2.0
+        dt = self.atot / 5.0 - ta
+
+        for layer in range(1, self.soilprop.nlayr + 1):
+            zd = -self.dsmid[layer] / dd
+            self.st[layer] = tav + (tamp / 2.0 * cos(alx + zd) + dt) * exp(zd)
+            self.st[layer] = nint(self.st[layer] * 1000.0) / 1000.0
+
+        self.srftemp = tav + (tamp / 2.0 * cos(alx) + dt)
+
+    def daily_output(self, yrdoy: int, das: int) -> dict[str, float]:
+        """Return today's values of the variables DSSAT writes to ``SoilTemp.OUT``."""
+        year, doy = divmod(yrdoy, 1000)
+        record = {"YEAR": year, "DOY": doy, "DAS": das, "TS0D": self.srftemp}
+        n_lyr = min(10, max(4, self.soilprop.nlayr))
+        for layer in range(1, n_lyr + 1):
+            record[f"TS{layer}D" if layer < 10 or n_lyr < 10 else "TS10"] = self.st[layer]
+        return record
