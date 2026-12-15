@@ -1,0 +1,1871 @@
+/*
+ * cropsimpy Web IDE: write and run Python with cropsimpy in the browser.
+ *
+ * The editor is Monaco (VS Code's editor). Python is Pyodide, in a web worker (python.js). The
+ * files are kept in this browser (workspace.js): nothing is sent to a server.
+ */
+
+import { Python } from "./python.js";
+import { download, element, parseCsv, renderTable, tableToCsv, zipFiles } from "./util.js";
+import { Workspace, baseName, cleanPath, folderOf } from "./workspace.js";
+
+const RUNTIME = new URL("../_runtime/", import.meta.url);
+const EXAMPLES = new URL("./examples/", import.meta.url);
+const SETTINGS_KEY = "cropsimpy-ide-settings";
+
+const TOPICS = {
+  basics: "Getting started",
+  management: "Management",
+  weather: "Weather and climate",
+  calibration: "Calibration",
+  validation: "Validation",
+  plots: "Plots over the season",
+  data: "Your own data",
+};
+const CROPS = { all: "All crops", wheat: "Wheat", barley: "Barley", maize: "Maize" };
+const IMAGE_TYPES = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml" };
+const BINARY_EXTENSIONS = new Set(["zip", "xlsx", "xls", "pdf", "whl", "gz", "parquet", "pkl", "npy", "npz"]);
+
+const STARTER = `"""Your workspace. Press Ctrl+Enter, or Run at the top, to run this file.
+
+The example input files of DSSAT are in the data/ folder. The home page (the house on the
+left) has examples for wheat, barley and maize: simulations, management, weather, calibration,
+validation and plots. Upload your own files (.WTH, .SOL, .CUL, .CSV...) with File > Upload.
+"""
+
+from cropsimpy.core.simulation import simulate
+from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
+from cropsimpy.management import Experiment
+from cropsimpy.soil import Soil
+from cropsimpy.weather import Weather
+
+TREATMENT = 1
+
+cultivar = Cultivar.from_cul("data/WHCER048.CUL", "IB0488")
+result = simulate(
+    Experiment.from_filex("data/KSAS8101.WHX"),
+    TREATMENT,
+    weather=Weather.from_wth("data/KSAS8101.WTH", "data/KSAS8201.WTH"),
+    soil=Soil.from_sol("data/SOIL.SOL", "IBWH980018"),
+    cultivar=cultivar,
+    ecotype=Ecotype.from_eco("data/WHCER048.ECO", cultivar.eco),
+    species=Species.from_spe("data/WHCER048.SPE"),
+)
+print(f"Grain yield: {result.summary['HWAM']:.0f} kg/ha")
+`;
+
+/* State ------------------------------------------------------------------------------------ */
+
+const app = document.getElementById("app");
+const settings = loadSettings();
+let workspace;
+let monaco;
+let editor;
+let runtime = { files: [], packages: [] };
+let examples = [];
+const python = new Python();
+const tabs = []; // {id, kind: "welcome" | "help" | "about" | "file" | "preview", path, model, dirty, view}
+let activeTab = null;
+let selected = ""; // Selected path in the explorer.
+const expanded = new Set(settings.expanded ?? ["examples", "output"]);
+const saveTimers = new Map();
+let lastRunFile = null;
+let runStarted = 0;
+let runTimer = null;
+let figureCount = 0;
+let cropFilter = "all";
+
+function loadSettings() {
+  try {
+    return JSON.parse(localStorage.getItem(SETTINGS_KEY)) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+function storeSettings() {
+  settings.tabs = tabs.filter((tab) => tab.kind !== "preview").map((tab) => tab.path ?? tab.kind);
+  settings.active = activeTab?.path ?? activeTab?.kind ?? null;
+  settings.expanded = [...expanded];
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+}
+
+/* Theme and layout ------------------------------------------------------------------------- */
+
+function applyTheme() {
+  const theme =
+    settings.theme ?? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+  document.documentElement.dataset.theme = theme;
+  monaco?.editor.setTheme(theme === "light" ? "vs" : "vs-dark");
+}
+
+function applyLayout() {
+  app.classList.toggle("no-sidebar", settings.sidebar === false);
+  app.classList.toggle("no-panel", settings.panel === false);
+  if (settings.sidebarWidth) {
+    app.style.setProperty("--sidebar-width", `${settings.sidebarWidth}px`);
+  }
+  if (settings.panelHeight) {
+    app.style.setProperty("--panel-height", `${settings.panelHeight}px`);
+  }
+  document.querySelector('[data-view="explorer"]').classList.toggle("active", settings.sidebar !== false);
+  editor?.layout();
+}
+
+function setupSashes() {
+  const drag = (sash, onMove) => {
+    sash.addEventListener("pointerdown", (event) => {
+      event.preventDefault();
+      sash.classList.add("dragging");
+      sash.setPointerCapture(event.pointerId);
+      const move = (moveEvent) => {
+        onMove(moveEvent);
+        editor?.layout();
+      };
+      const up = () => {
+        sash.classList.remove("dragging");
+        sash.removeEventListener("pointermove", move);
+        storeSettings();
+      };
+      sash.addEventListener("pointermove", move);
+      sash.addEventListener("pointerup", up, { once: true });
+    });
+  };
+  drag(document.getElementById("sash-sidebar"), (event) => {
+    const left = document.getElementById("sidebar").getBoundingClientRect().left;
+    settings.sidebarWidth = Math.max(160, Math.min(event.clientX - left, innerWidth * 0.6));
+    app.style.setProperty("--sidebar-width", `${settings.sidebarWidth}px`);
+  });
+  drag(document.getElementById("sash-panel"), (event) => {
+    const bottom = document.getElementById("statusbar").getBoundingClientRect().top;
+    settings.panelHeight = Math.max(90, Math.min(bottom - event.clientY, innerHeight - 160));
+    app.style.setProperty("--panel-height", `${settings.panelHeight}px`);
+  });
+  new ResizeObserver(() => editor?.layout()).observe(document.getElementById("editor-area"));
+}
+
+/* Dialogs ---------------------------------------------------------------------------------- */
+
+function ask(message, value = null) {
+  const backdrop = document.getElementById("dialog-backdrop");
+  const form = document.getElementById("dialog");
+  const input = document.getElementById("dialog-input");
+  document.getElementById("dialog-message").textContent = message;
+  input.hidden = value === null;
+  input.value = value ?? "";
+  backdrop.hidden = false;
+  if (value !== null) {
+    input.focus();
+    const dot = input.value.lastIndexOf(".");
+    input.setSelectionRange(input.value.lastIndexOf("/") + 1, dot > 0 ? dot : input.value.length);
+  } else {
+    document.getElementById("dialog-ok").focus();
+  }
+  return new Promise((resolve) => {
+    const finish = (answer) => {
+      backdrop.hidden = true;
+      form.removeEventListener("submit", submit);
+      cancel.removeEventListener("click", dismiss);
+      backdrop.removeEventListener("keydown", escape);
+      editor?.focus();
+      resolve(answer);
+    };
+    const submit = (event) => {
+      event.preventDefault();
+      finish(value === null ? true : input.value);
+    };
+    const dismiss = () => finish(null);
+    const escape = (event) => {
+      if (event.key === "Escape") {
+        dismiss();
+      }
+    };
+    const cancel = document.getElementById("dialog-cancel");
+    form.addEventListener("submit", submit);
+    cancel.addEventListener("click", dismiss);
+    backdrop.addEventListener("keydown", escape);
+  });
+}
+
+async function attempt(action) {
+  try {
+    return await action();
+  } catch (error) {
+    await ask(String(error.message ?? error));
+    return null;
+  }
+}
+
+/* Files ------------------------------------------------------------------------------------ */
+
+function extension(path) {
+  const name = baseName(path);
+  const dot = name.lastIndexOf(".");
+  return dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
+}
+
+function isDssatFile(path) {
+  const ext = extension(path);
+  return (
+    ["wth", "sol", "cul", "eco", "spe", "out", "cde", "wda", "sda", "cli"].includes(ext) ||
+    /^[a-z]{2}[xat]$/.test(ext)
+  );
+}
+
+function languageOf(path) {
+  const ext = extension(path);
+  if (ext === "py" || ext === "pyi") {
+    return "python";
+  }
+  if (ext === "md") {
+    return "markdown";
+  }
+  return isDssatFile(path) ? "dssat" : "plaintext";
+}
+
+function isText(path, data) {
+  const ext = extension(path);
+  if (IMAGE_TYPES[ext] && ext !== "svg") {
+    return false;
+  }
+  if (BINARY_EXTENSIONS.has(ext)) {
+    return false;
+  }
+  return !data.subarray(0, 8192).includes(0);
+}
+
+function iconOf(path) {
+  const ext = extension(path);
+  if (ext === "py") {
+    return ["Py", "icon-py"];
+  }
+  if (ext === "csv" || ext === "json" || ext === "xlsx") {
+    return [ext === "json" ? "{}" : "▦", "icon-table"];
+  }
+  if (IMAGE_TYPES[ext]) {
+    return ["▣", "icon-image"];
+  }
+  if (isDssatFile(path)) {
+    return ["◆", "icon-data"];
+  }
+  return ["≡", ""];
+}
+
+async function seedData(overwrite = false) {
+  const response = await fetch(new URL("runtime.json", RUNTIME));
+  runtime = await response.json();
+  const files = {};
+  await Promise.all(
+    runtime.files.map(async (name) => {
+      const path = `data/${name}`;
+      if (overwrite || !workspace.exists(path)) {
+        const file = await fetch(new URL(`files/${name}`, RUNTIME));
+        files[path] = new Uint8Array(await file.arrayBuffer());
+      }
+    }),
+  );
+  if (Object.keys(files).length) {
+    await workspace.writeMany(files);
+  }
+}
+
+async function readUpload(file) {
+  return new Uint8Array(await file.arrayBuffer());
+}
+
+async function uploadFiles(fileList, folder = targetFolder()) {
+  const files = {};
+  const names = [];
+  for (const file of fileList) {
+    const path = workspace.freePath(cleanPath(`${folder ? `${folder}/` : ""}${file.name}`));
+    files[path] = await readUpload(file);
+    names.push(path);
+  }
+  if (!names.length) {
+    return;
+  }
+  await workspace.writeMany(files);
+  if (folder) {
+    expanded.add(folder);
+  }
+  selected = names[0];
+  renderTree();
+  logInfo(`Uploaded ${names.join(", ")}`);
+  if (names.length === 1 && isText(names[0], files[names[0]])) {
+    openFile(names[0]);
+  }
+}
+
+function targetFolder() {
+  if (!selected) {
+    return "";
+  }
+  return workspace.isFolder(selected) ? selected : folderOf(selected);
+}
+
+/* Explorer --------------------------------------------------------------------------------- */
+
+function renderTree() {
+  const tree = document.getElementById("tree");
+  tree.replaceChildren();
+  const folders = workspace.folders();
+  const files = workspace.files();
+  const childrenOf = (parent) => {
+    const prefix = parent ? `${parent}/` : "";
+    const isChild = (path) =>
+      path.startsWith(prefix) && !path.slice(prefix.length).includes("/") && path !== parent;
+    return [
+      ...folders.filter(isChild).map((path) => ({ path, folder: true })),
+      ...files.filter(isChild).map((path) => ({ path, folder: false })),
+    ];
+  };
+  const add = (parent, depth) => {
+    for (const { path, folder } of childrenOf(parent)) {
+      const open = expanded.has(path);
+      const [icon, iconClass] = folder ? [open ? "▾" : "▸", "icon-folder"] : iconOf(path);
+      const row = element(
+        "div",
+        {
+          class: `tree-row${path === selected ? " selected" : ""}`,
+          role: "treeitem",
+          "data-path": path,
+          "data-folder": folder ? "true" : "false",
+          title: path,
+          style: `padding-left: ${8 + depth * 14}px`,
+          "aria-expanded": folder ? String(open) : null,
+          draggable: "true",
+        },
+        element("span", { class: "tree-twisty", text: folder ? (open ? "▾" : "▸") : "" }),
+        element("span", { class: `tree-icon ${iconClass}`, text: folder ? "" : icon }),
+        element("span", { class: "tree-name", text: baseName(path) }),
+      );
+      if (folder) {
+        row.querySelector(".tree-icon").textContent = open ? "📂" : "📁";
+      }
+      tree.append(row);
+      if (folder && open) {
+        add(path, depth + 1);
+      }
+    }
+  };
+  add("", 0);
+  if (!files.length && !folders.length) {
+    tree.append(element("div", { class: "sidebar-note", text: "The workspace is empty." }));
+  }
+}
+
+function setupExplorer() {
+  const tree = document.getElementById("tree");
+  tree.addEventListener("click", (event) => {
+    const row = event.target.closest(".tree-row");
+    if (!row) {
+      selected = "";
+      renderTree();
+      return;
+    }
+    const path = row.dataset.path;
+    selected = path;
+    if (row.dataset.folder === "true") {
+      if (expanded.has(path)) {
+        expanded.delete(path);
+      } else {
+        expanded.add(path);
+      }
+      storeSettings();
+      renderTree();
+    } else {
+      renderTree();
+      openFile(path);
+    }
+  });
+  tree.addEventListener("contextmenu", (event) => {
+    event.preventDefault();
+    const row = event.target.closest(".tree-row");
+    selected = row?.dataset.path ?? "";
+    renderTree();
+    showTreeMenu(event.clientX, event.clientY, row?.dataset.path ?? "", row?.dataset.folder === "true");
+  });
+  tree.addEventListener("keydown", (event) => {
+    if (!selected) {
+      return;
+    }
+    if (event.key === "Delete") {
+      deletePath(selected);
+    } else if (event.key === "F2") {
+      renamePath(selected);
+    } else if (event.key === "Enter" && workspace.isFile(selected)) {
+      openFile(selected);
+    }
+  });
+
+  // Moving files by dragging them onto a folder.
+  tree.addEventListener("dragstart", (event) => {
+    const row = event.target.closest(".tree-row");
+    if (row) {
+      event.dataTransfer.setData("text/x-cropsimpy-path", row.dataset.path);
+      event.dataTransfer.effectAllowed = "move";
+    }
+  });
+  tree.addEventListener("dragover", (event) => {
+    const row = event.target.closest(".tree-row");
+    tree.querySelectorAll(".drop-target").forEach((node) => node.classList.remove("drop-target"));
+    if (row?.dataset.folder === "true") {
+      row.classList.add("drop-target");
+    }
+    event.preventDefault();
+  });
+  tree.addEventListener("drop", async (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    hideDropHint();
+    const row = event.target.closest(".tree-row");
+    const folder = row ? (row.dataset.folder === "true" ? row.dataset.path : folderOf(row.dataset.path)) : "";
+    const moving = event.dataTransfer.getData("text/x-cropsimpy-path");
+    if (moving) {
+      const target = `${folder ? `${folder}/` : ""}${baseName(moving)}`;
+      if (target !== moving) {
+        await attempt(() => movePath(moving, target));
+      }
+    } else if (event.dataTransfer.files.length) {
+      await uploadFiles(event.dataTransfer.files, folder);
+    }
+  });
+}
+
+function showMenu(x, y, items) {
+  const menu = document.getElementById("contextmenu");
+  menu.replaceChildren(
+    ...items.map((item) =>
+      item === "-"
+        ? element("hr")
+        : element("button", {
+            type: "button",
+            text: item.label,
+            disabled: item.disabled ?? false,
+            onclick: () => {
+              menu.hidden = true;
+              item.action();
+            },
+          }),
+    ),
+  );
+  menu.hidden = false;
+  const { width, height } = menu.getBoundingClientRect();
+  menu.style.left = `${Math.min(x, innerWidth - width - 4)}px`;
+  menu.style.top = `${Math.min(y, innerHeight - height - 4)}px`;
+  menu.querySelector("button")?.focus();
+}
+
+function showTreeMenu(x, y, path, folder) {
+  if (!path) {
+    showMenu(x, y, [
+      { label: "New file", action: () => commands.newFile() },
+      { label: "New folder", action: () => commands.newFolder() },
+      { label: "Upload files…", action: () => commands.upload() },
+      "-",
+      { label: "Download the workspace (.zip)", action: () => commands.downloadWorkspace() },
+    ]);
+    return;
+  }
+  if (folder) {
+    showMenu(x, y, [
+      { label: "New file here", action: () => commands.newFile() },
+      { label: "New folder here", action: () => commands.newFolder() },
+      { label: "Upload files here…", action: () => commands.upload() },
+      "-",
+      { label: "Download as .zip", action: () => downloadFolder(path) },
+      { label: "Rename…", action: () => renamePath(path) },
+      { label: "Delete", action: () => deletePath(path) },
+    ]);
+    return;
+  }
+  const ext = extension(path);
+  showMenu(x, y, [
+    { label: "Open", action: () => openFile(path) },
+    { label: "Run", disabled: ext !== "py", action: () => runPath(path) },
+    { label: "Preview as a table", disabled: !["csv", "tsv", "txt"].includes(ext), action: () => previewTable(path) },
+    "-",
+    { label: "Download", action: () => downloadPath(path) },
+    { label: "Duplicate", action: () => duplicatePath(path) },
+    { label: "Rename…", action: () => renamePath(path) },
+    { label: "Delete", action: () => deletePath(path) },
+  ]);
+}
+
+async function renamePath(path) {
+  const answer = await ask(`New name for ${path}`, path);
+  if (answer === null || answer === path) {
+    return;
+  }
+  await attempt(() => movePath(path, answer));
+}
+
+async function movePath(from, to) {
+  const target = await workspace.rename(from, to);
+  for (const tab of tabs) {
+    if (tab.path && (tab.path === from || tab.path.startsWith(`${from}/`))) {
+      const renamed = target + tab.path.slice(from.length);
+      if (tab.model) {
+        const value = tab.model.getValue();
+        const view = tab === activeTab ? editor.saveViewState() : tab.view;
+        tab.model.dispose();
+        tab.model = createModel(renamed, value);
+        tab.view = view;
+      }
+      tab.path = renamed;
+    }
+  }
+  selected = target;
+  expanded.add(folderOf(target));
+  renderTree();
+  renderTabs();
+  if (activeTab) {
+    activate(activeTab);
+  }
+  storeSettings();
+}
+
+async function deletePath(path) {
+  const what = workspace.isFolder(path) ? "the folder" : "";
+  const confirmed = await ask(`Delete ${what} ${path}? This cannot be undone.`.replace("  ", " "));
+  if (!confirmed) {
+    return;
+  }
+  for (const tab of [...tabs]) {
+    if (tab.path && (tab.path === path || tab.path.startsWith(`${path}/`))) {
+      closeTab(tab, false);
+    }
+  }
+  await workspace.remove(path);
+  selected = "";
+  renderTree();
+}
+
+async function duplicatePath(path) {
+  const copy = workspace.freePath(path);
+  await workspace.write(copy, workspace.read(path));
+  selected = copy;
+  renderTree();
+}
+
+function downloadPath(path) {
+  download(baseName(path), workspace.read(path));
+}
+
+function downloadFolder(folder) {
+  const prefix = folder ? `${folder}/` : "";
+  const files = Object.fromEntries(
+    workspace
+      .files()
+      .filter((path) => path.startsWith(prefix))
+      .map((path) => [path.slice(prefix.length), workspace.read(path)]),
+  );
+  download(`${folder ? baseName(folder) : "cropsimpy-workspace"}.zip`, zipFiles(files));
+}
+
+/* Tabs and editor -------------------------------------------------------------------------- */
+
+function createModel(path, value) {
+  const uri = monaco.Uri.from({ scheme: "workspace", path: `/${path}` });
+  monaco.editor.getModel(uri)?.dispose();
+  const model = monaco.editor.createModel(value, languageOf(path), uri);
+  model.onDidChangeContent(() => {
+    const tab = tabs.find((candidate) => candidate.model === model);
+    if (!tab) {
+      return;
+    }
+    if (!tab.dirty) {
+      tab.dirty = true;
+      renderTabs();
+    }
+    clearTimeout(saveTimers.get(tab));
+    saveTimers.set(tab, setTimeout(() => saveTab(tab), 700));
+  });
+  return model;
+}
+
+async function saveTab(tab) {
+  clearTimeout(saveTimers.get(tab));
+  saveTimers.delete(tab);
+  if (!tab?.model || !tab.dirty) {
+    return;
+  }
+  tab.dirty = false;
+  await workspace.write(tab.path, tab.model.getValue());
+  renderTabs();
+}
+
+async function saveAll() {
+  await Promise.all(tabs.filter((tab) => tab.dirty).map(saveTab));
+}
+
+function openFile(path, { activateTab = true } = {}) {
+  const existing = tabs.find((tab) => tab.path === path && tab.kind !== "preview");
+  if (existing) {
+    if (activateTab) {
+      activate(existing);
+    }
+    return existing;
+  }
+  const data = workspace.read(path);
+  if (data === null) {
+    return null;
+  }
+  let tab;
+  if (isText(path, data)) {
+    tab = { id: crypto.randomUUID(), kind: "file", path, model: createModel(path, new TextDecoder().decode(data)), dirty: false };
+  } else {
+    tab = { id: crypto.randomUUID(), kind: "binary", path };
+  }
+  tabs.push(tab);
+  settings.recent = [path, ...(settings.recent ?? []).filter((item) => item !== path)].slice(0, 10);
+  if (activateTab) {
+    activate(tab);
+  }
+  renderTabs();
+  storeSettings();
+  return tab;
+}
+
+function openPage(kind) {
+  let tab = tabs.find((candidate) => candidate.kind === kind);
+  if (!tab) {
+    tab = { id: kind, kind };
+    tabs.unshift(tab);
+  }
+  activate(tab);
+}
+
+function activate(tab) {
+  if (activeTab?.model && activeTab !== tab) {
+    activeTab.view = editor.saveViewState();
+  }
+  activeTab = tab;
+  const page = document.getElementById("page");
+  const editorNode = document.getElementById("editor");
+  if (tab.model) {
+    page.hidden = true;
+    editorNode.hidden = false;
+    editor.setModel(tab.model);
+    if (tab.view) {
+      editor.restoreViewState(tab.view);
+    }
+    editor.focus();
+    document.getElementById("language-status").textContent =
+      { python: "Python", dssat: "DSSAT", markdown: "Markdown" }[tab.model.getLanguageId()] ?? "Plain text";
+  } else {
+    editorNode.hidden = true;
+    page.hidden = false;
+    page.replaceChildren(renderPage(tab));
+    page.scrollTop = 0;
+    document.getElementById("language-status").textContent = "";
+    document.getElementById("cursor-status").textContent = "";
+  }
+  if (tab.path) {
+    selected = tab.path;
+    let folder = folderOf(tab.path);
+    while (folder) {
+      expanded.add(folder);
+      folder = folderOf(folder);
+    }
+    renderTree();
+  }
+  renderTabs();
+  storeSettings();
+}
+
+function closeTab(tab, focusNext = true) {
+  const index = tabs.indexOf(tab);
+  if (index < 0) {
+    return;
+  }
+  if (tab.dirty) {
+    saveTab(tab);
+  }
+  tabs.splice(index, 1);
+  if (tab.model) {
+    setTimeout(() => tab.model.dispose(), 0);
+  }
+  if (activeTab === tab) {
+    activeTab = null;
+    const next = tabs[Math.min(index, tabs.length - 1)];
+    if (next && focusNext) {
+      activate(next);
+    } else if (!next) {
+      openPage("welcome");
+    }
+  }
+  renderTabs();
+  storeSettings();
+}
+
+function renderTabs() {
+  const strip = document.getElementById("tabs");
+  strip.replaceChildren(
+    ...tabs.map((tab) => {
+      const title =
+        tab.kind === "welcome" ? "Home" : tab.kind === "help" ? "Help" : tab.kind === "about" ? "About" : tab.kind === "preview" ? `▦ ${baseName(tab.path)}` : baseName(tab.path);
+      const node = element(
+        "div",
+        {
+          class: `tab${tab === activeTab ? " active" : ""}${tab.dirty ? " dirty" : ""}`,
+          role: "tab",
+          title: tab.path ?? title,
+          "aria-selected": String(tab === activeTab),
+          onclick: () => activate(tab),
+          onauxclick: (event) => {
+            if (event.button === 1) {
+              closeTab(tab);
+            }
+          },
+        },
+        element("span", { class: "tab-name", text: title }),
+        element(
+          "button",
+          {
+            type: "button",
+            class: "tab-close",
+            title: "Close",
+            onclick: (event) => {
+              event.stopPropagation();
+              closeTab(tab);
+            },
+          },
+          element("span", { text: "✕" }),
+        ),
+      );
+      return node;
+    }),
+  );
+  strip.querySelector(".tab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+async function reloadChangedFiles(paths) {
+  for (const tab of tabs) {
+    if (!tab.model || !paths.includes(tab.path) || tab.dirty) {
+      continue;
+    }
+    const text = workspace.readText(tab.path);
+    if (text !== null && text !== tab.model.getValue()) {
+      tab.model.pushEditOperations([], [{ range: tab.model.getFullModelRange(), text }], () => null);
+      tab.dirty = false;
+    }
+  }
+  renderTabs();
+}
+
+/* Pages: home (examples), help, previews --------------------------------------------------- */
+
+function renderPage(tab) {
+  if (tab.kind === "welcome") {
+    return renderWelcome();
+  }
+  if (tab.kind === "help") {
+    return renderHelp();
+  }
+  if (tab.kind === "about") {
+    return renderAbout();
+  }
+  if (tab.kind === "preview") {
+    return renderTablePreview(tab.path);
+  }
+  return renderBinary(tab.path);
+}
+
+function renderWelcome() {
+  const page = element("div", { class: "page-content" });
+  page.append(
+    element("h1", { text: "cropsimpy Web IDE" }),
+    element("p", {
+      class: "lead",
+      text:
+        "Run the DSSAT crop models in your browser with Python. Nothing is installed and nothing " +
+        "leaves your computer: the files stay in this browser and the code runs here.",
+    }),
+    element(
+      "div",
+      { class: "quick-actions" },
+      element("button", { type: "button", class: "primary", text: "New Python file", onclick: () => commands.newFile() }),
+      element("button", { type: "button", text: "Open a file from your computer…", onclick: () => commands.openFromComputer() }),
+      element("button", { type: "button", text: "Upload data (.WTH, .SOL, .CUL, .CSV…)", onclick: () => commands.upload() }),
+      element("button", { type: "button", text: "Help", onclick: () => commands.showHelp() }),
+      element("button", { type: "button", text: "Documentation ↗", onclick: () => window.open("../", "_blank", "noopener") }),
+    ),
+  );
+
+  const recent = (settings.recent ?? []).filter((path) => workspace.isFile(path)).slice(0, 8);
+  if (recent.length) {
+    page.append(
+      element("h2", { text: "Recent files" }),
+      element(
+        "div",
+        { class: "recent-list" },
+        ...recent.map((path) => element("button", { type: "button", text: path, onclick: () => openFile(path) })),
+      ),
+    );
+  }
+
+  page.append(
+    element("h2", { text: "Examples" }),
+    element("p", {
+      text:
+        "Each example opens as a file in the examples/ folder of your workspace: change it and run " +
+        "it. The input files are in data/.",
+    }),
+  );
+  const filters = element("div", { class: "filters", role: "toolbar" });
+  for (const [crop, label] of Object.entries(CROPS)) {
+    filters.append(
+      element("button", {
+        type: "button",
+        class: crop === cropFilter ? "active" : "",
+        text: label,
+        onclick: () => {
+          cropFilter = crop;
+          activate(activeTab);
+        },
+      }),
+    );
+  }
+  page.append(filters);
+  if (!examples.length) {
+    page.append(element("p", { class: "panel-empty", text: "The examples could not be loaded." }));
+  }
+  for (const [topic, title] of Object.entries(TOPICS)) {
+    const shown = examples.filter(
+      (example) => example.topic === topic && (cropFilter === "all" || example.crop === cropFilter || example.crop === "all"),
+    );
+    if (!shown.length) {
+      continue;
+    }
+    page.append(
+      element("h3", { text: title }),
+      element(
+        "div",
+        { class: "example-grid" },
+        ...shown.map((example) =>
+          element(
+            "button",
+            { type: "button", class: "example-card", onclick: () => openExample(example) },
+            element("span", { class: `crop-tag crop-${example.crop}`, text: CROPS[example.crop] ?? example.crop }),
+            element("span", { class: "example-title", text: example.title }),
+            element("span", { class: "example-description", text: example.description }),
+          ),
+        ),
+      ),
+    );
+  }
+  return page;
+}
+
+function renderHelp() {
+  const page = element("div", { class: "page-content" });
+  const shortcuts = [
+    ["Ctrl+Enter (Cmd+Enter on a Mac) or F5", "Run the file"],
+    ["Shift+Enter", "Run the selection, or the line, in the namespace of the last run"],
+    ["Ctrl+S", "Save (files are also saved as you type)"],
+    ["Ctrl+O", "Open a file from your computer"],
+    ["Ctrl+Shift+S", "Download the file"],
+    ["Alt+N", "New file"],
+    ["Ctrl+B / Ctrl+J", "Show or hide the side bar / the panel"],
+    ["Ctrl+Space", "Suggestions; hover a name to read its documentation"],
+    ["F1", "The editor's command palette"],
+  ];
+  page.append(
+    element("h1", { text: "Help" }),
+    element("h2", { text: "How it works" }),
+    element("p", {
+      text:
+        "Python runs in this browser with Pyodide (CPython compiled to WebAssembly) and the real " +
+        "cropsimpy package. Your files are kept in this browser's storage: nothing is uploaded to a " +
+        "server. Download the workspace (File menu) to keep a copy, or to move it to another computer.",
+    }),
+    element("p", {
+      text:
+        "A file runs with the workspace as its working folder, so it opens data/KSAS8101.WTH by that " +
+        "path. Files the code writes (to output/, for example) appear in the explorer.",
+    }),
+    element("h2", { text: "Plots and tables" }),
+    element("p", {
+      text:
+        "Figures made with matplotlib (or with pandas' .plot()) appear in the Plots panel when the " +
+        "code calls plt.show() and when it ends. display(table) shows a pandas DataFrame, a list of " +
+        "dictionaries (like result.daily) or a dictionary in the Tables panel, where it can be " +
+        "downloaded as CSV. display() exists only here: in plain Python, use print().",
+    }),
+    element("h2", { text: "Packages" }),
+    element("p", {
+      text:
+        `Besides the standard library and cropsimpy: ${(runtime.packages ?? []).join(", ")}. A package ` +
+        "is downloaded the first time a file imports it, which takes a few seconds.",
+    }),
+    element("h2", { text: "Your own data" }),
+    element("p", {
+      text:
+        "Upload DSSAT files (.WTH, .SOL, .CUL, .ECO, .SPE, experiment files) or CSV files with " +
+        "File > Upload, or by dropping them on the explorer, and open them from your code by their " +
+        "path in the workspace. The examples in the Your own data section show how to build a " +
+        "Weather from a CSV file.",
+    }),
+    element("h2", { text: "Keyboard" }),
+  );
+  const table = element("table", { class: "shortcuts" });
+  for (const [keys, action] of shortcuts) {
+    const row = table.insertRow();
+    row.insertCell().append(element("code", { text: keys }));
+    row.insertCell().textContent = action;
+  }
+  page.append(table);
+  page.append(
+    element("h2", { text: "Stopping a run" }),
+    element("p", {
+      text:
+        "Stop interrupts the code (it raises KeyboardInterrupt). If the code does not respond, " +
+        "Python is restarted, and the packages are loaded again on the next run.",
+    }),
+  );
+  return page;
+}
+
+function renderAbout() {
+  const version = /cropsimpy-([^-]+)-/.exec(runtime.wheel ?? "")?.[1] ?? "unknown";
+  const link = (text, href) => element("a", { href, target: "_blank", rel: "noopener", text });
+  const page = element("div", { class: "page-content" });
+  page.append(
+    element("h1", { text: "About cropsimpy" }),
+    element("p", {
+      class: "lead",
+      text: "A pure-Python implementation of the DSSAT Cropping System Model (DSSAT-CSM).",
+    }),
+  );
+  const facts = element("table", { class: "shortcuts" });
+  for (const [name, value] of [
+    ["Version", version],
+    ["Authors", "Joaquín Peraza and Gonzalo Rizzo"],
+    ["License", "BSD 3-Clause"],
+    ["Python in this page", `Pyodide ${runtime.pyodide ?? ""}: CPython compiled to WebAssembly`],
+    ["Packages", ["cropsimpy", ...(runtime.packages ?? [])].join(", ")],
+  ]) {
+    const row = facts.insertRow();
+    row.insertCell().append(element("strong", { text: name }));
+    row.insertCell().textContent = value;
+  }
+  page.append(
+    facts,
+    element("h2", { text: "What it is" }),
+    element("p", {
+      text:
+        "cropsimpy is a port, not a wrapper: it translates DSSAT-CSM, the Fortran crop simulation " +
+        "model, into Python, and never calls the DSSAT executable. Its results are checked against " +
+        "those of DSSAT-CSM v4.8.6.4, day by day and variable by variable, on the experiments " +
+        "distributed with DSSAT. Wheat, barley and maize are ported, with the soil water and " +
+        "nitrogen balances; the rest of DSSAT-CSM follows.",
+    }),
+    element("p", {}, "Read the ", link("documentation", "../"), " for the API, with examples that run in the browser."),
+    element("h2", { text: "This Web IDE" }),
+    element("p", {
+      text:
+        "Everything runs in your browser: Python, cropsimpy and your code. Your files are kept in " +
+        "this browser's storage and are never sent to a server, and the site loads nothing from " +
+        "other sites. Download the workspace (File menu) to keep a copy of your files.",
+    }),
+    element("h2", { text: "Credits" }),
+    element(
+      "ul",
+      {},
+      element("li", {}, link("DSSAT-CSM", "https://github.com/DSSAT/dssat-csm-os"), ", by the DSSAT Foundation, BSD 3-Clause License: the model cropsimpy translates."),
+      element("li", {}, link("DSSAT data", "https://github.com/DSSAT/dssat-csm-data"), ": the experiments, weather, soils and observations of the examples."),
+      element("li", {}, link("Pyodide", "https://pyodide.org"), " (Mozilla Public License 2.0), with numpy, pandas, matplotlib, scipy and jedi, each under its own license."),
+      element("li", {}, link("Monaco Editor", "https://github.com/microsoft/monaco-editor"), " (MIT License), the editor of Visual Studio Code."),
+      element("li", {}, "The full list: ", link("third-party notices", "../_runtime/THIRD-PARTY.txt"), "."),
+    ),
+    element("p", {
+      text:
+        "cropsimpy is an independent project. It is not affiliated with, sponsored by or endorsed " +
+        "by the DSSAT Foundation.",
+    }),
+  );
+  return page;
+}
+
+function renderBinary(path) {
+  const page = element("div", { class: "file-preview" });
+  const data = workspace.read(path) ?? new Uint8Array();
+  const type = IMAGE_TYPES[extension(path)];
+  page.append(element("h2", { text: path }));
+  if (type) {
+    page.append(element("img", { alt: path, src: URL.createObjectURL(new Blob([data], { type })) }));
+  } else {
+    page.append(element("p", { text: `A binary file of ${data.length.toLocaleString()} bytes.` }));
+  }
+  page.append(
+    element("p", {}, element("button", { type: "button", class: "icon-button", text: "Download", onclick: () => downloadPath(path) })),
+  );
+  return page;
+}
+
+function renderTablePreview(path) {
+  const page = element("div", { class: "file-preview" });
+  const rows = parseCsv(workspace.readText(path) ?? "", 1000);
+  page.append(element("h2", { text: path }));
+  if (!rows.length) {
+    page.append(element("p", { text: "The file is empty." }));
+    return page;
+  }
+  page.append(
+    element("p", { class: "lead", text: `${rows.length - 1} rows shown${rows.length > 1000 ? " (the first 1000)" : ""}` }),
+    renderTable(rows[0], rows.slice(1)),
+  );
+  return page;
+}
+
+function previewTable(path) {
+  let tab = tabs.find((candidate) => candidate.kind === "preview" && candidate.path === path);
+  if (!tab) {
+    tab = { id: crypto.randomUUID(), kind: "preview", path };
+    tabs.push(tab);
+  }
+  activate(tab);
+}
+
+async function openExample(example) {
+  const path = `examples/${example.file}`;
+  if (!workspace.exists(path)) {
+    const response = await fetch(new URL(example.file, EXAMPLES));
+    await workspace.write(path, await response.text());
+  }
+  expanded.add("examples");
+  openFile(path);
+}
+
+/* Running code ----------------------------------------------------------------------------- */
+
+function consoleNode() {
+  return document.getElementById("console");
+}
+
+function write(text, className = "") {
+  const node = consoleNode();
+  node.querySelector(".console-empty")?.remove();
+  const last = node.lastElementChild;
+  if (last && last.dataset.kind === className && !last.classList.contains("console-run")) {
+    last.textContent += text;
+  } else {
+    const span = element("span", { class: className, text });
+    span.dataset.kind = className;
+    node.append(span);
+  }
+  if (node.textContent.length > 400000) {
+    while (node.textContent.length > 300000 && node.firstChild) {
+      node.firstChild.remove();
+    }
+  }
+  node.scrollTop = node.scrollHeight;
+}
+
+function logInfo(text) {
+  const node = consoleNode();
+  node.querySelector(".console-empty")?.remove();
+  node.append(element("div", { class: "console-run", text }));
+  node.scrollTop = node.scrollHeight;
+}
+
+function setBadge(panel, count) {
+  const badge = document.querySelector(`[data-panel="${panel}"] .badge`);
+  badge.hidden = !count;
+  badge.textContent = count || "";
+}
+
+function showPanel(name) {
+  settings.panel = true;
+  settings.panelTab = name;
+  applyLayout();
+  for (const tab of document.querySelectorAll(".panel-tab")) {
+    tab.classList.toggle("active", tab.dataset.panel === name);
+  }
+  for (const body of document.querySelectorAll("[data-panel-body]")) {
+    body.hidden = body.dataset.panelBody !== name;
+  }
+  if (name !== "console") {
+    setBadge(name, 0);
+  }
+  storeSettings();
+}
+
+function addFigure(png, source) {
+  figureCount += 1;
+  const plots = document.getElementById("plots");
+  plots.querySelector(".panel-empty")?.remove();
+  const url = URL.createObjectURL(new Blob([png], { type: "image/png" }));
+  const name = `${(source ?? "figure").replace(/\.py$/, "").replaceAll("/", "_")}-${figureCount}.png`;
+  const card = element(
+    "div",
+    { class: "plot-card" },
+    element("img", { src: url, alt: `Figure ${figureCount}`, onclick: () => showLightbox(url) }),
+    element(
+      "div",
+      { class: "card-bar" },
+      element("span", { class: "card-title", text: `${source ?? ""} · figure ${figureCount}` }),
+      element("button", { type: "button", class: "icon-button", text: "Save to workspace", onclick: () => saveFigure(png, name) }),
+      element("button", { type: "button", class: "icon-button", text: "Download", onclick: () => download(name, png, "image/png") }),
+      element("button", { type: "button", class: "icon-button", text: "✕", title: "Remove", onclick: () => card.remove() }),
+    ),
+  );
+  plots.prepend(card);
+  if (settings.panelTab !== "plots") {
+    const badge = document.querySelector('[data-panel="plots"] .badge');
+    setBadge("plots", Number(badge.textContent || 0) + 1);
+  }
+}
+
+async function saveFigure(png, name) {
+  const path = workspace.freePath(`output/${name}`);
+  await workspace.write(path, png);
+  expanded.add("output");
+  renderTree();
+  logInfo(`Saved ${path}`);
+}
+
+function addTable(table, source) {
+  const tables = document.getElementById("tables");
+  tables.querySelector(".panel-empty")?.remove();
+  const title = table.title || "Table";
+  const note =
+    table.total_rows > table.rows.length ? `, first ${table.rows.length} of ${table.total_rows} rows` : `, ${table.rows.length} rows`;
+  const card = element(
+    "div",
+    { class: "table-card" },
+    element(
+      "div",
+      { class: "card-bar" },
+      element("span", { class: "card-title", text: `${title} · ${source ?? ""}${note}` }),
+      element("button", {
+        type: "button",
+        class: "icon-button",
+        text: "Download CSV",
+        onclick: () => download(`${title.replace(/[^\w.-]+/g, "_")}.csv`, tableToCsv(table), "text/csv"),
+      }),
+      element("button", { type: "button", class: "icon-button", text: "✕", title: "Remove", onclick: () => card.remove() }),
+    ),
+    element("div", { class: "table-scroll" }, renderTable(table.columns, table.rows)),
+  );
+  tables.prepend(card);
+  if (settings.panelTab !== "tables") {
+    const badge = document.querySelector('[data-panel="tables"] .badge');
+    setBadge("tables", Number(badge.textContent || 0) + 1);
+  }
+}
+
+function showLightbox(url) {
+  const box = document.getElementById("lightbox");
+  box.replaceChildren(element("img", { src: url, alt: "Figure" }));
+  box.hidden = false;
+}
+
+async function runPath(path) {
+  const tab = openFile(path);
+  if (tab?.model) {
+    await runCode(tab.model.getValue(), path, true);
+  }
+}
+
+async function runCode(code, filename, fresh) {
+  if (python.state === "running") {
+    logInfo("A run is in progress: wait for it to end, or stop it.");
+    return;
+  }
+  await saveAll();
+  lastRunFile = filename;
+  const before = { figures: figureCount };
+  let tables = 0;
+  const onTable = () => {
+    tables += 1;
+  };
+  python.addEventListener("table", onTable);
+  showPanel(settings.panelTab === "plots" || settings.panelTab === "tables" ? settings.panelTab : "console");
+  logInfo(`▶ ${fresh ? "Running" : "Running a selection of"} ${filename}   ${new Date().toLocaleTimeString()}`);
+  const result = await python.run({ code, filename, files: workspace.snapshot(), fresh });
+  python.removeEventListener("table", onTable);
+  if (result.type === "done") {
+    const changed = Object.keys(result.changed ?? {});
+    if (changed.length) {
+      await workspace.writeMany(result.changed);
+      for (const path of changed) {
+        let folder = folderOf(path);
+        while (folder) {
+          expanded.add(folder);
+          folder = folderOf(folder);
+        }
+      }
+    }
+    if (result.deleted?.length) {
+      await workspace.removeMany(result.deleted);
+    }
+    renderTree();
+    await reloadChangedFiles(changed);
+    const notes = [];
+    if (figureCount > before.figures) {
+      notes.push(`${figureCount - before.figures} figure${figureCount - before.figures > 1 ? "s" : ""}`);
+    }
+    if (tables) {
+      notes.push(`${tables} table${tables > 1 ? "s" : ""}`);
+    }
+    if (changed.length) {
+      notes.push(`${changed.length} file${changed.length > 1 ? "s" : ""} written`);
+    }
+    write(`✓ Finished in ${result.seconds.toFixed(result.seconds < 10 ? 2 : 1)} s${notes.length ? ` · ${notes.join(", ")}` : ""}\n`, "console-ok");
+    if (figureCount > before.figures && settings.panelTab === "console") {
+      showPanel("plots");
+    } else if (tables && settings.panelTab === "console" && figureCount === before.figures) {
+      showPanel("tables");
+    }
+  } else {
+    write(`${result.text}\n`, "console-error");
+    if (/ModuleNotFoundError/.test(result.text)) {
+      write(`Available packages: ${(runtime.packages ?? []).join(", ")}, and the standard library.\n`, "console-stderr");
+    }
+    showPanel("console");
+    highlightError(result.text, filename);
+  }
+}
+
+function highlightError(text, filename) {
+  const matches = [...text.matchAll(new RegExp(`File "${filename.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}", line (\\d+)`, "g"))];
+  const tab = tabs.find((candidate) => candidate.path === filename);
+  if (!matches.length || !tab?.model) {
+    return;
+  }
+  const line = Number(matches.at(-1)[1]);
+  const message = text.trim().split("\n").at(-1);
+  monaco.editor.setModelMarkers(tab.model, "python", [
+    {
+      startLineNumber: line,
+      endLineNumber: line,
+      startColumn: 1,
+      endColumn: tab.model.getLineMaxColumn(line),
+      message,
+      severity: monaco.MarkerSeverity.Error,
+    },
+  ]);
+  if (tab === activeTab) {
+    editor.revealLineInCenterIfOutsideViewport(line);
+  }
+}
+
+function clearMarkers() {
+  for (const tab of tabs) {
+    if (tab.model) {
+      monaco.editor.setModelMarkers(tab.model, "python", []);
+    }
+  }
+}
+
+function setupPython() {
+  const status = document.getElementById("python-status");
+  python.addEventListener("state", ({ detail }) => {
+    status.className = `status-item python-${detail.state === "stopped" ? "error" : detail.state}`;
+    let text = detail.text;
+    if (detail.state === "ready") {
+      text = "Python ready";
+    }
+    status.querySelector(".text").textContent = text;
+    const running = detail.state === "running";
+    document.querySelectorAll('[data-command="stop"]').forEach((button) => {
+      button.disabled = !running;
+    });
+    document.querySelectorAll(".run-button").forEach((button) => {
+      button.disabled = running;
+    });
+    clearInterval(runTimer);
+    if (running) {
+      runStarted = runStarted || performance.now();
+      runTimer = setInterval(() => {
+        const seconds = Math.round((performance.now() - runStarted) / 1000);
+        if (seconds >= 2) {
+          status.querySelector(".text").textContent = `${detail.text} ${seconds} s`;
+        }
+      }, 1000);
+    } else {
+      runStarted = 0;
+    }
+  });
+  python.addEventListener("output", ({ detail }) => {
+    write(detail.text, detail.stream === "stderr" ? "console-stderr" : "");
+  });
+  python.addEventListener("figure", ({ detail }) => addFigure(detail.png, lastRunFile));
+  python.addEventListener("table", ({ detail }) => addTable(detail.table, lastRunFile));
+  python.start();
+}
+
+/* Monaco: editor, DSSAT syntax, completions, help --------------------------------------------- */
+
+function loadMonaco() {
+  return new Promise((resolve, reject) => {
+    self.MonacoEnvironment = { getWorkerUrl: () => new URL("monaco/editor.worker.js", RUNTIME).href };
+    const script = document.createElement("script");
+    script.src = new URL("monaco/vs/loader.js", RUNTIME).href;
+    script.onload = () => {
+      window.require.config({ paths: { vs: new URL("monaco/vs", RUNTIME).href.replace(/\/$/, "") } });
+      window.require(["vs/editor/editor.main"], () => resolve(window.monaco), reject);
+    };
+    script.onerror = () => reject(new Error("The editor could not be loaded"));
+    document.head.append(script);
+  });
+}
+
+function registerLanguages() {
+  monaco.languages.register({ id: "dssat" });
+  monaco.languages.setMonarchTokensProvider("dssat", {
+    tokenizer: {
+      root: [
+        [/^!.*$/, "comment"],
+        [/^[*$].*$/, "keyword"],
+        [/^@.*$/, "type"],
+        [/-99(\.0*)?\b/, "comment"],
+        [/-?\d+(\.\d*)?|\.\d+/, "number"],
+      ],
+    },
+  });
+
+  const kinds = monaco.languages.CompletionItemKind;
+  const kindOf = {
+    module: kinds.Module,
+    class: kinds.Class,
+    instance: kinds.Variable,
+    function: kinds.Function,
+    param: kinds.Variable,
+    path: kinds.File,
+    keyword: kinds.Keyword,
+    property: kinds.Property,
+    statement: kinds.Variable,
+  };
+  const request = (model, position) => ({
+    code: model.getValue(),
+    line: position.lineNumber,
+    column: position.column - 1,
+    filename: model.uri.path.slice(1),
+  });
+  monaco.languages.registerCompletionItemProvider("python", {
+    triggerCharacters: ["."],
+    async provideCompletionItems(model, position) {
+      const items = await python.ask("complete", request(model, position));
+      if (!items) {
+        return { suggestions: [] };
+      }
+      const word = model.getWordUntilPosition(position);
+      const range = new monaco.Range(position.lineNumber, word.startColumn, position.lineNumber, word.endColumn);
+      return {
+        suggestions: items.map((item, index) => ({
+          label: item.name,
+          kind: kindOf[item.type] ?? kinds.Text,
+          detail: item.detail,
+          insertText: item.name,
+          range,
+          sortText: String(index).padStart(4, "0"),
+        })),
+      };
+    },
+  });
+  monaco.languages.registerHoverProvider("python", {
+    async provideHover(model, position) {
+      if (!model.getWordAtPosition(position)) {
+        return null;
+      }
+      const help = await python.ask("help", request(model, position), 4000);
+      if (!help?.doc) {
+        return null;
+      }
+      return { contents: [{ value: `**${help.name}**` }, { value: help.doc }] };
+    },
+  });
+  monaco.languages.registerSignatureHelpProvider("python", {
+    signatureHelpTriggerCharacters: ["(", ","],
+    async provideSignatureHelp(model, position) {
+      const signatures = await python.ask("signatures", request(model, position), 4000);
+      if (!signatures?.length) {
+        return null;
+      }
+      return {
+        value: {
+          signatures: signatures.map((signature) => ({
+            label: signature.label,
+            documentation: { value: signature.doc },
+            parameters: signature.parameters.map((label) => ({ label })),
+          })),
+          activeSignature: 0,
+          activeParameter: Math.max(0, signatures[0].index ?? 0),
+        },
+        dispose() {},
+      };
+    },
+  });
+}
+
+function createEditor() {
+  editor = monaco.editor.create(document.getElementById("editor"), {
+    model: null,
+    automaticLayout: false,
+    fontSize: 14,
+    fontFamily: 'ui-monospace, "Cascadia Code", Menlo, Consolas, "DejaVu Sans Mono", monospace',
+    minimap: { enabled: true, renderCharacters: false },
+    rulers: [100],
+    scrollBeyondLastLine: false,
+    tabSize: 4,
+    insertSpaces: true,
+    wordBasedSuggestions: "currentDocument",
+    quickSuggestions: { other: true, comments: false, strings: false },
+    renderWhitespace: "selection",
+    smoothScrolling: true,
+    stickyScroll: { enabled: true },
+  });
+  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => commands.runFile());
+  // On a Mac CtrlCmd is Cmd: let Ctrl+Enter run too.
+  editor.addCommand(monaco.KeyMod.WinCtrl | monaco.KeyCode.Enter, () => commands.runFile());
+  editor.addCommand(monaco.KeyCode.F5, () => commands.runFile());
+  editor.addCommand(monaco.KeyMod.Shift | monaco.KeyCode.Enter, () => commands.runSelection());
+  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => commands.save());
+  editor.addAction({
+    id: "cropsimpy.run",
+    label: "Run this file",
+    contextMenuGroupId: "navigation",
+    contextMenuOrder: 0,
+    run: () => commands.runFile(),
+  });
+  editor.addAction({
+    id: "cropsimpy.runSelection",
+    label: "Run the selection or line",
+    contextMenuGroupId: "navigation",
+    contextMenuOrder: 0.1,
+    run: () => commands.runSelection(),
+  });
+  editor.onDidChangeCursorPosition(({ position }) => {
+    document.getElementById("cursor-status").textContent = `Ln ${position.lineNumber}, Col ${position.column}`;
+  });
+  editor.onDidChangeModelContent(() => clearMarkers());
+}
+
+/* Commands --------------------------------------------------------------------------------- */
+
+const commands = {
+  async newFile() {
+    const folder = targetFolder();
+    const proposal = workspace.freePath(`${folder ? `${folder}/` : ""}untitled.py`);
+    const answer = await ask("Name of the new file", proposal);
+    if (!answer) {
+      return;
+    }
+    await attempt(async () => {
+      const path = cleanPath(answer);
+      if (workspace.exists(path)) {
+        throw new Error(`${path} already exists`);
+      }
+      await workspace.write(path, path.endsWith(".py") ? "" : "");
+      renderTree();
+      openFile(path);
+    });
+  },
+  async newFolder() {
+    const folder = targetFolder();
+    const answer = await ask("Name of the new folder", workspace.freePath(`${folder ? `${folder}/` : ""}folder`));
+    if (!answer) {
+      return;
+    }
+    await attempt(async () => {
+      const path = await workspace.createFolder(answer);
+      expanded.add(path);
+      selected = path;
+      renderTree();
+    });
+  },
+  openFromComputer() {
+    document.getElementById("open-input").click();
+  },
+  upload() {
+    document.getElementById("upload-input").click();
+  },
+  async save() {
+    if (activeTab?.model) {
+      activeTab.dirty = true;
+      await saveTab(activeTab);
+    }
+  },
+  downloadFile() {
+    if (activeTab?.path) {
+      if (activeTab.model) {
+        download(baseName(activeTab.path), activeTab.model.getValue(), "text/plain");
+      } else {
+        downloadPath(activeTab.path);
+      }
+    }
+  },
+  async downloadWorkspace() {
+    await saveAll();
+    downloadFolder("");
+  },
+  async restoreData() {
+    const confirmed = await ask("Put back the example files of data/ as they were distributed? Changes you made to them are lost.");
+    if (confirmed) {
+      await seedData(true);
+      await reloadChangedFiles(workspace.files().filter((path) => path.startsWith("data/")));
+      renderTree();
+      logInfo("The example data was restored.");
+    }
+  },
+  async resetWorkspace() {
+    const confirmed = await ask("Delete every file of the workspace and start again with the example data? Download the workspace first if you want to keep it.");
+    if (!confirmed) {
+      return;
+    }
+    for (const tab of [...tabs]) {
+      if (tab.path) {
+        closeTab(tab, false);
+      }
+    }
+    await workspace.clear();
+    await seedData(true);
+    await workspace.write("main.py", STARTER);
+    settings.recent = [];
+    renderTree();
+    openPage("welcome");
+  },
+  runFile() {
+    if (!activeTab?.model) {
+      logInfo("Open a Python file to run it.");
+      return;
+    }
+    if (activeTab.model.getLanguageId() !== "python") {
+      logInfo(`${activeTab.path} is not a Python file.`);
+      return;
+    }
+    runCode(activeTab.model.getValue(), activeTab.path, true);
+  },
+  runSelection() {
+    if (!activeTab?.model || activeTab.model.getLanguageId() !== "python") {
+      return;
+    }
+    const selection = editor.getSelection();
+    let code;
+    if (selection.isEmpty()) {
+      const line = selection.positionLineNumber;
+      code = activeTab.model.getLineContent(line);
+      const next = Math.min(line + 1, activeTab.model.getLineCount());
+      editor.setPosition({ lineNumber: next, column: activeTab.model.getLineMaxColumn(next) });
+    } else {
+      code = activeTab.model.getValueInRange(selection);
+    }
+    if (code.trim()) {
+      runCode(dedent(code), activeTab.path, false);
+    }
+  },
+  stop() {
+    python.stop();
+  },
+  restartPython() {
+    python.restart();
+    logInfo("Python restarted.");
+  },
+  showWelcome() {
+    openPage("welcome");
+  },
+  showHelp() {
+    openPage("help");
+  },
+  showAbout() {
+    openPage("about");
+  },
+  toggleSidebar() {
+    settings.sidebar = settings.sidebar === false;
+    applyLayout();
+    storeSettings();
+  },
+  togglePanel() {
+    settings.panel = settings.panel === false;
+    applyLayout();
+    storeSettings();
+  },
+  toggleTheme() {
+    settings.theme = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+    applyTheme();
+    storeSettings();
+  },
+  clearPanel() {
+    const name = settings.panelTab ?? "console";
+    const body = document.querySelector(`[data-panel-body="${name}"]`);
+    body.replaceChildren();
+    setBadge(name, 0);
+  },
+  collapseAll() {
+    expanded.clear();
+    renderTree();
+    storeSettings();
+  },
+};
+
+function dedent(code) {
+  const lines = code.split("\n");
+  const indents = lines.filter((line) => line.trim()).map((line) => line.match(/^\s*/)[0].length);
+  const cut = Math.min(...indents);
+  return lines.map((line) => line.slice(cut)).join("\n");
+}
+
+function setupCommands() {
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-command]");
+    if (button && !button.disabled) {
+      closeMenus();
+      commands[button.dataset.command]?.();
+      return;
+    }
+    const menuButton = event.target.closest("[data-menu]");
+    if (menuButton) {
+      const items = document.querySelector(`[data-menu-items="${menuButton.dataset.menu}"]`);
+      const wasOpen = !items.hidden;
+      closeMenus();
+      if (!wasOpen) {
+        items.hidden = false;
+        menuButton.setAttribute("aria-expanded", "true");
+      }
+      return;
+    }
+    if (!event.target.closest(".menu-items")) {
+      closeMenus();
+    }
+  });
+  document.addEventListener("mouseover", (event) => {
+    const menuButton = event.target.closest("[data-menu]");
+    const open = document.querySelector(".menu-items:not([hidden]):not(.floating)");
+    if (menuButton && open && open.dataset.menuItems !== menuButton.dataset.menu) {
+      closeMenus();
+      document.querySelector(`[data-menu-items="${menuButton.dataset.menu}"]`).hidden = false;
+      menuButton.setAttribute("aria-expanded", "true");
+    }
+  });
+  document.querySelector('[data-view="explorer"]').addEventListener("click", () => commands.toggleSidebar());
+  for (const tab of document.querySelectorAll(".panel-tab")) {
+    tab.addEventListener("click", () => showPanel(tab.dataset.panel));
+  }
+  document.getElementById("lightbox").addEventListener("click", (event) => {
+    event.currentTarget.hidden = true;
+  });
+
+  document.getElementById("open-input").addEventListener("change", async (event) => {
+    const [file] = event.target.files;
+    event.target.value = "";
+    if (!file) {
+      return;
+    }
+    const path = workspace.freePath(cleanPath(file.name));
+    await workspace.write(path, await readUpload(file));
+    renderTree();
+    openFile(path);
+  });
+  document.getElementById("upload-input").addEventListener("change", async (event) => {
+    const files = [...event.target.files];
+    event.target.value = "";
+    await uploadFiles(files);
+  });
+
+  document.addEventListener("keydown", (event) => {
+    const ctrl = event.ctrlKey || event.metaKey;
+    const key = event.key.toLowerCase();
+    if (event.key === "Escape") {
+      closeMenus();
+      document.getElementById("lightbox").hidden = true;
+    }
+    if (ctrl && !event.shiftKey && key === "s") {
+      event.preventDefault();
+      commands.save();
+    } else if (ctrl && event.shiftKey && key === "s") {
+      event.preventDefault();
+      commands.downloadFile();
+    } else if (ctrl && key === "o") {
+      event.preventDefault();
+      commands.openFromComputer();
+    } else if (ctrl && key === "b") {
+      event.preventDefault();
+      commands.toggleSidebar();
+    } else if (ctrl && key === "j") {
+      event.preventDefault();
+      commands.togglePanel();
+    } else if (event.altKey && key === "n") {
+      event.preventDefault();
+      commands.newFile();
+    } else if ((ctrl && key === "enter") || event.key === "F5") {
+      if (!event.target.closest(".monaco-editor")) {
+        event.preventDefault();
+        commands.runFile();
+      }
+    }
+  });
+
+  // Files dropped anywhere on the window are uploaded.
+  let dragDepth = 0;
+  const hasFiles = (event) => [...(event.dataTransfer?.types ?? [])].includes("Files");
+  window.addEventListener("dragenter", (event) => {
+    if (hasFiles(event)) {
+      dragDepth += 1;
+      document.getElementById("drop-hint").hidden = false;
+    }
+  });
+  window.addEventListener("dragleave", (event) => {
+    if (hasFiles(event)) {
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (!dragDepth) {
+        hideDropHint();
+      }
+    }
+  });
+  window.addEventListener("dragover", (event) => {
+    if (hasFiles(event)) {
+      event.preventDefault();
+    }
+  });
+  window.addEventListener("drop", async (event) => {
+    if (hasFiles(event)) {
+      event.preventDefault();
+      dragDepth = 0;
+      hideDropHint();
+      await uploadFiles(event.dataTransfer.files);
+    }
+  });
+  window.addEventListener("beforeunload", () => {
+    for (const tab of tabs) {
+      if (tab.dirty) {
+        saveTab(tab);
+      }
+    }
+  });
+}
+
+function hideDropHint() {
+  document.getElementById("drop-hint").hidden = true;
+}
+
+function closeMenus() {
+  document.querySelectorAll(".menu-items").forEach((menu) => {
+    menu.hidden = true;
+  });
+  document.querySelectorAll("[data-menu]").forEach((button) => button.removeAttribute("aria-expanded"));
+}
+
+/* Start ------------------------------------------------------------------------------------ */
+
+async function main() {
+  applyTheme();
+  applyLayout();
+  setupSashes();
+  setupCommands();
+  setupPython();
+
+  workspace = await Workspace.open();
+  const firstVisit = workspace.isEmpty;
+  const [, examplesResponse] = await Promise.all([
+    seedData(false),
+    fetch(new URL("examples.json", EXAMPLES)).catch(() => null),
+  ]);
+  examples = examplesResponse?.ok ? (await examplesResponse.json()).examples : [];
+  if (firstVisit) {
+    await workspace.write("main.py", STARTER);
+  }
+  setupExplorer();
+  renderTree();
+
+  monaco = await loadMonaco();
+  applyTheme();
+  registerLanguages();
+  createEditor();
+
+  for (const item of settings.tabs ?? []) {
+    if (item === "welcome" || item === "help" || item === "about") {
+      tabs.push({ id: item, kind: item });
+    } else if (workspace.isFile(item)) {
+      openFile(item, { activateTab: false });
+    }
+  }
+  if (!tabs.some((tab) => tab.kind === "welcome")) {
+    tabs.unshift({ id: "welcome", kind: "welcome" });
+  }
+  const active = tabs.find((tab) => (tab.path ?? tab.kind) === settings.active) ?? tabs[0];
+  activate(active);
+  if (firstVisit && workspace.isFile("main.py")) {
+    openFile("main.py", { activateTab: false });
+  }
+  showPanel(settings.panelTab ?? "console");
+  if (!consoleNode().childElementCount) {
+    consoleNode().append(
+      element("div", { class: "console-empty", text: "Output of your code appears here. Run a file with Ctrl+Enter." }),
+    );
+  }
+  document.getElementById("plots").append(element("div", { class: "panel-empty", text: "Figures appear here when your code calls plt.show(), or when it ends with figures open." }));
+  document.getElementById("tables").append(element("div", { class: "panel-empty", text: "Tables appear here when your code calls display(table)." }));
+  workspace.addEventListener("change", () => renderTree());
+  app.classList.remove("loading");
+  editor.layout();
+  await openFromDocumentation();
+  window.addEventListener("hashchange", () => openFromDocumentation());
+}
+
+/* Examples sent by the documentation ---------------------------------------------------------- */
+
+/**
+ * Open and run an example that the documentation's "Run on the Web IDE" button sent.
+ *
+ * The button opens /ide/#code=…&name=…&source=…, with the code in base64url (UTF-8). The code
+ * becomes docs/<name>.py, and its input files, which the documentation finds in the working
+ * folder, are read from data/: "KSAS8101.WTH" becomes "data/KSAS8101.WTH".
+ */
+async function openFromDocumentation() {
+  const parameters = new URLSearchParams(location.hash.slice(1));
+  const encoded = parameters.get("code");
+  if (encoded === null) {
+    return;
+  }
+  history.replaceState(null, "", location.pathname + location.search);
+  let code;
+  try {
+    const binary = atob(encoded.replace(/-/g, "+").replace(/_/g, "/"));
+    code = new TextDecoder().decode(Uint8Array.from(binary, (character) => character.charCodeAt(0)));
+  } catch {
+    logInfo("The example sent by the documentation could not be read.");
+    return;
+  }
+
+  const used = [];
+  for (const name of runtime.files ?? []) {
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const pattern = new RegExp(`(["'])${escaped}\\1`, "g");
+    if (pattern.test(code)) {
+      used.push(name);
+      code = code.replace(pattern, `$1data/${name}$1`);
+    }
+  }
+  // Put back the input files the example needs, if they were deleted from data/.
+  const missing = {};
+  await Promise.all(
+    used
+      .filter((name) => !workspace.exists(`data/${name}`))
+      .map(async (name) => {
+        const file = await fetch(new URL(`files/${name}`, RUNTIME));
+        missing[`data/${name}`] = new Uint8Array(await file.arrayBuffer());
+      }),
+  );
+  if (Object.keys(missing).length) {
+    await workspace.writeMany(missing);
+  }
+
+  const source = parameters.get("source");
+  const header = source ? `# From the documentation: ${source}\n` : "";
+  const name = (parameters.get("name") ?? "example").replace(/[^\w-]/g, "_") || "example";
+  const path = workspace.freePath(`docs/${name}.py`);
+  await workspace.write(path, header + code + (code.endsWith("\n") ? "" : "\n"));
+  expanded.add("docs");
+  renderTree();
+  openFile(path);
+  await commands.runFile();
+}
+
+main().catch((error) => {
+  app.classList.remove("loading");
+  document.getElementById("python-status").querySelector(".text").textContent = `The IDE could not start: ${error.message ?? error}`;
+  console.error(error);
+});

@@ -1,0 +1,29 @@
+# The documentation site, served on a local port for the reverse proxy.
+#   docker compose up -d --build docs
+
+services:
+  docs:
+    build:
+      context: .
+      dockerfile: website/Dockerfile
+    image: cropsimpy-docs
+    container_name: cropsimpy-docs
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8101:8080"
+    # The container only serves files, so it gets no more than that needs.
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx
+      - /run
+      - /tmp
+    cap_drop:
+      - ALL
+    cap_add: # For nginx to hand its workers over to an unprivileged user.
+      - CHOWN
+      - SETGID
+      - SETUID
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    pids_limit: 100

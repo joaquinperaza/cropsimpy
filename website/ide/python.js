@@ -1,0 +1,192 @@
+/*
+ * The Web IDE's connection to Python: the web worker of the site (/_runtime/worker.js), which
+ * runs Pyodide with cropsimpy in this browser.
+ *
+ * When the page is cross-origin isolated, a run is stopped by interrupting Python (it raises
+ * KeyboardInterrupt) and the session, with its loaded packages, survives. Otherwise, or when the
+ * code does not respond, the worker is restarted.
+ */
+
+const WORKER = new URL("../_runtime/worker.js", import.meta.url);
+
+export class Python extends EventTarget {
+  constructor() {
+    super();
+    this.worker = null;
+    this.nextId = 1;
+    this.pending = new Map(); // id -> {resolve, reject, kind}
+    this.running = null; // id of the run in progress
+    this.state = "stopped"; // stopped | starting | ready | running
+    this.interrupt = null;
+  }
+
+  #emit(type, detail) {
+    this.dispatchEvent(new CustomEvent(type, { detail }));
+  }
+
+  #setState(state, text) {
+    this.state = state;
+    this.#emit("state", { state, text });
+  }
+
+  start() {
+    if (this.worker) {
+      return;
+    }
+    this.worker = new Worker(WORKER, { type: "module", name: "python" });
+    this.worker.onmessage = ({ data }) => this.#receive(data);
+    this.worker.onerror = (event) => {
+      if (this.state !== "starting") {
+        event.preventDefault(); // A late error of an interrupted run: Python is still there.
+        return;
+      }
+      this.#emit("output", {
+        stream: "stderr",
+        text: `Python could not start: ${event.message ?? "the worker failed"}\n`,
+      });
+      this.#fail("Python could not start");
+    };
+    if (self.crossOriginIsolated && typeof SharedArrayBuffer === "function") {
+      // Index 0 is Pyodide's interrupt; index 1 tells sleeping code that Stop was pressed.
+      this.interrupt = new Uint8Array(new SharedArrayBuffer(2));
+      this.worker.postMessage({ type: "init", interruptBuffer: this.interrupt.buffer });
+    } else {
+      this.interrupt = null;
+    }
+    this.#setState("starting", "Loading Python…");
+    this.worker.postMessage({ type: "start" });
+  }
+
+  #fail(text) {
+    for (const { reject } of this.pending.values()) {
+      reject(new Error(text));
+    }
+    this.pending.clear();
+    this.running = null;
+    this.worker?.terminate();
+    this.worker = null;
+    this.#setState("stopped", text);
+  }
+
+  #receive(message) {
+    const { type, id } = message;
+    if (type === "status") {
+      if (this.state !== "running") {
+        const ready = message.text === "Ready";
+        this.#setState(ready ? "ready" : "starting", message.text);
+      } else if (message.text !== "Ready") {
+        this.#emit("state", { state: "running", text: message.text });
+      }
+      return;
+    }
+    if (type === "output" || type === "figure" || type === "table") {
+      this.#emit(type, message);
+      return;
+    }
+    const waiting = this.pending.get(id);
+    if (!waiting) {
+      return;
+    }
+    this.pending.delete(id);
+    if (type === "done" || type === "error") {
+      this.running = null;
+      this.#setState("ready", "Ready");
+    }
+    waiting.resolve(message);
+  }
+
+  /**
+   * Run code. Resolves with the worker's "done" or "error" message.
+   * @param {{code: string, filename: string, files: object, fresh: boolean}} run
+   */
+  run({ code, filename, files, fresh }) {
+    this.start();
+    const id = this.nextId;
+    this.nextId += 1;
+    this.running = id;
+    if (this.interrupt) {
+      this.interrupt.fill(0);
+    }
+    this.#setState("running", "Running…");
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject, kind: "run" });
+      this.worker.postMessage({ type: "run", id, code, filename, cwd: "workspace", files, fresh });
+    });
+  }
+
+  /** Stop the run in progress. */
+  async stop() {
+    if (this.running === null) {
+      return;
+    }
+    const id = this.running;
+    if (this.interrupt) {
+      // First the flag that sleeping code checks (webrun.py): an interrupt that arrives while
+      // Python sleeps is lost in the event loop and leaves the sleep hanging. Then, for code
+      // that computes without sleeping, Pyodide's interrupt.
+      this.interrupt[1] = 1;
+      const ended = () => this.running !== id;
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      if (ended()) {
+        return;
+      }
+      this.interrupt[0] = 2; // SIGINT
+      const stopped = await new Promise((resolve) => {
+        const check = setInterval(() => {
+          if (this.running !== id) {
+            clearInterval(check);
+            resolve(true);
+          }
+        }, 50);
+        setTimeout(() => {
+          clearInterval(check);
+          resolve(this.running !== id);
+        }, 2000);
+      });
+      if (stopped) {
+        return;
+      }
+    }
+    this.restart("The run was stopped and Python restarted.");
+  }
+
+  restart(reason = "Python restarted.") {
+    const waiting = this.running !== null ? this.pending.get(this.running) : null;
+    this.worker?.terminate();
+    this.worker = null;
+    for (const [id, entry] of this.pending) {
+      if (entry.kind === "run") {
+        entry.resolve({ type: "error", id, text: `KeyboardInterrupt\n${reason}`, stopped: true });
+      } else {
+        entry.resolve({ type: "reply", id, value: null });
+      }
+    }
+    this.pending.clear();
+    this.running = null;
+    void waiting;
+    this.start();
+  }
+
+  /** Ask the editor's questions (completions, help, signatures); null when Python is busy. */
+  ask(type, payload, timeout = 8000) {
+    if (this.state !== "ready" || !this.worker) {
+      return Promise.resolve(null);
+    }
+    const id = this.nextId;
+    this.nextId += 1;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, {
+        resolve: (message) => resolve(message.value ?? null),
+        reject,
+        kind: "ask",
+      });
+      this.worker.postMessage({ type, id, ...payload });
+      setTimeout(() => {
+        if (this.pending.has(id)) {
+          this.pending.delete(id);
+          resolve(null);
+        }
+      }, timeout);
+    });
+  }
+}

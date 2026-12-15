@@ -1,0 +1,91 @@
+"""Mixing of the soil by tillage (DSSAT-CSM ``SoilMixing`` and ``SoilMix``).
+
+A tillage operation mixes a part (its mixing efficiency) of what the layers hold down to the
+tillage depth: that part is pooled and given back to the layers in proportion to their
+thickness. Every soil module calls these routines for its own state variables, as amounts per
+layer: the water, the sand, silt and clay, the organic matter and the inorganic nitrogen.
+
+Arrays keep their Fortran indices: layer 1 is the top layer.
+
+Fortran source: ``Soil/SoilUtilities/SoilMixing.for`` (``SoilMixing`` and, of the module
+``ModSoilMix``, ``SoilMix_1D``; ``SoilMix_2D`` does the same with one column of a
+two-dimensional array).
+"""
+
+from collections.abc import Sequence
+
+from cropsimpy.core.fortran import NL
+
+
+def soilmixing(
+    dlayr: Sequence[float], mixpct: float, nlayr: int, tdep: float, value_in: Sequence[float]
+) -> list[float]:
+    """Return the amounts of the layers after mixing the soil down to ``tdep`` (cm).
+
+    ``dlayr`` is the thickness of the layers (cm), ``mixpct`` the part of the soil that is
+    mixed (%) and ``value_in`` the amount that each layer holds.
+    """
+    value_mixed = list(value_in)
+    amt_2b_mixed = [0.0] * (NL + 1)
+    amt_unmixed = [0.0] * (NL + 1)
+    zlyr = [0.0] * (NL + 1)
+
+    # The soil layers within the tillage depth
+    cumdep = 0.0
+    summixed = 0.0
+    nlayrt = 0
+    for layer in range(1, nlayr + 1):
+        cumdep = cumdep + dlayr[layer]
+        zlyr[layer] = dlayr[layer]
+        if cumdep < tdep:
+            amt_2b_mixed[layer] = value_in[layer] * mixpct / 100.0
+            amt_unmixed[layer] = value_in[layer] - amt_2b_mixed[layer]
+            summixed = summixed + amt_2b_mixed[layer]
+        elif abs(tdep - cumdep) < 0.5 or tdep < cumdep:
+            zlyr[layer] = zlyr[layer] - (cumdep - tdep)
+            amt_2b_mixed[layer] = value_in[layer] * zlyr[layer] / dlayr[layer] * mixpct / 100.0
+            amt_unmixed[layer] = value_in[layer] - amt_2b_mixed[layer]
+            summixed = summixed + amt_2b_mixed[layer]
+            nlayrt = layer
+            break
+    else:
+        # DSSAT-CSM does not set the number of tilled layers here: it uses the one of the
+        # previous call, whichever it was.
+        raise NotImplementedError("tillage deeper than the soil profile is not simulated")
+
+    # The mixed part goes back to each layer.
+    for layer in range(1, nlayrt + 1):
+        value_mixed[layer] = summixed * zlyr[layer] / tdep + amt_unmixed[layer]
+
+    return value_mixed
+
+
+def soilmix(
+    var: list[float],
+    dltvar: list[float],
+    lb: int,
+    dlayr: Sequence[float],
+    mixpct: float,
+    nlayr: int,
+    tilldepth: float,
+) -> None:
+    """Add today's changes to a state variable of the layers and mix it (``SoilMix_1D``).
+
+    ``var`` is the state variable and ``dltvar`` its change of today, which becomes zero: the
+    modules add their rates after mixing. ``lb`` is the lower bound of the arrays in Fortran:
+    0 for those that also have a value for the soil surface, which is not mixed.
+    """
+    cval = [0.0] * (NL + 1)
+    for layer in range(1, nlayr + 1):
+        # Pseudo-integration
+        cval[layer] = var[layer] + dltvar[layer]
+
+    cval_mixed = soilmixing(dlayr, mixpct, nlayr, tilldepth, cval)
+
+    for layer in range(1, nlayr + 1):
+        var[layer] = cval_mixed[layer]
+        dltvar[layer] = 0.0
+
+    if lb == 0:
+        var[0] = var[0] + dltvar[0]
+        dltvar[0] = 0.0

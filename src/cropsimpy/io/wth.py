@@ -1,0 +1,213 @@
+"""Reader and writer of DSSAT weather files (``.WTH``).
+
+A weather file has a title line, a station section and a daily section::
+
+    *WEATHER DATA : Gainesville, Florida, USA
+
+    @ INSI      LAT     LONG  ELEV   TAV   AMP REFHT WNDHT
+      UFGA   29.630  -82.370    10  20.9  13.0  2.00  3.00
+    @DATE  SRAD  TMAX  TMIN  RAIN
+    78001   5.3  18.3  13.3   4.8
+
+The file is read as DSSAT-CSM reads it. The header line of a section ("@" in column 1) names
+its columns, which may come in any order, and a value is looked for under its header: a column
+ends at the last character of its header and begins after the header before it. Blank lines and
+lines that begin with "!" are skipped. The date is at the start of the line, as YYDDD or as
+YYYYDDD.
+
+Fortran sources: ``Weather/IPWTH_alt.for`` (``IPWTH``, ``IpWRec``), ``Utilities/READS.for``
+(``PARSE_HEADERS``, ``IGNORE``, ``IGNORE2``, ``IGNORE4``) and ``InputModule/MAKEFILEW.f90``
+(dates with four-digit years under a ``$WEATHER`` title).
+"""
+
+import math
+import re
+from operator import attrgetter
+from os import PathLike
+from pathlib import Path
+
+from cropsimpy.core.dates import from_yrdoy, to_yrdoy
+from cropsimpy.weather.weather import Weather, WeatherDay
+
+MISSING = -99
+
+# Fields of the station section in the order they are written, with the usual column widths.
+_STATION_WIDTHS = {
+    "insi": 6,
+    "lat": 9,
+    "long": 9,
+    "elev": 6,
+    "tav": 6,
+    "amp": 6,
+    "refht": 6,
+    "wndht": 6,
+    "cco2": 6,
+}
+# Fields of the daily section in the order they are written. IPWTH requires the first four.
+_DAILY_FIELDS = ("srad", "tmax", "tmin", "rain", "dewp", "wind", "par", "evap", "rhum", "vapr")
+_REQUIRED = _DAILY_FIELDS[:4]
+
+# Header codes of each section, with the other spellings that IPWTH accepts.
+_STATION = {name.upper(): name for name in _STATION_WIDTHS} | {
+    "WTHLAT": "lat",
+    "WTHLONG": "long",
+    "WELEV": "elev",
+    "CO2": "cco2",
+}
+_DAILY = {name.upper(): name for name in _DAILY_FIELDS} | {"TDEW": "dewp", "VPRS": "vapr"}
+
+_TITLE = re.compile(r"[*$]+\s*WEATHER(?:\s+DATA\b)?\s*:?\s*(.*)", re.IGNORECASE)
+
+_Column = tuple[str | None, int, int]  # field, and the slice of the line that holds its data
+
+
+def read_wth(*paths: str | PathLike[str]) -> Weather:
+    """Read one or more weather files of the same station as a single series.
+
+    The station header is taken from the first file and the days of all the files are put in
+    date order.
+    """
+    if not paths:
+        raise ValueError("no weather file to read")
+    weather, *others = (_read_file(path) for path in paths)
+    for other in others:
+        weather.days += other.days
+    weather.days.sort(key=attrgetter("date"))
+    return weather
+
+
+def _read_file(path: str | PathLike[str]) -> Weather:
+    title, columns, station, daily, days = "", None, None, None, []
+    for number, line in enumerate(_text(path).replace("\x00", " ").splitlines(), start=1):
+        if line.startswith("\x1a"):  # Ctrl-Z, the end-of-file mark of DOS
+            break
+        if not line.strip() or line[0] == "!":
+            continue
+        if line[0] == "@":
+            if columns is None:
+                columns = _columns(line, _STATION)
+            elif station is not None and daily is None:
+                # The first column is the date, whatever its header says.
+                daily = [column for column in _columns(line, _DAILY)[1:] if column[0]]
+        elif line[0] in "*$":
+            if daily is not None:  # a new section ends the daily records
+                break
+            if not title and (match := _TITLE.match(line)):
+                title = match[1].strip()
+        elif daily is not None:
+            try:
+                days.append(_day(line, daily))
+            except (ValueError, OverflowError):
+                raise ValueError(f"{path}, line {number}: no date in {line[:7]!r}") from None
+        elif columns is not None and station is None:
+            station = _station(line, columns)
+    if station is None or daily is None:
+        raise ValueError(f"{path}: the station section or the daily header is missing")
+    return Weather(**station, title=title, days=days)
+
+
+def _text(path: str | PathLike[str]) -> str:
+    data = Path(path).read_bytes()
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return data.decode("latin-1")
+
+
+def _columns(header: str, fields: dict[str, str]) -> list[_Column]:
+    """Return the columns of a header line: the field of each one and where its data are.
+
+    As in ``PARSE_HEADERS``, the header codes are separated by blanks, a "!" ends the header,
+    and the data of a column go from the blank after the previous code to the end of its own.
+    The field is ``None`` if the code is not one of ``fields``.
+    """
+    columns, start = [], 0
+    for match in re.finditer("[^ ]+", header.split("!")[0][1:]):
+        end = match.end() + 1  # the "@" in column 1 is not in the text searched
+        columns.append((fields.get(match[0].rstrip(".").upper()), start, end))
+        start = end + 1
+    return columns
+
+
+def _station(line: str, columns: list[_Column]) -> dict[str, str | float | None]:
+    station: dict[str, str | float | None] = {"insi": "", "lat": None, "long": None}
+    for field, start, end in columns:
+        if field:
+            text = line[start:end]
+            station[field] = text.strip() if field == "insi" else _number(text)
+    for field in ("lat", "long"):  # these are not optional: they keep the missing-value code
+        if station[field] is None:
+            station[field] = float(MISSING)
+    return station
+
+
+def _day(line: str, columns: list[_Column]) -> WeatherDay:
+    digits = 7 if line[:7].isdigit() else 5
+    date = from_yrdoy(int(line[:digits]))
+    return WeatherDay(date, **{field: _number(line[start:end]) for field, start, end in columns})
+
+
+def _number(text: str) -> float | None:
+    """Read a number as a list-directed ``READ`` does: the first item of the text.
+
+    ``None`` is returned for the missing value (-99) and for what IPWTH replaces with it: a
+    blank, a NaN and anything that is not a number.
+    """
+    try:
+        value = float(text.split()[0])
+    except (IndexError, ValueError):
+        return None
+    return value if math.isfinite(value) and value != MISSING else None
+
+
+def write_wth(weather: Weather, path: str | PathLike[str] | None = None) -> str:
+    """Return a weather series as the text of a ``.WTH`` file, and write it to ``path`` if given.
+
+    Dates are written as YYDDD when the two-digit years give back the same dates. Otherwise they
+    are written as YYYYDDD under a ``$WEATHER`` title, which is how DSSAT-CSM 4.8 knows them.
+    """
+    days = weather.days
+    digits = 7 if any(from_yrdoy(to_yrdoy(day.date) % 100000) != day.date for day in days) else 5
+    station = [name for name in _STATION_WIDTHS if name != "cco2" or weather.cco2 is not None]
+    daily = [
+        name
+        for name in _DAILY_FIELDS
+        if name in _REQUIRED or any(getattr(day, name) is not None for day in days)
+    ]
+    lines = [f"{'$' if digits == 7 else '*'}WEATHER DATA : {weather.title}".rstrip(), ""]
+    lines += _table(
+        station,
+        [_STATION_WIDTHS[name] for name in station],
+        [[weather.insi, *(_cell(getattr(weather, name)) for name in station[1:])]],
+    )
+    lines += _table(
+        ["date", *daily],
+        [digits, *(6 for _ in daily)],
+        [
+            [f"{to_yrdoy(day.date):07d}"[-digits:], *(_cell(getattr(day, name)) for name in daily)]
+            for day in days
+        ],
+    )
+    text = "\n".join(lines) + "\n"
+    if path is not None:
+        Path(path).write_text(text, encoding="utf-8")
+    return text
+
+
+def _cell(value: float | None) -> str:
+    return str(MISSING) if value is None else repr(float(value))
+
+
+def _table(names: list[str], widths: list[int], rows: list[list[str]]) -> list[str]:
+    """Lay out a header line and its data lines, each value right-aligned under its header.
+
+    The widths are the usual ones of the format. A column is widened if a value needs it, so
+    that a blank always separates it from the column before.
+    """
+    fitted = []
+    for i, (name, width) in enumerate(zip(names, widths)):
+        longest = max((len(row[i]) for row in rows), default=0)
+        fitted.append(max(width, len(name) + 1, longest + (1 if i else 0)))
+    lines = ["".join(map(str.rjust, row, fitted)) for row in [names, *rows]]
+    lines[0] = "@" + lines[0][1:].upper()
+    return lines

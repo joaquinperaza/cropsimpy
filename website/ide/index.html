@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>cropsimpy · Web IDE</title>
+    <meta
+      name="description"
+      content="Run the DSSAT crop models of cropsimpy in your browser: write Python, upload your own files, plot the results. Nothing is installed and nothing leaves your computer."
+    />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="../_runtime/monaco/vs/editor/editor.main.css" />
+    <link rel="stylesheet" href="ide.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <div id="app" class="loading">
+      <header id="titlebar">
+        <a class="brand" href="./" title="cropsimpy Web IDE">
+          <img src="icon.svg" alt="" width="20" height="20" />
+          <span class="brand-name">cropsimpy</span>
+          <span class="brand-sub">Web IDE</span>
+        </a>
+        <nav class="menus" aria-label="Menu">
+          <div class="menu">
+            <button type="button" class="menu-button" data-menu="file">File</button>
+            <div class="menu-items" data-menu-items="file" hidden>
+              <button type="button" data-command="newFile">New file<kbd>Alt+N</kbd></button>
+              <button type="button" data-command="newFolder">New folder</button>
+              <hr />
+              <button type="button" data-command="openFromComputer">Open from your computer…<kbd>Ctrl+O</kbd></button>
+              <button type="button" data-command="upload">Upload files…</button>
+              <hr />
+              <button type="button" data-command="save">Save<kbd>Ctrl+S</kbd></button>
+              <button type="button" data-command="downloadFile">Download this file<kbd>Ctrl+Shift+S</kbd></button>
+              <button type="button" data-command="downloadWorkspace">Download the workspace (.zip)</button>
+              <hr />
+              <button type="button" data-command="restoreData">Restore the example data</button>
+              <button type="button" data-command="resetWorkspace">Reset the workspace…</button>
+            </div>
+          </div>
+          <div class="menu">
+            <button type="button" class="menu-button" data-menu="run">Run</button>
+            <div class="menu-items" data-menu-items="run" hidden>
+              <button type="button" data-command="runFile">Run this file<kbd>Ctrl+Enter</kbd></button>
+              <button type="button" data-command="runSelection">Run the selection or line<kbd>Shift+Enter</kbd></button>
+              <button type="button" data-command="stop">Stop</button>
+              <hr />
+              <button type="button" data-command="restartPython">Restart Python</button>
+            </div>
+          </div>
+          <div class="menu">
+            <button type="button" class="menu-button" data-menu="view">View</button>
+            <div class="menu-items" data-menu-items="view" hidden>
+              <button type="button" data-command="showWelcome">Examples and home</button>
+              <button type="button" data-command="showHelp">Help</button>
+              <button type="button" data-command="showAbout">About cropsimpy</button>
+              <hr />
+              <button type="button" data-command="toggleSidebar">Toggle the side bar<kbd>Ctrl+B</kbd></button>
+              <button type="button" data-command="togglePanel">Toggle the panel<kbd>Ctrl+J</kbd></button>
+              <button type="button" data-command="toggleTheme">Light or dark theme</button>
+            </div>
+          </div>
+        </nav>
+        <div class="title-actions">
+          <button type="button" class="run-button" data-command="runFile" title="Run this file (Ctrl+Enter)">
+            <span aria-hidden="true">▶</span> Run
+          </button>
+          <button type="button" class="stop-button" data-command="stop" title="Stop the run" disabled>
+            <span aria-hidden="true">■</span> Stop
+          </button>
+          <a class="title-link" href="../" target="_blank" rel="noopener">Documentation</a>
+        </div>
+      </header>
+
+      <div id="main">
+        <nav id="activitybar" aria-label="Views">
+          <button type="button" class="activity" data-view="explorer" title="Explorer (Ctrl+B)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h7l2 2h9v13H3z" /></svg>
+          </button>
+          <button type="button" class="activity" data-command="showWelcome" title="Examples and home">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z" /></svg>
+          </button>
+          <button type="button" class="activity" data-command="showHelp" title="Help">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17v.5" />
+            </svg>
+          </button>
+          <button type="button" class="activity" data-command="showAbout" title="About cropsimpy">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 11v6M12 7.5v.5" />
+            </svg>
+          </button>
+        </nav>
+
+        <aside id="sidebar" aria-label="Explorer">
+          <div class="view-header">
+            <span>Workspace</span>
+            <div class="view-actions">
+              <button type="button" data-command="newFile" title="New file">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4M12 11v6M9 14h6" /></svg>
+              </button>
+              <button type="button" data-command="newFolder" title="New folder">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h6l2 2h10v12H3zM12 10v6M9 13h6" /></svg>
+              </button>
+              <button type="button" data-command="upload" title="Upload files">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 16v4h16v-4" /></svg>
+              </button>
+              <button type="button" data-command="collapseAll" title="Collapse folders">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+              </button>
+            </div>
+          </div>
+          <div id="tree" role="tree" tabindex="0"></div>
+          <div class="sidebar-note">
+            Files are kept in this browser only. Drop files here to upload them.
+          </div>
+        </aside>
+        <div id="sash-sidebar" class="sash sash-vertical" role="separator" aria-orientation="vertical"></div>
+
+        <section id="workbench">
+          <div id="tabs" role="tablist"></div>
+          <div id="editor-area">
+            <div id="editor"></div>
+            <div id="page" class="page" hidden></div>
+          </div>
+          <div id="sash-panel" class="sash sash-horizontal" role="separator" aria-orientation="horizontal"></div>
+          <section id="panel">
+            <div class="panel-header">
+              <div class="panel-tabs" role="tablist">
+                <button type="button" class="panel-tab" data-panel="console">Console <span class="badge" hidden></span></button>
+                <button type="button" class="panel-tab" data-panel="plots">Plots <span class="badge" hidden></span></button>
+                <button type="button" class="panel-tab" data-panel="tables">Tables <span class="badge" hidden></span></button>
+              </div>
+              <div class="panel-actions">
+                <button type="button" data-command="clearPanel" title="Clear">Clear</button>
+                <button type="button" data-command="togglePanel" title="Hide the panel (Ctrl+J)">✕</button>
+              </div>
+            </div>
+            <div id="console" class="panel-body" data-panel-body="console" tabindex="0"></div>
+            <div id="plots" class="panel-body" data-panel-body="plots" hidden></div>
+            <div id="tables" class="panel-body" data-panel-body="tables" hidden></div>
+          </section>
+        </section>
+      </div>
+
+      <footer id="statusbar">
+        <span id="python-status" class="status-item"><span class="dot"></span><span class="text">Python is starting…</span></span>
+        <span class="status-spacer"></span>
+        <span id="cursor-status" class="status-item"></span>
+        <span id="language-status" class="status-item"></span>
+        <span class="status-item">cropsimpy</span>
+      </footer>
+    </div>
+
+    <div id="contextmenu" class="menu-items floating" hidden></div>
+    <div id="dialog-backdrop" hidden>
+      <form id="dialog" method="dialog">
+        <p id="dialog-message"></p>
+        <input id="dialog-input" type="text" autocomplete="off" spellcheck="false" />
+        <div class="dialog-buttons">
+          <button type="button" id="dialog-cancel">Cancel</button>
+          <button type="submit" id="dialog-ok">OK</button>
+        </div>
+      </form>
+    </div>
+    <div id="lightbox" hidden></div>
+    <div id="drop-hint" hidden>Drop the files to upload them to the workspace</div>
+    <input id="open-input" type="file" hidden />
+    <input id="upload-input" type="file" multiple hidden />
+    <noscript>The Web IDE needs JavaScript.</noscript>
+  </body>
+</html>

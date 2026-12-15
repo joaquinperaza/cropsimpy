@@ -1,0 +1,377 @@
+"""The CERES-Maize model (DSSAT-CSM model ``MZCER``).
+
+`Mzcer` is what the simulation driver talks to. It follows the phase protocol of DSSAT-CSM:
+it is initialized once, and then every day it is asked to integrate and for its outputs.
+CERES-Maize has no rates of its own: it computes the day's growth in the ``INTEGR`` phase,
+when the soil and the soil-plant-atmosphere modules have already integrated theirs.
+
+Fortran source: ``Plant/CERES-Maize/MZ_CERES.for``, the daily and end-of-season values written
+by ``MZ_OPGROW.for``, ``MZ_OPNIT.for`` and ``MZ_OPHARV.for``, and
+``Plant/CERES-SharedFiles/HResCeres.for`` (``HRes_Ceres``).
+"""
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+from cropsimpy.core.dates import timdif
+from cropsimpy.core.fortran import NL, one_based
+from cropsimpy.crops.mzcer.grosub import grosub, grosub_output, grosub_seasend, grosub_seasinit
+from cropsimpy.crops.mzcer.init import Inputs, init
+from cropsimpy.crops.mzcer.phenol import phenol, phenol_seasinit
+from cropsimpy.crops.mzcer.roots import rootgr, rootgr_seasinit
+from cropsimpy.crops.mzcer.state import State
+from cropsimpy.crops.opstress import OpStress
+from cropsimpy.crops.summary import Summary
+
+
+@dataclass
+class Environment:
+    """What the other modules tell the crop on a given day.
+
+    Per-layer values are lists with one item per soil layer, top layer first.
+    """
+
+    yrdoy: int
+    das: int  # Days from the day before the start of the simulation
+    srad: float  # Solar radiation, MJ m-2 d-1
+    tmax: float  # deg C
+    tmin: float  # deg C
+    rain: float  # mm
+    co2: float  # vpm
+    dayl: float  # Day length, h
+    twilen: float  # Day length including civil twilight, h
+    snow: float = 0.0  # Snow on the ground, mm
+    sw: Sequence[float] = ()  # Soil water, cm3/cm3
+    no3: Sequence[float] = ()  # Nitrate, mg N per kg soil
+    nh4: Sequence[float] = ()  # Ammonium, mg N per kg soil
+    eo: float = 0.0  # Potential evapotranspiration, mm/d
+    eop: float = 0.0  # Potential plant transpiration, mm/d
+    ep: float = 0.0  # Plant transpiration, mm/d
+    et: float = 0.0  # Evapotranspiration, mm/d
+    evap: float = 0.0  # Evaporation from the soil and the mulch, mm/d
+    trwup: float = 0.0  # Potential root water uptake, cm/d
+    yrend: int = -99  # Date on which the season ends, once the management module knows it
+
+
+@dataclass
+class SoilLayers:
+    """Properties of the soil layers that the crop needs. One item per layer, top first."""
+
+    dlayr: Sequence[float]  # Thickness, cm
+    ds: Sequence[float]  # Depth of the base, cm
+    ll: Sequence[float]  # Lower limit, cm3/cm3
+    dul: Sequence[float]  # Drained upper limit, cm3/cm3
+    sat: Sequence[float]  # Saturation, cm3/cm3
+    shf: Sequence[float]  # Root growth (soil hospitality) factor, 0-1
+    kg2ppm: Sequence[float]  # Conversion from kg/ha to mg/kg
+
+
+class Mzcer:
+    """CERES-Maize."""
+
+    def __init__(self, inputs: Inputs, soil: SoilLayers) -> None:
+        """Read the inputs and start the season (the ``RUNINIT`` and ``SEASINIT`` phases)."""
+        self.state = s = State()
+        init(s, inputs)
+        s.nlayr = len(soil.dlayr)
+        self.update_soil(soil)
+        self.opstress = OpStress()
+
+        s.stgdoy[14] = s.yrsim
+        s.mdate = -99
+        phenol_seasinit(s)
+        grosub_seasinit(s)
+        rootgr_seasinit(s)
+        # MZ_OPGROW, MZ_OPNIT
+        s.cumsensurf = 0.0
+        s.cumsensoil = 0.0
+        s.cumsensurfn = 0.0
+        s.cumsensoiln = 0.0
+        # MZ_OPHARV: it sets the date of silking back to "not reached".
+        s.maxlai_opharv = 0.0
+        s.yremrg = -99
+        s.isdate = -99
+        self.opstress.seasinit()
+
+    def update_soil(self, soil: SoilLayers) -> None:
+        """Take the properties of the soil layers, which the soil module may change daily."""
+        s = self.state
+        s.dlayr = one_based(soil.dlayr)
+        s.ds = one_based(soil.ds)
+        s.ll = one_based(soil.ll)
+        s.dul = one_based(soil.dul)
+        s.sat = one_based(soil.sat)
+        s.shf = one_based(soil.shf)
+        s.kg2ppm = one_based(soil.kg2ppm)
+
+    def _take(self, env: Environment) -> None:
+        s = self.state
+        s.yrdoy = env.yrdoy
+        s.das = env.das
+        s.srad = env.srad
+        s.tmax = env.tmax
+        s.tmin = env.tmin
+        s.co2 = env.co2
+        s.dayl = env.dayl
+        s.twilen = env.twilen
+        s.snow = env.snow
+        s.sw = one_based(env.sw)
+        s.no3 = one_based(env.no3)
+        s.nh4 = one_based(env.nh4)
+        s.eop = env.eop
+        s.trwup = env.trwup
+        s.yrend = env.yrend
+
+    def rate(self) -> None:
+        """Nothing is computed in the ``RATE`` phase; yesterday's senescence is forgotten.
+
+        The driver (``PLANT``) sets the senesced matter to zero when the day starts, once the
+        soil has taken it.
+        """
+        s = self.state
+        s.senesce_reswt = [0.0] * (NL + 1)
+        s.senesce_reslig = [0.0] * (NL + 1)
+        s.senesce_rese = [0.0] * (NL + 1)
+
+    def integrate(self, env: Environment) -> None:
+        """Develop and grow the crop for a day (the ``INTEGR`` phase).
+
+        ``env`` holds today's weather, the potential transpiration and root water uptake that
+        the soil-plant-atmosphere module computed for today, and the water and the nitrogen
+        of the soil after today's integration of the soil modules.
+        """
+        s = self.state
+        self._take(env)
+
+        if s.yrdoy == s.yrplt or s.istage != 7:
+            phenol(s)
+
+        if s.istage > 0 and s.istage <= 6:
+            grosub(s)
+        else:
+            s.uno3 = [0.0] * (NL + 1)
+            s.unh4 = [0.0] * (NL + 1)
+            s.puptake = [0.0] * (NL + 1)
+            s.swfac = 1.0
+
+        if s.iswwat == "Y":
+            s.depmax = s.ds[s.nlayr]
+            rootgr(s)
+
+    @property
+    def mature(self) -> bool:
+        """True once the crop has reached maturity or has failed."""
+        return self.state.mdate > 0
+
+    def output(self, env: Environment) -> tuple[dict[str, float], dict[str, float]]:
+        """Return today's values of ``PlantGro.OUT`` and of ``PlantN.OUT`` (``OUTPUT`` phase).
+
+        The keys are DSSAT's output codes. Call it after `integrate`, from the planting day on.
+        """
+        s = self.state
+        s.yrdoy = env.yrdoy
+        s.das = env.das
+        s.yrend = env.yrend
+        if s.yrdoy == s.yrend:
+            s.stgdoy[16] = s.yrend
+
+        if s.yrdoy >= s.yrplt:
+            grosub_output(s)
+
+        growth = self._opgrow()
+        nitrogen = self._opnit()
+
+        # MZ_OPHARV: the maximum leaf area index and the environment from planting to harvest
+        s.maxlai_opharv = max(s.maxlai_opharv, s.xlai)
+        active = False
+        if s.yrdoy >= s.yrplt:
+            active = s.stgdoy[16] < 0 or (s.stgdoy[16] > 0 and s.yrdoy < s.stgdoy[16])
+        self.opstress.output(
+            active, env.tmax, env.tmin, env.rain, env.dayl, env.srad, env.co2,
+            env.et, env.ep, env.eo, env.evap,
+        )  # fmt: skip
+        return growth, nitrogen
+
+    def _opgrow(self) -> dict[str, float]:
+        """Return the variables of ``PlantGro.OUT`` (``MZ_OPGROW``)."""
+        s = self.state
+        nlayr = s.nlayr
+        year, doy = divmod(s.yrdoy, 1000)
+        podwtd = 0.0
+        dap = max(0, timdif(s.yrplt, s.yrdoy))
+        if dap > s.das:
+            dap = 0
+
+        # Cumulative senescence
+        s.cumsensurf = s.cumsensurf + s.senesce_reswt[0]
+        for layer in range(1, nlayr + 1):
+            s.cumsensoil = s.cumsensoil + s.senesce_reswt[layer]
+
+        if s.seedno > 0.0:
+            sdsize = s.sdwt / s.seedno * 1000.0
+        else:
+            sdsize = 0.0
+
+        record = {
+            "YEAR": year,
+            "DOY": doy,
+            "DAS": s.das,
+            "DAP": dap,
+            "L#SD": s.vstage,
+            "GSTD": s.rstage,
+            "LAID": s.xlai,
+            "LWAD": s.wtlf * 10.0,
+            "SWAD": s.stmwto * 10.0,
+            "GWAD": s.sdwt * 10.0,
+            "RWAD": s.rtwt * 10.0 * s.pltpop,
+            "VWAD": s.wtlf * 10.0 + s.stmwto * 10.0,
+            "CWAD": s.topwt * 10.0,
+            "G#AD": s.seedno,
+            "GWGD": sdsize,
+            "HIAD": s.hi,
+            "PWAD": s.podwt * 10.0,
+            "P#AD": s.podno,
+            # Stresses of the day: with an output every day, the mean since the last output.
+            "WSPD": 1.0 - s.swfac,
+            "WSGD": 1.0 - s.turfac,
+            "NSTD": 1.0 - s.nstres,
+            "EWSD": s.satfac,
+            "PST1A": 1.0 - s.pstres1,
+            "PST2A": 1.0 - s.pstres2,
+            "KSTD": 1.0 - s.kstres,
+            "LN%D": s.pcnl,
+            "SH%D": s.shelpc,
+            "HIPD": s.hip,
+            "PWDD": podwtd * 10.0,
+            "PWTD": (podwtd + s.podwt) * 10.0,
+            "SLAD": s.sla,
+            "CHTD": s.canht,
+            "CWID": s.canwh,
+            "RDPD": s.rtdep / 100.0,
+        }
+        # Root length density of the first layers: at least 4 and at most 10.
+        for layer in range(1, min(10, max(4, nlayr)) + 1):
+            record[f"RL{layer}D"] = s.rlv[layer]
+        record.update(
+            {
+                "CDAD": s.wtco * 10.0,
+                "LDAD": s.wtlo * 10.0,
+                "SDAD": s.wtso * 10.0,
+                "SNW0C": s.cumsensurf,
+                "SNW1C": s.cumsensoil,
+                "DTTD": s.dtt,
+            }
+        )
+        return record
+
+    def _opnit(self) -> dict[str, float]:
+        """Return the variables of ``PlantN.OUT`` (``MZ_OPNIT``)."""
+        s = self.state
+        year, doy = divmod(s.yrdoy, 1000)
+
+        # Cumulative N senesced
+        s.cumsensurfn = s.cumsensurfn + s.senesce_rese[0]
+        for layer in range(1, s.nlayr + 1):
+            s.cumsensoiln = s.cumsensoiln + s.senesce_rese[layer]
+
+        return {
+            "YEAR": year,
+            "DOY": doy,
+            "DAS": s.das,
+            "DAP": max(0, timdif(s.yrplt, s.yrdoy)),
+            "CNAD": s.wtncan * 10.0,
+            "GNAD": s.wtnsd * 10.0,
+            "VNAD": s.wtnveg * 10.0,
+            "GN%D": s.pcngrn,
+            "VN%D": s.pcnveg,
+            "NUPC": s.wtnup * 10.0,
+            "LNAD": s.wtnlf * 10.0,
+            "SNAD": s.wtnst * 10.0,
+            "LN%D": s.pcnl,
+            "SN%D": s.pcnst,
+            "RN%D": s.pcnrt,
+            "SNN0C": s.cumsensurfn,
+            "SNN1C": s.cumsensoiln,
+        }
+
+    def summary(
+        self, hdate: int, totir: float = 0.0, cep: float = 0.0, cumnit: float = 0.0
+    ) -> Summary:
+        """Return the end-of-season results (the ``SEASEND`` phase).
+
+        ``hdate`` is the last day of the season, ``totir`` the irrigation applied during it
+        (mm), ``cep`` the transpiration (mm) and ``cumnit`` the fertilizer N applied (kg/ha).
+        """
+        s = self.state
+        grosub_seasend(s)
+
+        # MZ_OPHARV
+        stovsenes = s.senesce_reswt[0]
+        yrnr1 = s.isdate
+        if s.topwt > 0.0 and s.yield_ >= 0.0:
+            s.hi = s.yield_ / (s.topwt * 10.0)
+        else:
+            s.hi = 0.0
+
+        # Yield harvested (100% by default) and by-product harvested (none by default).
+        # Senesced leaves stay on the plant and are part of the by-product.
+        s.sdwt = s.yield_ / 10.0
+        sdwtam = s.sdwt
+        s.sdwtah = s.sdwt * s.harvfrac[1]
+        s.bwah = (s.stover + stovsenes) * s.harvfrac[2]
+        pbioms = s.topwt * 10.0
+
+        dnr0 = timdif(s.yrplt, s.yremrg) if s.yremrg > 0 and s.yrplt > 0 else -99
+        if dnr0 <= 0 or s.yrplt <= 0:
+            s.yremrg = -99
+
+        def days_after_planting(yrdoy: int) -> int:
+            return timdif(s.yrplt, yrdoy) if yrdoy > 0 and s.yrplt > 0 else -99
+
+        values = {
+            "PDAT": s.yrplt,
+            "EDAT": s.yremrg,
+            "ADAT": yrnr1,
+            "MDAT": s.mdate,
+            "HDAT": hdate,
+            # Days after planting, as the wheat and barley model reports them.
+            "EDAP": days_after_planting(s.yremrg),
+            "ADAP": days_after_planting(yrnr1),
+            "MDAP": days_after_planting(s.mdate),
+            "CWAM": s.topwt * 10.0,
+            "HWAM": sdwtam * 10.0,
+            "HWAH": s.sdwtah * 10.0,
+            "BWAH": s.bwah,
+            "HWUM": s.skerwt,
+            "H#AM": s.seedno,
+            "H#UM": s.gpp,
+            "NFXM": 0.0,
+            "NUCM": s.wtnup * 10.0,
+            "CNAM": s.wtncan * 10.0,
+            "GNAM": s.gnup,
+            "PWAM": s.podwt * 10.0,
+            "LAIX": s.maxlai_opharv,
+            "HIAM": s.hi,
+            "CRST": s.cropstatus,
+        }
+        values.update(
+            self.opstress.seasend(s.yield_, pbioms, totir, cep, cumnit, values["NUCM"], s.iswnit)
+        )
+
+        self._hres_ceres()
+        # The senesced matter is set to zero for the next season.
+        s.senesce_reswt = [0.0] * (NL + 1)
+        s.senesce_reslig = [0.0] * (NL + 1)
+        s.senesce_rese = [0.0] * (NL + 1)
+        return Summary(values)
+
+    def _hres_ceres(self) -> None:
+        """Compute the residues that the crop leaves at harvest (``HRes_Ceres``).
+
+        DSSAT-CSM computes them only when a rotation is simulated: a single season leaves
+        none to the soil.
+        """
+        s = self.state
+        s.harvres_reswt = [0.0] * (NL + 1)
+        s.harvres_reslig = [0.0] * (NL + 1)
+        s.harvres_rese = [0.0] * (NL + 1)

@@ -1,0 +1,71 @@
+cropsimpy
+Copyright (c) 2026, cropsimpy contributors
+
+cropsimpy is a pure-Python port of the DSSAT Cropping System Model (DSSAT-CSM):
+
+    https://github.com/DSSAT/dssat-csm-os
+
+DSSAT-CSM is distributed under the BSD 3-Clause License. cropsimpy is derived
+from it and is distributed under the same license (see LICENSE).
+
+cropsimpy is an independent project. It is not affiliated with, sponsored by
+or endorsed by the DSSAT Foundation.
+
+Translated code and data
+------------------------
+
+Whenever code from DSSAT-CSM is translated into cropsimpy, the copyright
+notice of DSSAT-CSM must be kept in this file, as its BSD 3-Clause License
+requires for redistributions.
+
+cropsimpy contains code translated from DSSAT-CSM v4.8.6.4 (each module names
+its Fortran source files in its docstring) and these files copied from it:
+
+    src/cropsimpy/data/CO2048.WDA, FERCH048.SDA, RESCH048.SDA
+    tests/data/inputs/WHCER048.CUL, WHCER048.ECO, WHCER048.SPE
+    tests/data/inputs/BACER048.CUL, BACER048.ECO, BACER048.SPE
+    tests/data/inputs/MZCER048.CUL, MZCER048.ECO, MZCER048.SPE
+
+The documentation and the Web IDE also serve Pyodide, its Python packages, Monaco and
+CodeMirror, each under its own license (listed in _runtime/THIRD-PARTY.txt on the site).
+
+The copyright notice and license of DSSAT-CSM follow.
+
+    Copyright (c) 2021, DSSAT Foundation
+    All rights reserved.
+
+    Redistribution and use in source and binary forms, with or without
+    modification, are permitted provided that the following conditions are
+    met:
+
+    1. Redistributions of source code must retain the above copyright notice,
+       this list of conditions and the following disclaimer.
+
+    2. Redistributions in binary form must reproduce the above copyright
+       notice, this list of conditions and the following disclaimer in the
+       documentation and/or other materials provided with the distribution.
+
+    3. Neither the name of the copyright holder nor the names of its
+       contributors may be used to endorse or promote products derived from
+       this software without specific prior written permission.
+
+    THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS
+    IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO,
+    THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+    PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR
+    CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+    EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+    PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+    PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+    LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+    NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+    SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+Test data
+---------
+
+The experiment, observed-data, weather and soil files in tests/data/inputs
+and website/data come from the DSSAT data repository
+(https://github.com/DSSAT/dssat-csm-data, v4.8.6.0), which does not state a
+license. The outputs in tests/data were produced by
+running DSSAT-CSM v4.8.6.4 on those files. See tests/data/README.md.

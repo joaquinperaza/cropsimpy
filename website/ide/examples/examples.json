@@ -1,0 +1,130 @@
+{
+  "examples": [
+    {
+      "file": "wheat_first_simulation.py",
+      "title": "Your first simulation",
+      "crop": "wheat",
+      "topic": "basics",
+      "description": "Run a treatment of a wheat experiment in Kansas, print its results and plot leaf area, biomass and grain."
+    },
+    {
+      "file": "barley_first_simulation.py",
+      "title": "First simulation: barley",
+      "crop": "barley",
+      "topic": "basics",
+      "description": "Run dryland barley in Syria, taking the cultivar from the treatment, and plot its growth and its water and nitrogen stress."
+    },
+    {
+      "file": "maize_first_simulation.py",
+      "title": "First simulation: maize",
+      "crop": "maize",
+      "topic": "basics",
+      "description": "Run irrigated maize in Florida and print its yield components; the maize model names some daily variables differently."
+    },
+    {
+      "file": "compare_treatments.py",
+      "title": "Compare all the treatments",
+      "crop": "all",
+      "topic": "basics",
+      "description": "Run every treatment of an experiment of any of the three crops and show their results in a table and a bar chart."
+    },
+    {
+      "file": "wheat_sowing_date_nitrogen.py",
+      "title": "Sowing date by nitrogen dose",
+      "crop": "wheat",
+      "topic": "management",
+      "description": "Simulate a grid of sowing dates and nitrogen doses and show the yield of each combination as a heatmap."
+    },
+    {
+      "file": "maize_irrigation_scenarios.py",
+      "title": "Irrigation scenarios",
+      "crop": "maize",
+      "topic": "management",
+      "description": "Compare rainfed, the experiment's irrigations and fixed schedules: yield, water productivity and water stress through the season."
+    },
+    {
+      "file": "maize_plant_population.py",
+      "title": "Plant population",
+      "crop": "maize",
+      "topic": "management",
+      "description": "Sow maize from 2 to 16 plants/m² at two nitrogen levels and plot the yield and its components."
+    },
+    {
+      "file": "maize_nitrogen_economic_optimum.py",
+      "title": "Nitrogen response and economic optimum",
+      "crop": "maize",
+      "topic": "management",
+      "description": "Fit a quadratic-plateau curve to the simulated N response, find the economic optimum dose for given prices and see where the N went."
+    },
+    {
+      "file": "barley_rain_and_warming.py",
+      "title": "Drier, wetter and warmer seasons",
+      "crop": "barley",
+      "topic": "weather",
+      "description": "Scale the rain of every day and add degrees to the temperatures, and see how yield and season length respond."
+    },
+    {
+      "file": "wheat_uruguay_seasons.py",
+      "title": "26 seasons at La Estanzuela, Uruguay",
+      "crop": "wheat",
+      "topic": "weather",
+      "description": "Adapt an experiment to sow wheat every year from 1966 to 1991 on a Uruguayan soil, and relate the distribution of yields to the season rain."
+    },
+    {
+      "file": "maize_calibrate_cultivar.py",
+      "title": "Calibrate a cultivar",
+      "crop": "maize",
+      "topic": "calibration",
+      "description": "Fit P1 and P5 to the observed silking and maturity by grid search, then G2 and G3 to yield and grain weight with scipy.optimize."
+    },
+    {
+      "file": "validation_end_of_season.py",
+      "title": "Simulated against observed at harvest",
+      "crop": "all",
+      "topic": "validation",
+      "description": "Compare every treatment of the three experiments with their FileA: 1:1 plots, RMSE, bias and Willmott's d."
+    },
+    {
+      "file": "validation_in_season.py",
+      "title": "Simulated against observed during the season",
+      "crop": "wheat",
+      "topic": "validation",
+      "description": "Draw the observations of the FileT over the simulated leaf area and biomass of every treatment, with the fit of each."
+    },
+    {
+      "file": "wheat_growth_partitioning.py",
+      "title": "Biomass by organ, leaves and tillers",
+      "crop": "wheat",
+      "topic": "plots",
+      "description": "Follow the crop through the season: biomass stacked by organ, leaf area index, tillers per m² and leaves on the main stem."
+    },
+    {
+      "file": "wheat_soil_water.py",
+      "title": "Soil water by layer",
+      "crop": "wheat",
+      "topic": "plots",
+      "description": "A heatmap of the water content of every soil layer through the season, with the rain, the irrigation and the evapotranspiration."
+    },
+    {
+      "file": "maize_soil_nitrogen.py",
+      "title": "Soil nitrate and nitrogen uptake",
+      "crop": "maize",
+      "topic": "plots",
+      "description": "A heatmap of the nitrate of every soil layer, with the fertilizer, the water and the N taken up, mineralized and leached."
+    },
+    {
+      "file": "barley_weather_from_csv.py",
+      "title": "Use your own weather (CSV)",
+      "crop": "barley",
+      "topic": "data",
+      "description": "Read daily weather from a CSV file with pandas, check it, build a Weather, save it as .WTH and JSON and simulate with it."
+    },
+    {
+      "file": "barley_export_results.py",
+      "title": "Export results to CSV and JSON",
+      "crop": "barley",
+      "topic": "data",
+      "description": "Write the daily outputs and the end-of-season results of a simulation to output/, as CSV and JSON files."
+    }
+  ]
+}

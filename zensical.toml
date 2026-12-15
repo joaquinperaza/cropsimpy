@@ -1,0 +1,61 @@
+[project]
+site_name = "cropsimpy"
+site_url = "https://cropsimpy.agronomia.uy/"
+site_description = "A pure-Python implementation of the DSSAT Cropping System Model (DSSAT-CSM)"
+site_author = "Joaquín Peraza and Gonzalo Rizzo"
+copyright = "Copyright &copy; 2026 cropsimpy contributors"
+docs_dir = "docs"
+extra_css = ["stylesheets/runner.css"]
+extra_javascript = ["javascripts/runner.js"]
+nav = [
+  { "Home" = "index.md" },
+  { "Web IDE" = "/ide/" },
+]
+
+[project.theme]
+language = "en"
+font = false  # No fonts from Google: the site loads nothing from other sites.
+features = [
+  "content.code.copy",
+  "navigation.footer",
+  "navigation.indexes",
+  "navigation.instant",
+  "navigation.path",
+  "navigation.sections",
+  "navigation.tabs",
+  "navigation.top",
+  "search.highlight",
+]
+
+[project.markdown_extensions]
+admonition = {}
+attr_list = {}
+md_in_html = {}
+toc.permalink = true
+pymdownx.details = {}
+pymdownx.highlight.anchor_linenums = true
+pymdownx.highlight.line_spans = "__span"
+pymdownx.highlight.pygments_lang_class = true
+pymdownx.inlinehilite = {}
+pymdownx.snippets.base_path = ["."]
+pymdownx.superfences.custom_fences = [
+  { name = "pyrun", class = "pyrun", format = "pymdownx.superfences.fence_code_format" },
+]
+pymdownx.tabbed.alternate_style = true
+
+[project.plugins.mkdocstrings.handlers.python]
+paths = ["src"]
+
+[project.plugins.mkdocstrings.handlers.python.options]
+docstring_style = "google"
+members_order = "source"
+show_root_heading = true
+show_symbol_type_heading = true
+show_symbol_type_toc = true
+separate_signature = true
+show_signature_annotations = true
+signature_crossrefs = true
+extensions = ["website/griffe_comments.py"]
+
+[project.plugins.api-autonav]
+modules = ["src/cropsimpy"]

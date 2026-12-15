@@ -1,0 +1,222 @@
+/* Live examples: the editor, its toolbar and the output. Colours come from the theme. */
+
+.pyrun-cell {
+  margin: 1em 0;
+  border: 0.05rem solid var(--md-default-fg-color--lightest);
+  border-radius: 0.2rem;
+  overflow: hidden;
+  font-size: 0.85em;
+}
+
+/* Before the script runs, and without JavaScript, the example is a plain code block. */
+pre.pyrun {
+  padding: 0.8em 1em;
+  background-color: var(--md-code-bg-color);
+  color: var(--md-code-fg-color);
+  border-radius: 0.2rem;
+  overflow-x: auto;
+}
+
+.pyrun-editor .CodeMirror {
+  height: auto;
+  padding: 0.4em 0.3em;
+  background-color: var(--md-code-bg-color);
+  color: var(--md-code-fg-color);
+  font-family: var(--md-code-font-family), monospace;
+  font-size: 1em;
+  line-height: 1.5;
+}
+
+.pyrun-editor .CodeMirror-cursor {
+  border-left-color: var(--md-code-fg-color);
+}
+
+.pyrun-editor .CodeMirror-selected {
+  background-color: var(--md-code-hl-color--light, rgba(128, 128, 128, 0.25));
+}
+
+.pyrun-editor .cm-keyword,
+.pyrun-editor .cm-operator.cm-keyword {
+  color: var(--md-code-hl-keyword-color);
+}
+
+.pyrun-editor .cm-string {
+  color: var(--md-code-hl-string-color);
+}
+
+.pyrun-editor .cm-number {
+  color: var(--md-code-hl-number-color);
+}
+
+.pyrun-editor .cm-comment {
+  color: var(--md-code-hl-comment-color);
+  font-style: italic;
+}
+
+.pyrun-editor .cm-def,
+.pyrun-editor .cm-builtin {
+  color: var(--md-code-hl-function-color);
+}
+
+.pyrun-editor .cm-variable,
+.pyrun-editor .cm-variable-2,
+.pyrun-editor .cm-property,
+.pyrun-editor .cm-operator {
+  color: var(--md-code-fg-color);
+}
+
+.pyrun-editor textarea {
+  display: block;
+  width: 100%;
+  padding: 0.8em 1em;
+  border: 0;
+  background-color: var(--md-code-bg-color);
+  color: var(--md-code-fg-color);
+  font-family: var(--md-code-font-family), monospace;
+  font-size: 1em;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.pyrun-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0.4em 0.6em;
+  border-top: 0.05rem solid var(--md-default-fg-color--lightest);
+  background-color: var(--md-default-bg-color);
+}
+
+.pyrun-button {
+  padding: 0.25em 0.9em;
+  border: 0.05rem solid var(--md-default-fg-color--lighter);
+  border-radius: 0.2rem;
+  background-color: transparent;
+  color: var(--md-default-fg-color);
+  font: inherit;
+  cursor: pointer;
+}
+
+.pyrun-button[hidden] {
+  display: none;
+}
+
+.pyrun-button:hover:not(:disabled),
+.pyrun-button:focus-visible {
+  border-color: var(--md-accent-fg-color);
+  color: var(--md-accent-fg-color);
+}
+
+.pyrun-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.pyrun-run {
+  border-color: var(--md-primary-fg-color);
+  color: var(--md-primary-fg-color);
+  font-weight: 700;
+}
+
+/* The most visible button: open the example in the Web IDE. */
+.pyrun-ide {
+  border-color: #2e7d32;
+  background-color: #2e7d32;
+  color: #fff;
+  font-weight: 700;
+}
+
+.pyrun-ide:hover,
+.pyrun-ide:focus-visible {
+  border-color: #1b5e20;
+  background-color: #1b5e20;
+  color: #fff;
+}
+
+.pyrun-status {
+  margin-left: auto;
+  color: var(--md-default-fg-color--light);
+  font-size: 0.9em;
+}
+
+.md-typeset pre.pyrun-output {
+  max-height: 28em;
+  margin: 0;
+  padding: 0.7em 1em;
+  border-top: 0.05rem solid var(--md-default-fg-color--lightest);
+  border-radius: 0;
+  background-color: var(--md-default-bg-color);
+  color: var(--md-default-fg-color);
+  font-family: var(--md-code-font-family), monospace;
+  line-height: 1.45;
+  overflow: auto;
+  white-space: pre;
+}
+
+.pyrun-output[hidden] {
+  display: none;
+}
+
+.pyrun-error {
+  color: var(--md-code-hl-special-color, #c62828);
+}
+
+/* Figures and tables shown by an example. */
+.pyrun-visuals {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8em;
+  padding: 0.8em 1em;
+  border-top: 0.05rem solid var(--md-default-fg-color--lightest);
+  background-color: #fff;
+}
+
+.pyrun-visuals[hidden] {
+  display: none;
+}
+
+.pyrun-figure {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+
+.pyrun-table {
+  max-height: 24em;
+  overflow: auto;
+  color: #222;
+  font-size: 0.9em;
+}
+
+.md-typeset .pyrun-table table {
+  display: table;
+  margin: 0;
+  font-size: 1em;
+  border-collapse: collapse;
+}
+
+.md-typeset .pyrun-table th,
+.md-typeset .pyrun-table td {
+  padding: 0.25em 0.7em;
+  border-bottom: 0.05rem solid #e3e3e3;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.md-typeset .pyrun-table th {
+  position: sticky;
+  top: 0;
+  background-color: #f5f5f5;
+}
+
+.pyrun-table-title {
+  margin-bottom: 0.3em;
+  font-weight: 700;
+}
+
+.pyrun-table-note {
+  margin-top: 0.3em;
+  color: #777;
+}

@@ -1,0 +1,108 @@
+# The website of cropsimpy, https://cropsimpy.agronomia.uy: the documentation and the Web IDE.
+#
+# Build from the root of the repository:
+#   docker build -f website/Dockerfile -t cropsimpy-docs .
+#
+# The site is static. The live examples of the documentation and the code of the Web IDE (/ide/)
+# run in the reader's browser with Pyodide (Python compiled to WebAssembly) and the cropsimpy
+# wheel built here. Python, its packages, the editors and the example files are all served from
+# this image: nothing is loaded from another site and no code runs on the server.
+
+ARG PYTHON_VERSION=3.13
+ARG NODE_VERSION=20
+ARG PYODIDE_VERSION=314.0.8
+ARG CODEMIRROR_VERSION=5.65.21
+ARG MONACO_VERSION=0.58.0
+# Python packages the browser can import, besides the standard library and cropsimpy. Each is
+# downloaded only when the code imports it.
+ARG PYTHON_PACKAGES="numpy pandas matplotlib scipy jedi"
+
+# 1. The wheel and the documentation pages. The API reference is generated from the docstrings.
+FROM python:${PYTHON_VERSION}-slim AS site
+RUN pip install --no-cache-dir --disable-pip-version-check \
+        zensical==0.1.6 mkdocstrings-python==2.0.11 mkdocs-api-autonav==0.4.0
+WORKDIR /src
+COPY pyproject.toml README.md LICENSE NOTICE zensical.toml ./
+COPY src ./src
+COPY docs ./docs
+COPY website/griffe_comments.py ./website/
+RUN pip wheel --no-cache-dir --disable-pip-version-check --no-deps --wheel-dir /wheel . \
+ && zensical build --clean --strict
+
+# 2. What runs in the browser: Python and its packages, the editors, the wheel, the session code
+#    and the example files.
+FROM node:${NODE_VERSION}-alpine AS runtime
+ARG PYODIDE_VERSION
+ARG CODEMIRROR_VERSION
+ARG MONACO_VERSION
+ARG PYTHON_PACKAGES
+WORKDIR /runtime
+RUN npm pack --silent pyodide@${PYODIDE_VERSION} codemirror@${CODEMIRROR_VERSION} \
+        monaco-editor@${MONACO_VERSION} \
+ && mkdir pyodide codemirror monaco \
+ && tar xzf pyodide-${PYODIDE_VERSION}.tgz -C pyodide --strip-components=1 \
+        package/pyodide.mjs package/pyodide.asm.mjs \
+        package/pyodide.asm.wasm package/python_stdlib.zip package/pyodide-lock.json \
+ && tar xzf codemirror-${CODEMIRROR_VERSION}.tgz -C codemirror --strip-components=1 \
+        package/lib/codemirror.js package/lib/codemirror.css \
+        package/mode/python/python.js package/LICENSE \
+ && mkdir /tmp/monaco && tar xzf monaco-editor-${MONACO_VERSION}.tgz -C /tmp/monaco --strip-components=1 \
+ && mv /tmp/monaco/min/vs /tmp/monaco/LICENSE /tmp/monaco/ThirdPartyNotices.txt monaco/ \
+ && cp monaco/vs/assets/editor.worker-*.js monaco/editor.worker.js \
+ && rm -rf /tmp/monaco \
+ && rm ./*.tgz
+COPY website/fetch_packages.mjs /build/
+RUN node /build/fetch_packages.mjs pyodide ${PYODIDE_VERSION} ${PYTHON_PACKAGES}
+COPY --from=site /wheel/ ./
+COPY website/runtime/ ./
+COPY tests/data/inputs/KSAS8101.WHX tests/data/inputs/KSAS8101.WTH tests/data/inputs/KSAS8201.WTH \
+     tests/data/inputs/KSAS8101.WHA tests/data/inputs/KSAS8101.WHT \
+     tests/data/inputs/SOIL.SOL \
+     tests/data/inputs/WHCER048.CUL tests/data/inputs/WHCER048.ECO tests/data/inputs/WHCER048.SPE \
+     tests/data/inputs/IEBR8201.BAX tests/data/inputs/IEBR8201.BAA \
+     tests/data/inputs/IEBR8201.WTH tests/data/inputs/IEBR8301.WTH \
+     tests/data/inputs/IB.SOL \
+     tests/data/inputs/BACER048.CUL tests/data/inputs/BACER048.ECO tests/data/inputs/BACER048.SPE \
+     tests/data/inputs/UFGA8201.MZX tests/data/inputs/UFGA8201.MZA tests/data/inputs/UFGA8201.MZT \
+     tests/data/inputs/UFGA8201.WTH tests/data/inputs/MZ.SOL \
+     tests/data/inputs/MZCER048.CUL tests/data/inputs/MZCER048.ECO tests/data/inputs/MZCER048.SPE \
+     ./files/
+COPY website/data/ ./files/
+RUN node -e 'const fs = require("fs"); fs.writeFileSync("runtime.json", JSON.stringify({ \
+        pyodide: process.argv[1], \
+        wheel: fs.readdirSync(".").find((name) => name.endsWith(".whl")), \
+        packages: process.argv[2].split(" "), \
+        files: fs.readdirSync("files").sort() }, null, 2) + "\n")' \
+        ${PYODIDE_VERSION} "${PYTHON_PACKAGES}"
+RUN printf "%s\n" \
+        "Third-party software and data served from this folder" \
+        "" \
+        "pyodide/     Pyodide ${PYODIDE_VERSION}, Mozilla Public License 2.0, https://github.com/pyodide/pyodide," \
+        "             with packages from its distribution, each under its own license" \
+        "             (numpy, pandas, matplotlib, scipy, jedi and their dependencies)" \
+        "monaco/      Monaco Editor ${MONACO_VERSION}, MIT License (see monaco/LICENSE), https://github.com/microsoft/monaco-editor" \
+        "codemirror/  CodeMirror ${CODEMIRROR_VERSION}, MIT License (see codemirror/LICENSE), https://codemirror.net/5/" \
+        "files/       Example inputs from DSSAT, https://github.com/DSSAT/dssat-csm-os and https://github.com/DSSAT/dssat-csm-data" \
+        > THIRD-PARTY.txt
+
+# 3. Every example, of the documentation and of the Web IDE, is run once with what the browser
+#    gets. The image is not built if one of them fails.
+FROM runtime AS check
+COPY website/test_examples.mjs /check/
+COPY docs /check/docs
+COPY website/ide/examples /check/ide-examples
+COPY website/ide/*.js /check/ide-scripts/
+RUN for script in /check/ide-scripts/*.js; do \
+        node --input-type=module --check < "$script" || { echo "Syntax error in $script"; exit 1; }; \
+    done
+RUN node /check/test_examples.mjs /runtime /check/docs /check/ide-examples \
+ && echo "All examples ran when this image was built." > /check/passed.txt
+
+# 4. The web server.
+FROM nginx:stable-alpine
+COPY website/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=site /src/site/ /usr/share/nginx/html/
+COPY --from=runtime /runtime/ /usr/share/nginx/html/_runtime/
+COPY website/ide/ /usr/share/nginx/html/ide/
+COPY --from=check /check/passed.txt /usr/share/nginx/html/_runtime/
+EXPOSE 8080
