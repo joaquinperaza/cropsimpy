@@ -153,7 +153,6 @@
     editorHost.className = "pyrun-editor";
     const toolbar = document.createElement("div");
     toolbar.className = "pyrun-toolbar";
-    const ide = button("Run on the Web IDE ↗", "Open this code in the Web IDE and run it there", "pyrun-ide");
     const run = button("▶ Run", "Run this code here (Ctrl+Enter)", "pyrun-run");
     const stop = button("■ Stop", "Stop the run", "pyrun-stop");
     const reset = button("Reset", "Put back the original code", "pyrun-reset");
@@ -162,7 +161,7 @@
     statusLine.setAttribute("role", "status");
     statusLine.textContent = "Edit the code and press Run. It runs in your browser.";
     stop.hidden = true;
-    toolbar.append(ide, run, stop, reset, statusLine);
+    toolbar.append(run, stop, reset, statusLine);
     const output = document.createElement("pre");
     output.className = "pyrun-output";
     output.hidden = true;
@@ -256,7 +255,11 @@
     }
 
     run.addEventListener("click", execute);
-    ide.addEventListener("click", () => openInIde(getCode(), number));
+    if (!block.classList.contains("inline-only")) {
+      const ide = button("Run on the Web IDE ↗", "Open this code in the Web IDE and run it there", "pyrun-ide");
+      ide.addEventListener("click", () => openInIde(getCode(), number));
+      toolbar.prepend(ide);
+    }
     stop.addEventListener("click", stopWorker);
     reset.addEventListener("click", () => {
       setCode(original);

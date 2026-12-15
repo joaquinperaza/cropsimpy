@@ -114,7 +114,7 @@ above-ground biomass at maturity for four treatments in West Nipissing, Ontario,
 (NOTH1201). The plot includes the starter fertilizer of 4 kg N/ha, so the four totals are
 4, 54, 104 and 154 kg N/ha.
 
-Every example of this documentation has a **Run on the Web IDE** button too. It opens the code
+Examples in the API reference have a **Run on the Web IDE** button. It opens the code
 in the Web IDE, as a file in the `docs` folder, and runs it there.
 
 ## Files and local storage

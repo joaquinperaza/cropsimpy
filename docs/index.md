@@ -6,20 +6,15 @@ description: Explore cropsimpy, a pure-Python implementation of the DSSAT Croppi
 
 --8<-- "README.md:intro"
 
-[Open the Web IDE](/ide/){ .md-button .md-button--primary target="_blank" rel="noopener" }
-[Download the desktop IDE](web-ide.md){ .md-button }
-
-Try the examples in your browser or download the desktop preview for macOS, Windows or Linux.
-You can move your files between the two editions as a workspace ZIP.
-
 --8<-- "README.md:status"
 
-## Try it in your browser
+## Run a wheat simulation
 
-This is the real package, running in your browser: nothing is installed and nothing is sent to
-a server. Edit the code, for example the treatment number, and press **Run**.
+Press **Run** to simulate a wheat experiment in Kansas with cropsimpy. Change the treatment
+number from 6 to 1 and run it again to compare grain yield, biomass and nitrogen uptake.
+The example runs locally in your browser without installing Python.
 
-```pyrun
+```pyrun { .inline-only }
 from cropsimpy.core.simulation import simulate
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
 from cropsimpy.management import Experiment
@@ -51,6 +46,8 @@ The examples in the [API reference][cropsimpy] run the same way. Start with
 the rain of a season.
 
 --8<-- "README.md:details"
+
+--8<-- "README.md:authors"
 
 ## License
 
