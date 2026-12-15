@@ -63,6 +63,50 @@ copy that inserts explicit binary32 rounding in six crop kernels. It times compl
 seasons with the same driver, report selection, input files and warm-up. The
 comparison measures the cost of emulating REAL arithmetic in Python.
 
+### Tracking the remaining differences
+
+Run the following with the mode-A driver on `PYTHONPATH` as described above.
+The tests read the original numeric output files in `soybean/reports.zip` and
+the existing per-experiment `Summary.OUT`. No Docker installation is needed.
+With only the standalone driver the two fixture and comparison checks still
+run, and pytest reports the coupled tests as skipped. Use `-rs` to see why.
+
+```bash
+python -m pytest -q -rxXs tests/test_soybean_reports.py
+python -m pytest -q --runxfail --tb=short tests/test_soybean_reports.py -k 'no_new_or_worse or soil'
+python -m pytest -q --runxfail --tb=short tests/test_soybean_reports.py -k 'preplant'
+```
+
+The first command checks all 189 treatments in FileX order, once per session
+for each experiment. An unexpected discrepancy, larger absolute error at a
+recorded location, missing day, missing field or failed simulation fails the
+suite. The 5% limit and the printed-zero rule are unchanged. A separate check
+classifies known differences by report, soil model and timing. Only the
+exception raised for a known numerical discrepancy is marked as an expected
+failure. With `--runxfail` the output shows counts, the first discrepancy and
+the largest relative error for each group, including treatment, date and both
+values. Running a subset still simulates the full inventory.
+
+The group names describe which report and soil model were in use. They do
+not assign a cause. In particular, the preplant checks isolate discrepancies
+before the crop starts growing. The original comparison had 53 of these in
+LQBR1905. Treatment 23 on 2019307 had CO2END of 438 in DSSAT and 406.25 in
+Python. The 83 CH4GED differences in that experiment were after planting.
+
+`soybean/known_differences.txt` lists individual exceptions from the coupled
+comparison at dd98093. The last column records the absolute error seen then,
+not a replacement target. A dash denotes a seasonal result. Remove corrected
+lines after verifying the fix against DSSAT. Once an entire group is fixed
+pytest reports a strict XPASS until its entries have been removed. Keep
+the independent regression check enabled when changing this list.
+
+To reproduce the compressed fixture, run the following against the saved
+unmodified mode-A Docker results and compare the files before replacing it.
+
+```bash
+python tests/reference/soybean_reports.py "$REFERENCE" /tmp/soybean-reports.zip
+```
+
 ### Coupled results
 
 With the 15 December 2026 development driver, the unmodified Docker runs gave

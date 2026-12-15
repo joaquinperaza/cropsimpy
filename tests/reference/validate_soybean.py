@@ -181,11 +181,14 @@ class Inputs:
         return simulate(experiment, number, **options)
 
 
-def read_reference(folder):
+def read_reference(folder, reports=None):
     """Read each file once per experiment, preserving the printed decimals."""
     tables = defaultdict(dict)
     for name in DAILY | SEASONAL:
-        path = folder / (name + ".OUT")
+        # Optional zipfile.Path keeps the numeric fixtures compressed. The
+        # existing Summary.OUT and FileX inputs stay in the experiment folder.
+        root = folder if reports is None or name == "Summary" else reports
+        path = root / (name + ".OUT")
         if not path.exists():
             continue
         if name == "PlantNBal":
@@ -369,7 +372,7 @@ def open_reports(stack, out):
     return writers
 
 
-def validate(args, writers):
+def validate(args, writers, *, reports=None):
     inputs = Inputs(args.data, args.genotypes)
     runs = []
     totals = defaultdict(Counter)
@@ -380,7 +383,7 @@ def validate(args, writers):
         if selected and not any(label.partition(":")[0] == name for label in selected):
             continue
         experiment = Experiment.from_filex(filex)
-        reference = read_reference(filex.parent)
+        reference = read_reference(filex.parent, reports / name if reports is not None else None)
         inputs.start_experiment(filex)
         pending = []
         for run, entry in enumerate(experiment.treatments, 1):
