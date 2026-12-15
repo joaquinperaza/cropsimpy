@@ -1165,6 +1165,20 @@ svg {
 
 #dialog p {
   margin: 0 0 10px;
+  overflow-wrap: anywhere;
+}
+
+#dialog label:not([hidden]) {
+  display: block;
+  margin: 14px 0 5px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+#dialog-destination p {
+  margin: 12px 0;
+  font-size: 13px;
+  color: var(--fg-muted);
 }
 
 #dialog input {
