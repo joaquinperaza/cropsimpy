@@ -1,3 +1,9 @@
+---
+exact_title: true
+title: cropsimpy — DSSAT crop modeling in Python
+description: Explore cropsimpy, a pure-Python implementation of the DSSAT Cropping System Model. Run examples in your browser and browse the Python API.
+---
+
 --8<-- "README.md:intro"
 
 --8<-- "README.md:status"

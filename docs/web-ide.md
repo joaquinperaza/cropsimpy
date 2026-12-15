@@ -1,3 +1,9 @@
+---
+exact_title: true
+title: Run cropsimpy examples in your browser
+description: Learn how to run cropsimpy examples in the Web IDE, load your own files, and view simulation results as plots and tables.
+---
+
 # Web IDE
 
 The [Web IDE](/ide/){ target="_blank" } is a place to work with cropsimpy without installing

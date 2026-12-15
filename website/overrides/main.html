@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block htmltitle %}
+  {% if page.meta and page.meta.exact_title %}
+    <title>{{ page.meta.title | e }}</title>
+  {% else %}
+    {{ super() }}
+  {% endif %}
+{% endblock %}

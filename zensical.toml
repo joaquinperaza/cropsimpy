@@ -1,4 +1,6 @@
 [project]
+repo_url = "https://github.com/joaquinperaza/cropsimpy"
+repo_name = "GitHub"
 site_name = "cropsimpy"
 site_url = "https://cropsimpy.agronomia.uy/"
 site_description = "A pure-Python implementation of the DSSAT Cropping System Model (DSSAT-CSM)"
@@ -13,6 +15,7 @@ nav = [
 ]
 
 [project.theme]
+custom_dir = "website/overrides"
 language = "en"
 font = false  # No fonts from Google: the site loads nothing from other sites.
 features = [
@@ -26,6 +29,9 @@ features = [
   "navigation.top",
   "search.highlight",
 ]
+
+[project.theme.icon]
+repo = "fontawesome/brands/github"
 
 [project.markdown_extensions]
 admonition = {}

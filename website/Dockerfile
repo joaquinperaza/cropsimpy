@@ -26,6 +26,7 @@ COPY pyproject.toml README.md LICENSE NOTICE zensical.toml ./
 COPY src ./src
 COPY docs ./docs
 COPY website/griffe_comments.py ./website/
+COPY website/overrides ./website/overrides
 RUN pip wheel --no-cache-dir --disable-pip-version-check --no-deps --wheel-dir /wheel . \
  && zensical build --clean --strict
 
