@@ -25,6 +25,7 @@ dist/
 
 # Local environment files
 .env
+/website/ide/drive-key.json
 
 # Editors and OS
 .DS_Store

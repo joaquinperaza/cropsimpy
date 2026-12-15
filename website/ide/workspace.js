@@ -1,5 +1,5 @@
 /*
- * The workspace: the user's files, kept in this browser (IndexedDB) and nowhere else.
+ * The workspace: the user's files in this browser (IndexedDB).
  *
  * Paths are relative and use "/" ("data/KSAS8101.WTH"). A folder exists when a file is in it or
  * when it was created empty (kept as a marker whose path ends in "/").
@@ -176,6 +176,17 @@ export class Workspace extends EventTarget {
     pairs.forEach(([path, entry]) => this.entries.set(path, entry));
     await this.#put(pairs);
     this.#changed({ kind: "many", paths: pairs.map(([path]) => path) });
+  }
+
+  /** Swap a validated snapshot atomically. A quota error must leave the old files intact. */
+  async replace(files) {
+    const next = new Map(Object.entries(files).map(([path, data]) => [
+      path, { data, modified: Date.now() },
+    ]));
+    const removals = [...this.entries.keys()].filter((path) => !next.has(path));
+    await this.#put(next, removals);
+    this.entries = next;
+    this.#changed({ kind: "replace" });
   }
 
   async createFolder(path) {

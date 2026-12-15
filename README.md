@@ -169,14 +169,15 @@ rotation = simulate_sequence(Experiment.from_filex("EBAF1101.SQX"), 1, climate=.
 <!-- --8<-- [start:details] -->
 ## In the browser
 
-Two ways to use cropsimpy without installing anything; both run the real package in the
-browser with Pyodide (Python compiled to WebAssembly), and nothing is sent to a server:
+Both the documentation and the Web IDE run the real package in the browser with Pyodide
+(Python compiled to WebAssembly). No installation is needed.
 
 - **The documentation**, https://cropsimpy.agronomia.uy: the examples in the API reference
   have a Run button. Edit the code (a dose, a date, a factor) and run it again; plots made with
   matplotlib appear under the example.
 - **The Web IDE**, https://cropsimpy.agronomia.uy/ide/: an editor (Monaco, VS Code's editor)
-  with a workspace kept in the browser. Write Python files, upload your own `.WTH`, `.SOL`,
+  with a workspace kept in the browser. **Share** optionally saves a ZIP to Google Drive
+  that anyone with the link can read. Write Python files, upload your own `.WTH`, `.SOL`,
   `.CUL` or CSV files, run, and see the console, the plots and the tables. numpy, pandas,
   matplotlib and scipy can be imported. Its home page has examples for wheat,
   barley, maize and soybean. The [soybean examples](docs/web-ide.md) show growth against
@@ -288,13 +289,31 @@ pytest
 ruff check
 ```
 
-The website (the documentation, generated from the docstrings, and the Web IDE, in
-`website/ide/`) is one Docker image. Its build runs every example of both, in the same Python the
-browser uses, and fails if one fails. To build and serve it locally:
+GitHub Pages hosts the documentation and Web IDE as a static site. The Pages workflow
+builds the documentation from docstrings and runs the examples with the same Python
+runtime as the browser. For an optional local preview, use the development container.
 
 ```bash
 docker compose up -d --build docs   # http://127.0.0.1:8101
 ```
+
+### Google Drive sharing
+
+The GitHub Pages site talks directly to Google. Enable the Drive API and register
+`https://cropsimpy.agronomia.uy` as a JavaScript origin for the web client in
+`website/ide/drive-config.js`. The browser requests only the `drive.file` scope.
+Keep the OAuth client secret out of the project.
+
+The Pages workflow reads the Actions secret `CROPSIMPY_DRIVE_API_KEY` and writes
+`ide/drive-key.json` into the published site. This browser key is public at runtime.
+Restrict it to the Drive API and the HTTP referrer `https://cropsimpy.agronomia.uy/*`.
+For local development, use a separate restricted test key in the ignored file
+`website/ide/drive-key.json` with the format `{"GOOGLE_API_KEY":"your-browser-key"}`.
+
+Run `node --test website/test_workspace_zip.mjs` to check ZIP import. With Playwright
+and Chromium installed, run `node website/test_drive_browser.mjs path/to/_runtime`
+against the built site's runtime. This uses simulated Google responses and real
+Monaco and Pyodide sessions.
 
 ## Authors
 

@@ -29,6 +29,21 @@ jobs:
           test -s public/ide/index.html
           test -s public/_runtime/worker.js
           test -s public/_runtime/passed.txt
+      - name: Configure anonymous Drive downloads in the static site
+        env:
+          CROPSIMPY_DRIVE_API_KEY: ${{ secrets.CROPSIMPY_DRIVE_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          key = os.environ['CROPSIMPY_DRIVE_API_KEY']
+          if key:
+              Path('public/ide/drive-key.json').write_text(json.dumps({'GOOGLE_API_KEY': key}))
+          else:
+              print('::warning::Drive links require the CROPSIMPY_DRIVE_API_KEY browser key.')
+          PY
       - uses: actions/upload-pages-artifact@v3
         with:
           path: public

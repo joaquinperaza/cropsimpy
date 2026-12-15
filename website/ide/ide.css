@@ -94,8 +94,11 @@ svg {
 }
 
 #app {
+  --titlebar-height: calc(56px * 0.92);
+  --activitybar-width: calc(88px * 0.92);
   display: grid;
-  grid-template-rows: 56px 1fr 30px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: var(--titlebar-height) 1fr 30px;
   height: 100vh;
 }
 
@@ -104,8 +107,8 @@ svg {
 #titlebar {
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 0 14px;
+  gap: 14px;
+  padding: 0 13px;
   background: var(--bg-title);
   border-bottom: 1px solid var(--border);
   user-select: none;
@@ -205,7 +208,7 @@ svg {
 .title-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   margin-left: auto;
 }
 
@@ -215,8 +218,8 @@ svg {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 40px;
-  padding: 0 20px;
+  height: calc(40px * 0.92);
+  padding: 0 18px;
   border: 1px solid transparent;
   border-radius: 10px;
   font-size: 15px;
@@ -225,7 +228,7 @@ svg {
 }
 
 .run-button {
-  padding: 0 26px;
+  padding: 0 24px;
   font-size: 16px;
   box-shadow: 0 2px 6px rgb(0 0 0 / 25%);
 }
@@ -244,6 +247,33 @@ svg {
 .title-button svg {
   width: 20px;
   height: 20px;
+}
+
+.share-button {
+  position: relative;
+  padding-inline: 13px;
+  gap: 7px;
+}
+
+.new-badge {
+  padding: 2px 6px;
+  border-radius: 5px;
+  color: #392a03;
+  background: #ffda78;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.25;
+  pointer-events: none;
+}
+
+.share-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+#drive-status {
+  overflow: hidden;
+  font-weight: 600;
 }
 
 .run-button {
@@ -287,9 +317,9 @@ svg {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  width: 88px;
+  width: var(--activitybar-width);
   flex: none;
-  padding: 10px 8px;
+  padding: 9px 6px;
   background: var(--bg-bar);
 }
 
@@ -299,7 +329,7 @@ svg {
   flex-direction: column;
   align-items: center;
   gap: 5px;
-  padding: 10px 2px 8px;
+  padding: 9px 2px 7px;
   border: 0;
   border-radius: 12px;
   background: transparent;
@@ -326,8 +356,8 @@ svg {
 #sidebar {
   display: flex;
   flex-direction: column;
-  width: var(--sidebar-width, 290px);
-  min-width: 200px;
+  width: var(--sidebar-width, calc(290px * 0.92));
+  min-width: 184px;
   max-width: 60vw;
   flex: none;
   background: var(--bg-alt);
@@ -341,8 +371,8 @@ svg {
 .view-header {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 16px 14px 12px;
+  gap: 9px;
+  padding: 14px 10px 11px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -355,12 +385,12 @@ svg {
 .view-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
 }
 
 /* The explorer's buttons carry their name, not only an icon. */
 .view-actions button {
-  gap: 6px;
+  gap: 4px;
   height: 34px;
   padding: 0 10px;
   border: 1px solid var(--border);
@@ -395,6 +425,10 @@ svg {
   cursor: pointer;
 }
 
+.view-actions button {
+  padding-inline: 5px;
+}
+
 .view-actions button:hover,
 .panel-actions button:hover,
 .icon-button:hover {
@@ -412,7 +446,7 @@ svg {
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 32px;
+  height: calc(32px * 0.92);
   padding-right: 8px;
   font-size: 14.5px;
   white-space: nowrap;
@@ -825,6 +859,7 @@ svg {
 
 #statusbar {
   display: flex;
+  overflow: hidden;
   align-items: center;
   gap: 14px;
   padding: 0 14px;
@@ -1148,6 +1183,7 @@ svg {
 
 .dialog-buttons {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
   margin-top: 14px;
@@ -1198,23 +1234,93 @@ svg {
   opacity: 0.6;
 }
 
+@media (max-width: 1100px) {
+  .title-actions {
+    gap: 6px;
+  }
+
+  .title-actions .title-button,
+  .title-actions .run-button,
+  .title-actions .stop-button,
+  .menu-button {
+    padding-inline: 10px;
+  }
+
+  .title-actions a .label {
+    display: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .brand-sub {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .title-actions .label {
+    display: none;
+  }
+
+  .new-badge {
+    position: absolute;
+    top: -5px;
+    right: -3px;
+    padding: 1px 4px;
+    font-size: 10px;
+  }
+
+  .share-button svg {
+    margin-top: 5px;
+  }
+}
+
+@media (max-width: 660px) {
+  #titlebar {
+    gap: 4px;
+    padding-inline: 6px;
+  }
+
+  .brand-name,
+  .title-actions .title-icon-button,
+  .title-actions a.title-button {
+    display: none;
+  }
+
+  .title-actions .title-button,
+  .title-actions .run-button,
+  .title-actions .stop-button,
+  .menu-button {
+    gap: 4px;
+    padding-inline: 6px;
+  }
+}
+
 @media (max-width: 720px) {
+  #app {
+    --activitybar-width: calc(72px * 0.92);
+  }
+
   #sidebar {
     position: absolute;
-    top: 56px;
+    top: var(--titlebar-height);
     bottom: 30px;
-    left: 88px;
+    left: var(--activitybar-width);
     z-index: 20;
     box-shadow: 4px 0 12px rgb(0 0 0 / 35%);
   }
 
-  .brand-sub,
-  .title-button .label {
-    display: none;
+}
+
+@media (max-width: 365px) {
+  .title-actions {
+    gap: 3px;
   }
 
-  #activitybar {
-    width: 72px;
+  .menu-button,
+  .title-actions .run-button,
+  .title-actions .stop-button {
+    padding-inline: 4px;
   }
 }
 

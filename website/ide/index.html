@@ -6,11 +6,12 @@
     <title>cropsimpy · Web IDE</title>
     <meta
       name="description"
-      content="Run the DSSAT crop models of cropsimpy in your browser: write Python, upload your own files, plot the results. Nothing is installed and nothing leaves your computer."
+      content="Run DSSAT crop models in your browser with cropsimpy. Edit Python, use local files, plot results and optionally share a workspace through Google Drive."
     />
     <link rel="icon" href="icon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="../_runtime/monaco/vs/editor/editor.main.css" />
     <link rel="stylesheet" href="ide.css" />
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
     <script type="module" src="app.js"></script>
   </head>
   <body>
@@ -34,6 +35,7 @@
               <button type="button" data-command="save">Save<kbd>Ctrl+S</kbd></button>
               <button type="button" data-command="downloadFile">Download this file<kbd>Ctrl+Shift+S</kbd></button>
               <button type="button" data-command="downloadWorkspace">Download the workspace (.zip)</button>
+              <button type="button" data-command="shareDrive" disabled>Save &amp; share link (Google Drive)…</button>
               <button type="button" data-command="importWorkspace">Import a workspace (.zip)…</button>
               <hr />
               <button type="button" data-command="restoreData">Restore the example data</button>
@@ -64,6 +66,12 @@
           </div>
         </nav>
         <div class="title-actions">
+          <button type="button" class="title-button share-button" data-command="shareDrive" disabled
+                  aria-label="Share workspace via Google Drive" title="Share all workspace files on Google Drive with anyone who has the link">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4m-6.8 7 6.8 4"/></svg>
+            <span class="label">Share</span>
+            <span class="new-badge" aria-hidden="true">New!</span>
+          </button>
           <button type="button" class="run-button" data-command="runFile" title="Run this file (Ctrl+Enter)">
             <span aria-hidden="true">▶</span> Run
           </button>
@@ -131,7 +139,7 @@
           </div>
           <div id="tree" role="tree" tabindex="0"></div>
           <div class="sidebar-note">
-            Files are kept in this browser only. Drop files here to upload them.
+            Files stay local by default. Share sends all files to Drive for anyone with the link.
           </div>
         </aside>
         <div id="sash-sidebar" class="sash sash-vertical" role="separator" aria-orientation="vertical"></div>
@@ -165,6 +173,7 @@
       <footer id="statusbar">
         <span id="python-status" class="status-item"><span class="dot"></span><span class="text">Python is starting…</span></span>
         <span class="status-spacer"></span>
+        <span id="drive-status" class="status-item" role="status" aria-live="polite"></span>
         <span id="cursor-status" class="status-item"></span>
         <span id="language-status" class="status-item"></span>
         <span class="status-item">cropsimpy</span>
@@ -173,10 +182,11 @@
 
     <div id="contextmenu" class="menu-items floating" hidden></div>
     <div id="dialog-backdrop" hidden>
-      <form id="dialog" method="dialog">
+      <form id="dialog" method="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-message">
         <p id="dialog-message"></p>
-        <input id="dialog-input" type="text" autocomplete="off" spellcheck="false" />
+        <input id="dialog-input" type="text" autocomplete="off" spellcheck="false" aria-labelledby="dialog-message" />
         <div class="dialog-buttons">
+          <button type="button" id="dialog-backup" hidden>Download ZIP</button>
           <button type="button" id="dialog-cancel">Cancel</button>
           <button type="submit" id="dialog-ok">OK</button>
         </div>

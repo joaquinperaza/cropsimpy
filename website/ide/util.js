@@ -1,5 +1,7 @@
 /* Small helpers of the Web IDE: ZIP archives, CSV, downloads. */
 
+import { cleanPath } from "./workspace.js";
+
 const encoder = new TextEncoder();
 
 /* CRC-32, as ZIP archives need it. */
@@ -71,16 +73,93 @@ export function zipFiles(files) {
   return new Blob([...chunks, ...central, new Uint8Array(end.buffer)], { type: "application/zip" });
 }
 
+// A shared link may open an arbitrary archive without a file picker or user gesture.
+export const MAX_SHARED_ZIP_BYTES = 50 * 1024 * 1024;
+export const MAX_SHARED_FILES = 5000;
+const MAX_EXPANDED_BYTES = 100 * 1024 * 1024;
+
+function sharedPath(name, files, folders) {
+  const path = cleanPath(name);
+  const parts = path.split("/");
+  if (!path || /^[\\/]|^[a-z]:|[\x00-\x1f]/i.test(name) || parts.length > 64 ||
+      parts.some((part) => ["__proto__", "prototype", "constructor"].includes(part))) {
+    throw new Error("invalid path in the shared ZIP");
+  }
+  if (Object.hasOwn(files, path) || (!name.endsWith("/") && folders.has(path))) {
+    throw new Error("duplicate or conflicting paths in the shared ZIP");
+  }
+  let parent = "";
+  for (const part of parts.slice(0, -1)) {
+    parent = parent ? `${parent}/${part}` : part;
+    if (Object.hasOwn(files, parent)) {
+      throw new Error("a shared ZIP file also appears as a folder");
+    }
+    folders.add(parent);
+  }
+  if (name.endsWith("/")) {
+    folders.add(path);
+  }
+  return path;
+}
+
+/** Check the same limits before publishing a ZIP made by zipFiles (stored entries). */
+export function validateSharedWorkspace(files) {
+  const entries = Object.entries(files);
+  if (!entries.length || entries.length > MAX_SHARED_FILES) {
+    throw new Error("Choose a workspace with between 1 and 5,000 files.");
+  }
+  const seen = Object.create(null);
+  const folders = new Set();
+  let size = 22; // End of central directory.
+  for (const [name, bytes] of entries) {
+    const length = encoder.encode(name).length;
+    if (length > 1024 || sharedPath(name, seen, folders) !== name) {
+      throw new Error("A workspace path is too long or invalid for sharing.");
+    }
+    seen[name] = true;
+    size += 30 + 46 + 2 * length + bytes.length; // Local and central headers both store the path.
+    if (size > MAX_SHARED_ZIP_BYTES) {
+      throw new Error("Shared ZIPs cannot exceed 50 MiB. Download a local ZIP instead.");
+    }
+  }
+}
+
+// The size in the central directory may be forged. Check actual output as it arrives.
+async function readInflated(stream, size) {
+  const result = new Uint8Array(size);
+  const reader = stream.getReader();
+  let written = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) {
+      break;
+    }
+    if (written + value.length > size) {
+      await reader.cancel();
+      throw new Error("a shared ZIP entry exceeds its stated size");
+    }
+    result.set(value, written);
+    written += value.length;
+  }
+  if (written !== size) {
+    throw new Error("a shared ZIP entry is incomplete");
+  }
+  return result;
+}
+
 /**
  * The files of a ZIP archive: {path: Uint8Array}. Reads stored and deflated entries (the two
  * methods that ZIP tools use), skips folders and the extra files macOS adds, and throws on
  * anything else, such as an encrypted archive.
  */
-export async function unzipFiles(bytes) {
+export async function unzipFiles(bytes, { shared = false } = {}) {
+  if (shared && bytes.length > MAX_SHARED_ZIP_BYTES) {
+    throw new Error("shared ZIPs cannot exceed 50 MiB");
+  }
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let end = -1;
   for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65557); i -= 1) {
-    if (view.getUint32(i, true) === 0x06054b50) {
+    if (view.getUint32(i, true) === 0x06054b50 && i + 22 + view.getUint16(i + 20, true) === bytes.length) {
       end = i;
       break;
     }
@@ -90,39 +169,80 @@ export async function unzipFiles(bytes) {
   }
   const count = view.getUint16(end + 10, true);
   let position = view.getUint32(end + 16, true);
-  const decoder = new TextDecoder();
-  const files = {};
+  if (shared && count > MAX_SHARED_FILES) {
+    throw new Error("shared ZIPs cannot exceed 5,000 entries");
+  }
+  if (shared && (position + view.getUint32(end + 12, true) !== end ||
+      view.getUint32(end + 4, true) !== 0 || view.getUint16(end + 8, true) !== count)) {
+    throw new Error("invalid shared ZIP directory");
+  }
+  const directory = position;
+  const decoder = new TextDecoder("utf-8", { fatal: shared });
+  const files = Object.create(null);
+  const folders = new Set();
+  let expanded = 0;
   for (let n = 0; n < count; n += 1) {
-    if (view.getUint32(position, true) !== 0x02014b50) {
+    if (position + 46 > end || view.getUint32(position, true) !== 0x02014b50) {
       throw new Error("the ZIP file is damaged");
     }
     const flags = view.getUint16(position + 8, true);
     const method = view.getUint16(position + 10, true);
+    const crc = view.getUint32(position + 16, true);
     const compressed = view.getUint32(position + 20, true);
+    const size = view.getUint32(position + 24, true);
     const nameLength = view.getUint16(position + 28, true);
     const extraLength = view.getUint16(position + 30, true);
     const commentLength = view.getUint16(position + 32, true);
     const offset = view.getUint32(position + 42, true);
+    if (position + 46 + nameLength + extraLength + commentLength > end || (shared && nameLength > 1024)) {
+      throw new Error("invalid ZIP filename or entry length");
+    }
     const name = decoder.decode(bytes.subarray(position + 46, position + 46 + nameLength));
     position += 46 + nameLength + extraLength + commentLength;
 
-    const skipped = name.endsWith("/") || name.startsWith("__MACOSX/") || /(^|\/)\.DS_Store$/.test(name);
-    if (skipped) {
+    if (name.startsWith("__MACOSX/") || /(^|\/)\.DS_Store$/.test(name)) {
+      continue;
+    }
+    const path = shared ? sharedPath(name, files, folders) : name;
+    if (name.endsWith("/")) {
       continue;
     }
     if (flags & 1) {
       throw new Error(`${name} is encrypted`);
     }
-    const start = offset + 30 + view.getUint16(offset + 26, true) + view.getUint16(offset + 28, true);
+    if (offset + 30 > directory || view.getUint32(offset, true) !== 0x04034b50) {
+      throw new Error("invalid ZIP entry header");
+    }
+    const localLength = view.getUint16(offset + 26, true);
+    const start = offset + 30 + localLength + view.getUint16(offset + 28, true);
+    if (start + compressed > directory || (method === 0 && compressed !== size)) {
+      throw new Error("invalid ZIP entry size");
+    }
+    if (shared) {
+      if (view.getUint16(offset + 8, true) !== method || view.getUint16(offset + 6, true) !== flags ||
+          localLength !== nameLength || decoder.decode(bytes.subarray(offset + 30, offset + 30 + localLength)) !== name) {
+        throw new Error("inconsistent shared ZIP entry headers");
+      }
+      expanded += size;
+      if (expanded > MAX_EXPANDED_BYTES) {
+        throw new Error("shared ZIP contents cannot exceed 100 MiB");
+      }
+    }
     const data = bytes.subarray(start, start + compressed);
     if (method === 0) {
-      files[name] = data.slice();
+      files[path] = data.slice();
     } else if (method === 8) {
       const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
-      files[name] = new Uint8Array(await new Response(stream).arrayBuffer());
+      files[path] = shared ? await readInflated(stream, size) : new Uint8Array(await new Response(stream).arrayBuffer());
     } else {
       throw new Error(`${name} is compressed with a method the Web IDE cannot read`);
     }
+    if (shared && crc32(files[path]) !== crc) {
+      throw new Error("a shared ZIP entry failed its checksum");
+    }
+  }
+  if (shared && position !== end) {
+    throw new Error("incomplete shared ZIP directory");
   }
   return files;
 }
