@@ -23,7 +23,7 @@ from conftest import DATA, INPUTS, differences, printed_tolerance, read_summary
 
 from cropsimpy.core.control import Control
 from cropsimpy.core.dates import from_yrdoy, to_yrdoy
-from cropsimpy.core.messages import Message, MessageLog, collect
+from cropsimpy.core.messages import Message, MessageLog, collect, message_path
 from cropsimpy.core.simulation import SimulationResult, simulate
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
 from cropsimpy.io.out import read_messages, read_out_text
@@ -225,6 +225,16 @@ def test_the_messages_of_the_weather_module_match_dssat(run):
     for kind in ("WARNING", "INFO"):
         expected = weather_messages(read_messages(folder / f"{kind}.OUT"))
         assert [m for m in simulated if m[0] == kind] == expected, kind
+
+
+def test_deep_checkout_keeps_the_weather_filename_in_message_fields(tmp_path, monkeypatch):
+    folder = tmp_path / ("x" * 80)
+    folder.mkdir()
+    monkeypatch.chdir(folder)
+    assert message_path("data/KSAS8101.WTH") == "data/KSAS8101.WTH"
+    assert message_path(str(folder / "data" / "KSAS8101.WTH")) == str(Path("data/KSAS8101.WTH"))
+    path = str(folder / ("y" * 80) / "CO2048.WDA")
+    assert message_path(path, 76) == "CO2048.WDA"
 
 
 def test_the_messages_give_the_file_and_the_line_of_a_record():

@@ -35,6 +35,7 @@ from math import exp, nan
 from cropsimpy.core.control import Control
 from cropsimpy.core.fortran import NL, as_written, f_fmt, fit, i_fmt, nint, one_based, single
 from cropsimpy.core.messages import current_control, info, warning
+from cropsimpy.io.sol import description_field, family_field
 from cropsimpy.management.experiment import InitialConditions, SoilAnalysis
 from cropsimpy.management.tillage import TillVals, tillevent
 from cropsimpy.soil.layers import MISSING, lmatch, model_depths
@@ -52,6 +53,7 @@ class SoilProp:
 
     def __init__(self) -> None:
         self.nlayr = 0
+        self.defaults_length = 0  # Saved LENGTH of the SOILDYN defaults message
         # What the soil mixing routine keeps between calls, which all its callers share
         self.mixing = MixingMemory()
         self.adcoef: list[float] = [0.0] * (NL + 1)  # Anion adsorption coefficient
@@ -165,6 +167,7 @@ def read_soil(
     rowspc: float | None = None,
     century_note: bool = False,
     iswpho: str = "N",
+    defaults_length: int = 0,
 ) -> tuple[SoilProp, list[float]]:
     """Return the soil of the simulation and its initial water content by layer.
 
@@ -521,7 +524,7 @@ def read_soil(
     # the checks set: the check of the pH uses the value that the last of them left (zero at
     # the start of a DSSAT-CSM session), and starts the list afresh when it is below 2.
     defaults = " "
-    length = 0
+    length = defaults_length
 
     def add_default(name: str, recompute: bool = True) -> None:
         nonlocal defaults, length
@@ -560,6 +563,7 @@ def read_soil(
         if saea_file[layer] < 0.0:
             add_default("SAEA")
 
+    s.defaults_length = length
     # Messages for non-sequenced runs or any first run
     if control.rnmode not in "QFNY" or (control.run == 1 and control.repno == 1):
         if len(defaults.rstrip()) > 1:
@@ -806,16 +810,15 @@ def soillayerclass(
         if caco3[layer] > 0.15:
             soillayertype[layer] = "CALCAREOUS       "
             continue
-        elif caco3[layer] < 0.0:
-            if ph[layer] > 7 and iswpho != "N" and multi < 2:
-                # The second line is written over the first's continuation: two lines.
-                warning(
-                    errkey,
-                    [
-                        f"CaCO3 value missing for soil layer. {i_fmt(layer, 2)}",
-                        f"pH ={f_fmt(ph[layer], 8, 1)} Possible calcareous soil type.",
-                    ],
-                )
+        if caco3[layer] < 0.0 and ph[layer] > 7 and iswpho != "N" and multi < 2:
+            # The second line is written over the first's continuation: two lines.
+            warning(
+                errkey,
+                [
+                    f"CaCO3 value missing for soil layer. {i_fmt(layer, 2)}",
+                    f"pH ={f_fmt(ph[layer], 8, 1)} Possible calcareous soil type.",
+                ],
+            )
         # Next check for andisol
         if volcanic:
             soillayertype[layer] = "ANDISOL          "
@@ -935,8 +938,8 @@ def _print_soilprop(
     msg = [
         f"Soil ID: {soil.id.strip()}",
         # SoilLayerClass has turned the name and the family of the soil to capitals.
-        soil.description.strip().upper(),
-        (soil.family or "-99").strip().upper(),
+        description_field(soil).rstrip().upper(),
+        (family_field(soil) or "-99").rstrip().upper(),
         "  SALB SWCON    CN  DMOD  SLPF SMPX",
         f_fmt(s.cmsalb, 6, 2)
         + f_fmt(s.swcon, 6, 2)
@@ -959,9 +962,8 @@ def _print_soilprop(
             )
             + f_fmt(s.bd[layer], 6, 2)
             + f_fmt(s.oc[layer], 6, 2)
-            + "".join(
-                f_fmt(v, 6, 1) for v in (s.clay[layer], s.silt[layer], s.sand[layer], s.ph[layer])
-            )
+            + "".join(f_fmt(v, 6, 1) for v in (s.clay[layer], s.silt[layer], s.sand[layer]))
+            + f_fmt(single(s.ph[layer]), 6, 1)
         )
     info(ERRKEY, [line[:78] for line in msg])
 
@@ -1003,7 +1005,7 @@ def _print_soilprop(
             if decimals < 0:
                 text = i_fmt(nint(values[layer]), width)
             else:
-                text = f_fmt(values[layer], width, decimals)
+                text = f_fmt(single(values[layer]), width, decimals)
             msg[3 + layer] = msg[3 + layer].rstrip() + text
     info(ERRKEY, [line[:78] for line in msg])
 
@@ -1330,7 +1332,7 @@ class Soildyn:
                 self.sc_tilled,
             ) = tillevent(
                 s.bd, bd_base, s.cn, cn_base, dl_base, ds_base,
-                s.sat, sat_base, s.swcn, sc_base, s.nlayr, tillvals,
+                s.sat, sat_base, s.swcn, sc_base, s.nlayr, tillvals, s.dlayr,
             )  # fmt: skip
 
     def integr(

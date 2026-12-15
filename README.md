@@ -16,6 +16,9 @@ executable, so it needs neither a DSSAT installation nor a Fortran compiler.
 
 **Early development.** Version 0.0.1 has not been published.
 
+The [soybean port](tests/data/README.md#soybean-seasons) runs CROPGRO through harvest.
+All 189 soybean treatments run from their original inputs, including 34 with CENTURY.
+
 What works today:
 
 - Reading DSSAT's files into Python objects: experiments (FileX), weather (`.WTH`), climate
@@ -97,10 +100,18 @@ What works today:
   variants of the experiments made to run every option, the daily outputs are compared too,
   value by value (see [Validation](#validation)).
 
-What does not work yet: soybean, rice and the other crop models (CROPGRO, CERES-Rice,
-CROPSIM-CSCRP, IXIM, sweet corn, NWheat), pests and diseases, phosphorus and potassium, and the
-hourly energy balance and leaf photosynthesis (`EVAPO = Z`, `PHOTO = L`). An option that is not
-supported raises `NotImplementedError`: nothing is approximated silently.
+- **Soybean** (`CRGRO`) uses hourly leaf photosynthesis (`PHOTO=L`), phenology, root
+  growth, nodulation, nitrogen uptake and fixation, vegetative and reproductive growth,
+  senescence and harvest. Six treatments use pest damage observations from FileT.
+  The 189 treatments of 36 experiments reproduce all 18,711 fields of `Summary.OUT`
+  within tolerance. The maximum relative errors for yield and biomass are below 0.356% and 0.933%.
+  All 189 runs also generate `OVERVIEW.OUT`. The [validation results](tests/data/README.md#coupled-results)
+  detail 1,078 discrepancies in the numeric tables, five in the overviews and 267
+  residuals in detailed soil balances. Some balances appear in both sets of reports.
+
+Other CROPGRO crops, CERES-Rice, CROPSIM-CSCRP, IXIM, sweet corn, NWheat, phosphorus,
+potassium and the hourly energy balance (`EVAPO = Z`) are still unsupported. Pest and
+disease options outside the soybean implementation raise `NotImplementedError`.
 
 <!-- --8<-- [end:status] -->
 ## Example
@@ -167,8 +178,9 @@ browser with Pyodide (Python compiled to WebAssembly), and nothing is sent to a 
 - **The Web IDE**, https://cropsimpy.agronomia.uy/ide/: an editor (Monaco, VS Code's editor)
   with a workspace kept in the browser. Write Python files, upload your own `.WTH`, `.SOL`,
   `.CUL` or CSV files, run, and see the console, the plots and the tables. numpy, pandas,
-  matplotlib and scipy can be imported. Its home page has examples for wheat, barley and maize:
-  simulations, management, weather, calibration, validation and plots over the season.
+  matplotlib and scipy can be imported. Its home page has examples for wheat,
+  barley, maize and soybean. The [soybean examples](docs/web-ide.md) show growth against
+  field observations and nitrogen fixation against soil uptake.
 
 ## Data model and file formats
 
@@ -198,8 +210,8 @@ weather.to_wth("UFGA8201.WTH")  # legacy format
 | Daily `.OUT` files       | `OutputTable`                    | yes  | yes  | no           |
 | FileA, FileT (observed)  | list of dictionaries             | yes  | no   | no           |
 
-The `.SPE` reader handles the layouts of the CROPSIM family of models (`CSCER`, `CSCRP`) and of
-CERES-Maize.
+The `.SPE` reader handles the layouts of the CROPSIM family of models (`CSCER`, `CSCRP`),
+CERES-Maize and CROPGRO soybean.
 
 ## Package layout
 
@@ -224,10 +236,12 @@ The first crops are wheat, barley, maize and soybean:
 | Wheat   | CERES-Wheat (`CSCER`)     | Validated: potential, water and nitrogen      |
 | Barley  | CERES-Barley (`CSCER`)    | Validated: potential, water and nitrogen      |
 | Maize   | CERES-Maize (`MZCER`)     | Validated: potential, water and nitrogen      |
-| Soybean | CROPGRO-Soybean (`CRGRO`) | Not started                                   |
+| Soybean | CROPGRO-Soybean (`CRGRO`) | Coupled validation on 189 treatments         |
 
-The soil, weather, evapotranspiration and management modules are shared by all the crops, so
-soybean will use the ones that are already validated.
+For soybean, pass the experiment, treatment, soil, weather, cultivar, ecotype and species
+to `simulate`. The [season tests](tests/test_crgro_seasons.py) provide a runnable example.
+The [validation guide](tests/data/README.md#soybean-seasons) separates coupled runs from
+the independent PHENOL replay. Some daily records differ from DSSAT by more than 5%.
 
 Version 0.0.1 will not be published until the examples and tests of the Fortran DSSAT-CSM have
 been migrated to cropsimpy and its results compared with the official ones.
@@ -242,7 +256,13 @@ outputs were produced.
 Where DSSAT-CSM has a quirk, cropsimpy reproduces it. For example, DSSAT rounds the cultivar
 coefficients before it hands them to the wheat model, and cropsimpy does the same.
 
-DSSAT-CSM computes in single precision and cropsimpy in double. That is invisible at the
+For soybean, cropsimpy combines native Python arithmetic with single precision at selected
+steps. Across the 189 treatments, the largest differences in final biomass and seed yield
+were 0.933% and 0.356%, respectively, rounded up. The
+[validation guide](tests/data/README.md#tracking-the-remaining-differences) explains how to
+inspect every exception and check for regressions.
+
+For the CERES crops, differences between single and double precision are usually invisible at the
 printed precision except, rarely, when a value sits on a rounding boundary: DSSAT rounds the
 water content of each soil layer to six decimals every day, and now and then a layer rounds to
 the other side. In the daily comparisons this shows in a few values of soil evaporation (0.456

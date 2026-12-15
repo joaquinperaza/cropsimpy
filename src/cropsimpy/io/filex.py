@@ -229,6 +229,7 @@ def read_filex(path: str | PathLike[str]) -> Experiment:
                 raise ValueError(f"{path}, line {number}: {error}") from None
     if not experiment.treatments:
         raise ValueError(f"{path}: not an experiment file, it has no treatments")
+    experiment._source_path = Path(path).resolve()
     return experiment
 
 

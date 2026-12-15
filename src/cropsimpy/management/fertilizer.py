@@ -244,7 +244,7 @@ class FertPlace:
                 raise ValueError("the N of a fertilizer application is negative or missing")
             fmcd = (application.fmcd or "").strip()
             try:
-                fertyp = int(fmcd[2:5])
+                fertyp = int(fmcd.rjust(5)[2:5])
             except ValueError:
                 raise ValueError(f"fertilizer code {fmcd!r} is not valid") from None
             if fertyp not in types:
@@ -267,7 +267,7 @@ class FertPlace:
                 continue
             facd = (application.facd or "").strip()
             try:
-                metfer = int(facd[2:5])
+                metfer = int(facd.rjust(5)[2:5])
             except ValueError:
                 metfer = 1
             if metfer < 1 or metfer > 20:

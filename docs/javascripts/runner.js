@@ -37,7 +37,7 @@
   }
 
   function startWorker() {
-    worker = new Worker(new URL("worker.js", RUNTIME), { type: "module" });
+    worker = new Worker(new URL("worker.js?v=2", RUNTIME), { type: "module" });
     worker.onmessage = ({ data }) => {
       if (data.type === "status") {
         for (const cell of cells.values()) {

@@ -116,6 +116,11 @@ class WeatherVars:
     nowind: bool = True  # True if the wind was not measured
     cpred: float = 0.0  # Precipitation since the start of the season, mm
     # Hourly values. Index 0 is not used: hour 1 ends at 1 h and hour 24 at midnight.
+    azzon: list[float] = field(default_factory=lambda: [0.0] * (TS + 1))  # Solar azimuth, deg
+    beta: list[float] = field(default_factory=lambda: [0.0] * (TS + 1))  # Solar elevation, deg
+    parhr: list[float] = field(default_factory=lambda: [0.0] * (TS + 1))  # PAR, umol m-2 s-1
+    frdifp: list[float] = field(default_factory=lambda: [0.0] * (TS + 1))  # Diffuse fraction of PAR
+    frdifr: list[float] = field(default_factory=lambda: [0.0] * (TS + 1))  # Diffuse solar fraction
     tairhr: list[float] = field(default_factory=lambda: [0.0] * (TS + 1))  # Temperature, deg C
     radhr: list[float] = field(default_factory=lambda: [0.0] * (TS + 1))  # Radiation, J m-2 s-1
 
@@ -181,6 +186,41 @@ def hrad(beta: float, hs: float, isinb: float, sndn: float, snup: float, srad: f
     return 0.0
 
 
+def fracd(
+    beta: float, clouds: float, hs: float, radhr: float, s0n: float, sndn: float, snup: float
+) -> tuple[float, float]:
+    """Diffuse fractions of photon flux and solar radiation (``FRACD``, Spitters 1986)."""
+    if not snup < hs < sndn:
+        return 1.0, 1.0
+    sinb = sin(RAD * beta)
+    cosb = cos(RAD * beta)
+    cos90b = cos(RAD * (90.0 - beta))
+    s0 = s0n * sinb
+    amtrh = radhr / s0
+    if amtrh < 5.0:
+        frdfh = min(0.156 + 0.86 / (1.0 + exp(11.1 * (amtrh - 0.53))), 1.0)
+    else:
+        frdfh = 0.156
+    sdf = radhr * frdfh
+    # Circumsolar diffuse radiation acts as direct radiation.
+    corr = (1.0 - clouds) * cos90b**2 * cosb**3
+    sdf = sdf / (1.0 + corr)
+    frdifr = sdf / radhr if radhr > 0.0 else 0.0
+    frdifp = (1.0 + 0.3 * (1.0 - clouds)) * frdifr
+    return min(max(frdifp, 0.0), 1.0), min(max(frdifr, 0.0), 1.0)
+
+
+def hpar(hs: float, par: float, radhr: float, sndn: float, snup: float, srad: float) -> float:
+    """Hourly PAR, umol per square metre per second (``HPAR``)."""
+    if not snup < hs < sndn:
+        return 0.0
+    if par > 1.0e-4:
+        return radhr * par / srad
+    # HPAR estimates PAR from radiation before HMET assigns a missing daily PAR.
+    parfac = (0.43 + 0.12 * exp(-srad / 2.8)) * 4.6
+    return radhr * parfac
+
+
 def htemp(dayl: float, hs: float, sndn: float, snup: float, tmax: float, tmin: float) -> float:
     """Return the air temperature at hour ``hs`` (Parton and Logan's curve)."""
     a = 2.0
@@ -234,23 +274,36 @@ METHODS = ("M", "G", "S", "W")  # WTHER: daily weather read (M, G) or generated 
 
 
 def makefilew(
-    weather: Weather | None, climate: Climate | None, mewth: str | None, start: date
-) -> None:
+    weather: Weather | None,
+    climate: Climate | None,
+    mewth: str | None,
+    start: date,
+    lastfilew: str | None = None,
+) -> str:
     """Write the note of the input module on the dates of the weather file (``MAKEFILEW``).
 
     The input module looks at the weather file of the start of the simulation (a climate file
     with ``S`` and ``W``) before the run starts: unless it has a ``$WEATHER`` title and dates
     of seven digits, it notes that the dates have five digits (`cropsimpy.weather.ipwth`). A
     series that was not read from a file is taken as one with dates of five digits.
+    Return the file name that MAKEFILEW saves between runs, independently of IPWTH.
     """
     mewth = (mewth or " ").upper()
     y4k = False
-    if mewth in ("M", "G") and weather is not None and weather.sources:
-        after = [day for day in weather.days if day.date >= start]
-        source = Weather.source_of(after[0])[0] if after else weather.sources[-1]
-        y4k = source is not None and source.y4k
-    if mewth in METHODS:
+    filew = ""
+    if mewth in ("M", "G") and weather is not None:
+        filew = weather.insi + (".WTH" if mewth == "M" else ".WTG")
+        if weather.sources:
+            first = next((day for day in weather.days if day.date >= start), None)
+            source = Weather.source_of(first)[0] if first else weather.sources[-1]
+            if source is not None:
+                filew = os.path.basename(source.path)
+                y4k = source.y4k
+    elif mewth in ("S", "W") and climate is not None:
+        filew = os.path.basename(getattr(climate, "_path", "")) or climate.insi + ".CLI"
+    if mewth in METHODS and filew != lastfilew:
         _makefilew_note(y4k)
+    return filew
 
 
 class Weathr:
@@ -548,7 +601,12 @@ class Weathr:
         filew = source if source is not None else weather
         # WSTAT = WFile(1:8): the name of the file of the season
         self.wsta = _station(source)
-        if filew is not self.lastfilew and self._station_header(weather, source, filew, control):
+        # The same yearly file can belong to two independently loaded series.
+        # IPWTH compares file names, including the file opened during RATE.
+        if source is not None and os.path.basename(source.path) == os.path.basename(self.fileww):
+            self.current = self.lastfilew = source
+            self.fileww = source.path
+        elif filew is not self.lastfilew and self._station_header(weather, source, filew, control):
             return
 
         self.yrdoywy = incyd(yrsim, -1)
@@ -1127,8 +1185,8 @@ class Weathr:
         else:
             v.notdew = False
 
-        # HMET: means of the hourly temperatures. The loop is that of HANG (the elevation of
-        # the sun: its azimuth is not used), HTEMP and HRAD, with what does not change within
+        # HMET: means of the hourly temperatures. The loop is that of HANG (the elevation
+        # and azimuth of the sun), HTEMP and HRAD, with what does not change within
         # the day worked out once: the same operations, the same values.
         dec, xlat, dayl, sndn, snup = v.dec, v.xlat, v.dayl, v.sndn, v.snup
         tmax, tmin, isinb, srad = v.tmax, v.tmin, v.isinb, v.srad
@@ -1141,6 +1199,9 @@ class Weathr:
         tsndn = tmin + (tmax - tmin) * sin(t)
         tmini = (tmin - tsndn * exp(-b)) / (1.0 - exp(-b))
         hdecay = 24.0 + c - dayl
+        # CROPGRO and standalone weather calculations also need hourly light quality.
+        hourly_light = self.control.crop in ("", "SB")
+        cosdec = cos(RAD * dec)
         tairhrs, radhrs = v.tairhr, v.radhr
         tavg = 0.0
         tday = 0.0
@@ -1150,7 +1211,11 @@ class Weathr:
             # HANG: the elevation of the sun, degrees
             hangl = (hs - 12.0) * PI / 12.0
             betas = min(max(ssin + ccos * cos(hangl), -1.0), 1.0)
-            beta = asin(betas) / RAD
+            elevation = asin(betas)
+            if hourly_light:
+                sinas = cosdec * sin(hangl) / cos(elevation)
+                v.azzon[h] = asin(min(max(sinas, -1.0), 1.0)) / RAD
+            beta = elevation / RAD
             if beta > 1.0e-4:
                 beta = max(beta, 1.0)
             # HTEMP: the air temperature
@@ -1169,6 +1234,10 @@ class Weathr:
                 radhrs[h] = sinb * (1.0 + 0.4 * sinb) * srad * 1.0e6 / isinb
             else:
                 radhrs[h] = 0.0
+            if hourly_light:
+                v.beta[h] = beta
+                v.frdifp[h], v.frdifr[h] = fracd(beta, v.clouds, hs, radhrs[h], v.s0n, sndn, snup)
+                v.parhr[h] = hpar(hs, v.par, radhrs[h], sndn, snup, srad)
             tavg += tairhr
             if h >= snup and h <= sndn:
                 tday += tairhr

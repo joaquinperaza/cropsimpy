@@ -224,9 +224,8 @@ def _file_name(line: str) -> str:
 def message_differences(folder: str, results: list[SimulationResult]) -> dict:
     """Compare the messages of WARNING.OUT and INFO.OUT, routine by routine, in their order.
 
-    The routines write in the order of DSSAT within a routine; across routines, the input
-    module's warnings come at the start of a run in DSSAT and at the end of its initialization
-    in cropsimpy. The name of the batch file (``FILEB``), which cropsimpy has not, is left out.
+    The input module issues its warnings at the start of each run. The name of
+    the batch file (``FILEB``), which cropsimpy does not use, is left out.
     """
     found = {}
     for kind in ("WARNING", "INFO"):
@@ -346,13 +345,9 @@ def test_the_reports_of_a_forecast_match_dssat():
     folder = "cape2002_forecast_g_daily"
     results = cape(folder)
     assert summary_differences(folder, results) == []
-    # The header of each member after the first is rewritten by CSM (MULTIRUN): the number of
-    # the run. The line of the soil of each member differs: the reader of the soil file drops
-    # the blanks that begin its description, which OPHEAD writes (10 lines). The grain number
-    # of the member of 2013 is at a print tie: 1846.5025 per m2 against less than 1846.5 in
-    # DSSAT (line 572; Summary.OUT agrees).
-    assert overview_differences(folder, results) == [17, 200, 353, 506, 572, 659, 812, 965,
-                                                     1118, 1271, 1424]  # fmt: skip
+    # The 2013 grain number falls on a print tie at 1846.5025 per m2, just under
+    # 1846.5 in DSSAT. The soil description keeps its leading blanks in every run.
+    assert overview_differences(folder, results) == [572]
     assert run_table_differences(folder, "Plantsum.OUT", "plant_sum", results) == []
     assert run_table_differences(folder, "Evaluate.OUT", "evaluate", results) == []
     # RunList.OUT has one line for the forecast, with its number of years
@@ -365,9 +360,8 @@ def test_the_messages_of_a_forecast_match_dssat():
     # season is read and checked once, in the first member (a radiation below 1 MJ/m2 on
     # January 2, 2020), and its station header twice (the observed weather, then the ensemble);
     # the soil organic matter warns in every member (MULTI < 2); every member ends a run.
-    # The note of SOILDYN on the soil differs in the blanks of its description (see above).
     found = message_differences("cape2002_forecast_g_daily", cape("cape2002_forecast_g_daily"))
-    assert found == {("INFO", "SOILDYN"): (3, 3)}
+    assert found == {}
 
 
 def test_the_edges_of_the_forecast_match_dssat():

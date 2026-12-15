@@ -9,3 +9,10 @@ dist
 # Of the test data, the image only needs the example inputs.
 tests/data/*
 !tests/data/inputs
+!tests/data/soybean
+tests/data/soybean/*
+!tests/data/soybean/CLMO8501
+tests/data/soybean/CLMO8501/*
+!tests/data/soybean/CLMO8501/CLMO8501.SBX
+!tests/data/soybean/CLMO8501/CLMO8501.SBA
+!tests/data/soybean/CLMO8501/CLMO8501.SBT

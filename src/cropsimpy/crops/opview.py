@@ -16,7 +16,7 @@ Fortran source: ``Utilities/OPVIEW.for`` (``OPVIEW``).
 
 from cropsimpy.core import overview
 from cropsimpy.core.dates import timdif
-from cropsimpy.core.fortran import f_fmt, fit, i_fmt, nint
+from cropsimpy.core.fortran import f_fmt, fit, i_fmt, nint, single
 from cropsimpy.crops.opstress import PlantStres
 
 # The head of the table of the stages (TITLE and TITLE2 of OPVIEW, CHARACTER*64 each)
@@ -92,12 +92,13 @@ class OpView:
                 if yrplt > yrsim:
                     overview.write(self.simtext)
 
-        # The water, N and P stresses since the last stage
+        # OPVIEW accumulates REAL values between stages. Keep the same rounding
+        # on every addition and division as OPSTRESS does for the phase means.
         self.dstres = self.dstres + 1
-        self.stress = self.stress + plantstres.w_grow
-        self.stresn = self.stresn + plantstres.n_grow
-        self.stresp1 = self.stresp1 + plantstres.p_phot
-        self.stresp2 = self.stresp2 + plantstres.p_grow
+        self.stress = single(self.stress + single(plantstres.w_grow))
+        self.stresn = single(self.stresn + single(plantstres.n_grow))
+        self.stresp1 = single(self.stresp1 + single(plantstres.p_phot))
+        self.stresp2 = single(self.stresp2 + single(plantstres.p_grow))
 
         if not self.print_stages:
             return
@@ -105,10 +106,10 @@ class OpView:
             if yrdoy != stgdoy[i] or not self.stname[i].strip():
                 continue
             if self.dstres >= 1:
-                avdstr = 1.0 - self.stress / self.dstres
-                avnstr = 1.0 - self.stresn / self.dstres
-                avpstr1 = 1.0 - self.stresp1 / self.dstres
-                avpstr2 = 1.0 - self.stresp2 / self.dstres
+                avdstr = single(1.0 - single(self.stress / self.dstres))
+                avnstr = single(1.0 - single(self.stresn / self.dstres))
+                avpstr1 = single(1.0 - single(self.stresp1 / self.dstres))
+                avpstr2 = single(1.0 - single(self.stresp2 / self.dstres))
                 self.dstres = 0
                 self.stress = 0.0
                 self.stresn = 0.0

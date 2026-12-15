@@ -14,6 +14,208 @@ were generated once and are kept here.
 DSSAT-CSM was compiled with gfortran 13 (`cmake -DCMAKE_BUILD_TYPE=RELEASE`). The official
 Windows release is compiled with another compiler, so its outputs may differ in the last digit.
 
+## Soybean seasons
+
+`test_crgro_seasons.py` drives `simulate` directly from FileX, genotype, soil and weather
+inputs. The 36 original experiments include 189 treatments. Files in `inputs/soybean`
+contain the 21 soil profiles and 44 weather files those treatments use. FileA and
+FileT observations are beside each experiment when supplied by DSSAT. Pest damage
+uses FileT. No simulated reference trajectory is an input to a coupled run.
+`growth.txt.gz` holds the 18,129 PlantGro records for the CWAD and GWAD tests.
+Regenerate it with `python tests/reference/soybean_growth.py "$REFERENCE" tests/data/soybean/growth.txt.gz`.
+
+The same driver runs 155 treatments using the Godwin model and 34 using CENTURY.
+Run these commands from the repository root. The first simulation needs only the
+inputs in the checkout. The separate validation command reads an external copy of
+the Docker outputs for an independent comparison.
+
+```bash
+export PYTHONPATH=src
+python tests/reference/run_soybean.py --out "$RUNS"
+python -m pytest tests/test_crgro_*.py tests/test_etphot.py tests/test_soybean_validation.py
+python tests/reference/validate_soybean.py --reference "$REFERENCE" \
+    --data tests/data/inputs/soybean --out "$REPORT"
+python tests/reference/benchmark_soybean.py --repeat 3
+```
+
+`REFERENCE` holds one directory per experiment with the files from an unmodified
+DSSAT-CSM 4.8.6.4 mode A run. The validator uses one session per experiment in
+FileX order. It compares all columns in 25 numeric reports and records missing
+dates and fields. Python keeps every simulated day. Days between DSSAT print
+intervals are listed as extra rows. The tests below separately compare the other nine output types
+and the file list, including the text and the numbers in the seasonal reports.
+
+`seasonal.csv` lists all end-of-season fields. `large.csv` lists daily discrepancies
+above 5%, changes from zero and changes of missing status. Both use the precision of
+the printed reference first, then the absolute difference divided by the absolute
+DSSAT value. Calendar dates must match exactly. Use `--check-tolerance`
+to fail the command on coverage gaps or out-of-tolerance differences and `--strict`
+for equality to the printed precision. `growth.csv` gives signed residuals for every
+printed CWAD and GWAD. Percentages are blank when DSSAT reports zero. `variables.csv` gives counts and worst
+errors by variable, and `validation.json` gives counts by report and treatment.
+Agreement on `Summary.OUT` does not imply agreement on every daily flux. In particular,
+small remaining amounts of carbon or nitrogen can change pod set and root extension.
+
+The timing experiment compares the regular Python implementation with a temporary
+copy that inserts explicit binary32 rounding in six crop kernels. It times complete
+seasons with the same driver, report selection, input files and warm-up. The
+comparison measures the cost of emulating REAL arithmetic in Python.
+
+### Tracking the remaining differences
+
+Run these tests with `PYTHONPATH=src` or with the package installed.
+The tests read the original numeric output files in `soybean/reports.zip` and
+the existing per-experiment `Summary.OUT`. No Docker installation is needed.
+
+```bash
+python -m pytest -q -rxXs tests/test_soybean_reports.py
+python -m pytest -q -rxXs tests/test_soybean_supplemental.py tests/test_crgro_messages.py tests/test_crgro_overview.py
+python -m pytest -q --runxfail --tb=short tests/test_soybean_reports.py -k 'no_new_or_worse or soil'
+python -m pytest -q --runxfail --tb=short tests/test_soybean_reports.py -k 'preplant'
+python -m pytest -q --runxfail --tb=short tests/test_soybean_reports.py -k 'recover_prior_accuracy'
+```
+
+The first command checks all 189 treatments in FileX order, once per session
+for each experiment. An unexpected discrepancy, larger absolute error at a
+recorded location, missing day, missing field or failed simulation fails the
+suite. The 5% limit and the printed-zero rule are unchanged. A separate check
+classifies known differences by report, soil model and timing. Only the
+exception raised for a known numerical discrepancy is marked as an expected
+failure. With `--runxfail` the output shows counts, the first discrepancy and
+the largest relative error for each group, including treatment, date and both
+values. Running a subset still simulates the full inventory.
+
+The group names describe which report and soil model were in use. They do
+not assign a cause. In particular, the preplant checks isolate discrepancies
+before the crop starts growing. The integrated run has 52 of these in
+LQBR1905, all in GHG.OUT. Treatment 23 on 2019307 had CO2END of 438 in DSSAT and 406.25 in
+Python. The 74 CH4GED differences in that experiment were after planting.
+
+`soybean/known_differences.txt` indexes individual numeric discrepancies by report,
+variable, experiment, treatment and day. A dash denotes a seasonal field. Tests
+reject any new cell or larger error. The final column keeps the tightest earlier
+target if stricter than the current error. Zero means a return to tolerance.
+The inventory is read only by tests. It is never an input to a simulation.
+
+Compared with `b0caab8`, 218 of 1,162 discrepancies returned to tolerance and
+134 others crossed the threshold. Of the 944 still outside, 327 improved,
+326 increased and 291 stayed the same. The current 1,078 cells span 25 groups.
+Separate strict expected failures retain earlier targets for 483 cells in
+21 groups, including regressions from the earlier CENTURY integration.
+No yield, biomass or Summary.OUT error may be added to the exception list.
+Remove corrected entries and tighten improved limits after a fresh comparison.
+
+`soybean/supplemental.zip` contains 257 original reports and 36 output lists.
+The same 189 runs are shared by the supplemental tests. They check event dates
+and labels, stage numbers, run numbers, operations, warning and information
+messages in order, and every section of each detailed balance and overview.
+The message comparison ignores machine-specific directories and trailing
+padding. The overview comparison ignores the run timestamp. Observations,
+labels and dates remain exact. Harvest quantities use the same 5% limit
+as the summary. Run with `--runxfail` to expose all outstanding discrepancies.
+The detailed balance test tracks only each report's final residual in
+`balance_differences.txt`. A new discrepancy in an individual flux or stock fails.
+
+To reproduce the compressed fixtures, run the following against the saved
+unmodified mode-A Docker results and compare the files before replacing them.
+
+```bash
+python tests/reference/soybean_reports.py "$REFERENCE" /tmp/soybean-reports.zip
+python tests/reference/soybean_reports.py "$REFERENCE" /tmp/soybean-supplemental.zip --supplemental
+```
+
+### Coupled results
+
+With the integrated driver, the unmodified Docker runs gave
+the following results. Exact means agreement at printed precision. All columns
+of Summary.OUT were compared, including site and management fields.
+
+| Output | Compared | Exact | Outside tolerance |
+| --- | ---: | ---: | ---: |
+| All 25 numeric reports | 7,943,655 | 7,893,351 | 1,078 |
+| Summary.OUT | 18,711 | 18,508 | 0 |
+| CWAM, aboveground biomass | 189 | 168 | 0 |
+| HWAM, grain yield | 189 | 177 | 0 |
+| CWAD, daily aboveground biomass | 18,129 | 17,662 | 0 |
+| GWAD, daily grain weight | 18,129 | 17,861 | 0 |
+
+Maximum absolute relative errors were 0.933% for CWAM and 0.356% for HWAM,
+and 1.018% and 0.466% respectively for CWAD and GWAD (upper bounds).
+All emergence, flowering, maturity and harvest dates agreed, including absent dates.
+There were 1,052 other fields over 5% and 26 deviations from a printed zero.
+These include crop carbon flows, root extension, greenhouse gases and small
+soil and water balance residuals. The all-report tolerance check fails on these
+discrepancies. The validation script retains them in the diagnostics.
+
+### Additional soybean reports
+
+All runs completed. The supplemental checks use the same unmodified Fortran runs.
+
+| Output | Compared | Outside tolerance |
+| --- | ---: | ---: |
+| Simulated numeric fields in OVERVIEW.OUT | 40,058 | 5 |
+| RunList.OUT | 189 runs | 0 |
+| MgmtEvent.OUT | 539 stages and 218 operations | 0 |
+| WARNING.OUT and INFO.OUT | 780 warnings and 1,486 notes | 0 |
+| OUTPUT.LST | 36 experiments | 0 |
+| SoilWatBal.OUT | 174 final residuals | 154 |
+| SoilCBal.OUT | 178 final residuals | 107 |
+| SoilNiBal.OUT | 140 final residuals | 3 |
+| SoilNoBal.OUT | 140 final residuals | 3 |
+
+All 28,750 overview lines match in structure. The five discrepancies concern N
+stress in LUGO9501, NCRM8701 and PARA1801 and stem N in NCRM8701. Among the
+632 detailed balances, the largest absolute differences outside tolerance are
+0.011 mm of water, 0.058 kg C/ha, 0.001 kg inorganic N/ha and 0.003 kg organic N/ha.
+The 267 residual discrepancies include 18 changes from printed zero.
+Report these counts separately from the 25 numeric tables because some fields
+repeat. SoilCBalSum adds daily residuals while SoilCBal recomputes the balance
+from the seasonal totals. Both depend on how REAL additions round large stocks.
+
+## Soybean phenology
+
+The 36 `soybean/<experiment>/` folders cover all 189 treatments in the Soybean directory
+of DSSAT data at the revision above. Each holds the original `.SBX`, the reference
+`Summary.OUT` from `dscsm048 A <experiment>.SBX` and a compressed trace of the Fortran
+PHENOL routine. `inputs/SBGRO048.CUL`, `.ECO` and `.SPE` come from the model's
+`Data/Genotype` directory.
+
+`pytest tests/test_crgro_phenology.py` runs the Python development model from the cultivar,
+ecotype, species and planting details. The trace supplies the daily inputs from the rest of
+CROPGRO. Each day in `PHENOL.txt.gz` has the following records in order.
+
+- `R` holds RUN, YRSIM, YRPLT, YRDOY, DAS, ISIMI, ISWWAT, DAYL, TMIN, SWFAC, NSTRES,
+  PStres2, TURFAC, XPOD and 24 hourly TGRO values.
+- `S` holds DLAYR, LL, DUL, SAT, ST and SW for each layer through 10 cm until emergence.
+- `O` holds RUN, YRDOY and 38 reference outputs after integration. The test names each
+  field, including 13 stage dates, and compares every value at Fortran REAL precision.
+
+The 23,073 days cover planting through the last day of each run. EDAT, ADAT and MDAT
+in the summary correspond to emergence, R1 and R7. Six GAGR0201 treatments were
+harvested before flowering. Frost ended NCRM8701 treatments 8, 16 and 24 before R7.
+The test preserves the missing dates in these cases.
+
+### Reproducing the reference runs
+
+Use the development image `dssat-csm-ref:4.8.6.4` with its source and CMake build
+in `/src`, the original executable in `/opt/dssat` and the DSSAT data checkout mounted
+read-only. Run from the CropSimPy repository with `DSSAT_DATA` set to that checkout.
+
+```bash
+docker run --rm --network none \
+  -v "$DSSAT_DATA:/data:ro" -v "$PWD:/work:ro" -w /work \
+  -e PYTHONPATH=/work/src -e PYTHONDONTWRITEBYTECODE=1 \
+  dssat-csm-ref:4.8.6.4 python3 tests/reference/soybean.py > soybean.tar.gz
+```
+
+The script builds a second executable inside the disposable container. For each experiment
+it runs the original executable, the instrumented Fortran model and the same model with
+Python handling PHENOL's daily RATE and INTEGR calls. Both variants must reproduce each
+original output file byte for byte after removal of the run timestamp. The check includes
+all 960 output files, including biomass and grain yield in the summaries. The archive
+contains the verified reference files for `tests/data/soybean/`. CropSimPy itself runs
+the phenology equations in Python. The Fortran comparison is confined to this test tool.
+
 ## `inputs/`
 
 | File                             | From                                                       |

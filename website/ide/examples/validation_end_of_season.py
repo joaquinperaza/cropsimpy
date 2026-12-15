@@ -1,7 +1,7 @@
 """Simulated against observed at the end of the season, for every treatment.
 
-Runs every treatment of the three example experiments (wheat in Kansas, barley in Syria, maize
-in Florida) and compares the results with the measurements of their FileA (.WHA, .BAA, .MZA):
+Runs the wheat, barley, maize and soybean experiments. Each simulated treatment is compared
+with observations from its FileA (.WHA, .BAA, .MZA, .SBA). The measurements include
 grain yield, biomass, maximum leaf area index, and the anthesis and maturity dates. For each
 variable it reports the root mean square error (RMSE, also as a percentage of the observed
 mean), the bias (the mean of simulated minus observed: positive when the model
@@ -45,6 +45,13 @@ EXPERIMENTS = {
         "soil": ("data/MZ.SOL", "IBMZ910014"),
         "genotype": ("data/MZCER048.CUL", "data/MZCER048.ECO", "data/MZCER048.SPE"),
     },
+    "Soybean": {
+        "filex": "data/CLMO8501.SBX",
+        "observed": "data/CLMO8501.SBA",
+        "weather": ["data/CLMO8501.WTH"],
+        "soil": ("data/SB.SOL", "IBSB910032"),
+        "genotype": ("data/SBGRO048.CUL", "data/SBGRO048.ECO", "data/SBGRO048.SPE"),
+    },
 }
 # The variables compared: their code in the FileA and in the summary, and a label with units.
 VARIABLES = {
@@ -54,7 +61,7 @@ VARIABLES = {
     "ADAT": "Anthesis (days after planting)",
     "MDAT": "Maturity (days after planting)",
 }
-COLORS = {"Wheat": "#257de0", "Barley": "#f47230", "Maize": "#00b894"}
+COLORS = {"Wheat": "#257de0", "Barley": "#f47230", "Maize": "#00b894", "Soybean": "#8854cc"}
 
 pairs = []  # one row per crop, treatment and variable
 for crop, files in EXPERIMENTS.items():
@@ -68,7 +75,7 @@ for crop, files in EXPERIMENTS.items():
         if treatment.n not in observed:
             continue
         cultivar = Cultivar.from_cul(cul_file, experiment.cultivar(treatment.cu).ingeno)
-        summary = simulate(
+        result = simulate(
             experiment,
             treatment.n,
             weather=weather,
@@ -76,7 +83,8 @@ for crop, files in EXPERIMENTS.items():
             cultivar=cultivar,
             ecotype=Ecotype.from_eco(eco_file, cultivar.eco),
             species=species,
-        ).summary
+        )
+        summary = result.summary
         sowing = experiment.planting(treatment.mp).pdate
         for code in VARIABLES:
             measured = observed[treatment.n].get(code)
@@ -84,8 +92,13 @@ for crop, files in EXPERIMENTS.items():
                 continue
             if code.endswith("DAT"):
                 # Dates: compare days after planting (ADAP, MDAP in the summary).
-                measured = (measured - sowing).days
-                simulated = summary[code[0] + "DAP"]
+                dap = code[0] + "DAP"
+                # CLMO8501 records only day of year. CROPGRO resolves the year in Evaluate.OUT.
+                if crop == "Soybean":
+                    measured = result.evaluate[dap + "M"]
+                else:
+                    measured = (measured - sowing).days
+                simulated = summary[dap]
             else:
                 simulated = summary[code]
             pairs.append(

@@ -9,8 +9,8 @@ files).
 
 Which model writes what:
 
-- CERES-Maize writes its part of ``OVERVIEW.OUT`` through ``OPVIEW`` and ``OPSTRESS``
-  (`cropsimpy.crops.opview`, `cropsimpy.crops.opstress`) and sends its simulated and
+- CERES-Maize and CROPGRO-Soybean write their part of ``OVERVIEW.OUT`` through ``OPVIEW`` and
+  ``OPSTRESS`` (`cropsimpy.crops.opview`, `cropsimpy.crops.opstress`) and send their simulated and
   measured values to ``OPSUM``, which writes ``Evaluate.OUT`` and ``EnvSum.OUT``.
 - CSCER (wheat and barley) writes ``OVERVIEW.OUT`` and ``Evaluate.OUT`` itself, and has no
   ``EnvSum.OUT``: ``OPSUM`` leaves out the models that do not use ``OPSTRESS``.
@@ -30,8 +30,10 @@ from cropsimpy.core import overview
 from cropsimpy.core.dates import to_yrdoy
 from cropsimpy.core.fortran import nint
 from cropsimpy.core.messages import current_log
-from cropsimpy.core.outputs import OUTPUT_FILES, dssat_outputs
+from cropsimpy.core.outputs import dssat_outputs
 from cropsimpy.core.overview import CROPD, HeaderInputs, environment_text, input_soil
+from cropsimpy.crops.opview import OpView
+from cropsimpy.io.sol import description_field
 
 # The text that stands for the part of OVERVIEW.OUT that CSCER writes, until the model gives it
 CSCER_PLACEHOLDER = "*** The part of OVERVIEW.OUT that CSCER writes is not produced yet ***"
@@ -55,9 +57,6 @@ class Reports:
         self.wants_overview = land.wants("OVERVIEW.OUT")
         plant = land.plant
         control = land.control
-        if control.multi <= 1 and not (control.rnmode == "Y" and control.endyrs > 1):
-            # (The input module runs once a run: not in the members of a forecast after the first.)
-            input_messages(land)
         # MZ_OPHARV and OPHARV: what the crop compares with the measurements at the end
         rotnum = trt.r if control.rnmode in ("F", "Q") else trt.n
         plant.evaluate_inputs = {
@@ -65,13 +64,22 @@ class Reports:
             "trtnum": rotnum,
             "iplti": land.autplt.iplti,
         }
-        mz = plant.mzcer
-        if mz is not None and (self.wants_overview or land.wants("EnvSum.OUT")):
+        mz, crgro = plant.mzcer, plant.crgro
+        self.opview: OpView | None = None
+        if self.wants_overview or (mz is not None and land.wants("EnvSum.OUT")):
             # OPVIEW reads the name of the treatment from the temporary file one column to
             # the left of where the input module wrote it ('(I3,6X,A25)'): a blank, then
             # its first 24 characters.
             titlet = " " + f"{trt.tname:25s}"[:24]
-            mz.report("Y" if self.wants_overview else "N", titlet, control.run)
+            if mz is not None:
+                mz.report("Y" if self.wants_overview else "N", titlet, control.run)
+                self.opview = mz.opview
+            elif crgro is not None:
+                from cropsimpy.crops.crgro.stages import STNAME, TRANSPLANT_STNAME
+
+                names = TRANSPLANT_STNAME if crgro.setup.planting.plme == "T" else STNAME
+                crgro.opstress.seasinit(crgro.plantstres, "Y")
+                self.opview = OpView(list(names), control.crop, titlet, control.run)
         # OVERVIEW.OUT, which the modules write to while the run goes on: OPVIEW opens it for
         # the models that use it (not for a fallow)
         self.file: overview.OverviewFile | None = None
@@ -79,7 +87,7 @@ class Reports:
         if self.wants_overview:
             self.file = overview.OverviewFile()
             self._token = overview.open_file(self.file)
-            if mz is not None:
+            if self.opview is not None:
                 self.file.open = True
                 if control.run == 1:
                     # The title of the file, which the first run of a session opens
@@ -128,7 +136,8 @@ class Reports:
         iswwat = land.iswwat
         mesol = methods.mesol if methods.mesol in ("1", "2", "3") else "2"
         mepho = _upper(methods.photo)
-        if mepho == "L":
+        crgro = land.plant.crgro
+        if mepho == "L" and crgro is None:
             mepho = "C"  # IPSIM, for any model but CROPGRO
         ico2 = _upper(options.co2)
         if ico2 not in ("W", "M", "D"):
@@ -139,7 +148,7 @@ class Reports:
         switches = {
             "iswwat": iswwat,
             "iswnit": iswnit,
-            "iswsym": "N",  # IPSIM: these crops do not fix N
+            "iswsym": crgro.state.iswsym if crgro is not None else "N",
             "iswpho": _upper(options.phosp, "N") if iswwat == "Y" else "N",
             "iswdis": _upper(options.dises, "N"),
             "mepho": mepho,
@@ -217,7 +226,7 @@ class Reports:
             hdate=hdate,
             wsta=(field_.wsta or "")[:4] if field_ is not None else "",
             pedon=soil.id,
-            sldesc=soil.description or "",
+            sldesc=description_field(soil),
             soil=input_soil(
                 soil,
                 mesol,
@@ -256,7 +265,7 @@ class Reports:
         """Write today's lines of the crop to ``OVERVIEW.OUT`` (the ``OUTPUT`` phase)."""
         land = self.land
         mz = land.plant.mzcer
-        if mz is not None and self.file is not None:
+        if self.opview is not None and self.file is not None:
             control = land.control
             if land.yrdoy == land.yrplt and (control.multi > 1 or control.rnmode in "NQFY"):
                 # OPVIEW calls MULTIRUN on the planting day of a season of these run modes,
@@ -264,7 +273,16 @@ class Reports:
                 overview.multirun(
                     self.header, control.run, control.yrsim, land.yrplt, land.weathr.wsta
                 )
-            mz.overview_day(land.yrdoy, self.header)
+            if mz is not None:
+                mz.overview_day(land.yrdoy, self.header)
+            else:
+                # OPHARV passes vegetative stage as leaf number, and TOPWT in kg/ha.
+                crgro = land.plant.crgro
+                s = crgro.state
+                self.opview.output(
+                    land.yrdoy, s.yrplt, s.yrsim, crgro.plantstres, s.stgdoy, s.topwt * 10.0,
+                    s.xlai, s.vstage, s.wtncan, s.rstage, self.header,
+                )  # fmt: skip
 
     def seasend(self, result: Any) -> None:
         """Write the reports of the season into the simulation result (``SEASEND``)."""
@@ -307,8 +325,9 @@ class Reports:
             if land.wants("Evaluate.OUT"):
                 result.evaluate = record
                 self.evaluate_file = evaluate_text(record, self.experiment.description, self.now)
-        if mz is not None and land.wants("EnvSum.OUT"):
-            env = mz.opstress.env
+        crop_model = mz or plant.crgro
+        if crop_model is not None and land.wants("EnvSum.OUT"):
+            env = crop_model.opstress.env
             result.env_summary = env_summary_record(
                 control.run,
                 trt.n,
@@ -325,28 +344,28 @@ class Reports:
             )
             self.env_summary_file = env_summary_text(result.env_summary, self.now)
         if self.wants_overview:
-            result.overview = self._overview(evaluation, errcode)
+            result.overview = self._overview(evaluation, errcode, result.summary)
         if land.wants("OUTPUT.LST"):
             result.output_list = overview.output_list(
                 self._written(result),
                 self.experiment.name[:8] if land.switches.fname == "Y" else "OVERVIEW",
             )
 
-    def _overview(self, evaluation: Any, errcode: int) -> str:
+    def _overview(self, evaluation: Any, errcode: int, summary: Any) -> str:
         """Return the text of ``OVERVIEW.OUT``."""
         land = self.land
         plant = land.plant
         mz = plant.mzcer
         crop = land.control.crop
-        if mz is not None and self.file is not None:
+        if self.opview is not None and self.file is not None:
             lines = self.file.lines
-            assert mz.opview is not None
             simulated = evaluation.simulated
             if errcode > 0:
                 simulated = [""] + ["     -99"] * (len(simulated) - 1)
-            lines.extend(mz.opview.variables(evaluation.descrip, simulated, evaluation.measured))
-            lines.extend(mz.opstress.lines)
-            lines.extend(mz.opview.yield_lines(CROPD.get(crop, ""), nint(mz.state.yield_), errcode))
+            lines.extend(self.opview.variables(evaluation.descrip, simulated, evaluation.measured))
+            lines.extend((mz or plant.crgro).opstress.lines)
+            yield_ = mz.state.yield_ if mz is not None else summary["HWAH"]
+            lines.extend(self.opview.yield_lines(CROPD.get(crop, ""), nint(yield_), errcode))
             return "\n".join(lines) + "\n"
         if plant.cscer is not None:
             # CER_Output: CSCER writes the header of the run (HEADER) and its own part.
@@ -362,11 +381,14 @@ class Reports:
     def _written(self, result: Any) -> set[str]:
         """Return the files that DSSAT-CSM writes in the run, for ``OUTPUT.LST``."""
         written = set(dssat_outputs(self.land))
+        # WARNING and INFO open their files on the first message. VBOSE alone
+        # cannot tell whether a file was actually written.
         kinds = {message.kind for message in result.messages}
         for name, kind in (("WARNING.OUT", "WARNING"), ("INFO.OUT", "INFO")):
-            file = OUTPUT_FILES.get(name)
-            if file is not None and file.written is None and kind in kinds:
+            if kind in kinds:
                 written.add(name)
+            else:
+                written.discard(name)
         return written
 
 

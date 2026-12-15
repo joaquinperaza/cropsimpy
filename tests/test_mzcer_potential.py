@@ -238,8 +238,9 @@ def test_the_crop_model_follows_the_crop_or_the_experiment():
     assert crop_model("WH", None) == crop_model("BA", "  ") == "CSCER"
     with pytest.raises(NotImplementedError, match="MZIXM"):
         crop_model("MZ", "MZIXM048")  # The other maize model of DSSAT
-    with pytest.raises(NotImplementedError, match="SB"):
-        crop_model("SB", None)
+    assert crop_model("SB", None) == crop_model("SB", "CRGRO048") == "CRGRO"
+    with pytest.raises(NotImplementedError, match="PN"):
+        crop_model("PN", None)
     with pytest.raises(NotImplementedError, match="does not simulate"):
         crop_model("WH", "MZCER048")
 
@@ -259,5 +260,7 @@ def test_curv_is_a_trapezoid_between_four_cardinal_values():
     assert curv("LIN", 6.2, 16.5, 33.0, 44.0, 38.5) == pytest.approx(0.5)
     assert curv("LIN", 6.2, 16.5, 33.0, 44.0, 50.0) == 0.0
     assert curv("NON", 6.2, 16.5, 33.0, 44.0, 50.0) == 1.0
+    assert curv("QDR", 6.2, 16.5, 33.0, 44.0, 20.0) == 1.0
+    assert curv("QDR", 6.2, 16.5, 33.0, 44.0, 11.35) == pytest.approx(0.75)
     # A type in mixed case is none of DSSAT's: no response.
     assert curv("Lin", 6.2, 16.5, 33.0, 44.0, 50.0) == 1.0

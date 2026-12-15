@@ -42,7 +42,7 @@ VBRANCH = (
 MONTHS = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
 
 # Crop names, from DETAIL.CDE (GET_CROPD)
-CROPD = {"WH": "Wheat", "BA": "Barley", "MZ": "Maize", "FA": "Fallow"}
+CROPD = {"WH": "Wheat", "BA": "Barley", "MZ": "Maize", "SB": "Soybean", "FA": "Fallow"}
 
 
 # ----------------------------------------------------------------------------------------------
@@ -363,6 +363,8 @@ def environment_text(modification) -> str:
     text = ""
     for k, (name, (code, amount)) in enumerate(zip(_ENV_NAMES, pairs, strict=True)):
         decimals = 1 if k == 5 else 2  # format 80 of WEATHR_Inp: the CO2 with one decimal
+        if k >= 6:
+            name = name[:5]  # Format 80 uses A5 for dew point and wind speed.
         text = text + f"{name}{fit(code or ' ', 1)}{f_fmt(amount or 0.0, 6, decimals)}  "
     return text
 
@@ -569,8 +571,9 @@ def header_lines(inputs: HeaderInputs, now: datetime) -> list[str]:
         f"{'':18s}CO2     :{s['ico2']}  NSWIT   :{i_fmt(inputs.nswitch, 1)}  EVAP :"
         f"{s['mesev']}  SOIL   :{s['mesol']}  STEMP  :{s['metmp']}"
     )
-    # CO2Header: the concentration of the start of the season in place of the option
-    co2_line = f"{co2_line[:21]}{i_fmt(nint(inputs.co2), 4)}ppm{fit(co2_line, 80)[28:80]}"
+    # CO2VAL calls CO2Header only after reading the monthly concentrations.
+    if s["ico2"] == "M":
+        co2_line = f"{co2_line[:21]}{i_fmt(nint(inputs.co2), 4)}ppm{fit(co2_line, 80)[28:80]}"
     lines.append(co2_line)
     lines.append(
         f" MANAGEMENT OPT : PLANTING:{s['iplti']}  IRRIG   :{iirri}  FERT :{s['iferi']}  RESIDUE:"
@@ -635,6 +638,22 @@ def _opsoil(inputs: HeaderInputs) -> list[str]:
         lines.append(
             f" G2     :{f_fmt(c['G2'], 7, 2)}  G3     :{f_fmt(c['G3'], 7, 3)}"
             f"  PHINT  :{f_fmt(c['PHINT'], 7, 3)}"
+        )
+    elif model == "CRGRO" and inputs.crop == "SB":
+        # OPSOIL, formats 850, 851 and 855. Several labels differ from the .CUL codes.
+        lines.append(
+            f" CSDVAR :{f_fmt(c['CSDL'], 5, 2)}  PPSEN  :{f_fmt(c['PPSEN'], 5, 2)}"
+            f"  EMG-FLW :{f_fmt(c['EM-FL'], 5, 2)}  FLW-FSD:{f_fmt(c['FL-SD'], 5, 2)}"
+            f"  FSD-PHM :{f_fmt(c['SD-PM'], 6, 2)}"
+        )
+        lines.append(
+            f" WTPSD  :{f_fmt(c['WTPSD'], 5, 3)}  SDPDVR :{f_fmt(c['SDPDV'], 5, 2)}"
+            f"  SDFDUR  :{f_fmt(c['SFDUR'], 5, 2)}  PODDUR :{f_fmt(c['PODUR'], 5, 2)}"
+            f"  XFRUIT  :{f_fmt(c['XFRT'], 6, 2)}"
+        )
+        lines.append(
+            f" THRESH :{f_fmt(c['THRSH'], 5, 1)}  SDPRO  :{f_fmt(c['SDPRO'], 5, 3)}"
+            f"  SDLIP   :{f_fmt(c['SDLIP'], 5, 3)}"
         )
     elif model == "CSCER":
         lines.append("   P1V   P1D    P5    G1    G2    G3 PHINT")

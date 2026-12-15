@@ -21,7 +21,7 @@ from os import PathLike
 from pathlib import Path
 from typing import Self
 
-from cropsimpy.core.messages import info, warning
+from cropsimpy.core.messages import info, message_path, warning
 
 DEFAULT_CO2 = 380.0
 MAXNVALS = 5000  # Records of the table that CO2VAL reads (MaxNVals)
@@ -100,7 +100,10 @@ class Co2Val:
         if self.nvals == 0:
             # No need to read the data again if they have already been read: the first season.
             self.nvals = min(len(self.table.values), MAXNVALS)
-            msg = [f"{self.nvals:4d} CO2 data points read from file.", self.table.path[:78]]
+            msg = [
+                f"{self.nvals:4d} CO2 data points read from file.",
+                message_path(self.table.path),
+            ]
             if self.nvals < MAXNVALS:
                 info("CO2VAL", msg)
             else:

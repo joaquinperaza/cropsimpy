@@ -1,10 +1,10 @@
 """Compare all the treatments of an experiment.
 
-Runs every treatment of one of the three example experiments, shows the end-of-season results
+Runs every treatment of one of the example experiments, shows the end-of-season results
 in a table (Tables panel) and the yield and biomass of each treatment in a bar chart.
 
-Change CROP to "barley" or "maize" to compare the treatments of another experiment. To use
-your own experiment, add an entry to EXPERIMENTS with its files.
+Change CROP to "barley", "maize" or "soybean" to compare the treatments of another experiment.
+To use your own experiment, add an entry to EXPERIMENTS with its files.
 """
 
 import matplotlib.pyplot as plt
@@ -17,7 +17,7 @@ from cropsimpy.management import Experiment
 from cropsimpy.soil import Soil
 from cropsimpy.weather import Weather
 
-CROP = "wheat"  # "wheat", "barley" or "maize"
+CROP = "wheat"  # "wheat", "barley", "maize" or "soybean"
 
 # The files of each experiment: its FileX, its weather, its soil and its genotype files.
 EXPERIMENTS = {
@@ -41,6 +41,13 @@ EXPERIMENTS = {
         "weather": ["data/UFGA8201.WTH"],
         "soil": ("data/MZ.SOL", "IBMZ910014"),
         "genotype": ("data/MZCER048.CUL", "data/MZCER048.ECO", "data/MZCER048.SPE"),
+    },
+    "soybean": {
+        "title": "Soybean, Minnesota 1985 (CLMO8501)",
+        "filex": "data/CLMO8501.SBX",
+        "weather": ["data/CLMO8501.WTH"],
+        "soil": ("data/SB.SOL", "IBSB910032"),
+        "genotype": ("data/SBGRO048.CUL", "data/SBGRO048.ECO", "data/SBGRO048.SPE"),
     },
 }
 
@@ -96,7 +103,7 @@ print(f"{table.loc[best, 'Grain yield (kg/ha)']} kg/ha")
 labels = [f"{number}  {name}" for number, name in zip(table.index, table["Name"])]
 positions = np.arange(len(table))
 height = 0.4
-figure, axis = plt.subplots(figsize=(9, 1 + 0.6 * len(table)), layout="constrained")
+figure, axis = plt.subplots(figsize=(9, max(3, 1 + 0.6 * len(table))), layout="constrained")
 axis.barh(
     positions - height / 2, table["Biomass (kg/ha)"], height, color="#257de0", label="Biomass"
 )
@@ -107,5 +114,5 @@ axis.set_yticks(positions, labels)
 axis.invert_yaxis()  # treatment 1 at the top
 axis.set(xlabel="Dry weight at maturity (kg/ha)", title=files["title"])
 axis.grid(axis="x", alpha=0.3)
-axis.legend(loc="lower right")
+axis.legend(loc="upper left", bbox_to_anchor=(1, 1))
 plt.show()

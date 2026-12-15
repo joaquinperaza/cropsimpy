@@ -202,6 +202,8 @@ class Irrig:
                     )
                 else:
                     if event.idate is None:
+                        if event.iday is None and event.irval == 0.0 and irrcod <= 6:
+                            continue
                         raise ValueError("an irrigation has no date")
                     idlapl = to_yrdoy(event.idate)
                 if iirri == "R" and idlapl < yrsim:

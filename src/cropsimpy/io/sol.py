@@ -106,6 +106,31 @@ def _id(block: list[str]) -> str:
     return block[0][1:11].strip()
 
 
+def _remember_field(soil: Soil, name: str, field: str) -> None:
+    """Keep the initial blanks of an A50 field outside the public JSON data."""
+    value = getattr(soil, name)
+    if value and field.startswith(" "):
+        padding = len(field) - len(field.lstrip())
+        soil.__dict__.setdefault("_text", {})[name] = " " * padding + value
+
+
+def _field(soil: Soil, name: str) -> str:
+    """Return a field as read, unless the caller has changed its value."""
+    value = getattr(soil, name) or ""
+    original = soil.__dict__.get("_text", {}).get(name, "")
+    return original if original.strip() == value else value
+
+
+def description_field(soil: Soil) -> str:
+    """Return the description as OPHEAD and SOILDYN echo it."""
+    return _field(soil, "description")
+
+
+def family_field(soil: Soil) -> str:
+    """Return the SCS family as SOILDYN echoes it."""
+    return _field(soil, "family")
+
+
 def _parse(block: list[str]) -> Soil:
     head = block[0]  # FORMAT 5030: 1X,A10,2X,A11,1X,A5,1X,F5.0,1X,A50
     soil = Soil(
@@ -115,12 +140,14 @@ def _parse(block: list[str]) -> Soil:
         depth=_real(_first(head[31:37])),
         description=_text(head[37:87]) or "",
     )
+    _remember_field(soil, "description", head[37:87])
     lines = iter(block[1:])
     if next(lines, "").startswith("@"):
         site = next((line for line in lines if not line.startswith("@")), "")
         # FORMAT 5035: 2(1X,A11),2(1X,F8.3),1X,A50
         soil.site, soil.country = _text(site[1:12]), _text(site[13:24])
         soil.family = _text(site[43:93])
+        _remember_field(soil, "family", site[43:93])
         numbers = site[25:43].split()
         lat, long = numbers if len(numbers) == 2 else (site[25:33], site[34:42])
         soil.lat, soil.long = _real(lat), _real(long)
