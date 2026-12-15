@@ -97,7 +97,7 @@ class TestRunner(unittest.TestCase):
             ),
             run("import helper\nhelper.x", {"sub/helper.py": "x = 8"}, filename="sub/script.py"),
         )
-        self.assertEqual(output(first), "5 script.py\n")
+        self.assertEqual(output(first), "5 script.py\n3\n")  # Final expression returns the bytes written.
         self.assertEqual(first[-1]["deleted"], ["input.bin"])
         self.assertEqual(
             first[-1]["changed"],

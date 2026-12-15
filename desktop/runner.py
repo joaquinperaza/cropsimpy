@@ -213,6 +213,7 @@ class Session:
                         Output(self.event, name),
                         encoding="utf-8",
                         errors="replace",
+                        newline="\n",
                         write_through=True,
                     )
                     stack.enter_context(redirect(stream))
