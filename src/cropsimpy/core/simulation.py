@@ -4,7 +4,7 @@ Each day every module is asked for its rates, then to integrate them and then fo
 in the order in which DSSAT-CSM calls them: weather, management, soil, soil-plant-atmosphere
 and crop.
 
-The driver runs wheat and barley (the model CSCER) and maize (CERES-Maize, MZCER), with or
+The driver runs wheat and barley (CSCER), maize (MZCER) and soybean (CRGRO), with or
 without the soil water balance (simulation option ``WATER``) and, with it, with or without the
 nitrogen balance (``NITRO``). `cropsimpy.crops.plant` chooses the crop model.
 
@@ -34,7 +34,9 @@ from cropsimpy.core.outputs import (
     wants_csv,
 )
 from cropsimpy.core.phases import Phase
-from cropsimpy.core.reports import Reports
+from cropsimpy.core.reports import Reports, input_messages
+from cropsimpy.crops.crgro.stages import STNAME as SB_STNAME
+from cropsimpy.crops.crgro.stages import TRANSPLANT_STNAME
 from cropsimpy.crops.cscer.output import CerOutputMemory
 from cropsimpy.crops.cscer.saved import carry_over as cscer_carry_over
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
@@ -89,8 +91,8 @@ class SimulationResult:
     management operations to date (irrigations, tillage, fertilizer and residue
     applications), with the columns of the options that are on; it is empty when none is.
     ``management_events`` holds the events of ``MgmtEvent.OUT`` (planting, the growth stages
-    of CERES-Maize, every operation, the end of the season and what was harvested), which
-    `cropsimpy.management.opmgmt.format_event` writes as DSSAT does. With the nitrogen balance
+    of CERES-Maize and CROPGRO, every operation, the end of the season and the harvest),
+    which `cropsimpy.management.opmgmt.format_event` writes as DSSAT does. With the nitrogen balance
     ``methane`` and ``ghg`` hold the methane and the greenhouse gases of the soil; in a field
     with bunds ``flood`` holds the flood water (with the water balance) and ``flood_n`` its
     nitrogen (with the nitrogen balance).
@@ -695,11 +697,15 @@ class Land:
             control.yrsim = self.yrsim_input
         self.yrsim = control.yrsim
         self.start: date = from_yrdoy(self.yrsim)
-        # The input module's note on the dates of the weather file, before the run is dated.
-        if previous is None:
-            # The input module's note on the dates of the weather file, before the run is
-            # dated (CONTROL % YRDOY is 0 while the input module runs), once a session.
-            makefilew(weather, climate, self.iswitch["mewth"], from_yrdoy(self.yrsim_input))
+        # The input module runs once per treatment, before the soil and weather
+        # modules. Later seasons and forecast members reuse these inputs.
+        self._inputs = (experiment, trt, controls, cultivar, ecotype, species)
+        input_messages(self)
+        # MAKEFILEW checks a changed input file before the run has a date.
+        self.input_filew = makefilew(
+            weather, climate, self.iswitch["mewth"], from_yrdoy(self.yrsim_input),
+            previous.input_filew if previous is not None else None,
+        )  # fmt: skip
         # RUNINIT is dated with the start of the run, or in a run of a sequence after the
         # first with the last day of the run before (CSM).
         sequence = previous is not None and control.rnmode == "Q" and control.run > 1
@@ -711,8 +717,6 @@ class Land:
         self.yrdoy = to_yrdoy(self.day)
         self.das = 0  # Days from the day before the start of the simulation
         self.ended = False
-        # What the seasons after the first of a seasonal run read again (see `start_season`)
-        self._inputs = (experiment, trt, controls, cultivar, ecotype, species)
         self.soil_input = soil  # The soil profile as read, for the header of the run (OPHEAD)
 
         # The modules
@@ -763,6 +767,7 @@ class Land:
                 pmalb=field_.pmalb if field_ else None,
                 pmwd=field_.pmwd if field_ else None,
                 rowspc=planting.plrs if planting else None,
+                defaults_length=previous.soilprop.defaults_length if previous is not None else 0,
                 # SOILDYN's warning on the texture that CENTURY needs: in the first run of a
                 # seasonal, sequence or forecast analysis only
                 century_note=mesom == "P"
@@ -1013,10 +1018,6 @@ class Land:
                 iswpho=(self.iswitch["iswpho"] or "N") if iswnit == "Y" else "N",
                 iswpot=(self.iswitch["iswpot"] or "N") if iswnit == "Y" else "N",
                 iswdis=self.iswdis,
-                harvfrac=self.authar.harvfrac,
-                automatic_planting=controls.planting,
-                automatic_harvest=controls.harvest,
-                meevp=self.meevp,
                 mepho=mepho,
                 isimi=controls.general.start or "S",
                 iswsym=(options.symbi or "N").upper(),
@@ -1025,6 +1026,10 @@ class Land:
                 path_t=Path(path_t) if path_t is not None else None,
                 treatment_number=trt.n,
                 frop=self.frop,
+                harvfrac=self.authar.harvfrac,
+                automatic_planting=controls.planting,
+                automatic_harvest=controls.harvest,
+                meevp=self.meevp,
                 **_cscer_run(experiment, trt, controls),
             )
         )
@@ -1438,6 +1443,11 @@ class Land:
             st=spam.st,
             no3=soilni.no3_plant if soilni is not None else self._zeros1,
             nh4=soilni.nh4_plant if soilni is not None else self._zeros1,
+            pg=self.etphot.pg if self.etphot is not None else 0.0,
+            agefac=self.etphot.agefac if self.etphot is not None else 1.0,
+            pcinpd=self.etphot.pcinpd if self.etphot is not None else 0.0,
+            tgro=self.wvars.tairhr,
+            tgroav=self.wvars.tgroav,
             eo=spam.eo,
             eop=spam.eop,
             ep=spam.ep,
@@ -1445,11 +1455,6 @@ class Land:
             evap=spam.evap,
             trwup=spam.trwup,
             yrend=self.yrend,
-            pg=self.etphot.pg if self.etphot is not None else 0.0,
-            agefac=self.etphot.agefac if self.etphot is not None else 1.0,
-            pcinpd=self.etphot.pcinpd if self.etphot is not None else 0.0,
-            tgro=self.wvars.tairhr,
-            tgroav=self.wvars.tgroav,
         )
 
     def _integr(self) -> None:
@@ -1563,7 +1568,6 @@ class Land:
             management = self._management_record()
             if management is not None:
                 result.management.append(management)
-        result.management_events.extend(self._management_events())
         if self.floodwat.nbund > 0 and self.iswwat == "Y" and every:
             # PADDY_MGMT and OpFlood: FloodW.OUT
             result.flood.append(self._flood_record())
@@ -1588,6 +1592,8 @@ class Land:
             growth, _ = self.plant.output(self._plant_day(), frop)
             if growth is not None:
                 result.daily.append(growth)
+        # CROPGRO sets the harvest stage in OUTPUT. OPVIEW must see it before OpMgmt.
+        result.management_events.extend(self._management_events())
         self.reports.daily()  # OPVIEW: the lines of the crop in OVERVIEW.OUT
         if self.plant.mzcer is not None:
             # OPVIEW puts the dry matter of the tops (MZ_OPHARV's TOPWT * 10) every day, also
@@ -1664,8 +1670,7 @@ class Land:
     def _management_events(self) -> list[dict]:
         """Return today's events of ``MgmtEvent.OUT`` (``OpMgmt``).
 
-        CERES-Maize reports its growth stages through ``OPVIEW``, which it calls every day;
-        CSCER reports none.
+        CERES-Maize and CROPGRO pass stage dates to ``OPVIEW`` each day. CSCER reports none.
         """
         opmgmt = self.opmgmt
         if self.model == "MZCER" and not self.fallow:
@@ -1673,6 +1678,10 @@ class Land:
             if self.yrdoy == self.yrend:
                 stgdoy[16] = self.yrend  # MZ_CERES, before MZ_OPHARV calls OPVIEW
             opmgmt.opview(self.yrdoy, stgdoy, MZ_STNAME)
+        elif self.plant.crgro is not None:
+            planting = self.plant.crgro.setup.planting
+            names = TRANSPLANT_STNAME if planting.plme == "T" else SB_STNAME
+            opmgmt.opview(self.yrdoy, self.plant.stgdoy, names)
         fertdata = self.fertdata
         fert_n = 0.0
         for values in (fertdata.addsnh4, fertdata.addsno3, fertdata.addurea):
@@ -1797,12 +1806,6 @@ class Land:
         result.summary = plant.seasend(
             self.yrdoy, self.totir, self.irrig.totir, self.spam.cep, self.fertdata.amtfer
         )
-        if self.plant.crgro is not None:
-            from cropsimpy.crops.crgro.n_balance import plant_n_balance
-
-            result.plant_n_balance = plant_n_balance(
-                self.plant.crgro.state, outputs=self._inputs[2].outputs
-            )
         # OPSUM writes the start of the simulation, the planting date of the management module
         # (LAND passes its YRPLT to OPSUM, whatever the crop did), and the last day of the
         # season as the harvest date and year.
@@ -1815,6 +1818,12 @@ class Land:
         # PLANT: the status that the harvest gives, unless the crop model set one.
         cropstatus = plant.cropstatus if plant.cropstatus > 0 else self.authar.cropstatus
         result.summary.values["CRST"] = cropstatus
+        if self.plant.crgro is not None:
+            from cropsimpy.crops.crgro.n_balance import plant_n_balance
+
+            result.plant_n_balance = plant_n_balance(
+                self.plant.crgro.state, outputs=self._inputs[2].outputs
+            )
         if self.soilorg is not None:
             result.summary.values.update(self.soilorg.summary(self.omplace.omadata.cumreswt))
         if self.soilni is not None and self.soilorg is not None:

@@ -103,9 +103,11 @@ What works today:
 - **Soybean** (`CRGRO`) uses hourly leaf photosynthesis (`PHOTO=L`), phenology, root
   growth, nodulation, nitrogen uptake and fixation, vegetative and reproductive growth,
   senescence and harvest. Six treatments use pest damage observations from FileT.
-  All 18,711 values in `Summary.OUT` agree within 5% across 36 experiments.
-  The [report tests](tests/test_soybean_reports.py) track 1,162 remaining differences
-  outside tolerance in other reports.
+  The 189 treatments of 36 experiments reproduce all 18,711 fields of `Summary.OUT`
+  within tolerance. The maximum relative errors for yield and biomass are below 0.356% and 0.933%.
+  All 189 runs also generate `OVERVIEW.OUT`. The [validation results](tests/data/README.md#coupled-results)
+  detail 1,078 discrepancies in the numeric tables, five in the overviews and 267
+  residuals in detailed soil balances. Some balances appear in both sets of reports.
 
 Other CROPGRO crops, CERES-Rice, CROPSIM-CSCRP, IXIM, sweet corn, NWheat, phosphorus,
 potassium and the hourly energy balance (`EVAPO = Z`) are still unsupported. Pest and

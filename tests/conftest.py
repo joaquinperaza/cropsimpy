@@ -2,8 +2,14 @@
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from math import isfinite
 from pathlib import Path
+from types import SimpleNamespace
+from zipfile import ZipFile
 
+import pytest
+
+from cropsimpy.core.session import Session
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
 from cropsimpy.io.out import read_out_text
 from cropsimpy.management.experiment import Experiment
@@ -50,12 +56,15 @@ def differences(
     return found
 
 
-def event_differences(expected: Sequence[Mapping], simulated: Sequence[Mapping]) -> list[str]:
+def event_differences(
+    expected: Sequence[Mapping], simulated: Sequence[Mapping], *, harvest_rtol: float = 0.0
+) -> list[str]:
     """Compare the events of ``MgmtEvent.OUT`` and return a description of every difference.
 
     ``expected`` holds the events of a run as `read_mgmtevent` reads them, with their values as
     text, and ``simulated`` those of cropsimpy. Numbers agree at the precision DSSAT printed;
-    the date, the crop, the stage and the operation must be the same text.
+    the date, the crop, the stage and the operation must be the same text. A crop's
+    relative yield tolerance, if specified, applies only to the harvested quantities.
     """
     found = []
     if len(expected) != len(simulated):
@@ -95,7 +104,10 @@ def event_differences(expected: Sequence[Mapping], simulated: Sequence[Mapping])
                 number_printed = float(printed)
             except ValueError:
                 continue  # Too wide for its field ("*******")
-            if abs(number_printed - value) > printed_tolerance(printed):
+            tolerance = printed_tolerance(printed)
+            if code.startswith("AMOUNT ") and number_printed != -99:
+                tolerance = max(tolerance, harvest_rtol * abs(number_printed))
+            if not isfinite(value) or abs(number_printed - value) > tolerance:
                 found.append(f"{where} {code}: DSSAT {printed}, cropsimpy {value}")
     return found
 
@@ -190,3 +202,46 @@ def read_inp(path: Path) -> dict[str, list[str]]:
         elif name:
             sections[name].append(line)
     return sections
+
+
+@pytest.fixture(scope="session")
+def soybean_reference(tmp_path_factory):
+    """Unpack the original, non-tabular mode-A output once for the file readers."""
+    root = tmp_path_factory.mktemp("soybean-reference")
+    with ZipFile(DATA / "soybean/supplemental.zip") as archive:
+        archive.extractall(root)
+    return root
+
+
+@pytest.fixture(scope="session")
+def soybean_supplemental():
+    """Simulate the 36 FileX in order, retaining only the small seasonal reports."""
+    from reference.validate_soybean import Inputs
+
+    inputs = Inputs(INPUTS / "soybean", INPUTS)
+    outputs = {
+        "Summary.OUT", "RunList.OUT", "OVERVIEW.OUT", "Evaluate.OUT", "MgmtEvent.OUT",
+        "WARNING.OUT", "INFO.OUT", "OUTPUT.LST", "SoilNiBal.OUT", "SoilNoBal.OUT",
+        "SoilWatBal.OUT", "SoilCBal.OUT",
+    }  # fmt: skip
+    runs = {}
+    for filex in sorted((DATA / "soybean").glob("*/*.SBX")):
+        experiment = Experiment.from_filex(filex)
+        inputs.start_experiment(filex)
+        inputs.session = Session("A", outputs=outputs)
+        for run, treatment in enumerate(experiment.treatments, 1):
+            result = inputs.run(experiment, treatment.n)
+            assert (result.run, result.trtnum) == (run, treatment.n)
+            runs[filex.stem, run] = SimpleNamespace(
+                run_list=result.run_list,
+                output_list=result.output_list,
+                overview=result.overview,
+                messages=result.messages,
+                management_events=result.management_events,
+                soil_water_balance=result.soil_water_balance,
+                carbon_balance=result.carbon_balance,
+                inorganic_n_balance=result.inorganic_n_balance,
+                organic_n_balance=result.organic_n_balance,
+            )
+    assert len(runs) == 189
+    return runs

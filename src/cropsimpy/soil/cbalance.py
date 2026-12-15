@@ -25,7 +25,7 @@ from typing import Any
 
 from cropsimpy.core.control import Control
 from cropsimpy.core.dates import incyd, yr_doy
-from cropsimpy.core.fortran import NL, f_fmt, i_fmt, tab
+from cropsimpy.core.fortran import NL, f_fmt, i_fmt, single, tab
 from cropsimpy.soil.formats import filex_name, report_text
 from cropsimpy.soil.methane import Methane
 from cropsimpy.soil.organic import SoilOrg
@@ -41,6 +41,34 @@ _CH4_NAMES = (
     "cumch4leaching",
     "cumch4consumpt",
 )
+
+
+def _real_sum(*terms: float) -> float:
+    """Add REAL operands in source order, including the rounding at each addition.
+
+    The carbon residual subtracts two profile stocks that can exceed 200,000 kg/ha.
+    Rounding only the final difference loses the rounding of the stocks themselves.
+    """
+    total = 0.0
+    for term in terms:
+        total = single(total + single(term))
+    return total
+
+
+_C_FRACTION = single(0.4)
+
+
+def _carbon(mass: float) -> float:
+    return single(single(mass) * _C_FRACTION)
+
+
+def _residue_carbon(by_layer: Sequence[float]) -> float:
+    """SUM(ResWt) * 0.4, omitting the many empty layers."""
+    total = 0.0
+    for mass in by_layer:
+        if mass:
+            total = single(total + single(mass))
+    return _carbon(total)
 
 
 class SoilCBal:
@@ -113,21 +141,18 @@ class SoilCBal:
             self.ch4stored_y = methane.ch4stored
         # The harvest residue of the previous crop is already in the soil: it is reported
         # apart from the initial values.
-        harvctot = 0.0
-        for value in harvres:
-            harvctot = harvctot + value
-        self.harvctot = harvctot * 0.4
-        self.thrc0d = harvres[0] * 0.4  # Surface
-        self.thrc1d = self.harvctot - self.thrc0d  # Soil
+        self.harvctot = _residue_carbon(harvres)
+        self.thrc0d = _carbon(harvres[0])  # Surface
+        self.thrc1d = single(self.harvctot - self.thrc0d)  # Soil
 
         ssomc0 = soilorg.ssomc[0]
         litc0 = soilorg.litc[0]
         self.somc0t_init = ssomc0
         self.somct_init = soilorg.tsomc
-        self.lc0d_init = litc0 - self.thrc0d
-        self.lctd_init = soilorg.tlitc - self.thrc1d
-        self.totalc_init = (
-            ssomc0 + soilorg.tsomc + litc0 + soilorg.tlitc + self.ch4stored_init - self.harvctot
+        self.lc0d_init = _real_sum(litc0, -self.thrc0d)
+        self.lctd_init = _real_sum(soilorg.tlitc, -self.thrc1d)
+        self.totalc_init = _real_sum(
+            ssomc0, soilorg.tsomc, litc0, soilorg.tlitc, self.ch4stored_init, -self.harvctot
         )
         self.somc0t_y = self.somc0t_init
         self.somct_y = self.somct_init
@@ -155,26 +180,20 @@ class SoilCBal:
         senesced today, kg/ha (index 0 the surface).
         """
         ch4 = self._ch4(methane)
-        total = 0.0
-        for value in reswt:
-            total = total + value
-        resc0d = reswt[0] * 0.4
-        resc1d = total * 0.4 - resc0d
-        total = 0.0
-        for value in senesce:
-            total = total + value
-        sncld = senesce[0] * 0.4
-        sncsd = total * 0.4 - sncld
+        resc0d = _carbon(reswt[0])
+        resc1d = single(_residue_carbon(reswt) - resc0d)
+        sncld = _carbon(senesce[0])
+        sncsd = single(_residue_carbon(senesce) - sncld)
 
         ssomc0 = soilorg.ssomc[0]
         litc0 = soilorg.litc[0]
-        self.totalc = ssomc0 + soilorg.tsomc + litc0 + soilorg.tlitc + ch4["ch4stored"]
-        totaladd = resc0d + resc1d + self.sncldy + self.sncsdy + self.thrc0d + self.thrc1d
-        totalsub = (
-            ch4["co2emission"] + ch4["ch4emission"] + ch4["ch4leaching"] + ch4["ch4consumption"]
+        self.totalc = _real_sum(ssomc0, soilorg.tsomc, litc0, soilorg.tlitc, ch4["ch4stored"])
+        totaladd = _real_sum(resc0d, resc1d, self.sncldy, self.sncsdy, self.thrc0d, self.thrc1d)
+        totalsub = _real_sum(
+            ch4["co2emission"], ch4["ch4emission"], ch4["ch4leaching"], ch4["ch4consumption"]
         )
-        daybal = self.totalc - self.totalcy - totaladd + totalsub
-        self.cumbal = self.cumbal + daybal
+        daybal = _real_sum(self.totalc, -self.totalcy, -totaladd, totalsub)
+        self.cumbal = single(self.cumbal + daybal)
 
         if self.daily_table:
             self.yr, self.doy = yr_doy(yrdoy)
@@ -238,17 +257,18 @@ class SoilCBal:
         """
         control = control if control is not None else Control()
         ch4 = self._ch4(methane)
-        cumresc = cumreswt * 0.4
+        cumresc = _carbon(cumreswt)
         # The senescence of the last day is not in the balance: it goes to the harvest residue.
-        cumsenc = soilorg.cumsenwt * 0.4
-        totaladd = cumresc + cumsenc + self.harvctot
-        totalsub = (
-            ch4["cumco2emission"]
-            + ch4["cumch4emission"]
-            + ch4["cumch4leaching"]
-            + ch4["cumch4consumpt"]
+        cumsenc = _carbon(soilorg.cumsenwt)
+        totaladd = _real_sum(cumresc, cumsenc, self.harvctot)
+        totalsub = _real_sum(
+            ch4["cumco2emission"],
+            ch4["cumch4emission"],
+            ch4["cumch4leaching"],
+            ch4["cumch4consumpt"],
         )
-        totbal = self.totalc - self.totalc_init - totaladd + totalsub
+        # SoilCBal reports the seasonal residual, SoilCBalSum the sum of daily residuals.
+        totbal = _real_sum(self.totalc, -self.totalc_init, -totaladd, totalsub)
         ssomc0 = soilorg.ssomc[0]
         litc0 = soilorg.litc[0]
 
@@ -288,7 +308,7 @@ class SoilCBal:
             removal("   CO2-C losses", ch4["cumco2emission"]),
             removal(
                 "   CH4-C losses",
-                ch4["cumch4emission"] + ch4["cumch4leaching"] + ch4["cumch4consumpt"],
+                _real_sum(ch4["cumch4emission"], ch4["cumch4leaching"], ch4["cumch4consumpt"]),
             ),
             "",
             "! SOIL C BALANCE",
@@ -338,7 +358,7 @@ class SoilCBal:
         self.somct_init = soilorg.tsomc
         self.lc0d_init = litc0
         self.lctd_init = soilorg.tlitc
-        self.totalc_init = ssomc0 + soilorg.tsomc + litc0 + soilorg.tlitc
+        self.totalc_init = _real_sum(ssomc0, soilorg.tsomc, litc0, soilorg.tlitc)
         self.totalcy = self.totalc_init
         self.cumbal = 0.0
         return report_text(lines), summary

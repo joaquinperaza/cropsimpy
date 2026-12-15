@@ -274,23 +274,36 @@ METHODS = ("M", "G", "S", "W")  # WTHER: daily weather read (M, G) or generated 
 
 
 def makefilew(
-    weather: Weather | None, climate: Climate | None, mewth: str | None, start: date
-) -> None:
+    weather: Weather | None,
+    climate: Climate | None,
+    mewth: str | None,
+    start: date,
+    lastfilew: str | None = None,
+) -> str:
     """Write the note of the input module on the dates of the weather file (``MAKEFILEW``).
 
     The input module looks at the weather file of the start of the simulation (a climate file
     with ``S`` and ``W``) before the run starts: unless it has a ``$WEATHER`` title and dates
     of seven digits, it notes that the dates have five digits (`cropsimpy.weather.ipwth`). A
     series that was not read from a file is taken as one with dates of five digits.
+    Return the file name that MAKEFILEW saves between runs, independently of IPWTH.
     """
     mewth = (mewth or " ").upper()
     y4k = False
-    if mewth in ("M", "G") and weather is not None and weather.sources:
-        after = [day for day in weather.days if day.date >= start]
-        source = Weather.source_of(after[0])[0] if after else weather.sources[-1]
-        y4k = source is not None and source.y4k
-    if mewth in METHODS:
+    filew = ""
+    if mewth in ("M", "G") and weather is not None:
+        filew = weather.insi + (".WTH" if mewth == "M" else ".WTG")
+        if weather.sources:
+            first = next((day for day in weather.days if day.date >= start), None)
+            source = Weather.source_of(first)[0] if first else weather.sources[-1]
+            if source is not None:
+                filew = os.path.basename(source.path)
+                y4k = source.y4k
+    elif mewth in ("S", "W") and climate is not None:
+        filew = os.path.basename(getattr(climate, "_path", "")) or climate.insi + ".CLI"
+    if mewth in METHODS and filew != lastfilew:
         _makefilew_note(y4k)
+    return filew
 
 
 class Weathr:
@@ -588,7 +601,12 @@ class Weathr:
         filew = source if source is not None else weather
         # WSTAT = WFile(1:8): the name of the file of the season
         self.wsta = _station(source)
-        if filew is not self.lastfilew and self._station_header(weather, source, filew, control):
+        # The same yearly file can belong to two independently loaded series.
+        # IPWTH compares file names, including the file opened during RATE.
+        if source is not None and os.path.basename(source.path) == os.path.basename(self.fileww):
+            self.current = self.lastfilew = source
+            self.fileww = source.path
+        elif filew is not self.lastfilew and self._station_header(weather, source, filew, control):
             return
 
         self.yrdoywy = incyd(yrsim, -1)

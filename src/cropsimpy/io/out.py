@@ -100,7 +100,10 @@ def read_mgmtevent(path: str | PathLike[str]) -> list[list[dict]]:
             events = []
             runs.append(events)
             continue
-        if events is None or not line.strip() or line[0] in "*!@":
+        if line.startswith("*"):
+            events = None  # The header of the next run, until its line of headings
+            continue
+        if events is None or not line.strip() or line[0] in "!@":
             continue
         if not line[:4].strip():
             # The share of the yield or of the by-product harvested, at the end of the season
@@ -261,7 +264,11 @@ def read_balance_report(path: str | PathLike[str]) -> list[BalanceReport]:
                 report.rows.append(dict(zip(report.columns, values, strict=False)))
         if start >= 0:
             report.columns = lines[start][1:].split()
-        while report.season and not report.season[-1].strip():
+        # In mode A the next inorganic or organic N report opens with a rule
+        # before its *DSSAT banner. It is not part of this run's balance.
+        while report.season and (
+            not report.season[-1].strip() or report.season[-1] == "!" + "=" * 79
+        ):
             report.season.pop()
     return runs
 

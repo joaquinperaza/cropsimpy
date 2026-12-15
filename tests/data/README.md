@@ -42,8 +42,8 @@ python tests/reference/benchmark_soybean.py --repeat 3
 DSSAT-CSM 4.8.6.4 mode A run. The validator uses one session per experiment in
 FileX order. It compares all columns in 25 numeric reports and records missing
 dates and fields. Python keeps every simulated day. Days between DSSAT print
-intervals are listed as extra rows. Human-readable logs and event narratives
-are outside this comparison.
+intervals are listed as extra rows. The tests below separately compare the other nine output types
+and the file list, including the text and the numbers in the seasonal reports.
 
 `seasonal.csv` lists all end-of-season fields. `large.csv` lists daily discrepancies
 above 5%, changes from zero and changes of missing status. Both use the precision of
@@ -69,6 +69,7 @@ the existing per-experiment `Summary.OUT`. No Docker installation is needed.
 
 ```bash
 python -m pytest -q -rxXs tests/test_soybean_reports.py
+python -m pytest -q -rxXs tests/test_soybean_supplemental.py tests/test_crgro_messages.py tests/test_crgro_overview.py
 python -m pytest -q --runxfail --tb=short tests/test_soybean_reports.py -k 'no_new_or_worse or soil'
 python -m pytest -q --runxfail --tb=short tests/test_soybean_reports.py -k 'preplant'
 python -m pytest -q --runxfail --tb=short tests/test_soybean_reports.py -k 'recover_prior_accuracy'
@@ -88,28 +89,39 @@ The group names describe which report and soil model were in use. They do
 not assign a cause. In particular, the preplant checks isolate discrepancies
 before the crop starts growing. The integrated run has 52 of these in
 LQBR1905, all in GHG.OUT. Treatment 23 on 2019307 had CO2END of 438 in DSSAT and 406.25 in
-Python. The 78 CH4GED differences in that experiment were after planting.
+Python. The 74 CH4GED differences in that experiment were after planting.
 
-`soybean/known_differences.txt` records each exception for the integration with
-Debian commit `c0b3546`. A dash in the date column denotes a seasonal result.
-The absolute error column limits future regressions. Remove a row when its
-value is back within tolerance. A strict XPASS flags a completely fixed
-group until its entries have been removed.
+`soybean/known_differences.txt` indexes individual numeric discrepancies by report,
+variable, experiment, treatment and day. A dash denotes a seasonal field. Tests
+reject any new cell or larger error. The final column keeps the tightest earlier
+target if stricter than the current error. Zero means a return to tolerance.
+The inventory is read only by tests. It is never an input to a simulation.
 
-The previous comparison with the driver used at `dd98093` had 1,298 exceptions.
-With this integration 148 are now within tolerance, 12 new cells are outside
-tolerance and 60 existing differences increased. The final column preserves
-the previous target for these 72 cells. Zero means the cell must return to
-tolerance. The other values are earlier absolute errors. Seven separate
-checks track these targets within the same 27 report groups. After a target
-is reached, tighten the current limit and clear the prior target. Always
-keep the independent check for new or larger differences enabled.
+Compared with `b0caab8`, 218 of 1,162 discrepancies returned to tolerance and
+134 others crossed the threshold. Of the 944 still outside, 327 improved,
+326 increased and 291 stayed the same. The current 1,078 cells span 25 groups.
+Separate strict expected failures retain earlier targets for 483 cells in
+21 groups, including regressions from the earlier CENTURY integration.
+No yield, biomass or Summary.OUT error may be added to the exception list.
+Remove corrected entries and tighten improved limits after a fresh comparison.
 
-To reproduce the compressed fixture, run the following against the saved
-unmodified mode-A Docker results and compare the files before replacing it.
+`soybean/supplemental.zip` contains 257 original reports and 36 output lists.
+The same 189 runs are shared by the supplemental tests. They check event dates
+and labels, stage numbers, run numbers, operations, warning and information
+messages in order, and every section of each detailed balance and overview.
+The message comparison ignores machine-specific directories and trailing
+padding. The overview comparison ignores the run timestamp. Observations,
+labels and dates remain exact. Harvest quantities use the same 5% limit
+as the summary. Run with `--runxfail` to expose all outstanding discrepancies.
+The detailed balance test tracks only each report's final residual in
+`balance_differences.txt`. A new discrepancy in an individual flux or stock fails.
+
+To reproduce the compressed fixtures, run the following against the saved
+unmodified mode-A Docker results and compare the files before replacing them.
 
 ```bash
 python tests/reference/soybean_reports.py "$REFERENCE" /tmp/soybean-reports.zip
+python tests/reference/soybean_reports.py "$REFERENCE" /tmp/soybean-supplemental.zip --supplemental
 ```
 
 ### Coupled results
@@ -120,20 +132,45 @@ of Summary.OUT were compared, including site and management fields.
 
 | Output | Compared | Exact | Outside tolerance |
 | --- | ---: | ---: | ---: |
-| All 25 numeric reports | 7,943,655 | 7,890,347 | 1,162 |
-| Summary.OUT | 18,711 | 18,483 | 0 |
+| All 25 numeric reports | 7,943,655 | 7,893,351 | 1,078 |
+| Summary.OUT | 18,711 | 18,508 | 0 |
 | CWAM, aboveground biomass | 189 | 168 | 0 |
-| HWAM, grain yield | 189 | 174 | 0 |
-| CWAD, daily aboveground biomass | 18,129 | 17,613 | 0 |
-| GWAD, daily grain weight | 18,129 | 17,831 | 0 |
+| HWAM, grain yield | 189 | 177 | 0 |
+| CWAD, daily aboveground biomass | 18,129 | 17,662 | 0 |
+| GWAD, daily grain weight | 18,129 | 17,861 | 0 |
 
 Maximum absolute relative errors were 0.933% for CWAM and 0.356% for HWAM,
 and 1.018% and 0.466% respectively for CWAD and GWAD (upper bounds).
 All emergence, flowering, maturity and harvest dates agreed, including absent dates.
-There were 1,128 other fields over 5% and 34 deviations from a printed zero.
+There were 1,052 other fields over 5% and 26 deviations from a printed zero.
 These include crop carbon flows, root extension, greenhouse gases and small
 soil and water balance residuals. The all-report tolerance check fails on these
 discrepancies. The validation script retains them in the diagnostics.
+
+### Additional soybean reports
+
+All runs completed. The supplemental checks use the same unmodified Fortran runs.
+
+| Output | Compared | Outside tolerance |
+| --- | ---: | ---: |
+| Simulated numeric fields in OVERVIEW.OUT | 40,058 | 5 |
+| RunList.OUT | 189 runs | 0 |
+| MgmtEvent.OUT | 539 stages and 218 operations | 0 |
+| WARNING.OUT and INFO.OUT | 780 warnings and 1,486 notes | 0 |
+| OUTPUT.LST | 36 experiments | 0 |
+| SoilWatBal.OUT | 174 final residuals | 154 |
+| SoilCBal.OUT | 178 final residuals | 107 |
+| SoilNiBal.OUT | 140 final residuals | 3 |
+| SoilNoBal.OUT | 140 final residuals | 3 |
+
+All 28,750 overview lines match in structure. The five discrepancies concern N
+stress in LUGO9501, NCRM8701 and PARA1801 and stem N in NCRM8701. Among the
+632 detailed balances, the largest absolute differences outside tolerance are
+0.011 mm of water, 0.058 kg C/ha, 0.001 kg inorganic N/ha and 0.003 kg organic N/ha.
+The 267 residual discrepancies include 18 changes from printed zero.
+Report these counts separately from the 25 numeric tables because some fields
+repeat. SoilCBalSum adds daily residuals while SoilCBal recomputes the balance
+from the seasonal totals. Both depend on how REAL additions round large stocks.
 
 ## Soybean phenology
 

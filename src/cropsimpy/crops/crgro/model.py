@@ -7,6 +7,7 @@ temperatures are provided by SPAM before the plant's daily rate calculation.
 from typing import TYPE_CHECKING
 
 from cropsimpy.core.fortran import NL
+from cropsimpy.core.messages import message_path, warning
 from cropsimpy.core.phases import Phase
 from cropsimpy.crops import opstress
 from cropsimpy.crops.summary import Summary
@@ -41,6 +42,17 @@ class Crgro:
         if not plant or plant.pldp is None:
             raise ValueError("soybean requires planting depth")
         genotype = setup.cultivar, setup.ecotype, setup.species
+        fallback = getattr(setup.ecotype, "_fallback", None)
+        if fallback is not None:
+            requested, path = fallback
+            warning(
+                "IPPLNT",
+                [
+                    f"Ecotype {requested:6.6s} not found in file:",
+                    "  " + message_path(path, 76),
+                    "Default ecotype parameters will be used.",
+                ],
+            )
         inputs = growth_inputs(*genotype, planting=plant, initial=setup.initial)
         p = ipphenol(
             *genotype,

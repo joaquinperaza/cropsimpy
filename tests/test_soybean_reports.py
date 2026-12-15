@@ -108,8 +108,14 @@ def comparison(tmp_path_factory):
     for report, counts in totals.items():
         assert not counts["missing_rows"] and not counts["unavailable"], (report, counts)
     assert sum(counts["compared"] for counts in totals.values()) == 7_943_655
+    # Independent of the inventory of individual outstanding differences. In
+    # particular, never trade a better soil residual for a regression in yield.
+    assert not totals["Summary"]["large"]
     with (out / "large.csv").open() as daily, (out / "seasonal.csv").open() as seasonal:
         rows = [*csv.DictReader(daily), *csv.DictReader(seasonal)]
+    assert not any(
+        row["variable"] in {"CWAD", "GWAD"} for row in rows if row["file"] == "PlantGro.OUT"
+    )
     pending, regressions = classify(rows, KNOWN)
     assert sum(map(len, pending.values())) + len(regressions) == sum(
         counts["large"] for counts in totals.values()
@@ -150,7 +156,7 @@ def test_remaining_differences(comparison, group):
 
 @pytest.mark.parametrize("group", sorted({KNOWN[key][0] for key in TIGHTER}))
 @pytest.mark.xfail(
-    raises=PendingDifference, strict=True, reason="Recover accuracy before CENTURY integration"
+    raises=PendingDifference, strict=True, reason="Recover earlier per-cell accuracy against DSSAT"
 )
 def test_recover_prior_accuracy(comparison, group):
     """Keep earlier, tighter limits visible independently of the current regression guard."""

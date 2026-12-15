@@ -104,7 +104,12 @@ def read_eco(path: str | PathLike[str], ecotype_id: str) -> Ecotype:
     named = False
     lines = _lines(path)
     if any(line.upper().startswith("*SOYBEAN ECOTYPE") for line in lines):
-        return _read_eco_soybean(lines, ecotype_id)
+        ecotype = _read_eco_soybean(lines, ecotype_id)
+        if ecotype.id != ecotype_id:
+            # A file may be read once for many runs. IPPLNT reports the fallback
+            # at crop initialization, when the run and its date are known.
+            ecotype._fallback = (ecotype_id, str(path))
+        return ecotype
     for line in lines:
         if line.startswith("@"):
             codes = _without_comment(line).split()[1:]

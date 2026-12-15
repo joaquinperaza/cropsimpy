@@ -86,7 +86,7 @@ def pods(s: State, phase: Phase | int) -> None:
         s.tochmine = 0.0
         if s.yrdoy >= s.yrnr1 and s.yrnr1 > 0:
             c.nr1tim = max(timdif(s.yrnr1, s.yrdoy), 0)
-            c.pgavlr = s.pgavl * s.xfrt
+            c.pgavlr = single(s.pgavl * s.xfrt)
             c.cnstres = 0.875 * c.cnstres + 0.125 * s.nstres
             c.cpstres = 0.875 * c.cpstres + 0.125 * s.pstres2
             c.redpun = 1.0
@@ -339,6 +339,16 @@ def pods(s: State, phase: Phase | int) -> None:
                 s.pctmat = c.podmat * 100.0 / s.podno
 
 
+def _seed_n_response(concentration: float, minimum: float, theta: float) -> float:
+    """PODCOMP's hyperbolic response to seed N concentration, in Fortran REAL."""
+    # Keep both terms in the order used by PODS.for. The final subtraction
+    # controls whether there is any nitrogen left to set a new pod.
+    first = single(single(concentration / minimum) + 1.0)
+    term = single(single(4.0 * theta * concentration) / minimum)
+    discriminant = single(single(first * first) - term)
+    return single(single(first - single(discriminant**0.5)) / (2.0 * theta))
+
+
 def podcomp(s: State, phase: Phase | int) -> None:
     """Adjust seed composition to the available carbon and nitrogen."""
     c = s.podcomp
@@ -371,31 +381,14 @@ def podcomp(s: State, phase: Phase | int) -> None:
             s.pods.cumsig = 0.8 * s.pods.cumsig + 0.2 * c.crsd
             c.pninsd = single(s.navl / potential)
             if c.nrsd <= 1.0:
-                c.xrsd = (
-                    (
-                        c.pninsd / c.promin
-                        + 1.0
-                        - (
-                            (c.pninsd / c.promin + 1.0) ** 2
-                            - 4 * c.theta * c.pninsd / c.promin * 1.0
-                        )
-                        ** 0.5
-                    )
-                    / (2 * c.theta)
-                ) / (
-                    (
-                        s.fninsd / c.promin
-                        + 1.0
-                        - (
-                            (s.fninsd / c.promin + 1.0) ** 2
-                            - 4 * c.theta * s.fninsd / c.promin * 1.0
-                        )
-                        ** 0.5
-                    )
-                    / (2 * c.theta)
+                theta, promin = single(c.theta), single(c.promin)
+                c.xrsd = single(
+                    _seed_n_response(c.pninsd, promin, theta)
+                    / _seed_n_response(single(s.fninsd), promin, theta)
                 )
-                if c.xrsd * min(s.pods.pgavlr / s.agrsd1, s.gdmsd) > 1.0e-5:
-                    s.pods.aninsd = s.navl / (c.xrsd * min(s.pods.pgavlr / s.agrsd1, s.gdmsd))
+                available = single(c.xrsd * single(potential))
+                if available > 1.0e-5:
+                    s.pods.aninsd = single(s.navl / available)
                 else:
                     s.pods.aninsd = s.fninsd
                 s.pods.aninsd = min(s.pods.aninsd, s.fninsd)
@@ -419,14 +412,17 @@ def podcomp(s: State, phase: Phase | int) -> None:
                 s.potlip = s.potlip + c.dtlip
                 s.potcar = s.potcar + c.dtcar
                 c.total = s.potlip + s.pods.aninsd * 6.25 + s.potcar + c.pminsd + c.poasd + c.pligsd
-                s.agrsd3 = (
+                s.agrsd3 = single(
                     c.pminsd * c.rmin
                     + c.pligsd * c.rlig
                     + c.poasd * c.roa
                     + s.potlip * c.rlip
                     + s.potcar * c.rch2o
                 )
-                c.dmsdn = single(s.navl / single(s.pods.aninsd))
-                c.dmsdc = single(s.pods.pgavlr / single(s.agrsd3))
+                # The same rounded costs are reused for seed growth and
+                # for the remaining resources in PODS and CROPGRO.
+                s.pods.aninsd = single(s.pods.aninsd)
+                c.dmsdn = single(s.navl / s.pods.aninsd)
+                c.dmsdc = single(s.pods.pgavlr / s.agrsd3)
                 s.pods.rsd = min(single(min(c.dmsdn, c.dmsdc) / single(s.gdmsd)), 1.0)
                 s.pods.rsd = max(0.0, s.pods.rsd)

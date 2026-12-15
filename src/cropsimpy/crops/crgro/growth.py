@@ -5,6 +5,10 @@ Fortran sources: Plant/CROPGRO/GROW.for, Plant/CROPGRO/SENES.for, Plant/CROPGRO/
 
 from math import log
 
+from cropsimpy.core import overview
+from cropsimpy.core.dates import timdif
+from cropsimpy.core.fortran import f_fmt, i_fmt
+from cropsimpy.core.messages import warning
 from cropsimpy.core.phases import Phase
 from cropsimpy.crops.utils import tabex
 
@@ -581,6 +585,18 @@ def stress(s: State) -> None:
     if s.mdate < 0:
         s.mdate = s.yrdoy
         s.cropstatus = 39
+    if s.ihari == "M":
+        dap = max(0, timdif(s.yrplt, s.yrdoy))
+        year, doy = divmod(s.yrdoy, 1000)
+        message = [
+            f"Plant died due to extreme stress at {i_fmt(dap, 3)} days after planting.",
+            (
+                f"(DAY : {year:4d} {doy:3d}; TURFAC : {f_fmt(s.turfac, 5, 2)}; "
+                f"AGEFAC : {f_fmt(s.agefac, 5, 2)}  )"
+            ),
+        ]
+        warning("CRPGRO", message)
+        overview.write("", f"  {message[0]:78s}", f"  {message[1]:78s}")
 
 
 def senes(s: State, phase: Phase | int) -> None:
@@ -658,3 +674,9 @@ def freeze(s: State) -> None:
     if s.tmin < s.freez2 and s.mdate < 0:
         s.mdate = s.yrdoy
         s.cropstatus = 32
+    dap = max(0, timdif(s.yrplt, s.yrdoy))
+    message = f"Freeze occurred at {i_fmt(dap, 4)} days after planting."
+    # FREEZE writes the second line to OVERVIEW only.
+    day = f"  (DAY : {s.yrdoy:7d} )"
+    warning("FREEZE", [message])
+    overview.write("", f"     {message:78s}", f"     {day:78s}")

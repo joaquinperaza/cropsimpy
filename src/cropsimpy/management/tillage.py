@@ -28,7 +28,7 @@ from importlib import resources
 from cropsimpy.core.control import Control
 from cropsimpy.core.dates import add_years, to_yrdoy
 from cropsimpy.core.fortran import NL, as_written, f_fmt, one_based
-from cropsimpy.core.messages import warning
+from cropsimpy.core.messages import info, warning
 from cropsimpy.management.experiment import Tillage
 from cropsimpy.soil.layers import lmatch
 
@@ -328,6 +328,7 @@ def tillevent(
     sc_base: Sequence[float],
     nlayr: int,
     tillvals: TillVals,
+    dlayr: Sequence[float] | None = None,
 ) -> tuple[list[float], float, list[float], list[float], list[float], list[float]]:
     """Return the soil properties just after today's tillage operations (``TillEvent``).
 
@@ -335,7 +336,9 @@ def tillevent(
     saturated water content and saturated hydraulic conductivity; the ``base`` values are those
     of the soil that is not tilled, to which the changes of the implement are applied.
     Returns the bulk density, the curve number, the thickness and the depth of the layers, the
-    saturated water content and the conductivity of the tilled soil.
+    saturated water content and the conductivity of the tilled soil. ``dlayr`` is today's
+    thickness of the layers: with it, the routine's note on each operation (the thickness and
+    the bulk density of the top three layers before and after it) goes to ``INFO.OUT``.
     """
     ntil_today = tillvals.ntil_today
     cnp = tillvals.cnp
@@ -469,5 +472,20 @@ def tillevent(
         xsat = one_based(lmatch(depths, sattemp[1 : nlayri + 1], target), -99.0)
         xswcn = one_based(lmatch(depths, sctemp[1 : nlayri + 1], target), -99.0)
         xcn = cntemp
+
+        if dlayr is not None:
+            # The thickness and bulk density of the top three layers before and after the
+            # operation, to INFO.OUT
+            before = (*dlayr[1:4], *bd[1:4], *bd_base[1:4])
+            after = (*xdl[1:4], *xbd[1:4])
+            info(
+                "TILEVENT",
+                [
+                    "             -- Lyr Thick (cm)--  --Blk dens (g/cm3)- ---- SOM-BD --------",
+                    "               DL1    DL2    DL3    BD1    BD2    BD3   BDS1   BDS2   BDS3",
+                    "Before till" + "".join(f_fmt(value, 7, 3) for value in before),
+                    "After till " + "".join(f_fmt(value, 7, 3) for value in after),
+                ],
+            )
 
     return xbd, xcn, xdl, xds, xsat, xswcn

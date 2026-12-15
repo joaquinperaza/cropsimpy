@@ -8,6 +8,16 @@ from collections.abc import Sequence
 
 from cropsimpy.core.fortran import anint, single
 
+# STNAMES in Plant/CROPGRO/OPHARV.for, soybean branch. OPVIEW uses 1-based
+# CHARACTER*10 labels. Two stages can coincide on a day.
+STNAME = (
+    "", "Emergence ", "Unifoliate", "End Juven.", "Flower Ind", "First Flwr",
+    "First Pod ", "First Pod ", "First Seed", "End Pod   ", "Phys. Mat ",
+    "Harv. Mat ", "End Msnode", "End Leaf  ", "Start Sim ", "Sowing    ",
+    "Harvest   ", "          ", "          ", "          ", "          ",
+)  # fmt: skip
+TRANSPLANT_STNAME = (*STNAME[:15], "Transplant", *STNAME[16:])
+
 NVALP0 = 10000  # A stage whose day of simulation has not been assigned.
 NOT_REACHED = 9999999  # A stage whose calendar date has not been assigned.
 

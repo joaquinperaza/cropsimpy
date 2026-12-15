@@ -5,6 +5,7 @@ Fortran sources: Plant/CROPGRO/ROOTS.for, Plant/CROPGRO/NUPTAK.for, Plant/CROPGR
 
 from math import exp, sqrt
 
+from cropsimpy.core.fortran import single
 from cropsimpy.core.phases import Phase
 from cropsimpy.crops.utils import curv, tabex
 
@@ -37,7 +38,10 @@ def roots(s: State, phase: Phase | int) -> None:
         c.cumrootmass = s.wtnew * s.frrt * s.pltpop * 10.0
     elif phase == Phase.INTEGR:
         c.rfac2 = tabex(c.yrtfac, c.xrtfac, s.vstage, 4)
-        c.rlnew = s.wrdotn * c.rfac1 / 10000.0
+        # ROOTS converts the REAL dry mass increment to length before
+        # distributing it. The resulting layer densities also drive methane flux.
+        length = single(single(s.wrdotn) * c.rfac1)
+        c.rlnew = single(length / 10000.0)
         c.cgrrt = s.agrrt * s.wrdotn
         for l in range(1, s.nlayr + 1):
             c.rrlf[l] = 0.0
