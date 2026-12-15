@@ -7,7 +7,7 @@
  * code does not respond, the worker is restarted.
  */
 
-const WORKER = new URL("../_runtime/worker.js", import.meta.url);
+const WORKER = new URL("../_runtime/worker.js?v=2", import.meta.url);
 
 export class Python extends EventTarget {
   constructor() {

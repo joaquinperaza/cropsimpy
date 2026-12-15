@@ -252,15 +252,24 @@ function iconOf(path) {
   return ["≡", ""];
 }
 
+async function fetchRuntime(path) {
+  // Revalidate the manifest and inputs when a new image is deployed at the same URL.
+  const response = await fetch(new URL(path, RUNTIME), { cache: "no-cache" });
+  if (!response.ok) {
+    throw new Error(`Could not load ${path} (${response.status})`);
+  }
+  return response;
+}
+
 async function seedData(overwrite = false) {
-  const response = await fetch(new URL("runtime.json", RUNTIME));
+  const response = await fetchRuntime("runtime.json");
   runtime = await response.json();
   const files = {};
   await Promise.all(
     runtime.files.map(async (name) => {
       const path = `data/${name}`;
       if (overwrite || !workspace.exists(path)) {
-        const file = await fetch(new URL(`files/${name}`, RUNTIME));
+        const file = await fetchRuntime(`files/${name}`);
         files[path] = new Uint8Array(await file.arrayBuffer());
       }
     }),
@@ -1936,7 +1945,7 @@ async function openFromDocumentation() {
     used
       .filter((name) => !workspace.exists(`data/${name}`))
       .map(async (name) => {
-        const file = await fetch(new URL(`files/${name}`, RUNTIME));
+        const file = await fetchRuntime(`files/${name}`);
         missing[`data/${name}`] = new Uint8Array(await file.arrayBuffer());
       }),
   );

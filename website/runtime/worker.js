@@ -23,7 +23,8 @@ import { Session } from "./session.mjs";
 const BASE = new URL("./", self.location.href);
 
 async function load(path) {
-  const response = await fetch(new URL(path, BASE));
+  // Local builds can change the wheel without changing its package version.
+  const response = await fetch(new URL(path, BASE), { cache: "no-cache" });
   if (!response.ok) {
     throw new Error(`Could not load ${path} (${response.status})`);
   }
