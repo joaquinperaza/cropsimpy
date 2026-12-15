@@ -6,7 +6,7 @@
  */
 
 import { Python } from "./python.js";
-import { detachDrive, ownedId, readSharedWorkspace, shareWorkspace } from "./drive.js";
+import { detachDrive, driveDestination, ownedId, readSharedWorkspace, shareWorkspace } from "./drive.js";
 import { icon } from "./icons.js";
 import { download, element, parseCsv, renderTable, tableToCsv, unzipFiles, validateSharedWorkspace, zipFiles } from "./util.js";
 import { Workspace, baseName, cleanPath, folderOf } from "./workspace.js";
@@ -150,10 +150,22 @@ function setupSashes() {
 
 /* Dialogs ---------------------------------------------------------------------------------- */
 
-function ask(message, value = null, { ok = "OK", backup = false, link = false, signal } = {}) {
+function ask(message, value = null, { ok = "OK", backup = false, link = false, signal, folderName } = {}) {
   const backdrop = document.getElementById("dialog-backdrop");
   const form = document.getElementById("dialog");
   const input = document.getElementById("dialog-input");
+  const folder = document.getElementById("dialog-folder-input");
+  const saving = folderName !== undefined;
+  document.getElementById("dialog-file-label").hidden = !saving;
+  document.getElementById("dialog-destination").hidden = !saving;
+  input.setAttribute("aria-labelledby", saving ? "dialog-file-label" : "dialog-message");
+  folder.value = folderName ?? "";
+  folder.disabled = !saving;
+  for (const field of [input, folder]) {
+    field.required = saving;
+    field.setCustomValidity("");
+    field.oninput = () => field.setCustomValidity("");
+  }
   const cancel = document.getElementById("dialog-cancel");
   const downloadButton = document.getElementById("dialog-backup");
   const okButton = document.getElementById("dialog-ok");
@@ -194,6 +206,19 @@ function ask(message, value = null, { ok = "OK", backup = false, link = false, s
       event.preventDefault();
       if (backup) {
         finish(event.submitter === okButton ? "discard" : "backup");
+        return;
+      }
+      if (saving) {
+        const stem = input.value.trim().replace(/(?:\.zip)+$/i, "").trim();
+        const directory = folder.value.trim();
+        for (const [field, name] of [[input, stem], [folder, directory]]) {
+          if (!name || name === "." || name === ".." || /[\\/]/.test(name)) {
+            field.setCustomValidity("Enter a single name without slashes.");
+            field.reportValidity();
+            return;
+          }
+        }
+        finish({ name: stem + ".zip", folderName: directory });
         return;
       }
       finish(value === null ? true : input.value);
@@ -705,10 +730,16 @@ function driveStatus(message) {
 
 async function shareDrive() {
   if (driveBusy || !workspace) return;
-  driveStatus("Connecting to Drive…");
   try {
-    // The token client opens its popup in this click, before the first asynchronous save.
-    const id = await shareWorkspace(async () => {
+    const defaults = driveDestination();
+    const destination = await ask(
+      ownedId() ? "Update the shared ZIP in Google Drive" : "Save a workspace ZIP to Google Drive",
+      defaults.name, { ok: ownedId() ? "Update link" : "Save & share", folderName: defaults.folderName },
+    );
+    if (!destination) return;
+    driveStatus("Connecting to Drive…");
+    // Keep sign-in within the submit gesture, before any network or IndexedDB work.
+    const id = await shareWorkspace(destination, async () => {
       driveStatus("Saving to Drive…");
       await saveAll();
       return workspaceArchive("", true);
@@ -723,8 +754,8 @@ async function shareDrive() {
       // Clipboard access can require a second gesture. Select the link for manual copying.
     }
     await ask(
-      (copied ? "Link copied. " : "Saved to Drive. Copy the selected link. ") +
-        "Anyone with this link can read every file in the workspace. Share again in this tab to update it.",
+      (copied ? "Link copied. " : "Copy the selected link. ") +
+        "Saved to My Drive / " + destination.folderName + " / " + destination.name + ".",
       link, { ok: "Done", link: true },
     );
   } catch (error) {
@@ -1100,8 +1131,10 @@ function renderHelp() {
     element("h2", { text: "Sharing a workspace" }),
     element("p", {
       text:
-        "Check all files for private data before choosing Share. The IDE saves a ZIP to your Google Drive " +
+        "Check all files for private data before choosing Share. Name the ZIP and choose a folder in My Drive. " +
+        "The IDE creates the folder if needed, saves the ZIP " +
         "and copies a link anyone can open without signing in. Share again in this tab to update the same link. " +
+        "You can rename the ZIP or change its folder without changing the link. " +
         "Local edits stay private until you share again. Change access or delete the ZIP in Drive to stop sharing.",
     }),
     element("p", {

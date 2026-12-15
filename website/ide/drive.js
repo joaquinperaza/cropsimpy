@@ -5,6 +5,7 @@ import { MAX_SHARED_ZIP_BYTES } from "./util.js";
 const SCOPE = "https://www.googleapis.com/auth/drive.file";
 const FILES = "https://www.googleapis.com/drive/v3/files";
 const UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
+const FOLDER_TYPE = "application/vnd.google-apps.folder";
 const OWNED = "cropsimpy-ide-owned-drive-file";
 // IndexedDB is shared between tabs. Replacing a workspace in one tab invalidates
 // old ownership on the next reload in another tab. The file ID stays session-only.
@@ -33,6 +34,13 @@ function remember(file) {
 
 export function ownedId() {
   return owned?.shared ? owned.id : null;
+}
+
+export function driveDestination() {
+  return {
+    name: owned?.name || "cropsimpy-workspace.zip",
+    folderName: owned?.folderName || "cropsimpy",
+  };
 }
 
 export function detachDrive() {
@@ -91,10 +99,59 @@ async function send(url, bearer, method, body, headers = {}) {
   return response;
 }
 
-async function upload(blob, bearer, id) {
+async function findOrCreateFolder(bearer, folderName) {
+  // Search only this account's accessible top-level folders, never a shared folder
+  // owned by somebody else. Use the current token, including after an account change.
+  const escaped = folderName.replaceAll("\\", "\\\\").replaceAll("'", "\\'");
+  const params = new URLSearchParams({
+    q: `name = '${escaped}' and mimeType = '${FOLDER_TYPE}' and trashed = false and 'root' in parents and 'me' in owners`,
+    spaces: "drive",
+    fields: "nextPageToken,files(id)",
+    orderBy: "createdTime",
+  });
+  do {
+    const response = await send(FILES + "?" + params, bearer, "GET");
+    if (!response.ok) throw new Error("Could not look up the folder in My Drive. Try Share again.");
+    const { files, nextPageToken } = await response.json();
+    if (validId(files?.[0]?.id)) return files[0].id;
+    if (!nextPageToken) break;
+    params.set("pageToken", nextPageToken);
+  } while (true);
+
+  const response = await send(FILES, bearer, "POST",
+    JSON.stringify({ name: folderName, mimeType: FOLDER_TYPE, parents: ["root"] }),
+    { "Content-Type": "application/json" });
+  if (!response.ok) throw new Error("Could not create the folder in My Drive. Check Drive access and available space.");
+  const { id } = await response.json();
+  if (!validId(id)) throw new Error("Drive did not return a valid folder ID.");
+  return id;
+}
+
+async function currentFile(bearer) {
+  if (!owned) return null;
+  const response = await send(FILES + "/" + owned.id + "?fields=id,parents,trashed,ownedByMe", bearer, "GET");
+  if (response.status !== 404) {
+    if (!response.ok) throw new Error("Could not check your existing ZIP in Google Drive. Try Share again.");
+    const file = await response.json();
+    if (file.id === owned.id && file.ownedByMe && !file.trashed) return file;
+  }
+  // Deleted, moved to trash or signed in with a different account. Never update another owner's ZIP.
+  remember(null);
+  return null;
+}
+
+async function upload(blob, bearer, file, name, folderId) {
+  const id = file?.id;
   const path = id ? UPLOAD + "/" + id : UPLOAD;
   const method = id ? "PATCH" : "POST";
-  const metadata = JSON.stringify(id ? {} : { name: "cropsimpy-workspace.zip", mimeType: "application/zip" });
+  const metadata = JSON.stringify(id ? { name } : { name, mimeType: "application/zip", parents: [folderId] });
+  const params = new URLSearchParams();
+  // Drive changes the parent of an existing file via query parameters. This also moves
+  // ZIPs from the original root-only implementation without changing their public links.
+  if (id && !file.parents?.includes(folderId)) {
+    params.set("addParents", folderId);
+    if (file.parents?.length) params.set("removeParents", file.parents.join(","));
+  }
   if (blob.size <= 5 * 1024 * 1024) {
     const boundary = "cropsimpy_" + crypto.randomUUID();
     const body = new Blob([
@@ -102,10 +159,12 @@ async function upload(blob, bearer, id) {
       metadata, "\r\n--" + boundary + "\r\nContent-Type: application/zip\r\n\r\n",
       blob, "\r\n--" + boundary + "--\r\n",
     ], { type: "multipart/related; boundary=" + boundary });
-    return send(path + "?uploadType=multipart", bearer, method, body);
+    params.set("uploadType", "multipart");
+    return send(path + "?" + params, bearer, method, body);
   }
   // Drive recommends resumable uploads above 5 MiB. Send the ZIP in one PUT.
-  const session = await send(path + "?uploadType=resumable", bearer, method, metadata, {
+  params.set("uploadType", "resumable");
+  const session = await send(path + "?" + params, bearer, method, metadata, {
     "Content-Type": "application/json; charset=UTF-8",
     "X-Upload-Content-Type": "application/zip",
     "X-Upload-Content-Length": String(blob.size),
@@ -118,13 +177,16 @@ async function upload(blob, bearer, id) {
   return send(location, bearer, "PUT", blob, { "Content-Type": "application/zip" });
 }
 
-export async function shareWorkspace(makeArchive) {
+export async function shareWorkspace({ name, folderName }, makeArchive) {
   const bearer = await authorize();
   const blob = await makeArchive();
-  let response = await upload(blob, bearer, owned?.id);
-  if (owned && response.status === 404) {
-    remember(null);
-    response = await upload(blob, bearer);
+  let response;
+  // A file or its destination folder can disappear between lookup and upload.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const file = await currentFile(bearer);
+    const folderId = await findOrCreateFolder(bearer, folderName);
+    response = await upload(blob, bearer, file, name, folderId);
+    if (response.status !== 404) break;
   }
   if (!response.ok) {
     throw new Error("Drive could not save the workspace (HTTP " + response.status + "). Check Drive access and available space.");
@@ -133,7 +195,9 @@ export async function shareWorkspace(makeArchive) {
     const { id } = await response.json();
     if (!validId(id)) throw new Error("Drive did not return a valid file ID.");
     // If granting access is interrupted, retry it on this same file on the next click.
-    remember({ id, shared: false });
+    remember({ id, name, folderName, shared: false });
+  } else {
+    remember({ ...owned, name, folderName });
   }
   if (!owned.shared) {
     const permission = await send(FILES + "/" + owned.id + "/permissions", bearer, "POST",
@@ -147,7 +211,7 @@ export async function shareWorkspace(makeArchive) {
     if (!permission.ok) {
       throw new Error("The ZIP was saved to Google Drive, but sharing failed (HTTP " + permission.status + "). Click Share to retry.");
     }
-    remember({ id: owned.id, shared: true });
+    remember({ ...owned, shared: true });
   }
   return owned.id;
 }

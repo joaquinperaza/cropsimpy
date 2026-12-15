@@ -60,14 +60,15 @@ a local ZIP. **File › Import a workspace** brings those files back here or in 
 Review **all files** in the explorer first, including data and generated outputs. Remove
 passwords, credentials and private data. **Anyone with the link can read the whole ZIP.**
 
-1. Select **Share** or **File › Save & share link (Google Drive)…**. Choose a Google account
-   and allow the IDE to manage the files it creates. The IDE loads Google Identity Services
-   for sign-in and sends the ZIP directly to Drive.
+1. Select **Share** or **File › Save & share link (Google Drive)…**. Enter a ZIP filename and
+   a folder name, or keep the defaults `cropsimpy-workspace.zip` and `cropsimpy`. The IDE adds
+   `.zip` if needed. Select **Save & share** and choose your Google account. The IDE reuses an
+   accessible folder in My Drive or creates one. It grants link access only to the ZIP.
 2. Paste the copied link wherever you want to share it. If the browser blocks clipboard
    access, copy the link from the dialog. Recipients can open it without a Google account.
-3. Edit your local files and press **Share** again in the same tab to update the same link.
-   Local saves alone do not change the shared ZIP. To stop sharing, restrict access to
-   `cropsimpy-workspace.zip` in Drive or delete it.
+3. Press **Share** again in the same tab to update the same link. You can rename the ZIP
+   or change the folder and select **Update link**. Local saves alone do not change the
+   shared ZIP. To stop sharing, restrict access to the ZIP in Drive or delete it.
 
 When you open a link, **Backup ZIP & Open** downloads your current workspace as a ZIP
 before opening the shared files. **Discard & Open** replaces your files without a backup.

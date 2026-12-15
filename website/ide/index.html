@@ -184,7 +184,13 @@
     <div id="dialog-backdrop" hidden>
       <form id="dialog" method="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-message">
         <p id="dialog-message"></p>
+        <label for="dialog-input" id="dialog-file-label" hidden>ZIP filename</label>
         <input id="dialog-input" type="text" autocomplete="off" spellcheck="false" aria-labelledby="dialog-message" />
+        <div id="dialog-destination" hidden>
+          <label for="dialog-folder-input">Folder in My Drive</label>
+          <input id="dialog-folder-input" type="text" autocomplete="off" spellcheck="false" />
+          <p>Anyone with the link can read all files in this ZIP. The folder itself won’t be shared.</p>
+        </div>
         <div class="dialog-buttons">
           <button type="submit" id="dialog-backup" hidden>Backup ZIP &amp; Open</button>
           <button type="button" id="dialog-cancel">Cancel</button>

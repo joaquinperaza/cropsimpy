@@ -29,9 +29,16 @@ const types = {
   ".ttf": "font/ttf", ".woff": "font/woff", ".woff2": "font/woff2",
 };
 const files = new Map();
+const folders = new Map(); // Each mock account has its own My Drive root.
+const folderEvents = [];
+const inspectedFiles = [];
+const folderType = "application/vnd.google-apps.folder";
+const defaultName = "cropsimpy-workspace.zip";
+const customFolder = "Campaña d'Uruguay";
 const errors = [];
 let denyPermission = false;
 let expireToken = false;
+let removeParentOnCreate = false;
 let counter = 0;
 
 function fakeIdentity(user) {
@@ -61,12 +68,11 @@ async function drive(route, url, user, methods) {
   const path = url.pathname;
   const json = (status, json) => route.fulfill({ status, json, headers });
   const parts = path.split("/");
-  methods.push(method);
-  if (method === "GET") {
+  if (method === "GET" && url.searchParams.get("alt") === "media") {
+    methods.push(method);
     assert.match(path, /^\/drive\/v3\/files\/[\w-]+$/);
     assert.equal(request.headers().authorization, undefined);
     assert.equal(url.searchParams.get("key"), "mock-key");
-    assert.equal(url.searchParams.get("alt"), "media");
     const file = files.get(parts.at(-1));
     if (!file?.public) return json(404, {});
     return route.fulfill({ body: file.bytes, contentType: "application/zip", headers });
@@ -76,7 +82,41 @@ async function drive(route, url, user, methods) {
     expireToken = false;
     return json(401, {});
   }
+  if (path === "/drive/v3/files") {
+    folderEvents.push([user, method]);
+    const folderName = user === "D" ? customFolder : "cropsimpy";
+    if (method === "GET") {
+      const query = url.searchParams.get("q");
+      assert.ok(query.includes("name = '" + folderName.replaceAll("'", "\\'") + "'"));
+      assert.match(query, /mimeType\s*=\s*'application\/vnd\.google-apps\.folder'/);
+      assert.match(query, /'root'\s+in\s+parents/);
+      assert.match(query, /'me'\s+in\s+owners/);
+      assert.match(query, /trashed\s*=\s*false/);
+      return json(200, { files: folders.has(user) ? [folders.get(user)] : [] });
+    }
+    assert.equal(method, "POST");
+    assert.ok(!folders.has(user), "Reuse the existing cropsimpy folder");
+    const metadata = request.postDataJSON();
+    assert.equal(metadata.name, folderName);
+    assert.equal(metadata.mimeType, folderType);
+    assert.deepEqual(metadata.parents, ["root"]);
+    const folder = { id: "folder_" + user, ...metadata };
+    folders.set(user, folder);
+    return json(200, folder);
+  }
+  if (method === "GET") {
+    assert.match(path, /^\/drive\/v3\/files\/[\w-]+$/);
+    const id = parts.at(-1);
+    const fields = url.searchParams.get("fields").split(",");
+    for (const field of ["id", "parents", "trashed", "ownedByMe"]) assert.ok(fields.includes(field));
+    inspectedFiles.push([user, id]);
+    const file = files.get(id);
+    if (!file) return json(404, {});
+    return json(200, { id, parents: file.parents, trashed: !!file.trashed, ownedByMe: file.user === user });
+  }
+  methods.push(method);
   if (path.endsWith("/permissions")) {
+    assert.match(parts.at(-2), /^file_\d+$/, "Only the ZIP may be shared publicly");
     const file = files.get(parts.at(-2));
     assert.equal(file.user, user);
     assert.equal(method, "POST");
@@ -92,7 +132,7 @@ async function drive(route, url, user, methods) {
     return json(200, { id: "anyoneWithLink" });
   }
   const create = method === "POST";
-  const id = create ? "file_" + ++counter : parts.at(-1);
+  const id = create ? "file_" + (counter + 1) : parts.at(-1);
   assert.equal(path, "/upload/drive/v3/files" + (create ? "" : "/" + id));
   if (!create) {
     assert.equal(method, "PATCH");
@@ -105,13 +145,35 @@ async function drive(route, url, user, methods) {
   const begin = body.indexOf(Buffer.from([80, 75, 3, 4]));
   const end = body.lastIndexOf(Buffer.from([80, 75, 5, 6])) + 22;
   assert.ok(begin > 0 && end > begin);
-  const metadata = body.subarray(0, begin).toString();
-  assert.match(metadata, /application\/zip/);
-  if (create) assert.match(metadata, /"name"\s*:\s*"[^"]+\.zip"/);
+  const multipart = body.subarray(0, begin).toString();
+  assert.match(multipart, /application\/zip/);
+  const metadata = JSON.parse(multipart.split("\r\n\r\n")[1].split("\r\n--")[0]);
+  if (create) {
+    assert.equal(metadata.mimeType, "application/zip");
+    assert.deepEqual(metadata.parents, ["folder_" + user]);
+    if (removeParentOnCreate) {
+      // Race between the lookup and the upload. A retry must rediscover the folder.
+      folders.delete(user);
+      removeParentOnCreate = false;
+    }
+    if (!folders.has(user)) return json(404, {});
+    counter++;
+  } else {
+    assert.equal(metadata.parents, undefined, "Drive moves files through URL parameters");
+    const parent = files.get(id).parents[0];
+    const target = folders.get(user).id;
+    if (parent !== target) {
+      assert.equal(url.searchParams.get("addParents"), target);
+      assert.equal(url.searchParams.get("removeParents"), parent);
+    }
+  }
+  const name = metadata.name ?? files.get(id)?.name;
+  assert.match(name, /.+\.zip$/i);
   const bytes = body.subarray(begin, end);
   const zip = await unzipFiles(bytes, { shared: true });
-  files.set(id, { user, bytes, zip, public: files.get(id)?.public ?? false });
-  return json(200, { id });
+  const parents = [folders.get(user).id];
+  files.set(id, { user, name, parents, bytes, zip, public: files.get(id)?.public ?? false });
+  return json(200, { id, name });
 }
 
 async function serve(route, user, methods, blockIdentity) {
@@ -231,8 +293,28 @@ async function checkOpened(page, methods, forkId) {
   assert.equal(read("file_1", "main.py"), "print(2)");
 }
 
-async function share(page, expectedId, copied = true) {
+async function namePrompt(page, expectedName, expectedFolder = "cropsimpy") {
+  const before = await page.evaluate(() => window.oauth?.length ?? 0);
   await page.locator(".title-actions [data-command=shareDrive]").click();
+  const input = page.locator("#dialog-input");
+  await input.waitFor();
+  assert.ok(await input.isEditable());
+  const folder = page.locator("#dialog-folder-input");
+  await folder.waitFor();
+  assert.ok(await folder.isEditable());
+  assert.equal(await folder.inputValue(), expectedFolder);
+  if (expectedName !== undefined) assert.equal(await input.inputValue(), expectedName);
+  assert.equal(await page.evaluate(() => window.oauth?.length ?? 0), before);
+  return input;
+}
+
+async function share(page, expectedId, { prefill, filename, folder, expectedFolder, copied = true } = {}) {
+  const input = await namePrompt(page, prefill, expectedFolder);
+  if (filename !== undefined) await input.fill(filename);
+  if (folder !== undefined) await page.locator("#dialog-folder-input").fill(folder);
+  await ok(page);
+  await page.locator("#dialog-backdrop:not([hidden]) #dialog-input:is([hidden], [readonly])")
+    .waitFor({ state: "attached" });
   const message = await dialog(page);
   if (expectedId) {
     const link = start + "#gdrive=" + expectedId;
@@ -297,18 +379,40 @@ try {
   });
   await a.locator('#tree [data-path="values.csv"]').waitFor();
   await edit(a, "print(1)");
-  await share(a, "file_1");
+  const proposed = await namePrompt(a, defaultName);
+  await proposed.fill("canceled");
+  await a.locator("#dialog-cancel").click();
+  await a.locator("#dialog-backdrop").waitFor({ state: "hidden" });
+  assert.deepEqual(await a.evaluate(() => window.oauth), []);
+  assert.deepEqual(writes, []);
+  assert.deepEqual(folderEvents, []);
+  assert.deepEqual(inspectedFiles, []);
+  assert.equal(a.url(), start);
+  console.log("PASS canceling the name dialog leaves Google sign-in and Drive untouched");
+
+  await share(a, "file_1", { prefill: defaultName, filename: "La Estanzuela" });
   assert.deepEqual(writes, ["POST", "POST"]);
+  assert.deepEqual(folderEvents, [["A", "GET"], ["A", "POST"]]);
+  assert.deepEqual(files.get("file_1").parents, ["folder_A"]);
+  assert.equal(files.get("file_1").name, "La Estanzuela.zip");
+  assert.deepEqual(await a.evaluate(() => window.oauth), [["mock-client", scope, true]]);
   assert.equal(read("file_1", "main.py"), "print(1)");
   assert.equal(read("file_1", "values.csv"), csv);
   assert.ok(files.get("file_1").public);
   assert.ok(await a.evaluate(() => JSON.stringify(sessionStorage).includes("file_1")));
+  // A workspace published by the previous IDE is still in the user's root.
+  files.get("file_1").parents = ["root"];
   await edit(a, "print(2)");
-  await share(a, "file_1");
+  const renamed = "La Estanzuela 2026.zip";
+  await share(a, "file_1", { prefill: "La Estanzuela.zip", filename: renamed });
   assert.deepEqual(writes, ["POST", "POST", "PATCH"]);
+  assert.deepEqual(inspectedFiles, [["A", "file_1"]]);
+  assert.deepEqual(files.get("file_1").parents, ["folder_A"]);
+  assert.equal(files.get("file_1").name, renamed);
+  assert.equal(folders.size, 1);
   assert.equal(read("file_1", "main.py"), "print(2)");
   assert.deepEqual(await a.evaluate(() => window.oauth), [["mock-client", scope, true]]);
-  console.log("PASS cross-origin popup, POST, permission, clipboard, cached token and PATCH");
+  console.log("PASS popup on confirmation, private folder, ZIP extension, public file and same-link rename and move");
 
   await edit(a, "print(22)");
   await a.keyboard.press("Control+s");
@@ -319,8 +423,9 @@ try {
   assert.equal(await local(a), "print(22)");
   assert.deepEqual(writes, ["POST", "POST", "PATCH"]);
   await edit(a, "print(2)");
-  await share(a, "file_1");
+  await share(a, "file_1", { prefill: renamed });
   assert.equal(writes.at(-1), "PATCH");
+  assert.equal(files.get("file_1").name, renamed);
   assert.equal(await a.evaluate(() => window.oauth.length), 1);
   console.log("PASS owner reload keeps edits and ownership but requires a new token");
 
@@ -335,7 +440,11 @@ try {
   await b.locator(run).click();
   await b.locator("#console").getByText("2", { exact: true }).waitFor();
   await edit(b, "print(3)");
-  await share(b, "file_2");
+  await share(b, "file_2", { prefill: defaultName });
+  assert.equal(files.get("file_2").name, defaultName);
+  assert.deepEqual(files.get("file_2").parents, ["folder_B"]);
+  assert.deepEqual(folderEvents.filter(([user]) => user === "B"), [["B", "GET"], ["B", "POST"]]);
+  assert.equal(folders.size, 2);
   assert.equal(read("file_2", "main.py"), "print(3)");
   assert.equal(read("file_1", "main.py"), "print(2)");
   assert.deepEqual(reads, ["GET", "POST", "POST"]);
@@ -407,29 +516,59 @@ try {
   console.log("PASS invalid archive cannot overwrite the local workspace");
 
   files.delete("file_1");
-  await share(a, "file_5");
-  assert.deepEqual(writes.slice(-3), ["PATCH", "POST", "POST"]);
+  removeParentOnCreate = true;
+  const beforeRecovery = writes.length;
+  await share(a, "file_5", { prefill: renamed });
+  assert.deepEqual(inspectedFiles.at(-1), ["A", "file_1"]);
+  assert.deepEqual(writes.slice(beforeRecovery), ["POST", "POST", "POST"]);
+  assert.deepEqual(folderEvents.slice(-2), [["A", "GET"], ["A", "POST"]]);
+  assert.deepEqual(files.get("file_5").parents, ["folder_A"]);
+  assert.equal(files.get("file_5").name, renamed);
+  assert.ok(files.get("file_5").public);
+  console.log("PASS missing ZIP and deleted folder recover with a single upload retry");
   await a.evaluate(() => { window.denyClipboard = true; });
-  await share(a, "file_5", false);
+  await share(a, "file_5", { copied: false });
   expireToken = true;
   assert.match(await share(a), /expired/i);
-  await share(a, "file_5", false);
+  await share(a, "file_5", { copied: false });
   assert.equal(await a.evaluate(() => window.oauth.length), 2);
-  files.delete("file_4"); // Recreate B's file to exercise the permission request again.
+  files.get("file_5").user = "other-account";
+  await edit(a, "print(42)");
+  await share(a, "file_6", { prefill: renamed, copied: false });
+  assert.deepEqual(writes.slice(-2), ["POST", "POST"]);
+  assert.equal(read("file_5", "main.py"), "print(2)");
+  assert.equal(read("file_6", "main.py"), "print(42)");
+  files.get("file_4").trashed = true;
   denyPermission = true;
   const message = await share(b);
+  assert.deepEqual(reads.slice(-2), ["POST", "POST"]);
+  assert.equal(files.get("file_7").public, false);
   assert.match(message, /saved/i);
   assert.match(message, /organization/i);
   assert.match(message, /gmail\.com/i);
-  console.log("PASS deleted file, clipboard denial, expired token and institutional sharing ban");
+  console.log("PASS clipboard denial, token expiry, account change, trashed ZIP and institutional sharing ban");
 
   const { page: c, methods } = await visit("C", "#gdrive=missing_file", true);
   assert.match(await dialog(c), /public|missing|access/i);
   await ok(c);
   assert.match(await share(c), /sign-in|unavailable|connection/i);
   assert.deepEqual(methods, ["GET"]);
-  assert.deepEqual(errors, []);
   console.log("PASS missing file and blocked sign-in with no unintended uploads");
+
+  const { page: d, methods: customWrites } = await visit("D");
+  const field = await namePrompt(d, defaultName);
+  await field.fill("invalid/name");
+  await ok(d);
+  assert.equal(await field.evaluate(input => input.validity.valid), false);
+  assert.deepEqual(await d.evaluate(() => window.oauth), []);
+  await d.locator("#dialog-cancel").click();
+  await share(d, "file_8", { folder: customFolder, filename: "  Soja 2026.ZIP " });
+  assert.equal(folders.get("D").name, customFolder);
+  assert.equal(files.get("file_8").name, "Soja 2026.zip");
+  await share(d, "file_8", { prefill: "Soja 2026.zip", expectedFolder: customFolder });
+  assert.deepEqual(customWrites, ["POST", "POST", "PATCH"]);
+  assert.deepEqual(errors, []);
+  console.log("PASS invalid paths rejected, custom folder created and reused with quotes and accents");
 } finally {
   await browser.close();
 }
