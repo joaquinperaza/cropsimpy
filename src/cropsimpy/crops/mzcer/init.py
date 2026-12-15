@@ -71,8 +71,6 @@ def init(s: State, inputs: Inputs) -> None:
         raise NotImplementedError("potassium in the maize plant is not simulated yet")
     if inputs.iswdis == "Y":
         raise NotImplementedError("pest and disease damage (PEST) is not simulated yet")
-    if inputs.iswdis == "O":
-        raise NotImplementedError("ozone damage needs ozone in the weather: not simulated yet")
 
     s.crop = inputs.crop.upper()
     s.iswwat = inputs.iswwat

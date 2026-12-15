@@ -1,0 +1,24 @@
+$ERRORS (A-FILE DATA)
+
+! This file presents the differences between simulated and
+! single-time measured values (eg.date of anthesis,yield) for
+! individual runs. The abbreviations are based on those
+! listed in the DATA.CDE file, with the simple abbreviation
+! indicating the simulated value,the basic abbreviation plus
+! a final E the error. The units for the latter are days for
+! time differences (EDAP,ADAP,MDAP) and percentages of
+! simulated values for the remainder.,
+ 
+! As usual, a -99 indicates that no data were available.
+
+*ERRORS(A)::RORO7401WH 1 N RESPONSE,ROTH CSCER048                             
+
+@  RUN EXCODE       TRNO RN    CR    EDAP   EDAPE    ADAP   ADAPE    MDAP   MDAPE    HWAH   HWAHE    HWUM   HWUME    H#AM   H#AME    H#GM   H#GME    LAIX   LAIXE    L#SM   L#SME    S#AM   S#AME    CWAM   CWAME    VWAM   VWAME    HIAM   HIAME    HN%M   HN%ME    CNAM   CNAME    HNAM   HNAME
+     1 RORO7401WH      1  0    WH       7     -99     228     -99     269     -55    1982     -56   0.012    -291   17221      65    62.1      63     1.2     -99    14.8     -99     277       6    4692     -17    2709      11   0.422     -33     1.0     -59      26    -100      20    -149
+     2 RORO7401WH      2  0    WH       7     -99     228     -99     269     -55    3677     -25   0.010    -325   36316      75   130.0      79     2.7     -99    14.8     -99     279     -22    9837      11    6160      32   0.374     -40     1.0     -43      51     -40      37     -79
+     3 RORO7401WH      3  0    WH       7     -99     228     -99     269     -55    5569      -1   0.012    -289   48086      77   167.3      81     3.6     -99    14.8     -99     287     -22   12723      15    7154      27   0.438     -18     1.0     -41      75     -17      56     -42
+     4 RORO7401WH      4  0    WH       7     -99     228     -99     269     -55    6912      15   0.014    -228   50399      77   173.4      81     3.7     -99    14.8     -99     291     -23   13431      16    6519      17   0.515      -1     1.0     -29      90       2      69     -10
+     5 RORO7401WH      5  0    WH       7     -99     228     -99     269     -55    6858       7   0.014    -224   50473      74   174.3      81     3.7     -99    14.8     -99     290     -38   13141       6    6283       6   0.522       0     1.0     -52      89     -20      69     -42
+     6 RORO7401WH      6  0    WH       7     -99     228     -99     269     -55    6933     -10   0.014    -204   50142      69   173.8      79     3.7     -99    14.8     -99     289     -49   12890      -4    5957       3   0.538      -5     1.0     -74      90     -68      69     -91
+     7 RORO7401WH      7  0    WH       7     -99     228     -99     269     -55    7037     -12   0.014    -184   49916      69   173.2      80     3.7     -99    14.8     -99     288     -60   12777     -21    5740     -31   0.551       7     1.0    -112      91    -111      70    -138
+     8 RORO7401WH      8  0    WH       7     -99     228     -99     269     -55    7147       5   0.014    -179   49813      73   173.0      80     3.7     -99    14.8     -99     288     -39   12730      -4    5583     -16   0.561       9     1.0    -122      92     -88      71    -111

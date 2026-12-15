@@ -13,6 +13,9 @@ Fortran source: ``Plant/CERES-Maize/MZ_PHENOL.for``.
 
 from math import sin
 
+from cropsimpy.core import overview
+from cropsimpy.core.fortran import f_fmt
+from cropsimpy.core.messages import warning
 from cropsimpy.crops.mzcer.state import NOT_REACHED, State
 
 
@@ -144,6 +147,12 @@ def phenol(s: State) -> None:
                     s.istage = 6
                     s.pltpop = 0.00
                     s.gpp = 1.0
+                    message = (
+                        "Crop failure because of lack of germination within"
+                        f"{f_fmt(s.dsgt, 7, 3)} days of sowing."
+                    )
+                    warning("MZPHEN", [message])
+                    overview.write(message)
                     s.mdate = yrdoy
                     s.cropstatus = 12
                     return
@@ -173,6 +182,9 @@ def phenol(s: State) -> None:
             s.istage = 6
             s.pltpop = 0.00
             s.gpp = 1.0
+            message = " " * 10 + "No emergence. Seed ran out of metabolite."
+            warning("MZPHEN", [message])
+            overview.write(message)
             s.mdate = yrdoy
             s.cropstatus = 13
             return

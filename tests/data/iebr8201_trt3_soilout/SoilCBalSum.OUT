@@ -1,0 +1,15 @@
+*Soil Carbon Balance Summary
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 09:20:18
+
+*RUN   1        : N1*C1 40N;A.Abiad         CSCER048 IEBR8201    3
+ MODEL          : CSCER048 - Barley
+ EXPERIMENT     : IEBR8201 BA N RESPONSE,ICARDA  2FE(N)*2CU  (DSSAT3)
+ DATA PATH      :
+ TREATMENT  3   : N1*C1 40N;A.Abiad         CSCER048
+  
+!                             <----------------- Initial State Variables ----------------><------------------ Final State Variables -----------------><----------- Added ----------><---------------- Lost ---------------->
+!                             <-------- SOM-C -------><-------- FOM-C -------><-----CH4--><-------- SOM-C -------><-------- FOM-C -------><-----CH4--><---OM---><Senesced><-HarvRes><----------------- GHG ----------------><--Balance->
+!                                     Surf        Soil        Surf        Soil     Storage        Surf        Soil        Surf        Soil     Storage 
+@Run FILEX               TN CR       SC0Di      SOMCTi       LC0Di       LCTDi     CH4STDi        SC0D       SOMCT        LC0D        LCTD      CH4STD      OMAC     SENCC      HRCH     CO2EC     CH4EC    CH4LCC    CH4COC      CUMBAL
+   1 IEBR8201.BAX         3 BA        0.00    37395.00        0.00      160.00        0.00        0.00    37345.16       34.77       98.99        0.00      0.00     41.94      0.00    118.02      0.00      0.00      0.00     -0.0000

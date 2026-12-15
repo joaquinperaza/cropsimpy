@@ -1,0 +1,20 @@
+*WARNING DETAIL FILE
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 08:57:21
+
+*RUN   1        : 35/25 T; 400 ppm          MZCER048 GAGR0201    2
+ MODEL          : MZCER048 - Maize
+ EXPERIMENT     : GAGR0201 MZ 2002 ENVIROTRON CONTROL STUDY
+ DATA PATH      :
+ TREATMENT  2   : 35/25 T; 400 ppm          MZCER048
+  
+
+ IPSOIL
+ Saturated hydraulic conductivity equal to zero for one or more soil layers.   
+ Data will be treated as missing.                                              
+
+ SOILDYN  YEAR DOY = 2002 274
+ Soil photosynthesis factor (SLPF) is 0.72                                     
+ This will reduce your potential biomass by 0.72                               

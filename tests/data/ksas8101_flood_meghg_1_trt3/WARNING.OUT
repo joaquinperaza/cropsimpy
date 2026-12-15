@@ -1,0 +1,34 @@
+*WARNING DETAIL FILE
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 11:18:10
+
+*RUN   1        : DRYLAND  - 180 KG N/HA SP CSCER048 KSAS8101    3
+ MODEL          : CSCER048 - Wheat
+ EXPERIMENT     : KSAS8101 WH N RESPONSE,KANSAS STATE  3FE(N)*2IR  (DSSAT3)
+ DATA PATH      :
+ TREATMENT  3   : DRYLAND  - 180 KG N/HA SP CSCER048
+  
+
+ IPSOIL
+ Saturated hydraulic conductivity equal to zero for one or more soil layers.   
+ Data will be treated as missing.                                              
+
+ IPWTH   YEAR DOY = 1981 334
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ ///opt/dssat/Weather/KSAS8101.WTH                                             
+ Line       66                                                                 
+ SRAD =   0.70 MJ.m-2.d-1                                                      
+
+ IPWTH   YEAR DOY = 1981 350
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ ///opt/dssat/Weather/KSAS8101.WTH                                             
+ Line       82                                                                 
+ SRAD =   0.70 MJ.m-2.d-1                                                      
+
+ IPWTH   YEAR DOY = 1982  62
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ ///opt/dssat/Weather/KSAS8201.WTH                                             
+ Line       67                                                                 
+ SRAD =   0.80 MJ.m-2.d-1                                                      

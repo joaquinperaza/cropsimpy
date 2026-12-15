@@ -36,7 +36,7 @@ _REALS = """
     respc rldgr rligp rlwr rmnc rnad rootn rresp rsca rscd rsclx rsen rsfr rsn rsnad rsnuseg
     rsnuser rsnuset rspcs rspcx rstage rstagep rsuse rswaa rswad rswadpm rswt rswtpm rtdep rtdepg
     rtnh4 rtno3 rtresp rtsw rtwt rtwtg rtwtgrs rtwtgs rtwts rwad rwumx rwupm said sanc saws scnc
-    scnf sdafr sdcoat sdepth sdnad sdnc sdwad seedn seedni seednr seednt seedrs seedrsav seedrsi
+    scnf sdafr sdcoat sdepth sdnad sdnap sdnc sdwad seedn seedni seednr seednt seedrs seedrsav seedrsi
     sencas sencs senla senlalitter senlaretained senlfg senlfgrs senlgas senlgs sennas sennlfg
     sennlfgrs senns sennstg sennstgrs senrs senrsc senstg senwas senws shrtd sla sligp slpf smnc
     snad snh4profile snh4profilei snh4rootzone snh4rootzonei sno3profile sno3profilei
@@ -72,6 +72,7 @@ _INITIAL: dict[str, Any] = {
     "rtslxdate": -99,
     "cflfail": "n",
     "cflinit": "n",
+    "rnmode": "C",  # Run mode of the session (CONTROL % RNMODE)
     "yrharff": " ",
     "crop": "  ",
     "iplti": " ",
@@ -112,6 +113,21 @@ _INITIAL: dict[str, Any] = {
     "wupr": 1.0,
     "laswitch": -99.0,
     "lnswitch": -99.0,
+    # The run, as CER_Init reads it from the experiment, for the outputs of CER_Output
+    "excode": "",  # Experiment code and crop (EXPER), e.g. "KSAS8101WH"
+    "ename": "",  # Experiment description (ENAME)
+    "tname": "",  # Treatment name (TNAME)
+    "runname": "",  # Title of the simulation controls (SNAME)
+    "varno": "",  # Cultivar identifier (INGENO)
+    "vrname": "",  # Cultivar name (CNAME)
+    "emdatm": -99,  # Emergence date reported in the experiment (EDATE)
+    "tn": 1,  # Treatment number
+    "rn": 0,  # Replicate number: 0 in DSSAT-CSM runs
+    "sn": 1,  # Sequence number: the rotation column (R) of the treatment
+    "on": 1,  # Option number
+    "cn": 1,  # Crop component number
+    "rep": 1,  # Replicate
+    "runi": 1,  # Run within the run
 }
 
 # Arrays: name -> (last Fortran index, initial value).
@@ -171,3 +187,4 @@ class State:
             setattr(self, name, [value] * (last + 1))
         self.stgdoy: list[int] = [NOT_REACHED] * 21
         self.fday: list[int] = [0] * 201
+        self.stname: list[str] = [" " * 10] * 21  # Names of the growth stages (STNAME)

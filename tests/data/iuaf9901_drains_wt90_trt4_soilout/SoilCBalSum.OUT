@@ -1,0 +1,15 @@
+*Soil Carbon Balance Summary
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 09:20:19
+
+*RUN   1        : N=224 KG/HA POP=7.5 PL/M2 MZCER048 IUAF9901    4
+ MODEL          : MZCER048 - Maize
+ EXPERIMENT     : IUAF9901 MZ AMES, IOWA; 2 POP X 2 N RATES
+ DATA PATH      :
+ TREATMENT  4   : N=224 KG/HA POP=7.5 PL/M2 MZCER048
+  
+!                             <----------------- Initial State Variables ----------------><------------------ Final State Variables -----------------><----------- Added ----------><---------------- Lost ---------------->
+!                             <-------- SOM-C -------><-------- FOM-C -------><-----CH4--><-------- SOM-C -------><-------- FOM-C -------><-----CH4--><---OM---><Senesced><-HarvRes><----------------- GHG ----------------><--Balance->
+!                                     Surf        Soil        Surf        Soil     Storage        Surf        Soil        Surf        Soil     Storage 
+@Run FILEX               TN CR       SC0Di      SOMCTi       LC0Di       LCTDi     CH4STDi        SC0D       SOMCT        LC0D        LCTD      CH4STD      OMAC     SENCC      HRCH     CO2EC     CH4EC    CH4LCC    CH4COC      CUMBAL
+   1 IUAF9901.MZX         4 MZ        0.00   181721.00        0.00       80.00        0.00        0.00   181260.02        0.00      212.45        0.00      0.00    383.05      0.00    709.76      1.32      0.00      0.50     -0.0002

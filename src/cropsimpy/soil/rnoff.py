@@ -18,8 +18,13 @@ def rnoff(
     sat: Sequence[float],
     sw: Sequence[float],
     watavl: float,
+    pmfraction: float = 0.0,
 ) -> float:
-    """Return today's runoff (mm) of the water available for infiltration ``watavl`` (mm)."""
+    """Return today's runoff (mm) of the water available for infiltration ``watavl`` (mm).
+
+    ``pmfraction`` is the fraction of the surface under a plastic mulch, from which all the
+    water runs off.
+    """
     smx = 254.0 * (100.0 / cn - 1.0)
 
     # Initial abstraction ratio: runoff is related to the average water content of the top
@@ -42,4 +47,7 @@ def rnoff(
         runoff = pb**2 / (watavl + (1.0 - iabs) * smx) if pb > 0 else 0.0
     else:
         runoff = 0.0
+
+    if pmfraction > 1.0e-6:
+        runoff = watavl * pmfraction + runoff * (1 - pmfraction)
     return runoff

@@ -21,8 +21,10 @@ season, which only repeats the day for the report of the operations, is not tran
 
 from collections.abc import Sequence
 
-from cropsimpy.core.dates import timdif, to_yrdoy
+from cropsimpy.core.control import Control
+from cropsimpy.core.dates import add_years, timdif, to_yrdoy
 from cropsimpy.core.fortran import NL, as_written
+from cropsimpy.core.messages import warning
 from cropsimpy.management.experiment import AutomaticResidues, Residue
 from cropsimpy.soil.organic import ipsoil_restype
 
@@ -42,6 +44,7 @@ class OMAData:
         self.reslig: list[float] = [0.0] * (NL + 1)  # Lignin
         self.cumreswt = 0.0  # Dry matter applied since the start of the season, kg/ha
         self.cumresn = 0.0  # Nitrogen applied since the start of the season, kg/ha
+        self.cumresp = 0.0  # Phosphorus applied since the start of the season, kg/ha
 
 
 class OmPlace:
@@ -53,18 +56,26 @@ class OmPlace:
         automatic: AutomaticResidues | None,
         iresi: str,
         yrsim: int,
+        iswnit: str = "N",
+        n_msg: bool = False,
     ) -> None:
         """Read the residue applications of the experiment (the ``SEASINIT`` phase).
 
         ``level`` is the residue level of the treatment, if it has one, ``automatic`` the
         residues line of the automatic management, ``iresi`` the residue option of the
-        simulation controls and ``yrsim`` the start of the simulation.
+        simulation controls and ``yrsim`` the start of the simulation. ``iswnit``, the
+        nitrogen switch, decides the note on default N concentrations, and ``n_msg`` tells
+        that a run before it in the session has written it: ``OM_Place`` writes it once a
+        session (``N_msg``, set by a ``DATA`` statement and kept).
         """
         self.iresi = iresi
+        self.iswnit = iswnit
+        self.n_msg = n_msg
         self.resday: list[int] = []  # Dates of the applications, YRDOY, or days after planting
         self.restyp: list[str] = []  # Residue materials, codes
         self.residue: list[float] = []  # Amounts, kg/ha
         self.resn: list[float] = []  # N concentrations, %
+        self.resp: list[float] = []  # P concentrations, %
         self.rip: list[float] = []  # Incorporated parts, %
         self.resdep: list[float] = []  # Incorporation depths, cm
         self.reslignin: list[float] = []  # Lignin, fraction
@@ -130,6 +141,10 @@ class OmPlace:
             self.restyp.append("RE" + rescod[2:5].ljust(3))
             self.residue.append(float(int(residue)))
             self.resn.append(as_written(resn, 2))
+            resp = max(-99.0 if application.resp is None else application.resp, 0.0)
+            if resp > 99999.0:
+                raise ValueError(f"the P of residue application {number} is not valid")
+            self.resp.append(as_written(resp, 2))
             rip = as_written(rinp, 0)
             if rip < 0.001:
                 rip = 0.0
@@ -142,6 +157,37 @@ class OmPlace:
             self.nresap = 0
         else:
             self.nresap = len(self.resday)
+        self._properties()
+        # The residue option must be one of DSSAT-CSM's (OM_Place).
+        if iresi not in ("A", "R", "D", "N"):
+            warning(
+                "RPLACE",
+                [
+                    f' Warning: The residue option, "{iresi[:1]:1s}" is not currently ',
+                    " supported.  No residue applications were added.",
+                ],
+            )
+
+    def move_dates(self, control: Control) -> None:
+        """Move the application dates to a run of a sequence or to the season of a seasonal run.
+
+        ``OM_Place``'s ``SEASINIT`` phase: by the years of the sequence (``CONTROL % YRDIF``)
+        in the runs after the first of a sequence or farm run, if the first date is before the
+        start of the run; by a year a season in the seasons after the first of a seasonal run.
+        Days after planting (option ``D``) do not move.
+        """
+        nresap = self.nresap
+        sequence = control.run != 1 and control.rnmode in ("Q", "F")
+        if sequence and nresap > 0 and self.resday[0] < control.yrsim and self.iresi != "D":
+            for i in range(nresap):
+                self.resday[i] = add_years(self.resday[i], control.yrdif)
+        if control.multi > 1 and nresap > 0 and self.iresi != "D":
+            for i in range(nresap):
+                self.resday[i] = add_years(self.resday[i], control.multi - 1)
+
+    def _properties(self) -> None:
+        """Fill in the properties that the residue applications do not give."""
+        n_msg = self.n_msg
         for i in range(self.nresap):
             properties = ipsoil_restype(self.restyp[i])
             # Default values if the lignin content is not specified, which it never is.
@@ -150,6 +196,17 @@ class OmPlace:
             # Default values if N is not specified.
             if self.resn[i] < 1.0e-3:
                 self.resn[i] = properties.scn  # %
+                if not n_msg and self.iswnit == "Y":
+                    # Once a session
+                    warning(
+                        "RPLACE",
+                        ["Default N concentration used for one or more residue applications"],
+                    )
+                    n_msg = True
+            # ... and if P is not specified.
+            if self.resp[i] < 1.0e-3:
+                self.resp[i] = properties.scp  # %
+        self.n_msg = n_msg
 
     def rate(self, yrdoy: int, yrplt: int, nlayr: int, dlayr: Sequence[float]) -> OMAData:
         """Apply today's residues. Returns what is added to the soil today.
@@ -158,9 +215,9 @@ class OmPlace:
         """
         omadata = self.omadata
         iresi = self.iresi
-        # Days after planting: zero before it. Without a planting date TIMDIF returns the days
-        # since the year 0, which no application has.
-        dap = max(0, timdif(yrplt, yrdoy)) if yrplt > 0 else 9999999
+        # Days after planting: zero before it. Without a planting date (-99) TIMDIF returns the
+        # days since the year 0, which no application has.
+        dap = max(0, timdif(yrplt, yrdoy))
         # Set back to zero every time the rate section is entered.
         reswt = omadata.reswt = [0.0] * (NL + 1)
         rese = omadata.rese = [0.0] * (NL + 1)
@@ -173,6 +230,8 @@ class OmPlace:
         ressrf = 0.0
         ressrfn = 0.0
         ressrflig = 0.0
+        ressolp = 0.0
+        ressrfp = 0.0
 
         for i in range(self.nresap):
             resday = self.resday[i]
@@ -206,6 +265,10 @@ class OmPlace:
                 resnit = self.resn[i] / 100.0 * self.residue[i]  # kg[N]/ha
                 ressoln = ressoln + resnit * self.rip[i] / 100.0
                 ressrfn = ressrfn + resnit * (1.0 - self.rip[i] / 100.0)
+
+                respho = self.resp[i] / 100.0 * self.residue[i]  # kg[P]/ha
+                ressolp = ressolp + respho * self.rip[i] / 100.0
+                ressrfp = ressrfp + respho * (1.0 - self.rip[i] / 100.0)
 
                 # Additional lignin added:
                 reslign = self.reslignin[i] * self.residue[i]
@@ -253,6 +316,7 @@ class OmPlace:
 
         omadata.cumreswt = omadata.cumreswt + ressol + ressrf
         omadata.cumresn = omadata.cumresn + ressoln + ressrfn
+        omadata.cumresp = omadata.cumresp + ressolp + ressrfp
 
         omadata.resdepth = self.resdepth
         omadata.restype = self.restype

@@ -1,0 +1,33 @@
+$LEAF SIZES
+
+*RUN 1    :MTBO7701BA 1 Bozeman, MT 197 CSCER048                             
+
+! LEAF NUMBER   10.5
+! LEAF NUMBER WHEN INCREASE FACTOR CHANGED   3.6
+! AREA OF LEAF WHEN FACTOR CHANGED   5.56
+
+@ LNUM AREAP AREA1 AREAT AREAS  T#PL  T#AL  WFLF  NFLF  AFLF  TFLF DAYSG
+     1   4.8   3.2   3.2   3.2   1.0   200   0.4   0.0   0.0   0.0   4.0
+     2   5.0   2.5   2.5   2.5   1.0   200   0.5   0.0   0.0   0.0   4.0
+     3   5.3   4.3   4.3   4.3   1.0   200   0.0   0.0   0.0   0.2   7.0
+     4   5.6   5.4   5.4   5.4   1.0   200   0.0   0.0   0.0   0.0   4.0
+     5   6.3   4.9   5.2   5.2   1.5   305   0.0   0.0   0.0   0.3   9.0
+     6   7.1   6.4  11.8  11.8   2.6   513   0.0   0.0   0.0   0.1   7.0
+     7   8.0   7.8  20.3  20.3   2.8   567   0.0   0.0   0.0   0.0   3.0
+     8   9.1   8.0  20.8  20.8   2.8   566   0.1   0.0   0.0   0.1   4.0
+     9  10.2   8.7  22.5  22.5   2.8   566   0.0   0.0   0.3   0.1   3.0
+    10  11.6  11.6  30.1   7.4   2.8   565   0.0   0.0   0.2   0.0   4.0
+    11  13.1   6.2  16.0   0.0   2.8   564   0.0   0.0   0.2   0.0   2.0
+  
+! LNUM  = Number of leaf on main axis
+! AREAP = Potential area of leaf (cm2)
+! AREA1 = Area of leaf on main axis (cm2)
+! AREAT = Area of leaves on all axes at leaf position (cm2) 
+! AREAS = Area of leaves senesced at leaf position (cm2)
+! T#PL  = Tiller number/plant at leaf position
+! T#AL  = Tiller number/area(m2) at leaf position
+! WFLF  = Water stress factor for leaf (0-1,0=0 stress)
+! NFLF  = N stress factor for leaf (0-1,0=0 stress)
+! AFLF  = Assimilate factor for leaf (0-1,0=0 no limitation)
+! TFLF  = Temperature factor for leaf (0-1,1=0 no limitation)
+! DAYSG = Number of days of growth   

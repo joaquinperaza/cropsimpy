@@ -24,6 +24,8 @@ Windows release is compiled with another compiler, so its outputs may differ in 
 | `WHCER048.CUL`, `.ECO`, `.SPE`   | `dssat-csm-os/Data/Genotype`                               |
 | `SWSW7501.WHX`, `SWSW7501.WTH`   | `dssat-csm-data/Wheat` and `Weather` (wheat, Swift Current, Saskatchewan, 1975) |
 | `KSAS8101.WHT`, `UFGA8201.MZA`, `UFGA8201.MZT`, `IEBR8201.BAA` | `dssat-csm-data/Wheat`, `Maize`, `Barley`: observed data (FileA, FileT), read by `tests/test_observed.py` and by the website examples |
+| `BRPI0202.MZA`, `EBPL8501.MZA`, `FLSC8101.MZA`, `GAGR0201.MZA`, `IBWA8301.MZA`, `IUAF9901.MZA`, `SIAZ9501.MZA`, `SIAZ9601.MZA` | `dssat-csm-data/Maize`: the FileA of the maize experiments, whose measurements `OVERVIEW.OUT` and `Evaluate.OUT` set beside the simulated values (`tests/test_mzcer_outputs.py`) |
+| `SWSW7501.WHA`, `SWSW7501.WHT`, `RORO7401.WHA`, `MTBO7701.BAA` | `dssat-csm-data/Wheat` and `Barley`: the other observed data of the wheat and barley experiments, read by `tests/test_cscer_outputs.py` |
 | `RORO7401.WHX`                   | `dssat-csm-data/Wheat` (wheat, Rothamsted, England, 1974-75) |
 | `RORO7401.WTH`, `RORO7501.WTH`   | `dssat-csm-data/Weather`                                   |
 | `IEBR8201.BAX`                   | `dssat-csm-data/Barley` (barley, Breda, Syria, 1982-83)     |
@@ -32,9 +34,22 @@ Windows release is compiled with another compiler, so its outputs may differ in 
 | `IB.SOL`                         | Profiles `IBBA980008` and `IBBA980060` of `dssat-csm-data/Soil/SOIL.SOL` |
 | `BACER048.CUL`, `.ECO`, `.SPE`   | `dssat-csm-os/Data/Genotype`                               |
 | `UFGA8201.MZX`, `BRPI0202.MZX`, `FLSC8101.MZX`, `IBWA8301.MZX`, `IUAF9901.MZX`, `SIAZ9501.MZX`, `SIAZ9601.MZX` | `dssat-csm-data/Maize`: the maize experiments that cropsimpy runs |
-| `EBPL8501.MZX`, `GAGR0201.MZX`, `GHWA0401.MZX`, `IUAF9902.MZX`, `IUAF9903.MZX` | `dssat-csm-data/Maize`: the maize experiments that need something that is not ported |
+| `EBPL8501.MZX`, `GAGR0201.MZX`   | `dssat-csm-data/Maize`: maize after a green manure, and fallow (Planaltina, Brazil, 1984-85); growth chambers (Griffin, Georgia, 2002) |
+| `GHWA0401.MZX`, `IUAF9902.MZX`, `IUAF9903.MZX` | `dssat-csm-data/Maize`: the maize experiments that need something that is not ported |
 | `UFGA8201.WTH`, `BRPI0201.WTH`, `FLSC8101.WTH`, `IBWA8302.WTH`, `IUAF9901.WTH`, `SIAZ9501.WTH`, `SIAZ9601.WTH` | `dssat-csm-data/Weather`                    |
-| `MZ.SOL`                         | Profiles `IBMZ910013`, `IBMZ910014`, `IBMZ910023` and `ISUV950008` of `dssat-csm-data/Soil/SOIL.SOL`, `BRPI020001` and `BRPI020002` of `BR.SOL` and `SIAZ950001` of `SI.SOL` |
+| `EBCH8401.WTH`, `EBCH8501.WTH`, `GAGR9626.WTH` | `dssat-csm-data/Weather`: the weather of `EBPL8501` and of `GAGR0201` (a file of 1996 to 2021) |
+| `MZ.SOL`                         | Profiles `IBMZ910013`, `IBMZ910014`, `IBMZ910023`, `IBMZ910114` and `ISUV950008` of `dssat-csm-data/Soil/SOIL.SOL`, `BRPI020001` and `BRPI020002` of `BR.SOL`, `SIAZ950001` of `SI.SOL` and `EBMZ850001` of `EB.SOL` |
+| `EMSC1801.WTH`                   | `dssat-csm-data/Weather` (Sao Carlos, Brazil, 2018): dew point, wind run and relative humidity every day; no height for the wind |
+| `IRLB9201.WTH`                   | `dssat-csm-data/Weather` (Los Banos, Philippines, 1992): wind run, relative humidity and vapor pressure, no dew point |
+| `SWIF2101.WTH`                   | `dssat-csm-data/Weather` (Swift Current, Saskatchewan, 2021): wind run measured at 10 m and relative humidity, no dew point; elevation 817 m |
+| `CHWC0012.SQX`                   | `dssat-csm-data/Sequence`: a sequence of cotton, wheat and fallow (Chillicothe, Texas, 2011-15), with rotation numbers of two digits, a soil analysis, tillage, chemicals and three levels of simulation controls; read by `tests/test_filex_write.py` |
+| `UAFD7465.SNX`                   | `dssat-csm-data/Seasonal`: a seasonal experiment of rice (Faisalabad, Pakistan, 1974), with 52 treatments and every section; read by `tests/test_filex_write.py` |
+| `UFGA.CLI`, `RORO.CLI`, `NITL.CLI`, `MWCZ.CLI`, `DTCM.CLI`, `EBAF.CLI` | `dssat-csm-data/Weather/Climate`: the climate of Gainesville (Florida), Rothamsted (England; station code `ROR1`), Tillabery (Niger; no annual temperature and its amplitude, no WGEN parameters), Chitedze (Malawi, southern hemisphere), Chiang Mai (Thailand) and, for the sequence `EBAF1101.SQX` of `tests/test_runs.py`, its station `EBAF`, from which the tests generate the weather |
+| `UFGA8201.WTG`                   | `dssat-csm-data/Weather/Gen`: weather of Gainesville for 1982 generated beforehand (`WTHER = G`) |
+
+None of the weather files of the experiments has wind, dew point, humidity or vapor pressure, so
+the last three were added for the methods of evapotranspiration. They are not the weather of any
+wheat, barley or maize experiment of DSSAT: experiments were moved to their year (see below).
 | `MZCER048.CUL`, `.ECO`, `.SPE`   | `dssat-csm-os/Data/Genotype`                               |
 
 The DSSAT data repository does not state a license. Check with the DSSAT Foundation before
@@ -147,7 +162,7 @@ Each folder keeps the outputs that the test compares, and the two temporary file
 | `ET.OUT`          | Daily evaporation and transpiration                                   | 24                 |
 | `SoilTemp.OUT`    | Daily soil temperature by layer                                       | 13                 |
 | `Mulch.OUT`       | Daily cover, thickness, mass and water of the mulch                   | 7                  |
-| `Summary.OUT`     | End-of-season results: 51 values are compared                         |                    |
+| `Summary.OUT`     | End-of-season results: 53 values are compared                         |                    |
 | `SoilNBalSum.OUT` | Nitrogen balance of the soil over the season: 26 values               |                    |
 | `DSSAT48.INP`     | The inputs as the input module passes them: the initial ammonium and nitrate on the model's layers, the fertilizer applications | |
 | `DSSAT48.INH`     | The inputs as the wheat and barley module receives them               |                    |
@@ -156,10 +171,10 @@ Every day and every column is compared: 251 days of the crop outputs and 261 of 
 the runs of `KSAS8101` (the files that start with the initial conditions have one line more),
 178 and 199 for `IEBR8201`, whose soil has 8 layers.
 
-DSSAT-CSM writes other files in these runs that cropsimpy does not reproduce: `GHG.OUT` and the
-`CH4EM` column of `Summary.OUT` need the methane module, which is not ported, and
-`SoilNiBal.OUT` and `SoilNoBal.OUT` are reports of the balances whose seasonal values are in
-`SoilNBalSum.OUT`.
+DSSAT-CSM writes other files in these runs that cropsimpy does not reproduce: `SoilNiBal.OUT`
+and `SoilNoBal.OUT` are reports of the balances whose seasonal values are in `SoilNBalSum.OUT`.
+`GHG.OUT` (and `Methane.OUT`, with `VBOSE = D`) are compared in the runs of "Flooded fields and
+methane" below; the methane emitted (`CH4EM`) is compared here.
 
 #### Known differences
 
@@ -240,7 +255,7 @@ dscsm048 CSCER048 A KSAS8101.WHX
 
 Each folder holds the experiment file, which is the one of `inputs/`, and the `Summary.OUT`
 that DSSAT-CSM wrote, with one line per treatment. For each of the 41 treatments the test
-compares 51 values of that line: the dates, the yield and its components, the water balance,
+compares 83 values of that line, among them: the dates, the yield and its components, the water balance,
 the nitrogen applied, taken up, leached and left in the soil, the net mineralization, the
 nitrogen of the crop and of the grain, the N2O emitted, the organic carbon and nitrogen of the
 soil, the CO2 emitted and the productivity of rain, evapotranspiration, irrigation and
@@ -291,7 +306,7 @@ The experiment file differs from the original in the `NITRO` option only.
 
 Each folder keeps `PlantGro.OUT`, `SoilWat.OUT`, `ET.OUT` (with the Suleiman-Ritchie method it
 also has the evaporation of each layer and the root water uptake: 33 columns for 7 layers),
-`SoilTemp.OUT`, `Mulch.OUT`, `Summary.OUT` (54 values) and `DSSAT48.INP`.
+`SoilTemp.OUT`, `Mulch.OUT`, `Summary.OUT` (55 values) and `DSSAT48.INP`.
 
 The Suleiman-Ritchie method belongs to the soil-plant-atmosphere module, not to the crop. It was
 also compared for wheat, without keeping the outputs: treatments 1 and 6 of `KSAS8101.WHX` with
@@ -327,7 +342,7 @@ The experiment files run as distributed.
 
 Each folder keeps the files of the wheat runs: `PlantGro.OUT`, `PlantN.OUT` (17 columns for
 maize), `SoilNi.OUT`, `N2O.OUT`, `SoilWat.OUT`, `ET.OUT`, `SoilTemp.OUT`, `Mulch.OUT`,
-`Summary.OUT` (63 values are compared: those of wheat and the 12 that only the CERES and CROPGRO
+`Summary.OUT` (64 values are compared: those of wheat and the 11 that only the CERES and CROPGRO
 models write, the environment from planting to harvest and the status of the crop at the end)
 and `SoilNBalSum.OUT` (26 values), and `DSSAT48.INP`. Every day and every column is compared:
 129 days of the crop outputs and 130 of the others for `UFGA8201`, 142 and 143 for `SIAZ9501`,
@@ -364,20 +379,24 @@ need their `.MZT` file, with the observed pest damage, next to the experiment fi
 | `iuaf9901_experiment/` | Ames, Iowa, 1999: two populations, 56 and 224 kg N/ha, harvest on the reported date | 4 | agree |
 | `siaz9501_experiment/` | Zaragoza, Spain, 1995: irrigation withheld in phases of the crop; Suleiman-Ritchie soil evaporation | 8 | agree |
 | `siaz9601_experiment/` | Zaragoza, Spain, 1996: the same                    | 9          | agree |
-| `ebpl8501_experiment/` | Planaltina, Brazil, 1984-85: maize after a green manure, and fallow | 4 | not ported: residue applications (treatments 1 and 2), fallow (3 and 4) |
-| `gagr0201_experiment/` | Gainesville, 2002, growth chambers                 | 6          | not ported: environmental modifications; automatic irrigation |
-| `ghwa0401_experiment/` | Wa, Ghana, 2004: nitrogen by phosphorus            | 9          | not ported: CENTURY organic matter module; phosphorus; soil analyses |
+| `ebpl8501_experiment/` | Planaltina, Brazil, 1984-85: maize after a green manure (residue applications), and fallow | 4 | agree (the fallow plots, 3 and 4, with the CENTURY organic matter) |
+| `gagr0201_experiment/` | Griffin, Georgia, 2002, growth chambers: environmental modifications, automatic irrigation | 6 | agree |
+| `ghwa0401_experiment/` | Wa, Ghana, 2004: nitrogen by phosphorus            | 9          | not ported: phosphorus (with CENTURY and soil analyses); compared without phosphorus in `ghwa0401_century/` |
 | `iuaf9902_experiment/` | Ames, Iowa, 1999: examples of pest damage          | 7          | not ported: pests and diseases |
 | `iuaf9903_experiment/` | Ames, Iowa, 1999: examples of hail damage          | 7          | not ported: pests and diseases |
 
-For each of the 43 treatments of the first seven experiments the test compares 63 values of its
-line of `Summary.OUT`. All agree. The other 33 treatments are refused with
-`NotImplementedError`, and the test checks that each one is, and why. The weather and soil
-files of the experiments that do not run are not kept.
+For each of the 53 treatments that run the test compares the 83 values of its line of
+`Summary.OUT` (see "`Summary.OUT`: every value" below).
+All agree. The other 23 treatments are refused with `NotImplementedError`, and the test checks
+that each one is, and why: the nine of `GHWA0401` need phosphorus, and 14 pests and diseases.
+The weather and soil files of the experiments that do not run are not kept.
 
 DSSAT-CSM gives each treatment the same results when it runs them in one go as when it runs
-them one at a time, but for the methane emitted (`CH4EM`, which cropsimpy does not compute) in
-the four irrigated treatments of `BRPI0202`.
+them one at a time, but for the methane emitted (`CH4EM`) in the four irrigated treatments of
+`BRPI0202`: the first call of the methane model in a session changes one of its constants, so
+that the first run starts with a little of the soil's buffer of electron acceptors in the
+profile and the runs after it with none. The test runs each treatment with its run number
+(`simulate(..., run=...)`), as DSSAT ran them.
 
 The 43 treatments were also compared day by day, without keeping DSSAT's daily outputs. 109
 values of the eight daily files differ, in 19 of the treatments: 82 of `N2O.OUT` (none in 28 of
@@ -407,6 +426,2337 @@ ran them, and all their daily outputs and their `Summary.OUT` were compared; the
 | `IUAF9901.MZX` 2                                          | Harvest on 30 September (`HDATE` 99273) | Harvested 30 days before maturity (`CRST` 2) |
 | `IUAF9901.MZX` 2                                          | Planted on 12 September (`PDATE` 99255) | Killed by cold on day 297 (`CRST` 32) |
 | `SIAZ9501.MZX` 1                                          | No irrigation (`MI` 0), top 30 cm at 0.090 cm3/cm3 | Killed by water stress 25 days after planting (`CRST` 33) |
+
+## Methods of potential evapotranspiration and infiltration options (`tests/test_options_pet.py`)
+
+No wheat, barley or maize experiment distributed with DSSAT uses a method of potential
+evapotranspiration other than Priestley-Taylor (`EVAPO = R`, the fourth value of the `METHODS`
+line of the simulation controls) or an infiltration option other than `INFIL = S` (the fifth).
+The reference runs are variants of the experiments of `inputs/` with one change each, run by
+DSSAT-CSM one treatment at a time with the water and nitrogen balances:
+
+```bash
+dscsm048 MZCER048 C UFGA8201.MZX 4
+dscsm048 CSCER048 C KSAS8101.WHX 6
+```
+
+The experiment file in each folder is the file that was run. The runs have six bases:
+
+| Base                         | Made from                               | Changes besides the option |
+| ---------------------------- | --------------------------------------- | -------------------------- |
+| `ufga8201_evapo_*_trt4`      | `UFGA8201.MZX` 4: maize, irrigated, 401 kg N/ha | None. Weather `UFGA8201.WTH`: no wind, no dew point (the defaults of the weather module) |
+| `ksas8101_evapo_*_trt6`      | `KSAS8101.WHX` 6: wheat, irrigated, 180 kg N/ha | None. Weather `KSAS8101.WTH` and `KSAS8201.WTH`: no wind, no dew point |
+| `ufga8201_emsc_evapo_*_trt4` | `UFGA8201.MZX` 4                        | Every date moved from 1982 to 2018 (`82ddd` to `18ddd`) and the weather station of the field changed from `UFGA` to `EMSC`: measured dew point and wind |
+| `ufga8201_irlb_evapo_*_trt4` | `UFGA8201.MZX` 4                        | Every date moved to 1992 and the weather station changed to `IRLB`: measured vapor pressure, relative humidity and wind |
+| `swsw7501_swif_evapo_*_trt14`| `SWSW7501.WHX` 14: wheat, irrigated, 164 kg N/ha | Every date moved from 1975 to 2021 and the weather station changed from `SWSW` to `SWIF`: wind at 10 m, relative humidity |
+| `ksas8101_infil_n_trt6`      | `KSAS8101.WHX` 6                        | 70% of the residue of the previous crop left on the surface (`ICRIP` = 30 instead of 100), a mulch of 4550 kg/ha, as in `ksas8101_water_mulch_trt4` |
+
+The table gives, for each run, the potential evapotranspiration of the season in DSSAT (the
+last `EOAC` of `ET.OUT`), the evapotranspiration and the grain yield, next to those of the same
+run with Priestley-Taylor (not kept, except `ufga8201_trt4` and `ksas8101_trt6`):
+
+| Folder                         | `EVAPO` | Method                                   | EO, mm | ET, mm | Yield, kg/ha | With `R`: EO, ET, yield |
+| ------------------------------ | ------- | ---------------------------------------- | ------ | ------ | ------------ | ----------------------- |
+| `ufga8201_evapo_f_trt4`        | F | FAO-56 Penman-Monteith (`PETPEN`)              | 511    | 433    | 11858        | 565, 471, 11854         |
+| `ufga8201_evapo_t_trt4`        | T | ASCE, tall reference (`PETASCE`)               | 791    | 577    | 10845        |                         |
+| `ufga8201_evapo_d_trt4`        | D | Dynamic Penman-Monteith (`PETDYN`)             | 539    | 463    | 11858        |                         |
+| `ufga8201_evapo_m_trt4`        | M | Meyer (`PETMEY`)                               | 593    | 465    | 11856        |                         |
+| `ufga8201_evapo_h_trt4`        | H | Hourly Priestley-Taylor (`PETPTH`)             | stops on day 14 | |          |                         |
+| `ksas8101_evapo_f_trt6`        | F | FAO-56 Penman-Monteith                         | 504    | 434    | 3493         | 570, 458, 3627          |
+| `ksas8101_evapo_s_trt6`        | S | ASCE, short reference                          | 766    | 523    | 4138         |                         |
+| `ksas8101_evapo_p_trt6`        | P | FAO-24 Penman (`PETPNO`)                       | 633    | 496    | 3853         |                         |
+| `ufga8201_emsc_evapo_f_trt4`   | F | with measured dew point and wind               | 522    | 364    | 11722        | 567, 377, 11427         |
+| `ufga8201_emsc_evapo_s_trt4`   | S |                                                | 616    | 375    | 11192        |                         |
+| `ufga8201_emsc_evapo_t_trt4`   | T |                                                | 645    | 379    | 10331        |                         |
+| `ufga8201_emsc_evapo_d_trt4`   | D |                                                | 572    | 375    | 10331        |                         |
+| `ufga8201_emsc_evapo_p_trt4`   | P |                                                | 632    | 387    | 9840         |                         |
+| `ufga8201_emsc_evapo_m_trt4`   | M |                                                | 653    | 389    | 10071        |                         |
+| `ufga8201_irlb_evapo_f_trt4`   | F | with measured vapor pressure and wind          | 500    | 311    | 5222         | 552, 322, 4531          |
+| `ufga8201_irlb_evapo_s_trt4`   | S |                                                | 570    | 321    | 5000         |                         |
+| `swsw7501_swif_evapo_f_trt14`  | F | wind at 10 m, dew point from the humidity; leaf area index above 6 | 595 | 390 | 6686 | 550, 373, 6797 |
+| `swsw7501_swif_evapo_s_trt14`  | S | relative humidity instead of dew point         | 1027   | 484    | 6149         |                         |
+| `ksas8101_infil_n_trt6`        | R | `INFIL = N`: no effects of the mulch           | 574    | 461    | 3048         | with `INFIL = S`: 469, 306, 2200 |
+
+Each folder keeps the experiment file, `Summary.OUT` and `ET.OUT`, which is where the method
+shows: the potential evapotranspiration (`EOAA`), its parts for the crop and the soil (`EOPA`,
+`EOSA`), the actual ones and, with the ASCE methods, the reference evapotranspiration (`REFA`)
+and the crop coefficients (`KCAA`, `KBSA`, `KEAA`; -99 with the other methods). Five folders keep
+one more file:
+
+| Folder                        | File           | Why                                                    |
+| ----------------------------- | -------------- | ------------------------------------------------------ |
+| `ufga8201_evapo_d_trt4`       | `PlantGro.OUT` | The canopy height (`CHTD`): 0.5 m on the first day with leaves (see below) |
+| `ufga8201_emsc_evapo_f_trt4`  | `Weather.OUT`  | The dew point (`TDWD`) and the wind at 2 m (`WDSD`) as measured |
+| `ufga8201_irlb_evapo_f_trt4`  | `Weather.OUT`  | The dew point computed from the relative humidity      |
+| `swsw7501_swif_evapo_f_trt14` | `Weather.OUT`  | The same, and the wind brought from 10 m to 2 m        |
+| `ksas8101_infil_n_trt6`       | `SoilWat.OUT`  | Runoff, drainage and the water in the mulch (`MWTD`, zero) |
+
+The test compares every day and every column of the files kept (24 columns of `ET.OUT`; 130
+days for `UFGA8201`, 261 for `KSAS8101`, 145 with the weather of `EMSC`, 104 with that of `IRLB`
+and 102 for `SWSW7501`) and every value of `Summary.OUT` (83). While the methods were ported, all the daily files of the 19 runs were compared
+(`PlantGro.OUT`, `PlantN.OUT`, `SoilNi.OUT`, `N2O.OUT`, `SoilWat.OUT`, `ET.OUT`,
+`SoilTemp.OUT`, `Mulch.OUT` and `Weather.OUT`); only those above are kept.
+
+### What the runs exercise
+
+- **The defaults of the weather module** (`ufga8201_evapo_*`, `ksas8101_evapo_*`): without wind
+  the wind run is 86.4 km/d and without dew point the dew point is the minimum temperature;
+  the ASCE methods take 2 m/s and the minimum temperature less 2 degrees instead.
+- **Measured values**: a dew point and a wind run (`EMSC`); a vapor pressure, which the FAO-56
+  and the ASCE methods use instead of the dew point (`IRLB`); a relative humidity without dew
+  point, from which the weather module computes the dew point and which the ASCE methods use
+  directly (`SWIF`, `IRLB`); a wind measured at 10 m and an elevation of 817 m (`SWIF`).
+- **The leaf area index above 6 with the FAO-56 method** (`swsw7501_swif_evapo_f_trt14`, days
+  198 and 199). `PETPEN` limits the leaf area index to 6 in the variable of its caller, so the
+  potential transpiration of the next day is computed with 6 too: without that, `EOPA` would be
+  4.903 instead of 4.894 on day 199.
+- **The canopy height.** The dynamic Penman-Monteith and the ASCE methods use the height that
+  the crop model gives. With `EVAPO = D`, `PLANT` warns that the crop model "does not calculate
+  this value" and sets it to 0.5 on the first day with leaves; CERES-Maize, which does compute
+  it, overwrites it the day after (`CHTD` of `PlantGro.OUT` of `ufga8201_evapo_d_trt4`: 0.50 on
+  the day of emergence, 0.00 the next).
+- **The crop coefficients of the ASCE methods**, from the section `!*EVAPOTRANSPIRATION` of the
+  species file (`SSKC`, `SKCBMAX`, `TSKC`, `TKCBMAX`), which `PLANT` reads for `PET`.
+- **A cumulative value above 1000 mm**, which DSSAT prints without decimals
+  (`swsw7501_swif_evapo_s_trt14`).
+- **`INFIL = N`**: the mulch does not intercept rain, does not evaporate, does not reduce the
+  runoff and does not change the albedo. DSSAT writes no `Mulch.OUT`.
+
+### Options that stop DSSAT-CSM
+
+- **`EVAPO = H`** (hourly Priestley-Taylor). The potential transpiration of this method needs
+  two parameters of the response to the vapor pressure deficit (`PHSV`, `PHTV`) that only the
+  cassava model gives to `SPAM`. With maize, wheat or barley DSSAT-CSM runs while the soil is
+  bare and stops on the first day with leaves: "VPD sensitivity parameter PHSV missing for
+  EVAPO method H". `ufga8201_evapo_h_trt4` keeps the `ET.OUT` of that run: 13 days. cropsimpy
+  computes the same 13 days (all the daily files were compared) and raises `ValueError` on the
+  same day, day 69 of 1982. The same was checked for `KSAS8101.WHX` 6 (17 days, stops on day
+  296 of 1981).
+- **`EVAPO = D` with wheat or barley.** `CSCER` gives its canopy height in cm and `PLANT` passes
+  it on to `PETDYN`, which takes metres. Above 13.33 the routine asks for the logarithm of a
+  negative number and DSSAT-CSM stops with a floating point exception. A DSSAT-CSM built with a
+  `WRITE` statement before the call to `PETDYN` stopped on day 86 of 1982 with a height of
+  13.3460 (`KSAS8101.WHX` 6) and on day 170 of 2021 with 13.8937 (`SWSW7501.WHX` 14 with the
+  weather of `SWIF`); cropsimpy raises `ValueError` on those days with those heights, and the
+  heights and leaf area indices that `PETDYN` receives on all the days before agree. No output
+  of these runs is kept: the test holds the day and the height of the first one.
+- **`EVAPO = Z`** (hourly energy balance) needs `PHOTO = L`, which the input module changes to
+  `C` for any model but CROPGRO: "Impossible combination--for MEEVP='Z', MEPHO must be 'L'".
+  cropsimpy raises `NotImplementedError`.
+- **Any other value**: "Undefined EVAPO parameter in FileX." cropsimpy raises `ValueError`.
+
+### Known differences
+
+4 values of the files kept do not agree with DSSAT at the printed precision, all of `ET.OUT`.
+The test lists them.
+
+- `ufga8201_irlb_evapo_f_trt4`: the evapotranspiration and the transpiration of day 89 of 1992
+  (`ETAA` 3.174 against 3.170, `EPAA` 3.166 against 3.161) and the transpiration of the day
+  after (1.702 against 1.703). They are days of severe water stress, in which the transpiration
+  is what the roots can take up from layers near their lower limit.
+- `ufga8201_emsc_evapo_d_trt4`: the soil evaporation of day 111 of 2018 (`ESAA` 0.100 against
+  0.10055), a day in which it is the water left in the top layer.
+
+They have the cause of the differences of the other runs: DSSAT rounds the water content of
+each layer to six decimals every day, in single precision, and now and then a layer rounds to
+the other side. It was checked as before, with the water content of each layer set after each
+day's integration to the one printed by a DSSAT-CSM built with an extra `WRITE` statement: with
+those corrections (7 layer-days in the first run, 8 in the second) every value of the nine daily
+files agrees.
+
+In the files that are not kept, 52 more values of the 19 runs differ: 39 of `N2O.OUT`, 9 of
+`PlantGro.OUT`, 3 of `SoilNi.OUT` and 1 of `SoilTemp.OUT`; eight of the complete runs, and the
+13 days of the run that stops, agree in every value of every file. With DSSAT's water contents
+all agree, but for three values of
+`PlantGro.OUT` of `ufga8201_emsc_evapo_f_trt4` (`RL5D` on two days and `WSGD` on one), which come
+from the truncation of the root length density described for `brpi0202_water_trt1`: on day 125
+of 2018 the fifth layer is truncated to 3.084 in DSSAT and to 3.085 in cropsimpy. With that
+layer-day set to DSSAT's value every value agrees.
+
+### Other runs compared with DSSAT-CSM and not kept
+
+Every daily file and `Summary.OUT` of some 70 more runs were compared in the same way:
+
+- The six methods (F, S, T, D, P, M) with `UFGA8201.MZX` 4 and its own weather, and with the
+  weathers of `EMSC` and `IRLB`; F, S, T, P and M with `KSAS8101.WHX` 6 and with `SWSW7501.WHX`
+  14 and the weather of `SWIF`: the runs kept are a part of these.
+- `BRPI0202.MZX` 6 moved to 2018 with the weather of `EMSC`: R and the six methods.
+- Barley: `IEBR8201.BAX` 3 with F, S, T, P and M; `MTBO7701.BAX` 5 with F and T, and 9 with S,
+  P and M.
+- Wheat: `RORO7401.WHX` 8 and `SWSW7501.WHX` 1 with F, S, T, P and M.
+- Maize: `SIAZ9501.MZX` 1 (soil evaporation by the Suleiman-Ritchie method) with the six
+  methods; `IBWA8301.MZX` 4 (a weather file without elevation, which the ASCE methods take as
+  -99 m) with F, S, T and D, and 6 with P and M; `FLSC8101.MZX` 1 with S, D and M;
+  `IUAF9901.MZX` 4 with F, S and P, and 2 with T, D and M; `BRPI0202.MZX` 1 with F and S.
+- The mulch: `UFGA8201.MZX` 1 with 4000 kg/ha of residues, 80% of them on the surface, and
+  `INFIL` = S, M, N, X and blank (the last three give the results of N), and with `EVAPO = S`
+  and `INFIL` = S and N; `KSAS8101.WHX` 6 with the soil of `ksas8101_lowoc_trt6` and
+  `INFIL = N`.
+
+In all of them the end-of-season results and the potential evapotranspiration of every day
+agree. The values that differ are of the kinds described above and in the sections on wheat and
+maize (most of them in `N2O.OUT`). With the ASCE methods there is one more column in which
+they show: `KCAA`, the evapotranspiration over that of the reference (`IEBR8201.BAX` 3: 0.240
+against 0.2395 on one day with S; 0.030 against 0.0295 on one day with T, with its soil
+evaporation, 0.086 against 0.0855 mm). For the seven runs of `BRPI0202.MZX` 6, which
+have the most because of their water stress, and for those of `IEBR8201.BAX` 3 with S and T, it
+was checked that every difference disappears with DSSAT's water contents (and, in one run, one
+root length density). One value is of another kind: the N concentration of the leaves (`LN%D`)
+of `SWSW7501.WHX` 1 with `EVAPO = S` on day 227 of 1975, the last day that the crop has leaves
+(0.942 against 0.941), as in treatment 9 of that experiment with Priestley-Taylor.
+
+### Regenerating
+
+The variants were made with `sed`. The method of evapotranspiration is the fourth value of the
+`METHODS` line and the infiltration option the fifth:
+
+```bash
+# EVAPO = F
+sed -E 's/^( 1 ME +[A-Z] +[A-Z] +[A-Z] +)[A-Z]/\1F/' inputs/UFGA8201.MZX > UFGA8201.MZX
+# INFIL = N, and 70% of the residue on the surface
+sed -E 's/^( 1 ME +[A-Z] +[A-Z] +[A-Z] +[A-Z] +)[A-Z]/\1N/; 37s/     0   100    15 -99/     0    30    15 -99/' \
+    inputs/KSAS8101.WHX > KSAS8101.WHX
+# UFGA8201 in 2018 with the weather of EMSC (twice: two dates may share a blank)
+sed -E 's/(^| )82([0-9]{3})( |$)/\118\2\3/g; s/(^| )82([0-9]{3})( |$)/\118\2\3/g; s/ UFGA0002 UFGA / UFGA0002 EMSC /' \
+    inputs/UFGA8201.MZX > UFGA8201.MZX
+# The same for 1992 and IRLB, and for SWSW7501: 75 to 21, 's/SWSW0001 SWSW /SWSW0001 SWIF /'
+```
+
+## Tillage (`*_till_*/`)
+
+No wheat, barley or maize experiment distributed with DSSAT tills the soil: `GAGR0201.MZX` has a
+tillage section, but its treatments do not use it (`MT` = 0) and its tillage option is off
+(`TILL = N`). The reference runs of `tests/test_options_tillage.py` are experiments of DSSAT
+to which a tillage level was added. The experiment file of each folder is the file that was
+run.
+
+```bash
+dscsm048 CSCER048 C KSAS8101.WHX 6
+dscsm048 MZCER048 C IUAF9901.MZX 4
+dscsm048 MZCER048 C UFGA8201.MZX 4
+```
+
+| Folder                | Experiment, treatment   | What it exercises |
+| --------------------- | ----------------------- | ----------------- |
+| `ksas8101_till_trt6/` | `KSAS8101.WHX` 6, wheat | A mulch of 4550 kg/ha that tillage buries; two operations on one day, one that loosens the soil and one that compacts it; operations on the days of the two fertilizer applications; a tilled soil that an irrigation settles |
+| `iuaf9901_till_trt4/` | `IUAF9901.MZX` 4, maize | Tillage from 29 days before planting, after rain and before the fertilizer; a subsoiler with three layers, to 40 cm; a soil with saturated hydraulic conductivity and with clay and silt that change with depth; a mulch of 4000 kg/ha |
+| `ufga8201_till_trt4/` | `UFGA8201.MZX` 4, maize | `TILL = R`; tillage on the day the simulation starts; an operation without depth; operations the day before an irrigation and on the day of a broadcast fertilizer application; a mulch of 600 kg/ha |
+
+What was changed in each experiment file:
+
+- `ksas8101_till_trt6/KSAS8101.WHX`: `TILL = Y`; 70 % of the residues of the previous crop left
+  on the surface (`ICRIP` = 30, as in `ksas8101_water_mulch_trt4`); tillage level 1 for
+  treatment 6: a moldboard plow at 20 cm (`TI003`) on day 281 of 1981, a tandem disk at 8 cm
+  (`TI009`, an implement of 7.5 cm) and a roller packer at 4 cm (`TI024`) on day 286, the day
+  after 6.3 mm of rain, a drill at 3 cm (`TI025`, an implement of 5 cm, whose layers DSSAT
+  scales) on day 289 with the first fertilizer, a row cultivator at 10 cm (`TI012`, an
+  implement of 2.5 cm: DSSAT uses 2.5 cm) on day 56 of 1982 with the second fertilizer, and a
+  spike harrow (`TI014`) on day 94, two days before the first irrigation.
+- `iuaf9901_till_trt4/IUAF9901.MZX`: 4000 kg/ha of residues with 0.8 % of N on the surface
+  (`ICRES` 4000, `ICREN` 0.8, `ICRIP` 0, `ICRID` 0); tillage level 1 for treatment 4: a
+  moldboard plow at 25 cm (`TI041`) on day 118 of 1999, a subsoiler at 40 cm (`TI002`, an
+  implement of 45 cm) on day 129, an applicator at 5 cm (`TI019`) on day 130 with the
+  anhydrous ammonia, a field cultivator at 10 cm (`TI011`) on day 146, a planter (`TI033`) on
+  day 147 and a row cultivator (`TI012`) on day 168. The experiment already had `TILL = Y`.
+- `ufga8201_till_trt4/UFGA8201.MZX`: `TILL = R`; 60 % of the residues left on the surface
+  (`ICRIP` = 40); tillage level 1 for treatment 4: a disk plow at 10 cm (`TI007`) on day 56 of
+  1982, a no-till planter with a depth of 0 (`TI034`: DSSAT does not till) on day 57, a
+  roller harrow at 12 cm (`TI039`, two layers scaled from 15 cm) on day 62, a field cultivator
+  at 8 cm on day 74 with a broadcast fertilizer, a chisel plow at 15 cm (`TI006`) on day 90
+  and a row cultivator on day 106.
+
+Tillage changes the results a great deal. The wheat run without it (`TILL = N`, run by
+DSSAT-CSM too) yields 2200 kg/ha instead of 3549: the mulch stays on the surface, the soil
+evaporates 111 mm instead of 229, 380 mm drain instead of 250 and the crop takes up 68 kg N/ha
+instead of 95. The test checks that cropsimpy gives those values without tillage.
+
+Each folder keeps the three daily files that tillage changes most, `SoilWat.OUT`,
+`SoilNi.OUT` and `Mulch.OUT`, with `Summary.OUT` (83 values are compared) and
+`SoilNBalSum.OUT` (26 values). Every day and every column is compared: 262, 191 and
+131 records. The other daily files (`PlantGro.OUT`, `PlantN.OUT`, `N2O.OUT`, `ET.OUT`,
+`SoilTemp.OUT`) were compared in the same way and not kept.
+
+### `SoilProperties.txt`
+
+DSSAT does not print most of the soil properties that tillage changes. `SoilProperties.txt`
+holds values printed by a DSSAT-CSM built with a `WRITE` statement added at the end of the
+integration of `SOILDYN.for`, with nine significant digits:
+
+```fortran
+      DO L = 1, NLAYR
+        WRITE(9907,'(I8,1X,I3,1X,L1,20(1X,1PE16.8))') YRDOY, L, TILLED,
+     &    CN, SUMKE, CRAIN, BD(L), DLAYR(L), DS(L), DUL(L), LL(L),
+     &    SAT(L), SWCN(L), KG2PPM(L), OC(L), POROS(L),
+     &    SOILPROP % CLAY(L), SOILPROP % SILT(L), SOILPROP % SAND(L),
+     &    KECHGE(L), BD_SOM(L), DLAYR_SOM(L), SW(L)
+      ENDDO
+```
+
+The file keeps, for the top layers (4, or 6 in `iuaf9901_till_trt4`), the days of the tillage
+operations, the two days after each one, every ninth day while the soil is tilled, the day it
+settles and the first and last days of the run: 22 or 23 days. Its columns are the date, the
+layer, whether the soil is still tilled, the runoff curve number (`CN`), the kinetic energy of
+the rain since the last tillage (`SUMKE`), the rain and irrigation since then (`CRAIN`), what is
+left of the effect of tillage in the layer (`KECHGE`, 0 to 1), the bulk density, the thickness,
+the drained upper limit, the lower limit, the saturated water content, the saturated hydraulic
+conductivity, the organic carbon and the clay and silt of the layer. The test compares the 13
+values of every line with a relative tolerance of 2 x 10^-6. All the lines that the
+instrumented DSSAT-CSM wrote (every day and every layer, 19 values each: 44 631, 39 710 and
+22 230 values in the three runs) were compared in the same way, and agree.
+
+In `ksas8101_till_trt6` the soil harrowed on day 94 of 1982 settles on day 96 with an
+irrigation of 65 mm and no rain: the irrigation counts with the amount applied, not with the
+45.5 mm that reach the soil with an efficiency of 70 %.
+
+### Known differences
+
+One value of the kept files does not agree: the overall nitrogen balance (`SNBAL` of
+`SoilNBalSum.OUT`) of `iuaf9901_till_trt4`, 0.01 kg/ha in DSSAT and 0.00 in cropsimpy. DSSAT
+adds and subtracts in single precision the organic nitrogen of the soil at the start and at
+the end of the season, 18 219 kg/ha, of which single precision keeps 0.002 kg/ha: its own
+report (`SoilNoBal.OUT`) gives a balance of 0.006 kg/ha. The test lists that value.
+
+`SoilNBalSum.OUT` shows a quirk of DSSAT that these runs are the first to meet, because they
+have nitrogen in a mulch when they start: the nitrogen of the initial surface residues is
+printed as 0.00 (`SN0Di`) and the organic balance of the file (`OrgNBal`) is off by it (51.87,
+32.00 and 4.80 kg/ha). `SoilNoPoBal` passes that value in an array that it only sets in the
+seasons of a sequence after the first (`LITEi`). cropsimpy does the same; the overall balance,
+which DSSAT takes from the balances of the two modules, is not affected.
+
+In the files that were compared and not kept, 8 values of `N2O.OUT` differ, 3 in
+`ksas8101_till_trt6` and 5 in `ufga8201_till_trt4`, of the kind described above for the runs
+with the nitrogen balance: DSSAT rounds the water content of each layer to six decimals every
+day, in single precision, and now and then a layer rounds to the other side. With the water
+content of each layer set after each day's integration to the one that the instrumented
+DSSAT-CSM printed (24 layer-days of 2340 in the first run, 8 of 1161 in the second), every
+value of the eight daily files agrees. `iuaf9901_till_trt4` agrees in every value of every
+file.
+
+### Other runs, compared and not kept
+
+Four more runs were made in the same way, to run tillage with other parts of the model. All
+their daily files, their `Summary.OUT` and `SoilNBalSum.OUT` and the soil properties of every
+day and layer were compared.
+
+| Run | Tillage | Result |
+| --- | ------- | ------ |
+| `SIAZ9501.MZX` 1, maize, with 3000 kg/ha of residues on the surface | Soil evaporation by the Suleiman-Ritchie method (`MESEV = S`), urea, nine irrigations: a moldboard plow at 30 cm (`TI042`, three layers) on the first day with the urea, a double disk, a row cultivator the day before an irrigation, an applicator with the second urea and a ridge-till cultivator | Every value agrees |
+| `IEBR8201.BAX` 3, barley, with 1600 kg/ha of residues on the surface | Fertilizer broadcast and not incorporated (the oxidized layer): a chisel plow after rain, a tine harrow, a deep furrow drill and a rod weeder on the days of the two applications | Every value agrees |
+| `KSAS8101.WHX` 4, wheat, without the nitrogen balance (`NITRO = N`) | The mulch of 4550 kg/ha, a plow, a disk, a drill and a harrow | Every value of the five files agrees |
+| `KSAS8101.WHX` 6, wheat, on a copy of the soil with conductivity in some layers only (1.2 cm/h to 15 cm, missing to 30 cm, 0.35 to 60 cm) and clay and silt that change with depth | A plow at 12 cm, whose layers do not match those of the soil, a plow of three layers at 30 cm and a roller harrow the same day | 4 values of `N2O.OUT` differ, of the kind above (none with DSSAT's water contents, 22 layer-days); the rest agrees, and so does the conductivity that `TillEvent` leaves unchanged where the layer below has none: the test has those values |
+
+The 84 treatments of the wheat, barley and maize experiments that cropsimpy runs were also
+run with tillage, twice: every treatment with half of the residues of the previous crop left on
+the surface (`ICRIP` = 50) and one of two tillage levels, dated from the latest start of
+simulation of the experiment (a moldboard plow the day after, a tandem disk and a roller packer
+11 days later and a row cultivator after 40 days; or a subsoiler at 45 cm on the first day, a
+roller harrow, a bedder, a sweep plow and a rotary hoe 9, 20, 33 and 60 days later). DSSAT-CSM
+ran each experiment in one go (`dscsm048 MZCER048 A UFGA8201.MZX`) and the lines of its
+`Summary.OUT` were compared: 9600 values of 168 runs, of which 12 differ, in three runs. Those
+three were then run one at a time by the instrumented DSSAT-CSM and compared day by day:
+
+- `RORO7401` treatment 2 with the second tillage level (grain yield 3576 against 3574.7 kg/ha)
+  and treatment 3 with the first (`CO2EM` -29.1 against -29.16 kg/ha): with DSSAT's water
+  contents (74 and 62 layer-days of 2740) every value of the daily files and of `Summary.OUT`
+  agrees.
+- `BRPI0202` treatment 2 with the second tillage level (grain yield 4373 against 4371.1 kg/ha):
+  with DSSAT's water contents (22 layer-days of 1216), 106 values of `PlantGro.OUT`, 7 of
+  `PlantN.OUT` and 30 of `ET.OUT` still differ, from day 200 of 2002 on.
+  `ROOTWU` gives no potential uptake to a layer whose water content is not above its lower
+  limit. The roots had taken the water of the fourth layer down to that limit, 0.181446, and
+  the limit, which follows the organic matter of the layer, was going down by 0.00000002 a
+  day. On day 199 DSSAT has 0.181446001 for both, the same single-precision number, and
+  cropsimpy has a lower limit of 0.181445994: the layer has potential uptake one day earlier,
+  and the water stress factors of that day differ. With that comparison made in single
+  precision as well, every value agrees.
+
+DSSAT-CSM stops with an error, and cropsimpy raises `ValueError`, when the tillage level of the
+treatment has an operation dated before the start of the simulation, without a date, without
+a depth or without a valid implement code, whatever the tillage option is, and when the
+option is on and `TILOP048.SDA` does not have the implement. These were checked with
+DSSAT-CSM, and so were `TILL = y` (tillage) and `TILL = A` (none).
+
+## Water table, tile drains and the nitrogen switch
+
+Reference runs of `tests/test_options_watertable.py`. No wheat, barley or maize experiment
+distributed with DSSAT has a water table (`ICWD` of the initial conditions), tile drains (`FLDD`
+of the field) or a nitrogen switch other than 1 (`NSWIT` of the simulation controls), so these
+runs are variants of the experiments of `inputs/` with one or two values changed. DSSAT-CSM ran
+each of them on its own, with the water and nitrogen balances:
+
+```bash
+dscsm048 MZCER048 C UFGA8201.MZX 1
+dscsm048 CSCER048 C KSAS8101.WHX 3
+```
+
+The experiment file in each folder is the file that was run. Each folder keeps `Summary.OUT`
+and the one to four output files that the option changes most; all the daily files were
+compared when the runs were made (see below).
+
+| Folder                         | Experiment, treatment | Changed with respect to `inputs/` | Files kept |
+| ------------------------------ | --------------------- | --------------------------------- | ---------- |
+| `ufga8201_wt120_trt1/`         | `UFGA8201.MZX` 1, maize | `ICWD` = 120 cm: a water table inside the profile of 180 cm, at the base of the seventh layer | `SoilWat.OUT`, `PlantGro.OUT`, `SoilNi.OUT`, `SoilNBalSum.OUT` |
+| `ufga8201_wt250_trt1/`         | `UFGA8201.MZX` 1      | `ICWD` = 250 cm: below the profile | `SoilWat.OUT` |
+| `ufga8201_wt_ir007_trt1/`      | `UFGA8201.MZX` 1      | Five irrigation operations `IR007` in irrigation level 1: the water table at 150 cm on day 70 of 1982, 60 cm on day 90, 140 cm on day 120, 999 (none) on day 145 and 100 cm on day 160 | `SoilWat.OUT`, `PlantGro.OUT` |
+| `ufga8201_wt120_vg_trt1/`      | `UFGA8201.MZX` 1      | `ICWD` = 120 cm, and its own `SOIL.SOL`: profile `IBMZ910014` with a third tier of layer data, the Van Genuchten parameters (`ALFVG`, `MVG`, `NVG`, `WCRES`) | `SoilWat.OUT`, `SOIL.SOL` |
+| `ksas8101_wt100_trt3/`         | `KSAS8101.WHX` 3, wheat | `ICWD` = 100 cm: inside the profile of 180 cm, in the sixth layer | `SoilWat.OUT`, `PlantGro.OUT`, `SoilNi.OUT`, `SoilNBalSum.OUT` |
+| `ksas8101_wt250_trt3/`         | `KSAS8101.WHX` 3      | `ICWD` = 250 cm: below the profile | `SoilWat.OUT` |
+| `iuaf9901_drains_trt4/`        | `IUAF9901.MZX` 4, maize | `FLDD` = 100 cm, `FLDS` = 20 (and `FLDT` = `DR002`, which DSSAT-CSM only echoes): tile drains in the ninth layer of the Iowa soil | `SoilWat.OUT`, `SoilNi.OUT`, `SoilNBalSum.OUT` |
+| `iuaf9901_drains_irrig_trt4/`  | `IUAF9901.MZX` 4      | The same drains, and six irrigations of 80 mm (a new irrigation level, `MI` = 1 in the treatment, `IRRIG = R`) | `SoilWat.OUT`, `SoilNi.OUT`, `SoilNBalSum.OUT` |
+| `iuaf9901_drains_wt90_trt4/`   | `IUAF9901.MZX` 4      | `FLDD` = 60 cm and `ICWD` = 90 cm: drains above a water table | `SoilWat.OUT`, `SoilNi.OUT`, `SoilNBalSum.OUT` |
+| `swsw7501_drains_wt40_trt14/`  | `SWSW7501.WHX` 14, wheat | `FLDD` = 100 cm, `ICWD` = 40 cm, and its own `SOIL.SOL`: profile `IBWH980019` with `SSAT` 0.55 instead of 0.44 in every layer and `SLDR` 0.20 instead of 0.50 | `SoilWat.OUT`, `SoilNi.OUT`, `SoilNBalSum.OUT`, `SOIL.SOL` |
+| `ksas8101_nswit5_trt3/`        | `KSAS8101.WHX` 3      | `NSWIT` = 5: no nitrification | `SoilNi.OUT`, `N2O.OUT`, `SoilNBalSum.OUT` |
+| `ksas8101_nswit6_trt3/`        | `KSAS8101.WHX` 3      | `NSWIT` = 6: no denitrification | `SoilNi.OUT`, `N2O.OUT`, `SoilNBalSum.OUT` |
+| `iebr8201_nswit8_trt3/`        | `IEBR8201.BAX` 3, barley | `NSWIT` = 8: no loss of ammonia from the oxidized layer | `SoilNi.OUT`, `SoilNBalSum.OUT` |
+
+A soil file in the folder of a run is found by DSSAT-CSM before those of its `Soil` folder if
+it is called `SOIL.SOL` (or after the first two characters of the profile).
+
+### What the options do, in these runs
+
+| Run | Without the option | With it |
+| --- | ------------------ | ------- |
+| `ufga8201_wt120_trt1` | 2293 kg/ha of grain, 358 mm drained | 6943 kg/ha; 7741 mm of lateral inflow (`LATFC`) keep the water table, 7472 mm drain |
+| `ufga8201_wt250_trt1`, `ksas8101_wt250_trt3` | | The same `Summary.OUT`; `SoilWat.OUT` shows the managed depth (`DTWTM` 250 instead of 1000) |
+| `ufga8201_wt_ir007_trt1` | 2293 kg/ha | 6547 kg/ha. The water table moves half of the way to its new depth every day (`DTWT`) |
+| `ufga8201_wt120_vg_trt1` | 6943 kg/ha with the fitted parameters | 7713 kg/ha with those of the soil file, which reach the model with two decimals |
+| `ksas8101_wt100_trt3` | 4848 kg/ha, 135 kg N/ha leached | 1987 kg/ha, 319 kg N/ha leached |
+| `iuaf9901_drains_trt4` | 81 mm drained | 69 mm drained and 12.8 mm through the drains (`TDFC`), with 4.45 kg N/ha (`TDNC`); they flow on 7 days |
+| `iuaf9901_drains_irrig_trt4` | 9626 kg/ha with the irrigations and no drains, 68.8 kg N/ha leached | 7672 kg/ha; 99.7 mm and 92.6 kg N/ha through the drains, 24.5 kg N/ha leached |
+| `iuaf9901_drains_wt90_trt4` | | 1653 mm and 184 kg N/ha through the drains; 1337 kg/ha. On 94 days the saturated zone above the drains spans more than one layer |
+| `swsw7501_drains_wt40_trt14` | | 3666 mm and 98 kg N/ha through the drains. Every day the drains can take less than the water above the drained upper limit (`ETDR` x head), and on one the layers next to them stay saturated |
+| `ksas8101_nswit5_trt3` | 195.5 kg N/ha nitrified (`NITC`) | 0; 4673 kg/ha instead of 4848 |
+| `ksas8101_nswit6_trt3` | 3.84 kg N/ha denitrified (`NDNC`) | 0 |
+| `iebr8201_nswit8_trt3` | 1.22 kg N/ha lost as ammonia (`AMLC`) | 0 |
+
+### What is compared
+
+Every day and every column of the files kept, at the precision DSSAT printed: `SoilWat.OUT`
+(27 columns for 9 layers; they include the lateral flow `LATFC`, the depth of the water table
+`DTWT`, its managed depth `DTWTM` and the flow through the drains `TDFD` and `TDFC`),
+`PlantGro.OUT`, `SoilNi.OUT` (with the N lost to the drains, `TDNC`), `N2O.OUT`, the 26 values
+of `SoilNBalSum.OUT` (its `TDFC` column is the N lost to the drains) and the values of
+`Summary.OUT` that the nitrogen tests compare (64 for maize, 53 for wheat and barley).
+
+The irrigation module reads the `IR007` operations of `ufga8201_wt_ir007_trt1` and hands their
+depths to the water balance on their dates, as `IRRIG` does in DSSAT-CSM.
+
+When the runs were made, the eight daily files (`PlantGro.OUT`, `PlantN.OUT`, `SoilNi.OUT`,
+`N2O.OUT`, `SoilWat.OUT`, `ET.OUT`, `SoilTemp.OUT`, `Mulch.OUT`) and `Summary.OUT` of each of
+them were compared, and those of 44 more runs that are not kept:
+
+- Water table: `UFGA8201.MZX` with `ICWD` 0, 3, 5 (treatment 3), 40 (treatment 4), 133.3
+  (treatment 2), 179.5, 180 and 999.9 cm; `KSAS8101.WHX` 1 with 74.96 cm, and 6 with four
+  `IR007` operations (90, 160, 0 and 45.5 cm); `IEBR8201.BAX` 3 with 60 cm; `MTBO7701.BAX` 5
+  with 80 cm; `SIAZ9501.MZX` 1 with 100 cm (Suleiman-Ritchie soil evaporation); `IUAF9901.MZX`
+  4 with 90 cm and 1 with 60 cm; the soil file with one Van Genuchten parameter missing in one
+  layer (all are fitted then).
+- Tile drains: `IUAF9901.MZX` 4 with `FLDD` 3 (the top layer: DSSAT-CSM finds no drains), 17.6,
+  60, 91, 152 and 200 cm (below the profile: none either), 60 cm with the six irrigations,
+  100 cm in a soil with a slowly permeable subsoil, and with a water table (`ICWD`/`FLDD`
+  70/100, 100/100, 120/100, 130/80, 140/120); `SWSW7501.WHX` 14 with 60 and 100 cm, with a
+  water table (100/70, 50/80, and 70/100 in treatment 7), and 60/100 in the modified soil.
+- Nitrogen switch: `KSAS8101.WHX` 3 with `NSWIT` 0, 2, 3, 4 and 9, which give the results of 1
+  (no routine of DSSAT-CSM looks for those values; 9 is meant to switch off the leaching);
+  `UFGA8201.MZX` 2 with 5 and 6; `SIAZ9501.MZX` 1 and `KSAS8101.WHX` 3 with urea, with 8.
+
+`Summary.OUT` agrees in every one of the 57 runs. 31 of them agree in every value of the eight
+daily files, and 8 more have only the differences of their run without the option (the 34
+values of `N2O.OUT` of `ksas8101_trt3` with a water table below the profile or `NSWIT` 0, 2, 3,
+4 or 9; the 14 of `iuaf9901_trt4` with drains that DSSAT-CSM does not find).
+
+### Known differences
+
+In the files kept, 4 values of `N2O.OUT` of `ksas8101_nswit5_trt3` do not agree (denitrification
+of one layer on one day, and the N2O and N2 of three days: for example 3.7 against 3.649 g
+N/ha). They have the cause of the differences of the other nitrogen runs, described in the
+README: DSSAT rounds the water content of each layer to six decimals every day, in single
+precision, and now and then a layer rounds to the other side. With the water content of each
+layer set, after each day's integration, to the one printed by a DSSAT-CSM built with a `WRITE`
+statement in `WATBAL.for` (19 layer-days of 2349), every value agrees.
+
+The same check was made for the 17 other runs that have differences of their own, in files
+that are not kept (1 to 4 values each, most of them in `N2O.OUT`, but for two runs with 24 and
+48): with DSSAT's water contents (5 to 67 layer-days) all their values agree, but for the root
+length density of one layer on two days in one run (`ICWD`/`FLDD` 140/120), which is the
+truncation described for `brpi0202_water_trt1`. One of the 17 is `iuaf9901_drains_irrig_trt4`,
+with one value of `N2O.OUT` (also there without the drains). The run with most differences, 20
+of `SoilNi.OUT` and 28 of `N2O.OUT` in its last nine days, has drains at 100 cm under a water
+table at 70 cm: every other day the drains leave the layers at their drained upper limit, give
+or take one millionth, and above that limit the nitrification is halved and the
+denitrification starts.
+
+DSSAT's organic N balance of `iuaf9901_drains_irrig_trt4` (`OrgNBal` of `SoilNBalSum.OUT`) is
+-0.01 kg/ha, and cropsimpy's is zero: every term of the balance agrees, so the residue is the
+rounding of DSSAT's single-precision sums of 18 000 kg N/ha.
+
+### Single precision
+
+A water table gives a layer the same water content day after day: saturation below it, and
+above it the water content of the capillary fringe, which depends on the soil and on the depth
+of the water table only. Computed in double precision, a value that lies at a rounding boundary
+of the six decimals would be rounded to the other side than in DSSAT every day. So the
+capillary fringe (`CapFringe`), the rest of `WaterTable` and, for the layers that the water
+table or the drains change on the day, the integration of `WATBAL` are rounded to single
+precision operation by operation, as the Fortran computes them. With the integration in single
+precision the layer-days whose water content has to be set to DSSAT's go from 17 to 38 to 5 to
+20, of 1170 to 2349, in seven runs with a water table. Nothing changes in a run without a water
+table or drains.
+
+The test also compares, with values printed by a DSSAT-CSM built with `WRITE` statements in
+`SOILDYN.for` and `WaterTable.f90`:
+
+- The Van Genuchten parameters that `RETC_VG` fits to the nine layers of the soil of `UFGA8201`
+  (alpha, m, n), their residual water content and bubbling pressure: the same single-precision
+  numbers.
+- The water content of the capillary fringe of every layer, for water tables at 120, 133.3 and
+  40 cm in that soil and at 60 cm in the soil of `IUAF9901`: the same single-precision numbers.
+
+## Management and environment options (`tests/test_options_management.py`)
+
+The automatic management, the options of the irrigations, the fertilizers and the residues,
+the harvest options, environmental modifications, the CO2 options, ozone, soil analyses,
+chemical applications and fallow. Few of them are used by the wheat, barley and maize
+experiments distributed with DSSAT, so most of these reference runs are variants of the
+experiments of `inputs/`, with one change or a few. DSSAT-CSM ran each of them on its own:
+
+```bash
+dscsm048 CSCER048 C KSAS8101.WHX 3
+dscsm048 MZCER048 C UFGA8201.MZX 1
+```
+
+The experiment file in each folder is the file that was run. Besides the changes in the table,
+the output option `OPOUT` of the variants of `KSAS8101.WHX` is `Y` (`N` in the original), so
+that DSSAT-CSM writes `MgmtOps.OUT`; it changes nothing else. Variants of `KSAS8101.WHX` use
+treatment 3 (rainfed, 180 kg N/ha in two applications) unless the name ends in `trt6`
+(irrigated); those of `UFGA8201.MZX` treatment 1 (rainfed, 116 kg N/ha) or 4 (irrigated, 401
+kg N/ha).
+
+| Folder | Option | Changed with respect to `inputs/` |
+| ------ | ------ | --------------------------------- |
+| `ksas8101_ferti_a_trt3` | `FERTI = A` | Automatic fertilization. DSSAT-CSM v4.8.6.4 has it commented out in `Fert_Place`: nothing is applied. `F` gave the same run |
+| `ksas8101_ferti_d_trt3` | `FERTI = D` | The two applications given as days 0 and 132 after planting: the results of the original |
+| `ksas8101_fert_types_trt3` | Materials | 13 applications of 13 materials: ammonium sulfate, DAP (N and P), anhydrous ammonia injected, UAN on the surface, superphosphate (P only), potassium chloride (K only), potassium nitrate, the blend `FE027` (`var`), calcium nitrate, urea ammonium sulfate banded on the surface, calcium cyanamide (`-99` inhibitor), ureaform (`-99` release) and ammonium nitrate sulfate |
+| `ksas8101_fert_methods_trt3` | Methods | 19 applications with the methods `AP001` to `AP021`: broadcast, banded, in the irrigation water (`AP005`), foliar (`AP006`, counted and not added to the soil), deep placement, on the seed, `AP010` (not active), the ten methods of flooded soils with their mixing efficiencies, urea super granules, and `AP021`, which is not valid and is taken as `AP001` |
+| `ksas8101_fert_sr_trt3` | Slow release | Five slow-release applications (`FE201` linear, `FE206` step, `FE903`, `FE904`, `FE909` sigmoid), the most that DSSAT-CSM follows, and ammonium nitrate between them: the released N goes to the layers of the last application of any fertilizer |
+| `ksas8101_fert_inhib_trt3` | Inhibitors | Urease and nitrification inhibitors (`FE202`, `FE203`, `FE204`, `FE205`, `FE906`, `FE908`) at several depths: only the last of each kind acts |
+| `ksas8101_resid_r_trt3` | `RESID = R` | A residue level (`MR` = 1) with five applications of five materials, incorporated or not, with and without N: wheat straw, barnyard manure (default N), generic residue, green manure on the surface, hairy vetch |
+| `ksas8101_resid_d_trt3` | `RESID = D` | The same on days after planting |
+| `ksas8101_resid_a_trt3` | `RESID = A` | The same, all applied one day after planting (`RTIME` of the automatic management) |
+| `ksas8101_irrig_a_trt3`, `_f_`, `_e_`, `_t_` | `IRRIG = A, F, E, T` | Automatic irrigation by the soil water (refill, or a fixed amount) and by the evapotranspiration (a part of it, or a fixed amount); methods `IR001`, `IR004` and `IR005`; efficiencies below 1 |
+| `ksas8101_irrig_p_trt6`, `_w_` | `IRRIG = P, W` | As reported, then automatic from the day after the last reported irrigation (threshold 85 %) |
+| `ksas8101_irrig_d_trt6` | `IRRIG = D` | The three irrigations given as days after planting |
+| `ufga8201_irrig_gs_trt1` | `IRRIG = A` | Three lines of automatic irrigation, from growth stages 0, 3 and 5, each with its own depth, thresholds, efficiency, water available (`AVWAT`) and frequency (`IFREQ`) |
+| `ufga8201_irrig_avwat_trt1` | `IRRIG = F` | A limit of water for the season (150 mm, one value) and two lines with frequencies |
+| `ufga8201_plant_a_trt1` | `PLANT = A` | A planting window from day 60 to 80 |
+| `ufga8201_plant_f_trt1` | `PLANT = F` | A window whose soil water limits are never met: planted on its last day |
+| `ufga8201_plant_a_fail_trt1` | `PLANT = A` | The same with `A`: not planted, the season ends when the window closes (`MDAT` and `HDAT` that day, and one line of `PlantGro.OUT`) |
+| `ufga8201_potential_plant_a` | `PLANT = A` | Without the water and nitrogen balances: the planting date follows the soil temperature alone (`PSTMN` 22) |
+| `ksas8101_plant_a_trt3`, `_fail_` | `PLANT = A` | Wheat: planted in the window, and a window in which it is not |
+| `ksas8101_potential_plant_f` | `PLANT = F` | Wheat without the water and nitrogen balances, forced planting: the soil temperature (`PSTMN` 15) delays the planting |
+| `ufga8201_harvs_a_trt1`, `_a_late_` | `HARVS = A` | Automatic harvest from 5 days after maturity with 80 % of the product and 20 % of the by-product, and conditions that are never met (harvest the day after `HLAST`) |
+| `ufga8201_harvs_d_trt1`, `_g_`, `_x_` | `HARVS = D, G, X` | A harvest level (`MH` = 1): 110 days after planting, at growth stage 4, and the mowing option `X` on a date |
+| `ksas8101_harvs_a_trt3`, `_d_`, `_g_`, `_r_` | `HARVS = A, D, G, R` | The same for wheat. CSCER harvests the crop itself on the reported date and on the day the automatic harvest finds its conditions; on a day after planting and at a growth stage the management module ends the season |
+| `ksas8101_till_drip_trt6` | `IR005` | The tilled run `ksas8101_till_trt6` with two of its irrigations by drip, which does not settle the tilled soil |
+| `ksas8101_till_deep_trt6` | Tillage | The tilled run on a copy of the soil cut to 30 cm (`SOIL.SOL` of the folder), with a subsoiler and a V-ripper deeper than the soil |
+| `ksas8101_potential_till_trt6` | Tillage | The tilled run without the water and nitrogen balances (`WATER = N`, `NITRO = N`) |
+| `ebpl8501_trt2` | `RESID = R` | `EBPL8501.MZX` 2 as distributed: maize after 5590 kg/ha of mucuna tops, on a soil that adsorbs nitrate in its subsoil (`SADC`) |
+| `ebpl8501_fallow_g_trt4` | Fallow | `EBPL8501.MZX` 4 (crop `FA`) with `MESOM = G` instead of `P`: the fallow plots of the experiment with the CERES organic matter module |
+| `gagr0201_trt2` | `ME` | `GAGR0201.MZX` 2 as distributed: day length, radiation, temperatures and CO2 replaced (`R`) and the rest unchanged (`A 0`), automatic irrigation, harvest on a date |
+| `ufga8201_emsc_env_trt4` | `ME` | `ufga8201_emsc_evapo_f_trt4` (measured dew point and wind, FAO-56) with four records of environmental modifications: every variable added to, subtracted from, multiplied and replaced; a CO2 multiplier of 1.5 that the input module truncates to 1 |
+| `ksas8101_co2_w_trt3` | `CO2 = W` | The weather file with a station CO2 of 450 vpm (`KSCW8101.WTH`, `KSCW8201.WTH` in the folder, station `KSCW`) |
+| `ksas8101_co2_wd_trt3` | `CO2 = W` | A daily CO2 column (`DCO2`) with a missing value every seventh day, which keeps the value of the day before (`KSCD`) |
+| `ksas8101_co2_d_trt3` | `CO2 = D` | The default concentration, 380 vpm |
+| `ufga8201_ozone_trt4` | `DISES = O` | A weather file with an ozone column (`UFOZ8201.WTH`: `OZON7` = 2.6 `TMAX` - 10, rounded) and an ecotype file whose ecotype `IB0001` is sensitive to ozone (`FOZ1` 0.30, `SFOZ1` 0.20) |
+| `ksas8101_sa_trt3` | `SA` | A soil analysis of the top 50 cm: bulk density, organic carbon, total N, pH in water and in buffer, P and stable C |
+| `ufga8201_sa_trt4` | `SA` | A soil analysis of organic carbon and N to 45 cm, with the bulk density of the top layer missing (the column is then not used) |
+| `ufga8201_chem_trt4` | `CHEM = Y` | Two chemical applications: DSSAT-CSM only reads them. The run is that of `ufga8201_trt4` |
+| `ksas8101_potential_opout` | `OPOUT = Y` | Treatment 1 without the water and nitrogen balances (`WATER = N`, `NITRO = N`): `MgmtEvent.OUT` with the fertilizer applications and no amount of N |
+| `ufga8201_potential_opout` | `OPOUT = Y` | Maize without the water and nitrogen balances: the irrigations and the fertilizer are written without amounts |
+| `ufga8201_potential_noops` | `OPOUT = Y` | The same with `IRRIG = N`, `FERTI = N` and `TILL = N`: no option of the daily report of the operations is on, and every event is written with the date its variables start with |
+| `ufga8201_wx_gap_before_trt1` | Weather | `UFGA8201.WTH` without the day before the start (day 55 of 1982) |
+| `ufga8201_wx_bad_before_trt1` | Weather | The day before the start with its maximum temperature below its minimum |
+| `ufga8201_wx_late_start_trt1` | Weather | The weather file starts the day after the start of the simulation |
+| `ufga8201_wx_gap_mid_trt1` | Weather | Day 100 of 1982 missing |
+| `ufga8201_wx_bad_last_trt1` | Weather | The day before the start missing and the last day of the file (day 365) with its maximum temperature below its minimum |
+
+Each folder keeps the experiment file, `Summary.OUT` and the daily files that show the option:
+`SoilNi.OUT` for the fertilizers, `Mulch.OUT` for the residues, `SoilWat.OUT` for the
+irrigations, `PlantGro.OUT` (and `PlantN.OUT`) for planting and harvest, `Weather.OUT` for the
+weather, `MgmtOps.OUT` (the daily file of the management operations: irrigations, tillage,
+fertilizer and residue applications), `SoilNBalSum.OUT` where the N balance is of interest, and
+`DSSAT48.INP` for the soil analyses (the soil as the input module passes it on). The test
+compares every day and every column of the daily files, and checks that cropsimpy produces
+every column; it compares the 83 values of `Summary.OUT` and the 26 of `SoilNBalSum.OUT`, and
+the report of the management events (`MgmtEvent.OUT`, see below).
+
+When the runs were made, all the daily files of each of them (`PlantGro.OUT`, `PlantN.OUT`,
+`SoilNi.OUT`, `N2O.OUT`, `SoilWat.OUT`, `ET.OUT`, `SoilTemp.OUT`, `Mulch.OUT`, `Weather.OUT`,
+`MgmtOps.OUT`) were compared. 18 of the 48 runs agree in every value of every file. The others
+differ in values of `N2O.OUT` (1 to 46 a run) and, in three runs, of `ET.OUT` and `SoilNi.OUT`:
+the differences of the kind described for the runs with the nitrogen balance, where DSSAT
+rounds the water content of a layer to the other side. For every one of those runs the check
+was made with the water content of each layer set, after each day's integration, to the one
+printed by the instrumented DSSAT-CSM (5 to 35 layer-days): every value of every file agrees.
+
+### Known differences
+
+Two values of the files kept do not agree, and the test lists them:
+
+- `ksas8101_resid_r_trt3`, the ammonium of the ninth layer on day 329 of 1981 (`NH9D` of
+  `SoilNi.OUT`): 0.01 in DSSAT, 0.0150 in cropsimpy, a print tie.
+- `ufga8201_emsc_env_trt4`, the soil evaporation of day 72 of 2018 (`ESAA` of `ET.OUT`):
+  0.140 against 0.13945 mm, the water left in the top layer.
+
+Both disappear with DSSAT's water contents.
+
+### What the runs show of DSSAT-CSM
+
+- **The automatic fertilization** (`FERTI = A` or `F`) is commented out in `Fert_Place` of
+  v4.8.6.4: no N is applied, and `NI#M` and `NICM` are 0.
+- **Harvest options of wheat and barley.** CSCER harvests itself on the reported date (`R`),
+  at the end of the automatic window (`A`) and at maturity (`M`), and then sets the end of the
+  season, which the management module shares: `AUTHAR` returns without setting the status of
+  the crop, which `Summary.OUT` prints as -99 (`ksas8101_harvs_r_trt3`). In the runs with a
+  harvest on a day after planting (`D`) and at a growth stage (`G`) CSCER does not harvest; the
+  management module ends the season, and `CER_Output` is called once more at the end: `PlantGro.OUT` and `PlantN.OUT` have
+  the last day twice. The percentages harvested are those of the harvest level until CSCER
+  harvests, and those of the management module (`HARVFRAC`) when it does. `OPSUM` prints the
+  by-product harvested (`BWAH`) times 10, as if CSCER gave it in g/m2.
+- **A crop that is not planted** (`ufga8201_plant_a_fail_trt1`): the planting date becomes -99
+  on the last day of the window and the maturity date that day. CERES-Maize writes its outputs
+  from the day that is not before the planting date: `PlantGro.OUT` gets one line, with zeros,
+  and `PlantN.OUT` none. The harvest at maturity sets the status 1. CSCER never planted sends
+  nothing to `Summary.OUT` (`ksas8101_plant_a_fail_trt3`): the defaults of `OPSUM`.
+- **The overall N balance of an early harvest.** `SoilNoPoBal` takes the N that the crop
+  senesced on the last day out of its additions, though the soil has it: `SNBAL` of
+  `SoilNBalSum.OUT` is that N (0.07 kg/ha in `ufga8201_harvs_d_trt1`, 0.06 in `_x_`).
+- **Without a water balance** the soil organic matter module runs: its switch of the water
+  balance is a local variable that its `RUNINIT` never sets. `Summary.OUT` has the organic
+  carbon of the soil (`OCTAM`, `OCAM`) and the residues (`RECM`), and tillage mixes the
+  organic matter (`ksas8101_potential_till_trt6`: `OCAM` 81153 instead of 79348 kg/ha). The
+  soil temperature is computed too, and the automatic planting follows it.
+- **Tillage deeper than the soil** (`ksas8101_till_deep_trt6`). `SoilMixing` sets the number of
+  tilled layers only when the depth lies within the profile; deeper, it uses the number of its
+  previous call (any module's, `SAVE`), zero before the first, and gives the mixed amount of the
+  whole profile back to those layers over the tillage depth: part of it is lost. The first
+  subsoiler of the run mixes nothing.
+- **Environmental modifications.** The input module writes each amount in four characters,
+  with one decimal, two for a multiplier of day length, radiation or rain below 10, and none
+  for temperatures replaced with -10 or less; the CO2 as an integer (a multiplier of 1.5
+  becomes 1). An amount that does not fit stops DSSAT-CSM (`WTHMOD`, error 5010); cropsimpy
+  raises `ValueError`.
+- **CO2 from the weather file** (`W`): the station's concentration for the season, or that of
+  each day; a day without it keeps the day before's.
+- **The chemical applications** are read and checked, and change nothing.
+- **Weather.OUT** has four columns that only some crop models fill: `VPDF` and `VPD` (0 for
+  CERES), `OZON7` (-99 without ozone in the weather file) and `WDATE` (the date).
+
+### The report of the management events (`MgmtEvent.OUT`)
+
+DSSAT-CSM writes `MgmtEvent.OUT` when the output option `OPOUT` is `Y`: one line for the start
+of the season, the planting, each growth stage of CERES-Maize, each irrigation, fertilizer and
+residue application and tillage operation, and the end of the season with the share of the
+product and the by-product harvested. Its events are in `SimulationResult.management_events`;
+`format_event` writes them as DSSAT does.
+
+47 of the 48 runs of the table above keep the `MgmtEvent.OUT` that DSSAT-CSM wrote in the same
+run (all but `gagr0201_trt2`, whose experiment file, as distributed, has `OPOUT = N`; the
+experiment files of the other variants were run with `OPOUT = Y`, which changes nothing
+else). The test compares every event: its date, crop, stage and operation as text, and its
+numbers (run, day of the year, days after start and after planting, stage, amounts) at the
+precision DSSAT printed; for `ufga8201_irrig_gs_trt1` it also checks that `format_event`
+writes every line of the file as it is. The runs of the flooded fields keep it too.
+
+What the runs show of `OpMgmt`:
+
+- The events of a day are written in the `OUTPUT` phase with the date of the day, which
+  `OpMgmt` keeps in variables of its own. They are set only when one of the options of the
+  daily report of the operations is on (irrigation, fertilizer, residues or tillage, and the
+  water or nitrogen balance that they need): with none (`ufga8201_potential_noops`) every
+  event has the date the variables start with, `JAN  0,    0`, and day 0.
+- The growth stages come from `OPVIEW`, which stores one stage a day, the last of the day:
+  two stages of CERES-Maize on one day are one line. CSCER has no such call: the wheat and
+  barley runs have no stage lines.
+- `Fert_Place` runs without the nitrogen balance too: the fertilizer applications are written,
+  without their amount of N.
+- The by-product harvested of the end of the season is that of `SumDat`, in kg/ha, before
+  `OPSUM` turns a missing value into -99.
+
+### Weather files with missing or wrong records (`ufga8201_wx_*`)
+
+`IPWTH` reads the weather file of the start of the simulation in batches of up to 10000
+records, and gives the season the weather of the day before the start, or of the start itself
+when it is the first record. When that day is missing it takes the last record of the batch,
+the last day of the file (`ufga8201_wx_gap_before_trt1`: day 365 of 1982, 2.0 MJ/m2, 16.7 and
+12.8 degrees); when the record fails the checks of `DailyWeatherCheck`, the next one
+(`ufga8201_wx_bad_before_trt1`: the start date). A record that is missing or fails the checks
+during the season ends it on that day, as a weather error does: the end of the season is set
+to the day, the weather module returns without changing the weather, and the modules run that
+day with yesterday's (`ufga8201_wx_gap_mid_trt1`: the season ends on day 100, 45 days after
+the start, at the stage the crop has). When the start date itself is missing
+(`ufga8201_wx_late_start_trt1`) the season lasts one day; when the record that would start it
+fails too (`ufga8201_wx_bad_last_trt1`) the season ends before its first day: the day loop
+does not run, the daily files have only the records of the initial conditions, and
+`MgmtEvent.OUT` writes the end of the season without a date (no `OUTPUT` phase set it).
+When a season ends on its first day, `OPWEATH`, `OPSPAM` and `OpStemp` write that day again at
+the end of the season, `OPSPAM` with its averages set to zero.
+
+Each folder keeps the modified `UFGA8201.WTH`, the experiment file (unchanged),
+`Summary.OUT`, `MgmtEvent.OUT` and the daily files of the modules the weather reaches. Every
+value agrees.
+
+### A plastic mulch (`*_pmulch_*`)
+
+A field may have a plastic mulch: the third line of `*FIELDS` (header `PMALB  PMWD`) gives its
+albedo and its width in cm. `SETPM` (`SOILDYN.for`) takes the fraction of the surface that it
+covers as the width over the row spacing (all of it when the width reaches the row spacing,
+and then the soil takes the albedo of the plastic), and three routines see that fraction: all
+the rain that falls on the plastic runs off (`RNOFF`), and neither method of soil evaporation
+takes water from under it (`SOILEV` scales the evaporation, `ESR_SoilEvap` the change of water
+content of each layer). No experiment of DSSAT has a plastic mulch: the runs are variants
+written with `Experiment.to_filex` from the files of `inputs/`, with the field line and, where
+the name says so, another option changed:
+
+| Folder                              | Experiment, treatment | Plastic mulch                 | Also changed       |
+| ----------------------------------- | --------------------- | ----------------------------- | ------------------ |
+| `ufga8201_pmulch_part_trt4/`        | `UFGA8201.MZX` 4      | albedo 0.6, 40 cm of 61 cm    |                    |
+| `ufga8201_pmulch_mesev_s_trt4/`     | `UFGA8201.MZX` 4      | albedo 0.6, 40 cm of 61 cm    | `MESEV = S`        |
+| `ksas8101_pmulch_part_trt3/`        | `KSAS8101.WHX` 3      | albedo 0.5, 10 cm of 16 cm    |                    |
+| `ksas8101_pmulch_full_irrig_a_trt3/`| `KSAS8101.WHX` 3      | albedo 0.3, 200 cm: all of it | `IRRIG = A`        |
+
+Each folder keeps the experiment file, `PlantGro.OUT`, `SoilWat.OUT` (the runoff), `ET.OUT`
+(the evaporation), `Summary.OUT` and, for the full cover, `SoilTemp.OUT` (the albedo). One value
+does not agree: the temperature of the deepest layer of `ksas8101_pmulch_full_irrig_a_trt3` on
+day 25 of 1982, printed 8.1 by DSSAT and 8.1508 in cropsimpy, a print tie. The other files of
+these runs were compared and not kept: they agree but for values of the kinds described
+elsewhere (the daily change of the carbon of the humus in `GHG.OUT`, a few small values of
+`N2O.OUT`, the ammonium of a layer at 0.01 kg/ha).
+
+Two more runs with the whole surface covered, `UFGA8201.MZX` treatment 4 with its reported
+irrigations and with automatic irrigation, were compared and not kept: all the rain runs off,
+and the soil dries to near its lower limit. In the first, from day 107 of 1982 the
+transpiration of the crop is 1.219 mm in cropsimpy against 1.222 in DSSAT, and the crop
+differs a little from then on; in the second the root length density of the fourth layer
+differs by 0.006 cm/cm3 on three days near the end. Both have the cause described for
+`brpi0202_water_trt1`: CERES-Maize truncates the root length density of each layer to three
+decimals every day, and a density within a few hundred-millionths of a thousandth is truncated
+to the other side than in DSSAT. On day 107 the transpiration is what the roots can take up
+from a soil that dry, mostly from the fifth layer, whose density cropsimpy has at 0.240 cm/cm3
+(DSSAT prints 0.24): 0.001 cm/cm3 more there is 0.4 % more uptake from it, the 0.003 mm of the
+difference. That was worked out from cropsimpy's uptake of each layer, not confirmed with an
+instrumented build of DSSAT-CSM.
+
+## Flooded fields and methane (`tests/test_options_flood.py`)
+
+The flooded-field experiments distributed with DSSAT are rice, which cropsimpy does not
+simulate yet. These reference runs are variants of the wheat, barley and maize experiments of
+`inputs/` with bunds (`IR009`), puddling (`IR010`), percolation rates (`IR008`), floods to a
+depth (`IR006`) and constant flood depths (`IR011`) added to an irrigation level, fertilizer
+applied into the flood water, and the options that change the flood. DSSAT-CSM ran each of
+them on its own, as in the other option runs; the experiment files have `VBOSE = D`, so that
+DSSAT writes `Methane.OUT`, and `OPOUT = Y`. The wheat variants change treatment 3 of
+`KSAS8101.WHX` (irrigation level 2, fertilizer level 4, both new), the barley one treatment 3 of
+`IEBR8201.BAX` (a new irrigation section), the maize ones treatment 1 or 4 of `UFGA8201.MZX`
+(irrigation level 4, fertilizer level 3).
+
+| Folder | What the variant has |
+| ------ | -------------------- |
+| `ufga8201_flood_trt1` | Puddled, bunds of 100 mm, percolation 2 mm/d, a constant flood of 30 mm from the start, ended on day 110, a flood of 40 mm on day 140; ammonium nitrate and urea broadcast on the surface or incorporated. The maize does not survive: the season ends on day 81 with a crop failure (`CRST` 33) |
+| `ufga8201_bund_trt4` | Bunds of 60 mm, not puddled, two floods of 50 mm and the 16 irrigations of the treatment, which in a field with bunds the flood irrigation routine applies; fertilizer broadcast and into the flood water with five methods of flooded soils (`AP011`, `AP012`, `AP015` to `AP017`) |
+| `ufga8201_bund_auto_trt4` | The same with automatic irrigation (`IRRIG = A`): the irrigation options are not used in a field with bunds, and the run is that of `ufga8201_bund_trt4` |
+| `ufga8201_bund_water_trt4` | The same without the nitrogen balance |
+| `ufga8201_flood_none_trt1` | The operations of `ufga8201_flood_trt1` with `IRRIG = N`: the irrigation module applies nothing and the bunds stay at 0 mm, but the field is puddled; the rain that the puddled soil does not take goes over the bunds |
+| `ksas8101_flood_trt3` | Bunds of 100 mm and puddling (day 285 of 1981), percolation 1 mm/d, a constant flood of 20 mm from day 300 to day 330, floods of 30 and 40 mm on days 50 and 100 of 1982; fertilizer into the flood water (`AP011`, `AP014`, `AP018`) and urea broadcast on it |
+| `ksas8101_flood_nswit7_trt3` | The same with `NSWIT = 7`: no ammonia lost from the flood water |
+| `ksas8101_flood_low_bund_trt3` | Bunds of 20 mm: the flood goes over them (`FROD`), with its N (`RNRO` of `SoilNBalSum.OUT`) |
+| `ksas8101_flood_nswit10_trt3` | `ksas8101_flood_low_bund_trt3` with `NSWIT = 10`: no N lost over the bunds (see below) |
+| `ksas8101_flood_dap_trt3` | The flood operations on days after planting (`IRRIG = D`), the bunds and puddling on day 0 |
+| `ksas8101_flood_wtable_trt3` | `ksas8101_flood_trt3` with a water table at 60 cm from day 280 of 1981 and at 40 cm from day 120 of 1982 (`IR007`) |
+| `ksas8101_flood_mesev_s_trt3` | `ksas8101_flood_trt3` with the soil evaporation of Suleiman and Ritchie (`MESEV = S`) |
+| `ksas8101_flood_iirv_trt3` | An old file: bund records with 7 (a permanent flood) and 6 (a single flood) in a fourth column without header (`IIRV`), and flood irrigations `IR003` |
+| `ksas8101_flood_unpuddled_trt3` | Bunds of 60 mm without puddling, four floods to a depth, an irrigation of 25 mm, fertilizer into the flood water |
+| `ksas8101_flood_potential_trt3` | `ksas8101_flood_trt3` without the water and nitrogen balances: nothing is flooded |
+| `iebr8201_flood_trt3` | Barley: bunds of 80 mm, percolation 3 mm/d, floods of 60 and 50 mm, an irrigation of 30 mm, urea into the flood water (`AP013`) |
+| `iebr8201_ir011_trt3` | A constant flood depth without puddling: DSSAT-CSM stops (`ERROR.OUT` kept) |
+| `iuaf9901_methane_wt90_trt4` | `iuaf9901_drains_wt90_trt4` (upland maize over a water table) with `VBOSE = D`: methane of a wet soil |
+| `mtbo7701_methane_trt1` | `MTBO7701.BAX` 1 with the water and nitrogen balances and `VBOSE = D`: methane of an upland barley field |
+
+Each folder keeps the experiment file, `Summary.OUT`, `MgmtEvent.OUT`, `SoilNBalSum.OUT` and the
+daily files of the flood and of the modules it changes: `FloodW.OUT` (the flood water balance),
+`FloodN.OUT` (the N of the flood water), `Methane.OUT`, `GHG.OUT`, `SoilWat.OUT`, `ET.OUT`,
+`SoilNi.OUT` and `PlantGro.OUT`; `ksas8101_flood_trt3` keeps every daily file. DSSAT writes
+`FloodW.OUT` for a field with bunds and the water balance, `FloodN.OUT` with the nitrogen
+balance too, `GHG.OUT` with the water and nitrogen balances and `Methane.OUT` with `VBOSE = D`
+as well; the test checks that cropsimpy gives the same files. It compares every day and every
+column of them, the 83 values of `Summary.OUT`, the 26 of `SoilNBalSum.OUT` and every event of
+`MgmtEvent.OUT`.
+
+`ksas8101_flood_trt3/MethaneInputs.txt` holds what DSSAT's methane module received every day of
+that season: the date, the number of layers, the flood depth and the drainage, the CO2 of the
+decomposition at the surface and, for each layer, that CO2, the water content, the root length
+density, the bulk density, the thickness and the buffer added by fertilizer. It was written by
+a DSSAT-CSM built with these statements after `FLOOD = FLOODWAT % FLOOD` in the `RATE` section
+of `Soil/GHG/Methane.for` (copied as `fort.783` from the run of `ksas8101_flood_trt3`):
+
+```fortran
+      WRITE(783,'(I8,I4,2ES17.9E2)') CONTROL%YRDOY, NLAYR, FLOOD, DRAIN
+      WRITE(783,'(ES17.9E2)') newCO2(0)
+      DO i = 1, NLAYR
+        WRITE(783,'(6ES17.9E2)') newCO2(i), SW(i), RLV(i), BD(i),
+     &    DLAYR(i), FERTDATA % AddBuffer(i)
+      ENDDO
+```
+
+Its `Methane.OUT` is that of the run without the statements.
+
+DSSAT-CSM reads `NSWIT` from the experiment file as one character (`FORMAT 61` of `IPSIM`, the
+last column of the header): `10` is read as 0, which becomes 1. The run of
+`ksas8101_flood_nswit10_trt3` was made with a DSSAT-CSM built with `NSWITCH = 10` after
+`NSWITCH = ISWITCH % NSWI` in `Soil/FloodN/Flood_Chem.for`, the only routine that looks for
+that value; its experiment file is that of `ksas8101_flood_low_bund_trt3`, and the test sets
+the switch to 10 on the `Experiment`.
+
+### What the runs show of DSSAT-CSM
+
+- **A constant flood depth needs puddling.** `IR011` in a field that is not puddled stops
+  DSSAT-CSM on the day of the operation: "Must set puddling and bund height to maintain a
+  permanent flood pool. IROP 11 must also include IROP 9 & 10.", "Invalid combination of
+  flooded field parameters" (`iebr8201_ir011_trt3`, day 330 of 1982). cropsimpy raises
+  `ValueError` with the date. A first version of `ksas8101_flood_unpuddled_trt3` and of
+  `ksas8101_flood_iirv_trt3` stopped in the same way.
+- **Old rice files.** `IPIRR` reads a fourth value after the amount of an irrigation event
+  (`IIRV`, columns 25 and 26). On a bund or flood record, 6, 7 or 8 turn the irrigations of that
+  date into a flood to a depth (6) or a constant flood depth: those read before the record,
+  and the record itself; those after it keep their code (`ksas8101_flood_iirv_trt3`: the 50
+  and 40 mm `IR003` of days 320 and 330 are amounts).
+- **Bunds without irrigation** (`IRRIG = N`): the irrigation module applies no operation, so the
+  bunds keep their height of 0 mm, but the level's puddling counts. The puddled soil takes
+  little of the rain, and the rest goes over the bunds the same day (`FROD` of `FloodW.OUT`,
+  250 mm in `ufga8201_flood_none_trt1`, which `ROCM` of `Summary.OUT` adds to the runoff).
+- **The runoff of a puddled field is not computed**: `WATBAL` leaves it as it was the last day
+  the field was not puddled. Under flood water the water table is not kept, and its lateral
+  flow and its changes of the water content of the layers of the last day without a flood
+  are added again every day.
+- **The water held by the mulch** is computed only in an upland field: in a field with bunds
+  its rate is not called, and its integration adds again every day the water of the last
+  upland day.
+- **The N balances of a flooded field are not zero.** The N of the algae of the flood water,
+  which goes to the organic matter of the top layer when they die or the flood dries up, is
+  not counted as an addition to the soil organic N, nor is the N that the algae took from the
+  flood water counted out of the inorganic N: `OrgNBal` of `ksas8101_flood_trt3` is 10.60 kg/ha
+  and `InNBal` -10.12.
+- **A new flood** (`FLOODI`) gives the oxidized layer the nitrate of the top layer as its
+  ammonium and the ammonium as its nitrate.
+- **Methane.** The stored methane is the concentration of the steady-state model over the
+  profile in mol/m2, which `MethaneDynamics` takes as kg C/ha; the leaching of the totals of
+  oxygen is that of methane; the derivative of the consumption of oxygen has a parenthesis that
+  puts its second term in the denominator of the first. The first call of the model in a
+  session sets its surface concentration of the buffer to zero (see the whole experiments of
+  maize, above): the reference runs are first runs.
+
+### Known differences
+
+**The methane of a flooded field.** `SteadyState` iterates until the change of the
+concentrations stops decreasing; under flood water that happens at points that depend on the
+last bits of every number, and the fluxes of a day can change by a third with a change of one
+unit in the last place of one input. cropsimpy computes the model in single precision,
+operation by operation, in the order of the Fortran: given DSSAT's inputs
+(`MethaneInputs.txt`) it gives every value of DSSAT's `Methane.OUT` over the 261 days of
+`ksas8101_flood_trt3` (the test checks it). In the simulation, though, its inputs are those
+that cropsimpy computes in double precision (the CO2 of the decomposition differs from
+DSSAT's in the seventh significant digit), and from the first day on which the iterations
+stop elsewhere the methane leaves DSSAT's. The test lists the run and that day; from it on,
+the columns that come from the solution of the model may differ (in `Methane.OUT` the
+emissions, the storage and its change, the production, the consumption, the leaching, the
+fluxes through the plants, by ebullition and by diffusion, their totals and the balances; in
+`GHG.OUT` the CO2 and methane emitted and the CO2 equivalents) and so does `CH4EM` of
+`Summary.OUT`:
+
+| Run | First day | `CH4EM`, DSSAT | cropsimpy |
+| --- | --------- | -------------- | --------- |
+| `ksas8101_flood_trt3` | 309 of 1981 | 128 | 118.9 |
+| `ksas8101_flood_nswit7_trt3` | 309 of 1981 | 127 | 118.9 |
+| `ksas8101_flood_dap_trt3` | 309 of 1981 | 132 | 127.2 |
+| `ksas8101_flood_wtable_trt3` | 303 of 1981 | 261 | 259.5 |
+| `ksas8101_flood_mesev_s_trt3` | 307 of 1981 | 58.4 | 59.7 |
+| `ksas8101_flood_iirv_trt3` | 296 of 1981 | 239 | 243.8 |
+
+In `ksas8101_flood_low_bund_trt3` the iterations stop elsewhere on three days and agree again:
+12 values of `Methane.OUT` and 3 of `GHG.OUT` (`CH4GED`), listed. The other runs agree in every
+value of both files, with these exceptions:
+
+- `CH4BLC`, the cumulative balance of the methane module, is zero but for the rounding of its
+  single-precision sums of the season, and follows their last bits: in DSSAT and in cropsimpy
+  it is within a millionth of the CO2 of the season (`CO2TC`) plus 0.0001 of zero, but the two
+  differ in the last digit printed on many days. The test checks that they agree within that
+  margin (outside the days listed for the methane of a flood).
+- `CO2END` of `GHG.OUT`, the daily change of the carbon of the soil organic matter in g/ha, is
+  the difference of two totals of about 80 000 kg/ha in single precision, whose last bit is
+  7.8 g: it differs on 4 to 29 days in five runs, in pairs of days (the total of one day ends
+  one bit away, and the change of the next day makes up for it), and `CCEQC` once with it.
+- One value of `Methane.OUT` of `ksas8101_flood_nswit10_trt3` (`CH4DID` of day 324 of 1981:
+  -0.0026 against -0.00255) and the CO2 of the decomposition of `ksas8101_flood_unpuddled_trt3`
+  on day 22 of 1982 (`CO2TD`, `CO2ED`: 0.0461 against 0.04617), a cold day on which the soil
+  temperature factor is near its threshold.
+
+**The water content of a puddled layer.** DSSAT rounds the water content of each layer to six
+decimals every day, and now and then a layer rounds to the other side (see the runs with the
+nitrogen balance). A puddled soil keeps that water content for months and fills the layer to
+saturation from it, so the flood depth carries the difference (0.0015 mm at the end of
+`ksas8101_flood_dap_trt3`, checked with DSSAT's daily soil water and flood depth printed by
+`WRITE` statements in `WATBAL.for` and `Paddy_Mgmt.for`). It shows on the day a flood dries up:
+`ksas8101_flood_dap_trt3`, `EFAA` of `ET.OUT` on day 172 of 1982 (2.259 against 2.2605 mm),
+`NH1D` of `SoilNi.OUT` the day after (1.25 against 1.2552) and `SDN%D` of `PlantN.OUT` on four
+days (0.60 against 0.6051); `ksas8101_flood_mesev_s_trt3`, `ESAA` and `EFAA` of day 138 of
+1982 (0.139 and 1.617 against 0.1400 and 1.6162), `NDN1D` of `N2O.OUT` the day after (6.9
+against 6.84) and `RS%D` of `PlantGro.OUT` on day 362 of 1981 (8.6 against 8.65).
+
+**The reserves of a crop that the flood nearly kills.** `RS%D` of `PlantGro.OUT` is a ratio of
+weights: on day 80 of 1982 in `ksas8101_flood_wtable_trt3` (9.5 against 9.449, a print tie)
+and on day 53 of 1982 in `ksas8101_flood_iirv_trt3`, where both weights are under 0.5 kg/ha
+(2774.4 against 2771.0).
+
+**The N balances.** `SNBAL` of `ksas8101_flood_trt3`, `_nswit7_` and `_low_bund_` and `OrgNBal`
+of `_nswit10_` differ in their last digit (0.48 against 0.4852): the balances of a flooded
+field are residuals of single-precision totals of 8000 kg N/ha that are not zero (above), and
+each of their terms agrees. The test checks that they agree within 0.01 kg/ha.
+
+### Other runs compared with DSSAT-CSM and not kept
+
+`ksas8101_flood_trt3` without the nitrogen balance (`NITRO = N`) agrees in every value until day
+79 of 1982, when the photosynthesis of the crop differs (`PARUD` 0.00 against 0.006). Its top
+layer is saturated under the flood, and the root water uptake of a layer that has been
+saturated for more than two days is cut in proportion to the pore space left (`ROOTWU`,
+`(SAT - SW) / PORMIN`): with one millionth of water content left, a layer rounded to the other
+side doubles the uptake. The run follows from there a crop a little different from DSSAT's,
+and is not kept; `ufga8201_bund_water_trt4` is the run without the nitrogen balance.
+
+## `Summary.OUT`: every value
+
+The tests compare every value of the line of `Summary.OUT` of each run (83) from the dates on
+(the identifiers and the site that come before them, in the section "The site of a run in
+`Summary.OUT`" below), among them the methane emitted (`CH4EM`, of the methane module): those
+that the crop models and the soil modules send, and the defaults of `OPSUM` for those that no
+module sends (-99, or the by-product harvested, -9.9 printed times 10). Among them are the
+start of the simulation (`SDAT`), the harvest year (`HYEAR`), the seed weight (`DWAP`, from
+CSCER; -99 for CERES-Maize), the irrigations (`IR#M`, `IRCM`, also without a water balance)
+and the phosphorus, potassium and fresh-weight columns, -99 for these models.
+
+## The curve types of `CURV` (`curv/`)
+
+CERES-Maize only asks `CURV` (`Utilities/UTILS.for`) for linear curves. The other curve types
+were checked against the Fortran function itself: `curv/main.for` evaluates it, compiled with
+gfortran 13 in the image of the reference runs together with a copy of the function, for the
+15 types on a grid of 26 values each, and `curv/CURV.txt` is what it printed (single
+precision, eight significant digits).
+
+```bash
+gfortran -O2 -o curvtab main.for curv.for && ./curvtab > CURV.txt
+```
+
+## Writing experiment files (`tests/test_filex_write.py`)
+
+`Experiment.to_filex()` (`cropsimpy.io.filex.write_filex`) writes a FileX in the layout of
+DSSAT's own files. It was checked in two ways.
+
+**Through the reader.** `tests/test_filex_write.py` reads every FileX of this folder (the `.WHX`,
+`.BAX` and `.MZX` files of `inputs/` and of the run folders, and the copies of `CHWC0012.SQX` and
+`UAFD7465.SNX` in `inputs/`), writes it, reads the written file and compares the two
+`Experiment` objects field by field; writing the written file again must give the same text.
+Other tests check the columns in which the `FORMAT`s of DSSAT's input routines read the values.
+The same round trip was run once, and not kept as a test, on the 300 FileX of `dssat-csm-data`
+(every crop folder, and the seasonal, sequence, spatial, climate change and yield forecast
+examples): every one read back equal.
+
+**Through DSSAT-CSM.** For each FileX, two folders: `orig/` with the original file and
+`written/` with the file that the writer writes from what the reader reads, with the same name:
+
+```python
+from cropsimpy.io.filex import read_filex, write_filex
+
+write_filex(read_filex("orig/KSAS8101.WHX"), "written/KSAS8101.WHX")
+```
+
+Both folders got the same other inputs: the weather, soil and genotype files of the run folder
+in `tests/data`, the other files of the experiment next to it (FileA, FileT, the mowing file
+`.MOW` of the forages) and, for the seasonal, sequence and forecast runs, the same batch file.
+DSSAT-CSM ran in each folder in the same way, in the image of [Regenerating](#regenerating):
+
+```bash
+run() {  # run DSSAT-CSM in a folder: run FOLDER ARGUMENTS...
+    docker run --rm --user "$(id -u):$(id -g)" -v /path/to/dssat-csm-data:/data:ro \
+        -v "$1:/work" dssat-csm-ref:4.8.6.4 /opt/dssat/dscsm048 "${@:2}"
+}
+run "$PWD/orig" CSCER048 A KSAS8101.WHX       # every treatment (MZCER048 for maize)
+run "$PWD/orig" CSCER048 C KSAS8101.WHX 3     # the treatment of a run folder (*_trt3)
+run "$PWD/orig" A UFGA7801.SBX                # the other crops: DSSAT chooses the model
+run "$PWD/orig" N BATCH.v48                   # seasonal
+run "$PWD/orig" Q BATCH.v48                   # sequence
+run "$PWD/orig" Y BATCH.v48                   # yield forecast
+# ...and the same in "$PWD/written"
+```
+
+A line of a batch file has the FileX name left-justified in 92 columns, then `TRTNO RP SQ OP CO`
+as five `(1X,I6)` (`CSM_Main/CSM.for` reads the first three with `FORMAT` 110):
+
+```text
+$BATCH(CROPSIMPY)
+
+@FILEX                                                                                        TRTNO     RP     SQ     OP     CO
+CHWC0012.SQX                                                                                      1      1      1      1      0
+CHWC0012.SQX                                                                                      1      1      2      1      0
+```
+
+A seasonal run has a line per treatment (`RP` 1, `SQ` 0). A sequence has a line per rotation
+component of one treatment number, whose `R`, `O` and `C` are `SQ`, `OP` and `CO`, and a batch
+file per treatment number (`UFGA7803.SQX` holds two sequences). Every run used the years and
+replications of its file (`NYERS`, `NREPS`): none had to be shortened.
+
+What was compared: every file that the two runs left in their folders but the FileX (the `.OUT`
+files, the outputs named after the experiment when `FNAME = Y`, such as `CHWC0012.OSU`, and
+`DSSAT48.INP` and `DSSAT48.INH`), the exit status and the screen output, after the date and time
+of the run (`DEC 15, 2026 07:37:17`, in the title of each output) were replaced; nothing else
+was changed:
+
+```bash
+sed -E 's/[A-Z]{3} +[0-9]{1,2}, [0-9]{4};? +[0-9]{2}:[0-9]{2}:[0-9]{2}/<DATE>/g'
+```
+
+The memory dumps of the runs that crashed (`core.<pid>`, named after their process) were left
+out of the comparison.
+
+| Runs                                                                   | Runs | Identical |
+| ---------------------------------------------------------------------- | ---- | --------- |
+| Every FileX of `tests/data` (`.WHX`, `.BAX`, `.MZX`), mode `A`          | 174  | 174       |
+| The treatment of each run folder (`*_trtN`), mode `C`                   | 133  | 133       |
+| `Seasonal/*.SNX` and `ClimateChange/*.SNX` of `dssat-csm-data`, mode `N` | 14   | 13        |
+| `Sequence/*.SQX`, mode `Q` (12 sequences)                               | 12   | 11        |
+| `YieldForecast/CAPE2002.FCX`, mode `Y`                                  | 1    | 1         |
+| The other 274 FileX of `dssat-csm-data` (49 crop folders), mode `A`     | 274  | 272       |
+
+The 608 runs took four minutes. In 19 of the identical ones DSSAT-CSM stops early, the same way
+with both files: the run folders whose options stop it (`iebr8201_ir011_trt3`,
+`ufga8201_evapo_h_trt4`), or stop it in mode `A` at a treatment that is not theirs (the
+`ksas8101_harvs_*` and `ufga8201_harvs_*` folders: their runs in mode `C` end normally),
+`IUAF9902` and `IUAF9903` of `tests/data`, whose pest damage is in a FileT that is not here
+(they run in full from `dssat-csm-data/Maize`), two runs that end with a Fortran runtime error
+(`ksas8101_irrig_p_trt6`, `ksas8101_irrig_w_trt6`) and the three sequences of `QUKY110*.SQX`,
+which end with a floating point exception.
+
+The four that differ, and why:
+
+- `ClimateChange/CAPE8405.SNX`: its treatment names have a degree sign in Latin-1, one byte
+  (`Temperature offset -2°C`). The reader takes the names as text and the writer writes UTF-8,
+  so DSSAT prints the sign as two bytes in the names of `Plantsum.OUT`, `CAPE8405.OSU` and
+  `WARNING.OUT`. Every value is the same.
+- `Brachiaria/SAUR9001.BRX`: its elevation is written `1850.00`, which DSSAT copies as text to
+  `Summary.OUT`; the data class holds the number, written `1850`. And the file lacks the columns
+  `FLHST` and `FHDUR`, which DSSAT then reads blank and the writer writes `-99`, as the other
+  299 files of `dssat-csm-data` have them: DSSAT notes four times in `INFO.OUT` that it does not
+  find a blank field history code in `SOMFR048.SDA`. Every simulated value is the same.
+- `Soybean/UFGA7601.SBX`: an irrigation of 0 mm on day 0 of 1977 (`77000`), a date that DSSAT
+  accepts and never reaches. A `date` cannot hold day 0, so the reader makes it missing and the
+  writer writes `-99`, which `IPIRR` rejects: DSSAT stops at the first treatment ("Error in date
+  of irrigation input").
+- `Sequence/EBAF1101.SQX`: the line `GENERAL` of level 1 is one column to the left from `START`
+  on. `IPSIM` reads it in fixed columns and takes `SDATE` as `1244`, the year 2001; the reader
+  finds `11244` under its header, the year 2011, and the written file has it in the columns of
+  the `FORMAT`. The sequence starts ten years later.
+
+The runs also found two places where a first version of the writer did not write what DSSAT's
+files have, since changed: a missing `SNAME` is blank (a `-99` reached `DSSAT48.INP` and
+`DSSAT48.INH` of `IUAM8801.SBX`), and a missing `INGENO` is right-aligned in its field
+(`ITHY7501.SQX`). The forages first stopped for lack of their `.MOW` file, which was then copied
+to both folders. The outputs of these runs are not kept.
+
+## Generated weather and the messages of the weather module (`tests/test_weather_generator.py`)
+
+The simulation option `WTHER` says where the weather comes from: `M` reads a weather file
+(`.WTH`), `G` a file of weather generated beforehand (`.WTG`), and `W` and `S` generate the
+weather of each day from the climate of the station (`.CLI`): `W` with its WGEN parameters,
+`S` with the parameters that SIMMETEO derives from its monthly means. The distributed
+experiments that generate their weather are seasonal runs and sequences (`Seasonal/UFGA8201.SNX`
+`W`, `Seasonal/DTCM0301.SNX` `S`, `Sequence/EBAF1101.SQX` `W`); these reference runs are
+variants of the experiments of `inputs/` with each method, two seasonal runs shortened to three
+seasons, and runs with weather files that DSSAT-CSM warns about. The climate files and
+`UFGA8201.WTG` are in `inputs/`.
+
+| Folder | Experiment, treatment | Changed with respect to `inputs/` | What it exercises |
+| ------ | --------------------- | --------------------------------- | ----------------- |
+| `ufga8201_wther_w_trt1` | `UFGA8201.MZX` 1, maize | `WTHER = W` | WGEN with the climate of the station (`UFGA.CLI`) |
+| `ufga8201_wther_s_trt1` | `UFGA8201.MZX` 1 | `WTHER = S` | SIMMETEO with the same climate |
+| `ufga8201_wther_g_trt1` | `UFGA8201.MZX` 1 | `WTHER = G` | `UFGA8201.WTG`, read as a `.WTH` |
+| `ksas8101_wther_w_roro_trt3` | `KSAS8101.WHX` 3, wheat | `WTHER = W`, station `RORO` | The climate of Rothamsted: generated radiation below 1 MJ/m2 in winter (`WGEN` warnings) |
+| `ksas8101_wther_s_nitl_trt3` | `KSAS8101.WHX` 3 | `WTHER = S`, station `NITL` | Tillabery: no `TAV` and `AMP` (`WEATHR` warnings), months without rain, no WGEN parameters; the wheat never flowers |
+| `iebr8201_wther_w_mwcz_trt1` | `IEBR8201.BAX` 1, barley | `WTHER = W`, station `MWCZ` | Chitedze, Malawi: the southern hemisphere |
+| `ufga8201_wx_messages_trt1` | `UFGA8201.MZX` 1 | `UFGA8201.WTH` of the folder | A latitude that is not a number (`abc`), no `TAV` and `AMP`, day 100 twice, day 110 with `TMAX` = `TMIN`, day 120 with 0.05 MJ/m2, day 130 with `TMAX` below `TMIN` (ends the season) |
+| `ufga8201_wx_nonseq_trt1` | `UFGA8201.MZX` 1 | `UFGA8201.WTH` of the folder | Days 80 and 81 in the wrong order: the season ends before its first day |
+| `ufga8201_seasonal_w` | `Seasonal/UFGA8201.SNX` 1 | `NYERS` 3 (30), outputs `FNAME = N`, `GROUT = Y`, `VBOSE = Y` | Three seasons of WGEN (seed 4317) |
+| `dtcm0301_seasonal_s` | `Seasonal/DTCM0301.SNX` 1 | `NYERS` 3 (50), the same outputs, `FROPT` 1 (5) | Three seasons of SIMMETEO (`DTCM.CLI`, without heights of the measurements) |
+
+The output switches change which files DSSAT-CSM writes, not what it simulates. Each folder
+keeps the experiment file that was run (or the weather file, with the experiment of `inputs/`),
+`Summary.OUT`, `WARNING.OUT`, `INFO.OUT` and the daily files that show the weather and its
+effects: `Weather.OUT`, `PlantGro.OUT`, `PlantN.OUT`, `SoilWat.OUT`, `ET.OUT`, `SoilNi.OUT`,
+`SoilTemp.OUT` (fewer for the last three runs). `weather_messages/<folder>/` keeps `WARNING.OUT`
+and `INFO.OUT` of reference runs of other sections, run again with their files: `ufga8201_trt1`
+(the original maize run), the five `ufga8201_wx_*` runs, `gagr0201_trt2` (a weather file of 26
+years, environmental modifications), `ufga8201_emsc_env_trt4` and `ksas8101_co2_w_trt3` (CO2 from
+the weather file).
+
+```bash
+dscsm048 MZCER048 C UFGA8201.MZX 1
+dscsm048 CSCER048 C KSAS8101.WHX 3
+dscsm048 MZCER048 N BATCH.v48   # the seasonal runs, with the batch file of the folder
+```
+
+A batch file of a seasonal run has `$BATCH(SEASONAL)` on its first line, a header, and the
+experiment file left-justified in 92 columns followed by `TRTNO RP SQ OP CO` in five
+`(1X,I6)` fields. A `.SNX` file names the output files after the experiment when `FNAME = Y`.
+
+What is compared:
+
+- every day and every column of the daily files that a folder keeps, and the 83 values of
+  `Summary.OUT`;
+- the warnings and notes of the weather routines (`MAKEFW`, `IPWTH`, `WTHINIT`, `WEATHR`, `WGEN`,
+  `WTHMOD`, `CO2VAL`) in `WARNING.OUT` and `INFO.OUT`, read with `cropsimpy.io.out.read_messages`:
+  routine, date, run and every line. DSSAT-CSM gives the path where it found a file
+  (`///opt/dssat/Weather/UFGA8201.WTH`, or the name alone when the file is in the folder where it
+  runs), cropsimpy the path the file was read from: the test compares the names of the files.
+  Both cut a path to its first 78 characters, so the test reads the weather files by their
+  paths relative to the working directory;
+- the seasonal runs, at the level of the weather module: the test drives `Weathr` day by day
+  over the seasons, with the control variable as `CSM.for` sets it (run mode `N`, `RUN` and
+  `MULTI` 1 to 3, the start date moved to the year of the season), and compares every value of
+  `Weather.OUT`. Building the module again every season, which sets the seeds again, changes
+  the weather of the second and third seasons.
+
+Every value agrees, but those listed below.
+
+### What the runs show of DSSAT-CSM
+
+- **The generator.** WGEN works in single precision: cropsimpy computes it operation by
+  operation in single precision, and the random numbers decide which days are wet, so the
+  generated weather agrees value by value only so. The seeds are set from `RSEED` when a run
+  starts (`MULTI` 1, the first run of a sequence); the next seasons go on from the state of the
+  generator. The climate file is read again every season, and yesterday's state of the Markov
+  chain and of the residuals is reset. The start date is generated twice: at the start of the
+  season, as the weather that initializes it, and again as the first day.
+- **What generated weather leaves unset.** `WEATHR` never sets the dew point, the wind, the
+  vapor pressure, the ozone and the elevation with `W` and `S`: they keep the value of a
+  program that starts, zero. `Weather.OUT` has a dew point of 0.0 (measured, for the methods of
+  evapotranspiration) and an ozone of 0.00, and the wind is 86.4 km/d: zero, hence "no wind" and
+  its default, in the weather that initializes the season, then that default taken as a wind
+  measured at 2 m from the first day on (`NOWIND` false). The heights of the measurements are 1.5
+  and 2 m and the CO2 of the station missing.
+- **`TAV` and `AMP`** missing (or 0) in a climate file take the defaults of `WEATHR`, 20 and
+  5 °C, with its warnings, whose format has a degree sign that the source file of DSSAT-CSM
+  keeps as a replacement character (`U+FFFD`, three bytes): cropsimpy writes it too. In a
+  seasonal run or a sequence `WEATHR` checks them only in the first run.
+- **`WGEN`'s warnings** name the climate file without a path and line 0, and print a radiation
+  just below 1 MJ/m2 as `1.00`.
+- **`G`** reads the `.WTG` file as a `.WTH`: the same routine, the same checks and messages;
+  only the folder (`Weather/Gen`) and the extension differ.
+- **The input module** notes, before the run is dated, that the weather file has no dates of
+  seven digits (`MAKEFW`, "Y4KDOY"): for every climate file and every weather file without a
+  `$WEATHER` title and dates of seven digits.
+- **A latitude that is not a number** keeps its missing value, -99, without a warning: the
+  error code of its `READ` is overwritten by the next `READ`. Only `NaN` gives the warning and a
+  latitude of zero.
+- **A record with errors during the season** ends it that day: `WEATHR` returns before it
+  computes the weather of the day, so the modules have yesterday's weather, but `OPWEATH` writes
+  `WEATHR`'s own variables, which hold the record: the dew point and the wind of the file as
+  they are (-99), the radiation, temperatures and rain of the record, and yesterday's derived
+  values.
+- **A repeated record** is skipped with a warning the next day; **records out of order** end
+  the season before its first day (no `Weather.OUT`).
+- **CO2VAL** notes the records it read from its table in the first season with `CO2 = M`.
+
+### What the run of a crop that fails shows
+
+In `ksas8101_wther_s_nitl_trt3` the wheat never flowers: the yield per unit of rain,
+evapotranspiration, transpiration, N applied and N taken up (`YPPM`, `YPEM`, `YPTM`, `YPNAM`,
+`YPNUM`) that CSCER sends to `Summary.OUT` are 0, which `OPSUM` writes with `PrintText` as -99,
+as it writes every value of those columns that is not positive. cropsimpy's summary holds the
+values as `OPSUM` writes them. Every value of the kept files of the run agrees.
+
+### Other runs compared with DSSAT-CSM and not kept
+
+- `ufga8201_wther_g_trt1`: `N2O.OUT` differs in one value (`NDN7D`, day 176), and
+  `ksas8101_wther_w_roro_trt3` in four of `N2O.OUT`: the water content of a layer rounded to the
+  other side (see the runs with the nitrogen balance). The files are not kept.
+- `ksas8101_wther_s_nitl_trt3`: `ET.OUT` (one value), `SoilNi.OUT` (the cumulative
+  denitrification from one day), `N2O.OUT` and `Mulch.OUT` (`MWAD` one unit lower on eight days)
+  differ: not kept. The wheat of that run never flowers in the heat of Niger.
+- `MTBO7701.BAX` 2 with `WTHER = W` and the climate of Chitedze: the weather agrees, but the
+  crop's ratio of water uptake to demand (`WUPRD`) differs from day 273 of 1977 on (0.23 in
+  DSSAT-CSM, 0.206 in cropsimpy), and the crop with it. The same difference appears with that
+  weather written to a `.WTH` file and run as measured weather: it is of CSCER or the root water
+  uptake, not of the generator. Treatment 1 differs in one value of `PlantN.OUT`.
+- The sequence `Sequence/EBAF1101.SQX` (`W`, seed 3517) with `NYERS` 2 and `NREPS` 1, run in mode
+  `Q`: a maize component and a fallow of ten years (the start date of the file is read as
+  2001, its harvest date as 2012). The test's driver of the weather module, with run mode `Q`
+  and `RUN` 1 and 2, gives every value of its `Weather.OUT` (4078 days): the second run keeps
+  the method and the seed of the first and does not set the seeds again. The output is too
+  large to keep.
+- The messages of the variants of the management section with environmental modifications, a
+  weather file of 26 years and CO2 from the weather file are kept (`weather_messages/`); those of
+  the other runs of this section agree too.
+
+## The reports of the soil modules (`tests/test_soil_outputs.py`)
+
+The soil modules of DSSAT-CSM write, besides their daily files, the balances of the soil water
+(`SoilWatBal.OUT`, `SWBalSum.OUT`, from `WBAL`), of the inorganic and organic N
+(`SoilNiBal.OUT` from `SoilNiBal`, `SoilNoBal.OUT` from `SoilNoPoBal`) and of the soil carbon
+(`SoilCBal.OUT`, `SoilCBalSum.OUT`, from `SOILCBAL`), the water limits and bulk density of the
+layers (`SoilWater.OUT`, `OPSWBL`), the soil organic matter (`SoilOrg.OUT`, `OpSoilOrg`) and the
+soil properties that tillage and the organic matter change (`SoilDyn.OUT`, `OPSOILDYN`), and
+the warnings and notes of the soil modules and of the soil part of the input module. Which of
+the files DSSAT writes depends on the output switches: the default switches of the distributed
+experiments (`VBOSE = Y`, `CAOUT = N`) give the seasonal reports of the water and N balances and
+`SoilWater.OUT`; `CAOUT = Y` adds the carbon reports and `SoilOrg.OUT`; `VBOSE = A` or `D`
+adds the daily tables of the balances (the carbon one only with `D`) and `SoilDyn.OUT`.
+
+The reference runs are existing reference runs run again with more output switches on: the
+experiment file of each folder is the one of the folder named in the table with the line
+`OUTPUTS` of its simulation controls changed, which changes which files DSSAT-CSM writes, not
+what it simulates.
+
+| Folder | Experiment file from | Treatment | Switches changed | What it exercises |
+| ------ | -------------------- | --------- | ---------------- | ----------------- |
+| `ksas8101_trt3_soilout` | `ksas8101_trt3` | 3 | `VBOSE = D`, `CAOUT = Y` | Wheat with the N balance: every file |
+| `ksas8101_lowoc_trt6_soilout` | `ksas8101_lowoc_trt6` (with its `SOIL.SOL`) | 6 | `VBOSE = D`, `CAOUT = Y` | `SOILDYN` changes the thickness, the bulk density and the water limits of the layers |
+| `ksas8101_water_mulch_trt4_soilout` | `ksas8101_water_mulch_trt4` | 4 | `VBOSE = D`, `CAOUT = Y` | Without the N balance, with a mulch: the water of the mulch; the carbon balance without the methane module |
+| `iebr8201_trt3_soilout` | `iebr8201_trt3` | 3 | `VBOSE = D`, `CAOUT = Y` | Barley: the oxidized layer and the loss of ammonia; initial soil water below the lower limit |
+| `ufga8201_trt4_soilout` | `ufga8201_trt4` | 4 | `VBOSE = D`, `CAOUT = Y` | Maize, irrigated, with the N balance |
+| `ufga8201_potential_soilout` | `ufga8201_potential` | 1 | `VBOSE = D`, `CAOUT = Y` | Potential production: only the carbon reports and `SoilOrg.OUT` |
+| `ksas8101_flood_trt3_soilout` | `ksas8101_flood_trt3` | 3 | `CAOUT = Y` (it had `VBOSE = D`) | A flooded field: the flood water, its N and its algae, the methane |
+| `ebpl8501_fallow_g_trt4_soilout` | `ebpl8501_fallow_g_trt4` | 4 | `VBOSE = D` (it had `CAOUT = Y`) | A fallow |
+| `ebpl8501_trt2_soilout` | `ebpl8501_trt2` | 2 | `VBOSE = D` | Residue applications (`OMAC`, `ONAC`, `ARESN`, `RESC0D`) |
+| `iuaf9901_till_trt4_soilout` | `iuaf9901_till_trt4` | 4 | `VBOSE = D`, `CAOUT = Y` | Tillage: the days `SoilDyn.OUT` prints because a layer settles |
+| `iuaf9901_drains_wt90_trt4_soilout` | `iuaf9901_drains_wt90_trt4` | 4 | `VBOSE = D`, `CAOUT = Y` | Tile drains above a water table: lateral flow, drain flow and the N lost to the drains |
+| `ksas8101_trt6_soilout_y` | `ksas8101_trt6` | 6 | `CAOUT = Y`, `FROPT = 3` | `VBOSE = Y`: the seasonal reports without daily tables; the daily files every third day |
+| `ufga8201_trt1_soilout_a` | `ufga8201_trt1` | 1 | `VBOSE = A`, `CAOUT = Y` | The daily tables, but that of the carbon balance |
+
+```bash
+dscsm048 CSCER048 C KSAS8101.WHX 3
+dscsm048 MZCER048 C UFGA8201.MZX 4
+```
+
+Each folder keeps the experiment file, the files of the table above that the test compares
+(all of them for `ksas8101_trt3_soilout`, those that the run exercises for the others),
+`WARNING.OUT`, `INFO.OUT` and `written.txt`, the list of the `.OUT` files that DSSAT-CSM wrote
+in the run (`ls *.OUT`).
+
+### What is compared
+
+- Every day and every column of `SoilWater.OUT`, `SoilOrg.OUT` and `SoilDyn.OUT`, of the daily
+  tables of the four balance reports and every value of `SWBalSum.OUT` and `SoilCBalSum.OUT`,
+  at the precision DSSAT printed, but the balances (below). The seasonal reports of the
+  balances are compared line by line: the same text, the same numbers at the printed
+  precision, each ending in the column where DSSAT ends it.
+- The files DSSAT writes: the `written` rules of `cropsimpy.core.outputs` against
+  `written.txt`.
+- The warnings and notes of `IPSOIL` and `IPSLIN` (written before the run is dated),
+  `SOILDYN` (initial soil water out of the limits, the albedo, the photosynthesis factor, the
+  curve number, the defaults it gives, the pH, missing organic C, the properties of the soil),
+  `RETC` (the parameters of the water retention curve), `SETPM` (the plastic mulch), `SOLORG`
+  and `NCHECK`/`CCHECK` in `WARNING.OUT` and `INFO.OUT`, read with
+  `cropsimpy.io.out.read_messages`: routine, date, run and every line. All of them agree in
+  the 13 runs.
+
+### Known differences
+
+- **The balances** (`WBAL`, `CUMWBAL`, `DBAL`, `CBAL`, `DAYBAL`, `CUMBAL` and the final balance
+  of each seasonal report) are residuals of DSSAT's single-precision sums: the state of the
+  soil and what came and went are each right to the last digit printed, and the residual is
+  their rounding. DSSAT's cumulative water balance reaches -0.004 mm where cropsimpy's is
+  -0.001 mm; its carbon balance, over some 80 000 kg C/ha, moves by 0.01 kg C/ha from one day
+  to the next. They are compared within 0.01 mm of water, 0.01 kg N/ha and 0.05 kg C/ha (the
+  largest differences in the 13 runs: 0.0042 mm, 0.0077 kg N/ha and 0.029 kg C/ha).
+- **Daily N fluxes of `SoilNiBal.OUT`**, printed with four decimals, which no other file shows
+  at that precision: the leaching (`RLCH`), the uptake (`RNUP`), the NO emitted (`NOED`), the N
+  lost to the drains (`RLTD`) and the N gases held in the soil (`TNGAS`) on 10 days of
+  `ksas8101_trt3_soilout`, 3 of `ksas8101_flood_trt3_soilout` and 2 of
+  `iuaf9901_drains_wt90_trt4_soilout` (for example 6.7698 against 6.7688 kg N/ha). They are of
+  the kind of the differences of `N2O.OUT` described in "Runs with the water and nitrogen
+  balances": the water content of a layer rounded to the other side than in DSSAT. The test
+  lists them.
+- **The methane of a flooded field** (`ksas8101_flood_trt3_soilout`): from day 309 of 1981 the
+  values of the methane module in `SoilCBal.OUT` and `SoilCBalSum.OUT` (methane stored, CO2 and
+  methane emitted, leached and consumed, and the totals and balances made with them) differ,
+  as in "Flooded fields and methane".
+
+### What the runs show of DSSAT-CSM
+
+- `SoilWatBal.OUT` and `SWBalSum.OUT` are written with the water balance and `WAOUT = Y`,
+  `SoilWater.OUT` too unless `VBOSE = 0` or the format is CSV (`FMOPT = C`), and `SoilDyn.OUT`
+  with `VBOSE = A` or `D`. `SoilNiBal.OUT` and `SoilNoBal.OUT` need the N balance, `NIOUT = Y`
+  and `VBOSE` other than `0` and `N`. `SoilCBal.OUT` and `SoilCBalSum.OUT` need `CAOUT = Y` and
+  `VBOSE` other than `0`, with or without the water balance; `SoilOrg.OUT` needs `CAOUT = Y`
+  and the text format.
+- The soil evaporation of `SWBalSum.OUT` (`ESCM`) is that of the soil, the mulch and the flood
+  water (`CEVAP`); that of the report of `SoilWatBal.OUT` is the soil's alone (`CES`).
+- **The final date of the carbon report** is the last date its daily part worked out: with
+  `VBOSE` other than `D` it is the initial date (`ksas8101_trt6_soilout_y`: 1981-278 for both).
+- **Without the N balance** the methane module gives `SOILCBAL` -99 for its values on the first
+  day, and from the second day on zero, but for the methane emitted of the season, which stays
+  -99: the carbon balance of a potential run is off by those -99 (`ufga8201_potential_soilout`:
+  -398 kg C/ha on the first day, -582.7 for the season).
+- **`SCDD` and `SNDD` of `SoilOrg.OUT`**, the humus C and N of the top 20 cm, come from
+  `INTERPOLATE`, which takes the depths of the bases of the layers for their thicknesses.
+- **The defaults that `SOILDYN` lists**: the check of the pH uses a variable that only the
+  other checks set, and starts the list afresh when it is below 2. With the N balance the input
+  module gives the bulk density and the pH their defaults itself (`INSOIL`), so they are not
+  listed and the pH is not warned about. `SoilLayerClass` turns the name and the family of the
+  soil to capitals before `PRINT_SOILPROP` writes them. `CACO3` is set for all the layers by the
+  last layer.
+- `NCHECK_inorg` never writes its warnings: it sets a negative value to zero before it checks
+  whether it is negative.
+
+## The other outputs of the wheat and barley model (`cscer_outputs/`, `tests/test_cscer_outputs.py`)
+
+Besides `PlantGro.OUT` and `PlantN.OUT`, CSCER (`CER_Output`) writes two daily files,
+`PlantGr2.OUT` (stage, leaf area produced and senesced, height, roots by layer) and
+`PlantGrf.OUT` (the factors that limit development and growth); files of one line a run,
+`Plantsum.OUT`, `Evaluate.OUT`, `Plantres.OUT`, `Plantrem.OUT` (the measured responses) and
+`Plantera.OUT` (the errors of the simulated values against the FileA); `Leaves.OUT` (each leaf
+of the main stem); `Measured.OUT` (the FileT of the treatment, with the days after planting and
+sowing); `Plantert.OUT` (the errors against the FileT); and its own part of `OVERVIEW.OUT`.
+The reference runs of `cscer_outputs/` were made with `VBOSE = A`, which writes them all and
+changes nothing that is simulated, and with the FileA and the FileT of the experiment beside
+the experiment file, where `CER_Output` looks for them, so that the measured values reach the
+files.
+
+| Folder | Experiment, treatment | Experiment file from | What it exercises |
+| ------ | --------------------- | -------------------- | ----------------- |
+| `ksas8101_trt3` | `KSAS8101.WHX` 3, wheat | `ksas8101_trt3/` | The water and N balances, 180 kg N/ha; FileA and FileT |
+| `ksas8101_trt1` | `KSAS8101.WHX` 1 | `ksas8101_trt1/` | No fertilizer: N stress |
+| `ksas8101_water_trt1` | `KSAS8101.WHX` 1 | `ksas8101_water_trt1/` | The water balance without N: the N variables are missing |
+| `ksas8101_potential` | `KSAS8101.WHX` 1 | `ksas8101_potential/` | Potential production |
+| `iebr8201_trt3` | `IEBR8201.BAX` 3, barley | `iebr8201_trt3/` | Barley; a FileA, no FileT |
+| `mtbo7701_water_trt1` | `MTBO7701.BAX` 1, barley | `mtbo7701_water_trt1/` | Barley with irrigation, without N |
+| `ksas8101_harvs_r_trt3` | `KSAS8101.WHX` 3 | `ksas8101_harvs_r_trt3/` | CSCER harvests on the reported date |
+| `ksas8101_harvs_d_trt3` | `KSAS8101.WHX` 3 | `ksas8101_harvs_d_trt3/` | The management module ends the season 132 days after planting: `CER_Output` writes at the end of the season |
+| `ksas8101_flood_trt3` | `KSAS8101.WHX` 3 | `ksas8101_flood_trt3/` | A flooded field |
+| `ksas8101_wx_end_trt3` | `KSAS8101.WHX` 3 | `ksas8101_trt3/` | The weather ends on day 120 of 1982 (`KSAS8201.WTH` of the folder, cut there; `KSAS8101.WTH` of `inputs/` was beside it): the season ends before anthesis, with harvest at maturity |
+| `ksas8101_wther_s_nitl_trt3` | `KSAS8101.WHX` 3 | `ksas8101_wther_s_nitl_trt3/` | Weather generated for Tillabery (`NITL.CLI` of `inputs/` beside it): the wheat never flowers and fails |
+| `ksas8101_filea_trt3` | `KSAS8101.WHX` 3 | `ksas8101_trt3/` | The folder's `KSAS8101.WHA`, without treatment 3, and no FileT: the measured data are not used, with a note in `INFO.OUT` |
+| `ksas8101_plant_a_fail_trt3` | `KSAS8101.WHX` 3 | `ksas8101_plant_a_fail_trt3/` | The crop is never sown: no file of CSCER, and no `OVERVIEW.OUT` |
+| `ksas8101_experiment`, `swsw7501_experiment`, `roro7401_experiment`, `iebr8201_experiment`, `mtbo7701_experiment` | All 41 treatments, run in one go | `inputs/` | One line per treatment, and the runs after the first of a session |
+
+The experiment file of each folder is the file that was run: that of the folder or of
+`inputs/` named in the table, with `VBOSE = A` on the line of the outputs. The FileA and the
+FileT are those of `inputs/`, unless the folder has its own.
+
+```bash
+dscsm048 CSCER048 C KSAS8101.WHX 3
+dscsm048 CSCER048 A KSAS8101.WHX   # the *_experiment folders
+```
+
+Each folder keeps the files that the test reads: `Plantsum.OUT`, `Evaluate.OUT`,
+`Plantres.OUT`, `Plantrem.OUT`, `Plantera.OUT`, `Plantert.OUT` (when DSSAT wrote it), `Leaves.OUT`,
+`Measured.OUT` and `OVERVIEW.OUT`; `PlantGr2.OUT` and `PlantGrf.OUT` in the first ten folders
+of the table but `ksas8101_harvs_r_trt3`; `WARNING.OUT` and `INFO.OUT` in
+`ksas8101_trt3` and `ksas8101_filea_trt3`; only the experiment file in
+`ksas8101_plant_a_fail_trt3`.
+
+What is compared:
+
+- every day and every column of `PlantGr2.OUT` (29 columns) and `PlantGrf.OUT` (29);
+- every value of the line of each run of `Plantsum.OUT` (41 values), `Evaluate.OUT` (45),
+  `Plantres.OUT` (32), `Plantrem.OUT` (32) and `Plantera.OUT` (37), read with
+  `cropsimpy.io.out.read_run_table`, and the header line of `Evaluate.OUT`, which only the
+  first run of a session writes;
+- `Leaves.OUT`: the leaf number, the leaf and the area at which the increase of the leaf size
+  changes, and the 12 columns of every leaf;
+- every line and column of `Measured.OUT`;
+- the lines that CSCER writes to `OVERVIEW.OUT` after the header of the run, from the two blank
+  lines before `*SIMULATED CROP AND SOIL STATUS AT MAIN DEVELOPMENT STAGES` to the line of
+  asterisks after the yield: the stages, the main variables simulated and measured, the
+  environment and the stresses of each phase, the productivity of the resources and the yield;
+  the text exactly, the numbers at the printed precision;
+- `Plantert.OUT`, which has its heading and no line (see below);
+- the files that DSSAT writes, by the output switches (the rules of `cropsimpy.core.outputs`):
+  besides these runs, `ksas8101_trt3` with `VBOSE` = N, Y, D and 0, and with `OVVEW`,
+  `SUMRY`, `GROUT` and `VBOSE` = N, gave the files that the test lists (outputs not kept);
+- the messages of the routines that CSCER calls (`READA`: the FileA lacks the treatment), in
+  `WARNING.OUT` and `INFO.OUT`. The other runs have none: checked when they were made.
+
+The daily files of the 41 treatments of the experiments, run in one session, were compared
+too and agree in every value (they are not kept); so did the five files of one line a run,
+`Leaves.OUT`, `Measured.OUT` and `OVERVIEW.OUT`, which are kept.
+
+### What the runs show of DSSAT-CSM
+
+- **`Dapcalc`** changes its argument: a date in `YYYYDDD` form that is not after planting
+  becomes its day of the year. Writing the stages to `OVERVIEW.OUT` changes the sowing date of
+  the crop that way, and its days after planting print as 365 (the day of the year taken in the
+  next year). `Plantrem.OUT` and `Plantera.OUT` give `Dapcalc` the measured anthesis and
+  maturity as days after planting, which it takes as days of the year: a maturity 250 days
+  after planting on day 289 of 1981 is written as 326 days after planting.
+- **The FileA** is read by `READA_Y4K`, which reads `HWAH` as `HWAM`, `BWAH` as `BWAM` and
+  `CWAH` as `CWAM`. `CER_Output` then overwrites the leaf number at maturity (`L#SM`) with
+  `LNOSM`, the grain N concentration (`GN%M`) with `HN%M` and the vegetative one with `VNCD`:
+  they are missing unless those columns are given; the grain N concentration is computed from
+  the grain N and the yield, the vegetative one from the canopy N, the grain N, the canopy
+  weight and the yield. A canopy N at anthesis (`CNAA`) is taken as that at maturity when the
+  FileA has no anthesis date. The unit weight of the grain in mg becomes g; the harvest index in
+  % becomes a ratio.
+- **The measured anthesis** keeps its value from the run before when there is no FileA: 0 in
+  the first run of a session (`Evaluate.OUT` and `OVERVIEW.OUT`).
+- **A season that the management module ends** (`ksas8101_harvs_d_trt3`, `ksas8101_wx_end_trt3`)
+  gets the note "RUN TERMINATED PREMATURELY (PROBABLY BECAUSE OF MISSING WEATHER DATA)" in
+  `OVERVIEW.OUT`, whatever ended it, and no productivity of the resources; the harvest date of
+  `Plantsum.OUT` is 9999 999 (the placeholder of a stage not reached). With harvest at maturity
+  most of the simulated values are missing.
+- **`Plantert.OUT`** reads `Measured.out`, which on a system whose file names are case sensitive
+  is not `Measured.OUT`: an empty file. DSSAT writes the heading of the file, in the first run
+  of a session with a FileT, and no line.
+- **The blank lines of the FileT.** `CER_Output` reads the treatment of a line only from a line
+  longer than three characters: a blank line keeps the treatment of the line before, of the run
+  before for the blank line after the title. When that is the treatment of the run, the blank
+  line is written with the days after planting and sowing of the line before (the date of a
+  blank line, -99, gives days of more than three digits, which are not written).
+  `KSAS8101.WHT` and `SWSW7501.WHT` end with five blank lines after the lines of their last
+  treatment: the run of that treatment writes six such lines, the first before the title of its
+  table.
+- **The runs after the first of a session** start with the share of the assimilates for the tops
+  that the run before ended with (`PTFSS`, see `cropsimpy.crops.cscer.saved`): `PTFD` of the
+  daily files before emergence is that value (0.98 in the treatments 2 to 6 of `KSAS8101`).
+
+### Known differences
+
+`read_observed` returns the lines of the tables of a FileT, not its blank lines: the lines that
+DSSAT writes for them (six in the last run of `ksas8101_experiment` and of
+`swsw7501_experiment`) are counted by the test and left out of the comparison.
+
+Lines of `OVERVIEW.OUT` in which a number sits on a rounding boundary, the test lists each one:
+the yield of `ksas8101_trt3` and `ksas8101_filea_trt3` (and the third run of
+`ksas8101_experiment`), 4847.49 kg/ha in cropsimpy and 4848 in DSSAT, in "Product wt" and in the
+line of the yield; the evapotranspiration from germination to the end of grain filling of
+`ksas8101_trt1` (and the first run of the experiment), 399.45002 mm (399.4 in DSSAT); the
+biomass at the beginning of grain filling of `iebr8201_trt3` (and the third run of the
+experiment), 3501.4947 kg/ha (3502 in DSSAT); the N uptake of `ksas8101_wther_s_nitl_trt3`,
+287.849 kg/ha (287.9); in the experiments, the reserves of `KSAS8101` treatment 4 (1432.5014
+kg/ha, 1432 in DSSAT), the water factor of growth of the season of `SWSW7501` treatment 5
+(0.2295001, 0.229), the vegetative weight of `RORO7401` treatment 1 (2709.517 kg/ha, 2709), the
+N factor of grain filling of `MTBO7701` treatment 1 (0.1954932, 0.196) and its biomass at
+anthesis of treatment 4 (4848.5004 kg/ha, 4848). DSSAT holds these values in single precision
+and adds them up day after day in single precision: they differ from cropsimpy's by one part in
+a million or less, and the other files, which give the unrounded value, agree at the printed
+precision.
+
+## The reports of the run (`*_reports/`, `tests/test_mzcer_outputs.py`, `tests/test_generic_outputs.py`)
+
+`OVERVIEW.OUT`, `Evaluate.OUT`, `EnvSum.OUT` and `OUTPUT.LST`, the header of the run and the
+warnings and notes of the management modules, of CERES-Maize, of `PLANT` and of the input
+module (but its soil and weather routines). The runs are copies of existing reference runs
+with every output switched on: in the experiment file only `VBOSE` changed, to `D` (line
+`OUTPUTS` of the simulation controls), and DSSAT-CSM found the FileA of the experiment
+(`inputs/`) beside it. Each folder keeps the experiment file that was run.
+
+| Folder                                    | From, treatment              | What it exercises |
+| ----------------------------------------- | ---------------------------- | ----------------- |
+| `ufga8201_trt1_reports/`                  | `ufga8201_trt1/`, 1          | Rainfed, 116 kg N/ha |
+| `ufga8201_trt3_reports/`                  | `ufga8201_trt3/`, 3          | Irrigated, 116 kg N/ha |
+| `ufga8201_trt4_reports/`                  | `ufga8201_trt4/`, 4          | Irrigated, 401 kg N/ha; also `OUTPUT.LST` |
+| `ufga8201_potential_reports/`             | `ufga8201_potential/`, 1     | No water and nitrogen balances (the header and the soil table change); `OUTPUT.LST` |
+| `ufga8201_water_trt1_reports/`            | `ufga8201_water_trt1/`, 1    | Water balance only |
+| `ufga8201_flood_trt1_reports/`            | `ufga8201_flood_trt1/`, 1    | Flooded field: the crop fails 24 days after planting (`MZ_GRO`); bund records among the irrigations of the header |
+| `ufga8201_plant_a_fail_trt1_reports/`     | `ufga8201_plant_a_fail_trt1/`, 1 | The planting window closes (`AUTPLT`): no header, a phase table without days |
+| `ufga8201_auto_trt1_reports/`             | `ufga8201_plant_a_trt1/`, 1, with `IRRIG` and `HARVS` = `A` and `HLAST` 82180 | Automatic planting, irrigation and harvest; the harvest window closes before maturity (`AUTHAR`) |
+| `iuaf9901_trt4_reports/`                  | `iuaf9901_trt4/`, 4          | Harvest on a date (a line of the header), 11 layers, a crop that matures early (`MZ_GRO`) |
+| `ebpl8501_fallow_g_trt4_reports/`         | `ebpl8501_fallow_g_trt4/`, 4 | Fallow: no `OVERVIEW.OUT` nor `EnvSum.OUT`; the line of `Evaluate.OUT` without a header; the warning of `IPRES` and the note of `READA` |
+| `ksas8101_trt3_reports/`, `iebr8201_trt3_reports/` | `ksas8101_trt3/`, `iebr8201_trt3/`, 3 | Wheat and barley: the header of `OVERVIEW.OUT` before the part CSCER writes, no `EnvSum.OUT`; `OUTPUT.LST` |
+| `*_experiment_reports/` (nine)            | `*_experiment/`, every treatment | The maize experiments that run (`ufga8201`, `brpi0202`, `flsc8101`, `ibwa8301`, `iuaf9901`, `siaz9501`, `siaz9601`, `gagr0201`, `ebpl8501`) as distributed, in one go (`dscsm048 MZCER048 A UFGA8201.MZX`): `Evaluate.OUT` and `EnvSum.OUT` |
+| `ufga8201_trt4_csv/`                      | `ufga8201_trt4/`, 4, with `FMOPT = C` too | `EnvSum.csv` and `evaluate.csv` |
+
+```bash
+dscsm048 MZCER048 C UFGA8201.MZX 4      # the *_reports folders, one treatment each
+dscsm048 MZCER048 A UFGA8201.MZX        # the *_experiment_reports folders
+```
+
+**What is compared.** Every line of `OVERVIEW.OUT`, `Evaluate.OUT` and `EnvSum.OUT`, as text,
+but the line with the version of DSSAT-CSM and the date and time of the run, which cropsimpy
+writes with the version it reproduces (4.8.6.004, branch `-HEAD`, as the reference build
+writes it) and the time at which it ran; the data path of the header is written empty, as for
+an experiment in DSSAT's working folder. The values of the lines of `Evaluate.OUT` and
+`EnvSum.OUT` are also compared, by their header codes, with the dictionaries of
+`SimulationResult.evaluate` and `SimulationResult.env_summary`. In the experiments, the line of
+each treatment (`simulate(..., run=n)`). For wheat and barley, the lines of `OVERVIEW.OUT` up
+to the part that CSCER writes. `OUTPUT.LST`: every file whose rule cropsimpy knows (the
+`written` rules of `cropsimpy.core.outputs`) is listed as DSSAT lists it. The warnings and notes
+of `AUTPLT`, `AUTHAR`, `FPLACE`, `RPLACE`, `IRRIG`, `TILLAG`, `PLANTS`, `MZPHEN`, `MZ_GRO`,
+`READA`, `IPEXP`, `IPSIM`, `IPRES` and `IPPLNT` in `WARNING.OUT` and `INFO.OUT`. The rules of
+which of the four files DSSAT writes are checked for maize, wheat, barley, a fallow, `FMOPT = C`
+and `VBOSE = 0`.
+
+The measured values are the text of the FileA, as DSSAT copies it (`3847.`, a date given as a
+day of the year): the tests read the FileA with `cropsimpy.io.observed.read_observed_text`.
+With `read_observed`, which gives numbers and dates, the numbers are the same but their text may
+not be (`3847` for `3847.`), and a date given as a day of the year alone is taken in 2000.
+
+**The comma-separated files** (`FMOPT = C`, `Utilities/CsvOuts/`) were compared with the text
+files of `ufga8201_trt4`: they hold the same values with all their digits. cropsimpy writes them
+(`cropsimpy.io.csvout`); what they carry that the text files do not, and how they are compared
+with DSSAT's, is in the section "The comma-separated files" below. `EnvSum.csv` has the names of
+the phases in columns `Phase0` to `Phase5` of each line (cropsimpy gives them in `env_summary`).
+`Version.OUT` replaces the header of `Summary.OUT` (the version and the date of the run).
+
+**Known differences.** One value: `BWAMS` of `EBPL8501` treatment 2 in `Evaluate.OUT`, 9913 in
+DSSAT and 9912 in cropsimpy. The by-product (stover and senesced leaves, `NINT(BWAM)`) is
+9912.499 kg/ha in cropsimpy, and half a kg/ha more in DSSAT's single-precision state.
+`OPSTRESS` and the totals of the soil in the header (`INSOIL`) are summed in single precision, as
+DSSAT sums them: in double precision a mean temperature of 23.95 and an extractable water of
+160.95 mm print on the other side.
+
+**Not produced.** The `INFO` of `TillEvent` (the layers before and after each tillage, which
+needs the thickness of the layers on the day, not an argument of `tillevent`); the optional
+text after the coefficients of a wheat or barley cultivar in the header (`PLAINTXT`, which the
+reader of the cultivar file does not keep); the update of the header in seasonal runs and
+sequences (`MULTIRUN`). In a session of several runs DSSAT dates the messages of the input
+module with the last day of the run before; cropsimpy dates them zero.
+
+## Seasonal runs, sequences and sessions (`tests/test_runs.py`)
+
+DSSAT-CSM simulates, in one call, a list of runs that its run mode decides (`CSM_Main/CSM.for`):
+the seasons of a treatment whose simulation controls ask for several years (`NYERS`, the seasonal
+analysis, mode `N`), the components of a crop rotation one after the other (the sequence
+analysis, mode `Q`), or several treatments (mode `A`); the yield forecast (mode `Y`) has a
+section of its own, "Yield forecast runs". These runs were made with a batch file
+(the FileX name left-justified in 92 columns, then `TRTNO RP SQ OP CO` as five `(1X,I6)`
+fields; the batch file is in the folder) or from the command line:
+
+```bash
+dscsm048 MZCER048 N BATCH.v48      # seasonal
+dscsm048 Q BATCH.v48               # sequence (the model of each component from DSSATPRO)
+dscsm048 CSCER048 A KSAS8101.WHX   # every treatment in one session
+```
+
+The daily files of the long runs are compressed (`.gz`); the test decompresses them. Each season
+(or run) of a cropsimpy session is compared with its part of DSSAT's files: every day and every
+column of the daily files, matched by year, day and `DAS` (a sequence writes the runs of a
+replication as one table), and every value of `Summary.OUT`.
+
+| Folder | Run | What it exercises |
+| ------ | --- | ----------------- |
+| `ufga8201_seasons_n6/` | `UFGA8201.MZX` with `NYERS = 6`, treatments 1 and 4, mode `N`, measured weather of 1982 to 1987 (`UFGA8301.WTH` to `UFGA8701.WTH` are in the folder) | 12 seasons: the start, the planting, the irrigations and the fertilizer move by a year a season; the soil starts again from the initial conditions. `Summary.OUT` and `RunList.OUT` |
+| `ufga8201_seasons_n3/` | The same with `NYERS = 3`, treatment 1 | Every daily file of three seasons, and `OVERVIEW.OUT`, `Evaluate.OUT` and `EnvSum.OUT` |
+| `ufga8201_snx_w/` | `dssat-csm-data/Seasonal/UFGA8201.SNX`, treatment 1, mode `N` (only `FNAME` changed to `N`) | DSSAT's seasonal example: 30 seasons of WGEN weather; `Summary.OUT` |
+| `dtcm0301_snx_s/` | `dssat-csm-data/Seasonal/DTCM0301.SNX`, treatment 1, mode `N`, with `NYERS = 10` instead of 50 (and `FNAME = N`); the folder's `SOIL.SOL` holds profile `IBSB910015` | DSSAT's seasonal example with SIMMETEO weather; `Summary.OUT` |
+| `roro7401_seasons_n/`, `roro7401_seasons_c/` | `RORO7401.WHX` with `NYERS = 2`, treatments 1 and 8 in mode `N`, treatment 8 in mode `C` (`RORO7601.WTH` is in the folder) | Wheat over two seasons: the weather file of 1975 ends on day 245, and the second season ends on its first day, in both modes (see below). `Summary.OUT` and `PlantGro.OUT` |
+| `roro7401_seasons_w/` | `RORO7401.WHX` with `NYERS = 3` and `WTHER = W` (WGEN weather from `RORO.CLI` of `inputs/`), treatments 1 and 8, mode `N` | Wheat over three seasons with a crop each: the days after the start of the later seasons, the overview of each season. `Summary.OUT`, `PlantGro.OUT`, `OVERVIEW.OUT`, `Plantsum.OUT` and `Evaluate.OUT` |
+| `ebaf1101_sequence/` | `dssat-csm-data/Sequence/EBAF1101.SQX` with `NYERS = 12` and `NREPS = 2` instead of 50 and 15, and the daily outputs on (`OUTPUTS` line); the folder's `SOIL.SOL` holds profile `IBMZ910032` | DSSAT's sequence example: maize and fallow. The soil goes on from one run to the next, the maize leaves its residues to the fallow, the second replication starts again from the soil of the file. `Summary.OUT`, `RunList.OUT`, `INFO.OUT` and five daily files |
+| `ksas8101_session_a/` | `KSAS8101.WHX`, mode `A` | Six treatments in one session: what a run keeps from the run before. `PlantGro.OUT`, `N2O.OUT` and `Summary.OUT` |
+
+What DSSAT carries from one run (or season) to the next, and cropsimpy reproduces:
+
+- In a sequence (`Q`, and the farm mode `F`), everything of the soil: the soil properties
+  (SOILDYN skips its initialization), the soil water and the depth of the managed water table
+  (`IPWBAL`, `IRRIG`), the organic matter (`SoilOrg_init`'s branch of crop rotations, which adds
+  the residues that the crop of the run before left at harvest, `HRes_Ceres` for maize and
+  CSCER's own, and sets the carbohydrate, cellulose and lignin of the fresh organic matter
+  again in the proportions of that crop's residues), the ammonium, nitrate and urea, the oxidized
+  layer, the gases of the soil layers, the methane buffers, the mulch and its saturation, and
+  the soil temperature. Each run starts the day after the run before ended; its dates move to the
+  first year that puts its planting (or the harvest of a fallow) on or after that day (`YRDIF`).
+  The input module also leaves out the effects of the mulch in a sequence with the CERES organic
+  matter (`MEINF = N`, with a warning): the fallow of `EBAF1101` keeps 2205 kg/ha of maize
+  residue on the surface that neither intercepts rain nor shades the soil.
+- In any session, a few variables that the modules keep and do not initialize: the soil
+  temperature of the last day, which the first temperature factor of the nitrification of the
+  next run takes; the N2O and NO of the nitrification of the last day, which the integration at
+  the start of the next season adds to their cumulative totals (`NOFLC`, `N2ONC` of `N2O.OUT`);
+  the variables of CSCER that `CER_Init` does not set (`cropsimpy.crops.cscer.saved`: for
+  example the cold hardening, which shows in `TKILL` on the first days of the next crop); the
+  methane buffer of the first run; and what `CER_Output` keeps for its evaluation files.
+- CSCER's flag of initialization: `CER_Init` sets it at the end of an initialization and
+  returns at once, initializing nothing, while it is set; `CER_Growth` clears it on the first day
+  the crop is in the field. A season that ends before planting leaves it set, and the next season
+  or run starts with the whole state of that crop, its inputs too: in `roro7401_seasons_n` the
+  second season of treatment 1 ends on its first day, and the first season of treatment 8 counts
+  the N applied of treatment 1 (none), so that its productivity of nitrogen (`DPNAM`, `YPNAM`) is
+  -99. `CER_Init` also sets the start of the simulation in `RUNINIT` only: the days after the
+  start (`DAS`) of the later seasons of a seasonal run count from the start of the first (370 and
+  735 on the planting days of `roro7401_seasons_w`). And in the seasonal, sequence and forecast
+  modes `CER_Growth` takes the planting date from CSM.
+- In the seasons of a seasonal run, the water balance reads the initial conditions again, in which
+  a missing water table is 9999 cm (`DTWTM` of the first line of `SoilWat.OUT`), and the weather
+  generator goes on from season to season in mode `N`.
+- In the seasons of a seasonal run with measured weather, IPWTH starts a season with the weather
+  file named after its year. If that is the file it read last (at the turn of the year in the
+  season before), it does not read its station header again, and it takes the records it has in
+  memory: in `roro7401_seasons_n` the file of 1975 ends on day 245, the second season (from day
+  305) starts with that last record and ends on its first day, when the record of day 305 is not
+  found ("Weather record not found", naming `RORO7501.WTH`).
+- The header of a run in `OVERVIEW.OUT`: before each season after the first, CSM rewrites the
+  number of the run, the start and the weather station (the name of the weather file read last,
+  or of the climate file) in it (`MULTIRUN`); `WARNING` does the same before the first warning of
+  such a season, and `OPVIEW` (CERES-Maize) on the planting day of any run in the seasonal,
+  sequence and forecast modes, with the planting date too, which blanks the first letter of
+  `PLANTS/m2` (`ufga8201_seasons_n3`).
+
+These were found by running every FileX of `tests/data` in mode `A` and in mode `C`, one
+treatment at a time, and comparing every daily file of DSSAT's two outputs, then the runs of a
+cropsimpy session with those of mode `A`: with the carry-overs above, a session differs from
+DSSAT only where cropsimpy's single runs differ from DSSAT's, and in flooded runs after the first
+of a session, whose methane starts without the buffer of the first run and then follows the
+last bits of its inputs (see "Flooded fields and methane").
+
+### Known differences
+
+- `ufga8201_seasons_n3`: `N2FLD` of `N2O.OUT` on days 175 and 180 of 1984, the denitrification
+  of a layer whose water content rounds to the other side (see above).
+- `roro7401_seasons_n`: treatment 1 has the difference of its single run on day 185 of 1975 (see
+  above). The planting date of the second season, a crop never planted, is that of the management
+  module (`OPSUM` writes the `YRPLT` of `LAND`), 1975310.
+- `roro7401_seasons_w`: the second season of treatment 1 takes up nitrate from a layer at the
+  threshold of uptake on day 189 of 1976 (as treatment 1 of `RORO7401` does in its single run, see
+  above): 5 values of `PlantGro.OUT` that day, 2 two days later and the weight of the chaff at
+  harvest, and its yield, 3006.35 kg/ha against 3006.5 or more in DSSAT, which shows in
+  `OVERVIEW.OUT` (printed 3006 and 3007), `Plantsum.OUT` and `Evaluate.OUT` (the vegetative
+  weight). Two more values of `OVERVIEW.OUT` are at a print tie. `Summary.OUT` agrees.
+- `ebaf1101_sequence`: the first replication agrees but for print ties of `N2O.OUT`, which is not
+  kept. The second leaves DSSAT's on day 329 of 2001 (the maize of its first run, 24 days after
+  planting), in the water content of layers 5 and 8 (0.312 against 0.310, 0.291 against 0.293),
+  after 85 days that agree at the printed precision; its maize yields 1307 kg/ha against 1308.
+  Single precision decides it, at a tie of the rounding of the water content to six decimals
+  (found with `WRITE` statements in `WATBAL.for`). On day 328 layer 5 (45 to 60 cm, DUL 0.310)
+  drains from 0.315999 to 0.3129995: `SATFLO` takes from it half the water above DUL (`SWCON`
+  0.5), 0.0029995. `SATFLO` stores 0.3129995 in single precision as 0.31299949, the nearest
+  single-precision number (its change, `SWDELTS`, is -2.999514E-3), and `WATBAL` rounds that to
+  0.312999 (`SW * 1.E6` is 312999.47 before `ANINT`); in double precision it is 312999.5, which
+  rounds to 0.313000. On day 329 `SATFLO` drains a layer only from DUL + 0.003 = 0.313: in DSSAT
+  layer 5 keeps its water, in cropsimpy 0.0015 of it drains through layers 6 and 7 to layer 8
+  (0.311880 and 0.291357 at the end of the day in DSSAT, 0.310381 and 0.292853 in cropsimpy). The
+  nitrate moves with that water and the maize takes up a little less nitrogen. Until day 328
+  the two agree within 4E-6 in every layer, every day of the replication, which starts from the
+  same soil and the same generated weather as DSSAT's (`Weather.OUT` agrees on every day of both
+  replications). With DSSAT's 0.312999 put into layer 5 at the end of day 328, every value of
+  `Summary.OUT`, `PlantGro.OUT`, `PlantN.OUT`, `SoilWat.OUT` and `SoilTemp.OUT` agrees with DSSAT
+  through the 12 years of the replication, and `SoilNi.OUT` but for the ammonium and nitrate of
+  layer 5 on 13 days from day 144 of 2008: on days 143 and 144 of 2008 that layer holds 0.310001
+  in DSSAT and 0.310000 in cropsimpy (one in the sixth decimal, which single precision leaves),
+  its DUL, where the water factor of the nitrification (`SOILNI`) drops from 1 to 0.77.
+- `ksas8101_session_a`: the daily fluxes of `N2O.OUT` have the differences of the single runs of
+  `KSAS8101`; the cumulative nitrification and its gases, which carry over, agree.
+
+DSSAT's seasonal and sequence examples that need crops cropsimpy does not simulate yet (soybean,
+dry bean, peanut, chickpea, cotton, rice, sorghum): `Seasonal/ITHY7501.SNX` (sorghum),
+`UAFD7465.SNX` (rice), `UFGA7805.SNX`, `UFGA7812.SNX`, `UFGA9701.SNX` (soybean), `UFGA9702.SNX`
+(soybean, maize, peanut, dry bean; its maize treatment 2 runs), `Sequence/CHWC0012.SQX` and
+`CHWC0014.SQX` (cotton, wheat, fallow), `ITHY7501.SQX` (soybean, chickpea), `MSKB8901.SQX` and
+`MSKB8902.SQX` (maize, soybean, wheat, with CENTURY), `UFGA7803.SQX` and `UFGA7804.SQX` (soybean,
+dry bean). `QUKY1101.SQX` to `QUKY1103.SQX` (wheat, fallow, maize, with CENTURY) stop DSSAT itself
+at the fallow, and cropsimpy stops there too (see "The CENTURY organic matter").
+
+## The EPIC soil temperature and the DayCent denitrification (`tests/test_options_methods.py`)
+
+Two methods of the `METHODS` line of the simulation controls that no wheat, barley or maize
+experiment distributed with DSSAT asks for: the soil temperature of EPIC (`METMP = E`,
+`SPAM/STEMP_EPIC.for`, the twelfth value of the line) and the denitrification of DayCent
+(`MEGHG = 1`, `Soil/GHG/Denit_DayCent.for`, the thirteenth). The reference runs are variants of
+earlier reference runs, written with `Experiment.to_filex` from the experiment file of the folder
+named in the table, with the method set on the simulation controls of the treatment (the
+`METHODS` line then gains the columns `METMP` and `MEGHG`) and nothing else changed but where
+the table says so:
+
+```python
+experiment = Experiment.from_filex("ksas8101_trt3/KSAS8101.WHX")
+methods = experiment.simulation_control(experiment.treatment(3).sm).methods
+methods.metmp = "E"  # and/or methods.meghg = "1"
+experiment.to_filex("ksas8101_metmp_e_trt3/KSAS8101.WHX")
+```
+
+```bash
+dscsm048 CSCER048 C KSAS8101.WHX 3
+dscsm048 MZCER048 C UFGA8201.MZX 4
+dscsm048 MZCER048 N BATCH.v48      # ufga8201_seasons_methods_n3: treatments 1 and 4
+dscsm048 CSCER048 A KSAS8101.WHX   # ksas8101_session_methods_a
+```
+
+| Folder | Made from | What it exercises |
+| ------ | --------- | ----------------- |
+| `ksas8101_metmp_e_trt3/` | `ksas8101_trt3`, wheat with the N balance, `METMP = E` | Snow on the soil (up to 5.8 mm), no mulch (the residues are incorporated), the crop does not cover the soil (see below) |
+| `ksas8101_water_metmp_e_trt1/` | `ksas8101_water_trt1`, without the N balance | The water balance alone; snow |
+| `ksas8101_potential_metmp_e_trt1/` | `ksas8101_potential`, without the water and N balances | No `SoilTemp.OUT`; the water content at the drained upper limit, which grows every day (see below); the decomposition of the organic matter |
+| `iebr8201_metmp_e_trt3/` | `iebr8201_trt3`, barley | A mulch on the soil |
+| `ufga8201_metmp_e_trt4/` | `ufga8201_trt4`, maize, 16 irrigations | The dry matter of the crop covers the soil (up to 21631 kg/ha); the irrigations make wet days |
+| `ebpl8501_fallow_g_metmp_e_trt4/` | `ebpl8501_fallow_g_trt4`, a fallow | No crop |
+| `ksas8101_meghg_1_trt3/`, `iebr8201_meghg_1_trt3/`, `ufga8201_meghg_1_trt4/`, `ebpl8501_fallow_g_meghg_1_trt4/` | The same four, `MEGHG = 1` | Wheat, barley, maize, a fallow: 0.00, 0.01, 0.00 and 0.07 kg N/ha denitrified in the season (see below) |
+| `ksas8101_flood_meghg_1_trt3/` | `ksas8101_flood_trt3`, `MEGHG = 1` | A flooded field; no denitrification |
+| `ksas8101_flood_clarion_meghg_1_trt3/` | The same with the soil of the field changed to `ISUV950008` (Clarion loam, of `IUAF9901`; `ID_SOIL` of `*FIELDS`) | Flooded layers that denitrify: 31 kg N/ha, on 164 flooded days in the top layer |
+| `iuaf9901_wt90_meghg_1_trt4/` | `iuaf9901_methane_wt90_trt4`, `MEGHG = 1` | Maize over a water table at 90 cm: 3.3 kg N/ha denitrified, in the layers that the water table fills |
+| `ufga8201_metmp_e_meghg_1_trt4/` | `ufga8201_trt4`, both methods | Both |
+| `ufga8201_seasons_methods_n3/` | `ufga8201_seasons_n3` (`NYERS = 3`), both methods, treatments 1 and 4 in mode `N` (`BATCH.v48` in the folder; the weather of 1983 and 1984 is that of `ufga8201_seasons_n6`) | Six seasons: the maize of a season covers the soil on the first day of the next, `SOILT_EPIC` goes on from its last call |
+| `ksas8101_session_methods_a/` | `ksas8101_session_a`, both methods, mode `A` | Six runs in one session |
+
+The folders keep the experiment file, `Summary.OUT`, `WARNING.OUT` and some of `SoilTemp.OUT`,
+`PlantGro.OUT`, `SoilWat.OUT`, `ET.OUT`, `SoilNi.OUT`, `N2O.OUT`, `GHG.OUT`, `FloodN.OUT` and
+`SoilNBalSum.OUT`; the sessions keep `SoilTemp.OUT` and `N2O.OUT`, compressed. The test compares
+every day and every column of the daily files, the 83 values of `Summary.OUT`, the 26 of
+`SoilNBalSum.OUT` and every warning (the input module's, written before the run is dated,
+without their order: for `EBPL8501` cropsimpy writes the note on the residue applications,
+`IPRES`, before that on the soil, `IPSOIL`, and DSSAT after it).
+
+The EPIC soil temperature was also checked inside the routine, with a DSSAT-CSM built with a
+`WRITE` statement after the call to `SOILT_EPIC` in the rates of `STEMP_EPIC.for` (the date, the
+surface temperature, the dry matter of the crop, the mass of the mulch, the snow, the
+irrigation, the rain, the fraction of wet days, the extractable water of the profile, the cover
+of the soil, the mean of the five days and the temperature of each layer, `ES17.9`): in the six
+EPIC runs of the table and in two more (`KSAS8101.WHX` 6 and `ksas8101_flood_trt3` with
+`METMP = E`) every input agrees within a millionth, every layer temperature within 1e-5 of its
+value; with DSSAT's water contents, within 2e-6. The DayCent denitrification was checked in the
+same way in `ksas8101_flood_clarion_meghg_1_trt3` (a `WRITE` before the end of the layer loop
+of `Denit_DayCent.for`: the diffusivity, the CO2 of the decomposition, the nitrate, the
+water-filled pore space, the corrected CO2, the factors and the denitrification of each layer
+and day): given the same inputs it gives the same denitrification to seven digits.
+
+### What the runs show of DSSAT-CSM
+
+- **What `STEMP_EPIC` reads from `ModuleData`, as the other modules put it.** The mass of the
+  mulch, as `SoilOrg` puts it when the season starts and in its integration. The snow, which the
+  water balance puts in its rates only with the water balance switched on (zero from its
+  `RUNINIT` otherwise). The dry matter of the tops of the crop, which `OPVIEW` puts in the outputs
+  of each day: only CERES-Maize calls `OPVIEW`, so the rates of the next day see it, also in the
+  first day of the next season of a session; the wheat and barley model never calls it, and its
+  crop never covers the soil. The irrigation, which `IRRIG` puts when the season starts and in its
+  integration: the routine counts a wet day on the irrigation of the day before.
+- **The five-day memory of the surface temperature** gets each day's value twice: `SOILT_EPIC`
+  stores it in its first place and then shifts the others, so the first two places hold today's.
+- **Without a water balance** the extractable water of the profile is that at the drained upper
+  limit, which `STEMP_EPIC` adds again every day without resetting it. DSSAT writes no
+  `SoilTemp.OUT`, but the soil temperature drives the decomposition of the organic matter: the
+  organic carbon of the soil at the end of `ksas8101_potential_metmp_e_trt1` is 81170 kg/ha,
+  against 81213 with DSSAT's method (`OCTAM`).
+- **The initial soil water** is read from the temporary file and raised to the lower limit; the
+  depths of the layers are those of the first day.
+- **`SOILT_EPIC` keeps its mean surface temperature** (`X2_PREV`) from one run of a session to the
+  next, and `STEMP_EPIC` warns at the start of every season, with the `ERRKEY` `"EPIC S"` (the six
+  characters of `"EPIC STEMP"`).
+- **DayCent rarely denitrifies with DSSAT's soils.** The water-filled pore space is the water
+  content over the porosity computed from the bulk density (`1 - BD/2.65`), and the saturation of
+  a soil file is often far below it: the Haynie silt loam of `KSAS8101` is saturated at 0.275 of a
+  porosity of 0.566, a water-filled pore space of 0.49, and the effect of the water-filled pore
+  space on the denitrification is zero below about 0.8. The Clarion loam (0.361 of 0.453) and the
+  layers that a water table fills do denitrify.
+- **The flood does not change the DayCent denitrification.** `Denit_DayCent` would denitrify half
+  of the nitrate of a flooded layer a day, but the flood depth it looks at is a local variable that
+  it never sets (zero). On day 301 of 1981 of `ksas8101_flood_clarion_meghg_1_trt3`, the first of
+  the flood with denitrification in the top layer, the layer denitrifies 22 g/ha, when half of its
+  nitrate would have been 12 kg/ha.
+- **The minimum of potential denitrification** (0.066 mg/kg) applies to the layers of the top
+  30 cm, the layer at 30 cm if at least half of it is above that depth.
+- `Denit_DayCent` keeps its results of the last day (`SAVE`) and gives them to the other routines
+  when a season starts; they would show with the denitrification switched off (`NSWIT = 6`).
+
+### Known differences
+
+- **The water content of a layer rounded to the other side than in DSSAT** (see the runs with
+  the nitrogen balance): `ksas8101_metmp_e_trt3`, 23 values of `N2O.OUT` and the water factor of
+  growth (`WFTD` of `PlantGro.OUT`) on day 112 of 1982 (0.04 against 0.0452); the water used per
+  unit of production of `iebr8201_metmp_e_trt3` (`WUPRD`, day 81 of 1983: 1.45 against 1.4449);
+  two values of `N2O.OUT` of `ufga8201_metmp_e_trt4`; the soil evaporation of
+  `ebpl8501_fallow_g_metmp_e_trt4` on day 146 of 1985 (`ESAA`, `ETAA`: 0.294 against 0.29459); the
+  root length density of the fourth layer of `iuaf9901_wt90_meghg_1_trt4` on days 190 and 197 of
+  1999 (2.15 against 2.156, CERES-Maize truncates it to three decimals). Every one disappears
+  with DSSAT's water contents, set after each day's integration from a DSSAT-CSM built with the
+  `WRITE` statement of `WATBAL.for` described above (25, 31, 10, 36 and 33 layer-days).
+- **The daily change of the carbon of the humus** (`CO2END` of `GHG.OUT`, see the flooded fields):
+  `ksas8101_meghg_1_trt3`, days 52, 53, 84 and 87 of 1982.
+- **`ksas8101_flood_clarion_meghg_1_trt3`, day 310 of 1981**: the denitrification (`NDND`, 270.9
+  against 270.81 g/ha) and its N2 (`N2FLD`). The soil temperature of the second layer of the day
+  before, which `STEMP` rounds to three decimals, is 11.221 in cropsimpy and 11.222 in DSSAT; the
+  temperature factor of the decomposition of that layer, and its CO2 (9.8534 against 9.8550 kg
+  C/ha, found with a `WRITE` statement in `SoilOrg.for`), differ by 1.6e-4, and the DayCent
+  denitrification, which grows with that CO2, by 2e-4 in that layer. With DSSAT's water contents
+  the difference stays: it is the rounding of the temperature.
+- **The flooded fields** (`ksas8101_flood_meghg_1_trt3`, `ksas8101_flood_clarion_meghg_1_trt3`):
+  the methane of the season (`CH4EM` of `Summary.OUT`, see the flooded fields), and `SNBAL` of
+  `SoilNBalSum.OUT` of the first within 0.01 kg/ha.
+
+### Other runs compared with DSSAT-CSM and not kept
+
+Every daily file of `KSAS8101.WHX` 6 and of `ksas8101_flood_trt3` with `METMP = E`, of
+`ksas8101_trt3` with both methods, of `ufga8201_flood_trt1`, `iebr8201_flood_trt3` and
+`ufga8201_bund_trt4` with `MEGHG = 1` and of `iuaf9901_methane_wt90_trt4` with `METMP = E`: they
+agree but for values of the kinds above (the water content of a layer, the carbon of the humus,
+the methane of a flood, and `CH4BLC` of `Methane.OUT`, the balance of the methane module).
+
+## The frequency of the daily outputs (`*_fropt*/`, `tests/test_fropt.py`)
+
+DSSAT-CSM writes its daily files every `FROPT` days, the fourth value of the line `OUTPUTS` of
+the simulation controls (10 when it is 0 or blank, 1 with `VBOSE = A` or `D`, 3 for a treatment
+without simulation controls). On which days each output routine writes, the first and the last
+day included, and which files print means over the days between two lines, is in
+`cropsimpy.core.outputs.OutputDays`. The reference runs are earlier reference runs run again with
+another `FROPT` and the daily files on: the experiment file of each folder was written with
+`Experiment.to_filex` from that of the folder named in the table, with the line `OUTPUTS` of
+every level of the simulation controls changed to the `FROPT` of the table, `VBOSE = Y` (which
+keeps the frequency) and `OVVEW`, `SUMRY`, `GROUT`, `CAOUT`, `WAOUT`, `NIOUT` and `OPOUT` set to
+`Y`, which changes which files DSSAT-CSM writes and how often, not what it simulates; nothing
+else was changed but where the table says so.
+
+```python
+experiment = Experiment.from_filex("ksas8101_trt6/KSAS8101.WHX")
+for controls in experiment.simulation_controls:
+    outputs = controls.outputs
+    outputs.fropt, outputs.vbose = 5, "Y"
+    outputs.ovvew = outputs.sumry = outputs.grout = outputs.caout = "Y"
+    outputs.waout = outputs.niout = outputs.opout = "Y"
+experiment.to_filex("ksas8101_trt6_fropt5/KSAS8101.WHX")
+```
+
+```bash
+dscsm048 CSCER048 C KSAS8101.WHX 6
+dscsm048 MZCER048 C UFGA8201.MZX 4
+dscsm048 MZCER048 N BATCH.v48      # ufga8201_seasons_n3_fropt3
+dscsm048 Q BATCH.v48               # ebaf1101_sequence_fropt5
+```
+
+| Folder | Made from | `FROPT` | What it exercises |
+| ------ | --------- | ------- | ----------------- |
+| `ksas8101_trt6_fropt5` | `ksas8101_trt6` | 5 | Wheat, irrigated, with the N balance. The season ends on DAS 261, which CSCER counts as its day 260 and writes as the harvest day; the other files write it at the end of the season |
+| `ksas8101_trt3_fropt7` | `ksas8101_trt3` | 7 | Rainfed wheat with a mulch (`Mulch.OUT`) |
+| `ksas8101_trt3_fropt0` | `ksas8101_trt3` | 0 | `FROPT = 0`: every 10 days |
+| `ksas8101_harvs_d_trt3_fropt5`, `ksas8101_harvs_d_trt3_fropt7` | `ksas8101_harvs_d_trt3` | 5, 7 | The management module ends the season 110 days after planting (DAS 241, CSCER's day 240): `CER_Output` is called once more at the end of the season and writes the last day again (every 5 days) or not at all (every 7) |
+| `iebr8201_trt3_fropt4` | `iebr8201_trt3` | 4 | Barley |
+| `ufga8201_trt4_fropt3` | `ufga8201_trt4` | 3 | Maize, irrigated: maturity on DAS 130, not a multiple of 3 |
+| `ufga8201_trt1_fropt10` | `ufga8201_trt1` | 10 | Maize with water and N stress |
+| `ufga8201_harvs_d_irrig_trt1_fropt5` | `ufga8201_harvs_d_trt1`, with the irrigations of level 2 (`MI` 2) and the harvest 105 days after planting instead of 110 (`HDATE` of `*HARVEST DETAILS`) | 5 | The season ends on 1982-162 (DAS 107), the day of an irrigation of 25 mm, before maturity: no line of the crop that day |
+| `ksas8101_water_trt4_fropt3` | `ksas8101_water_trt4` | 3 | Without the N balance; the season ends on a multiple of 3 |
+| `ufga8201_potential_fropt5` | `ufga8201_potential` | 5 | Potential production |
+| `ufga8201_potential_fropt5_a` | `ufga8201_potential`, with `VBOSE = A` | 5 | `VBOSE = A` writes every day |
+| `ksas8101_flood_trt3_fropt3` | `ksas8101_flood_trt3` (which had `VBOSE = D`) | 3 | A flooded field: `FloodW.OUT`, `FloodN.OUT` |
+| `ebpl8501_fallow_g_trt4_fropt4` | `ebpl8501_fallow_g_trt4` | 4 | A fallow |
+| `iuaf9901_drains_wt90_trt4_fropt3` | `iuaf9901_drains_wt90_trt4` | 3 | A water table at 90 cm with tile drains: the lateral flow and the drain flow of `SoilWat.OUT` |
+| `ufga8201_seasons_n3_fropt3` | `ufga8201_seasons_n3`, mode `N` (the weather of 1983 and 1984 is that of `ufga8201_seasons_n6`) | 3 | Three seasons |
+| `roro7401_seasons_w_fropt5` | `roro7401_seasons_w`, mode `N`, treatment 1 only (`BATCH.v48` in the folder) | 5 | Wheat over three seasons of WGEN weather: CSCER counts its days from the start of the first season |
+| `ebaf1101_sequence_fropt5` | `ebaf1101_sequence`, mode `Q`, with `NYERS = 3` and `NREPS = 1`, and `FROPT` 5 in the simulation controls of the maize and 2 in those of the fallow | 5 | A sequence: the maize, then a fallow of ten years (to its harvest date of 2012) |
+
+Each folder keeps the experiment file (and `BATCH.v48`) and, compressed (`.gz`), the daily files
+that DSSAT-CSM wrote and cropsimpy produces: `PlantGro.OUT`, `PlantN.OUT`, `PlantGr2.OUT`,
+`PlantGrf.OUT`, `SoilWat.OUT`, `ET.OUT`, `SoilTemp.OUT`, `Weather.OUT`, `SoilNi.OUT`, `N2O.OUT`,
+`GHG.OUT`, `Mulch.OUT`, `MgmtOps.OUT`, `FloodW.OUT`, `FloodN.OUT`, `SoilWater.OUT` and
+`SoilOrg.OUT`; the sequence all but `N2O.OUT`, `SoilWater.OUT` and `GHG.OUT` (their size, and in
+`GHG.OUT` the daily change of the carbon of the humus over a fallow of ten years, see below),
+`ufga8201_potential_fropt5_a` only `PlantGro.OUT` and `Weather.OUT`, `roro7401_seasons_w_fropt5`
+only the four files of the crop and `Weather.OUT`. The test compares every line
+of every file: the same days (year, day of the year, days after the start) in the same order, and
+every column at the precision DSSAT printed, with the frequency that the output switches give.
+`Methane.OUT` is written only with `VBOSE = D`, which makes the frequency 1.
+
+### What the runs show of DSSAT-CSM
+
+- **The days of each file**: every `FROPT` days after the start of the run (`MOD(DAS, FROP) =
+  0`); `Weather.OUT`, `ET.OUT`, `SoilTemp.OUT`, `FloodN.OUT` and `MgmtOps.OUT` also the first
+  day; `SoilWat.OUT`, `Mulch.OUT`, `FloodW.OUT`, `SoilOrg.OUT`, `Weather.OUT`, `ET.OUT` and
+  `SoilTemp.OUT` the last day, at the end of the season, if it is not a multiple of `FROPT`;
+  `SoilNi.OUT`, `N2O.OUT`, `GHG.OUT` and `SoilWater.OUT` never the last day for itself. The crop
+  writes its planting (sowing) day, and CERES-Maize its day of maturity, CSCER its harvest day.
+- **CSCER counts its own days** (`DAS` of `PlantGro.OUT`): one less than the other files in
+  `KSAS8101` (day 261 of the season is its day 260), and in a seasonal run from the start of the
+  first season. A season that the management module ends gets a line of the crop at its end if
+  that day is one of CSCER's: the line of the last day is then written twice
+  (`ksas8101_harvs_d_trt3_fropt5`).
+- **`ET.OUT` prints means** of every column but the cumulative ones and the evaporation of each
+  layer over the days since its line before, which `OPSPAM` adds up in its integration.
+- **`SoilWat.OUT` prints the mean depth of the water table** (`DTWT`, `DTWTM`) over the days on
+  which there is one; without a water table `DTWT` is the depth of the saturated zone at the
+  bottom of the profile, which irrigation changes (`ufga8201_harvs_d_irrig_trt1_fropt5`).
+  `OPWBAL` adds the values of the last day to its counters again before
+  it writes the line of the end of the season: the irrigation of that day, and its lateral flow,
+  count twice (`ufga8201_harvs_d_irrig_trt1_fropt5`: 17 irrigations and 289 mm on 1982-162,
+  for 16 and 264).
+- **The stresses of CERES-Maize** (`WSPD`, `WSGD`, `NSTD`, `EWSD`, `PST1A`, `PST2A`, `KSTD`):
+  `MZ_OPGROW` sets their sums back to zero every day and divides them by the days since its line
+  before, so it prints the stresses of the day divided by that number (`ufga8201_trt1_fropt10`:
+  a tenth of the day's stress). Its count of days is never set back to zero when a season
+  starts, but the first line of a season, on its planting day, has no stress to divide.
+- **In a sequence each run counts its days from its own start**, and writes its first day
+  where the files write it; DSSAT reads the line `OUTPUTS` in the first run of a sequence only
+  (`IPSIM`, modes `F` and `Q`): the fallow of `ebaf1101_sequence_fropt5` writes every 5 days,
+  not every 2 as its simulation controls say.
+
+### Known differences
+
+All the differences are of kinds found with `FROPT = 1`, on days that differ in those runs too:
+
+- **The daily change of the carbon of the humus** (`CO2END` of `GHG.OUT`, see "Flooded fields and
+  methane"), on 2 to 12 days of the runs and seasons with the N balance, and `CCEQC`, the same
+  carbon times 3.67, on day 96 of 1983 of `iebr8201_trt3_fropt4` (138 against 138.51).
+- **The water content of a layer rounded to the other side than in DSSAT** (see the runs with
+  the nitrogen balance): the denitrification and NO of `N2O.OUT` of `KSAS8101` treatment 3 (the
+  days of its run with `FROPT = 1`), of the fallow (14 values) and of `ufga8201_trt4_fropt3` (day
+  94 of 1982), and day 175 of 1984 of the seasons.
+- **The methane of a flooded field**: the columns of the methane module in `GHG.OUT` of
+  `ksas8101_flood_trt3_fropt3` from day 309 of 1981, as in its run with `FROPT = 1`.
+- **The nitrate uptake of a layer at the threshold of uptake** on day 189 of 1976 in the second
+  season of `roro7401_seasons_w_fropt5` (see "Seasonal runs, sequences and sessions"): the chaff
+  (`CHWAD` of `PlantGro.OUT`) and the N of the crop (`TNAD` of `PlantN.OUT`) at its harvest.
+
+## Yield forecast runs (`*_forecast*/`, `tests/test_forecast.py`)
+
+The yield forecast mode of DSSAT-CSM (`RNMODE = Y`, `Weather/ModForecast.f90`) simulates the
+season of a treatment once for each year of an ensemble, the `NYERS` years before the year of
+the start of the simulation: every member has the weather observed up to the day before the
+forecast date (`FODAT` of the line `SIMDATES` of the simulation controls) and from that date the
+weather of the same days of the year in its year of the ensemble. DSSAT runs it from a batch
+file (the model from `DSSATPRO`, `CSCER048` for wheat and `MZCER048` for maize; the batch file is
+in each folder):
+
+```bash
+dscsm048 Y BATCH.v48
+```
+
+DSSAT's example is `dssat-csm-data/YieldForecast/CAPE2002.FCX`: wheat near Petropavl,
+Kazakhstan, sown automatically from May 14, 2020, with forecasts from June 1, July 1 and
+August 1 (treatments 1 to 3) over the 36 years of 1984 to 2019, on the weather file
+`CAPE8437.WTH` (13 379 records with years of two digits, 1984 to August 16, 2020), the soil
+`KZ01826030` of `Soil/KZ.SOL` and the cultivar `KZ0001` of `WHCER048.CUL` (in `inputs/`). It asks
+for the CENTURY organic matter (`MESOM = P`) and for the leaf photosynthesis (`PHOTO = L`), which
+the input module changes to `C` for CSCER with a warning (`IPEXP`). The variants were made with
+`Experiment.from_filex(...)`, changed, and `to_filex(...)`; the maize variants moved every date
+of `UFGA8201.MZX` (from `inputs/`) by whole years (`date.replace(year=...)`) and added a line
+`SIMDATES` (`SimulationDates(fodat=...)`). `FNAME = N` in every variant, so that the outputs
+have their usual names.
+
+| Folder | Run | What it exercises | Files kept |
+| ------ | --- | ----------------- | ---------- |
+| `cape2002_forecast/` | `CAPE2002.FCX` as distributed (`MESOM = P`), treatments 1 to 3 | DSSAT's example, with the CENTURY organic matter: the 108 members. With `FNAME = Y` DSSAT named its summary `CAPE2002.OSU`, kept as `Summary.OUT` | `Summary.OUT`; `CAPE8437.WTH.gz` (the weather file, compressed) and `KZ.SOL` (the profile `KZ01826030`), which the other CAPE folders use too |
+| `cape2002_forecast_daily/` | The same, treatment 2 only, with `NYERS = 10` (2010 to 2019) and the daily outputs on (`VBOSE = Y`, `GROUT`, `WAOUT`, `NIOUT` and `OVVEW` = `Y`, `FROPT = 1`) | Every day of ten members with CENTURY | `Summary.OUT`, `PlantGro.OUT`, `SoilWat.OUT`, `SoilNi.OUT` (compressed), `WARNING.OUT` |
+| `cape2002_forecast_g/` | `CAPE2002.FCX` with `MESOM = G`, treatments 1 to 3 | The three forecasts over the 36 years in one session: 108 runs. IPWTH reads the file in two batches of up to 10 000 records; the members from 2011 take their weather from the second | `Summary.OUT` |
+| `cape2002_forecast_g_daily/` | The same, treatment 2 with `NYERS = 10` and the daily outputs on, as `cape2002_forecast_daily` | Every day of ten members (across the two batches), the reports and the messages | `Summary.OUT`, `PlantGro.OUT`, `PlantN.OUT`, `SoilWat.OUT`, `SoilNi.OUT`, `Weather.OUT`, `Mulch.OUT`, `PlantGr2.OUT`, `PlantGrf.OUT`, `OVERVIEW.OUT` (compressed), `Evaluate.OUT`, `Plantsum.OUT`, `RunList.OUT`, `WARNING.OUT`, `INFO.OUT` |
+| `cape2002_forecast_g_branches/` | `CAPE2002.FCX` with `MESOM = G`, five treatments of treatment 1 with a level of simulation controls each (`VBOSE = N`, `GROUT = Y`): a forecast date on the start (January 1, 2020; four years); missing (four years); on August 27, after the weather (four years); a pre-season forecast of 2021 (`SDATE`, the planting window and `HLAST` a year later, forecast date missing, five years: 2016 to 2020); one year of ensemble (July 1, `NYERS = 1`). The second to the fourth are sown from June 18 to 28 | The edges of `ModForecast.f90` (see below) | `Summary.OUT`, `Weather.OUT` (compressed), `WARNING.OUT` |
+| `ufga8201_forecast_m/` | `UFGA8201.MZX` moved to 1987, `NYERS = 5`, forecast from April 15, 1987, treatments 1 and 4 | Maize, measured weather of files of one year: the member of each year reads `UFGA82..8601.WTH` (`UFGA8201.WTH` of `inputs/`, the others and `UFGA8701.WTH` of `ufga8201_seasons_n6/`; DSSAT ran with copies in the folder) | `Summary.OUT`, `PlantGro.OUT`, `SoilWat.OUT`, `Weather.OUT`, `OVERVIEW.OUT`, `MgmtEvent.OUT` (compressed), `Evaluate.OUT`, `RunList.OUT`, `WARNING.OUT`, `INFO.OUT` |
+| `ufga8201_forecast_g/` | `UFGA8201.MZX` moved to 1984, `NYERS = 2`, forecast from April 15, `WTHER = G`, treatments 1 and 4 | Weather generated beforehand: the observed weather from `UFGA8401.WTH` (`ufga8201_seasons_n6/`), the ensemble from `UFGA8201.WTG` (`inputs/`) and `UFGA8301.WTG` (`dssat-csm-data/Weather/Gen`, in the folder) | `Summary.OUT`, `PlantGro.OUT`, `Weather.OUT`, `OVERVIEW.OUT` (compressed), `WARNING.OUT`, `INFO.OUT`, `UFGA8301.WTG` |
+| `ufga8201_forecast_ws/` | `UFGA8201.MZX` moved to 1987, `NYERS = 5`, forecast from April 15 with WGEN (`WTHER = W`, treatment 1) and SIMMETEO (`S`, treatment 4, its own level), and with WGEN from the start (forecast date February 25, the start; treatment 2, its own level) | The weather generator in a forecast, from `UFGA.CLI` (`inputs/`); the observed weather from `UFGA8701.WTH` | `Summary.OUT`, `Weather.OUT`, `OVERVIEW.OUT` (compressed), `WARNING.OUT`, `INFO.OUT` |
+
+The test runs the treatments of each batch file in one `Session("Y")` and compares every value of
+`Summary.OUT` (with the run, the treatment and the member, `P#`), every day and every column of
+the daily files kept (one table per member), `OVERVIEW.OUT` line by line, `Evaluate.OUT` and
+`Plantsum.OUT` value by value, the events of `MgmtEvent.OUT`, `RunList.OUT`, and the messages of
+`WARNING.OUT` and `INFO.OUT` routine by routine (with the file that a message names left out:
+DSSAT gives the path where it found it, cropsimpy the path it read it from). A forecast date
+before the start (`CAPE2002.FCX` with `FODAT` on December 1, 2019) stops DSSAT ("Forecast date is
+before start of simulation date.", error key `FORCST` in `ERROR.OUT`): the test checks the
+`ValueError`.
+
+### What the runs show of DSSAT-CSM
+
+- **The members.** Each member is a run (`RUNNO` goes on across the treatments of the batch file)
+  and a replication (`REPNO`, the `P#` of `Summary.OUT`, from 1 in each forecast); `MULTI`
+  stays 0 (1 with one year of ensemble), so every member is a first season for the modules:
+  the dates of the operations do not move, and the warnings of the initialization of the soil
+  organic matter (`SOLORG`) come in every member. The start, the planting and the operations
+  are those of the forecast year. The input module runs once a forecast (the `IPEXP` warning of
+  `PHOTO`), `RunList.OUT` has one line with the number of years, CSM rewrites the header of each
+  member (`MULTIRUN`) and OPVIEW that of each maize member on its planting day. `MgmtEvent.OUT`
+  has the header of the run in the first member only (`MgmtOps`: `INDEX('FQNY',RNMODE) <= 0 .OR.
+  RUN == 1`). `WYEAR` of `Summary.OUT` is the year of the member, and `WSTA` the weather file it
+  read last: `CAPE8437`, `UFGA8201` to `UFGA8601` (the files of one year, and the `.WTG`), or
+  `UFGA.CLI` with the generator. `Weather.OUT` gives in `WDATE` the day of the ensemble whose
+  weather the day takes.
+- **The weather of the season** is read once, in the first member of each forecast
+  (`FCAST_STORE`): IPWTH reads the station header of the file again for it (its `INFO` note), and
+  checks the records then (the radiation below 1 MJ/m2 of January 2, 2020 is written once,
+  dated with the start). The ensemble re-reads the station header in its first member too. The
+  day before the start takes the record of that day; with a file of one year that starts on
+  January 1, IPWTH would take the last record of the file.
+- **The ensemble** is the `NYERS` years before the forecast year. On the forecast date a member
+  takes the same day of the year of its year, and then the next days of that year: when the
+  forecast year is a leap year and the member's is not (or the other way round), the member
+  takes its weather one calendar day off (`CAPE2002`: July 1, 2020 is day 183, which is July 2
+  in 2010). The generator (`W`, `S`) is seeded in the first member of each forecast and is not
+  called before the forecast date: from it, `WGEN` goes on from where the first day left it,
+  catching up a month at a time.
+- **The edges.** A missing forecast date is the day after the last record of the weather file
+  (August 17, 2020); if that is before the start, the forecast date is the start, with the
+  warning `FORCST` ("Pre-season forecast."). In this mode IPWTH looks for the record of a day
+  without checking the dates before it, and a day that the file lacks keeps the weather of the
+  day before: a forecast date after the weather repeats the last record (August 16) from August
+  17 to the forecast date, and the member of 2020 of the pre-season forecast repeats it to the
+  end of the season (with its 0.7 mm of rain a day). Past the end of a file of fewer than 10 000
+  records the run stops (errors 10 and 30 of `WeatherError` stop DSSAT in this mode). With a
+  forecast date on the start, the weather of the day before the start is that of the member's
+  year.
+- **The methods of the weather.** `M` reads the ensemble from the same file (a long file) or from
+  the file of each year (IPWTH writes the year of the member in the name of a file of one
+  season); `G` reads the observed weather from the `.WTH` of the forecast year and the ensemble
+  from the `.WTG` of each year, whose names the input module and IPWTH build in the same way; `W`
+  and `S` read the observed weather from the `.WTH` and generate the rest. The input module also
+  checks that the `.WTG` of the forecast year exists (`UFGA8401.WTG`), which no member reads.
+
+### Known differences
+
+- `cape2002_forecast_daily` (CENTURY): `NLCC` of `SoilNi.OUT` on day 189 of 2020 of the member of
+  2013, at a print tie (1.1748 kg/ha against 1.18); the assimilation of the member of 2010
+  (`AWAD`, `CARBOA` of CSCER) on days 227 and 229 of 2020, 0.02% above DSSAT's at the rounding
+  of 0.05 kg/ha (30.5548 against 30.5, 21.9536 against 21.9), and its radiation use efficiency
+  (`PARUD`) on day 230 at a print tie (0.3252 against 0.32): in the last days of the grain
+  filling the N stress of photosynthesis grows from 0.59 to 0.89 in four days, and the N that
+  CENTURY mineralizes, in double against single precision (see "The CENTURY organic matter"),
+  moves it in its third decimal.
+- `cape2002_forecast_g_daily`: `NLCC` of `SoilNi.OUT` on day 225 of 2020 of the member of 2013,
+  1.0546 kg/ha against 1.06: the nitrate leached that day, 0.239 against about 0.245, which the
+  next day makes up for (1.76 on day 226 in both); the drainage agrees. In `OVERVIEW.OUT`, the
+  line of the soil of every member (the reader of `KZ.SOL` drops the blanks that begin its
+  description, `   ISRIC soilgrids + HC27`, which `OPHEAD` writes) and the grain number of the
+  member of 2013, 1846.5025 per m2 against less than 1846.5 in DSSAT, a print tie. The note of
+  `SOILDYN` in `INFO.OUT` lacks the same blanks.
+- `ufga8201_forecast_g`: the water stress of photosynthesis and growth of the second member of
+  treatment 4 on day 156 of 1984 (`WSPD` 0.01755 against 0.017, `WSGD` 0.346 against 0.345),
+  at a print boundary.
+- `ufga8201_forecast_ws`: the biomass at maturity of the first member of treatment 4, 18745.4965
+  kg/ha against 18746 in DSSAT, a print tie on four lines of `OVERVIEW.OUT`, and its
+  evapotranspiration from planting to harvest (641.0 against 641.1) on another.
+
+### Other runs compared with DSSAT-CSM and not kept
+
+In the folders above, the daily files that are not kept were compared too: `ET.OUT`,
+`SoilTemp.OUT`, `N2O.OUT`, `GHG.OUT`, `SoilWater.OUT` and `Measured.OUT` of
+`cape2002_forecast_g_daily`, and every daily file of the three maize forecasts. They agree but
+for differences of the kinds of the single runs: `ETAA` of `ET.OUT` on day 155 of 2020 in every
+member (0.7444 against 0.745), which treatment 2 of `CAPE2002.FCX` run alone in mode `C` with the
+observed weather has too; values of `N2O.OUT` in most members (5 in that run alone); `CO2END` of
+`GHG.OUT` in the maize; and the stress factor of photosynthesis of the first member of
+treatment 2 of `ufga8201_forecast_ws` on day 102 of 1987 (`WSPD`, 0.1175 against 0.117). The NO
+pulse of the first rain on a dry soil (`nox_pulse`) compared the rain with 0.1 mm in double
+precision: a day of generated rain of 0.1 mm (a `REAL`, 0.10000000149) started a pulse that DSSAT
+does not start, in the fourth member of treatment 1 of `ufga8201_forecast_ws`; it compares in
+single precision now (`cropsimpy.soil.ghg`).
+
+## The site of a run in `Summary.OUT` (`tests/test_summary_site.py`)
+
+A line of `Summary.OUT` starts with the identifiers and the site of the run (format 500 of
+`OPSUM`): `RUNNO TRNO R# O# P# CR MODEL EXNAME TNAM FNAM WSTA WYEAR SOIL_ID XLAT LONG ELEV`.
+cropsimpy gives them in `Summary.site` (`cropsimpy.crops.summary.SiteData`). The test compares
+them with the `Summary.OUT` files of existing reference runs, as values (read by their fixed
+widths, `cropsimpy.io.out.read_summary_text`) and as the text of the first 150 characters of the
+line (`site_text`); no run was added:
+
+| What | Folders |
+| ---- | ------- |
+| Wheat, barley, maize, a fallow | `ksas8101_trt3`, `iebr8201_trt3`, `ufga8201_trt4`, `ebpl8501_fallow_g_trt4` |
+| Generated weather (`W`, `S`), with the coordinates of the field or of the climate file; a `.WTG` file | `ufga8201_wther_w_trt1`, `ufga8201_wther_s_trt1`, `ksas8101_wther_s_nitl_trt3`, `iebr8201_wther_w_mwcz_trt1`, `ufga8201_wther_g_trt1` |
+| The last treatment of each experiment that cropsimpy runs (its line of the run in mode `A`) | the 14 `*_experiment` folders of the maize, wheat and barley experiments |
+| Seasonal runs (one weather file a season, WGEN and SIMMETEO weather) | `ufga8201_seasons_n6`, `ufga8201_snx_w`, `dtcm0301_snx_s`, `roro7401_seasons_n`, `roro7401_seasons_c`, `roro7401_seasons_w` |
+| A sequence (maize and fallow, two replications, WGEN weather) | `ebaf1101_sequence` |
+| A session of six treatments | `ksas8101_session_a` |
+| Forecasts: the weather year of each member of the ensemble | `ufga8201_forecast_m`, `ufga8201_forecast_ws`, `ufga8201_forecast_g`, `cape2002_forecast_g` |
+
+Where `OPSUM` takes each value: the run (`CONTROL % RUN`); the treatment, the rotation component
+and the option of the treatment line of the temporary file (`N`, `R`, `O` of the experiment
+file; `R#` is 0 in `SIAZ9501`, whose treatments say so); the replication (`CONTROL % REPNO`); the
+crop and the model of the run (`CRGRO048` for a fallow); the first eight characters of the
+experiment code; the first 25 of the treatment name (of the component in a sequence); the field
+and the soil of the field (those of the first run in a sequence, whose later runs read no field);
+the weather station, the name of the weather file of the season as the weather module puts it
+when the season starts (the climate file with generated weather, the `.WTG` file; in a sequence
+the file read last, as the weather module returns at once in the runs after the first); the year
+of the weather of the season (`WYEAR` of `WEATHR`: of the start of the simulation, or of the
+member of the ensemble in a forecast); and the latitude, longitude and elevation as
+text, as the modules put them in `ModuleData`. The input module puts those of the field
+(`IPFLD`) when the coordinates are valid (a latitude within 90 degrees, a longitude within 180,
+not both zero), the elevation when it is above -99 (without valid coordinates, also not zero);
+`-99` otherwise. When the season starts, the weather module puts those of the station header of
+the weather file it read (`IPWTH`, under the same rules, the text of the first word of each
+column) or of the climate file (`WGENIN`, `SIMMIN`: the numbers written `F9.4` and `F6.0`,
+`16.4700`, `823.`) for what the field did not give, and they stay from one run to the next. So
+the field of `UFGA8201`, whose experiment file has the latitude and the longitude swapped, gives
+`-82.3689` and `29.638`; `IBWA8302.WTH` gives `21.00`, `-158.00` and an elevation of `-99`;
+`FLSC8101.WTH` an elevation of `0`; `MTBO7701.WTH` `-109.0`. cropsimpy keeps the text that the
+readers of the experiment file and of the weather file read (a number of an object built in
+Python, or changed after it was read, is written in its shortest form). Every value of every run
+agrees.
+
+## The comma-separated files (`*_csv_*/`, `tests/test_csv_outputs.py`)
+
+With the output switch `FMOPT = C` DSSAT writes comma-separated files instead of the text files of
+the same routines (`Utilities/CsvOuts/`). cropsimpy writes them from its results
+(`cropsimpy.io.csvout.write_csv`). The reference runs are variants of earlier reference runs,
+written with `Experiment.to_filex` from the experiment file of the folder named, with `FMOPT = C`
+and `VBOSE = D` (every daily file every day) on the simulation controls of the treatment, and
+nothing else changed but where the table says so:
+
+```python
+experiment = Experiment.from_filex("ksas8101_trt3/KSAS8101.WHX")
+outputs = experiment.simulation_control(experiment.treatment(3).sm).outputs
+outputs.fmopt, outputs.vbose = "C", "D"
+experiment.to_filex("ksas8101_csv_trt3/KSAS8101.WHX")
+```
+
+```bash
+dscsm048 CSCER048 C KSAS8101.WHX 3
+dscsm048 CSCER048 A KSAS8101.WHX   # ksas8101_csv_session_a: every level of simulation controls
+```
+
+| Folder | Made from | What it exercises | Files kept |
+| ------ | --------- | ----------------- | ---------- |
+| `ksas8101_csv_trt3/` | `ksas8101_trt3`, wheat with N | Every file of CSCER (`plantgro`, `plantn`, `plantgr2`, `plantgrf`, `evaluate`) and of the soil | 13 files, all but `n2o.csv` |
+| `iebr8201_csv_trt3/` | `iebr8201_trt3`, barley | The files of CSCER | `plantgro`, `plantn`, `plantgr2`, `plantgrf`, `evaluate`, `summary` |
+| `ufga8201_csv_trt4/` | `ufga8201_trt4`, maize with N | Every file of CERES-Maize, `OPSUM` and the soil | 13 files |
+| `ufga8201_water_csv_trt1/` | `ufga8201_water_trt1`, water only | `plantn.csv` of zeros, no N files | `plantgro`, `plantn`, `et`, `soilwat`, `soiltemp`, `summary`, `EnvSum`, `evaluate` |
+| `ebpl8501_fallow_csv_trt4/` | `ebpl8501_fallow_g_trt4`, a fallow | No file of the crop but `evaluate.csv` | `evaluate`, `summary`, `soilwat`, `et`, `soilni`, `soilorg`, `mulch` |
+| `ksas8101_flood_csv_trt3/` | `ksas8101_flood_trt3`, a flooded field | The evaporation of the flood in `et.csv` | `et`, `soilwat`, `summary`, `plantgro` |
+| `ufga8201_mesev_s_csv_trt4/` | `ufga8201_trt4`, `MESEV = S` | The evaporation of each layer | `et`, `summary` |
+| `iuaf9901_mesev_s_csv_trt4/` | `iuaf9901_trt4`, `MESEV = S` | 11 soil layers: the tenth columns (`ES10D`, the sum of layers 10 and 11; `NI10D`, `TS10D`, `SW10D`, `NDN10`...) | `et`, `soilni`, `soiltemp`, `soilwat`, `n2o`, `plantgro`, `summary` |
+| `ufga8201_csv_fropt3_trt4/` | `ufga8201_trt4`, `VBOSE = Y`, `FROPT = 3`, `CAOUT = Y` | The daily files every three days, with the means of `OPSPAM` | `et`, `mulch`, `n2o`, `soilwat`, `plantgro`, `soilorg`, `summary` |
+| `ksas8101_csv_session_a/` | `inputs/KSAS8101.WHX`, mode `A` | Six runs in one file | `summary`, `evaluate`, `mulch` |
+| `ksas8101_century_csv_trt3/` | `inputs/KSAS8101.WHX` with `MESOM = P`, `VBOSE = D` and the output switches on, treatment 3 | The pools of CENTURY (`somlitc.csv`, `somlitn.csv`) and its `soilorg.csv` | `somlitc`, `somlitn`, `soilorg` |
+
+Each folder keeps the experiment file, `OUTPUT.LST` and the files of the last column (the daily
+ones compressed, `.csv.gz`).
+
+**What is compared.** The header line, the number of lines and of fields of every line, and every
+field: the identifiers of the runs, the integers and the texts as text; the real values, which
+DSSAT writes with the nine significant digits of their single-precision value (`G0`), at the
+precision of the text file of the same routine (the decimals of its format, and a part in ten
+thousand): cropsimpy computes in double precision, and the further digits differ (a stress factor
+of 1 - 0.99999988 is 1.2e-7 in DSSAT and zero in cropsimpy). About 70% of the values are the same
+text (53% to 86% by run). The format `g0` was checked against gfortran 13 (a program that writes edge
+values), and on every real value of the files kept: written again from its single-precision value
+it is the same text. `OUTPUT.LST` of each run, and the rules of `cropsimpy.core.outputs`.
+
+**What the runs show of DSSAT-CSM.**
+
+- With `FMOPT = C` the routines that write a comma-separated file do not write their text file:
+  `SoilWat.OUT`, `SoilTemp.OUT`, `ET.OUT`, `SoilNi.OUT`, `N2O.OUT`, `Weather.OUT`, `Mulch.OUT`,
+  `SoilOrg.OUT`, the `PlantGro.OUT` and `PlantN.OUT` of CERES-Maize, and `OPSUM`'s
+  `Summary.OUT` (`Version.OUT` instead), `Evaluate.OUT` and `EnvSum.OUT`; nor `SoilWater.OUT`,
+  which has no comma-separated file. CSCER writes its text files too. `GHG.OUT`, `Methane.OUT`,
+  the balances, `MgmtOps.OUT`, `MgmtEvent.OUT`, `FloodW.OUT`, `FloodN.OUT` and `SoilDyn.OUT` are
+  written as usual. `OUTPUT.LST` lists the comma-separated files but `EnvSum.csv`.
+- The files are written at the end of the session, from the lines of every run. Their headers
+  name the soil layers by the largest number of layers of the runs (at least 4 and at most 10 in
+  most files; every layer in `et.csv` and `n2o.csv`, the tenth being the sum of the others in
+  `et.csv`); the lines have the layers of their run. The files of the crop are those of the crop
+  model of the last run: a session that ends with a fallow writes no `plantgro.csv`, and the
+  lines of the maize before it are lost. The header of `evaluate.csv` of `OPSUM` has the headings
+  of the last run and is padded to 700 characters.
+- `G0` writes nine significant digits, the trailing zeros kept, an exponent below 0.1 and from
+  10^9 (`0.600464344E-1`); the integers that the routines round (`NINT`) and the texts as they
+  are, with their blanks (`TNAM` in 25 characters, the coordinates right-justified in 15, the
+  `A6` and `A8` values of `Csopline` and of `Evaluate.OUT`); the blanks of the whole line on its
+  left are removed, which takes those of the first value of a line of `evaluate.csv`.
+- The identifiers: `ROTNUM` of the daily files is `CONTROL % ROTNUM`, 0 but in a sequence; the
+  daily files of CSCER have `TN RN SN ON REP CN` under the header `TRTNUM ROTNUM REPNO ON REP CN`.
+- `n2o.csv` has a line every day, also with `FROPT` > 1 (`OpN2O` writes it outside the test of
+  the frequency); `mulch.csv` has not the last day that `OPMULCH` adds to `Mulch.OUT` at the end
+  of the season.
+- `somlitc.csv` and `somlitn.csv` are written by `OPSOMLIT_C` in the block of its N file: both
+  need the N outputs (`NIOUT`) and the N balance, whatever the carbon outputs. `CsvOutSomC`
+  writes the metabolic litter C of the top five layers and the structural litter C of the profile
+  and of the five layers as `REAL`s (it passes `MET`, `TSTRUCC` and `STR`, not their `NINT`), and
+  its format has one item more than its values: every line of `somlitc.csv` ends with a comma.
+  Its header names the columns `SCS20D`, `C%20D`, `L%20D`, `SC5D`... where `SOMLITC.OUT` has
+  `SC%20D`, `SL%20D`, `SC5+D`, and that of `somlitc.csv` begins `RUN,EXP,TR,RN,REP`.
+
+**What only the comma-separated files hold** (and cropsimpy keeps in
+`SimulationResult.csv_values` when one is asked for, or derives from the records):
+
+- `et.csv`: the root water uptake (`TRWUD`, `TWUPD`) and the evaporation of each layer also with
+  `MESEV = R`, whose layers evaporate nothing (zeros: the method of Ritchie takes the evaporation
+  from the top layer without them); the crop coefficients over the reference evapotranspiration
+  also when it is -99 (with the methods that are not ASCE's), which `ET.OUT` writes as -99; the
+  means over the days of a line, as `OPSPAM` sums them.
+- `soilwat.csv`: the real values of the water in the profile, the extractable water (in cm), the
+  runoff, the drainage, the rain, the irrigation and the depth of the water table, which
+  `SoilWat.OUT` rounds, and a depth of zero on the line of the initial conditions.
+- `summary.csv`: the identifiers and the site; the values before `PrintText` and `PrintFlex` (a
+  productivity of zero, for a crop without yield, that `Summary.OUT` writes -99, and the
+  environment of the season of `OPSTRESS`), the economic yield unrounded.
+- `EnvSum.csv`: the values of the five phases as `OPSTRESS` sent them (also those that are not
+  positive, -99 in `EnvSum.OUT`), and the names of the phases.
+- `evaluate.csv`: the crop group (`CG`, the last two characters of the experiment code, part of
+  `EXCODE` in the text file), in a column of its own.
+- `soilni.csv` has always ten layers: those that `SoilNi.OUT` prints (at least 4, at most 10; with
+  ten or more `SoilNi.OUT` prints the tenth too, as `NI10`), then `-99`. No value is only there.
+- Lacking from them: `n2o.csv` names `N2OGED`, `N2GED`, `NOGED` `N2OED`, `N2ED`, `NOED`;
+  `soilni.csv` has no `NT1D`..., `NURTD`, `TDNC`; `soilwat.csv` no `DTWTM`, `LATFC`, `ROSD`;
+  `weather.csv` no `OZON7`, `WDATE`.
+
+**Known differences.** Integers that DSSAT rounds, and six-character texts of `Csopline`, of values
+at a rounding tie: DSSAT's single-precision value is on the other side of it (the grain of
+`ksas8101_csv_trt3`, 4848 in DSSAT and 4847.494 kg/ha in cropsimpy; `PRCM` of
+`iuaf9901_mesev_s_csv_trt4`, 679.5 mm, 679.49994 in DSSAT's sum). The text files print the same
+digits, and their tests compare cropsimpy's unrounded value with them. The test lists each one by
+run, line and column (33 in the single runs, most in `plantgro.csv` of CSCER, and 5 in the
+session; three in `ksas8101_century_csv_trt3`, integers of CENTURY's totals). And the methane
+of the flooded field (`CH4EM` of `ksas8101_flood_csv_trt3`, see "Flooded fields and methane").
+
+**Not produced.** The comma-separated files of modules that cropsimpy does not have yet:
+`plantc.csv` (CROPGRO), `plantp.csv` and `soilpi.csv` (phosphorus), `etphot.csv` (`PHOTO = L`),
+and those of the other crop models.
+
+## The CENTURY organic matter (`*_century*/`, `cape840*_n3/`, `quky1101_crash/`, `tests/test_century.py`)
+
+With `MESOM = P` DSSAT-CSM simulates the soil organic matter with its CENTURY-based module
+(`Soil/CENTURY_OrganicMatter/`, `cropsimpy.soil.century`): litter (metabolic and structural, with
+lignin) and microbial organic matter on the surface, and litter and three pools of organic matter
+(microbial, intermediate, passive) in each layer, initialized from the organic carbon, the
+texture and the history of the field (`SOMFR048.SDA`, `SOMFX048.SDA`), with the residues, the
+senesced matter and the tillage of the season. Its outputs are `SOMLITC.OUT` and `SOMLITN.OUT`
+(the pools every `FROPT` days), `SOMLIT1.OUT` (every layer every day, `VBOSE` `A` or `D`),
+`SoilOrg.OUT`, the balance of the organic N (`SoilNoBal.OUT`, CENTURY's version) and of the
+carbon (`SoilCBal.OUT`, `SoilCBalSum.OUT`, `SoilNBalSum.OUT`), and `somlitc.csv` and
+`somlitn.csv` with `FMOPT = C`. The phosphorus of the module runs only with `PHOSP = Y`, which
+cropsimpy refuses.
+
+The variants were made with `Experiment.from_filex(...)`, `methods.mesom = "P"` on every level of
+simulation controls, every output switch on (`VBOSE = D`, `GROUT`, `CAOUT`, `WAOUT`, `NIOUT`,
+`MIOUT`, `OPOUT` = `Y`), and `to_filex(...)`; the residues and tillage variant took the tillage of
+`ksas8101_till_trt6` and the residues of `ksas8101_resid_d_trt3` (`RESID = D`) for every
+treatment. DSSAT ran each FileX in mode `A` (every treatment in one session), the variant with
+`FROPT = 5` in mode `C`, the sequences and the seasonal runs from a batch file:
+
+```bash
+dscsm048 MZCER048 A EBPL8501.MZX
+dscsm048 CSCER048 C KSAS8101.WHX 3      # ksas8101_century_fropt5, ksas8101_century_csv_trt3
+dscsm048 Q BATCH.v48                    # the sequences
+dscsm048 CSCER048 N BATCH.v48           # cape8404_n3, cape8405_n3
+```
+
+| Folder | Run | What it exercises | Files kept |
+| ------ | --- | ----------------- | ---------- |
+| `ebpl8501_century/` | `EBPL8501.MZX` (`inputs/`), the four treatments with `MESOM = P` | Maize after a green manure applied as residue, and the fallow plots | `Summary.OUT`, `SOMLITC.OUT`, `SOMLITN.OUT`, `SoilOrg.OUT`, `PlantGro.OUT`, `SoilNi.OUT`, `Mulch.OUT`, `SoilNoBal.OUT`, `SoilCBal.OUT`, `SoilNBalSum.OUT`, `SoilCBalSum.OUT`, `WARNING.OUT`, `INFO.OUT` |
+| `ksas8101_century/` | `KSAS8101.WHX` (`inputs/`), the six treatments | Wheat with the N balance; what CENTURY keeps from one run to the next | the same, `GHG.OUT` instead of `Mulch.OUT` and `SoilCBal.OUT` |
+| `ksas8101_century_water/` | The same with `NITRO = N` | CENTURY without the N balance: no N file | `Summary.OUT`, `SOMLITC.OUT`, `SoilOrg.OUT`, `SoilWat.OUT`, `SoilCBal.OUT`, `SoilCBalSum.OUT`, `WARNING.OUT` |
+| `ksas8101_century_potential/` | The same with `WATER = N` | CENTURY does nothing without the water balance | `Summary.OUT`, `WARNING.OUT` |
+| `ksas8101_century_till/` | Tillage and residues (one applied on the surface, one incorporated) in every treatment | `RPLACE_C`, `INCORPOR_C` and the mixing of the soil, the disturbance of the soil (`DOCULT`) | `Summary.OUT`, `SOMLITC.OUT`, `SOMLITN.OUT`, `SoilOrg.OUT`, `Mulch.OUT`, `SoilNi.OUT`, `WARNING.OUT` |
+| `ksas8101_century_flood/` | Treatment 3 flooded, as `ksas8101_flood_trt3` | The methane module, which CENTURY calls | `Summary.OUT`, `SOMLITC.OUT`, `SOMLITN.OUT`, `Methane.OUT`, `SoilNi.OUT`, `WARNING.OUT` |
+| `ksas8101_century_fropt5/` | Treatment 3, `FROPT = 5`, mode `C` | The lines every five days and on the last day; the pools of every layer | `Summary.OUT`, `SOMLITC.OUT`, `SOMLITN.OUT`, `SoilOrg.OUT`, `SoilCBal.OUT`, `SoilNoBal.OUT`, `SOMLIT1.OUT` |
+| `ufga8201_century/`, `iebr8201_century/` | `UFGA8201.MZX`, `IEBR8201.BAX` (`inputs/`), every treatment | Maize and barley | `Summary.OUT`, `SOMLITC.OUT`, `SOMLITN.OUT`, `WARNING.OUT`; `PlantGro.OUT`, `SoilWat.OUT`, `SoilNi.OUT` of the maize, `GHG.OUT` of the barley |
+| `ghwa0401_century/` | `GHWA0401.MZX` of `dssat-csm-data` with `PHOSP = N`, the nine treatments | DSSAT's maize of Wa, Ghana, which asks for CENTURY and phosphorus: CENTURY with a soil analysis | `Summary.OUT`, `SOMLITC.OUT`, `SOMLITN.OUT`, `SoilNi.OUT`, `WARNING.OUT`; `GH.SOL`, `GHWA0301.WTH` and `GHWA0401.WTH` (compressed) |
+| `ufga8201_century_sequence/` | `UFGA8201.SQX`, written by hand: the maize of treatment 4 in 1982, a fallow with a residue applied on the surface, a moldboard plow and a residue incorporated with a disk, rainfed maize in 1983, and the first component again in 1984 (`NYERS = 2`); `UFGA8301.WTH` and `UFGA8401.WTH` of `ufga8201_seasons_n6/` | A sequence with CENTURY, residues and tillage | `Summary.OUT`, `SOMLITC.OUT`, `SOMLITN.OUT`, `SoilOrg.OUT`, `PlantGro.OUT`, `SoilNi.OUT`, `Mulch.OUT`, `MgmtOps.OUT`, `WARNING.OUT` |
+| `quky1101_century/` to `quky1103_century/` | `Sequence/QUKY110N.SQX` with `PHOTO = C` in the fallow (see below); its outputs named after the experiment (`FNAME = Y`) | DSSAT's sequences of wheat, fallow and maize of Kingaroy with CENTURY | `QUKY110N.OSU` (`Summary.OUT`), `.OPG`, `.OSN`, `.OLC`, `.OLN`, `.OSC`, `WARNING.OUT`; `QU.SOL`, `QDKY1101.WTH` and `QDKY1201.WTH` in `quky1101_century/` |
+| `quky1101_crash/` | `Sequence/QUKY1101.SQX` as distributed | The wheat, and the stop at the fallow | `PlantGro.OUT`, `SOMLITC.OUT` (of the wheat) |
+| `cape8404_n3/`, `cape8405_n3/` | `ClimateChange/CAPE8404.SNX` and `CAPE8405.SNX` with `NYERS = 3` instead of 36, mode `N` | DSSAT's seasonal examples with CENTURY (wheat of Petropavl, CO2 by N; temperature offsets) | `CAPE840N.OSU`; the weather and the soil of `cape2002_forecast/` |
+| `ksas8101_century_csv_trt3/` | see "The comma-separated files" | | |
+
+**What is compared.** Every value of `Summary.OUT`; every day and every column of the daily files
+kept, run by run (in a sequence the runs are one table, but the crop files, whose header each
+crop model writes); the daily tables and the seasonal reports of `SoilNoBal.OUT` and
+`SoilCBal.OUT`, line by line, and the lines of `SoilNBalSum.OUT` and `SoilCBalSum.OUT` (the
+balances within their bounds, as in "The reports of the soil modules"); `SOMLIT1.OUT` line by
+line; the messages of `WARNING.OUT` and `INFO.OUT`, routine by routine (without trailing
+blanks); which of the CENTURY files DSSAT writes (`written.txt`); the summaries of the seasonal
+runs. The test of `quky1101_crash` checks that cropsimpy stops at the fallow and that the wheat
+before it agrees day by day; a fallow with `PHOTO = L` first in a session (`EBPL8501.MZX`
+treatment 4 run alone with `PHOTO = L`) stops DSSAT ("Treatment not found in input file", error
+key `ETPINP`) and cropsimpy (`ValueError`).
+
+**What the runs show of DSSAT-CSM.**
+
+- **Without the water balance** CENTURY returns at once in every phase: no `SOMLITC.OUT`, no
+  `SoilOrg.OUT`, no carbon balance, no methane, and `RECM`, `OCTAM` and `OCAM` of `Summary.OUT`
+  stay -99. Without the N balance it has no N to give: `SOMLITN.OUT` and `SoilNoBal.OUT` are not
+  written, and `SoilCBal.OUT` does not close: its CO2 of the decomposition is zero.
+- **Its quirks, reproduced.** `LITDEC_C` passes the lignin of the structural litter to the
+  intermediate pool with a C:N ratio that it never sets (zero: no N flows with it); the
+  fraction of structural litter of the surface (`FRLSTR(SRFC)`) is computed in the seasonal
+  initialization only; `CE_RATIO_C` changes the C:N ratio of the flow from the microbial to the
+  intermediate pool of the soil for the next layers; `SoilCNPinit_C` takes the N of the initial
+  residues into a local variable (no N leaves the mineral pool), and the disturbance of the soil
+  starts each season from it; the depth of a residue application (`OMAData % ResDepth`) is an
+  integer; the note on default N concentrations of residues (`RPLACE`, `OM_Place`) comes once a
+  session, and once a run rejects the total N of a soil analysis (`UseDefaultN` of `SOMINIT_C`)
+  the runs after it in the session take the default N of the pools too. The pools are
+  `REAL`s: cropsimpy keeps them in single precision, initializes them operation by operation in
+  single precision (`SOMINIT_C`, `SoilCNPinit_C`, `SOMFRAC_INIT`) and adds them up in single
+  precision (`TSOMLIT_C`, `OPSOMLIT_C`), so that their totals and the mulch they make are
+  DSSAT's.
+- **The residues of the crop before** (`HARVRES`). `SoilNoBal_C` starts the balance of a run
+  after the first with the residues of the crop of the run before, which `SOILCBAL`, called just
+  before it, sets to zero outside a sequence when it runs (with the carbon outputs and a
+  verbosity other than 0): in a session of mode `A` the N balance has them only when `CAOUT = N`.
+  CSCER gives the lignin of the senesced leaves and stems of the last day before the end of the
+  green leaf area to the harvest residue: its surface lignin is never set to zero.
+- **Sequences.** The input module keeps the switches of the first run in the runs after it
+  (`FILL_ISWITCH`): the water and N balances, the CO2, the weather, the organic matter and every
+  method but the photosynthesis (`EVAPO` of the maize of `QUKY110N` is `F`, that of the wheat,
+  `R`, is used). With CENTURY it does not turn off the effects of the mulch (`MEINF = N` is for
+  the CERES organic matter). `OPMULCH` and `OPSOMLIT_C` write the line of the initial conditions
+  in every run (`OPSOMLIT_C` sets `DOPRINT` to leave it out and does not look at it in that
+  phase). SOILDYN takes the tillage option and the number of tillage operations of each run
+  before it skips its initialization: the tillage of a fallow of a sequence changes the soil
+  (cropsimpy tilled no run after the first before, with either organic matter).
+- **`QUKY1101.SQX` to `QUKY1103.SQX`** stop DSSAT with a floating point exception at the
+  initialization of run 2, the fallow (DSSAT is built with `-ffpe-trap=invalid,zero,overflow`,
+  `cmake/Modules/SetFortranFlags.cmake`). The fallow keeps `PHOTO = L` (the input module changes it
+  to `C` for the models but CROPGRO's, which a fallow uses), and SPAM's initialization calls
+  `ETPHOT`, whose `ETINP` reads the leaf angle from the section `!*PHOT` of the species file of
+  the input module: the fallow has none, and the input module kept `WHCER048.SPE` of the wheat,
+  which lacks the section (`FIND` returns at the end of the file and the error is not checked).
+  The leaf angle is zero and `LFANGD(2) = 0.974*(1.0-1.109*EXP(-1.037*LFANGB))**1.408` raises a
+  negative number to a real power. The CERES organic matter (`MESOM = G`) stops the same way; with
+  `PHOTO = C` in the fallow, or a build without the trap, the three runs complete with the same
+  outputs. DSSAT's buffers of the session are lost: `RunList.OUT`, the balances' summaries and
+  `EnvSum.OUT` are empty or missing, the daily files of the wheat are complete. cropsimpy raises
+  `FloatingPointError` naming `ETINP` at the initialization of the fallow, with the runs before
+  it in the attribute `results` of the exception (`simulate_sequence`, `simulate_treatments`); a
+  fallow with `PHOTO = L` first in a session raises `ValueError` (`ETPINP`).
+- **The seasonal examples.** The 504 seasons of `CAPE8404.SNX` (10 treatments) and `CAPE8405.SNX`
+  (4) were compared in full (44 s in cropsimpy) and agree but one value, `CO2EM` of run 170 of
+  `CAPE8404` (240.625 kg/ha against 240.7, see below). They found a knife edge of CSCER: three
+  days of 14.2, 13.5 and 12.95 degree-days on a phyllochron of 45 make 0.99999994 leaves in
+  DSSAT's single precision and exactly one in double, where a new leaf (and its weight per
+  area) begins: CSCER's leaf number is now added up in single precision, operation by operation
+  (`CER_Integrate`), and run 125 of `CAPE8405` agrees.
+- **SOILDYN** changes the bulk density and the water limits of the layers with the organic
+  matter (also with the CERES organic matter); cropsimpy computes it in single precision,
+  operation by operation, as the lower limit of a layer decides the root water uptake on a day
+  when the water of the layer is on it (`UFGA8201` treatments 2 and 6 with CENTURY, day 131 of
+  1982: 0.024999 against 0.02499900199). With it a mean of `EnvSum.OUT` of `SIAZ9501` treatment
+  2 moved to the other side of its print tie (`EPCP3`, 194.5 against 194.6, see
+  `tests/test_mzcer_outputs.py`).
+
+**Known differences** (listed in `tests/test_century.py`, `KNOWN`):
+
+- **Integers at a print tie.** `SOMLITC.OUT`, `SOMLITN.OUT` and `SoilOrg.OUT` print the pools as
+  `NINT` of their single-precision values: a pool within a part in 10^6 of a half kg/ha rounds to
+  the other side now and then (1 to 16 a session; the surface pools of the fallow of `QUKY1102`,
+  see below, on many days). The fluxes of carbon and N between the pools are computed in double
+  precision: the pools drift from DSSAT's in their last single-precision bits.
+- **The daily change of the carbon of the humus** (`CO2END` of `GHG.OUT`): the difference of two
+  totals of about 80 000 kg/ha whose last bit is 7.8 g, in pairs of days (as with the CERES
+  organic matter, see "Flooded fields and methane"); with CENTURY it differs on 2 to 27 days a
+  run, as its pools drift (`humus` in the test).
+- **The immobilization limit.** On day 20 of 1982 in `KSAS8101` treatments 1 and 4 the mineral N
+  of the top layer is 0.1017 kg/ha, just above the 0.1 kg/ha below which CENTURY immobilizes no
+  N (`IMMOBLIMIT_C`): the flows are reduced by the 0.0017 kg/ha above the limit over the N they
+  would immobilize, and a difference in the last digits of the mineral N moves the CO2 of the
+  decomposition of that day by 0.1% (`CO2GED` of `GHG.OUT`, `CO2TD` and `CO2ED` of
+  `Methane.OUT`: 0.6085 against 0.6092).
+- **`QUKY1102`**: the water of layer 3 is 0.190001 in DSSAT and 0.19 in cropsimpy on day 329 of
+  2011, its lower limit (single against double precision, rounded to six decimals), and the root
+  water uptake of CSCER takes water from a layer above its lower limit at full rate: DSSAT's
+  wheat takes water from it on day 330 and cropsimpy's does not (`WUPRD` 0.13 against 0.108, and
+  the stresses and the assimilation of that day). The wheat leaves 4098.08 kg/ha of residue on
+  the surface in DSSAT and 4097.65 in cropsimpy (0.01%, its water uptake since day 202 of 2011
+  differs in the fifth digit), and the surface pools of the fallow and the maize after it are at
+  a print tie of their integers on many days; their N mineralized and immobilized (`NNMNC`,
+  `NIMC` of `SoilNi.OUT`) on some.
+- **`SOMLIT1.OUT`**: 22 of the 3424 lines of `ksas8101_century_fropt5` have a value at a print tie
+  of its two decimals.
+- **The flooded run** of `ksas8101_century_flood` leaves DSSAT's methane on day 312 of 1981, as
+  the CERES organic matter does (see "Flooded fields and methane"), and its `CH4EM`; the nitrate
+  of its top layer differs by a hundredth of kg/ha on five days near the end of the flood.
+- Print ties of the water stress of the grain growth (`WSGD`, `EBPL8501` treatment 1 on day 47
+  of 1985, `QUKY1103` on day 94 of 2012), of the mulch (`MWAD`) and of the N of the top layer.
+
+**Other runs compared with DSSAT-CSM and not kept.** The daily files that are not kept were
+compared too in the sessions above (`ET.OUT`, `SoilTemp.OUT`, `Weather.OUT`, `N2O.OUT`,
+`SoilWat.OUT`, `PlantN.OUT`, `MgmtOps.OUT`, `SoilDyn.OUT`, `SoilWater.OUT`): they agree but for
+values of `N2O.OUT`, which differ in every session as they do with `MESOM = G` (185 values in
+`EBPL8501` with the CERES organic matter), print ties, and the flooded run of
+`ksas8101_century_flood` (`ET.OUT` and `PlantGro.OUT` on day 172 of 1982, the day the flood dries
+out). The sequence of Gainesville was also run with `MESOM = G`: it found the tillage of the
+fallow, which cropsimpy did not apply, and then agreed. The forecast example with CENTURY is in
+"Yield forecast runs". DSSAT's examples with CENTURY and crops that cropsimpy does not have
+(`Sequence/CHWC0012.SQX`, `CHWC0014.SQX`, `MSKB8902.SQX`) were not run.
 
 ## Regenerating
 

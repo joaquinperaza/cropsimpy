@@ -1,0 +1,15 @@
+*Soil Carbon Balance Summary
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 09:20:19
+
+*RUN   1        : RAINFED LOW NITROGEN      MZCER048 UFGA8201    1
+ MODEL          : MZCER048 - Maize
+ EXPERIMENT     : UFGA8201 MZ NIT X IRR, GAINESVILLE 2N*3I
+ DATA PATH      :
+ TREATMENT  1   : RAINFED LOW NITROGEN      MZCER048
+  
+!                             <----------------- Initial State Variables ----------------><------------------ Final State Variables -----------------><----------- Added ----------><---------------- Lost ---------------->
+!                             <-------- SOM-C -------><-------- FOM-C -------><-----CH4--><-------- SOM-C -------><-------- FOM-C -------><-----CH4--><---OM---><Senesced><-HarvRes><----------------- GHG ----------------><--Balance->
+!                                     Surf        Soil        Surf        Soil     Storage        Surf        Soil        Surf        Soil     Storage 
+@Run FILEX               TN CR       SC0Di      SOMCTi       LC0Di       LCTDi     CH4STDi        SC0D       SOMCT        LC0D        LCTD      CH4STD      OMAC     SENCC      HRCH     CO2EC     CH4EC    CH4LCC    CH4COC      CUMBAL
+   1 UFGA8201.MZX         1 MZ        0.00    87080.00        0.00      440.00        0.00        0.00    86743.19        0.00      151.32        0.00      0.00    115.63      0.00    741.12      0.00      0.00      0.00      0.0026

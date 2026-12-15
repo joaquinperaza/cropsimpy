@@ -1,42 +1,104 @@
-"""Environment and stress of the crop from planting to harvest, and resource productivity.
+"""Environment and stress of the crop in each phase, and resource productivity (``OPSTRESS``).
 
 The crop models of the CERES and CROPGRO families report, at the end of the season, the mean
-weather and the water used between planting and harvest, and the dry matter and the yield
-produced per unit of rain, evapotranspiration, transpiration, irrigation and nitrogen. (The
-CROPSIM models, CSCER among them, compute these themselves.)
+weather, the water used and the mean stresses between planting and harvest and in each
+development phase, and the dry matter and the yield produced per unit of rain,
+evapotranspiration, transpiration, irrigation and nitrogen. (The CROPSIM models, CSCER among
+them, compute these themselves.) The values from planting to harvest (phase 0) go to
+``Summary.OUT``; all the phases go to ``EnvSum.OUT`` and to the tables of ``OVERVIEW.OUT``
+("Environmental and stress factors", "Resource productivity").
 
-Only the period from planting to harvest (stage 0 of ``OPSTRESS``) is kept: the values of
-each development phase go to ``OVERVIEW.OUT`` and ``EnvSum.OUT``, which cropsimpy does not
-write.
+The crop model tells, every day, which phases are active and its stresses (`PlantStres`, the
+``PlStresType`` of DSSAT); the weather and the water use come from the other modules.
 
-Fortran source: ``Utilities/OPSTRESS.for`` (``OPSTRESS``).
+Fortran source: ``Utilities/OPSTRESS.for`` (``OPSTRESS``), with ``EnvSumDat`` of
+``Utilities/OPSUM.for``.
 """
 
-from cropsimpy.core.fortran import nint
+from dataclasses import dataclass, field
+
+from cropsimpy.core.fortran import f_fmt, fit, i_fmt, nint
+from cropsimpy.core.fortran import single as sgl
+
+MAXSTAG = 5  # Most development phases reported (MaxStag of ModuleDefs)
+
+
+@dataclass
+class PlantStres:
+    """What a crop model tells ``OPSTRESS`` every day (``PlStresType``)."""
+
+    nstages: int = 0  # Development phases reported
+    stage_name: list[str] = field(default_factory=lambda: [" " * 23] * (MAXSTAG + 1))  # 0: season
+    active: list[bool] = field(
+        default_factory=lambda: [False] * (MAXSTAG + 1)
+    )  # Phase active today
+    w_grow: float = 1.0  # Water stress factor of expansion (1: none)
+    w_phot: float = 1.0  # Water stress factor of photosynthesis
+    n_grow: float = 1.0  # Nitrogen stress factor of expansion
+    n_phot: float = 1.0  # Nitrogen stress factor of photosynthesis
+    p_grow: float = 1.0  # Phosphorus stress factor of expansion
+    p_phot: float = 1.0  # Phosphorus stress factor of photosynthesis
+
+
+def _zeros() -> list[float]:
+    return [0.0] * (MAXSTAG + 1)
 
 
 class OpStress:
-    """Sums of the daily weather and water use while the crop is in the field."""
+    """Sums of the daily weather, water use and stresses of each phase of the crop.
 
-    def __init__(self) -> None:
+    ``phases`` asks for every phase and for the values that only ``EnvSum.OUT`` and
+    ``OVERVIEW.OUT`` report; without it only the season (phase 0) is summed, as much as
+    ``Summary.OUT`` needs.
+    """
+
+    def __init__(self, phases: bool = True) -> None:
+        self.phases = phases
+        self.lines: list[str] = []  # What OPSTRESS writes to OVERVIEW.OUT at the end
+        self.env: dict = {}  # The values that OPSUM writes to EnvSum.OUT (ESData)
         self.seasinit()
 
-    def seasinit(self) -> None:
-        self.nnr = 0  # Days
-        self.tmaxr = 0.0
-        self.tminr = 0.0
-        self.rainr = 0.0
-        self.daylr = 0.0
-        self.radr = 0.0
-        self.co2r = 0.0
-        self.cetr = 0.0
-        self.cepr = 0.0
-        self.cevapr = 0.0
-        self.ceor = 0.0
+    def seasinit(self, plantstres: PlantStres | None = None, ideto: str = "N") -> None:
+        """Start the season (``SEASINIT``): the phases of the crop model and empty sums."""
+        self.ideto_save = ideto
+        if plantstres is not None:
+            self.sttot = plantstres.nstages
+            self.stag = list(plantstres.stage_name)
+        else:
+            self.sttot = 0
+            self.stag = [" " * 23] * (MAXSTAG + 1)
+        self.tmaxr = _zeros()
+        self.tminr = _zeros()
+        self.tmeanr = _zeros()
+        self.rainr = _zeros()
+        self.daylr = _zeros()
+        self.radr = _zeros()
+        self.co2r = _zeros()
+        self.cetr = _zeros()
+        self.cepr = _zeros()
+        self.ceor = _zeros()
+        self.cevapr = _zeros()
+        self.w_growr = _zeros()
+        self.w_photr = _zeros()
+        self.n_growr = _zeros()
+        self.n_photr = _zeros()
+        self.p_growr = _zeros()
+        self.p_photr = _zeros()
+        self.nnr = [0] * (MAXSTAG + 1)
+        self.ndays_rain = [0] * (MAXSTAG + 1)
+        self.ndays_lt0 = [0] * (MAXSTAG + 1)
+        self.ndays_lt2 = [0] * (MAXSTAG + 1)
+        self.ndays_gt30 = [0] * (MAXSTAG + 1)
+        self.ndays_gt32 = [0] * (MAXSTAG + 1)
+        self.ndays_gt34 = [0] * (MAXSTAG + 1)
+        self.lines = []
+        # EnvSumDat is not called when the season has no day in the field: ESData keeps the
+        # values of OPSUM's SEASINIT.
+        self.env = _missing_env()
 
     def output(
         self,
-        active: bool,
+        plantstres: PlantStres,
         tmax: float,
         tmin: float,
         rain: float,
@@ -48,19 +110,57 @@ class OpStress:
         eo: float,
         evap: float,
     ) -> None:
-        """Add today's values if the crop is in the field (the ``OUTPUT`` phase)."""
-        if active:
-            self.nnr = self.nnr + 1
-            self.tmaxr = self.tmaxr + tmax
-            self.tminr = self.tminr + tmin
-            self.rainr = self.rainr + rain
-            self.daylr = self.daylr + dayl
-            self.radr = self.radr + srad
-            self.co2r = self.co2r + co2
-            self.cetr = self.cetr + et
-            self.cepr = self.cepr + ep
-            self.cevapr = self.cevapr + evap
-            self.ceor = self.ceor + eo
+        """Add today's values to the active phases (the ``OUTPUT`` phase).
+
+        The sums are kept in single precision, as DSSAT keeps them: a mean that falls on a
+        tie of the decimal printed (23.95 for one decimal) prints as DSSAT prints it.
+        """
+        if not plantstres.active[0] and not (self.phases and any(plantstres.active)):
+            return
+        tmax, tmin, rain, dayl, srad = sgl(tmax), sgl(tmin), sgl(rain), sgl(dayl), sgl(srad)
+        co2, et, ep, eo, evap = sgl(co2), sgl(et), sgl(ep), sgl(eo), sgl(evap)
+        w_grow = plantstres.w_grow
+        w_phot = plantstres.w_phot
+        n_grow = plantstres.n_grow
+        n_phot = plantstres.n_phot
+        p_grow = plantstres.p_grow
+        p_phot = plantstres.p_phot
+        last = plantstres.nstages if self.phases else 0
+        for i in range(last + 1):
+            if not plantstres.active[i]:
+                continue
+            self.nnr[i] = self.nnr[i] + 1
+            self.tmaxr[i] = sgl(self.tmaxr[i] + tmax)
+            self.tminr[i] = sgl(self.tminr[i] + tmin)
+            self.rainr[i] = sgl(self.rainr[i] + rain)
+            self.daylr[i] = sgl(self.daylr[i] + dayl)
+            self.radr[i] = sgl(self.radr[i] + srad)
+            self.co2r[i] = sgl(self.co2r[i] + co2)
+            self.cetr[i] = sgl(self.cetr[i] + et)
+            self.cepr[i] = sgl(self.cepr[i] + ep)
+            self.cevapr[i] = sgl(self.cevapr[i] + evap)
+            if not self.phases:
+                continue
+            self.tmeanr[i] = sgl(self.tmeanr[i] + sgl(sgl(tmax + tmin) / 2.0))
+            self.ceor[i] = sgl(self.ceor[i] + eo)
+            self.w_growr[i] = sgl(self.w_growr[i] + w_grow)
+            self.w_photr[i] = sgl(self.w_photr[i] + w_phot)
+            self.n_growr[i] = sgl(self.n_growr[i] + n_grow)
+            self.n_photr[i] = sgl(self.n_photr[i] + n_phot)
+            self.p_growr[i] = sgl(self.p_growr[i] + p_grow)
+            self.p_photr[i] = sgl(self.p_photr[i] + p_phot)
+            if rain > 0.0:
+                self.ndays_rain[i] = self.ndays_rain[i] + 1
+            if tmin < 0.0:
+                self.ndays_lt0[i] = self.ndays_lt0[i] + 1
+            if tmin < 2.0:
+                self.ndays_lt2[i] = self.ndays_lt2[i] + 1
+            if tmax > 30.0:
+                self.ndays_gt30[i] = self.ndays_gt30[i] + 1
+            if tmax > 32.0:
+                self.ndays_gt32[i] = self.ndays_gt32[i] + 1
+            if tmax > 34.0:
+                self.ndays_gt34[i] = self.ndays_gt34[i] + 1
 
     def seasend(
         self,
@@ -71,68 +171,185 @@ class OpStress:
         cumnit: float,
         nucm: float,
         iswnit: str,
+        iswwat: str = "Y",
+        crop: str = "",
+        errcode: int = 0,
     ) -> dict[str, float]:
-        """Return the values that go to ``Summary.OUT``, by column code.
+        """Return the values that go to ``Summary.OUT``, by column code (``SEASEND``).
 
         ``yield_`` and ``biomas`` are the yield and the dry matter of the tops (kg/ha),
         ``totir`` the irrigation applied (mm), ``cep`` the transpiration of the whole
         simulation (mm), ``cumnit`` the N applied (kg/ha) and ``nucm`` the N taken up by the
-        crop (kg/ha).
+        crop (kg/ha), as OPSUM keeps it. The lines that OPSTRESS writes to ``OVERVIEW.OUT``
+        are left in `lines`, and the values of ``EnvSum.OUT`` in `env`.
         """
         missing = -99.0
         dmp_rain = grp_rain = dmp_et = grp_et = dmp_ep = grp_ep = missing
         dmp_irr = grp_irr = dmp_napp = grp_napp = dmp_nupt = grp_nupt = missing
-        ndch = tmina = tmaxa = srada = dayla = co2a = prcp = etcp = escp = epcp = missing
+        # The yield reaches OPSTRESS as a whole number of kg/ha (an INTEGER argument).
+        yield_ = nint(yield_)
+        nnr = self.nnr
+        stag = self.stag
+        lines = self.lines
+        table = self.ideto_save == "Y" and self.sttot > 0 and errcode == 0
+        if table:
+            lines.extend(_TABLE_HEAD)
 
-        if self.nnr > 0:
-            self.tmaxr = self.tmaxr / self.nnr
-            self.tminr = self.tminr / self.nnr
-            self.daylr = self.daylr / self.nnr
-            self.radr = self.radr / self.nnr
-            self.co2r = self.co2r / self.nnr
+        for i in range(MAXSTAG + 1):
+            if nnr[i] > 0:
+                self.tmaxr[i] = sgl(self.tmaxr[i] / nnr[i])
+                self.tminr[i] = sgl(self.tminr[i] / nnr[i])
+                self.tmeanr[i] = sgl(self.tmeanr[i] / nnr[i])
+                self.daylr[i] = sgl(self.daylr[i] / nnr[i])
+                self.radr[i] = sgl(self.radr[i] / nnr[i])
+                self.co2r[i] = sgl(self.co2r[i] / nnr[i])
+                self.w_growr[i] = sgl(1.0 - sgl(self.w_growr[i] / nnr[i]))
+                self.w_photr[i] = sgl(1.0 - sgl(self.w_photr[i] / nnr[i]))
+                self.n_growr[i] = sgl(1.0 - sgl(self.n_growr[i] / nnr[i]))
+                self.n_photr[i] = sgl(1.0 - min(1.0, sgl(self.n_photr[i] / nnr[i])))
+                self.p_growr[i] = sgl(1.0 - sgl(self.p_growr[i] / nnr[i]))
+                self.p_photr[i] = sgl(1.0 - sgl(self.p_photr[i] / nnr[i]))
+            else:
+                nnr[i] = -99
+                self.tmaxr[i] = missing
+                self.tminr[i] = missing
+                self.tmeanr[i] = missing
+                self.daylr[i] = missing
+                self.radr[i] = missing
+                self.co2r[i] = missing
+                self.rainr[i] = missing
+                self.cetr[i] = missing
+                self.cevapr[i] = missing
+                self.cepr[i] = missing
+                self.ceor[i] = missing
+            if i == 0 or nnr[i] <= 0:
+                continue
+            if table:
+                lines.append(self._phase_line(i))
 
-            # The yield enters as a whole number of kg/ha, and so does the N taken up.
-            yield_ = nint(yield_)
-            if self.rainr > 1.0e-3:
-                dmp_rain = biomas / self.rainr
-                grp_rain = yield_ / self.rainr
-            if totir > 1.0e-3:
-                dmp_irr = biomas / totir
-                grp_irr = yield_ / totir
-            if self.cetr > 1.0e-3:
-                dmp_et = biomas / self.cetr
-                grp_et = yield_ / self.cetr
-            # The transpiration is that of the whole simulation, not from planting.
-            self.cepr = cep
-            if self.cepr > 1.0e-3:
-                dmp_ep = biomas / self.cepr
-                grp_ep = yield_ / self.cepr
+        if table:
+            lines.append("   ")
+            lines.append(self._phase_line(0))
+            lines.append("-" * 160)
 
-            ndch = self.nnr
-            tmina = self.tminr
-            tmaxa = self.tmaxr
-            srada = self.radr
-            dayla = self.daylr
-            co2a = self.co2r
-            prcp = self.rainr
-            etcp = self.cetr
-            escp = self.cevapr
-            epcp = self.cepr
+        # Resource productivity
+        if errcode == 0 and nnr[0] > 0:
+            if crop != "FA":
+                if self.rainr[0] > 1.0e-3:
+                    dmp_rain = biomas / self.rainr[0]
+                    grp_rain = yield_ / self.rainr[0]
+                if totir > 1.0e-3:
+                    dmp_irr = biomas / totir
+                    grp_irr = yield_ / totir
+                if self.cetr[0] > 1.0e-3:
+                    dmp_et = biomas / self.cetr[0]
+                    grp_et = yield_ / self.cetr[0]
+                # The transpiration is that of the whole simulation, not from planting.
+                self.cepr[0] = cep
+                if self.cepr[0] > 1.0e-3:
+                    dmp_ep = biomas / self.cepr[0]
+                    grp_ep = yield_ / self.cepr[0]
+                # OPSTRESS also sends the environment of the season (NDCH, TMINA...) to
+                # SUMVALS, which ignores them: OPSUM takes them from EnvSumDat (ESData).
+
+            if self.ideto_save == "Y" and iswwat == "Y":
+                lines.extend(
+                    _productivity(
+                        nnr[0],
+                        [
+                            (self.rainr[0], dmp_rain, grp_rain, "rain", "Precipitation"),
+                            (self.cetr[0], dmp_et, grp_et, "ET", "Evapotranspiration"),
+                            (self.cepr[0], dmp_ep, grp_ep, "EP", "Transpiration"),
+                        ],
+                    )
+                )
+                if totir > 1.0e-3:
+                    lines.extend(_irrigation(totir, dmp_irr, grp_irr))
 
             if iswnit == "Y":
                 if cumnit > 1.0e-3:
                     dmp_napp = biomas / cumnit
                     grp_napp = yield_ / cumnit
+                    if self.ideto_save == "Y":
+                        lines.extend(
+                            [
+                                "",
+                                (
+                                    f"{' N applied during growing season':41s}{f_fmt(cumnit, 7, 0)}"
+                                    " kg[N applied]/ha"
+                                ),
+                                (
+                                    f"{'   Dry Matter Productivity':41s}{f_fmt(dmp_napp, 7, 1)}"
+                                    " kg[DM]/kg[N applied]"
+                                ),
+                                (
+                                    f"{'   Yield Productivity':41s}{f_fmt(grp_napp, 7, 1)}"
+                                    " kg[yield]/kg[N applied]"
+                                ),
+                            ]
+                        )
+                # OPSUM keeps the N uptake as a whole number of kg/ha.
                 nucm = nint(nucm)
                 if nucm > 1.0e-3:
                     dmp_nupt = biomas / float(nucm)
                     grp_nupt = yield_ / float(nucm)
+                    if self.ideto_save == "Y":
+                        lines.extend(
+                            [
+                                "",
+                                (
+                                    f"{' N uptake during growing season':41s}{i_fmt(nucm, 7)}"
+                                    " kg[N uptake]/ha"
+                                ),
+                                (
+                                    f"{'   Dry Matter Productivity':41s}{f_fmt(dmp_nupt, 7, 1)}"
+                                    " kg[DM]/kg[N uptake]"
+                                ),
+                                (
+                                    f"{'   Yield Productivity':41s}{f_fmt(grp_nupt, 7, 1)}"
+                                    " kg[yield]/kg[N uptake]"
+                                ),
+                            ]
+                        )
+
+            # EnvSumDat: the values of every phase, for EnvSum.OUT
+            self.env = {
+                "phasecount": self.sttot,
+                "phasename": list(stag),
+                "ndch": list(nnr),
+                "co2a": list(self.co2r),
+                "dayla": list(self.daylr),
+                "tmaxa": list(self.tmaxr),
+                "tmina": list(self.tminr),
+                "tavga": list(self.tmeanr),
+                "srada": list(self.radr),
+                "prcp": list(self.rainr),
+                "etcp": list(self.cetr),
+                "escp": list(self.cevapr),
+                "epcp": list(self.cepr),
+                "petp": list(self.ceor),
+                "wsga": list(self.w_growr),
+                "nsta": list(self.n_growr),
+            }
+
+        if errcode > 0:
+            # SUMVALS: the values of a run that ended abnormally are meaningless.
+            dmp_rain = grp_rain = dmp_et = grp_et = dmp_ep = grp_ep = missing
+            dmp_irr = grp_irr = dmp_napp = grp_napp = dmp_nupt = grp_nupt = missing
 
         # Summary.OUT shows -99 for a value that is not positive (``PrintText`` of ``OPSUM``),
-        # but for the mean temperatures.
+        # but for the mean temperatures. OPSUM takes the environment of the season from
+        # EnvSumDat (ESData), not from these values.
         def shown(value: float) -> float:
             return value if value > 0.0 else missing
 
+        env = self.env
+        # The values as SUMVALS sends them, which summary.csv writes (cropsimpy.io.csvout)
+        self.productivity = {
+            "DMPPM": dmp_rain, "YPPM": grp_rain, "DMPEM": dmp_et, "YPEM": grp_et,
+            "DMPTM": dmp_ep, "YPTM": grp_ep, "DMPIM": dmp_irr, "YPIM": grp_irr,
+            "DPNAM": dmp_napp, "YPNAM": grp_napp, "DPNUM": dmp_nupt, "YPNUM": grp_nupt,
+        }  # fmt: skip
         return {
             "DMPPM": shown(dmp_rain),
             "YPPM": shown(grp_rain),
@@ -146,14 +363,150 @@ class OpStress:
             "YPNAM": shown(grp_napp),
             "DPNUM": shown(dmp_nupt),
             "YPNUM": shown(grp_nupt),
-            "NDCH": ndch,
-            "TMINA": tmina,
-            "TMAXA": tmaxa,
-            "SRADA": shown(srada),
-            "DAYLA": shown(dayla),
-            "CO2A": shown(co2a),
-            "PRCP": shown(prcp),
-            "ETCP": shown(etcp),
-            "ESCP": shown(escp),
-            "EPCP": shown(epcp),
+            "NDCH": env["ndch"][0],
+            "TMINA": env["tmina"][0],
+            "TMAXA": env["tmaxa"][0],
+            "SRADA": shown(env["srada"][0]),
+            "DAYLA": shown(env["dayla"][0]),
+            "CO2A": shown(env["co2a"][0]),
+            "PRCP": shown(env["prcp"][0]),
+            "ETCP": shown(env["etcp"][0]),
+            "ESCP": shown(env["escp"][0]),
+            "EPCP": shown(env["epcp"][0]),
         }
+
+    def _phase_line(self, i: int) -> str:
+        """Return the line of a phase in the table of ``OVERVIEW.OUT`` (formats 600 and 610)."""
+        text = " " + fit(self.stag[i], 23) + i_fmt(self.nnr[i], 5)
+        for value in (self.tmaxr[i], self.tminr[i], self.tmeanr[i], self.radr[i]):
+            text = text + f_fmt(value, 6, 1)
+        text = text + f_fmt(self.daylr[i], 7, 2) + f_fmt(self.co2r[i], 7, 1)
+        if self.rainr[i] < 1000.0:
+            for value in (self.rainr[i], self.cetr[i], self.ceor[i]):
+                text = text + f_fmt(value, 7, 1)
+        else:
+            for value in (self.rainr[i], self.cetr[i], self.ceor[i]):
+                text = text + i_fmt(nint(value), 7)
+        for count in (
+            self.ndays_lt0[i],
+            self.ndays_lt2[i],
+            self.ndays_gt30[i],
+            self.ndays_gt32[i],
+            self.ndays_gt34[i],
+            self.ndays_rain[i],
+        ):
+            text = text + i_fmt(count, 5)
+        for value in (
+            self.w_photr[i],
+            self.w_growr[i],
+            self.n_photr[i],
+            self.n_growr[i],
+            self.p_photr[i],
+            self.p_growr[i],
+        ):
+            text = text + f_fmt(value, 7, 3)
+        return text
+
+
+def _missing_env() -> dict:
+    """Return the values of ``EnvSum.OUT`` that OPSUM's SEASINIT gives (``ESData``)."""
+    missing = [-99.0] * (MAXSTAG + 1)
+    return {
+        "phasecount": -99,
+        "phasename": [""] * (MAXSTAG + 1),
+        "ndch": [-99] * (MAXSTAG + 1),
+        **{
+            name: list(missing)
+            for name in (
+                [
+                    "co2a",
+                    "dayla",
+                    "tmaxa",
+                    "tmina",
+                    "tavga",
+                    "srada",
+                    "prcp",
+                    "etcp",
+                    "escp",
+                    "epcp",
+                    "petp",
+                    "wsga",
+                    "nsta",
+                ]
+            )
+        },
+    }
+
+
+# The head of the table of OVERVIEW.OUT (format 500 of OPSTRESS)
+_TABLE_HEAD = [
+    "",
+    "",
+    "*ENVIRONMENTAL AND STRESS FACTORS",
+    "",
+    " |-----Development Phase------|"
+    + "-" * 38
+    + "Environment"
+    + "-" * 38
+    + "|"
+    + "-" * 17
+    + "Stress"
+    + "-" * 17
+    + "|",
+    " " * 30
+    + "|"
+    + "-" * 15
+    + "Average"
+    + "-" * 14
+    + "|-----Cumulative-----|--------Count of days--------|"
+    + " " * 10
+    + "(0=Min, 1=Max Stress)"
+    + " " * 9
+    + "|",
+    " " * 25
+    + "Time  Temp  Temp  Temp Solar Photop"
+    + " " * 16
+    + "Evapo    Pot TMIN TMIN TMAX TMAX TMAX RAIN|----Water----|---Nitrogen--|-Phosphorus-|",
+    " " * 25
+    + "Span   Max   Min  Mean   Rad  [day]    CO2   Rain  Trans "
+    + "    ET   <    <    >    >    >    >   Photo         Photo      "
+    + "   Photo",
+    " " * 25
+    + "days     C     C     C MJ/m2     hr    ppm     mm     mm "
+    + "   mm   0 C  2 C 30 C 32 C 34 C  0mm  synth Growth  synth "
+    + "Growth  synth Growth",
+    "-" * 160,
+]
+
+
+def _tab(text: str, column: int) -> str:
+    """Move to a column (1-based) of a line, as the ``T`` edit descriptor does on output."""
+    if len(text) >= column - 1:
+        return text[: column - 1]
+    return text.ljust(column - 1)
+
+
+def _resource(name: str, amount: float, unit: str, dmp: float, grp: float) -> list[str]:
+    """Return the three lines of a resource (formats 1200 and 1210 of OPSTRESS)."""
+    first = _tab(name, 42) + f_fmt(amount, 7, 1) + f" mm[{unit}]"
+    second = _tab("   Dry Matter Productivity", 42) + f_fmt(dmp * 0.1, 7, 2)
+    second = _tab(second + f" kg[DM]/m3[{unit}]", 75) + "=" + f_fmt(dmp, 7, 1)
+    second = second + f" kg[DM]/ha per mm[{unit}]"
+    third = _tab("   Yield Productivity", 42) + f_fmt(grp * 0.1, 7, 2)
+    third = _tab(third + f" kg[grain yield]/m3[{unit}]", 75) + "=" + f_fmt(grp, 7, 1)
+    third = third + f" kg[yield]/ha per mm[{unit}]"
+    return [first, second, third]
+
+
+def _productivity(days: int, resources: list[tuple[float, float, float, str, str]]) -> list[str]:
+    """Return the lines of the water productivity (format 1200 of OPSTRESS)."""
+    lines = ["", "", "*Resource Productivity", f" Growing season length:{i_fmt(days, 4)} days "]
+    for amount, dmp, grp, unit, what in resources:
+        lines.append("")
+        lines.extend(_resource(f" {what} during growing season", amount, unit, dmp, grp))
+    return lines
+
+
+def _irrigation(totir: float, dmp: float, grp: float) -> list[str]:
+    """Return the lines of the irrigation productivity (format 1210 of OPSTRESS)."""
+    return ["", *_resource(" Irrigation during growing season", totir, "irrig", dmp, grp)]

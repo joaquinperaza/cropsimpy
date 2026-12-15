@@ -1,0 +1,15 @@
+*SOILS : Kazakhstan soil data from ISRIC soilgrids + SLOC from HC27 
+
+*KZ01826030    KAZ        Loam   200    ISRIC soilgrids + HC27                                                                                                                                          
+@SITE        COUNTRY          LAT     LONG SCS Family                                                                                                                                                   
+ -99              KZ       54.792   69.208    HC_GEN0011                                                                                                                                               
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE                                                                                                                                            
+    BK  0.10  6.00  0.50 75.00  1.00  1.00 SA001 SA001 SA001                                                                                                                                            
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC                                                                                                  
+     5 A     0.103 0.229 0.390  1.00  1.18  1.28  1.40 16.82 39.45 -99.0  0.12  7.50 -99.0  26.6 -99.0                                                                                                  
+    15 A     0.113 0.240 0.392  0.85  1.00  1.30  0.87 18.56 38.67 -99.0  0.09  7.57 -99.0  23.3 -99.0                                                                                                  
+    30 AB    0.127 0.254 0.396  0.70  0.79  1.33  0.69 20.93 37.57 -99.0  0.07  7.66 -99.0  22.5 -99.0                                                                                                  
+    60 BA    0.141 0.268 0.400  0.50  0.63  1.38  0.63 23.31 36.22 -99.0  0.06  7.78 -99.0  23.5 -99.0                                                                                                  
+   100 B     0.140 0.266 0.399  0.38  0.65  1.44  0.61 23.21 35.65 -99.0  0.05  7.91 -99.0  23.8 -99.0                                                                                                  
+   200 BC    0.130 0.253 0.395  0.05  0.78  1.50  0.60 21.46 35.40 -99.0  0.05  8.10 -99.0  23.7 -99.0 
+

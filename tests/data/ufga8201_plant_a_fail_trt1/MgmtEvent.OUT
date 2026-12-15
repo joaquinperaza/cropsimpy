@@ -1,0 +1,20 @@
+*MANAGEMENT OPERATIONS EVENT SUMMARY
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 03:40:04
+
+*RUN   1        : RAINFED LOW NITROGEN      MZCER048 UFGA8201    1
+ MODEL          : MZCER048 - Maize
+ EXPERIMENT     : UFGA8201 MZ NIT X IRR, GAINESVILLE 2N*3I
+ DATA PATH      :
+ TREATMENT  1   : RAINFED LOW NITROGEN      MZCER048
+  
+!---------------------------------------------------------------------------------------------
+@RUN Date........  DOY    DAS    DAP  CR  Stage         Operation       Quantities
+!---------------------------------------------------------------------------------------------
+   1 FEB 25, 1982  056      1      0  MZ  14 Start Sim 
+   1 MAR  4, 1982  063      8      0  MZ                Irrigation        13.0 mm
+   1 MAR 11, 1982  070     15      0  MZ  16 Harvest   
+   1 MAR 11, 1982  070     15      0  MZ                End simulation 
+                                             100.0 % yield harvested        0. kg/ha
+                                               0.0 % by-product harv        0. kg/ha
+ 

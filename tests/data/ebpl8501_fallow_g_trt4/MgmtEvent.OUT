@@ -1,0 +1,16 @@
+*MANAGEMENT OPERATIONS EVENT SUMMARY
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 03:40:09
+
+*RUN   1        : MUCUNA TOPS, FALLOW       CRGRO048 EBPL8501    4
+ MODEL          : CRGRO048 - Fallow
+ EXPERIMENT     : EBPL8501 MZ MAIZE RESPONSE TO MUCUNA GREEN MANURE, BRAZIL
+ DATA PATH      :
+ TREATMENT  4   : MUCUNA TOPS, FALLOW       CRGRO048
+  
+!---------------------------------------------------------------------------------------------
+@RUN Date........  DOY    DAS    DAP  CR  Stage         Operation       Quantities
+!---------------------------------------------------------------------------------------------
+   1 DEC 22, 1984  357      1      0  FA                Organic matter    5520 kg[DM]/ha
+   1 JUN 20, 1985  171    181    180  FA                End simulation 
+ 

@@ -26,8 +26,9 @@ def growth(s: State) -> None:
     if s.istage == 6:
         s.dapm += 1
 
-    # With automatic planting the date is decided by the management module.
-    if s.iplti in ("A", "F"):
+    # With automatic planting, and in seasonal, sequence and forecast runs, the date is decided
+    # by the management module.
+    if s.iplti in ("A", "F") or s.rnmode in ("F", "Q", "N", "Y"):
         s.yearpltp = s.yearpltcsm
 
     s.cflinit = "N"
@@ -1045,10 +1046,13 @@ def _senescence_to_soil(s: State) -> None:
     This is what the soil organic matter module receives from the crop.
     """
     per_area = s.pltpop * 10.0
+    # CER_Growth sets the surface senescence to zero at its end, and CSCER computes it again
+    # before the end of the green leaf area (LRETS). Its lignin is not zeroed: CER_Growth sets
+    # a local array of the same name, and CSCER's (CSCERES_Interface's SENLIG, kept with SAVE)
+    # keeps the value of the last day before LRETS, which goes to the harvest residue.
     s.senwalg[0] = 0.0
     s.sennalg[0] = 0.0
     s.sencalg[0] = 0.0
-    s.senlgalg[0] = 0.0
     if s.xstage < s.lrets:
         s.senwalg[0] = (s.senlfg + s.senstg) * per_area
         s.sennalg[0] = (s.sennlfg + s.sennstg) * per_area

@@ -1,0 +1,19 @@
+*WARNING DETAIL FILE
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 09:20:19
+
+*RUN   1        : N=224 KG/HA POP=7.5 PL/M2 MZCER048 IUAF9901    4
+ MODEL          : MZCER048 - Maize
+ EXPERIMENT     : IUAF9901 MZ AMES, IOWA; 2 POP X 2 N RATES
+ DATA PATH      :
+ TREATMENT  4   : N=224 KG/HA POP=7.5 PL/M2 MZCER048
+  
+
+ IPSLIN
+ Your initial water table depth is  90. cm                                     
+ Please check if this is correct                                               
+
+ MZ_GRO  YEAR DOY = 1999 300
+   Crop mature on JD 300 due to slowed grain filling                           

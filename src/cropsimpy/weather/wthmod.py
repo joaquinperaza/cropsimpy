@@ -11,18 +11,20 @@ Fortran source: ``Weather/WTHMOD.for`` (``WTHMOD``, ``WTHSET``), its calls in
 ``Weather/weathr.for``, ``DECL`` of ``Weather/SOLAR.for``, ``DailyWeatherCheck`` of
 ``Weather/IPWTH_alt.for`` and, for what the input module does with the level of the
 experiment, ``InputModule/IPENV.for`` and the formats 90 to 94 of
-``InputModule/optempy2k.for``. The date shifts of seasonal and sequence runs are not
-translated.
+``InputModule/optempy2k.for``. In the seasons of a seasonal run after the first, and in the
+runs of a sequence, the dates of the records move to the year of the season (`WthMod.seasinit`).
 """
 
 from math import atan, sin, tan
 from typing import TYPE_CHECKING
 
-from cropsimpy.core.dates import to_yrdoy
-from cropsimpy.core.fortran import nint, single
+from cropsimpy.core.dates import to_yrdoy, yr_doy
+from cropsimpy.core.fortran import single
 from cropsimpy.management.experiment import EnvironmentModifications
+from cropsimpy.weather.ipwth import daily_weather_check
 
 if TYPE_CHECKING:
+    from cropsimpy.core.control import Control
     from cropsimpy.weather.weathr import WeatherVars
 
 RAD = 3.14159 / 180.0  # DECL has its own value of pi.
@@ -114,11 +116,43 @@ class WthMod:
             self.factors.append(factors)
             self.amounts.append(amounts)
         self.nev = len(self.wmdate)
+        self.wmdate_read = list(self.wmdate)  # The dates as the input module writes them
 
-    def rate(self, yyddd: int, v: "WeatherVars") -> None:
-        """Change the weather of a day, before the variables derived from it are computed."""
+    def seasinit(self, control: "Control") -> None:
+        """Read the modifications again at the start of a season (the ``SEASINIT`` phase).
+
+        The dates are those of the experiment, moved to the year of the season in the seasons of
+        a seasonal run after the first, and to the year of the start in a sequence, when the
+        first of them is before the start of the simulation. No weather changes that day.
+        """
+        self.wmdate = list(self.wmdate_read)
+        nev = self.nev
+        yrsim = control.yrsim
+        # Adjust for multi year runs
+        if control.multi > 1 and nev > 0 and self.wmdate[0] < yrsim:
+            for i in range(nev):
+                yr, wdate = yr_doy(self.wmdate[i])
+                self.wmdate[i] = (yr + control.multi - 1) * 1000 + wdate
+        # Adjust for crop rotations
+        if control.rnmode == "Q" and nev > 0 and self.wmdate[0] < yrsim:
+            yrs, _isim = yr_doy(yrsim)
+            yr, _wdate = yr_doy(self.wmdate[0])
+            wyrdif = yrs - yr
+            for i in range(nev):
+                yr, wdate = yr_doy(self.wmdate[i])
+                self.wmdate[i] = (yr + wyrdif) * 1000 + wdate
+
+    def rate(
+        self, yyddd: int, v: "WeatherVars", fileww: str = "", control: "Control | None" = None
+    ) -> int:
+        """Change the weather of a day, before the variables derived from it are computed.
+
+        Returns -99, or the day if the modified weather has errors (``DailyWeatherCheck``):
+        DSSAT-CSM then ends the season on that day, and the day goes on with the modified
+        weather. ``fileww`` is the weather file the messages name.
+        """
         if self.nev == 0:
-            return
+            return -99
         wmodb = "N"
         # The last record whose date is not after today.
         i = 1
@@ -131,7 +165,7 @@ class WthMod:
                 if _wthset(self.amounts[i - 1][vnum], self.factors[i - 1][vnum], wthadj[vnum]):
                     wmodb = "Y"
         if wmodb != "Y":
-            return
+            return -99
 
         def changed(vnum: int) -> bool:
             return abs(wthadj[vnum][0]) > 0.001 or abs(wthadj[vnum][1] - 1.0) > 0.0001
@@ -176,20 +210,15 @@ class WthMod:
         if changed(7):
             v.windsp = wthadj[7][0] + v.windsp * wthadj[7][1]
 
-        # DailyWeatherCheck
-        if (
-            v.srad < 0.0
-            or v.srad > 100.0
-            or v.rain < 0.0
-            or (nint(v.tmax * 100.0) == 0 and nint(v.tmin * 100.0) == 0)
-            or v.tmax < v.tmin
-        ):
-            raise ValueError(
-                f"error in the weather data of {yyddd} after the environmental modifications: "
-                f"SRAD {v.srad}, TMAX {v.tmax}, TMIN {v.tmin}, RAIN {v.rain}"
-            )
-        if v.srad < 0.1:
-            v.srad = 0.1
+        # DailyWeatherCheck: an error (WeatherError 72 to 76) ends the season today.
+        if control is None:
+            from cropsimpy.core.control import Control
+
+            control = Control(yrdoy=yyddd)
+        v.srad, yrend = daily_weather_check(
+            control, "WTHMOD", fileww, v.rain, 0, v.srad, v.tmax, v.tmin, yyddd
+        )
+        return yrend
 
 
 def _wthset(amount: float, typec: str, wthadj: list[float]) -> bool:

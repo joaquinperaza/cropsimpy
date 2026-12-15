@@ -1,0 +1,34 @@
+*Soil Carbon Balance
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 09:20:19
+
+*RUN   1        : IRRIGATED 180 KG N/HA SPL CSCER048 KSAS8101    6
+ MODEL          : CSCER048 - Wheat
+ EXPERIMENT     : KSAS8101 WH N RESPONSE,KANSAS STATE  3FE(N)*2IR  (DSSAT3)
+ DATA PATH      :
+ TREATMENT  6   : IRRIGATED 180 KG N/HA SPL CSCER048
+  
+
+! SOIL C BALANCE                                  Initial               Final
+! all units in kg[C]/ha                          Year/DOY            Year/DOY
+!                                                1981-278            1981-278
+! SOIL & SURFACE ORGANIC C
+!   Soil Organic C                               78406.50            78633.47
+!   Surface Organic C                                0.00                0.00
+!   Soil Litter C                                 3080.00              649.55
+!   Surface Litter C                                 0.00               44.64
+!   Soil methane C stored                            0.00                0.00
+!                                                --------            --------
+! TOTAL C in Soil and Surface Layers             81486.50            79327.66
+
+! ADDITIONS & REMOVALS:                         Additions            Removals
+!   Harvest residues from prev crop                  0.00
+!   Organic matter applications                      0.00
+!   Senesced plant tissue                           62.61
+!   CO2-C losses                                                      2221.46
+!   CH4-C losses                                                         0.00
+
+! SOIL C BALANCE
+!   =      FinalC -    InitialC - Additions +  Removals
+!   =    79327.66 -    81486.50 -     62.61 +   2221.46 =               0.014
+

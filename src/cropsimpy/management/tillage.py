@@ -25,9 +25,11 @@ from dataclasses import dataclass, field
 from functools import cache
 from importlib import resources
 
-from cropsimpy.core.dates import to_yrdoy
-from cropsimpy.core.fortran import NL, as_written, one_based
-from cropsimpy.management.experiment import Irrigation, Tillage
+from cropsimpy.core.control import Control
+from cropsimpy.core.dates import add_years, to_yrdoy
+from cropsimpy.core.fortran import NL, as_written, f_fmt, one_based
+from cropsimpy.core.messages import warning
+from cropsimpy.management.experiment import Tillage
 from cropsimpy.soil.layers import lmatch
 
 # Tolerance for layer thicknesses in the tillage calculations, cm
@@ -211,19 +213,62 @@ class Till:
             self.operations.append(operation)
             dep = operation.slb
             nlyrs = operation.nlyrs
+            yr, idate = divmod(self.tilldate[i], 1000)
+            head = f"{self.tilop[i][:5]:5s}: {operation.description[:32]:32s}"
             if self.tdep[i] < dep[nlyrs]:
                 # The depth of the experiment is less than that of the implement: the layers
                 # of the implement are scaled to it.
+                warning(
+                    "TILLAG",
+                    [
+                        (
+                            "User-specified tillage depth less than that specified by tillage "
+                            "implement."
+                        ),
+                        f"Tillage operation date: {yr:4d}{idate:4d}",
+                        head,
+                        f"Implement depth =       {f_fmt(dep[nlyrs], 5, 1)} cm",
+                        f"User-specified depth of {f_fmt(self.tdep[i], 5, 1)} cm will be used.",
+                    ],
+                )
                 factor = self.tdep[i] / dep[nlyrs]
                 for j in range(1, nlyrs + 1):
                     dep[j] = dep[j] * factor
             elif self.tdep[i] - dep[nlyrs] > 0.5:
                 # It is greater: the depth of the implement is used.
+                warning(
+                    "TILLAG",
+                    [
+                        (
+                            "User-specified tillage depth greater than that specified by tillage "
+                            "implement."
+                        ),
+                        f"Tillage operation date: {yr:4d}{idate:4d}",
+                        head,
+                        f"User-specified depth ={f_fmt(self.tdep[i], 5, 1)} cm",
+                        f"Implement depth of    {f_fmt(dep[nlyrs], 5, 1)} cm will be used.",
+                    ],
+                )
                 self.tdep[i] = dep[nlyrs]
 
         self.ntil = ntil
         self.tillvals = TillVals(ntil)
         self.tillvals.ntil = ntil
+
+    def move_dates(self, control: Control) -> None:
+        """Move the dates to a run of a sequence or to the season of a seasonal run.
+
+        ``TILLAGE``'s ``INIT`` phase: by the years of the sequence (``CONTROL % YRDIF``) in a
+        sequence run if the first date is before the start of the run, and by a year a season
+        in the seasons after the first of a seasonal run.
+        """
+        ntil = self.ntil
+        if control.rnmode == "Q" and len(self.tilldate) > 1 and self.tilldate[1] < control.yrsim:
+            for i in range(1, ntil + 1):
+                self.tilldate[i] = add_years(self.tilldate[i], control.yrdif)
+        if control.multi > 1:
+            for i in range(1, ntil + 1):
+                self.tilldate[i] = add_years(self.tilldate[i], control.multi - 1)
 
     def rate(self, yrdoy: int) -> TillVals:
         """Tell whether the soil is tilled today, and how."""
@@ -268,22 +313,6 @@ class Till:
         tillvals.tilresinc = tilresinc
         tillvals.ntil_today = ntil_today
         return tillvals
-
-
-def check_irrigation(level: Irrigation | None, iirri: str) -> None:
-    """Refuse drip irrigation on a soil that is tilled.
-
-    The irrigation that settles a tilled soil as rain does (``TIL_IRR`` of ``IRRIG``) is the
-    water applied with every method but drip (``IR005``). The irrigation module does not tell
-    the methods apart yet, so the driver takes all the water applied.
-    """
-    if level is None or iirri == "N":
-        return
-    for event in level.events:
-        if (event.irop or "").strip()[2:5] == "005":
-            raise NotImplementedError(
-                "drip irrigation (IR005) of a soil that is tilled is not simulated yet"
-            )
 
 
 def tillevent(

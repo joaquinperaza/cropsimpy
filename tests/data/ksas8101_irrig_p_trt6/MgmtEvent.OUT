@@ -1,0 +1,30 @@
+*MANAGEMENT OPERATIONS EVENT SUMMARY
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 03:40:02
+
+*RUN   1        : IRRIGATED 180 KG N/HA SPL CSCER048 KSAS8101    6
+ MODEL          : CSCER048 - Wheat
+ EXPERIMENT     : KSAS8101 WH N RESPONSE,KANSAS STATE  3FE(N)*2IR  (DSSAT3)
+ DATA PATH      :
+ TREATMENT  6   : IRRIGATED 180 KG N/HA SPL CSCER048
+  
+!---------------------------------------------------------------------------------------------
+@RUN Date........  DOY    DAS    DAP  CR  Stage         Operation       Quantities
+!---------------------------------------------------------------------------------------------
+   1 OCT 16, 1981  289     11      0  WH                Planting       
+   1 OCT 16, 1981  289     11      0  WH                Fertilizer         90. kg[N]/ha 
+   1 FEB 25, 1982  056    143    132  WH                Fertilizer         90. kg[N]/ha 
+   1 APR  6, 1982  096    183    172  WH                Irrigation        65.0 mm
+   1 APR 20, 1982  110    197    186  WH                Irrigation        78.0 mm
+   1 APR 27, 1982  117    204    193  WH                Irrigation        70.0 mm
+   1 MAY  4, 1982  124    211    200  WH                Irrigation        12.8 mm
+   1 MAY 10, 1982  130    217    206  WH                Irrigation        13.2 mm
+   1 MAY 21, 1982  141    228    217  WH                Irrigation        13.5 mm
+   1 JUN  7, 1982  158    245    234  WH                Irrigation        15.1 mm
+   1 JUN 13, 1982  164    251    240  WH                Irrigation        15.1 mm
+   1 JUN 18, 1982  169    256    245  WH                Irrigation        13.0 mm
+   1 JUN 21, 1982  172    259    248  WH                Irrigation        15.4 mm
+   1 JUN 23, 1982  174    261    250  WH                End simulation 
+                                             100.0 % yield harvested     3058. kg/ha
+                                               0.0 % by-product harv        0. kg/ha
+ 

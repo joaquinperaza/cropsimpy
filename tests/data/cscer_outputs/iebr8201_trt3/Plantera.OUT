@@ -1,0 +1,17 @@
+$ERRORS (A-FILE DATA)
+
+! This file presents the differences between simulated and
+! single-time measured values (eg.date of anthesis,yield) for
+! individual runs. The abbreviations are based on those
+! listed in the DATA.CDE file, with the simple abbreviation
+! indicating the simulated value,the basic abbreviation plus
+! a final E the error. The units for the latter are days for
+! time differences (EDAP,ADAP,MDAP) and percentages of
+! simulated values for the remainder.,
+ 
+! As usual, a -99 indicates that no data were available.
+
+*ERRORS(A)::IEBR8201BA 3 Breda, Syria 19 CSCER048                             
+
+@  RUN EXCODE       TRNO RN    CR    EDAP   EDAPE    ADAP   ADAPE    MDAP   MDAPE    HWAH   HWAHE    HWUM   HWUME    H#AM   H#AME    H#GM   H#GME    LAIX   LAIXE    L#SM   L#SME    S#AM   S#AME    CWAM   CWAME    VWAM   VWAME    HIAM   HIAME    HN%M   HN%ME    CNAM   CNAME    HNAM   HNAME
+     1 IEBR8201BA      3  0    BA       7     -99     151     -99     177     -46    1822     -10   0.038       1    4820      -8     7.5     -74     2.3      13     9.1     -99     644      38    3601     -24    1779     -38   0.506      11     2.1     -99      50     -99      38     -99

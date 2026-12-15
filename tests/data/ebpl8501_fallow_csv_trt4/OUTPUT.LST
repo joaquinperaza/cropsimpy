@@ -1,0 +1,28 @@
+*Output file list
+
+@FILENAME          DESCRIPTION
+MgmtOps.OUT        Daily management operations output file           
+SoilDyn.OUT        Daily soil dynamics output file (temp)            
+GHG.OUT            Greenhouse gas emissions report                   
+Methane.OUT        Methane emissions daily output file               
+evaluate.csv       Evaluation output file (simulated vs. measured)   
+soilwat.csv        Daily soil water output file in CSV format        
+soiltemp.csv       Daily soil temperature output file in CSV format  
+et.csv             Daily soil-plant-atmosphere output file in CSV    
+soilni.csv         Daily inorganic soil N output file in CSV format  
+weather.csv        Daily weather output file in CSV format           
+soilorg.csv        Daily soil carbon output file in CSV format       
+mulch.csv          Daily surface mulch output file in CSV format     
+n2o.csv            Daily N2O output file, CSV                        
+MgmtEvent.OUT      Management event output file                      
+SoilCBal.OUT       Seasonal soil carbon balance                      
+SoilCBalSum.OUT    Soil C balance summary                            
+SoilNBalSum.OUT    Soil N balance summary                            
+SoilNiBal.OUT      Seasonal inorganic soil N balance                 
+SoilNoBal.OUT      Seasonal organic soil N balance                   
+SoilWatBal.OUT     Seasonal & daily soil water balance               
+SWBalSum.OUT       Seasonal summary soil water balance               
+summary.csv        Summary output file in CSV format                 
+Version.OUT        Version number for simulation                     
+INFO.OUT           Information output file                           
+WARNING.OUT        Warning messages                                  

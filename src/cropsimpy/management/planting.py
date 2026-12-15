@@ -17,14 +17,17 @@ Arrays keep their Fortran indices: index 0 is not used and layer 1 is the top la
 Fortran source: ``Management/AUTPLT.for`` (``AUTPLT``, ``IPAPLT``), its calls in
 ``Management/MgmtOps.for`` and, for what the input module does with the planting line of the
 automatic management, ``InputModule/IPSIM.for`` and FORMAT 930 of
-``InputModule/optempy2k.for``. The delay of five days after puddling of transplanted rice and
-the date shifts of seasonal and sequence runs are not translated.
+``InputModule/optempy2k.for``. The delay of five days after puddling of transplanted rice is not
+translated: it is only for the rice models.
 """
 
 from collections.abc import Sequence
 
-from cropsimpy.core.dates import timdif, to_yrdoy
-from cropsimpy.core.fortran import as_written
+from cropsimpy.core import overview
+from cropsimpy.core.control import Control
+from cropsimpy.core.dates import add_years, timdif, to_yrdoy
+from cropsimpy.core.fortran import as_written, f_fmt
+from cropsimpy.core.messages import warning
 from cropsimpy.management.experiment import AutomaticPlanting
 
 
@@ -80,6 +83,57 @@ class AutPlt:
             self.yrplt = -9999999
         else:
             self.yrplt = yrplt
+        self._reported = yrplt  # The planting date that the input module passes (IPAPLT)
+
+    def move_dates(self, control: Control) -> None:
+        """Move the dates to the season of a seasonal run or to the run of a sequence.
+
+        The end of ``AUTPLT``'s ``INIT`` phase: in the seasons after the first of a seasonal
+        run the dates move by a year a season; in a sequence (run mode ``Q``) the planting date
+        moves to the first year that puts it on or after the start of the run, which sets the
+        years by which the other operations move (``CONTROL % YRDIF``).
+        """
+        multi, yrsim, yrdif = control.multi, control.yrsim, control.yrdif
+        yrplt = self._reported
+        if multi > 1:
+            if yrplt > 0:
+                yrplt = add_years(yrplt, multi - 1)
+            if self.pwdinf > 1:
+                self.pwdinf = add_years(self.pwdinf, multi - 1)
+            if self.pwdinl > 1:
+                self.pwdinl = add_years(self.pwdinl, multi - 1)
+        if self.crop == "FA":
+            yrplt = yrsim
+        elif self.iplti in ("A", "F"):
+            yrplt = -9999999
+        if control.rnmode == "Q":
+            if yrplt > 0 and self.crop != "FA":
+                yr = int(yrsim / 1000)
+                yro = int(yrplt / 1000)
+                iplt = yrplt - yro * 1000
+                yrdif = yr - yro
+                yrplt = (yro + yrdif) * 1000 + iplt
+                if yrplt < yrsim:
+                    yrdif = yrdif + 1
+                    yrplt = (yro + yrdif) * 1000 + iplt
+                yrplt = max(yrplt, yrsim)
+                control.yrdif = yrdif
+            if self.iplti == "R" or (self.iplti in ("A", "F") and yrplt > 0):
+                if self.pwdinf < yrsim:
+                    self.pwdinf = (int(self.pwdinf / 1000) + yrdif) * 1000 + _doy(self.pwdinf)
+                if self.pwdinl < yrsim:
+                    self.pwdinl = (int(self.pwdinl / 1000) + yrdif) * 1000 + _doy(self.pwdinl)
+            elif self.iplti in ("A", "F") and yrplt < 0:
+                # The years come from the end of the planting window; they are not passed on.
+                yro = int(self.pwdinl / 1000)
+                yrdif = int(yrsim / 1000) - yro
+                idate = _doy(self.pwdinl)
+                self.pwdinl = (yro + yrdif) * 1000 + idate
+                if self.pwdinl < yrsim:
+                    yrdif = yrdif + 1
+                    self.pwdinl = (yro + yrdif) * 1000 + idate
+                self.pwdinf = (int(self.pwdinf / 1000) + yrdif) * 1000 + _doy(self.pwdinf)
+        self.yrplt = yrplt
 
     def rate(
         self,
@@ -100,7 +154,7 @@ class AutPlt:
         if self.yrplt < 0:
             dap = 0
         else:
-            dap = max(0, timdif(self.yrplt, yrdoy)) if self.yrplt < 9000000 else 0
+            dap = max(0, timdif(self.yrplt, yrdoy))
         if not (dap == 0 and self.iplti in ("A", "F") and self.crop != "FA"):
             return self.yrplt
 
@@ -157,4 +211,38 @@ class AutPlt:
             self.yrplt = -99
             self.mdate = yrdoy
             self.cropstatus = 11  # Failure to plant
+            pwdyr, pwdplt = divmod(self.pwdinf, 1000)
+            yr, iplt = divmod(self.pwdinl, 1000)
+            message = [
+                "Conditions not met during defined window for planting",
+                f"between DAY {pwdyr:4d} {pwdplt:3d} and DAY {yr:4d} {iplt:3d}",
+            ]
+            soiltok = self.pttn <= tsdep <= self.ptx
+            soilwok = (self.swpltl <= avgsw <= self.swplth) or iswwat == "N"
+            if not soiltok:
+                message += [
+                    "  ",  # WRITE(MESSAGE(3),*) ' '
+                    f"  Soil temperature in management depth: {f_fmt(tsdep, 5, 1)} \xb0C",
+                    (
+                        f"  not within range of {f_fmt(self.pttn, 5, 1)} and "
+                        f"{f_fmt(self.ptx, 5, 1)} \xb0C."
+                    ),
+                ]
+            elif not soilwok:
+                message += [
+                    "  ",
+                    f"  Soil water in management depth: {f_fmt(avgsw, 6, 2)} %ESW",
+                    (
+                        f"  not within range of {f_fmt(self.swpltl, 6, 2)} and "
+                        f"{f_fmt(self.swplth, 6, 2)} %ESW"
+                    ),
+                ]
+            warning("AUTPLT", message)
+            # Format 140 to OVERVIEW.OUT
+            overview.write("", f"     {message[0]:78s}", f"     {message[1]:78s}", "")
         return self.yrplt
+
+
+def _doy(yrdoy: int) -> int:
+    """The day of the year of a ``YRDOY``, as ``YR_DOY`` gives it (Fortran's division)."""
+    return yrdoy - int(yrdoy / 1000) * 1000

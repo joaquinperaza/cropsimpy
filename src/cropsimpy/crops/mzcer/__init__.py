@@ -40,8 +40,12 @@ The daily records have the variables that CERES-Maize writes to ``PlantGro.OUT``
 ``L#SD`` the number of leaves, ``WSPD`` and ``WSGD`` the water stress of photosynthesis and
 of expansion, ``RL1D`` the root length density of the first layer.
 
-Not simulated: phosphorus and potassium in the plant, pest and disease damage and the effect
-of ozone. An experiment that asks for them is refused with ``NotImplementedError``.
+The damage of ozone (pest and disease option ``DISES = O``, with an ozone column ``OZON7`` in
+the weather file) reduces photosynthesis and speeds up the senescence of the leaves, by the
+ozone parameters of the ecotype (``FOZ1``, ``SFOZ1``, ``OBASE``).
+
+Not simulated: phosphorus and potassium in the plant and pest and disease damage. An
+experiment that asks for them is refused with ``NotImplementedError``.
 
 Fortran source: ``Plant/CERES-Maize/`` and ``Plant/CERES-SharedFiles/``.
 """

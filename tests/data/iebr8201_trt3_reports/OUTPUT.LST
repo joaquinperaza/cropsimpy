@@ -1,0 +1,34 @@
+*Output file list
+
+@FILENAME          DESCRIPTION
+ET.OUT             Daily soil-plant-atmosphere output file           
+MgmtOps.OUT        Daily management operations output file           
+PlantGro.OUT       Daily plant growth output file                    
+PlantN.OUT         Daily plant nitrogen output file                  
+SoilDyn.OUT        Daily soil dynamics output file (temp)            
+SoilNi.OUT         Daily inorganic soil N output file                
+SoilOrg.OUT        Daily soil carbon output file                     
+SoilTemp.OUT       Daily soil temperature output file                
+SoilWat.OUT        Daily soil water output file                      
+Weather.OUT        Daily weather output file                         
+Mulch.OUT          Daily surface mulch output file                   
+GHG.OUT            Greenhouse gas emissions report                   
+N2O.OUT            Soil N2O and N2 daily emissions output            
+Methane.OUT        Methane emissions daily output file               
+PlantGr2.OUT       Wheat and barley specific output file             
+PlantGrf.OUT       Wheat and barley specific output file             
+SoilWater.OUT      Daily soil water output file by layer             
+Evaluate.OUT       Evaluation output file (simulated vs. measured)   
+MgmtEvent.OUT      Management event output file                      
+OVERVIEW.OUT       Seasonal overview output file                     
+Plantsum.OUT       Not currently operational                         
+SoilCBal.OUT       Seasonal soil carbon balance                      
+SoilCBalSum.OUT    Soil C balance summary                            
+SoilNBalSum.OUT    Soil N balance summary                            
+SoilNiBal.OUT      Seasonal inorganic soil N balance                 
+SoilNoBal.OUT      Seasonal organic soil N balance                   
+SoilWatBal.OUT     Seasonal & daily soil water balance               
+SWBalSum.OUT       Seasonal summary soil water balance               
+Summary.OUT        Seasonal summary output file                      
+INFO.OUT           Information output file                           
+WARNING.OUT        Warning messages                                  

@@ -21,23 +21,29 @@ from a growth stage of the crop on, and a limit of water for the season or for e
 
 Of the irrigation operations, ``IR001`` to ``IR006`` apply water (only ``IR005``, drip, does
 not settle a tilled soil as rain does) and ``IR007`` sets the depth of the water table, which
-the water balance keeps from that day on. Percolation rate (``IR008``), puddling (``IR010``)
-and constant flood depth (``IR011``) only act in a field with bunds (``IR009``), a flooded
-field, which is not simulated yet.
+the water balance keeps from that day on. A bund height (``IR009``) makes the field a
+flooded one: its irrigation is then that of `cropsimpy.management.flood.FloodIrrig`, which also
+uses the percolation rates (``IR008``), the puddling (``IR010``), the flood depths (``IR006``)
+and the constant flood depths (``IR011``) of the level, whatever the irrigation option (as
+long as it is one with which the module runs). Without bunds these do nothing, but ``IR006``,
+whose amount is then applied as an irrigation. Old experiment files of rice give a fourth value
+to a bund or flood event (``IIRV``), which the input module turns into flood depths.
 
 Fortran source: ``Management/IRRIG.for`` (``IRRIG``, ``SWDEFICIT``), its calls in
 ``Management/MgmtOps.for`` and, for what the input module does with the irrigation level and
 the automatic management of the experiment, ``IPIRR`` in ``InputModule/IPMAN.for``,
 ``InputModule/IPSIM.for`` and the formats of ``InputModule/optempy2k.for``. The date shifts of
-seasonal and sequence runs, the old rice codes of the fourth column of the irrigation events
-and ``Management/Flood_Irrig.for`` are not translated.
+seasonal and sequence runs are not translated.
 """
 
 from collections.abc import Sequence
 
-from cropsimpy.core.dates import timdif, to_yrdoy
+from cropsimpy.core.control import Control
+from cropsimpy.core.dates import add_years, timdif, to_yrdoy
 from cropsimpy.core.fortran import as_written
+from cropsimpy.core.messages import warning
 from cropsimpy.management.experiment import AutomaticIrrigation, Irrigation
+from cropsimpy.management.flood import FloodIrrig, FloodWat
 
 VERYLARGENUMBER = 99999999.0
 # Irrigation options with which the module is called every day (MgmtOps).
@@ -105,6 +111,20 @@ class Irrig:
         self.julwtb: list[int] = []  # Dates of the changes of the water table
         self.wtabl: list[float] = []  # Its depths, cm
         self.nbund = 0  # Number of bund heights: a flooded field
+        # The operations of a flooded field: the irrigations (dates, operations and amounts
+        # or flood depths), the percolation rates (cm/d), the bund heights (mm) and the days
+        # of puddling.
+        self.condat: list[int] = []
+        self.iirrcv: list[int] = []
+        self.cond: list[float] = []
+        self.ipdat: list[int] = []
+        self.iperc: list[float] = []
+        self.ibdat: list[int] = []
+        self.bund: list[float] = []
+        self.puddat: list[int] = []
+        self.puddled = False  # The irrigation level has a puddling operation
+        self.ndays_dry = 0  # Days without flood water after planting
+        self.flood_irrig: FloodIrrig | None = None
         self.effirr = 0.0  # Irrigation efficiency, fraction
         self.depir = 0.0  # Water applied today, mm
         self.irramt = 0.0  # Water that reaches the soil today, mm
@@ -157,14 +177,14 @@ class Irrig:
             dsoilx = _or_missing(level.idep)
             thetcx = _or_missing(level.ithr)
             airamx = _or_missing(level.iamt)
-            if airamx < 0.0:
-                airamx = 0.0
+            airamx = max(airamx, 0.0)
             if effirx <= 0.0:
                 effirx = 1.0
             if dsoilx <= 0.0:
                 dsoilx = 30.0
             if thetcx <= 0.0:
                 thetcx = 75.0
+            records: list[list] = []  # Date, operation and amount of every event
             for event in level.events:
                 code = (event.irop or "").strip()
                 try:
@@ -187,35 +207,66 @@ class Irrig:
                 if iirri == "R" and idlapl < yrsim:
                     raise ValueError("an irrigation is dated before the start of simulation")
                 amt = as_written(_or_missing(event.irval), 1)
+                records.append([idlapl, irrcod, amt])
+                _old_rice_codes(records, event.iirv)
+            msg = ["Irrigation data issues:"]
+            for idlapl, irrcod, amt in records:
                 self.irrcod.append(irrcod)
-                # Sort the records into irrigations and changes of the water table.
+                # Sort the records into irrigations, changes of the water table and the
+                # operations of a flooded field.
                 if irrcod <= 6:
                     if amt < -1.0e-6:
                         # Irrigation amount below zero: no irrigation is applied.
+                        msg.append("Irrigation amount < zero. Zero irrigation applied.")
                         continue
+                    self.condat.append(idlapl)
+                    self.iirrcv.append(irrcod)
+                    self.cond.append(amt)
+                    # Regular irrigation of upland fields
                     self.julapl.append(idlapl)
                     self.amir.append(amt)
                 elif irrcod == 7:
                     if amt < -1.0e-6:
                         # Depth below zero: no change to the water table depth.
+                        msg.append("Depth to water table < zero. No change to water table depth.")
                         continue
                     self.julwtb.append(idlapl)
                     self.wtabl.append(amt)
+                elif irrcod == 8:
+                    if amt < -1.0e-6:
+                        # Percolation rate below zero: DSSAT-CSM says it is set to 2 mm/d,
+                        # but skips the record.
+                        msg.append("Percolation rate < zero; set to 2 mm/d.")
+                        continue
+                    self.ipdat.append(idlapl)
+                    self.iperc.append(amt / 10.0)  # cm/d
                 elif irrcod == 9:
                     if amt < -1.0e-6:
+                        # Bund height below zero: no change to the bund height.
+                        msg.append("Bund height < zero. No change to bund height.")
                         continue
                     self.nbund = self.nbund + 1
-                # A percolation rate (8), puddling (10) and a constant flood depth (11) are
-                # only used in a field with bunds.
+                    self.ibdat.append(idlapl)
+                    self.bund.append(amt)
+                elif irrcod == 10:
+                    # Puddling. The field is puddled from the start, and again on the day of
+                    # the record (which matters after a dry spell has undone the puddling).
+                    self.puddat.append(idlapl)
+                    self.puddled = True
+                else:
+                    if amt < -1.0e-6:
+                        # Constant flood depth below zero: the record is skipped.
+                        msg.append("Constant flood depth value < zero; No change to flood depth.")
+                        continue
+                    self.condat.append(idlapl)
+                    self.iirrcv.append(irrcod)
+                    self.cond.append(amt)
+            if len(msg) > 1:
+                warning("IRRIG", msg)
         effirx = as_written(effirx, 3)
         dsoilx = as_written(dsoilx, 0)
         thetcx = as_written(thetcx, 0)
         airamx = as_written(airamx, 1)
-        if self.nbund > 0 and iirri in ACTIVE:
-            raise NotImplementedError(
-                "a field with bunds (irrigation operation IR009: a flooded field) is not "
-                "simulated yet"
-            )
 
         # The lines of the automatic management, one per growth stage, as the input module
         # read them from the experiment file.
@@ -264,6 +315,68 @@ class Irrig:
         if self.dsoil <= 0.0 and len(dlayr) > 3:
             self.dsoil = dlayr[1] + dlayr[2] + dlayr[3]
 
+        # The percolation rates: a puddled field keeps the first one. In a soil of 20 cm or
+        # less they are 20 times faster, and a rate that is not positive takes the first one.
+        if self.puddled:
+            del self.ipdat[1:]
+            del self.iperc[1:]
+        depth = 0.0  # DS(NLAYR)
+        for thickness in dlayr[1:]:
+            depth = depth + thickness
+        for i in range(len(self.iperc)):
+            if depth <= 20.0 and self.iperc[i] > 0.0:
+                self.iperc[i] = self.iperc[i] * 20.0
+            if self.iperc[i] <= 0.0:
+                self.iperc[i] = self.iperc[0] * 20.0 if depth <= 20.0 else self.iperc[0]
+        self.flood_irrig = FloodIrrig(
+            iirri,
+            self.ibdat,
+            self.bund,
+            self.ipdat,
+            self.iperc,
+            self.puddat,
+            self.condat,
+            self.iirrcv,
+            self.cond,
+        )
+
+    def move_dates(self, control: Control) -> None:
+        """Move the dates to the season of a seasonal run or to a run of a sequence.
+
+        ``IRRIG``'s ``SEASINIT`` phase: in the seasons after the first of a seasonal run, the
+        dates of each kind of operation move by a year a season if the first of them is before
+        the start of the season; in a sequence run, by the years of the sequence
+        (``CONTROL % YRDIF``) if the first is before the start of the run. Days after planting
+        (option ``D``) do not move. A quirk of DSSAT-CSM is kept: in a sequence, the puddling
+        dates that move are as many as the bund heights.
+        """
+        if self.iswwat != "Y":
+            return
+        yrsim = control.yrsim
+        kinds = (self.julapl, self.julwtb, self.ipdat, self.ibdat, self.puddat, self.condat)
+        if control.multi > 1 and self.irrcod and self.iirri != "D":
+            for dates in kinds:
+                if dates and dates[0] < yrsim:
+                    dates[:] = [add_years(day, control.multi - 1) for day in dates]
+        if control.rnmode == "Q" and self.iirri != "D":
+            for dates in kinds:
+                if dates and dates[0] < yrsim:
+                    count = len(dates)
+                    if dates is self.puddat:
+                        count = min(self.nbund, count)  # DO I = 1, NBUND
+                    dates[:count] = [add_years(day, control.yrdif) for day in dates[:count]]
+        self.flood_irrig = FloodIrrig(
+            self.iirri,
+            self.ibdat,
+            self.bund,
+            self.ipdat,
+            self.iperc,
+            self.puddat,
+            self.condat,
+            self.iirrcv,
+            self.cond,
+        )
+
     def rate(
         self,
         yrdoy: int,
@@ -279,6 +392,8 @@ class Irrig:
         eop: float = 0.0,
         evap: float = 0.0,
         runoff: float = 0.0,
+        floodwat: FloodWat | None = None,
+        sat: Sequence[float] = (),
     ) -> float:
         """Return the irrigation that reaches the soil today, mm.
 
@@ -286,7 +401,9 @@ class Irrig:
         ``stgdoy`` the dates of the growth stages of the crop. The automatic options look at
         the water content of the layers at the start of the day, ``sw``, or at the potential
         transpiration, the evaporation and the runoff of the day before (``eop``, ``evap``,
-        ``runoff``) and at today's ``rain``.
+        ``runoff``) and at today's ``rain``. In a field with bunds the irrigation is that of the
+        flood (`FloodIrrig`), from the flood water of ``floodwat`` and the saturation of the
+        layers, ``sat``.
         """
         self.depir = 0.0
         self.irramt = 0.0
@@ -298,7 +415,21 @@ class Irrig:
         if iirri not in ACTIVE or self.iswwat != "Y":
             return self.irramt
 
-        if iirri == "R":
+        if self.nbund > 0:
+            # A field with bunds: the irrigation of the flood, whatever the option.
+            assert self.flood_irrig is not None and floodwat is not None
+            self.depir = self.flood_irrig.rate(yrdoy, yrplt, rain, floodwat, dlayr, nlayr, sw, sat)
+            if self.depir > 1.0e-3:
+                self.nap = self.nap + 1
+            if floodwat.flood <= 0.0 and yrdoy > yrplt:
+                # The puddling is undone after 30 days without flood water.
+                self.ndays_dry = self.ndays_dry + 1
+                if self.ndays_dry > 29:
+                    floodwat.puddled = False
+            else:
+                self.ndays_dry = 0
+
+        elif iirri == "R":
             # As reported, on the reported dates
             for i, (date, amount) in enumerate(zip(self.julapl, self.amir)):
                 if date == yrdoy:
@@ -339,8 +470,7 @@ class Irrig:
                     self.irinc = self.irinc + 1
                     # The water used in the growth stage starts again.
                     self.gswatused = 0.0
-            if self.irinc > self.ngsirrigs:
-                self.irinc = self.ngsirrigs
+            self.irinc = min(self.irinc, self.ngsirrigs)
 
             k = self.irinc - 1
             dsoil = self.imdep[k]
@@ -404,9 +534,7 @@ class Irrig:
                         else:
                             irrapl = max(0.0, airamt)
 
-                if irrapl > avwatt:
-                    # No more than the water available
-                    irrapl = avwatt
+                irrapl = min(irrapl, avwatt)
 
                 if self.airrcod in (1, 2, 3, 4, 6):
                     self.til_irr = self.til_irr + irrapl
@@ -479,8 +607,27 @@ def _or_missing(value: float | None) -> float:
 
 def _dap(yrplt: int, yrdoy: int) -> int:
     """Return the days after planting as ``MAX(0, TIMDIF(YRPLT, YRDOY))`` gives them."""
-    if 0 < yrplt < 9000000:
-        return max(0, timdif(yrplt, yrdoy))
-    if yrplt > 9000000:
-        return 0  # Not planted yet
-    return 9999999  # No planting date (-99): the days since the year 0
+    return max(0, timdif(yrplt, yrdoy))
+
+
+def _old_rice_codes(records: list[list], iirv: int | None) -> None:
+    """Convert the old codes of the rice irrigations, as the input module does (``IPIRR``).
+
+    In old experiment files a bund (``IR009``) or flood (``IR003``) record had in a fourth
+    column (``IIRV``) 6 for a single flood irrigation or 7 or 8 for a permanent or continuous
+    flood; the irrigations of that date are then flood irrigations to a depth (``IR006``) or
+    constant flood depths (``IR011``). ``records`` holds the date, the operation and the
+    amount of the events read so far, the last one being the record of ``iirv``.
+    """
+    idlapl, irrcd, _ = records[-1]
+    perm = 0
+    if irrcd in (3, 9) and iirv is not None and iirv > 0:
+        perm = {6: 1, 7: 2, 8: 3}.get(iirv, 0)
+        if perm > 0 and len(records) > 1:
+            # The irrigation events read before for this date (some files have the
+            # irrigation record before the bund record)
+            for record in reversed(records[:-1]):
+                if record[0] == idlapl and record[1] not in (7, 8, 9, 10):
+                    record[1] = 6 if perm == 1 else 11
+    if irrcd not in (7, 8, 9, 10) and perm > 0:
+        records[-1][1] = 6 if perm == 1 else 11

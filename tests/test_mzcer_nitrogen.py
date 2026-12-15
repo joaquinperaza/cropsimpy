@@ -70,6 +70,7 @@ SUMMARY_CODES = [
     "OCTAM",
     "OCAM",
     "CO2EM",
+    "CH4EM",
     "DMPPM",
     "DMPEM",
     "DMPTM",
@@ -375,10 +376,7 @@ def test_harvest_on_the_reported_date_follows_maturity_in_iuaf9901():
 # DSSAT-CSM with the model MZCER048 in one go (mode A). The end-of-season results of each one
 # are compared. A treatment that needs something that is not ported is refused.
 
-RESIDUES = "residue applications"
-FALLOW = "fallow"
-ENVIRONMENT = "environmental modifications"
-CENTURY = "CENTURY"
+PHOSPHORUS = "phosphorus"
 PESTS = "pests and diseases"
 
 
@@ -409,28 +407,21 @@ EXPERIMENTS = [
     # the crop; soil evaporation by the Suleiman-Ritchie method.
     WholeExperiment("siaz9501_experiment", "SIAZ9501.MZX", 8, ("SIAZ9501.WTH",)),
     WholeExperiment("siaz9601_experiment", "SIAZ9601.MZX", 9, ("SIAZ9601.WTH",)),
-    # Planaltina, Brazil, 1984-85: maize after a green manure, and the same soil in fallow.
-    WholeExperiment(
-        "ebpl8501_experiment",
-        "EBPL8501.MZX",
-        4,
-        not_ported={1: RESIDUES, 2: RESIDUES, 3: FALLOW, 4: FALLOW},
-    ),
-    # Gainesville, 2002, in growth chambers: temperature and CO2 set by environmental
-    # modifications, and automatic irrigation.
-    WholeExperiment(
-        "gagr0201_experiment",
-        "GAGR0201.MZX",
-        6,
-        not_ported=dict.fromkeys(range(1, 7), ENVIRONMENT),
-    ),
+    # Planaltina, Brazil, 1984-85: maize after a green manure (residue applications), on a
+    # soil that adsorbs nitrate in its subsoil, and the same soil in fallow, which the
+    # experiment simulates with the CENTURY organic matter module.
+    WholeExperiment("ebpl8501_experiment", "EBPL8501.MZX", 4, ("EBCH8401.WTH", "EBCH8501.WTH")),
+    # Gainesville, 2002, in growth chambers: day length, radiation, temperature and CO2 set
+    # by environmental modifications, and automatic irrigation.
+    WholeExperiment("gagr0201_experiment", "GAGR0201.MZX", 6, ("GAGR9626.WTH",)),
     # Wa, Ghana, 2004: nitrogen by phosphorus, with the CENTURY organic matter module, the
-    # phosphorus balance and soil analyses.
+    # phosphorus balance and soil analyses. The same treatments without the phosphorus balance
+    # are compared in test_century.py.
     WholeExperiment(
         "ghwa0401_experiment",
         "GHWA0401.MZX",
         9,
-        not_ported=dict.fromkeys(range(1, 10), CENTURY),
+        not_ported=dict.fromkeys(range(1, 10), PHOSPHORUS),
     ),
     # Ames, Iowa, 1999: examples of pest and hail damage.
     WholeExperiment(
@@ -452,13 +443,10 @@ def test_the_treatments_are_all_those_of_the_maize_experiments_of_dssat():
     assert len(EXPERIMENTS) == 12
     assert len(TREATMENTS) == 76
     not_ported = [reason for experiment in EXPERIMENTS for reason in experiment.not_ported.values()]
-    assert len(not_ported) == 33
+    assert len(not_ported) == 23
     assert {reason: not_ported.count(reason) for reason in sorted(set(not_ported))} == {
-        CENTURY: 9,
-        ENVIRONMENT: 6,
-        FALLOW: 2,
         PESTS: 14,
-        RESIDUES: 2,
+        PHOSPHORUS: 9,
     }
 
 
@@ -500,12 +488,19 @@ def test_season_results_of_every_treatment_match_dssat_summary(experiment, treat
             )
         return
 
+    # DSSAT-CSM ran the treatments in one go: the run number is that of the treatment,
+    # and the methane module starts each run after the first without the buffer of its
+    # first call.
     result = simulate(
-        **arguments(folder / experiment.filex, treatment, experiment.weather, "MZ.SOL", "MZCER048")
+        **arguments(folder / experiment.filex, treatment, experiment.weather, "MZ.SOL", "MZCER048"),
+        run=treatment,
     )
     expected = read_summary(folder / "Summary.OUT", treatment - 1)
     assert expected["TRNO"] == str(treatment)
-    for code in SUMMARY_CODES:
+    # Every value of the line but the treatment number
+    codes = [code for code in expected if code in result.summary.values]
+    assert len(codes) == 83
+    for code in codes:
         printed = expected[code]
         assert result.summary[code] == pytest.approx(
             float(printed), abs=printed_tolerance(printed)
@@ -605,19 +600,14 @@ def ufga4(**changes) -> dict:
 @pytest.mark.parametrize(
     ("option", "value"),
     [
-        ("ferti", "A"),  # Automatic fertilization
         ("phosp", "Y"),  # Phosphorus
         ("potas", "Y"),  # Potassium
         ("dises", "Y"),  # Pests and diseases
-        ("mesom", "P"),  # CENTURY organic matter
-        ("resid", "R"),  # Residue applications (with a residue level)
+        ("evapo", "Z"),  # The hourly energy balance (ETPHOT), with leaf photosynthesis
     ],
 )
 def test_an_option_that_is_not_ported_is_refused(option, value):
     values = ufga4(**{option: value})
-    if option in ("resid", "till"):
-        treatment = values["experiment"].treatment(4)
-        treatment.mr = treatment.mt = 1
     with pytest.raises(NotImplementedError):
         simulate(**values)
 

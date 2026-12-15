@@ -1,0 +1,40 @@
+*WARNING DETAIL FILE
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 11:18:12
+
+*RUN   1        : DRYLAND  - 0 KG N/HA      CSCER048 KSAS8101    1
+ MODEL          : CSCER048 - Wheat
+ EXPERIMENT     : KSAS8101 WH N RESPONSE,KANSAS STATE  3FE(N)*2IR  (DSSAT3)
+ DATA PATH      :
+ TREATMENT  1   : DRYLAND  - 0 KG N/HA      CSCER048
+  
+
+ SOILDYN  YEAR DOY = 1981 279
+ The pH of one or more soil layers at initialization                           
+ was outside the range pH=1-10, which is unlikely.                             
+ It was set by DSSAT to pH=7.                                                  
+
+ EPIC S  YEAR DOY = 1981 279
+ Running EPIC soil temperature routine.                                        
+ Start simulation at least 30 days early to initialize                         
+   soil temperature parameters.                                                
+
+ IPWTH   YEAR DOY = 1981 334
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ ///opt/dssat/Weather/KSAS8101.WTH                                             
+ Line       66                                                                 
+ SRAD =   0.70 MJ.m-2.d-1                                                      
+
+ IPWTH   YEAR DOY = 1981 350
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ ///opt/dssat/Weather/KSAS8101.WTH                                             
+ Line       82                                                                 
+ SRAD =   0.70 MJ.m-2.d-1                                                      
+
+ IPWTH   YEAR DOY = 1982  62
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ ///opt/dssat/Weather/KSAS8201.WTH                                             
+ Line       67                                                                 
+ SRAD =   0.80 MJ.m-2.d-1                                                      

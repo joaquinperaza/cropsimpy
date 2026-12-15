@@ -1,0 +1,120 @@
+*WARNING DETAIL FILE
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 14:15:47
+
+*RUN   1        : NO MUCUNA TOPS, MAIZE              EBPL8501    1
+
+ EXPERIMENT     : EBPL8501 MZ MAIZE RESPONSE TO MUCUNA GREEN MANURE, BRAZIL
+ DATA PATH      :
+ TREATMENT  1   : NO MUCUNA TOPS, MAIZE
+  
+
+ IPEXP 
+ Photosynthesis method (PHOTO in FILEX) has been changed                       
+ from "L" to "C" for compatibility with crop model, MZCER.                     
+
+ IPRES 
+ Residue application   1                                                       
+ Neither residue incorporation percentage nor depth specified. Applied residues
+ will remain on surface until a tillage event is specified.                    
+
+ IPSOIL
+ Saturated hydraulic conductivity equal to zero for one or more soil layers.   
+ Data will be treated as missing.                                              
+
+ SOILDYN  YEAR DOY = 1984 357
+ The CENTURY-based soil-organic-matter module needs                            
+ soil texture data, but the specified soil profile                             
+ does not have those for some layers. The model will                           
+ run with the default 30% clay, 30% silt, 40% sand.                            
+ This may give incorrect results.                                              
+
+ RPLACE  YEAR DOY = 1984 357
+ Default N concentration used for one or more residue applications             
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 14:15:47
+
+*RUN   2        : MUCUNA TOPS, MAIZE                 EBPL8501    2
+
+ EXPERIMENT     : EBPL8501 MZ MAIZE RESPONSE TO MUCUNA GREEN MANURE, BRAZIL
+ DATA PATH      :
+ TREATMENT  2   : MUCUNA TOPS, MAIZE
+  
+
+ IPEXP 
+ Photosynthesis method (PHOTO in FILEX) has been changed                       
+ from "L" to "C" for compatibility with crop model, MZCER.                     
+
+ IPRES 
+ Residue application   1                                                       
+ Incorporation percentage not specified, and incorporation depth > 0.          
+ Applied residues will be incorporated to a depth of  20.0 cm.                 
+
+ IPSOIL
+ Saturated hydraulic conductivity equal to zero for one or more soil layers.   
+ Data will be treated as missing.                                              
+
+ SOILDYN  YEAR DOY = 1984 357
+ The CENTURY-based soil-organic-matter module needs                            
+ soil texture data, but the specified soil profile                             
+ does not have those for some layers. The model will                           
+ run with the default 30% clay, 30% silt, 40% sand.                            
+ This may give incorrect results.                                              
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 14:15:48
+
+*RUN   3        : NO MUCUNA TOPS, FALLOW    CRGRO048 EBPL8501    3
+ MODEL          : CRGRO048 - Fallow
+ EXPERIMENT     : EBPL8501 MZ MAIZE RESPONSE TO MUCUNA GREEN MANURE, BRAZIL
+ DATA PATH      :
+ TREATMENT  3   : NO MUCUNA TOPS, FALLOW    CRGRO048
+  
+
+ IPRES 
+ Residue application   1                                                       
+ Neither residue incorporation percentage nor depth specified. Applied residues
+ will remain on surface until a tillage event is specified.                    
+
+ IPSOIL
+ Saturated hydraulic conductivity equal to zero for one or more soil layers.   
+ Data will be treated as missing.                                              
+
+ SOILDYN  YEAR DOY = 1984 357
+ The CENTURY-based soil-organic-matter module needs                            
+ soil texture data, but the specified soil profile                             
+ does not have those for some layers. The model will                           
+ run with the default 30% clay, 30% silt, 40% sand.                            
+ This may give incorrect results.                                              
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 14:15:48
+
+*RUN   4        : MUCUNA TOPS, FALLOW       CRGRO048 EBPL8501    4
+ MODEL          : CRGRO048 - Fallow
+ EXPERIMENT     : EBPL8501 MZ MAIZE RESPONSE TO MUCUNA GREEN MANURE, BRAZIL
+ DATA PATH      :
+ TREATMENT  4   : MUCUNA TOPS, FALLOW       CRGRO048
+  
+
+ IPRES 
+ Residue application   1                                                       
+ Incorporation percentage not specified, and incorporation depth > 0.          
+ Applied residues will be incorporated to a depth of  20.0 cm.                 
+
+ IPSOIL
+ Saturated hydraulic conductivity equal to zero for one or more soil layers.   
+ Data will be treated as missing.                                              
+
+ SOILDYN  YEAR DOY = 1984 357
+ The CENTURY-based soil-organic-matter module needs                            
+ soil texture data, but the specified soil profile                             
+ does not have those for some layers. The model will                           
+ run with the default 30% clay, 30% silt, 40% sand.                            
+ This may give incorrect results.                                              

@@ -1,0 +1,34 @@
+*MANAGEMENT OPERATIONS EVENT SUMMARY
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 05:05:39
+
+*RUN   1        : DRYLAND  - 180 KG N/HA SP CSCER048 KSAS8101    3
+ MODEL          : CSCER048 - Wheat
+ EXPERIMENT     : KSAS8101 WH N RESPONSE,KANSAS STATE  3FE(N)*2IR  (DSSAT3)
+ DATA PATH      :
+ TREATMENT  3   : DRYLAND  - 180 KG N/HA SP CSCER048
+  
+!---------------------------------------------------------------------------------------------
+@RUN Date........  DOY    DAS    DAP  CR  Stage         Operation       Quantities
+!---------------------------------------------------------------------------------------------
+   1 OCT 16, 1981  289     11      0  WH                Planting       
+   1 OCT 16, 1981  289     11      0  WH                Fertilizer         90. kg[N]/ha 
+   1 OCT 17, 1981  290     12      1  WH                Irrigation       164.6 mm
+   1 OCT 18, 1981  291     13      2  WH                Irrigation         2.8 mm
+   1 OCT 19, 1981  292     14      3  WH                Irrigation         4.9 mm
+   1 OCT 20, 1981  293     15      4  WH                Irrigation         4.6 mm
+   1 OCT 21, 1981  294     16      5  WH                Irrigation         3.9 mm
+   1 OCT 22, 1981  295     17      6  WH                Irrigation         1.0 mm
+   1 OCT 23, 1981  296     18      7  WH                Irrigation         2.8 mm
+   1 OCT 24, 1981  297     19      8  WH                Irrigation         2.4 mm
+   1 OCT 27, 1981  300     22     11  WH                Irrigation         0.9 mm
+   1 OCT 28, 1981  301     23     12  WH                Irrigation         3.4 mm
+   1 OCT 29, 1981  302     24     13  WH                Irrigation         2.8 mm
+   1 OCT 30, 1981  303     25     14  WH                Irrigation         3.2 mm
+   1 NOV 16, 1981  320     42     31  WH                Irrigation        50.0 mm
+   1 NOV 26, 1981  330     52     41  WH                Irrigation        40.0 mm
+   1 FEB 25, 1982  056    143    132  WH                Fertilizer         90. kg[N]/ha 
+   1 JUN 23, 1982  174    261    250  WH                End simulation 
+                                             100.0 % yield harvested      686. kg/ha
+                                               0.0 % by-product harv        0. kg/ha
+ 

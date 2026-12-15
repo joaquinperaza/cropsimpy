@@ -1,0 +1,64 @@
+*INFO DETAIL FILE
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 09:19:30
+
+*RUN   1        : RAINFED LOW NITROGEN               UFGA8201    1
+
+ EXPERIMENT     : UFGA8201 MZ NIT X IRR, GAINESVILLE 2N*3I
+ DATA PATH      :
+ TREATMENT  1   : RAINFED LOW NITROGEN
+  
+
+ MAKEFW  YEAR DOY =    0   0
+ Y4KDOY - Weather file                                                         
+ Not able to find 7-digits first weather date                                  
+ Set simulation to 5-digits first weather date                                 
+
+ CSM     YEAR DOY = 1982  56
+ RNMODE = C                                                                    
+ PATHEX =                                                                      
+ FILEX  = UFGA8201.MZX                                                         
+ FILEB  =                                                                      
+ FILEIO = DSSAT48.INP                                                          
+ MODEL  = MZCER048                                                             
+ TRTNUM =     1                                                                
+
+ SOILDYN  YEAR DOY = 1982  56
+ The soil file has missing or invalid data.                                    
+ Default values have been used for these variables:                            
+   pH, STONES, ADCOEF, SAEA, CEC                                               
+ These defaults may or may not be important to your results.                   
+
+ RETC  YEAR DOY = 1982  56
+ Soil RETC parameters:                                                         
+  LYR DS  SWCN   WCR    Hb Lambd  Alpha     m     n Texture                    
+   1   5-99.00 0.010   3.9 0.439  0.009 0.387 1.632 ClayLoam                   
+   2  15-99.00 0.010   2.6 0.419  0.010 0.394 1.651 ClayLoam                   
+   3  30-99.00 0.010   2.6 0.419  0.010 0.394 1.651 ClayLoam                   
+   4  45-99.00 0.010   2.6 0.419  0.010 0.394 1.651 ClayLoam                   
+   5  60-99.00 0.010   2.6 0.419  0.010 0.394 1.651 ClayLoam                   
+   6  90-99.00 0.011   2.6 0.398  0.010 0.377 1.606 ClayLoam                   
+   7 120-99.00 0.011   2.6 0.398  0.010 0.377 1.606 ClayLoam                   
+   8 150-99.00 0.011   9.6 0.495  0.006 0.383 1.620 ClayLoam                   
+   9 180-99.00 0.027  14.4 0.439  0.004 0.345 1.527 ClayLoam                   
+
+ SETPM     YEAR DOY = 1982  56
+ Simulating flat surface with no plastic mulch.                                                                               
+
+ IPWTH   YEAR DOY = 1982  56
+ ///opt/dssat/Weather/UFGA8201.WTH                                             
+ Found daily weather data headers for:                                         
+   SRAD           Col   7 -  11                                                
+   TMAX           Col  13 -  17                                                
+   TMIN           Col  19 -  23                                                
+   RAIN           Col  25 -  29                                                
+   PAR            Col  31 -  47                                                
+
+ CO2VAL  YEAR DOY = 1982  56
+  818 CO2 data points read from file.                                          
+ ///opt/dssat/StandardData/CO2048.WDA                                          
+
+ ENDRUN  YEAR DOY = 1982 185
+ Normal end of run        1                                                    

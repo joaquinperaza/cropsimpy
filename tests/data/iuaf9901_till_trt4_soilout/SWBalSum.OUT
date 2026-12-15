@@ -1,0 +1,15 @@
+*WATER BALANCE SUMMARY OUTPUT FILE
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 09:20:19
+
+*RUN   1        : N=224 KG/HA POP=7.5 PL/M2 MZCER048 IUAF9901    4
+ MODEL          : MZCER048 - Maize
+ EXPERIMENT     : IUAF9901 MZ AMES, IOWA; 2 POP X 2 N RATES
+ DATA PATH      :
+ TREATMENT  4   : N=224 KG/HA POP=7.5 PL/M2 MZCER048
+  
+
+!                           |----- Initial Water Content (mm) -----|------ Final Water Content (mm) -------|-------- Water Additions (mm) ---------|--------------- Water Losses (mm) ---------------|-----------|
+!                           |    Soil     Mulch     Flood      Snow      Soil     Mulch     Flood      Snow    Precip     Irrig   LatFlow   Residue      Evap  Transpir    Runoff  Drainage   Tile Dr     Balance
+@  Run FILEX          TN CR     SWTDi     MWTDi     FWTDi    SNOWDi      SWTD      MWTD      FWTD     SNOWD      PRCM      IRRC     LATFC     RESAC      ESCM      EPCM      ROCM      DRCM      TDFC     CUMWBAL
+     1 IUAF9901.MZX    4 MZ    409.68      0.70      0.00      0.00    240.65      0.03      0.00      0.00    679.50      0.00      0.00      0.00    221.15    375.51    151.18    101.36      0.00     -0.0006

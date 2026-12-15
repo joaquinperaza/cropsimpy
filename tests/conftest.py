@@ -50,6 +50,56 @@ def differences(
     return found
 
 
+def event_differences(expected: Sequence[Mapping], simulated: Sequence[Mapping]) -> list[str]:
+    """Compare the events of ``MgmtEvent.OUT`` and return a description of every difference.
+
+    ``expected`` holds the events of a run as `read_mgmtevent` reads them, with their values as
+    text, and ``simulated`` those of cropsimpy. Numbers agree at the precision DSSAT printed;
+    the date, the crop, the stage and the operation must be the same text.
+    """
+    found = []
+    if len(expected) != len(simulated):
+        found.append(f"{len(expected)} events in DSSAT, {len(simulated)} in cropsimpy")
+    for number, (reference, event) in enumerate(zip(expected, simulated), 1):
+        where = f"event {number} ({reference['DATE']}, {reference['OPERATION'] or 'stage'})"
+        for code in ("DATE", "CR", "STNAME", "OPERATION"):
+            if reference[code] != event[code]:
+                found.append(
+                    f"{where} {code}: DSSAT {reference[code]!r}, cropsimpy {event[code]!r}"
+                )
+        for code in ("RUN", "DOY", "DAS", "DAP", "STAGE"):
+            if reference[code] is not None and int(reference[code]) != event[code]:
+                found.append(f"{where} {code}: DSSAT {reference[code]}, cropsimpy {event[code]}")
+        pairs = [("QUANTITY", reference.get("QUANTITY"), event.get("QUANTITY"))]
+        if reference.get("UNIT", "") != event.get("UNIT", ""):
+            found.append(
+                f"{where} UNIT: DSSAT {reference.get('UNIT')}, cropsimpy {event.get('UNIT')}"
+            )
+        harvested = list(zip(reference.get("HARVESTED", []), event.get("HARVESTED", [])))
+        if len(harvested) != len(reference.get("HARVESTED", [])) or len(harvested) != len(
+            event.get("HARVESTED", [])
+        ):
+            found.append(f"{where}: the harvest lines differ")
+        for line, (printed, simulated_line) in enumerate(harvested, 1):
+            if printed["TEXT"] != simulated_line["TEXT"]:
+                found.append(f"{where} harvest line {line}: {printed['TEXT']!r}")
+            pairs.append((f"PERCENT {line}", printed["PERCENT"], simulated_line["PERCENT"]))
+            pairs.append((f"AMOUNT {line}", printed["AMOUNT"], simulated_line["AMOUNT"]))
+        for code, printed, value in pairs:
+            if printed is None and value is None:
+                continue
+            if printed is None or value is None:
+                found.append(f"{where} {code}: DSSAT {printed}, cropsimpy {value}")
+                continue
+            try:
+                number_printed = float(printed)
+            except ValueError:
+                continue  # Too wide for its field ("*******")
+            if abs(number_printed - value) > printed_tolerance(printed):
+                found.append(f"{where} {code}: DSSAT {printed}, cropsimpy {value}")
+    return found
+
+
 @dataclass
 class Case:
     """A reference run: a treatment of an experiment, run by DSSAT-CSM day by day."""
@@ -104,6 +154,8 @@ def check(case: Case, file: str, simulated: list[dict[str, float]], days: int, c
 
     compared = [code for code in codes if code in simulated[0]]
     assert len(compared) == columns
+    # The columns that the options turn on in DSSAT, and no others, in its order
+    assert list(simulated[0]) == codes
 
     found = differences(expected, simulated, compared)
     assert [line.partition(":")[0] for line in found] == case.known.get(file, []), (

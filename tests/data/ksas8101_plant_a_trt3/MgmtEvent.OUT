@@ -1,0 +1,20 @@
+*MANAGEMENT OPERATIONS EVENT SUMMARY
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 03:40:05
+
+*RUN   1        : DRYLAND  - 180 KG N/HA SP CSCER048 KSAS8101    3
+ MODEL          : CSCER048 - Wheat
+ EXPERIMENT     : KSAS8101 WH N RESPONSE,KANSAS STATE  3FE(N)*2IR  (DSSAT3)
+ DATA PATH      :
+ TREATMENT  3   : DRYLAND  - 180 KG N/HA SP CSCER048
+  
+!---------------------------------------------------------------------------------------------
+@RUN Date........  DOY    DAS    DAP  CR  Stage         Operation       Quantities
+!---------------------------------------------------------------------------------------------
+   1 OCT 13, 1981  286      8      0  WH                Planting       
+   1 OCT 16, 1981  289     11      3  WH                Fertilizer         90. kg[N]/ha 
+   1 FEB 25, 1982  056    143    135  WH                Fertilizer         90. kg[N]/ha 
+   1 JUN 23, 1982  174    261    253  WH                End simulation 
+                                             100.0 % yield harvested     4969. kg/ha
+                                               0.0 % by-product harv        0. kg/ha
+ 

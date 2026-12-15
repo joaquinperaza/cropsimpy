@@ -74,6 +74,7 @@ SUMMARY_CODES = [
     "ESCP",
     "EPCP",
     "CRST",
+    "CH4EM",  # -99: no methane without the nitrogen balance
 ]
 
 CASES = [
@@ -249,12 +250,14 @@ def test_a_crop_that_fails_to_germinate_or_emerge_ends_the_season():
         assert authar.integr(1982080, 1982080, status) == 1982080
 
 
-def test_harvest_options_that_are_not_ported_are_refused():
-    for option in ("A", "D", "G"):
-        with pytest.raises(NotImplementedError, match="HARVS"):
+def test_harvest_options_need_their_data():
+    with pytest.raises(ValueError, match="HLAST"):
+        AutHar(None, None, "A", 1982056)
+    for option in ("D", "G", "R"):
+        with pytest.raises(ValueError, match="harvest level"):
             AutHar(None, None, option, 1982056)
     with pytest.raises(ValueError, match="harvest date"):
-        AutHar(None, None, "R", 1982056)
+        AutHar(Harvest(level=1, events=[]), None, "R", 1982056)
 
 
 # ----------------------------------------------------------------------------------------------
@@ -279,10 +282,7 @@ def ufga(**changes: str) -> dict:
     [
         ("smodel", "MZIXM048"),  # The other maize model of DSSAT
         ("dises", "Y"),  # Pests and diseases
-        ("plant", "A"),  # Automatic planting
-        ("harvs", "A"),  # Automatic harvest
-        ("irrig", "A"),  # Automatic irrigation
-        ("mesom", "P"),  # CENTURY organic matter
+        ("evapo", "Z"),  # The hourly energy balance (ETPHOT), with leaf photosynthesis
     ],
 )
 def test_an_option_that_is_not_ported_is_refused(option, value):

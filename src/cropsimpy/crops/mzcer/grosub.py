@@ -8,10 +8,22 @@ Fortran source: ``Plant/CERES-Maize/MZ_GROSUB.for``.
 
 from math import exp
 
+from cropsimpy.core import overview
 from cropsimpy.core.fortran import NL, single
+from cropsimpy.core.messages import warning
 from cropsimpy.crops.mzcer.nitrogen import kuptak, nfacto, nfacto_seasinit, nuptak
 from cropsimpy.crops.mzcer.state import State
 from cropsimpy.crops.utils import curv, tabex
+
+# Format 2800: the message of a crop that failed, for WARNING.OUT and OVERVIEW.OUT
+_FAILURE = "  Crop failure growth program terminated "
+
+
+def _slow_filling(yrdoy: int) -> None:
+    """Report a crop that matures early because its grain stopped filling (format 2700)."""
+    message = f"  Crop mature on JD{yrdoy % 1000:4d} due to slowed grain filling"
+    warning("MZ_GRO", [message])
+    overview.write(message)
 
 
 def grosub_seasinit(s: State) -> None:
@@ -326,8 +338,12 @@ def grosub(s: State) -> None:
     s.prft = max(s.prft, 0.0)
     s.prft = min(s.prft, 1.0)
 
-    # Ozone is not simulated: no effect on photosynthesis.
-    fo3 = 1.0
+    # Effect of ozone on photosynthesis
+    if s.ozon7 > s.obase and s.iswdis == "O":
+        fo3 = (-(s.foz1 / 100) * s.ozon7) + (1.0 + (s.foz1 / 100 * s.obase))
+        fo3 = max(fo3, 0.0)
+    else:
+        fo3 = 1.0
     # Ozone, CO2 and water stress interaction
     if s.swfac < 0.0001:
         prfo3 = 1.0
@@ -516,6 +532,7 @@ def grosub(s: State) -> None:
                 else:
                     # The crop matures early because grain filling slowed down.
                     s.sumdtt = s.p5
+                    _slow_filling(yrdoy)
                     s.emat = 0
                     s.grort = 0.0
         else:
@@ -523,6 +540,7 @@ def grosub(s: State) -> None:
             if s.cmat >= s.carbot:
                 # The crop matures early because it has not grown for CARBOT days.
                 s.sumdtt = s.p5
+                _slow_filling(yrdoy)
                 s.emat = 0
                 s.grort = 0.0
 
@@ -611,8 +629,12 @@ def grosub(s: State) -> None:
         s.slft = max(0.0, 1.0 - 0.01 * (s.tmin - 6.0) ** 2)
     s.slft = max(s.slft, 0.0)
 
-    # Ozone is not simulated: no senescence from it.
-    slfo3 = 1.0
+    # Senescence due to ozone stress
+    if s.ozon7 > s.obase and s.iswdis == "O":
+        slfo3 = (-(s.sfoz1 / 1000) * s.ozon7) + (1.0 + (s.sfoz1 / 1000 * s.obase))
+        slfo3 = max(slfo3, 0.0)
+    else:
+        slfo3 = 1.0
 
     # Daily rate of leaf senescence
     s.plas = (s.pla - s.senla) * (1.0 - min(s.slfw, s.slfc, s.slft, s.slfn, s.slfp, slfo3))
@@ -628,12 +650,17 @@ def grosub(s: State) -> None:
         s.icold = 0
 
     if s.leafno > 4 and s.lai <= 0.0 and s.istage <= 4 and s.icold > 6:
+        warning("MZ_GRO", [_FAILURE])
+        overview.write(_FAILURE)
         s.istage = 6
         s.mdate = yrdoy
         s.cropstatus = 32  # Cold stress
     else:
         if s.icold >= s.cday:
             # The crop experienced CDAY days below TSEN.
+            message = f"Crop experienced {int(s.cday):3d} days below{s.tsen:6.1f}C"
+            warning("MZ_GRO", [message, "Growth program terminated."])
+            overview.write(message)
             s.istage = 6
             s.mdate = yrdoy
             s.cropstatus = 32
@@ -646,6 +673,8 @@ def grosub(s: State) -> None:
         s.nwsd = s.nwsd + 1
 
     if s.lai <= 0.1 and s.istage < 4 and s.nwsd > 10:
+        warning("MZ_GRO", [_FAILURE])
+        overview.write(_FAILURE)
         s.istage = 6
         s.mdate = yrdoy
         s.cropstatus = 33  # Water stress

@@ -1,0 +1,50 @@
+*MANAGEMENT OPERATIONS EVENT SUMMARY
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 03:40:10
+
+*RUN   1        : IRRIGATED HIGH NITROGEN   MZCER048 UFGA8201    4
+ MODEL          : MZCER048 - Maize
+ EXPERIMENT     : UFGA8201 MZ NIT X IRR, GAINESVILLE 2N*3I
+ DATA PATH      :
+ TREATMENT  4   : IRRIGATED HIGH NITROGEN   MZCER048
+  
+!---------------------------------------------------------------------------------------------
+@RUN Date........  DOY    DAS    DAP  CR  Stage         Operation       Quantities
+!---------------------------------------------------------------------------------------------
+   1 FEB 25, 2018  056      1      0  MZ  14 Start Sim 
+   1 FEB 26, 2018  057      2      0  MZ                Planting       
+   1 FEB 26, 2018  057      2      0  MZ  07 Sowing    
+   1 FEB 27, 2018  058      3      1  MZ  08 Germinate 
+   1 MAR  4, 2018  063      8      6  MZ  09 Emergence 
+   1 MAR  4, 2018  063      8      6  MZ                Irrigation        13.0 mm
+   1 MAR 15, 2018  074     19     17  MZ                Fertilizer         56. kg[N]/ha 
+   1 MAR 18, 2018  077     22     20  MZ                Irrigation        10.0 mm
+   1 MAR 19, 2018  078     23     21  MZ  01 End Juveni
+   1 MAR 25, 2018  084     29     27  MZ  02 Floral Ini
+   1 MAR 30, 2018  089     34     32  MZ                Fertilizer         52. kg[N]/ha 
+   1 APR  4, 2018  094     39     37  MZ                Irrigation        10.0 mm
+   1 APR 12, 2018  102     47     45  MZ                Fertilizer         75. kg[N]/ha 
+   1 APR 17, 2018  107     52     50  MZ                Irrigation        13.0 mm
+   1 APR 21, 2018  111     56     54  MZ                Irrigation        18.0 mm
+   1 APR 28, 2018  118     63     61  MZ                Fertilizer         37. kg[N]/ha 
+   1 MAY  2, 2018  122     67     65  MZ                Irrigation        25.0 mm
+   1 MAY  6, 2018  126     71     69  MZ  03 75% Silkin
+   1 MAY  6, 2018  126     71     69  MZ                Irrigation        25.0 mm
+   1 MAY  7, 2018  127     72     70  MZ                Fertilizer         55. kg[N]/ha 
+   1 MAY  9, 2018  129     74     72  MZ                Irrigation        13.0 mm
+   1 MAY 12, 2018  132     77     75  MZ                Irrigation        15.0 mm
+   1 MAY 14, 2018  134     79     77  MZ                Irrigation        19.0 mm
+   1 MAY 15, 2018  135     80     78  MZ  04 Beg Gr Fil
+   1 MAY 17, 2018  137     82     80  MZ                Fertilizer        126. kg[N]/ha 
+   1 MAY 17, 2018  137     82     80  MZ                Irrigation        20.0 mm
+   1 MAY 21, 2018  141     86     84  MZ                Irrigation        20.0 mm
+   1 MAY 28, 2018  148     93     91  MZ                Irrigation        15.0 mm
+   1 JUN  7, 2018  158    103    101  MZ                Irrigation        19.0 mm
+   1 JUN 10, 2018  161    106    104  MZ                Irrigation         4.0 mm
+   1 JUN 11, 2018  162    107    105  MZ                Irrigation        25.0 mm
+   1 JUL 13, 2018  194    139    137  MZ  05 End Gr Fil
+   1 JUL 16, 2018  197    142    140  MZ  16 Harvest   
+   1 JUL 16, 2018  197    142    140  MZ                End simulation 
+                                             100.0 % yield harvested    12688. kg/ha
+                                               0.0 % by-product harv        0. kg/ha
+ 

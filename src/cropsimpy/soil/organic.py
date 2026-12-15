@@ -16,15 +16,16 @@ On the day of an application of residues or organic fertilizer (see
 `cropsimpy.management.residue`), what stays on the surface is added to the mulch and what is
 incorporated to the fresh organic matter of the layers.
 
-Phosphorus and flooded soils are not translated.
+Phosphorus is not translated.
 
 Arrays keep their Fortran indices: index 0 is the soil surface and layer 1 is the top layer.
 
 Fortran source: ``Soil/CERES_OrganicMatter/SoilOrg.for`` (``SoilOrg``),
 ``Soil/CERES_OrganicMatter/SoilOrg_init.for`` (``SoilOrg_init``),
-``Soil/CERES_OrganicMatter/NCHECK_organic.for`` (``NCHECK_organic``), the end-of-season values
-of ``Soil/CERES_OrganicMatter/OpSoilOrg.for`` and ``Soil/SoilUtilities/IPSOIL.for``
-(``IPSOIL``, which reads ``RESCH048.SDA``).
+``Soil/CERES_OrganicMatter/NCHECK_organic.for`` (``NCHECK_organic``, with its warnings),
+``Soil/CERES_OrganicMatter/OpSoilOrg.for`` (``OpSoilOrg``: the end-of-season values and the
+daily ``SoilOrg.OUT``), ``INTERPOLATE`` of ``Utilities/UTILS.for`` and
+``Soil/SoilUtilities/IPSOIL.for`` (``IPSOIL``, which reads ``RESCH048.SDA``).
 """
 
 from collections.abc import Sequence
@@ -35,10 +36,12 @@ from math import exp
 from typing import TYPE_CHECKING
 
 from cropsimpy.core.fortran import NL, as_written, nint, single
+from cropsimpy.core.messages import current_control, warning
 from cropsimpy.management.experiment import InitialConditions
 
 if TYPE_CHECKING:
     from cropsimpy.management.residue import OMAData
+from cropsimpy.core.fortran import f_fmt, i_fmt
 from cropsimpy.management.tillage import TillVals
 from cropsimpy.soil.mulch import Mulch, mulchlayer
 from cropsimpy.soil.soildyn import SoilProp
@@ -106,6 +109,8 @@ class ResidueParameters:
     scn: float  # N in surface residue, %
     rcn: float  # N in root residue, %
     pslig: float = 0.10  # Lignin in surface residue, fraction
+    scp: float = 0.1  # P in surface residue, %
+    rcp: float = 0.02  # P in root residue, %
 
 
 def ipsoil(crop: str) -> ResidueParameters:
@@ -144,6 +149,9 @@ def _parameters(chosen: ResidueType) -> ResidueParameters:
     rcn = chosen.rcn
     if rcn < 0:
         rcn = chosen.scn
+    rcp = chosen.rcp
+    if rcp < 0:
+        rcp = chosen.scp
     return ResidueParameters(
         am=chosen.am,
         extfac=chosen.extfac,
@@ -154,7 +162,47 @@ def _parameters(chosen: ResidueType) -> ResidueParameters:
         scn=chosen.scn,
         rcn=rcn,
         pslig=chosen.pslig,
+        scp=chosen.scp,
+        rcp=rcp,
     )
+
+
+def initial_residues(
+    ic: InitialConditions | None, iswnit: str
+) -> tuple[str, float, float, float, float, float, float]:
+    """Return the residues of the previous crop of the initial conditions, as the modules read them.
+
+    That is the previous crop and ``ICRT``, ``ICNOD``, ``ICRES``, ``ICREN``, ``ICRIP`` and
+    ``ICRID`` as the input module passes them: ``IPSLIN``'s defaults when the experiment has
+    none, its checks when nitrogen is simulated, and the rounding of the temporary file.
+    """
+    if ic is None:
+        prev_crop = "  "
+        icrt = icnod = icres = icren = icrid = 0.0
+        icrip = 100.0
+    else:
+        prev_crop = (ic.pcr or "  ").ljust(2)[:2]
+        icrt = -99.0 if ic.icrt is None else ic.icrt
+        icnod = -99.0 if ic.icnd is None else ic.icnd
+        icres = -99.0 if ic.icres is None else ic.icres
+        icren = -99.0 if ic.icren is None else ic.icren
+        icrip = -99.0 if ic.icrip is None else ic.icrip
+        icrid = -99.0 if ic.icrid is None else ic.icrid
+        if iswnit == "Y":
+            icrt = max(icrt, 0.0)
+            icnod = max(icnod, 0.0)
+            icres = max(icres, 0.0)
+            icren = max(icren, 0.0)
+            icrid = max(icrid, 0.0)
+            if icrip < 0.0:
+                icrip = 100.0
+        icrt = float(nint(icrt))
+        icnod = float(nint(icnod))
+        icres = float(int(icres))
+        icren = as_written(max(icren, -9.0), 2)
+        icrip = as_written(icrip, 0)
+        icrid = as_written(icrid, 0)
+    return prev_crop, icrt, icnod, icres, icren, icrip, icrid
 
 
 class SoilOrg:
@@ -207,6 +255,13 @@ class SoilOrg:
         self.tominfom = 0.0  # N mineralized from fresh organic matter today, kg/ha
         self.tominsom = 0.0  # N mineralized from humus today, kg/ha
         self.tnimbsom = 0.0  # N immobilized today, kg/ha
+        # A run of a sequence after the first (see runinit_sequence): the residues that the crop
+        # of the run before left at harvest (HARVRES, kg/ha and kg N/ha, index 0 the surface),
+        # and that crop (PREV_CROP)
+        self.carry = False
+        self.harvres: list[float] = [0.0] * (NL + 1)
+        self.harvres_n: list[float] = [0.0] * (NL + 1)
+        self.prev_crop = "  "
         self.sen = ipsoil(crop)
         # Proportions of carbohydrate, cellulose and lignin of the last residue that IPSOIL
         # was asked about: the crop that is simulated, then the last residue applied.
@@ -243,8 +298,58 @@ class SoilOrg:
         self.newco2 = [0.0] * (NL + 1)
         self._integrate(mulch)
 
+    def runinit_sequence(self, crop: str, iswnit: str) -> None:
+        """Start a run of a sequence after the first (``RUNINIT``, run mode ``Q`` or ``F``).
+
+        SoilOrg's ``RUNINIT`` returns at once: the pools go on from the run before, and its
+        ``SEASINIT`` adds to them the residues that the crop of the run before left at harvest
+        (`harvres`, `harvres_n`, set by the driver with `prev_crop`).
+        """
+        self.crop = crop
+        self.carry = True
+
+    def _init_sequence(self, mulch: Mulch) -> None:
+        """``SoilOrg_init`` in a run of a sequence after the first (crop rotations).
+
+        The shoot residues of the crop of the run before are added to the fresh organic matter
+        and to the mulch, whose properties are averaged with those of that crop's residues
+        (``IPSOIL``). As in DSSAT-CSM, the carbohydrate, cellulose and lignin of the fresh organic
+        matter are then set again from its total, in the proportions of that crop's residues.
+        """
+        s = self.soilprop
+        nlayr = s.nlayr
+        n_elems = self.n_elems
+        previous = ipsoil(self.prev_crop)
+        ressrf = self.harvres[0]
+        ressrfn = 0.0
+        if ressrf > 0.0 and n_elems > 0:
+            ressrfn = self.harvres_n[0]
+        for layer in range(1, nlayr + 1):
+            self.fom[layer] = self.fom[layer] + self.harvres[layer]
+            if n_elems > 0:
+                self.fon[layer] = self.fon[layer] + self.harvres_n[layer]
+        if ressrf > 1.0e-6:
+            total = mulch.mulchmass + ressrf
+            mulch.mulch_am = (mulch.mulch_am * mulch.mulchmass + previous.am * ressrf) / total
+            mulch.mul_extfac = (
+                mulch.mul_extfac * mulch.mulchmass + previous.extfac * ressrf
+            ) / total
+            mulch.mul_watfac = (
+                mulch.mul_watfac * mulch.mulchmass + previous.watfac * ressrf
+            ) / total
+        mulch.mulchmass = mulch.mulchmass + ressrf
+        mulch.mulchn = mulch.mulchn + ressrfn
+        for layer in range(1, nlayr + 1):
+            self.fpool[layer][1] = self.fom[layer] * previous.prcho
+            self.fpool[layer][2] = self.fom[layer] * previous.prcel
+            self.fpool[layer][3] = self.fom[layer] * previous.prlig
+        mulchlayer(mulch)
+
     def _init(self, mulch: Mulch) -> None:
         """Set the initial pools from the soil and the initial conditions (``SoilOrg_init``)."""
+        if self.carry:
+            self._init_sequence(mulch)
+            return
         s = self.soilprop
         nlayr = s.nlayr
         n_elems = self.n_elems
@@ -254,36 +359,9 @@ class SoilOrg:
         self.ssomc = [0.0] * (NL + 1)
         self.ssome = [0.0] * (NL + 1)
 
-        # Initial conditions, as the input module passes them: IPSLIN's defaults when the
-        # experiment has none, its checks when nitrogen is simulated, and the rounding of the
-        # temporary file.
-        ic = self.initial
-        if ic is None:
-            prev_crop = "  "
-            icrt = icnod = icres = icren = icrid = 0.0
-            icrip = 100.0
-        else:
-            prev_crop = (ic.pcr or "  ").ljust(2)[:2]
-            icrt = -99.0 if ic.icrt is None else ic.icrt
-            icnod = -99.0 if ic.icnd is None else ic.icnd
-            icres = -99.0 if ic.icres is None else ic.icres
-            icren = -99.0 if ic.icren is None else ic.icren
-            icrip = -99.0 if ic.icrip is None else ic.icrip
-            icrid = -99.0 if ic.icrid is None else ic.icrid
-            if self.iswnit == "Y":
-                icrt = max(icrt, 0.0)
-                icnod = max(icnod, 0.0)
-                icres = max(icres, 0.0)
-                icren = max(icren, 0.0)
-                icrid = max(icrid, 0.0)
-                if icrip < 0.0:
-                    icrip = 100.0
-            icrt = float(nint(icrt))
-            icnod = float(nint(icnod))
-            icres = float(int(icres))
-            icren = as_written(max(icren, -9.0), 2)
-            icrip = as_written(icrip, 0)
-            icrid = as_written(icrid, 0)
+        prev_crop, icrt, icnod, icres, icren, icrip, icrid = initial_residues(
+            self.initial, self.iswnit
+        )
         icrt = max(icrt, 0.0)
         icnod = max(icnod, 0.0)
         if icrip < 0.01:
@@ -362,6 +440,19 @@ class SoilOrg:
                     self.cnrat[layer] = self.ssomc[layer] / self.ssome[layer]
                     # The C:N ratio of the humus is not allowed to be less than 10.
                     if self.cnrat[layer] < 10.0:
+                        control = current_control()
+                        if control is None or control.multi < 2:
+                            ratio = f_fmt(self.cnrat[layer], 8, 1)
+                            used = "A C:N ratio of 10.0 will be used to calculate initial"
+                            warning(
+                                "SOLORG",
+                                [
+                                    "The initialized C:N ratio of the soil organic",
+                                    f"matter (humus) in layer {i_fmt(layer, 3)} is unlikely: {ratio}",
+                                    f"{used} soil organic N.",
+                                    "Please check your SOIL.SOL file.",
+                                ],
+                            )
                         self.cnrat[layer] = 10.0
                         self.ssome[layer] = self.ssomc[layer] / self.cnrat[layer]
                 else:
@@ -389,6 +480,8 @@ class SoilOrg:
         yrdoy: int = 0,
         tillvals: TillVals | None = None,
         omadata: "OMAData | None" = None,
+        flood: float = 0.0,
+        algfon: float = 0.0,
     ) -> None:
         """Compute today's changes of the pools.
 
@@ -398,7 +491,9 @@ class SoilOrg:
         water content. ``tillvals`` holds today's tillage, if the soil is tilled on ``yrdoy``:
         part of the ``mulch`` is then incorporated and the pools of the layers are mixed.
         ``omadata`` holds the residues and organic fertilizers applied, today's if its date is
-        ``yrdoy``.
+        ``yrdoy``. ``flood`` is the depth of the flood water of a field with bunds (mm), and
+        ``algfon`` the N of the algae of the flood water that died or dried up today, which
+        goes to the fresh organic matter of the top layer.
         """
         s = self.soilprop
         nlayr = s.nlayr
@@ -468,6 +563,10 @@ class SoilOrg:
                 self.dltfpool[layer][2] = self.dltfpool[layer][2] + add * self.prcel
                 self.dltfpool[layer][3] = self.dltfpool[layer][3] + add * self.prlig
 
+        # Organic matter from the algae that die or dry up with the flood water
+        if n_elems > 0:
+            self.dltfon[1] = self.dltfon[1] + algfon
+
         # Tillage today: the surface residue is incorporated and the organic matter of the
         # layers is mixed down to the tillage depth.
         if (
@@ -512,16 +611,16 @@ class SoilOrg:
 
             # Mixing: today's changes are added to the pools first.
             mixpct = tillvals.tilmix
-            soilmix(self.ssomc, self.dlthumc, 0, s.dlayr, mixpct, nlayr, tdep)
+            soilmix(self.ssomc, self.dlthumc, 0, s.dlayr, mixpct, nlayr, tdep, s.mixing)
             for layer in range(1, nlayr + 1):
                 self.ssomc[layer] = single(self.ssomc[layer])  # See _integrate.
-            soilmix(self.fon, self.dltfon, 1, s.dlayr, mixpct, nlayr, tdep)
+            soilmix(self.fon, self.dltfon, 1, s.dlayr, mixpct, nlayr, tdep, s.mixing)
             if n_elems > 0:
-                soilmix(self.ssome, self.dlthume, 0, s.dlayr, mixpct, nlayr, tdep)
+                soilmix(self.ssome, self.dlthume, 0, s.dlayr, mixpct, nlayr, tdep, s.mixing)
             for pool in (1, 2, 3):
                 fpool = [row[pool] for row in self.fpool]
                 dltfpool = [row[pool] for row in self.dltfpool]
-                soilmix(fpool, dltfpool, 1, s.dlayr, mixpct, nlayr, tdep)
+                soilmix(fpool, dltfpool, 1, s.dlayr, mixpct, nlayr, tdep, s.mixing)
                 for layer in range(1, nlayr + 1):
                     self.fpool[layer][pool] = fpool[layer]
                     self.dltfpool[layer][pool] = dltfpool[layer]
@@ -545,8 +644,12 @@ class SoilOrg:
                 xl = (sw[layer] - s.dul[layer]) / (s.sat[layer] - s.dul[layer])
                 wfsom = 1.0 - 0.5 * xl
 
-            # The soil is never flooded here.
-            phmin = s.ph[layer] / 3.0 - 1.1
+            # Under flood water (from the rice model)
+            if flood > 0.0:
+                wfsom = 0.75
+                phmin = 1.00
+            else:
+                phmin = s.ph[layer] / 3.0 - 1.1
             wfsom = max(min(wfsom, 1.0), 0.0)
             phmin = max(min(phmin, 1.0), 0.0)
 
@@ -597,8 +700,9 @@ class SoilOrg:
                     / self.fom[layer]
                 )
 
-                # N needed to decompose a unit of fresh organic matter (upland soil).
-                reqn = 0.02
+                # N needed to decompose a unit of fresh organic matter: less under flood
+                # water.
+                reqn = 0.01 if flood > 0.0 else 0.02
 
                 if n_elems > 0:
                     # The residue immobilizes N only if it has less than 2% of it.
@@ -694,8 +798,21 @@ class SoilOrg:
                 self.fon[layer] = self.fon[layer] + self.dltfon[layer]
                 self.somlite[layer] = self.ssome[layer] + self.fon[layer]
 
-        # NCHECK_organic: values that are almost nothing are set to zero.
+        # NCHECK_organic: negative values are reported (NWRITE), and values that are almost
+        # nothing are set to zero.
         for layer in range(1, s.nlayr + 1):
+            if self.fom[layer] < -0.001:
+                _nwrite(layer, self.fom[layer], 4)
+            if self.ssomc[layer] < -0.001:
+                _nwrite(layer, self.ssomc[layer], 6)
+            for pool in (1, 2, 3):
+                if self.fpool[layer][pool] < -0.001:
+                    _nwrite(layer, self.fpool[layer][pool], 7 + pool)
+            if n_elems > 0:
+                if self.fon[layer] < -0.001:
+                    _nwrite(layer, self.fon[layer], 5)
+                if self.ssome[layer] < -0.001:
+                    _nwrite(layer, self.ssome[layer], 7)
             if self.fom[layer] < 0.00001:
                 self.fom[layer] = 0.0
             if self.ssomc[layer] < 0.00001:
@@ -755,3 +872,113 @@ class SoilOrg:
             values["ONTAM"] = self.somlite[0] + self.tsome + self.tlite
             values["ONAM"] = self.tsome + self.tlite
         return values
+
+    def daily_output(self, cumres: float, cumresn: float, yrdoy: int, das: int) -> dict[str, float]:
+        """Return the values of a line of ``SoilOrg.OUT`` (``OpSoilOrg``).
+
+        ``cumres`` is the organic matter applied since the start of the season and
+        ``cumresn`` its nitrogen, kg/ha; ``yrdoy`` and ``das`` the date of the line. The
+        humus C and N of the top 20 cm (``SCDD``, ``SNDD``) are averages that DSSAT-CSM works
+        out from the depths of the layers as if they were their thicknesses (``INTERPOLATE``).
+        """
+        return soilorg_line(self, DSNC, cumres, cumresn, yrdoy, das)
+
+
+def soilorg_line(
+    som, dsnc: float, cumres: float, cumresn: float, yrdoy: int, das: int
+) -> dict[str, float]:
+    """Return a line of ``SoilOrg.OUT`` (``OpSoilOrg``) of an organic matter module.
+
+    ``som`` is the module (`SoilOrg`, or the CENTURY module), with its humus carbon and N by
+    layer (``ssomc``, ``ssome``), its organic matter and litter of the surface (``somlitc``,
+    ``somlite``) and its totals of the profile; ``dsnc`` the depth of the averages of the
+    humus, cm.
+    """
+    s = som.soilprop
+    nlayr = s.nlayr
+    humc = [0.0] * (NL + 1)
+    humn = [0.0] * (NL + 1)
+    for layer in range(1, nlayr + 1):
+        humc[layer] = som.ssomc[layer]
+        humn[layer] = som.ssome[layer]
+    scdd = interpolate(humc, dsnc, s.ds)
+    sndd = interpolate(humn, dsnc, s.ds)
+    socd = som.somlitc[0] + som.tsomc + som.tlitc
+    sond = som.somlite[0] + som.tsome + som.tlite
+    return {
+        "YEAR": yrdoy // 1000,
+        "DOY": yrdoy % 1000,
+        "DAS": das,
+        "OMAC": nint(cumres),
+        "SCDD": nint(scdd),
+        "SOCD": nint(socd),
+        "SC0D": nint(som.somlitc[0]),
+        "SCTD": nint(som.tsomc + som.tlitc),
+        "SOMCT": nint(som.tsomc),
+        "LCTD": som.tlitc,
+        "ONAC": cumresn,
+        "SNDD": sndd,
+        "SOND": sond,
+        "SN0D": som.somlite[0],
+        "SNTD": som.tsome + som.tlite,
+        "SOMNT": som.tsome,
+        "LNTD": som.tlite,
+    }
+
+
+DSNC = 20.0  # Depth of the summary of the soil organic matter in SoilOrg.OUT, cm
+
+# The messages of NWRITE: the routine, the kind of value, its name and its unit
+_NWRITE = {
+    4: ("CCHECK", "C", "Fresh organic matter = ", "kg[N]/ha"),
+    5: ("NCHECK", "N", "N in fresh organic matter = ", "kg[N]/ha"),
+    6: ("CCHECK", "C", "Soil organic matter = ", "kg[N]/ha"),
+    7: ("NCHECK", "N", "Soil organic N = ", "kg[N]/ha"),
+    8: ("CCHECK", "C", "Soil carbohydrate = ", "kg[N]/ha"),
+    9: ("CCHECK", "C", "Soil cellulose = ", "kg[N]/ha"),
+    10: ("CCHECK", "C", "Soil lignin = ", "kg[N]/ha"),
+}
+
+
+def _nwrite(layer: int, value: float, code: int) -> None:
+    """Report a negative value of the soil organic matter (``NWRITE``)."""
+    errkey, element, name, unit = _NWRITE[code]
+    warning(
+        errkey,
+        [
+            f"Negative soil {element} value in layer {i_fmt(layer, 3)}",
+            f"{name}{f_fmt(value, 10, 3)}{unit}",
+            "Value will be set to zero.",
+        ],
+    )
+
+
+def interpolate(arrvar: Sequence[float], depth: float, ds: Sequence[float]) -> float:
+    """Return the mean of a property of the layers down to a depth (``INTERPOLATE``).
+
+    The Fortran takes the depths of the bases of the layers (``DS``) for their thicknesses,
+    and looks at the first ten layers only; the translation does the same.
+    """
+    x = ds
+    if depth <= x[1]:
+        # Depth is <= that of the first layer
+        return arrvar[1]
+    totdepth = 0.0
+    totalval = 0.0
+    value = 0.0
+    for i in range(1, 11):
+        if totdepth + x[i] <= depth:
+            # We have not yet reached the queried depth
+            totdepth = totdepth + x[i]
+            totalval = totalval + arrvar[i] * x[i]
+            if abs(totdepth - depth) < 0.0005:
+                value = totalval / totdepth
+                break
+        else:
+            # Ended up in the middle of a layer: mix it
+            diff = depth - totdepth
+            totdepth = depth
+            totalval = totalval + arrvar[i] * diff
+            value = totalval / totdepth
+            break
+    return value

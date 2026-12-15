@@ -15,8 +15,12 @@ the materials ``FE201`` to ``FE208`` of ``FERCH048.SDA``). Only the last inhibit
 kind acts, and DSSAT-CSM follows at most five slow-release applications.
 
 The application methods ``AP006`` (foliar spray) and ``AP010`` are not active in DSSAT-CSM:
-it counts the application and adds nothing to the soil, and so does this module. Fertilizer
-on flooded fields and phosphorus and potassium are not simulated yet.
+it counts the application and adds nothing to the soil, and so does this module. On a flooded
+field the part of an application that the method does not mix into the soil goes to the flood
+water; without flood water it goes to the top layer and to its oxidized surface. The
+phosphorus and the potassium of an application are placed in the layers as its nitrogen, and
+ammonium sulfate and potassium sulfate add to the alternative electron acceptors of the soil
+that delay the production of methane (`cropsimpy.soil.methane`).
 
 Arrays keep their Fortran indices: index 0 is not used and layer 1 is the top layer.
 
@@ -32,11 +36,12 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cache
 from importlib import resources
-
 from math import exp
 
-from cropsimpy.core.dates import incyd, timdif, to_yrdoy
-from cropsimpy.core.fortran import NL, as_written, nint
+from cropsimpy.core.control import Control
+from cropsimpy.core.dates import add_years, incyd, timdif, to_yrdoy
+from cropsimpy.core.fortran import NL, as_written, f_fmt, nint
+from cropsimpy.core.messages import warning
 from cropsimpy.management.experiment import Fertilizer
 
 # Fraction of the fertilizer that is mixed into the soil with the application methods AP011 to
@@ -118,6 +123,15 @@ class FertData:
         self.addoxu = 0.0
         self.addoxh4 = 0.0
         self.addoxn3 = 0.0
+        # Fertilizer added today to the flood water, kg N/ha
+        self.addfurea = 0.0
+        self.addfnh4 = 0.0
+        self.addfno3 = 0.0
+        # Phosphorus and potassium added today to each layer, kg/ha (not simulated)
+        self.addspi: list[float] = [0.0] * (NL + 1)
+        self.addski: list[float] = [0.0] * (NL + 1)
+        # Alternative electron acceptors added today to each layer, kg[C]/ha
+        self.addbuffer: list[float] = [0.0] * (NL + 1)
         self.amtfer = 0.0  # N applied since the start of the season, kg/ha
         self.napfer = 0  # Number of applications
         self.fertday = 0  # Date of today's application, YRDOY (0: none today)
@@ -168,14 +182,23 @@ def idlayr(nlayr: int, dlayr: Sequence[float], fdepth: float) -> int:
 class FertPlace:
     """The fertilizer module: one method per phase."""
 
-    def __init__(self, level: Fertilizer | None, iferi: str, yrsim: int) -> None:
+    def __init__(self, level: Fertilizer | None, iferi: str, yrsim: int, iswnit: str = "N") -> None:
         """Read the fertilizer applications of the experiment (the ``SEASINIT`` phase).
 
         ``level`` is the fertilizer level of the treatment, if it has one, ``iferi`` the
         fertilizer option of the simulation controls and ``yrsim`` the start of the simulation.
+        ``iswnit``, the nitrogen switch, decides the warning on a material without N.
         """
+        self.iswnit = iswnit
         # An option that is not one of DSSAT-CSM's adds no fertilizer.
         if iferi not in ("A", "F", "R", "D", "N"):
+            warning(
+                "FPLACE",
+                [
+                    f'Warning: The fertilizer option, "{iferi[:1]:1s}" is not currently ',
+                    "supported.  No fertilizer applications will be added.",
+                ],
+            )
             iferi = "N"
         self.iferi = iferi
         self.fday: list[int] = []  # Dates of the applications, YRDOY, or days after planting
@@ -225,7 +248,23 @@ class FertPlace:
             except ValueError:
                 raise ValueError(f"fertilizer code {fmcd!r} is not valid") from None
             if fertyp not in types:
-                raise ValueError(f"fertilizer code {fmcd!r} is not in FERCH048.SDA")
+                # A material that is not in FERCH048.SDA: the application is ignored.
+                rest = f" {fmcd[:5]:5s} {(application.facd or '-99')[:5]:5s}" + "".join(
+                    " " + f_fmt(-99.0 if value is None else value, 5, 0)
+                    for value in (
+                        application.fdep, application.famn, application.famp,
+                        application.famk, application.famc, application.famo,
+                    )
+                ) + f" {(application.focd or '-99')[:5]:5s}"  # fmt: skip
+                warning(
+                    "FPLACE",
+                    [
+                        "Invalid fertilizer code specified.",
+                        f"{fday:7d}{rest[:71]}",
+                        "This fertilizer application will be ignored.",
+                    ],
+                )
+                continue
             facd = (application.facd or "").strip()
             try:
                 metfer = int(facd[2:5])
@@ -241,6 +280,21 @@ class FertPlace:
             self.apfer.append(apfer)
             self.akfer.append(akfer)
 
+    def move_dates(self, control: Control) -> None:
+        """Move the application dates to the season of a seasonal run or to a run of a sequence.
+
+        The end of ``Fert_Place``'s ``SEASINIT`` phase: a year a season in the seasons after the
+        first of a seasonal run, and by the years of the sequence (``CONTROL % YRDIF``) in a
+        sequence run if the first date is before the start of the run. Days after planting
+        (option ``D``) do not move.
+        """
+        nfert = len(self.fday)
+        if control.multi > 1 and nfert > 0 and self.iferi != "D":
+            self.fday = [add_years(fday, control.multi - 1) for fday in self.fday]
+        early = nfert > 0 and self.fday[0] < control.yrsim
+        if control.rnmode == "Q" and early and self.iferi != "D":
+            self.fday = [add_years(fday, control.yrdif) for fday in self.fday]
+
     def rate(
         self,
         yrdoy: int,
@@ -248,20 +302,28 @@ class FertPlace:
         dlayr: Sequence[float],
         yrplt: int = -99,
         ds: Sequence[float] = (),
+        flood: float = 0.0,
     ) -> FertData:
         """Apply today's fertilizer. Returns what is added to the soil today.
 
-        ``yrplt`` is the planting date (-99 while it is not known) and ``ds`` the depth of
-        the base of each layer, cm.
+        ``yrplt`` is the planting date (-99 while it is not known), ``ds`` the depth of the
+        base of each layer (cm) and ``flood`` the depth of the flood water (mm).
         """
         fertdata = self.fertdata
         types = fertilizer_types()
+        fertdata.addfurea = 0.0
+        fertdata.addfnh4 = 0.0
+        fertdata.addfno3 = 0.0
         fertdata.addoxu = 0.0
         fertdata.addoxh4 = 0.0
         fertdata.addoxn3 = 0.0
         fertdata.addsnh4 = [0.0] * (NL + 1)
         fertdata.addsno3 = [0.0] * (NL + 1)
         fertdata.addurea = [0.0] * (NL + 1)
+        fertdata.addspi = [0.0] * (NL + 1)
+        fertdata.addski = [0.0] * (NL + 1)
+        # Alternative electron acceptors (methane production)
+        fertdata.addbuffer = [0.0] * (NL + 1)
 
         fertdata.fertday = 0
         ferphos = 0.0
@@ -286,10 +348,7 @@ class FertPlace:
             elif self.iferi == "D":
                 # Fertilize on the reported days after planting. Without a planting date
                 # TIMDIF returns the days since the year 0, which no application has.
-                if 0 < yrplt < 9000000:
-                    dap = max(0, timdif(yrplt, yrdoy))
-                else:
-                    dap = 0 if yrplt > 9000000 else 9999999
+                dap = max(0, timdif(yrplt, yrdoy))
                 if (self.fday[i] != 0 and dap == self.fday[i]) or (
                     self.fday[i] == 0 and yrdoy == yrplt
                 ):
@@ -309,6 +368,18 @@ class FertPlace:
             hasn = has_element(properties.fertn)
             hasp = has_element(properties.fertp)
             hask = has_element(properties.fertk)
+            if not hasn and self.anfer[i] > 1.0e-6 and self.iswnit == "Y":
+                # FERTILIZERTYPE: a material without N cannot apply the N of the experiment.
+                warning(
+                    "FPLACE",
+                    [
+                        "Invalid fertilizer data in experiment file.",
+                        f"Fertilizer type: {properties.code:5s} {properties.name[:35]:35s}",
+                        f"Amount N specified: {f_fmt(self.anfer[i], 8, 1)} kg/ha",
+                        "Check DETAIL.CDE file for valid fertilizer types.",
+                        "No N applied on this date.",
+                    ],
+                )
             # Controlled or slow release, with the K of its curve
             hascr = properties.nrl50 > 1.0e-6
             if hascr:
@@ -368,7 +439,21 @@ class FertPlace:
                     fernh4 = 0.0
                     ferno3 = 0.0
                     ferurea = 0.0
-                self._fertapply(fernh4, ferno3, ferurea)
+                self._fertapply(fernh4, ferno3, ferurea, ferphos, ferpot, flood)
+
+            # The alternative electron acceptors of the application (methane): one electron
+            # for every mole of ammonium of ammonium sulfate, or of potassium of potassium
+            # sulfate, from kg of N or K to kg of C. ADDSNH4 holds every application of the
+            # day so far, as in DSSAT-CSM.
+            for layer in range(1, nlayr + 1):
+                if fertype == 2:
+                    fertdata.addbuffer[layer] = (
+                        fertdata.addbuffer[layer] + fertdata.addsnh4[layer] * 12.0 / 14.0
+                    )
+                elif fertype == 18:
+                    fertdata.addbuffer[layer] = (
+                        fertdata.addbuffer[layer] + fertdata.addski[layer] * 12.0 / 39.0
+                    )
 
             # Inhibitors: only the last application of each kind is kept, down to the
             # layer that holds the application depth.
@@ -425,7 +510,7 @@ class FertPlace:
 
             # It goes to the layers of the last application of any fertilizer, as in
             # DSSAT-CSM.
-            self._fertapply(fernh4, ferno3, ferurea)
+            self._fertapply(fernh4, ferno3, ferurea, 0.0, 0.0, flood)
 
         fertdata.nactivesr = 0
         fertdata.unreleasedn = 0.0
@@ -475,6 +560,14 @@ class FertPlace:
             # Deep placement: all in one layer, never the top one.
             kd = idlayr(nlayr, dlayr, ferdepth)
             if kd == 1:
+                warning(
+                    "FPLACE",
+                    [
+                        f"Fertilizer type {self.fertdata.fertype:3d}; Depth {f_fmt(ferdepth, 5, 2)}",
+                        "Deep placement of fertilizer could not be accomodated.",
+                        "Model is forcing deep placement into second layer.",
+                    ],
+                )
                 kd = 2
             prof[kd] = 1.0
             self.kmax = kd
@@ -483,8 +576,17 @@ class FertPlace:
             kd = idlayr(nlayr, dlayr, ferdepth)
             prof[kd] = 1.0
             self.kmax = kd
-        # Any other method (AP006, foliar spray, and AP010) is not active in DSSAT-CSM: no
-        # fertilizer is added to the soil, though the application is counted.
+        else:
+            # Any other method (AP006, foliar spray, and AP010) is not active in DSSAT-CSM: no
+            # fertilizer is added to the soil, though the application is counted.
+            warning(
+                "FPLACE",
+                [
+                    "Application method not currently active in CSM.",
+                    "No fertilizer added.",
+                    f"Method: {metfer:3d}",
+                ],
+            )
 
         if self.kmax > 1 and self.fmixeff < 0.95:
             for i in range(1, self.kmax + 1):
@@ -500,24 +602,43 @@ class FertPlace:
                 else:
                     prof[i] = 0.0
 
-    def _fertapply(self, fernh4: float, ferno3: float, ferurea: float) -> None:
-        """Add an application to the soil layers and to the oxidized layer (``FertApply``)."""
+    def _fertapply(
+        self,
+        fernh4: float,
+        ferno3: float,
+        ferurea: float,
+        ferphos: float,
+        ferpot: float,
+        flood: float,
+    ) -> None:
+        """Add an application to the soil layers and to the flood water (``FertApply``).
+
+        What the method does not mix into the soil goes to the flood water; without flood
+        water it goes to the oxidized layer at the surface, which is part of the top layer.
+        """
         fertdata = self.fertdata
         fmixeff = self.fmixeff
-        # What is not mixed into the soil would go to the flood water.
-        addfno3 = ferno3 * (1.0 - fmixeff)
-        addfnh4 = fernh4 * (1.0 - fmixeff)
-        addfurea = ferurea * (1.0 - fmixeff)
+        fertdata.addfno3 = fertdata.addfno3 + ferno3 * (1.0 - fmixeff)
+        fertdata.addfnh4 = fertdata.addfnh4 + fernh4 * (1.0 - fmixeff)
+        fertdata.addfurea = fertdata.addfurea + ferurea * (1.0 - fmixeff)
+        fertdata.addspi[1] = fertdata.addspi[1] + ferphos * (1.0 - fmixeff)
+        fertdata.addski[1] = fertdata.addski[1] + ferpot * (1.0 - fmixeff)
         for k in range(1, self.kmax + 1):
             fertdata.addsno3[k] = fertdata.addsno3[k] + ferno3 * fmixeff * self.prof[k]
             fertdata.addsnh4[k] = fertdata.addsnh4[k] + fernh4 * fmixeff * self.prof[k]
             fertdata.addurea[k] = fertdata.addurea[k] + ferurea * fmixeff * self.prof[k]
+            fertdata.addspi[k] = fertdata.addspi[k] + ferphos * fmixeff * self.prof[k]
+            fertdata.addski[k] = fertdata.addski[k] + ferpot * fmixeff * self.prof[k]
 
-        # There is no flood: it goes to the oxidized layer, which is part of the top layer.
-        fertdata.addoxu = fertdata.addoxu + addfurea
-        fertdata.addoxh4 = fertdata.addoxh4 + addfnh4
-        fertdata.addoxn3 = fertdata.addoxn3 + addfno3
+        # If there is no flood, the N goes to the oxidation layer and to the top soil layer.
+        if abs(flood) < 1.0e-4:
+            fertdata.addoxu = fertdata.addoxu + fertdata.addfurea
+            fertdata.addoxh4 = fertdata.addoxh4 + fertdata.addfnh4
+            fertdata.addoxn3 = fertdata.addoxn3 + fertdata.addfno3
 
-        fertdata.addurea[1] = fertdata.addurea[1] + addfurea
-        fertdata.addsnh4[1] = fertdata.addsnh4[1] + addfnh4
-        fertdata.addsno3[1] = fertdata.addsno3[1] + addfno3
+            fertdata.addurea[1] = fertdata.addurea[1] + fertdata.addfurea
+            fertdata.addsnh4[1] = fertdata.addsnh4[1] + fertdata.addfnh4
+            fertdata.addsno3[1] = fertdata.addsno3[1] + fertdata.addfno3
+            fertdata.addfurea = 0.0
+            fertdata.addfnh4 = 0.0
+            fertdata.addfno3 = 0.0

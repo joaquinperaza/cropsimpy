@@ -1,0 +1,26 @@
+*WARNING DETAIL FILE
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 11:18:09
+
+*RUN   1        : MUCUNA TOPS, FALLOW       CRGRO048 EBPL8501    4
+ MODEL          : CRGRO048 - Fallow
+ EXPERIMENT     : EBPL8501 MZ MAIZE RESPONSE TO MUCUNA GREEN MANURE, BRAZIL
+ DATA PATH      :
+ TREATMENT  4   : MUCUNA TOPS, FALLOW       CRGRO048
+  
+
+ IPRES 
+ Residue application   1                                                       
+ Incorporation percentage not specified, and incorporation depth > 0.          
+ Applied residues will be incorporated to a depth of  20.0 cm.                 
+
+ IPSOIL
+ Saturated hydraulic conductivity equal to zero for one or more soil layers.   
+ Data will be treated as missing.                                              
+
+ EPIC S  YEAR DOY = 1984 357
+ Running EPIC soil temperature routine.                                        
+ Start simulation at least 30 days early to initialize                         
+   soil temperature parameters.                                                

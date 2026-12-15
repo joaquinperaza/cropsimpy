@@ -21,10 +21,18 @@ requires for redistributions.
 cropsimpy contains code translated from DSSAT-CSM v4.8.6.4 (each module names
 its Fortran source files in its docstring) and these files copied from it:
 
-    src/cropsimpy/data/CO2048.WDA, FERCH048.SDA, RESCH048.SDA
+    src/cropsimpy/data/CO2048.WDA, FERCH048.SDA, RESCH048.SDA, SOMFR048.SDA,
+        SOMFX048.SDA, TILOP048.SDA
     tests/data/inputs/WHCER048.CUL, WHCER048.ECO, WHCER048.SPE
     tests/data/inputs/BACER048.CUL, BACER048.ECO, BACER048.SPE
     tests/data/inputs/MZCER048.CUL, MZCER048.ECO, MZCER048.SPE
+    tests/data/ufga8201_ozone_trt4/MZCER048.ECO (MZCER048.ECO with the ozone
+        parameters of ecotype IB0001 changed)
+
+and tables copied from its data files into the code: the descriptions of the
+variables of Data/DATA.CDE (src/cropsimpy/crops/mzcer/opharv.py), the crop names
+of Data/DETAIL.CDE and the table of output files of Data/OUTPUT.CDE
+(src/cropsimpy/core/overview.py).
 
 The documentation and the Web IDE also serve Pyodide, its Python packages, Monaco and
 CodeMirror, each under its own license (listed in _runtime/THIRD-PARTY.txt on the site).
@@ -64,8 +72,13 @@ The copyright notice and license of DSSAT-CSM follow.
 Test data
 ---------
 
-The experiment, observed-data, weather and soil files in tests/data/inputs
+The experiment, observed-data, weather, climate and soil files in tests/data/inputs
 and website/data come from the DSSAT data repository
 (https://github.com/DSSAT/dssat-csm-data, v4.8.6.0), which does not state a
-license. The outputs in tests/data were produced by
-running DSSAT-CSM v4.8.6.4 on those files. See tests/data/README.md.
+license, and so do the variants of them in the folders of the reference runs
+(experiment files with options or operations changed, weather files with a CO2 or
+an ozone column added or with records removed or changed, soil files with layers
+changed). The outputs in tests/data were produced by running DSSAT-CSM v4.8.6.4 on
+those files, a few of them with a build of it changed to print intermediate
+values or to set an option that experiment files cannot give. See
+tests/data/README.md.

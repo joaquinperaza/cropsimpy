@@ -1,0 +1,20 @@
+*Soil Carbon Balance Summary
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 14:42:53
+
+*RUN   1        : DRYLAND  - 0 KG N/HA      CSCER048 KSAS8101    1
+ MODEL          : CSCER048 - Wheat
+ EXPERIMENT     : KSAS8101 WH N RESPONSE,KANSAS STATE  3FE(N)*2IR  (DSSAT3)
+ DATA PATH      :
+ TREATMENT  1   : DRYLAND  - 0 KG N/HA      CSCER048
+  
+!                             <----------------- Initial State Variables ----------------><------------------ Final State Variables -----------------><----------- Added ----------><---------------- Lost ---------------->
+!                             <-------- SOM-C -------><-------- FOM-C -------><-----CH4--><-------- SOM-C -------><-------- FOM-C -------><-----CH4--><---OM---><Senesced><-HarvRes><----------------- GHG ----------------><--Balance->
+!                                     Surf        Soil        Surf        Soil     Storage        Surf        Soil        Surf        Soil     Storage 
+@Run FILEX               TN CR       SC0Di      SOMCTi       LC0Di       LCTDi     CH4STDi        SC0D       SOMCT        LC0D        LCTD      CH4STD      OMAC     SENCC      HRCH     CO2EC     CH4EC    CH4LCC    CH4COC      CUMBAL
+   1 KSAS8101.WHX         1 WH        0.00    77926.50        0.00     3080.00        0.00       11.41    78804.49       15.47      583.34        0.00      0.00     63.04      0.00      0.00    -99.00      0.00      0.00  -1654.8267
+   2 KSAS8101.WHX         2 WH        0.00    77926.50        0.00     3080.00        0.00       11.41    78804.49       15.47      583.34        0.00      0.00     63.04      0.00      0.00    -99.00      0.00      0.00  -1654.8267
+   3 KSAS8101.WHX         3 WH        0.00    77926.50        0.00     3080.00        0.00       11.41    78804.49       15.47      583.34        0.00      0.00     63.04      0.00      0.00    -99.00      0.00      0.00  -1654.8267
+   4 KSAS8101.WHX         4 WH        0.00    77926.50        0.00     3080.00        0.00       11.59    78798.48       14.68      555.02        0.00      0.00     63.06      0.00      0.00    -99.00      0.00      0.00  -1689.7917
+   5 KSAS8101.WHX         5 WH        0.00    77926.50        0.00     3080.00        0.00       11.59    78798.48       14.68      555.02        0.00      0.00     63.06      0.00      0.00    -99.00      0.00      0.00  -1689.7917
+   6 KSAS8101.WHX         6 WH        0.00    77926.50        0.00     3080.00        0.00       11.59    78798.48       14.68      555.02        0.00      0.00     63.06      0.00      0.00    -99.00      0.00      0.00  -1689.7917

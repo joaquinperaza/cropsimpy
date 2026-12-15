@@ -1,0 +1,127 @@
+*WARNING DETAIL FILE
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 14:42:56
+
+*RUN   4        : N60 P0                    MZCER048 GHWA0401    4
+ MODEL          : MZCER048 - Maize
+ EXPERIMENT     : GHWA0401 MZ ON-STATION NXP (EXPERIMENT NO.2) 9 TRT
+ DATA PATH      :
+ TREATMENT  4   : N60 P0                    MZCER048
+  
+
+ FPLACE  YEAR DOY = 2004 187
+ Fertilizer type   5; Depth  5.00                                              
+ Deep placement of fertilizer could not be accomodated.                        
+ Model is forcing deep placement into second layer.                            
+
+ FPLACE  YEAR DOY = 2004 197
+ Fertilizer type   5; Depth  5.00                                              
+ Deep placement of fertilizer could not be accomodated.                        
+ Model is forcing deep placement into second layer.                            
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 14:42:56
+
+*RUN   5        : N60 P60                   MZCER048 GHWA0401    5
+ MODEL          : MZCER048 - Maize
+ EXPERIMENT     : GHWA0401 MZ ON-STATION NXP (EXPERIMENT NO.2) 9 TRT
+ DATA PATH      :
+ TREATMENT  5   : N60 P60                   MZCER048
+  
+
+ FPLACE  YEAR DOY = 2004 187
+ Fertilizer type   5; Depth  5.00                                              
+ Deep placement of fertilizer could not be accomodated.                        
+ Model is forcing deep placement into second layer.                            
+
+ FPLACE  YEAR DOY = 2004 197
+ Fertilizer type   5; Depth  5.00                                              
+ Deep placement of fertilizer could not be accomodated.                        
+ Model is forcing deep placement into second layer.                            
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 14:42:56
+
+*RUN   6        : N60 P90                   MZCER048 GHWA0401    6
+ MODEL          : MZCER048 - Maize
+ EXPERIMENT     : GHWA0401 MZ ON-STATION NXP (EXPERIMENT NO.2) 9 TRT
+ DATA PATH      :
+ TREATMENT  6   : N60 P90                   MZCER048
+  
+
+ FPLACE  YEAR DOY = 2004 187
+ Fertilizer type   5; Depth  5.00                                              
+ Deep placement of fertilizer could not be accomodated.                        
+ Model is forcing deep placement into second layer.                            
+
+ FPLACE  YEAR DOY = 2004 197
+ Fertilizer type   5; Depth  5.00                                              
+ Deep placement of fertilizer could not be accomodated.                        
+ Model is forcing deep placement into second layer.                            
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 14:42:56
+
+*RUN   7        : N120 P0                   MZCER048 GHWA0401    7
+ MODEL          : MZCER048 - Maize
+ EXPERIMENT     : GHWA0401 MZ ON-STATION NXP (EXPERIMENT NO.2) 9 TRT
+ DATA PATH      :
+ TREATMENT  7   : N120 P0                   MZCER048
+  
+
+ FPLACE  YEAR DOY = 2004 187
+ Fertilizer type   5; Depth  5.00                                              
+ Deep placement of fertilizer could not be accomodated.                        
+ Model is forcing deep placement into second layer.                            
+
+ FPLACE  YEAR DOY = 2004 197
+ Fertilizer type   5; Depth  5.00                                              
+ Deep placement of fertilizer could not be accomodated.                        
+ Model is forcing deep placement into second layer.                            
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 14:42:56
+
+*RUN   8        : N120 P60                  MZCER048 GHWA0401    8
+ MODEL          : MZCER048 - Maize
+ EXPERIMENT     : GHWA0401 MZ ON-STATION NXP (EXPERIMENT NO.2) 9 TRT
+ DATA PATH      :
+ TREATMENT  8   : N120 P60                  MZCER048
+  
+
+ FPLACE  YEAR DOY = 2004 187
+ Fertilizer type   5; Depth  5.00                                              
+ Deep placement of fertilizer could not be accomodated.                        
+ Model is forcing deep placement into second layer.                            
+
+ FPLACE  YEAR DOY = 2004 197
+ Fertilizer type   5; Depth  5.00                                              
+ Deep placement of fertilizer could not be accomodated.                        
+ Model is forcing deep placement into second layer.                            
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 14:42:56
+
+*RUN   9        : N120 P90                  MZCER048 GHWA0401    9
+ MODEL          : MZCER048 - Maize
+ EXPERIMENT     : GHWA0401 MZ ON-STATION NXP (EXPERIMENT NO.2) 9 TRT
+ DATA PATH      :
+ TREATMENT  9   : N120 P90                  MZCER048
+  
+
+ FPLACE  YEAR DOY = 2004 187
+ Fertilizer type   5; Depth  5.00                                              
+ Deep placement of fertilizer could not be accomodated.                        
+ Model is forcing deep placement into second layer.                            
+
+ FPLACE  YEAR DOY = 2004 197
+ Fertilizer type   5; Depth  5.00                                              
+ Deep placement of fertilizer could not be accomodated.                        
+ Model is forcing deep placement into second layer.                            

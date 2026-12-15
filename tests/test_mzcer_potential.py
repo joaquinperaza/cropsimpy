@@ -60,6 +60,7 @@ SUMMARY_CODES = [
     "ESCP",
     "EPCP",
     "CRST",
+    "CH4EM",  # -99: no methane without the nitrogen balance
 ]
 
 CASES = [
@@ -258,5 +259,5 @@ def test_curv_is_a_trapezoid_between_four_cardinal_values():
     assert curv("LIN", 6.2, 16.5, 33.0, 44.0, 38.5) == pytest.approx(0.5)
     assert curv("LIN", 6.2, 16.5, 33.0, 44.0, 50.0) == 0.0
     assert curv("NON", 6.2, 16.5, 33.0, 44.0, 50.0) == 1.0
-    with pytest.raises(NotImplementedError):
-        curv("QDR", 6.2, 16.5, 33.0, 44.0, 20.0)
+    # A type in mixed case is none of DSSAT's: no response.
+    assert curv("Lin", 6.2, 16.5, 33.0, 44.0, 50.0) == 1.0

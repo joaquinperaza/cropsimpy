@@ -1,0 +1,4 @@
+$BATCH(FORECAST)
+@FILEX                                                                                      TRTNO     RP     SQ     OP     CO
+UFGA8201.MZX                                                                                      1      1      0      0      0
+UFGA8201.MZX                                                                                      4      1      0      0      0

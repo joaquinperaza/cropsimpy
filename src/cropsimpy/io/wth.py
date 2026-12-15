@@ -13,7 +13,13 @@ The file is read as DSSAT-CSM reads it. The header line of a section ("@" in col
 its columns, which may come in any order, and a value is looked for under its header: a column
 ends at the last character of its header and begins after the header before it. Blank lines and
 lines that begin with "!" are skipped. The date is at the start of the line, as YYDDD or as
-YYYYDDD.
+YYYYDDD. A field of the station line whose first ten characters are blank is not read, and a
+latitude given as NaN is zero, as in IPWTH.
+
+The reader also keeps what DSSAT-CSM's messages about the weather name (`WeatherSource`): the
+path of each file, the line of each record, the headers of the daily section and their
+columns, whether ``MAKEFILEW`` finds dates of seven digits, a latitude given as NaN
+and the first record dated before the record above it.
 
 Fortran sources: ``Weather/IPWTH_alt.for`` (``IPWTH``, ``IpWRec``), ``Utilities/READS.for``
 (``PARSE_HEADERS``, ``IGNORE``, ``IGNORE2``, ``IGNORE4``) and ``InputModule/MAKEFILEW.f90``
@@ -21,13 +27,14 @@ Fortran sources: ``Weather/IPWTH_alt.for`` (``IPWTH``, ``IpWRec``), ``Utilities/
 """
 
 import math
+import os
 import re
 from operator import attrgetter
 from os import PathLike
 from pathlib import Path
 
 from cropsimpy.core.dates import from_yrdoy, to_yrdoy
-from cropsimpy.weather.weather import Weather, WeatherDay
+from cropsimpy.weather.weather import Weather, WeatherDay, WeatherSource
 
 MISSING = -99
 
@@ -44,7 +51,9 @@ _STATION_WIDTHS = {
     "cco2": 6,
 }
 # Fields of the daily section in the order they are written. IPWTH requires the first four.
-_DAILY_FIELDS = ("srad", "tmax", "tmin", "rain", "dewp", "wind", "par", "evap", "rhum", "vapr")
+_DAILY_FIELDS = (
+    "srad", "tmax", "tmin", "rain", "dewp", "wind", "par", "evap", "rhum", "vapr", "dco2", "ozon7",
+)  # fmt: skip
 _REQUIRED = _DAILY_FIELDS[:4]
 
 # Header codes of each section, with the other spellings that IPWTH accepts.
@@ -54,9 +63,26 @@ _STATION = {name.upper(): name for name in _STATION_WIDTHS} | {
     "WELEV": "elev",
     "CO2": "cco2",
 }
-_DAILY = {name.upper(): name for name in _DAILY_FIELDS} | {"TDEW": "dewp", "VPRS": "vapr"}
+_DAILY = {name.upper(): name for name in _DAILY_FIELDS} | {
+    "TDEW": "dewp",
+    "VPRS": "vapr",
+    "CO2": "dco2",
+}
 
 _TITLE = re.compile(r"[*$]+\s*WEATHER(?:\s+DATA\b)?\s*:?\s*(.*)", re.IGNORECASE)
+
+# The station fields whose text Summary.OUT copies (the site of the run)
+_SITE = ("lat", "long", "elev")
+
+
+class _Codes(dict):
+    """The header codes as they are: `_columns` with it gives the code of each column."""
+
+    def get(self, key, default=None):
+        return key
+
+
+_CODES = _Codes()
 
 _Column = tuple[str | None, int, int]  # field, and the slice of the line that holds its data
 
@@ -70,6 +96,9 @@ def read_wth(*paths: str | PathLike[str]) -> Weather:
     if not paths:
         raise ValueError("no weather file to read")
     weather, *others = (_read_file(path) for path in paths)
+    # The last date of each file: DSSAT-CSM starts a season with the records of one file.
+    weather.ends = [max(day.date for day in part.days) for part in (weather, *others) if part.days]
+    weather._sources = [part._sources[0] for part in (weather, *others)]
     for other in others:
         weather.days += other.days
     weather.days.sort(key=attrgetter("date"))
@@ -78,7 +107,11 @@ def read_wth(*paths: str | PathLike[str]) -> Weather:
 
 def _read_file(path: str | PathLike[str]) -> Weather:
     title, columns, station, daily, days = "", None, None, None, []
-    for number, line in enumerate(_text(path).replace("\x00", " ").splitlines(), start=1):
+    headers: list[tuple[str, int, int]] = []
+    lines = _text(path).replace("\x00", " ").splitlines()
+    source = WeatherSource(os.fspath(path), headers, _y4k(lines))
+    previous = 0
+    for number, line in enumerate(lines, start=1):
         if line.startswith("\x1a"):  # Ctrl-Z, the end-of-file mark of DOS
             break
         if not line.strip() or line[0] == "!":
@@ -89,6 +122,7 @@ def _read_file(path: str | PathLike[str]) -> Weather:
             elif station is not None and daily is None:
                 # The first column is the date, whatever its header says.
                 daily = [column for column in _columns(line, _DAILY)[1:] if column[0]]
+                headers += [(code, start + 1, end) for code, start, end in _columns(line, _CODES)]
         elif line[0] in "*$":
             if daily is not None:  # a new section ends the daily records
                 break
@@ -96,14 +130,50 @@ def _read_file(path: str | PathLike[str]) -> Weather:
                 title = match[1].strip()
         elif daily is not None:
             try:
-                days.append(_day(line, daily))
+                day = _day(line, daily)
             except (ValueError, OverflowError):
                 raise ValueError(f"{path}, line {number}: no date in {line[:7]!r}") from None
+            # Where the record is, for the messages: not a field, so not part of the data.
+            day.__dict__["_source"] = source
+            day.__dict__["_line"] = number
+            yrdoy = to_yrdoy(day.date)
+            if yrdoy < previous and source.nonsequential is None:
+                # IpWRec: a record dated before the one above it stops the reading.
+                source.nonsequential = (len(days), previous, len(days) + 1, yrdoy)
+            previous = yrdoy
+            days.append(day)
         elif columns is not None and station is None:
-            station = _station(line, columns)
+            station, source.lat_error = _station(line, columns)
+            # The text of the latitude, longitude and elevation columns, which OPSUM copies
+            # to Summary.OUT (cropsimpy.crops.summary.SiteData). Not a field of the source.
+            source.__dict__["_station_text"] = {
+                field: line[start:end] for field, start, end in columns if field in _SITE
+            }
     if station is None or daily is None:
         raise ValueError(f"{path}: the station section or the daily header is missing")
-    return Weather(**station, title=title, days=days)
+    weather = Weather(**station, title=title, days=days)
+    weather._sources = [source]
+    return weather
+
+
+def _y4k(lines: list[str]) -> bool:
+    """Return whether ``MAKEFILEW`` finds a first date of seven digits in the file.
+
+    It does when a "$WEATHER" title comes before the header of the dates, and the line after
+    that header begins with seven characters without a blank.
+    """
+    found = False  # ICASAF
+    for number, line in enumerate(lines):
+        if "$WEATHER" in line and not found:
+            found = True
+        elif found and line[:1] == "@" and "DATE" in line:
+            first = lines[number + 1][:7].ljust(7) if number + 1 < len(lines) else " " * 7
+            return " " not in first and first.isdigit() and int(first) > 0
+        elif found and line[:1] == "@" and "YEAR" in line:
+            following = lines[number + 1] if number + 1 < len(lines) else ""
+            year, doy = following[:4].strip(), following[5:8].strip()
+            return year.isdigit() and doy.isdigit() and int(year) * 1000 + int(doy) > 0
+    return False
 
 
 def _text(path: str | PathLike[str]) -> str:
@@ -129,16 +199,29 @@ def _columns(header: str, fields: dict[str, str]) -> list[_Column]:
     return columns
 
 
-def _station(line: str, columns: list[_Column]) -> dict[str, str | float | None]:
+def _station(line: str, columns: list[_Column]) -> tuple[dict[str, str | float | None], bool]:
+    """Return the values of the station line, and whether the latitude is NaN."""
     station: dict[str, str | float | None] = {"insi": "", "lat": None, "long": None}
+    lat_error = False
     for field, start, end in columns:
-        if field:
-            text = line[start:end]
+        text = line[start:end]
+        # IPWTH reads a field only when the first ten characters of its columns are not blank.
+        if field and text[:10].strip():
             station[field] = text.strip() if field == "insi" else _number(text)
+            if field == "lat":
+                # NaN: IPWTH takes zero and warns. A latitude that is not a number keeps the
+                # missing value, without a warning: the error code of its READ is overwritten
+                # by the READ that follows it, of the same text as characters.
+                try:
+                    lat_error = math.isnan(float(text.split()[0]))
+                except ValueError:
+                    lat_error = False
+                if lat_error:
+                    station[field] = 0.0
     for field in ("lat", "long"):  # these are not optional: they keep the missing-value code
         if station[field] is None:
             station[field] = float(MISSING)
-    return station
+    return station, lat_error
 
 
 def _day(line: str, columns: list[_Column]) -> WeatherDay:

@@ -29,6 +29,7 @@ def esr_soilevap(
     dul = soilprop.dul
     ll = soilprop.ll
     nlayr = soilprop.nlayr
+    pmfraction = soilprop.pmfraction  # Fraction of the surface under a plastic mulch
     swad = [0.0] * (NL + 1)
     meandep = [0.0] * (NL + 1)
     swtemp = [0.0] * (NL + 1)
@@ -72,7 +73,10 @@ def esr_soilevap(
             es_coef = a * meandep[layer] ** b
 
         swdeltu[layer] = -(swtemp[layer] - swad[layer]) * es_coef  # mm3/mm3
-        # A plastic mulch would reduce the evaporation; none is simulated.
+
+        # Apply the fraction of plastic mulch coverage.
+        if pmfraction > 1.0e-6:
+            swdeltu[layer] = swdeltu[layer] * (1.0 - pmfraction)
 
         # Limit to the available water content.
         sw_avail = sw[layer] + swdelts[layer] - swad[layer]

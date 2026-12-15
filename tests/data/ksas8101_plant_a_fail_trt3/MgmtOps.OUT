@@ -1,0 +1,24 @@
+*MANAGEMENT OPERATIONS DAILY OUTPUT FILE
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 03:40:05
+
+*RUN   1        : DRYLAND  - 180 KG N/HA SP CSCER048 KSAS8101    3
+ MODEL          : CSCER048 - Wheat
+ EXPERIMENT     : KSAS8101 WH N RESPONSE,KANSAS STATE  3FE(N)*2IR  (DSSAT3)
+ DATA PATH      :
+ TREATMENT  3   : DRYLAND  - 180 KG N/HA SP CSCER048
+  
+
+@YEAR DOY   DAS   DAP  IR#C  IRRC  NAPC  NICM  R#AC RESNC RESPC
+ 1981 279     1     0     0     0     0     0     0     0     0
+ 1981 280     2     0     0     0     0     0     0     0     0
+ 1981 281     3     0     0     0     0     0     0     0     0
+ 1981 282     4     0     0     0     0     0     0     0     0
+ 1981 283     5     0     0     0     0     0     0     0     0
+ 1981 284     6     0     0     0     0     0     0     0     0
+ 1981 285     7     0     0     0     0     0     0     0     0
+ 1981 286     8     0     0     0     0     0     0     0     0
+ 1981 287     9     0     0     0     0     0     0     0     0
+ 1981 288    10     0     0     0     0     0     0     0     0
+ 1981 289    11     0     0     0     1    90     0     0     0
+ 1981 290    12     0     0     0     1    90     0     0     0

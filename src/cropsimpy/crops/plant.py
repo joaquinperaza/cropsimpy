@@ -30,6 +30,7 @@ from dataclasses import dataclass
 
 from cropsimpy.core.dates import to_yrdoy
 from cropsimpy.core.fortran import NL, as_written
+from cropsimpy.core.messages import warning
 from cropsimpy.crops import cscer, mzcer
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
 from cropsimpy.crops.summary import Summary
@@ -97,6 +98,15 @@ class PlantSetup:
     automatic_planting: AutomaticPlanting | None = None  # Window and limits, with PLANT = A or F
     automatic_harvest: AutomaticHarvest | None = None  # Window of the automatic harvest
     meevp: str = "R"  # Method of evapotranspiration (simulation option EVAPO)
+    # The run, which the outputs of CSCER name
+    excode: str = ""  # Experiment code and crop, e.g. "KSAS8101WH"
+    ename: str = ""  # Experiment description
+    trtno: int = 1  # Treatment number
+    rotation: int = 1  # Rotation number of the treatment (its R column)
+    tname: str = ""  # Treatment name
+    sname: str = ""  # Title of the simulation controls
+    ingeno: str = ""  # Cultivar identifier
+    cname: str = ""  # Cultivar name
 
 
 @dataclass
@@ -183,6 +193,16 @@ class Plant:
         # The dynamic Penman-Monteith method needs the canopy height, which PLANT takes as
         # not computed by these crop models: it sets a default when the crop gets leaves.
         self.fixcanht = setup.meevp == "D" and setup.crop_code in "RIWHMLMZSGPTBA"
+        if self.fixcanht:
+            warning(
+                "PLANTS",
+                [
+                    "You are using the Penman-Monteith potential evapo-",
+                    "transpiration method, which requires canopy height.",
+                    f"The {setup.crop_code[:2]:2s} crop routine does not calculate this ",
+                    "value.  A default value will be used.",
+                ],
+            )
         # Crop coefficient parameters of the ASCE methods, for SPAM (PET).
         self.skc, self.kcbmax = read_asce_kt(setup.species, setup.meevp, setup.crop_code)
         self.rlv: list[float] = [0.0] * (NL + 1)  # Root length density by layer, cm/cm3
@@ -191,15 +211,25 @@ class Plant:
         # layer, kg/ha
         self.senesce: list[float] = [0.0] * (NL + 1)
         self.senesce_n: list[float] = [0.0] * (NL + 1)
-        # Residues that the crop leaves at harvest, and their nitrogen, kg/ha
+        self.senesce_lig: list[float] = [0.0] * (NL + 1)  # Its lignin, kg/ha
+        # Residues that the crop leaves at harvest, their nitrogen and their lignin, kg/ha
         self.harvres: list[float] = [0.0] * (NL + 1)
         self.harvres_n: list[float] = [0.0] * (NL + 1)
+        self.harvres_lig: list[float] = [0.0] * (NL + 1)
         # Nitrogen taken up by the crop from each layer, kg/ha/d
         self.unh4: list[float] = [0.0] * (NL + 1)
         self.uno3: list[float] = [0.0] * (NL + 1)
         self.mdate = -99  # Maturity date
         self.cropstatus = -99  # How the crop ended, when the crop model says so
         self.harvested = False  # True when the crop model itself has ended the season
+        self.bwah_sent = -9.9  # By-product harvested as the crop model sends it to OPSUM
+        self.yrsim = setup.yrsim
+        # What the crop model compares with the measurements at the end of the season: the
+        # rows of the FileA ("observed"), the treatment ("trtnum"), the planting option
+        # ("iplti") and the error code of the run ("errcode"); and the comparison it makes
+        # (an Evaluation of cropsimpy.crops.mzcer.opharv), for OVERVIEW.OUT and Evaluate.OUT.
+        self.evaluate_inputs: dict = {}
+        self.evaluation = None
 
         self.cscer: cscer.Cscer | None = None
         self.mzcer: mzcer.Mzcer | None = None
@@ -218,12 +248,16 @@ class Plant:
                 given = getattr(automatic, name) if automatic is not None else None
                 return as_written(-99.0 if given is None else given, 0)
 
+            # CER_Init reads the date and the percentages of the first harvest of the level.
+            hpc = hbpc = -99.0
             if harvest and harvest.events:
                 first = harvest.events[0]
                 if first.hdate is not None:
                     hdate = to_yrdoy(first.hdate)
                 else:
                     hdate = -99 if first.hday is None else first.hday
+                hpc = _or_missing(first.hpc)
+                hbpc = _or_missing(first.hbpc)
             else:
                 hdate = -99
             self.cscer = cscer.Cscer(
@@ -242,6 +276,9 @@ class Plant:
                     iplti=management.plant,
                     ihari=management.harvs,
                     hdate=hdate,
+                    hpc=hpc,
+                    hbpc=hbpc,
+                    harvfrac=setup.harvfrac,
                     # The window and the limits of the automatic planting and harvest
                     pfrst=to_yrdoy(automatic.pfrst) if automatic and automatic.pfrst else -99,
                     plast=to_yrdoy(automatic.plast) if automatic and automatic.plast else -99,
@@ -263,6 +300,15 @@ class Plant:
                     iswwat=setup.iswwat,
                     iswnit=setup.nitro,
                     slpf=soilprop.slpf,
+                    excode=setup.excode,
+                    ename=setup.ename,
+                    tn=setup.trtno,
+                    sn=setup.rotation,
+                    tname=setup.tname,
+                    runname=setup.sname,
+                    varno=setup.ingeno,
+                    vrname=setup.cname,
+                    edate=to_yrdoy(planting.edate) if planting.edate else -99,
                 ),
                 self._cscer_layers(),
             )
@@ -328,6 +374,7 @@ class Plant:
             tmin=weather.tmin,
             rain=weather.rain,
             co2=weather.co2,
+            ozon7=weather.ozon7,
             dayl=weather.dayl,
             twilen=weather.twilen,
             snow=day.snow,
@@ -351,6 +398,15 @@ class Plant:
         self.yrplt = yrplt
         if self.mzcer is not None:
             self.mzcer.state.yrplt = yrplt
+
+    def set_mdate(self, mdate: int) -> None:
+        """Set the maturity date, as the planting module does when the crop is not planted.
+
+        ``MDATE`` is a variable that the management module and the crop model share.
+        """
+        self.mdate = mdate
+        if self.mzcer is not None:
+            self.mzcer.state.mdate = mdate
 
     @property
     def stgdoy(self) -> list[int]:
@@ -397,6 +453,7 @@ class Plant:
         # The soil has taken yesterday's senesced matter.
         self.senesce = [0.0] * (NL + 1)
         self.senesce_n = [0.0] * (NL + 1)
+        self.senesce_lig = [0.0] * (NL + 1)
         if self.cscer is not None:
             nlayr = self.soilprop.nlayr
             weather = day.weather
@@ -452,13 +509,16 @@ class Plant:
             for layer in range(nlayr + 1):
                 self.senesce[layer] = (state.sencalg[layer] + state.rescalg[layer]) / 0.40
                 self.senesce_n[layer] = state.sennalg[layer] + state.resnalg[layer]
+                self.senesce_lig[layer] = state.senlgalg[layer] + state.reslgalg[layer]
             if self.cscer.harvested:
                 # On the harvest day what the crop leaves is its harvest residue: it is not
                 # added to the soil of this season.
                 self.harvres = self.senesce
                 self.harvres_n = self.senesce_n
+                self.harvres_lig = self.senesce_lig
                 self.senesce = [0.0] * (NL + 1)
                 self.senesce_n = [0.0] * (NL + 1)
+                self.senesce_lig = [0.0] * (NL + 1)
                 self.harvested = True
         elif self.mzcer is not None:
             self.mzcer.update_soil(self._mzcer_layers())
@@ -472,6 +532,7 @@ class Plant:
             # Roots that senesced today, and their nitrogen
             self.senesce = list(state.senesce_reswt)
             self.senesce_n = list(state.senesce_rese)
+            self.senesce_lig = list(state.senesce_reslig)
             self.mdate = state.mdate
             self.cropstatus = state.cropstatus
 
@@ -483,12 +544,22 @@ class Plant:
             self.fixcanht = False
         self.canht = state.canht
 
-    def output(self, day: PlantDay) -> tuple[dict[str, float], dict[str, float]]:
-        """Return today's values of ``PlantGro.OUT`` and ``PlantN.OUT`` (``OUTPUT`` phase)."""
+    def output(
+        self, day: PlantDay, frop: int = 1
+    ) -> tuple[dict[str, float] | None, dict[str, float] | None]:
+        """Return today's values of ``PlantGro.OUT`` and ``PlantN.OUT`` (``OUTPUT`` phase).
+
+        Call it every day that the crop model writes its outputs. ``frop`` is the frequency of
+        the daily outputs (``FROPT``); on the days the crop model does not write them (see
+        `cropsimpy.crops.cscer.output.prints_today` and `cropsimpy.crops.mzcer.model.Mzcer.output`)
+        the values are ``None``.
+        """
         if self.cscer is not None:
+            if frop > 1 and not self.cscer.prints_today(frop):
+                return None, None
             return self.cscer.daily_output(), self.cscer.daily_output_n()
         assert self.mzcer is not None
-        return self.mzcer.output(self._mzcer_environment(day))
+        return self.mzcer.output(self._mzcer_environment(day), frop)
 
     def seasend(
         self, yrdoy: int, totir_crop: float, totir: float, cep: float, cumnit: float
@@ -499,15 +570,34 @@ class Plant:
         ``totir_crop`` what of it CSCER knows, which lacks that of the last day; ``cep`` is
         the transpiration (mm) and ``cumnit`` the fertilizer N applied (kg/ha).
         """
+        # The by-product harvested as the crop model sends it to OPSUM, in tenths of what
+        # Summary.OUT prints, before OPSUM replaces a value below -1 with its default
+        # (``SumDat % BWAH``, which MgmtEvent.OUT prints times 10).
+        self.bwah_sent = -9.9
         if self.fallow:
+            self.bwah_sent = 0.0
+            self.evaluation = _fallow_evaluation(
+                self.evaluate_inputs.get("observed", ()),
+                self.evaluate_inputs.get("trtnum", 1),
+                self.evaluate_inputs.get("iplti", "R"),
+                self.yrsim,
+            )
             return _fallow_summary(yrdoy)
         if self.cscer is not None:
-            return self.cscer.summary(totir_crop)
+            if not self.cscer.planted:
+                # A crop that was never planted: CSCER sends nothing to Summary.OUT.
+                return _unplanted_summary()
+            summary = self.cscer.summary(totir_crop, self.harvested)
+            self.bwah_sent = self.cscer.bwah_sent
+            return summary
         assert self.mzcer is not None
-        summary = self.mzcer.summary(yrdoy, totir, cep, cumnit)
+        summary = self.mzcer.summary(yrdoy, totir, cep, cumnit, **self.evaluate_inputs)
+        self.evaluation = self.mzcer.evaluation
+        self.bwah_sent = summary["BWAH"] / 10.0
         state = self.mzcer.state
         self.harvres = list(state.harvres_reswt)
         self.harvres_n = list(state.harvres_rese)
+        self.harvres_lig = list(state.harvres_reslig)
         return summary
 
 
@@ -539,7 +629,6 @@ def _fallow_summary(yrdoy: int) -> Summary:
         "NUCM": 0.0,
         "CNAM": 0.0,
         "GNAM": 0.0,
-        "CRST": -99,
     }
     for code in ("DMPPM", "DMPEM", "DMPTM", "DMPIM", "YPPM", "YPEM", "YPTM", "YPIM"):
         values[code] = -99.0
@@ -548,3 +637,66 @@ def _fallow_summary(yrdoy: int) -> Summary:
     for code in ("DAYLA", "CO2A", "PRCP", "ETCP", "ESCP", "EPCP"):
         values[code] = -99.0
     return Summary(values)
+
+
+def _unplanted_summary() -> Summary:
+    """Return the end-of-season results of a wheat or barley crop that was never planted.
+
+    CSCER sends nothing to ``Summary.OUT``: what ``OPSUM`` writes for the crop is missing.
+    """
+    values: dict[str, float] = dict.fromkeys(
+        ("PDAT", "EDAT", "ADAT", "MDAT", "DWAP", "CWAM", "HWAM", "HWAH", "PWAM", "HWUM"), -99.0
+    )
+    values |= dict.fromkeys(("H#AM", "H#UM", "HIAM", "LAIX", "NUCM", "CNAM", "GNAM"), -99.0)
+    # OPSUM's default of the by-product harvested, -9.9, which it prints times 10.
+    values["BWAH"] = -99.0
+    for code in ("DMPPM", "DMPEM", "DMPTM", "DMPIM", "YPPM", "YPEM", "YPTM", "YPIM"):
+        values[code] = -99.0
+    for code in ("DPNAM", "DPNUM", "YPNAM", "YPNUM", "NDCH", "TMAXA", "TMINA", "SRADA"):
+        values[code] = -99.0
+    for code in ("DAYLA", "CO2A", "PRCP", "ETCP", "ESCP", "EPCP"):
+        values[code] = -99.0
+    return Summary(values)
+
+
+# The headings of the FileA that CROPGRO reads, from index 1 (OLAB of Plant/CROPGRO/OPHARV.for)
+_CROPGRO_OLAB = (
+    "", "EDAT", "ADAT", "PD1T", "PDFT", "MDAT", "R8AT", "HWAM", "EYLDH", "LINTP", "PWAM",
+    "CWAA", "CWAM", "BWAM", "H#AM", "HWUM", "H#UM", "HIAM", "THAM", "LAIX", "L#SM", "CHTA",
+    "CNAA", "CNAM", "SNAM", "GNAM", "GN%M", "GL%M",
+)  # fmt: skip
+
+
+def _fallow_evaluation(observed, trtnum: int, iplti: str, yrsim: int):
+    """Return the simulated and measured values of a fallow (``OPHARV`` of CROPGRO).
+
+    A fallow goes with CROPGRO, which sends ``OPSUM`` the values of a crop that is not there:
+    zeros, missing dates, and the measurements of the treatment in the FileA, if it has them.
+    """
+    from cropsimpy.core.dates import timdif
+    from cropsimpy.core.fortran import a_fmt, f_fmt, i_fmt
+    from cropsimpy.crops.mzcer.opharv import Evaluation, reada_dates
+    from cropsimpy.io.observed import reada
+
+    x = reada(observed, _CROPGRO_OLAB, trtnum)
+    yrplt = -99  # CROPGRO's planting date of a fallow
+    olap = list(_CROPGRO_OLAB)
+    measured = [""] * len(olap)
+    for index, code in ((2, "ADAP"), (3, "PD1P"), (4, "PDFP"), (5, "MDAP"), (6, "R8AP")):
+        idat = reada_dates(x[index], yrsim)
+        olap[index] = code
+        days = timdif(yrplt, idat) if idat > 0 and iplti == "R" else -99
+        measured[index] = i_fmt(days, 8)
+    idat = reada_dates(x[1], yrsim)
+    olap[1] = "EDAP"
+    measured[1] = i_fmt(timdif(yrplt, idat) if idat > 0 and iplti == "R" else -99, 8)
+    for index in range(7, len(olap)):
+        measured[index] = a_fmt(x[index].strip(), 8)
+    simulated = [""] + [i_fmt(-99, 8)] * 6
+    simulated += [i_fmt(0, 8), f_fmt(-99.0, 8, 3), i_fmt(-99, 8)]  # HWAM, EYLDH, LINTP
+    simulated += [i_fmt(0, 8)] * 5  # PWAM, CWAA, CWAM, BWAM, H#AM
+    simulated += [f_fmt(0.0, 8, 4), f_fmt(0.0, 8, 2), f_fmt(0.0, 8, 3)]  # HWUM, H#UM, HIAM
+    simulated += [f_fmt(0.0, 8, 2)] * 4  # THAM, LAIX, L#SM, CHTA
+    simulated += [i_fmt(0, 8)] * 4  # CNAA, CNAM, SNAM, GNAM
+    simulated += [f_fmt(0.0, 8, 2)] * 2  # GN%M, GL%M
+    return Evaluation(olap=olap, descrip=[""] * len(olap), simulated=simulated, measured=measured)

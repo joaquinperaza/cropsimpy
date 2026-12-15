@@ -4,6 +4,7 @@ Fortran source: ``Utilities/UTILS.for`` (``TABEX``, ``CURV``).
 """
 
 from collections.abc import Sequence
+from math import cos, exp
 
 
 def tabex(val: Sequence[float], arg: Sequence[float], dummy: float, k: int) -> float:
@@ -22,23 +23,168 @@ def tabex(val: Sequence[float], arg: Sequence[float], dummy: float, k: int) -> f
 
 
 def curv(ctype: str, xb: float, x1: float, x2: float, xm: float, x: float) -> float:
-    """Return a response (0 to 1) to ``x`` between four cardinal values.
+    """Return the response to ``x`` of a curve between four cardinal values (``CURV``).
 
-    ``ctype`` is the shape of the curve. Only ``LIN`` (linear between the base ``xb`` and the
-    first optimum ``x1``, 1 up to the second optimum ``x2`` and linear down to the maximum
-    ``xm``) and ``NON`` (no response) are ported.
+    ``ctype`` is the shape of the curve, in capitals or in lowercase as in DSSAT-CSM: a type
+    that is neither gives 1.
+
+    | Type  | Curve                                                                          |
+    | ----- | ------------------------------------------------------------------------------ |
+    | NON   | No response: 1.                                                                |
+    | LIN   | Linear from the base ``xb`` to the first optimum ``x1``, 1 up to the second optimum ``x2``, linear down to the maximum ``xm``. |
+    | QDR   | The same with quadratic segments.                                              |
+    | INL   | Inverse linear with a minimum ``xm``, from ``x1`` to ``x2`` (photoperiod).     |
+    | SHO   | The same, for short-day plants.                                                |
+    | LON   | Inverse linear for long-day plants.                                            |
+    | SIN   | Sinusoidal segments instead of linear ones.                                    |
+    | REV   | Reversible process (cold hardening): ``xm`` at or below ``xb``, down to ``-xm`` above ``x2``. |
+    | DHD   | Cold dehardening: 0 below ``xb``, up to ``xm`` at ``x1``.                      |
+    | DRD   | Reduction of rates with dormancy: ``x2`` at ``xb``, ``xm`` from ``x1`` on.     |
+    | CDD   | The curvilinear version of DRD.                                                |
+    | EXK   | Exponential: ``xb - exp(x1 * (x - x2) / xm)``.                                 |
+    | VOP   | Polynomial of variable order ``x2``, 0 at ``xb`` and ``xm``, 1 at ``x1``.      |
+    | Q10   | ``x1 * x2 ** ((x - xb) / 10)``.                                                |
+    | PWR   | ``x2 * xb * x ** x1``, with ``x`` taken as 0 when it is negative.             |
     """
-    ctype = ctype.upper()
-    if ctype == "NON":
-        return 1.0
-    if ctype != "LIN":
-        raise NotImplementedError(f"curve type {ctype!r} of CURV is not ported")
-    value = 0.0
-    if x > xb and x < x1:
-        value = (x - xb) / (x1 - xb)
-    if x >= x1 and x <= x2:
+    value = 1.0
+    if ctype in ("NON", "non"):
+        return value
+
+    if ctype in ("LIN", "lin"):
+        value = 0.0
+        if x > xb and x < x1:
+            value = (x - xb) / (x1 - xb)
+        if x >= x1 and x <= x2:
+            value = 1.0
+        if x > x2 and x < xm:
+            value = 1.0 - (x - x2) / (xm - x2)
+        value = max(value, 0.0)
+        value = min(value, 1.0)
+
+    if ctype in ("QDR", "qdr"):
+        value = 0.0
+        if x > xb and x < x1:
+            value = 1.0 - ((x1 - x) / (x1 - xb)) ** 2
+        if x >= x1 and x <= x2:
+            value = 1.0
+        if x > x2 and x < xm:
+            value = 1.0 - ((x - x2) / (xm - x2)) ** 2
+        value = max(value, 0.0)
+        value = min(value, 1.0)
+
+    # Inverse linear with a minimum, for photoperiod: xm is the lowest relative rate, x1 and
+    # x2 are critical day lengths.
+    if ctype in ("INL", "inl"):
         value = 1.0
-    if x > x2 and x < xm:
-        value = 1.0 - (x - x2) / (xm - x2)
-    value = max(value, 0.0)
-    return min(value, 1.0)
+        if x > x1 and x < x2:
+            value = 1.0 - (1.0 - xm) * ((x - x1) / (x2 - x1))
+        if x >= x2:
+            value = xm
+        value = max(value, xm)
+        value = min(value, 1.0)
+
+    # Short-day plants
+    if ctype in ("SHO", "sho"):
+        if x <= x1:
+            value = 1.0
+        elif x > x1 and x < x2:
+            value = 1.0 - (1.0 - xm) * ((x - x1) / (x2 - x1))
+        elif x >= x2:
+            value = xm
+        value = max(value, xm)
+        value = min(value, 1.0)
+
+    # Long-day plants
+    if ctype in ("LON", "lon"):
+        if x < x2:
+            value = xm
+        elif x >= x2 and x < x1:
+            value = 1.0 - (1.0 - xm) * ((x1 - x) / (x1 - x2))
+        else:
+            value = 1.0
+        value = max(value, xm)
+        value = min(value, 1.0)
+
+    if ctype in ("SIN", "sin"):
+        value = 0.0
+        # DSSAT-CSM takes pi as 22/7.
+        if x > xb and x < x1:
+            value = 0.5 * (1.0 + cos(2.0 * 22.0 / 7.0 * (x - x1) / (2.0 * (x1 - xb))))
+        if x >= x1 and x <= x2:
+            value = 1.0
+        if x > x2 and x < xm:
+            value = 0.5 * (1.0 + cos(2.0 * 22.0 / 7.0 * (x2 - x) / (2.0 * (xm - x2))))
+        value = max(value, 0.0)
+        value = min(value, 1.0)
+
+    # Reversible process (cold hardening): xm is the maximum absolute rate.
+    if ctype in ("REV", "rev"):
+        value = 1.0
+        if x > xb and x < x1:
+            value = 1.0 - ((x - xb) / (x1 - xb))
+        if x > x1 and x < x2:
+            value = 0.0 - ((x - x1) / (x2 - x1))
+        if x > x2:
+            value = -1.0
+        value = max(value, -1.0)
+        value = min(value, 1.0)
+        value = value * xm
+
+    # Cold dehardening in spring: xm is the maximum absolute rate; x2 is not used.
+    if ctype in ("DHD", "dhd"):
+        value = 0.0
+        if x > xb and x < x1:
+            value = (x - xb) / (x1 - xb)
+        if x >= x1 and x <= x2:
+            value = 1.0
+        if x > x2:
+            value = 1.0
+        value = max(value, 0.0)
+        value = min(value, 1.0)
+        value = value * xm
+
+    # Reduction of the rates as dormancy advances: xm at or above x1, x2 at full dormancy.
+    if ctype in ("DRD", "drd"):
+        value = x2
+        if x > xb and x < x1:
+            value = x2 + (xm - x2) * (x - xb) / (x1 - xb)
+        if x >= x1:
+            value = xm
+        value = max(value, x2)
+        value = min(value, xm)
+
+    # The curvilinear version of DRD
+    if ctype in ("CDD", "cdd"):
+        value = x2
+        if x > xb and x < x1:
+            value = xm - ((xm - x2) * ((x1 - x) / (x1 - xb)) ** 2)
+        if x >= x1:
+            value = xm
+        value = max(value, x2)
+        value = min(value, xm)
+
+    # Generic exponential function with "k"
+    if ctype in ("EXK", "exk"):
+        value = xb - exp(x1 * (x - x2) / xm)
+
+    # Variable order polynomial: 0 below xb and above xm, 1 at x1, of order x2 + 1.
+    if ctype in ("VOP", "vop"):
+        value = 0.0
+        if x > xb and x < xm:
+            value = (((x - xb) ** x2) * (xm - x)) / (((x1 - xb) ** x2) * (xm - x1))
+        if x >= xm:
+            value = 0.0
+        value = max(value, 0.0)
+
+    # Basic Q10 function: xb is the reference temperature, x1 the response at it.
+    if ctype in ("Q10", "q10"):
+        value = x1 * (x2 ** ((x - xb) / 10))
+
+    # A power of x, scaled: x below zero is taken as zero.
+    if ctype in ("PWR", "pwr"):
+        if x < 0.0:
+            value = x2 * xb * (0.0**x1)
+        else:
+            value = x2 * xb * (x**x1)
+
+    return value

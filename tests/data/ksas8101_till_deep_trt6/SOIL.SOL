@@ -1,0 +1,9 @@
+*IBWH980018  SCS         -99      30 Haynie Silt Loam, the top 30 cm
+@SITE        COUNTRY          LAT     LONG SCS FAMILY
+ Manhattan   USA              -99      -99 Coarse-silty, mixed,calcareous,mesic Typ Udifluven
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE
+   -99  0.14   5.0  0.60  60.0  1.00  1.00 IB001 IB001 IB001
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC
+    15   -99 0.072 0.225 0.275 1.000   -99  1.15  0.61   -99   -99   -99   -99   -99   -99   -99   -99 
+    30   -99 0.070 0.240 0.290 0.700   -99  1.16  0.61   -99   -99   -99   -99   -99   -99   -99   -99 
+

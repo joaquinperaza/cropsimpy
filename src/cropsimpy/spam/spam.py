@@ -16,21 +16,32 @@ R, the two-stage method of Ritchie, which takes it from the top layer, or S, the
 Suleiman and Ritchie, which takes it from every layer. The mulch evaporates first, unless the
 option ``INFIL`` leaves its effects out (any value but R, S and M).
 
-Fortran source: ``SPAM/SPAM.for`` (``SPAM``) and the daily values that ``OPSPAM`` of
-``SPAM/SPSUBS.for`` writes to ``ET.OUT``.
+In a field with bunds the flood water evaporates before the soil (`cropsimpy.spam.pet.flood_evap`,
+less what the canopy intercepts); the soil evaporates only what the flood water could not
+give, and the albedo of a flooded surface is 0.05.
+
+The temperature of the soil is computed by the method of the simulation option ``METMP``: D,
+DSSAT's (the improved method of Kimball, the default) or R, the earlier method of DSSAT (both
+`cropsimpy.spam.stemp`), or E, EPIC's (`cropsimpy.spam.stemp_epic`).
+
+Fortran source: ``SPAM/SPAM.for`` (``SPAM``, ``FLOOD_EVAP``) and the daily values that
+``OPSPAM`` of ``SPAM/SPSUBS.for`` writes to ``ET.OUT``.
 """
 
 from collections.abc import Sequence
+from typing import Any
 
+from cropsimpy.core.control import Control
 from cropsimpy.core.fortran import NL
 from cropsimpy.soil.mulch import Mulch, mulch_evap
 from cropsimpy.soil.soildyn import SoilProp
 from cropsimpy.spam.esr_soilevap import esr_soilevap
-from cropsimpy.spam.pet import PetState, pet, pse
+from cropsimpy.spam.pet import PetState, flood_evap, pet, pse
 from cropsimpy.spam.rootwu import RootWu
 from cropsimpy.spam.soilev import SoilEv
 from cropsimpy.spam.spsubs import xtract
 from cropsimpy.spam.stemp import Stemp
+from cropsimpy.spam.stemp_epic import SoiltEpicMemory, StempEpic
 from cropsimpy.spam.trans import trans
 from cropsimpy.weather.weathr import WeatherVars
 
@@ -47,19 +58,32 @@ class Spam:
         meinf: str = "S",
         mesev: str = "R",
         metmp: str = "D",
+        control: Control | None = None,
+        epic_memory: SoiltEpicMemory | None = None,
     ) -> None:
+        """``control`` is the control variable of the run, which the EPIC soil temperature
+        reads when the season starts, and ``epic_memory`` what ``SOILT_EPIC`` kept from the
+        runs before in the session (a new one in the first)."""
         self.soilprop = soilprop
         self.crop = crop
         self.iswwat = iswwat
         self.meevp = meevp
         self.meinf = meinf
         self.mesev = mesev
+        self.metmp = metmp
+        self.control = control if control is not None else Control()
         # The crop coefficients of the ASCE methods (-99 with the others) and what the
         # evapotranspiration routines keep from day to day. ``petstate.skc`` and
         # ``petstate.kcbmax`` are the coefficients of the species, which the crop module reads.
         self.petstate = PetState()
         self.yrsim = 0  # First day of the simulation
-        self.stemp = Stemp(soilprop, iswwat, metmp)
+        # What SOILT_EPIC keeps from one run of the session to the next
+        self.epic_memory = epic_memory if epic_memory is not None else SoiltEpicMemory()
+        self.stemp: Stemp | StempEpic
+        if metmp == "E":
+            self.stemp = StempEpic(soilprop, iswwat, self.epic_memory)
+        else:
+            self.stemp = Stemp(soilprop, iswwat, metmp)
         self.rootwu = RootWu()
         self.soilev = SoilEv()
         self.eo = 0.0  # Potential evapotranspiration, mm/d
@@ -79,12 +103,67 @@ class Spam:
         # Upward flow from each layer with the evaporation of the Suleiman-Ritchie method, cm/d
         self.upflow: list[float] = [0.0] * (NL + 1)
         self.ceo = self.cep = self.ces = self.cet = self.cem = self.cef = self.cevap = 0.0
+        # OPSPAM's sums of the values of ET.OUT since its last line, kept only when the daily
+        # files are written every FROPT > 1 days (`keep_means`)
+        self.et_means: EtMeans | None = None
+
+    def keep_means(self, keep: bool) -> None:
+        """Keep the sums of the means of ``ET.OUT`` (see `EtMeans`), or not.
+
+        DSSAT writes ``ET.OUT`` every ``FROPT`` days with the means of the days since its line
+        before; with a frequency of 1 they are the values of the day, and nothing is summed.
+        """
+        self.et_means = EtMeans() if keep else None
+
+    def add_to_means(self, srad: float, tmax: float, tmin: float) -> None:
+        """Add today's values to the sums of the means of ``ET.OUT`` (``OPSPAM``, ``INTEGR``).
+
+        Call it once a day after `integr`, with the solar radiation and the temperatures of
+        the day, when `keep_means` is on.
+        """
+        m = self.et_means
+        assert m is not None
+        refet = self.petstate.refet
+        m.navwb = m.navwb + 1
+        m.efaa = m.efaa + self.ef
+        m.emaa = m.emaa + self.em
+        m.epaa = m.epaa + self.ep
+        m.esaa = m.esaa + self.es
+        m.etaa = m.etaa + self.et
+        m.eoaa = m.eoaa + self.eo
+        m.eopa = m.eopa + self.eop
+        m.eosa = m.eosa + self.eos
+        m.avtmx = m.avtmx + tmax
+        m.avtmn = m.avtmn + tmin
+        m.avsrad = m.avsrad + srad
+        m.keaa = m.keaa + (self.es + self.em + self.ef) / refet
+        m.kbsa = m.kbsa + (self.ep / refet)
+        m.kcaa = m.kcaa + (self.et / refet)
+        m.refa = m.refa + refet
+        m.avrwup = m.avrwup + self.trwup
+        m.avrwu = m.avrwu + self.trwu
 
     @property
     def st(self) -> list[float]:
         return self.stemp.st
 
-    def seasinit(self, sw: Sequence[float], weather: WeatherVars, doy: int) -> None:
+    def seasinit(
+        self,
+        sw: Sequence[float],
+        weather: WeatherVars,
+        doy: int,
+        carry: bool = False,
+        swi: Sequence[float] | None = None,
+        mulchmass: float = 0.0,
+    ) -> None:
+        """Start a season. ``carry``: a run of a sequence after the first, whose soil
+        temperature goes on from the run before (STEMP initializes it only in the first).
+
+        The EPIC soil temperature reads the initial water content of the layers, ``swi`` (that
+        which the water balance read; ``sw`` if not given), and the mass of the mulch when the
+        season starts, ``mulchmass`` (kg/ha), and decides itself from the control variable
+        what a run of a sequence initializes.
+        """
         s = self.soilprop
         self.ef = self.cef = 0.0
         self.em = self.cem = 0.0
@@ -101,14 +180,23 @@ class Spam:
         self.upflow = [0.0] * (NL + 1)
         self.petstate.et0 = [0.0] * len(self.petstate.et0)
         self.yrsim = weather.yrdoy
+        if self.et_means is not None:
+            self.et_means.reset()  # OPSPAM, SEASINIT
 
-        self.stemp.seasinit(
-            doy, weather.srad, sw, weather.tavg, weather.tmax, weather.xlat, weather.tav,
-            weather.tamp,
-        )  # fmt: skip
+        stemp = self.stemp
+        if isinstance(stemp, StempEpic):
+            stemp.seasinit(
+                self.control.run, self.control.rnmode, sw if swi is None else swi,
+                weather.tavg, weather.tmax, weather.tmin, weather.tav, mulchmass,
+            )  # fmt: skip
+        elif not carry:
+            stemp.seasinit(
+                doy, weather.srad, sw, weather.tavg, weather.tmax, weather.xlat, weather.tav,
+                weather.tamp,
+            )  # fmt: skip
         self.rootwu.seasinit()
         if self.mesev == "R":
-            self.soilev.seasinit(s.dlayr, s.dul, s.ll, sw, s.u)
+            self.soilev.seasinit(s.dlayr, s.dul, s.ll, sw, s.u, s.pmfraction)
 
     def rate(
         self,
@@ -130,6 +218,10 @@ class Spam:
         plant: bool = True,
         canht: float = 0.0,
         eoratio: float = 1.0,
+        flood: float = 0.0,
+        snow: float = 0.0,
+        depir: float = 0.0,
+        biomas: float = 0.0,
     ) -> None:
         """Compute today's evapotranspiration, root water uptake and soil temperature.
 
@@ -139,15 +231,25 @@ class Spam:
         ``swdeltu`` is then filled in here, for the water balance to integrate. ``plant`` is
         false for a fallow. ``canht`` is the height of the canopy and ``eoratio`` the increase
         of the potential evapotranspiration of the crop with its leaf area, as the crop model
-        gives them: some methods of evapotranspiration use them.
+        gives them: some methods of evapotranspiration use them. ``flood`` is the depth of
+        the flood water (mm), which evaporates first and lowers the albedo of the surface.
+        ``snow`` (mm), ``depir`` (mm) and ``biomas`` (kg/ha) are the snow, the irrigation and
+        the dry matter of the tops of the crop as DSSAT's ``ModuleData`` holds them, which
+        the EPIC soil temperature reads with the mass of ``mulch`` (see
+        `cropsimpy.spam.stemp_epic`).
         """
         s = self.soilprop
         nlayr = s.nlayr
         self.swdeltx = [0.0] * (NL + 1)
 
-        self.stemp.rate(
-            doy, weather.srad, sw, weather.tavg, weather.tmax, weather.tav, weather.tamp
-        )
+        stemp = self.stemp
+        if isinstance(stemp, StempEpic):
+            stemp.rate(
+                sw, weather.tavg, weather.tmax, weather.tmin, weather.tav, weather.rain, depir,
+                biomas, mulch.mulchmass, snow,
+            )  # fmt: skip
+        else:
+            stemp.rate(doy, weather.srad, sw, weather.tavg, weather.tmax, weather.tav, weather.tamp)
 
         if self.iswwat != "Y":
             return
@@ -165,8 +267,9 @@ class Spam:
             self.rwu = [0.0] * (NL + 1)
             self.trwup = 0.0
 
-        # Potential evapotranspiration and potential soil evaporation
-        et_alb = s.msalb
+        # Potential evapotranspiration and potential soil evaporation. Under flood water the
+        # albedo is 0.05.
+        et_alb = 0.05 if flood > 0.0 else s.msalb
         # The FAO-56 method limits the leaf area index to 6, and in DSSAT-CSM it does so in
         # the variable of its callers: the rest of this routine goes on with the limited
         # value. (So would the other modules, but the crop sets it again before they read it.)
@@ -183,7 +286,17 @@ class Spam:
         self.upflow = [0.0] * (NL + 1)
         self.es_lyr = [0.0] * (NL + 1)
 
-        eos_soil = self.eos
+        # The evaporative demand is met first from the flood water.
+        if flood > 1.0e-4:
+            self.ef = flood_evap(xlai, self.eo)
+            if self.ef > flood:
+                # Not enough flood water: the soil evaporates the rest.
+                eos_soil = min(self.ef - flood, self.eos)
+                self.ef = flood
+            else:
+                eos_soil = 0.0
+        else:
+            eos_soil = self.eos
 
         # Evaporation from the mulch. MULCH_EVAP already takes it off what is left for the
         # soil, and SPAM subtracts it again.
@@ -249,13 +362,37 @@ class Spam:
             self.cevap = self.cevap + self.evap
             self.cet = self.cet + self.et
 
+    def season_end_output(self, yrdoy: int, das: int, cef: float | None = None) -> dict[str, float]:
+        """Return the line that ``OPSPAM`` adds to ``ET.OUT`` when a season ends on its first day.
+
+        At the end of the season OPSPAM writes again when the day is the first of the
+        simulation: the means of the day, which it has just written and set back to zero, are
+        zero; the cumulative values are those of the day.
+        """
+        record = self.daily_output(yrdoy, das, 0.0, 0.0, 0.0, cef)
+        for code in ("REFA", "EOAA", "EOPA", "EOSA", "ETAA", "EPAA", "ESAA", "EFAA", "EMAA"):
+            record[code] = 0.0
+        for code in ("KCAA", "KBSA", "KEAA", "TRWUD", "TWUPD"):
+            if code in record:
+                record[code] = 0.0
+        return record
+
     def daily_output(
-        self, yrdoy: int, das: int, srad: float, tmax: float, tmin: float
+        self,
+        yrdoy: int,
+        das: int,
+        srad: float,
+        tmax: float,
+        tmin: float,
+        cef: float | None = None,
     ) -> dict[str, float]:
         """Return today's values of the variables DSSAT writes to ``ET.OUT``.
 
         The file holds means over the days between two outputs; with daily output they are the
-        values of the day.
+        values of the day, and otherwise the means of `EtMeans` (with `keep_means` on), which
+        start again. The evaporation of the flood water since the start of the season,
+        ``cef``, is that of the flood module (which keeps the flood water from evaporating more
+        than there was); without it, that of this module.
         """
         year, doy = divmod(yrdoy, 1000)
         # With the ASCE methods, the reference evapotranspiration and the crop coefficients
@@ -289,7 +426,7 @@ class Spam:
             "ETAC": self.cet,
             "EPAC": self.cep,
             "ESAC": self.ces,
-            "EFAC": self.cef,
+            "EFAC": self.cef if cef is None else cef,
             "EMAC": self.cem,
             "KCAA": kcaa,
             "KBSA": kbsa,
@@ -313,4 +450,114 @@ class Spam:
                 record["ES10D"] = es10
             record["TRWUD"] = self.trwu
             record["TWUPD"] = self.trwup
+        if self.et_means is not None:
+            self.et_means.means(record)
         return record
+
+    def csv_output(self, yrdoy: int, das: int) -> dict[str, Any]:
+        """Return today's values that only ``et.csv`` holds (``OPSPAM``, ``CsvOutET``).
+
+        The comma-separated file has the root water uptake, actual and potential (``TRWUD``,
+        ``TWUPD``, cm), and the evaporation of every layer (``ES``: the layers, or the first
+        nine and the sum of the others when there are more than ten), also with the method of
+        Ritchie (``MESEV = R``), which evaporates the soil without the layers (zeros); and
+        its crop coefficients are the ratios to the reference evapotranspiration also when
+        there is none (-99 with the methods that are not ASCE's), which ``ET.OUT`` writes as
+        -99. These are the values of the day: `cropsimpy.io.csvout` takes the means over the
+        days of a line, as ``OPSPAM`` does.
+        """
+        refet = self.petstate.refet
+        nlayr = self.soilprop.nlayr
+        if nlayr < 11:
+            es = [self.es_lyr[layer] for layer in range(1, nlayr + 1)]
+        else:
+            es = [self.es_lyr[layer] for layer in range(1, 10)]
+            es10 = 0.0
+            for layer in range(10, nlayr + 1):
+                es10 = es10 + self.es_lyr[layer]
+            es.append(es10)
+        return {
+            "YEAR": yrdoy // 1000,
+            "DOY": yrdoy % 1000,
+            "DAS": das,
+            "KCAA": _ieee_ratio(self.et, refet),
+            "KBSA": _ieee_ratio(self.ep, refet),
+            "KEAA": _ieee_ratio(self.es + self.em + self.ef, refet),
+            "TRWUD": self.trwu,
+            "TWUPD": self.trwup,
+            "ES": es,
+        }
+
+
+def _ieee_ratio(numerator: float, denominator: float) -> float:
+    """A division as the processor makes it: an infinity, or not a number, for a zero divisor."""
+    if denominator != 0.0:
+        return numerator / denominator
+    if numerator == 0.0:
+        return float("nan")
+    return float("inf") if numerator > 0.0 else float("-inf")
+
+
+class EtMeans:
+    """The sums of the daily values of ``ET.OUT`` since its last line (``OPSPAM``).
+
+    When the daily files are written every ``FROPT`` > 1 days, ``ET.OUT`` prints the means of
+    the solar radiation and the temperatures, the potential and actual evaporation and
+    transpiration, the reference evapotranspiration and the crop coefficients, and the root
+    water uptake over the days since its line before: ``OPSPAM`` adds the values of each day
+    in its ``INTEGR`` phase (`Spam.add_to_means`) and divides the sums by the number of days
+    when it writes, then starts again; it also starts again every season. The cumulative
+    values and the evaporation of each layer are those of the day.
+    """
+
+    def __init__(self) -> None:
+        self.reset()
+
+    def reset(self) -> None:
+        """Start the sums again."""
+        self.navwb = 0  # Days added
+        self.efaa = 0.0
+        self.emaa = 0.0
+        self.epaa = 0.0
+        self.esaa = 0.0
+        self.etaa = 0.0
+        self.eoaa = 0.0
+        self.eopa = 0.0
+        self.eosa = 0.0
+        self.avtmx = 0.0
+        self.avtmn = 0.0
+        self.avsrad = 0.0
+        self.keaa = 0.0
+        self.kbsa = 0.0
+        self.kcaa = 0.0
+        self.refa = 0.0
+        self.avrwup = 0.0
+        self.avrwu = 0.0
+
+    def means(self, record: dict[str, float]) -> None:
+        """Put the means into a line of ``ET.OUT`` and start the sums again (``OPSPAM``)."""
+        navwb = max(1, self.navwb)
+        refa = self.refa / navwb
+        record["SRAA"] = self.avsrad / navwb
+        record["TMAXA"] = self.avtmx / navwb
+        record["TMINA"] = self.avtmn / navwb
+        record["REFA"] = refa
+        record["EOAA"] = self.eoaa / navwb
+        record["EOPA"] = self.eopa / navwb
+        record["EOSA"] = self.eosa / navwb
+        record["ETAA"] = self.etaa / navwb
+        record["EPAA"] = self.epaa / navwb
+        record["ESAA"] = self.esaa / navwb
+        record["EFAA"] = self.efaa / navwb
+        record["EMAA"] = self.emaa / navwb
+        if refa < 0.0:
+            # Without the ASCE methods the reference evapotranspiration is -99.
+            record["KCAA"] = record["KBSA"] = record["KEAA"] = -99.0
+        else:
+            record["KCAA"] = self.kcaa / navwb
+            record["KBSA"] = self.kbsa / navwb
+            record["KEAA"] = self.keaa / navwb
+        if "TRWUD" in record:
+            record["TRWUD"] = self.avrwu / navwb
+            record["TWUPD"] = self.avrwup / navwb
+        self.reset()

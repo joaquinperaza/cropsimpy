@@ -8,10 +8,16 @@ between layers. The changes are added to the state in the ``INTEGR`` phase. On t
 tillage operation the nitrate, the ammonium and the urea of the tilled layers are mixed, with
 the fertilizer applied that day.
 
-Flooded fields (bunds) are not translated, and neither is the DayCent
-denitrification method (``MEGHG = 1``). The nitrogen switch of the simulation controls
-(``NSWIT``) can turn off the nitrification (5), the denitrification (6) or the loss of ammonia
-from the oxidized layer (8); the values that act on flooded fields (7 and 10) are refused.
+In a field with bunds the flood water holds nitrogen too (`cropsimpy.soil.floodn`): the
+fertilizer that is not mixed into the soil goes to it, and under flood water the organic
+matter and the urea work at their wet rates and the soil does not nitrify, but for a lag
+that follows the flood. The denitrification is computed by the method of the simulation
+option ``MEGHG``: 0, CERES's (`cropsimpy.soil.ghg.DenitCeres`, the default), or 1, DayCent's
+(`cropsimpy.soil.denit_daycent.DenitDayCent`). The nitrogen switch of the simulation controls (``NSWIT``) can turn off the nitrification
+(5), the denitrification (6), the loss of ammonia from the flood water (7) or from the
+oxidized layer of a soil that is not flooded (8), or the loss of N with the water over the
+bunds (10). No routine looks for the other values (9 was meant to turn off the leaching): the
+model then simulates every process.
 
 Arrays keep their Fortran indices: index 0 is not used and layer 1 is the top layer.
 
@@ -29,7 +35,10 @@ from cropsimpy.core.dates import incyd, yr_doy
 from cropsimpy.core.fortran import NL, nint, single
 from cropsimpy.management.experiment import InitialConditions
 from cropsimpy.management.fertilizer import FertData
+from cropsimpy.management.flood import FloodWat
 from cropsimpy.management.tillage import TillVals
+from cropsimpy.soil.denit_daycent import DenitDayCent
+from cropsimpy.soil.floodn import FloodChem, FloodSoil
 from cropsimpy.soil.ghg import (
     DenitCeres,
     N2OData,
@@ -66,7 +75,6 @@ class SoilNi:
         """
         if nswitch <= 0:
             nswitch = 1
-        check_nswitch(nswitch)
         self.soilprop = soilprop
         self.nswitch = nswitch
         self.yrsim = yrsim
@@ -121,15 +129,41 @@ class SoilNi:
         self.wtnup = 0.0  # N uptake, g/m2
 
         self.n2o = N2OData()
+        # The denitrification method (MEGHG of the simulation controls, as the input module
+        # leaves it): "0", CERES, or "1", DayCent. The driver sets it.
+        self.meghg = "0"
         self.denit = DenitCeres()
+        self.denit_daycent = DenitDayCent()
         self.n2oemit = N2OEmit()
         self.nox_pulse = NoxPulse()
         self.oxlayr = OxLayer()
+        # The N of the flood water of a field with bunds
+        self.floodchem = FloodChem(self.oxlayr, nswitch)
+        self.nbund = 0  # Number of bund heights: a flooded field
+        # Yesterday's soil temperature factor of the nitrification (days since the layer
+        # started to nitrify), for the lag of the nitrification of a field with bunds
+        self.tfnity: list[float] = [0.0] * (NL + 1)
 
-    def seasinit(self, sw: Sequence[float], yrdoy: int, das: int) -> dict[str, float]:
+    def seasinit(
+        self,
+        sw: Sequence[float],
+        yrdoy: int,
+        das: int,
+        st: Sequence[float] = (),
+        nbund: int = 0,
+        carry: bool = False,
+    ) -> dict[str, float]:
         """Start a season. Returns the first record of ``SoilNi.OUT``: the initial conditions.
 
+        ``carry`` is a run of a sequence after the first: the ammonium, the nitrate and the
+        urea of the layers, the oxidized layer and the gases of the soil go on from the run
+        before (``SoilNi_init``, ``OXLAYER``, ``N2Oemit`` and ``nox_pulse`` initialize them only
+        in the first), and yesterday's temperature factor of the nitrification is zero.
+
         ``sw`` is the water content of the layers and ``yrdoy`` the first day of the season.
+        ``st`` is the soil temperature of the layers as SoilNi finds it when the season starts
+        (that of the end of the previous season: zero for the first) and ``nbund`` the number
+        of bund heights of the irrigation level (a field with bunds if positive).
         """
         s = self.soilprop
         nlayr = s.nlayr
@@ -165,8 +199,14 @@ class SoilNi:
             self.dlturea[layer] = 0.0
             n2o.wfps[layer] = min(1.0, sw[layer] / s.poros[layer])
 
-        # SoilNi_init: the initial ammonium and nitrate of each layer.
+        # SoilNi_init: yesterday's temperature factor of the nitrification, and the initial
+        # ammonium and nitrate of each layer.
         for layer in range(1, nlayr + 1):
+            temperature = st[layer] if layer < len(st) and not carry else 0.0
+            self.tfnity[layer] = 0.0 if temperature < 5.0 else 0.0009766 * temperature**2
+        for layer in range(1, nlayr + 1):
+            if carry:
+                break
             self.nh4[layer] = self.nh4_init[layer]
             self.no3[layer] = self.no3_init[layer]
             self.no3[layer] = max(self.no3[layer], 1.0e-6)
@@ -180,14 +220,25 @@ class SoilNi:
 
         self.swef = 0.9 - 0.00038 * (s.dlayr[1] - 30.0) ** 2
 
-        self.oxlayr.seasinit(s, self.snh4, self.sno3, self.urea)
+        # The flood N (and the ammonia lost), then the oxidized layer
+        self.nbund = nbund
+        self.floodchem.seasinit(s, nbund)
+        self.oxlayr.seasinit(s, self.snh4, self.sno3, self.urea, carry)
         self.lfd10 = self.yrsim
 
-        self.denit.seasinit(n2o)
-        self.n2oemit.seasinit(n2o)
-        self.nox_pulse.seasinit()
+        # The denitrification routine of the method
+        if self.meghg == "1":
+            self.denit_daycent.seasinit(s, n2o)
+        else:
+            self.denit.seasinit(n2o)
+        self.n2oemit.seasinit(n2o, carry)
+        if not carry:
+            self.nox_pulse.seasinit()
 
-        self.tnofluxd = 0.0
+        # The integration of the season's start adds to the cumulative N2O and NO of the
+        # nitrification those of the last day before (N2ONITRIF and TNOFLUXD, which SOILNI
+        # does not reset): zero in the first run of a session, those of the last day of the run
+        # or season before in the others.
         self._integrate()
 
         # The initial conditions are dated the day before the season starts.
@@ -221,6 +272,8 @@ class SoilNi:
         tillvals: TillVals | None = None,
         tdfc: float = 0.0,
         tdlno: int = -99,
+        floodwat: FloodWat | None = None,
+        newco2: Sequence[float] | None = None,
     ) -> None:
         """Compute today's changes of the ammonium, the nitrate and the urea of the layers.
 
@@ -231,7 +284,14 @@ class SoilNi:
         the crop took up yesterday, kg N/ha. ``tillvals`` holds today's tillage, if the soil is
         tilled today. ``tdlno`` is the layer of the tile drains, if the
         field has them, and ``tdfc`` the flow through them since the start of the season (cm).
+        ``floodwat`` holds the flood water of a field with bunds. ``newco2`` is the carbon that
+        the decomposition of the organic matter released today as CO2 (kg/ha; index 0: the
+        surface), which the DayCent denitrification reads.
         """
+        if floodwat is None:
+            floodwat = FloodWat()
+        flood = floodwat.flood
+        floodn = self.floodchem.floodn
         s = self.soilprop
         nlayr = s.nlayr
         n2o = self.n2o
@@ -277,6 +337,15 @@ class SoilNi:
                 )
             self.cumsumfert = self.cumsumfert + sumfert
 
+            # Fertilizer added directly to the flood water
+            if flood > 1.0e-4:
+                floodn.dltfnh4 = floodn.dltfnh4 + fertdata.addfnh4
+                floodn.dltfno3 = floodn.dltfno3 + fertdata.addfno3
+                floodn.dltfurea = floodn.dltfurea + fertdata.addfurea
+                if fertdata.addfurea > 1.0e-4:
+                    self.iuon = True
+                    self.iuof = yr_doy(incyd(yrdoy, 21))[1]
+
             self.oxlayr.dailycalc = False
             self.lfd10 = incyd(yrdoy, 10)
 
@@ -285,35 +354,58 @@ class SoilNi:
         if tillvals is not None and tillvals.ntil > 0 and yrdoy == tillvals.tildate:
             mixpct = tillvals.tilmix
             tdep = tillvals.tildep
-            soilmix(sno3, dltsno3, 1, s.dlayr, mixpct, nlayr, tdep)
-            soilmix(snh4, dltsnh4, 1, s.dlayr, mixpct, nlayr, tdep)
-            soilmix(urea, dlturea, 1, s.dlayr, mixpct, nlayr, tdep)
+            soilmix(sno3, dltsno3, 1, s.dlayr, mixpct, nlayr, tdep, s.mixing)
+            soilmix(snh4, dltsnh4, 1, s.dlayr, mixpct, nlayr, tdep, s.mixing)
+            soilmix(urea, dlturea, 1, s.dlayr, mixpct, nlayr, tdep, s.mixing)
 
-        # Oxidized layer at the surface (upland soil)
-        self.oxlayr.rate(
-            yrdoy,
-            es,
-            fertdata.addoxh4,
-            fertdata.addoxn3,
-            fertdata.addoxu,
-            fertdata.fertype,
-            fertdata.uninco,
-            self.lfd10,
-            self.nswitch,
-            snh4,
-            sno3,
-            s,
-            srad,
-            st,
-            sw,
-            tmax,
-            tmin,
-            urea,
-            xhlai,
-            dltsnh4,
-            dltsno3,
-            dlturea,
-        )
+        # The flood N and its exchange with the top layer
+        if self.nbund > 0:
+            self.floodchem.rate(
+                floodwat,
+                FloodSoil(
+                    s,
+                    yrdoy,
+                    sw,
+                    sno3,
+                    snh4,
+                    urea,
+                    dltsno3,
+                    dltsnh4,
+                    dlturea,
+                    srad,
+                    tmax,
+                    tmin,
+                    xhlai,
+                ),
+                self.lfd10,
+            )
+
+        # Oxidized layer at the surface of a soil that is not flooded
+        if flood <= 0.0:
+            self.oxlayr.rate(
+                yrdoy,
+                es,
+                fertdata.addoxh4,
+                fertdata.addoxn3,
+                fertdata.addoxu,
+                fertdata.fertype,
+                fertdata.uninco,
+                self.lfd10,
+                self.nswitch,
+                snh4,
+                sno3,
+                s,
+                srad,
+                st,
+                sw,
+                tmax,
+                tmin,
+                urea,
+                xhlai,
+                dltsnh4,
+                dltsno3,
+                dlturea,
+            )
 
         # On the day set at the application, all the urea left hydrolyses.
         doy = yr_doy(yrdoy)[1]
@@ -321,6 +413,9 @@ class SoilNi:
             for layer in range(1, nlayr + 1):
                 dltsnh4[layer] = dltsnh4[layer] + urea[layer]
                 dlturea[layer] = dlturea[layer] - urea[layer]
+            if flood > 1.0e-4:
+                floodn.dltfnh4 = floodn.dltfnh4 + floodn.fldu
+                floodn.dltfurea = floodn.dltfurea - floodn.fldu
             self.iuon = False
 
         # Multiplier of the NO flux after rain, and diffusivity of the gases (DayCent)
@@ -346,6 +441,9 @@ class SoilNi:
                 # Excess water as a fraction of the maximum excess (at saturation).
                 xl = (sw[layer] - dul[layer]) / (sat[layer] - dul[layer])
                 wfsom = 1.0 - 0.5 * xl
+            # Under flood water (from the rice model)
+            if flood > 0.0:
+                wfsom = 0.75
             wfsom = max(min(wfsom, 1.0), 0.0)
 
             # Temperature factor of the hydrolysis of urea
@@ -371,8 +469,11 @@ class SoilNi:
                 if yrdoy < fertdata.uiend and layer <= fertdata.uilyr:
                     ak = ak * (1.0 - fertdata.uieff / 100.0)
 
-                wfurea = wfsom + 0.20
-                wfurea = max(min(wfurea, 1.0), 0.0)
+                if flood > 0.0:
+                    wfurea = 1.0
+                else:
+                    wfurea = wfsom + 0.20
+                    wfurea = max(min(wfurea, 1.0), 0.0)
 
                 uhydr = ak * min(wfurea, tfurea) * (urea[layer] + dlturea[layer])
                 uhydr = min(uhydr, urea[layer] + dlturea[layer])
@@ -430,9 +531,18 @@ class SoilNi:
 
             phfact = min(1.0, 0.33 * ph[layer] - 1.36)
 
-            # Without bunds there is no lag of the nitrification (TLAG = 1), so yesterday's
-            # temperature factor (TFNITY) plays no part.
-            tlag = 1.0
+            # Under flood water the soil does not nitrify, and the lag starts again.
+            if flood > 0.0:
+                phfact = 1.0
+                wf2 = 0.0
+                self.tfnity[layer] = 0.0
+
+            # The lag of the nitrification, in a field with bunds only
+            t2 = max(0.0, self.tfnity[layer] - 1.0)
+            tlag = 0.075 * t2**2
+            tlag = min(tlag, 1.0)
+            if self.nbund <= 0.0:
+                tlag = 1.0
             nfac = max(0.0, min(1.0, tfactor * wf2 * phfact * tlag))
 
             # If a nitrification inhibitor is active, the rate is lower.
@@ -444,6 +554,11 @@ class SoilNi:
                 nitrif[layer] = 0.0  # Nitrification switched off
             else:
                 nitrif[layer] = nitrifppm / kg2ppm[layer]  # kg/ha
+
+            if nh4[layer] <= 0.01:
+                self.tfnity[layer] = 0.0
+            elif sw[layer] < sat[layer]:
+                self.tfnity[layer] = self.tfnity[layer] + 1.0
 
             self.xmin = 0.0
             snh4_avail = max(0.0, snh4[layer] + dltsnh4[layer] - self.xmin)
@@ -495,9 +610,15 @@ class SoilNi:
         # ----------------------------------------------------------------------------------
         # Denitrification
         # With the denitrification switched off DSSAT-CSM does not call the routine: its
-        # results stay as the start of the season left them, zero.
+        # results stay as the start of the season left them (zero with the CERES method, and
+        # what the DayCent routine kept from the last day it ran with the other).
         if self.nswitch != 6:
-            self.denit.rate(s, litc, no3, ssomc, sno3, st, sw, dltsno3, n2o)
+            if self.meghg in ("1", "2"):
+                if newco2 is None:
+                    newco2 = [0.0] * (NL + 1)
+                self.denit_daycent.rate(dd0, newco2, no3, sno3, s, dltsno3, n2o)
+            else:
+                self.denit.rate(s, litc, no3, ssomc, sno3, st, sw, dltsno3, n2o)
         n2odenit = n2o.n2odenit
 
         # NO from denitrification: it is taken from the ammonium that is left.
@@ -527,17 +648,39 @@ class SoilNi:
         self.tleachd = 0.0
         if self.iuon:
             leached, ntiledr = nflux(
-                s.adcoef, s.bd, s.dlayr, drn, dul, upflow, nlayr, urea, UREA, sw, dlturea,
-                tdfc, tdlno,
-            )  # fmt: skip
+                s.adcoef,
+                s.bd,
+                s.dlayr,
+                drn,
+                dul,
+                upflow,
+                nlayr,
+                urea,
+                UREA,
+                sw,
+                dlturea,
+                tdfc,
+                tdlno,
+            )
             self.cleach = self.cleach + leached
             self.tleachd = self.tleachd + leached
             self.cntiledr = self.cntiledr + ntiledr
 
         leached, ntiledr = nflux(
-            s.adcoef, s.bd, s.dlayr, drn, dul, upflow, nlayr, sno3, NITRATE, sw, dltsno3,
-            tdfc, tdlno,
-        )  # fmt: skip
+            s.adcoef,
+            s.bd,
+            s.dlayr,
+            drn,
+            dul,
+            upflow,
+            nlayr,
+            sno3,
+            NITRATE,
+            sw,
+            dltsno3,
+            tdfc,
+            tdlno,
+        )
         self.cleach = self.cleach + leached
         self.tleachd = self.tleachd + leached
         self.cntiledr = self.cntiledr + ntiledr
@@ -547,11 +690,16 @@ class SoilNi:
             self.no3_plant[layer] = (sno3[layer] + dltsno3[layer]) * kg2ppm[layer]
             self.nh4_plant[layer] = (snh4[layer] + dltsnh4[layer]) * kg2ppm[layer]
 
-    def integr(self, imm: Sequence[float], mnr: Sequence[float]) -> None:
+    def integr(
+        self, imm: Sequence[float], mnr: Sequence[float], floodwat: FloodWat | None = None
+    ) -> None:
         """Update the ammonium, the nitrate and the urea of the layers.
 
-        ``imm`` and ``mnr`` are today's immobilization and mineralization, for the totals.
+        ``imm`` and ``mnr`` are today's immobilization and mineralization, for the totals, and
+        ``floodwat`` holds the flood water of a field with bunds.
         """
+        if self.nbund > 0:
+            self.floodchem.integr(floodwat if floodwat is not None else FloodWat())
         self.oxlayr.integr()
         self._integrate(imm, mnr)
 
@@ -682,27 +830,3 @@ class SoilNi:
             "NMINC": self.cnetminrn,
             "N2OEM": self.n2o.cn2o_emitted,
         }
-
-
-def check_nswitch(nswitch: int) -> None:
-    """Refuse the values of the nitrogen switch (``NSWIT``) that are not simulated.
-
-    DSSAT-CSM gives a meaning to 1 (every process), 5 (no nitrification), 6 (no
-    denitrification), 7 (no loss of ammonia from the floodwater), 8 (no loss of ammonia from
-    the oxidized layer of a drained soil), 9 (no leaching) and 10 (no loss of N with the runoff
-    of a flooded field). No routine looks for 9, nor for 2, 3 or 4: with them DSSAT-CSM
-    simulates every process, and so does cropsimpy. 7 and 10 act on flooded fields, which are
-    not simulated; 10 cannot even be asked for in an experiment file, of which DSSAT-CSM reads
-    one digit.
-    """
-    if nswitch == 7:
-        raise NotImplementedError(
-            "nitrogen switch NSWIT = 7 (no loss of ammonia from the floodwater) is not "
-            "simulated: flooded fields are not simulated"
-        )
-    if nswitch > 9:
-        raise NotImplementedError(
-            f"nitrogen switch NSWIT = {nswitch} is not simulated: 10 (no loss of N with the "
-            "runoff of a flooded field) needs flooded fields, which are not simulated, and "
-            "DSSAT-CSM reads a single digit from the experiment file"
-        )

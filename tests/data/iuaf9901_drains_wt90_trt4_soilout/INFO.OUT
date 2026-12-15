@@ -1,0 +1,103 @@
+*INFO DETAIL FILE
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 09:20:19
+
+*RUN   1        : N=224 KG/HA POP=7.5 PL/M2          IUAF9901    4
+
+ EXPERIMENT     : IUAF9901 MZ AMES, IOWA; 2 POP X 2 N RATES
+ DATA PATH      :
+ TREATMENT  4   : N=224 KG/HA POP=7.5 PL/M2
+  
+
+ MAKEFW  YEAR DOY =    0   0
+ Y4KDOY - Weather file                                                         
+ Not able to find 7-digits first weather date                                  
+ Set simulation to 5-digits first weather date                                 
+
+ CSM     YEAR DOY = 1999 115
+ RNMODE = C                                                                    
+ PATHEX =                                                                      
+ FILEX  = IUAF9901.MZX                                                         
+ FILEB  =                                                                      
+ FILEIO = DSSAT48.INP                                                          
+ MODEL  = MZCER048                                                             
+ TRTNUM =     4                                                                
+
+ SOILDYN  YEAR DOY = 1999 115
+ The soil file has missing or invalid data.                                    
+ Default values have been used for these variables:                            
+   CEC, STONES, ADCOEF, SAEA                                                   
+ These defaults may or may not be important to your results.                   
+
+ RETC  YEAR DOY = 1999 115
+ Soil RETC parameters:                                                         
+  LYR DS  SWCN   WCR    Hb Lambd  Alpha     m     n Texture                    
+   1   5  3.30 0.025  17.2 0.308  0.003 0.276 1.381 Loam                       
+   2  15  3.30 0.025  17.2 0.308  0.003 0.276 1.381 Loam                       
+   3  18  3.30 0.025  17.2 0.308  0.003 0.276 1.381 Loam                       
+   4  31  3.30 0.025  17.2 0.308  0.003 0.276 1.381 Loam                       
+   5  46  3.30 0.025  17.2 0.308  0.003 0.276 1.381 Loam                       
+   6  56  3.30 0.030  16.0 0.272  0.003 0.249 1.332 Loam                       
+   7  66  3.30 0.030  16.0 0.272  0.003 0.249 1.332 Loam                       
+   8  91  3.30 0.030  16.0 0.272  0.003 0.249 1.332 Loam                       
+   9 111  3.30 0.046   0.8 0.220  0.051 0.210 1.266 SandyLoam                  
+  10 132  3.30 0.046   0.8 0.220  0.051 0.210 1.266 SandyLoam                  
+  11 152  3.30 0.046   0.8 0.220  0.051 0.210 1.266 SandyLoam                  
+
+ SETPM     YEAR DOY = 1999 115
+ Simulating flat surface with no plastic mulch.                                                                               
+
+ SOILDYN  YEAR DOY = 1999 115
+ Soil ID: ISUV950008                                                           
+ CLARION LOAM                                                                  
+ TYPIC HAPLUDOLL, FINE-LOAMY, MIXED, MESIC ( 31)                               
+   SALB SWCON    CN  DMOD  SLPF SMPX                                           
+   0.09  0.40  84.0  0.50  1.00 IB001                                          
+ Soil layer distribution method: 2                                             
+      DS DLAYR    LL   DUL   SAT  Root    BD    OC  CLAY  SILT  SAND           
+ LYR  cm    cm  frac  frac  frac  Grow g/cm3     %     %     %     %    pH     
+   1   5     5 0.110 0.300 0.361 1.000  1.45  2.03  21.0  30.0  49.0   6.4     
+   2  15    10 0.110 0.300 0.361 1.000  1.45  2.03  21.0  30.0  49.0   6.4     
+   3  18     3 0.110 0.300 0.361 1.000  1.45  2.03  21.0  30.0  49.0   6.4     
+   4  31    13 0.110 0.300 0.361 1.000  1.45  2.03  21.0  30.0  49.0   6.4     
+   5  46    15 0.110 0.300 0.361 1.000  1.45  2.03  27.0  30.0  43.0   6.4     
+   6  56    10 0.129 0.310 0.371 1.000  1.60  0.44  27.0  30.0  43.0   6.7     
+   7  66    10 0.129 0.310 0.371 1.000  1.60  0.44  27.0  30.0  43.0   6.7     
+   8  91    25 0.129 0.310 0.371 0.500  1.60  0.44  27.0  30.0  43.0   6.7     
+   9 111    20 0.107 0.229 0.369 0.500  1.60  0.15  17.0  30.0  53.0   7.9     
+  10 132    21 0.107 0.229 0.369 0.500  1.60  0.15  17.0  30.0  53.0   7.9     
+  11 152    20 0.107 0.229 0.369 0.500  1.60  0.15  17.0  30.0  53.0   7.9     
+
+ SOILDYN  YEAR DOY = 1999 115
+ Additional soil properties                                                    
+                Convert                                                        
+    Cation Adsrp  ppm /  KSAT  SLCF                                            
+   L  Exch  Coef  kg/ha  cm/h     %                                            
+   1  15.5   0.0   1.38   3.3   0.0                                            
+   2  15.5   0.0   0.69   3.3   0.0                                            
+   3  15.5   0.0   2.30   3.3   0.0                                            
+   4  15.5   0.0   0.53   3.3   0.0                                            
+   5  15.5   0.0   0.46   3.3   0.0                                            
+   6  15.5   0.0   0.62   3.3   0.0                                            
+   7  15.5   0.0   0.62   3.3   0.0                                            
+   8  15.5   0.0   0.25   3.3   0.0                                            
+   9  15.5   0.0   0.31   3.3   0.0                                            
+  10  15.5   0.0   0.30   3.3   0.0                                            
+  11  15.5   0.0   0.31   3.3   0.0                                            
+
+ IPWTH   YEAR DOY = 1999 115
+ ///opt/dssat/Weather/IUAF9901.WTH                                             
+ Found daily weather data headers for:                                         
+   SRAD           Col   7 -  11                                                
+   TMAX           Col  13 -  17                                                
+   TMIN           Col  19 -  23                                                
+   RAIN           Col  25 -  29                                                
+
+ CO2VAL  YEAR DOY = 1999 115
+  818 CO2 data points read from file.                                          
+ ///opt/dssat/StandardData/CO2048.WDA                                          
+
+ ENDRUN  YEAR DOY = 1999 304
+ Normal end of run        1                                                    

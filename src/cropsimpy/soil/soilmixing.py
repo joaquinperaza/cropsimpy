@@ -17,14 +17,35 @@ from collections.abc import Sequence
 from cropsimpy.core.fortran import NL
 
 
+class MixingMemory:
+    """What ``SoilMixing`` keeps from one call to the next (``SAVE``).
+
+    The number of layers within the tillage depth is set only when the depth lies within the
+    profile. When it is deeper, the routine uses the number of its previous call, whichever
+    module made it and whatever its depth was; before any call it is zero, and no layer is
+    changed. One memory is shared by all the modules of a simulation, as in DSSAT-CSM.
+    """
+
+    def __init__(self) -> None:
+        self.nlayrt = 0
+
+
 def soilmixing(
-    dlayr: Sequence[float], mixpct: float, nlayr: int, tdep: float, value_in: Sequence[float]
+    dlayr: Sequence[float],
+    mixpct: float,
+    nlayr: int,
+    tdep: float,
+    value_in: Sequence[float],
+    memory: MixingMemory | None = None,
 ) -> list[float]:
     """Return the amounts of the layers after mixing the soil down to ``tdep`` (cm).
 
     ``dlayr`` is the thickness of the layers (cm), ``mixpct`` the part of the soil that is
-    mixed (%) and ``value_in`` the amount that each layer holds.
+    mixed (%) and ``value_in`` the amount that each layer holds. ``memory`` is what the
+    routine keeps between calls: needed when the tillage depth is deeper than the profile.
     """
+    if memory is None:
+        memory = MixingMemory()
     value_mixed = list(value_in)
     amt_2b_mixed = [0.0] * (NL + 1)
     amt_unmixed = [0.0] * (NL + 1)
@@ -33,7 +54,6 @@ def soilmixing(
     # The soil layers within the tillage depth
     cumdep = 0.0
     summixed = 0.0
-    nlayrt = 0
     for layer in range(1, nlayr + 1):
         cumdep = cumdep + dlayr[layer]
         zlyr[layer] = dlayr[layer]
@@ -46,15 +66,13 @@ def soilmixing(
             amt_2b_mixed[layer] = value_in[layer] * zlyr[layer] / dlayr[layer] * mixpct / 100.0
             amt_unmixed[layer] = value_in[layer] - amt_2b_mixed[layer]
             summixed = summixed + amt_2b_mixed[layer]
-            nlayrt = layer
+            memory.nlayrt = layer
             break
-    else:
-        # DSSAT-CSM does not set the number of tilled layers here: it uses the one of the
-        # previous call, whichever it was.
-        raise NotImplementedError("tillage deeper than the soil profile is not simulated")
 
     # The mixed part goes back to each layer.
-    for layer in range(1, nlayrt + 1):
+    # Below a tillage depth deeper than the profile the routine has not set the number of
+    # tilled layers: it keeps that of its previous call.
+    for layer in range(1, memory.nlayrt + 1):
         value_mixed[layer] = summixed * zlyr[layer] / tdep + amt_unmixed[layer]
 
     return value_mixed
@@ -68,19 +86,21 @@ def soilmix(
     mixpct: float,
     nlayr: int,
     tilldepth: float,
+    memory: MixingMemory | None = None,
 ) -> None:
     """Add today's changes to a state variable of the layers and mix it (``SoilMix_1D``).
 
     ``var`` is the state variable and ``dltvar`` its change of today, which becomes zero: the
     modules add their rates after mixing. ``lb`` is the lower bound of the arrays in Fortran:
-    0 for those that also have a value for the soil surface, which is not mixed.
+    0 for those that also have a value for the soil surface, which is not mixed. ``memory``
+    is what ``SoilMixing`` keeps between calls.
     """
     cval = [0.0] * (NL + 1)
     for layer in range(1, nlayr + 1):
         # Pseudo-integration
         cval[layer] = var[layer] + dltvar[layer]
 
-    cval_mixed = soilmixing(dlayr, mixpct, nlayr, tilldepth, cval)
+    cval_mixed = soilmixing(dlayr, mixpct, nlayr, tilldepth, cval, memory)
 
     for layer in range(1, nlayr + 1):
         var[layer] = cval_mixed[layer]

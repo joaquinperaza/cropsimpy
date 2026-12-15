@@ -18,6 +18,7 @@ class SoilEv:
         self.sumes2 = 0.0  # Cumulative evaporation in stage 2, mm
         self.t = 0.0  # Time since stage 2 began, d
         self.swef = 0.0  # Fraction of the lower limit to which the top layer can dry
+        self.pmfraction = 0.0  # Fraction of the surface under a plastic mulch
 
     def seasinit(
         self,
@@ -26,8 +27,13 @@ class SoilEv:
         ll: Sequence[float],
         sw: Sequence[float],
         u: float,
+        pmfraction: float = 0.0,
     ) -> None:
-        """Set the stage of evaporation from the initial water content of the top layer."""
+        """Set the stage of evaporation from the initial water content of the top layer.
+
+        ``pmfraction`` is the fraction of the surface under a plastic mulch, which SOILEV gets
+        once a season.
+        """
         swr = max(0.0, (sw[1] - ll[1]) / (dul[1] - ll[1]))
         usoil = (dul[1] - sw[1]) * dlayr[1] * 10.0
 
@@ -44,6 +50,7 @@ class SoilEv:
             self.sumes1 = u
             self.t = (self.sumes2 / 3.5) ** 2
 
+        self.pmfraction = pmfraction
         self.swef = 0.9 - 0.00038 * (dlayr[1] - 30.0) ** 2
 
     def rate(
@@ -114,6 +121,10 @@ class SoilEv:
             else:
                 self.sumes1 = self.sumes1 - es + awev1
                 es = awev1
+
+        # The fraction of the surface under a plastic mulch does not evaporate.
+        if self.pmfraction > 1.0e-6:
+            es = es * (1.0 - self.pmfraction)
 
         # Available water after infiltration, runoff and saturated flow: evaporation cannot
         # take more than it.

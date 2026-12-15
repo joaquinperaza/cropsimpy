@@ -1,0 +1,237 @@
+*INFO DETAIL FILE
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 13:33:52
+
+*RUN   1        : WH forecast Jul 1, 2020            CAPE2002    2
+
+ EXPERIMENT     : CAPE2002 FC 2020 YIELD FORECAST - USING FORECAST RUNMODE
+ DATA PATH      :
+ TREATMENT  2   : WH forecast Jul 1, 2020
+  
+
+ MAKEFW  YEAR DOY =    0   0
+ Y4KDOY - Weather file                                                         
+ Not able to find 7-digits first weather date                                  
+ Set simulation to 5-digits first weather date                                 
+
+ CSM     YEAR DOY = 2020   1
+ RNMODE = Y                                                                    
+ PATHEX =                                                                      
+ FILEX  = CAPE2002.FCX                                                         
+ FILEB  = BATCH.v48                                                            
+ FILEIO = DSSAT48.INP                                                          
+ MODEL  = CSCER048                                                             
+ TRTNUM =     2                                                                
+
+ SOILDYN  YEAR DOY = 2020   1
+ The soil file has missing or invalid data.                                    
+ Default values have been used for these variables:                            
+   STONES, ADCOEF, SAEA                                                        
+ These defaults may or may not be important to your results.                   
+
+ RETC  YEAR DOY = 2020   1
+ Soil RETC parameters:                                                         
+  LYR DS  SWCN   WCR    Hb Lambd  Alpha     m     n Texture                    
+   1   5  1.18 0.024   3.2 0.249  0.012 0.242 1.319 Loam                       
+   2  15  1.00 0.026   3.4 0.236  0.012 0.229 1.298 Loam                       
+   3  30  0.79 0.029   3.5 0.218  0.012 0.213 1.271 Loam                       
+   4  45  0.63 0.033   3.7 0.203  0.012 0.199 1.249 Loam                       
+   5  60  0.63 0.033   3.7 0.203  0.012 0.199 1.249 Loam                       
+   6  80  0.65 0.032   3.6 0.203  0.012 0.200 1.250 Loam                       
+   7 100  0.65 0.032   3.6 0.203  0.012 0.200 1.250 Loam                       
+   8 150  0.78 0.030   3.2 0.210  0.013 0.208 1.263 Loam                       
+   9 200  0.78 0.030   3.2 0.210  0.013 0.208 1.263 Loam                       
+
+ SETPM     YEAR DOY = 2020   1
+ Simulating flat surface with no plastic mulch.                                                                               
+
+ SOILDYN  YEAR DOY = 2020   1
+ Soil ID: KZ01826030                                                           
+    ISRIC SOILGRIDS + HC27                                                     
+    HC_GEN0011                                                                 
+   SALB SWCON    CN  DMOD  SLPF SMPX                                           
+   0.10  0.50  75.0  1.00  1.00 SA001                                          
+ Soil layer distribution method: 2                                             
+      DS DLAYR    LL   DUL   SAT  Root    BD    OC  CLAY  SILT  SAND           
+ LYR  cm    cm  frac  frac  frac  Grow g/cm3     %     %     %     %    pH     
+   1   5     5 0.103 0.229 0.390 1.000  1.28  1.40  16.8  39.5  43.7   7.5     
+   2  15    10 0.113 0.240 0.392 0.850  1.30  0.87  18.6  38.7  42.7   7.6     
+   3  30    15 0.127 0.254 0.396 0.700  1.33  0.69  20.9  37.6  41.5   7.7     
+   4  45    15 0.141 0.268 0.400 0.500  1.38  0.63  23.3  36.2  40.5   7.8     
+   5  60    15 0.141 0.268 0.400 0.500  1.38  0.63  23.3  36.2  40.5   7.8     
+   6  80    20 0.140 0.266 0.399 0.380  1.44  0.61  23.2  35.7  41.1   7.9     
+   7 100    20 0.140 0.266 0.399 0.380  1.44  0.61  23.2  35.7  41.1   7.9     
+   8 150    50 0.130 0.253 0.395 0.050  1.50  0.60  21.5  35.4  43.1   8.1     
+   9 200    50 0.130 0.253 0.395 0.050  1.50  0.60  21.5  35.4  43.1   8.1     
+
+ SOILDYN  YEAR DOY = 2020   1
+ Additional soil properties                                                    
+                Convert                                                        
+    Cation Adsrp  ppm /  KSAT  SLCF  TOTN  OrgN                                
+   L  Exch  Coef  kg/ha  cm/h     %     % kg/ha                                
+   1  26.6   0.0   1.56   1.2   0.0  0.12   766                                
+   2  23.3   0.0   0.77   1.0   0.0  0.09  1166                                
+   3  22.5   0.0   0.50   0.8   0.0  0.07  1390                                
+   4  23.5   0.0   0.48   0.6   0.0  0.06  1235                                
+   5  23.5   0.0   0.48   0.6   0.0  0.06  1235                                
+   6  23.8   0.0   0.35   0.6   0.0  0.05  1430                                
+   7  23.8   0.0   0.35   0.6   0.0  0.05  1430                                
+   8  23.7   0.0   0.13   0.8   0.0  0.05  3725                                
+   9  23.7   0.0   0.13   0.8   0.0  0.05  3725                                
+
+ IPWTH   YEAR DOY = 2020   1
+ ///opt/dssat/Weather/CAPE8437.WTH                                             
+ Found daily weather data headers for:                                         
+   SRAD           Col   7 -  11                                                
+   TMAX           Col  13 -  17                                                
+   TMIN           Col  19 -  23                                                
+   RAIN           Col  25 -  29                                                
+   RHUM           Col  31 -  35                                                
+   WIND           Col  37 -  42                                                
+   TDEW           Col  44 -  48                                                
+
+ IPWTH   YEAR DOY = 2020   1
+ ///opt/dssat/Weather/CAPE8437.WTH                                             
+ Found daily weather data headers for:                                         
+   SRAD           Col   7 -  11                                                
+   TMAX           Col  13 -  17                                                
+   TMIN           Col  19 -  23                                                
+   RAIN           Col  25 -  29                                                
+   RHUM           Col  31 -  35                                                
+   WIND           Col  37 -  42                                                
+   TDEW           Col  44 -  48                                                
+
+ CO2VAL  YEAR DOY = 2020   1
+  818 CO2 data points read from file.                                          
+ ///opt/dssat/StandardData/CO2048.WDA                                          
+
+ ENDRUN  YEAR DOY = 2020 230
+ Normal end of run        1                                                    
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 13:33:52
+
+*RUN   2        : WH forecast Jul 1, 2020   CSCER048 CAPE2002    2
+ MODEL          : CSCER048 - Wheat
+ EXPERIMENT     : CAPE2002 FC 2020 YIELD FORECAST - USING FORECAST RUNMODE
+ DATA PATH      :
+ TREATMENT  2   : WH forecast Jul 1, 2020   CSCER048
+  
+
+ ENDRUN  YEAR DOY = 2020 239
+ Normal end of run        2                                                    
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 13:33:52
+
+*RUN   3        : WH forecast Jul 1, 2020   CSCER048 CAPE2002    2
+ MODEL          : CSCER048 - Wheat
+ EXPERIMENT     : CAPE2002 FC 2020 YIELD FORECAST - USING FORECAST RUNMODE
+ DATA PATH      :
+ TREATMENT  2   : WH forecast Jul 1, 2020   CSCER048
+  
+
+ ENDRUN  YEAR DOY = 2020 226
+ Normal end of run        3                                                    
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 13:33:52
+
+*RUN   4        : WH forecast Jul 1, 2020   CSCER048 CAPE2002    2
+ MODEL          : CSCER048 - Wheat
+ EXPERIMENT     : CAPE2002 FC 2020 YIELD FORECAST - USING FORECAST RUNMODE
+ DATA PATH      :
+ TREATMENT  2   : WH forecast Jul 1, 2020   CSCER048
+  
+
+ ENDRUN  YEAR DOY = 2020 234
+ Normal end of run        4                                                    
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 13:33:52
+
+*RUN   5        : WH forecast Jul 1, 2020   CSCER048 CAPE2002    2
+ MODEL          : CSCER048 - Wheat
+ EXPERIMENT     : CAPE2002 FC 2020 YIELD FORECAST - USING FORECAST RUNMODE
+ DATA PATH      :
+ TREATMENT  2   : WH forecast Jul 1, 2020   CSCER048
+  
+
+ ENDRUN  YEAR DOY = 2020 237
+ Normal end of run        5                                                    
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 13:33:52
+
+*RUN   6        : WH forecast Jul 1, 2020   CSCER048 CAPE2002    2
+ MODEL          : CSCER048 - Wheat
+ EXPERIMENT     : CAPE2002 FC 2020 YIELD FORECAST - USING FORECAST RUNMODE
+ DATA PATH      :
+ TREATMENT  2   : WH forecast Jul 1, 2020   CSCER048
+  
+
+ ENDRUN  YEAR DOY = 2020 240
+ Normal end of run        6                                                    
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 13:33:52
+
+*RUN   7        : WH forecast Jul 1, 2020   CSCER048 CAPE2002    2
+ MODEL          : CSCER048 - Wheat
+ EXPERIMENT     : CAPE2002 FC 2020 YIELD FORECAST - USING FORECAST RUNMODE
+ DATA PATH      :
+ TREATMENT  2   : WH forecast Jul 1, 2020   CSCER048
+  
+
+ ENDRUN  YEAR DOY = 2020 230
+ Normal end of run        7                                                    
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 13:33:52
+
+*RUN   8        : WH forecast Jul 1, 2020   CSCER048 CAPE2002    2
+ MODEL          : CSCER048 - Wheat
+ EXPERIMENT     : CAPE2002 FC 2020 YIELD FORECAST - USING FORECAST RUNMODE
+ DATA PATH      :
+ TREATMENT  2   : WH forecast Jul 1, 2020   CSCER048
+  
+
+ ENDRUN  YEAR DOY = 2020 234
+ Normal end of run        8                                                    
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 13:33:52
+
+*RUN   9        : WH forecast Jul 1, 2020   CSCER048 CAPE2002    2
+ MODEL          : CSCER048 - Wheat
+ EXPERIMENT     : CAPE2002 FC 2020 YIELD FORECAST - USING FORECAST RUNMODE
+ DATA PATH      :
+ TREATMENT  2   : WH forecast Jul 1, 2020   CSCER048
+  
+
+ ENDRUN  YEAR DOY = 2020 234
+ Normal end of run        9                                                    
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 13:33:52
+
+*RUN  10        : WH forecast Jul 1, 2020   CSCER048 CAPE2002    2
+ MODEL          : CSCER048 - Wheat
+ EXPERIMENT     : CAPE2002 FC 2020 YIELD FORECAST - USING FORECAST RUNMODE
+ DATA PATH      :
+ TREATMENT  2   : WH forecast Jul 1, 2020   CSCER048
+  
+
+ ENDRUN  YEAR DOY = 2020 231
+ Normal end of run       10                                                    

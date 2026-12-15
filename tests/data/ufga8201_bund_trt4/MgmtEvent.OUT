@@ -1,0 +1,52 @@
+*MANAGEMENT OPERATIONS EVENT SUMMARY
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 04:48:45
+
+*RUN   1        : IRRIGATED HIGH NITROGEN   MZCER048 UFGA8201    4
+ MODEL          : MZCER048 - Maize
+ EXPERIMENT     : UFGA8201 MZ NIT X IRR, GAINESVILLE 2N*3I
+ DATA PATH      :
+ TREATMENT  4   : IRRIGATED HIGH NITROGEN   MZCER048
+  
+!---------------------------------------------------------------------------------------------
+@RUN Date........  DOY    DAS    DAP  CR  Stage         Operation       Quantities
+!---------------------------------------------------------------------------------------------
+   1 FEB 25, 1982  056      1      0  MZ  14 Start Sim 
+   1 FEB 26, 1982  057      2      0  MZ                Planting       
+   1 FEB 26, 1982  057      2      0  MZ  07 Sowing    
+   1 FEB 27, 1982  058      3      1  MZ  08 Germinate 
+   1 MAR  4, 1982  063      8      6  MZ                Irrigation        13.0 mm
+   1 MAR  9, 1982  068     13     11  MZ  09 Emergence 
+   1 MAR 15, 1982  074     19     17  MZ                Fertilizer         56. kg[N]/ha 
+   1 MAR 18, 1982  077     22     20  MZ                Irrigation        10.0 mm
+   1 MAR 27, 1982  086     31     29  MZ  01 End Juveni
+   1 APR  1, 1982  091     36     34  MZ  02 Floral Ini
+   1 APR  4, 1982  094     39     37  MZ                Irrigation        10.0 mm
+   1 APR 10, 1982  100     45     43  MZ                Fertilizer         52. kg[N]/ha 
+   1 APR 10, 1982  100     45     43  MZ                Irrigation       296.6 mm
+   1 APR 11, 1982  101     46     44  MZ                Fertilizer         75. kg[N]/ha 
+   1 APR 17, 1982  107     52     50  MZ                Irrigation        13.0 mm
+   1 APR 21, 1982  111     56     54  MZ                Irrigation        18.0 mm
+   1 APR 28, 1982  118     63     61  MZ                Fertilizer         37. kg[N]/ha 
+   1 MAY  2, 1982  122     67     65  MZ                Irrigation        25.0 mm
+   1 MAY  6, 1982  126     71     69  MZ                Irrigation        25.0 mm
+   1 MAY  9, 1982  129     74     72  MZ                Irrigation        13.0 mm
+   1 MAY 10, 1982  130     75     73  MZ                Fertilizer         55. kg[N]/ha 
+   1 MAY 10, 1982  130     75     73  MZ                Irrigation       289.3 mm
+   1 MAY 11, 1982  131     76     74  MZ                Fertilizer         60. kg[N]/ha 
+   1 MAY 12, 1982  132     77     75  MZ                Irrigation        15.0 mm
+   1 MAY 13, 1982  133     78     76  MZ  03 75% Silkin
+   1 MAY 14, 1982  134     79     77  MZ                Irrigation        19.0 mm
+   1 MAY 17, 1982  137     82     80  MZ                Irrigation        20.0 mm
+   1 MAY 21, 1982  141     86     84  MZ                Irrigation        20.0 mm
+   1 MAY 24, 1982  144     89     87  MZ  04 Beg Gr Fil
+   1 MAY 28, 1982  148     93     91  MZ                Irrigation        15.0 mm
+   1 JUN  7, 1982  158    103    101  MZ                Irrigation        19.0 mm
+   1 JUN 10, 1982  161    106    104  MZ                Irrigation         4.0 mm
+   1 JUN 11, 1982  162    107    105  MZ                Irrigation        25.0 mm
+   1 JUL  2, 1982  183    128    126  MZ  05 End Gr Fil
+   1 JUL  4, 1982  185    130    128  MZ  16 Harvest   
+   1 JUL  4, 1982  185    130    128  MZ                End simulation 
+                                             100.0 % yield harvested    10070. kg/ha
+                                               0.0 % by-product harv        0. kg/ha
+ 

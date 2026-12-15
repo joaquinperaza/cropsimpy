@@ -1,0 +1,15 @@
+
+*SOIL N BALANCE - CENTURY ROUTINES
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 15, 2026 14:42:53
+
+!                              |--------------- Initial N State Variables ----------------|----------------- Final N State Variables -----------------|------------- N Additions -------------|---------------- N Subtractions -----------------|--Mineralization---|----- Seasonal Balance -----|
+!                              |----------------- Organic ----------------------|         |------------------ Organic ----------------------|         |  Harvest   Applied                    |              Tile-     Plant     N gas     Flood|   Miner-    Immob-|                            |
+!                              | Surface      SOM1      SOM2      SOM3    Litter     Inorg|  Surface      SOM1      SOM2      SOM3    Litter     Inorg|  Residue   Residue  Fertiliz   Senesed|  Leached   drained    Uptake    Losses    Losses|   alized    ilized|Inorganic   Organic   Overall
+@Run FILEX               TN CR     SN0Di    S1NTDi    S2NTDi    S3NTDi     LNTDi     NIADi      SN0D     S1NTD     S2NTD     S3NTD      LNTD      NIAD      HRNH     RESNC      NICM     SNNTC      NLCM      TDFC      NUCM     NGasC      RNRO      NMNC      NIMC    InNBal   OrgNBal     SNBAL
+   1 KSAS8101.WHX         1 WH      0.00      7.79     87.09  10909.71     52.10    176.62      1.43     33.17     91.87  10901.19     27.24     26.35      0.00      0.00      0.00      1.84    134.07      0.00     15.85      3.97      0.00     36.54     32.92     -0.00     -0.00     -0.01
+   2 KSAS8101.WHX         2 WH      0.00      7.79     87.09  10909.71     52.10    176.62      0.91     49.28     94.56  10901.62     16.82     52.39      0.00      0.00     60.00      1.41    121.97      0.00     52.44      4.73      0.00     48.66     53.75     -0.00     -0.00     -0.00
+   3 KSAS8101.WHX         3 WH      0.00      7.79     87.09  10909.71     52.10    176.62      1.01     62.14     97.05  10901.79     10.53     97.63      0.00      0.00    180.00      1.66    126.04      0.00    112.89      5.89      0.00     54.16     68.34      0.00     -0.00     -0.00
+   4 KSAS8101.WHX         4 WH      0.00      7.79     87.09  10909.71     52.10    176.62      1.36     31.05     91.78  10901.02     28.42      8.90      0.00      0.00      0.00      1.73    160.93      0.00      7.95      3.62      0.00     36.26     31.48     -0.00     -0.01     -0.01
+   5 KSAS8101.WHX         5 WH      0.00      7.79     87.09  10909.71     52.10    176.62      0.97     46.55     94.55  10901.16     17.89     15.54      0.00      0.00     60.00      1.42    188.09      0.00     25.31      4.65      0.00     49.40     52.42     -0.00     -0.00     -0.00
+   6 KSAS8101.WHX         6 WH      0.00      7.79     87.09  10909.71     52.10    176.62      1.00     58.97     97.06  10901.29     10.41     30.32      0.00      0.00    180.00      1.68    233.93      0.00     75.76      6.25      0.00     57.24     67.60     -0.00     -0.00     -0.01

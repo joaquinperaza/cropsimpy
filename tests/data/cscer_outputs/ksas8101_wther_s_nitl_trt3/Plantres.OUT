@@ -1,0 +1,5 @@
+$PLANT RESPONSES (SIMULATED)
+  
+*RESPONSES(S):KSAS8101WH  CSCER048                                                                                                                                                  
+@  RUN EXCODE    TRNO RN    CR  PDOY  EDAP TSDAP  ADAP  MDAP  HWAM  HWUM  H#AM  H#GM  LAIX  L#SM  T#AM  CWAM  VWAM  HIAM  RWAM  HN%M  TNAM  CNAM  HNAM  HINM PLPOP  NICM SRADA TMAXA TMINA  PRCP
+     1 KSAS8101WH   3  0    WH   289     3   -99   -99   -99     0 -99.0     0     0   4.2  99.33240.0  2476  2476 -99.0  1762 -99.0   187   153     0 -99.0 162.0   180  20.2  35.1  21.9   443
