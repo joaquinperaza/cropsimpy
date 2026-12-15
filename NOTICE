@@ -24,6 +24,7 @@ its Fortran source files in its docstring) and these files copied from it:
     src/cropsimpy/data/CO2048.WDA, FERCH048.SDA, RESCH048.SDA
     tests/data/inputs/WHCER048.CUL, WHCER048.ECO, WHCER048.SPE
     tests/data/inputs/BACER048.CUL, BACER048.ECO, BACER048.SPE
+    tests/data/inputs/SBGRO048.CUL, SBGRO048.ECO, SBGRO048.SPE
     tests/data/inputs/MZCER048.CUL, MZCER048.ECO, MZCER048.SPE
 
 The documentation and the Web IDE also serve Pyodide, its Python packages, Monaco and

@@ -16,6 +16,9 @@ executable, so it needs neither a DSSAT installation nor a Fortran compiler.
 
 **Early development.** Version 0.0.1 has not been published.
 
+The [soybean port](#roadmap) currently covers the daily development stages of CROPGRO.
+The complete crop simulations below use CERES.
+
 What works today:
 
 - Reading DSSAT's files into Python objects: experiments (FileX), weather (`.WTH`), soils
@@ -114,8 +117,8 @@ weather.to_wth("UFGA8201.WTH")  # legacy format
 | Daily `.OUT` files       | `OutputTable`                    | yes  | yes  | no           |
 | FileA, FileT (observed)  | list of dictionaries             | yes  | no   | no           |
 
-The `.SPE` reader handles the layouts of the CROPSIM family of models (`CSCER`, `CSCRP`) and of
-CERES-Maize.
+The `.SPE` reader handles the layouts of the CROPSIM family of models (`CSCER`, `CSCRP`),
+CERES-Maize and the phenology tables of CROPGRO soybean.
 
 ## Package layout
 
@@ -140,10 +143,12 @@ The first crops are wheat, barley, maize and soybean:
 | Wheat   | CERES-Wheat (`CSCER`)     | Validated: potential, water and nitrogen      |
 | Barley  | CERES-Barley (`CSCER`)    | Validated: potential, water and nitrogen      |
 | Maize   | CERES-Maize (`MZCER`)     | Validated: potential, water and nitrogen      |
-| Soybean | CROPGRO-Soybean (`CRGRO`) | Not started                                   |
+| Soybean | CROPGRO-Soybean (`CRGRO`) | Phenology validated on 189 treatments        |
 
-The soil, weather, evapotranspiration and management modules are shared by all the crops, so
-soybean will use the ones that are already validated.
+The soybean module `cropsimpy.crops.crgro.Phenology` calculates development from planting
+to harvest maturity. It accepts daily inputs from the soil and crop processes. In the
+[soybean validation](tests/data/README.md#soybean-phenology), DSSAT supplies those inputs
+and calculates growth and yield. A full soybean season through `simulate` is still pending.
 
 Version 0.0.1 will not be published until the examples and tests of the Fortran DSSAT-CSM have
 been migrated to cropsimpy and its results compared with the official ones.

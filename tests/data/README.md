@@ -14,6 +14,50 @@ were generated once and are kept here.
 DSSAT-CSM was compiled with gfortran 13 (`cmake -DCMAKE_BUILD_TYPE=RELEASE`). The official
 Windows release is compiled with another compiler, so its outputs may differ in the last digit.
 
+## Soybean phenology
+
+The 36 `soybean/<experiment>/` folders cover all 189 treatments in the Soybean directory
+of DSSAT data at the revision above. Each holds the original `.SBX`, the reference
+`Summary.OUT` from `dscsm048 A <experiment>.SBX` and a compressed trace of the Fortran
+PHENOL routine. `inputs/SBGRO048.CUL`, `.ECO` and `.SPE` come from the model's
+`Data/Genotype` directory.
+
+`pytest tests/test_crgro_phenology.py` runs the Python development model from the cultivar,
+ecotype, species and planting details. The trace supplies the daily inputs from the rest of
+CROPGRO. Each day in `PHENOL.txt.gz` has the following records in order.
+
+- `R` holds RUN, YRSIM, YRPLT, YRDOY, DAS, ISIMI, ISWWAT, DAYL, TMIN, SWFAC, NSTRES,
+  PStres2, TURFAC, XPOD and 24 hourly TGRO values.
+- `S` holds DLAYR, LL, DUL, SAT, ST and SW for each layer through 10 cm until emergence.
+- `O` holds RUN, YRDOY and 38 reference outputs after integration. The test names each
+  field, including 13 stage dates, and compares every value at Fortran REAL precision.
+
+The 23,073 days cover planting through the last day of each run. EDAT, ADAT and MDAT
+in the summary correspond to emergence, R1 and R7. Six GAGR0201 treatments were
+harvested before flowering. Frost ended NCRM8701 treatments 8, 16 and 24 before R7.
+The test preserves the missing dates in these cases.
+
+### Reproducing the reference runs
+
+Use the development image `dssat-csm-ref:4.8.6.4` with its source and CMake build
+in `/src`, the original executable in `/opt/dssat` and the DSSAT data checkout mounted
+read-only. Run from the CropSimPy repository with `DSSAT_DATA` set to that checkout.
+
+```bash
+docker run --rm --network none \
+  -v "$DSSAT_DATA:/data:ro" -v "$PWD:/work:ro" -w /work \
+  -e PYTHONPATH=/work/src -e PYTHONDONTWRITEBYTECODE=1 \
+  dssat-csm-ref:4.8.6.4 python3 tests/reference/soybean.py > soybean.tar.gz
+```
+
+The script builds a second executable inside the disposable container. For each experiment
+it runs the original executable, the instrumented Fortran model and the same model with
+Python handling PHENOL's daily RATE and INTEGR calls. Both variants must reproduce each
+original output file byte for byte after removal of the run timestamp. The check includes
+all 960 output files, including biomass and grain yield in the summaries. The archive
+contains the verified reference files for `tests/data/soybean/`. CropSimPy itself runs
+the phenology equations in Python. The Fortran comparison is confined to this test tool.
+
 ## `inputs/`
 
 | File                             | From                                                       |
