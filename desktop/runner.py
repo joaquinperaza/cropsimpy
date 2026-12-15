@@ -11,6 +11,8 @@ import base64
 import codecs
 import contextlib
 import importlib
+import importlib.machinery
+import inspect
 import io
 import json
 import linecache
@@ -28,7 +30,10 @@ from types import ModuleType
 HERE = Path(__file__).resolve().parent
 SUPPORT = HERE if (HERE / "webrun.py").is_file() else HERE.parent / "website" / "runtime"
 sys.path.insert(0, str(SUPPORT))
+if SUPPORT != HERE:
+    sys.path.insert(0, str(HERE))
 webrun = importlib.import_module("webrun")
+packages = importlib.import_module("session_packages")
 
 EDITOR = {
     "complete": webrun.complete,
@@ -134,13 +139,18 @@ class Output(io.RawIOBase):
 def execute(source, filename, namespace, loop):
     """Execute a cell once, retaining its final expression and any future imports."""
     linecache.cache[filename] = (len(source), None, source.splitlines(True), filename)
-    tree = ast.parse(source, filename)
+    translated = packages.translate_installs(source)
+    tree = ast.parse(translated, filename)
     key = "__cropsimpy_last_expression__"
     if tree.body and isinstance(tree.body[-1], ast.Expr) and not source.rstrip().endswith(";"):
         last = tree.body[-1]
         assign = ast.Assign(targets=[ast.Name(id=key, ctx=ast.Store())], value=last.value)
         tree.body[-1] = ast.fix_missing_locations(ast.copy_location(assign, last))
     program = compile(tree, filename, "exec", flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)
+    if translated != source or program.co_flags & inspect.CO_COROUTINE:
+        # Spawned processes cannot reparse an IDE cell as an ordinary script.
+        # Treat it like an interactive main module. Workers live in importable files.
+        namespace["__spec__"] = importlib.machinery.ModuleSpec("__main__", loader=None)
     coroutine = eval(program, namespace)
     if coroutine is not None:
         loop.run(coroutine)
@@ -157,6 +167,7 @@ def user_traceback(error, filename):
 class Session:
     def __init__(self, root, send, loop):
         self.root = root
+        self.packages = packages.SessionPackages(root)
         self.send = send
         self.loop = loop
         self.module = None
@@ -195,6 +206,7 @@ class Session:
         importlib.invalidate_caches()
         script = self.root / filename
         self.module.__file__ = str(script)
+        self.module.__dict__["__cropsimpy_install__"] = self.packages.install
         previous = sys.modules["__main__"], sys.argv, sys.path[:]
         self.current = request["id"]
         self.send("status", text="Running…")
@@ -225,6 +237,7 @@ class Session:
                     raise
         finally:
             sys.modules["__main__"], sys.argv, sys.path = previous
+            self.packages.activate()
             self.current = None
         seconds = time.perf_counter() - started
         changed, deleted = changes(self.root, files)

@@ -9,7 +9,14 @@ Only run trusted scripts. They have the permissions of the signed-in user. The
 temporary folder used to mirror editor files is not a security boundary. The app
 does not accept URL commands, load the Google sign-in script or open a local
 HTTP server. Use a ZIP to move a workspace to or from the Web IDE. Browser-only
-modules and the Web IDE's package installation commands are unavailable here.
+modules such as js and micropip are unavailable on desktop.
+
+Desktop includes tqdm 4.67.1. A line such as `%pip install humanize` or
+`%pip install packages/example-1.0-py3-none-any.whl` runs the bundled pip in a
+private virtual environment. It can use the app's packages. Extra packages
+survive repeated runs until Python restarts and stay outside the workspace ZIP.
+For multiprocessing with top-level await or installation commands, put the
+worker functions in a separate importable Python module.
 
 ## Build locally
 

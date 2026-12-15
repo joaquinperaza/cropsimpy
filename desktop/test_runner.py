@@ -1,7 +1,9 @@
 """Exercise the real native worker through its line-oriented protocol."""
 
 import base64
+import hashlib
 import importlib.util
+import io
 import json
 import os
 import subprocess
@@ -9,6 +11,7 @@ import sys
 import tempfile
 import textwrap
 import unittest
+import zipfile
 from pathlib import Path
 
 RUNNER = Path(__file__).resolve().with_name("runner.py")
@@ -32,6 +35,25 @@ def run(code, files=None, *, fresh=True, filename="main.py"):
 
 def output(events, stream="stdout"):
     return "".join(event["text"] for event in events if event.get("stream") == stream)
+
+
+def example_wheel():
+    """Build a dependency-free wheel to exercise real pip without reaching PyPI."""
+    info = "cropsimpy_install_demo-1.0.dist-info"
+    files = {
+        "cropsimpy_install_demo.py": b"answer = 42\n",
+        f"{info}/METADATA": b"Metadata-Version: 2.1\nName: cropsimpy-install-demo\nVersion: 1.0\n",
+        f"{info}/WHEEL": b"Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n",
+    }
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as wheel:
+        records = []
+        for name, data in files.items():
+            wheel.writestr(name, data)
+            digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).decode().rstrip("=")
+            records.append(f"{name},sha256={digest},{len(data)}\n")
+        wheel.writestr(f"{info}/RECORD", "".join(records) + f"{info}/RECORD,,\n")
+    return buffer.getvalue()
 
 
 class TestRunner(unittest.TestCase):
@@ -81,6 +103,80 @@ class TestRunner(unittest.TestCase):
         self.assertIn('File "main.py", line 1', fresh[-1]["text"])
         self.assertNotIn("runner.py", fresh[-1]["text"])
         self.assertEqual(after[-1]["type"], "done")
+
+    def test_pip_workspace_wheel_survives_fresh_run(self):
+        wheel = "packages/cropsimpy_install_demo-1.0-py3-none-any.whl"
+        first, fresh = self.request(
+            run(
+                f"%pip install {wheel}\nfrom cropsimpy_install_demo import answer\nprint(answer)",
+                {wheel: example_wheel()},
+            ),
+            run("""
+                import sys
+                sys.modules.pop("cropsimpy_install_demo", None)
+                from cropsimpy_install_demo import answer
+                print(answer)
+            """),
+        )
+        for events in (first, fresh):
+            self.assertEqual(events[-1]["type"], "done", str(events[-1])[:500])
+            self.assertIn("42\n", output(events))
+            self.assertEqual(events[-1]["changed"], {})
+            self.assertEqual(events[-1]["deleted"], [])
+
+    def test_pip_conditional_and_bundled_tqdm(self):
+        (events,) = self.request(
+            run(
+                """
+                import sys
+                from unittest.mock import patch
+                with patch("subprocess.Popen", side_effect=AssertionError("unexpected pip")):
+                    if sys.platform == "emscripten":
+                        try:
+                            %pip install not-in-desktop-app
+                        except ImportError:
+                            pass
+                    %pip install -q tqdm==4.67.1
+                from tqdm import __version__
+                print(__version__)
+            """,
+                filename="ajuste.py",
+            )
+        )
+        self.assertEqual(events[-1]["type"], "done", events)
+        self.assertIn("4.67.1\n", output(events))
+
+    def test_pip_preserves_literals_comments_and_traceback_lines(self):
+        (events,) = self.request(
+            run(
+                '''\
+                text = """
+                %pip install --user literal
+                """
+                # %pip install --target ignore
+                print(text.strip())
+                if False:
+                    %pip install unused
+                raise RuntimeError("after the magic")
+                ''',
+                filename="ajuste.py",
+            )
+        )
+        self.assertEqual(output(events), "%pip install --user literal\n")
+        self.assertEqual(events[-1]["pythonType"], "RuntimeError")
+        self.assertIn('File "ajuste.py", line 8', events[-1]["text"])
+
+    def test_pip_rejects_destination_options_before_launching(self):
+        for option in ("--target other", "--user"):
+            with self.subTest(option=option):
+                (events,) = self.request(
+                    run(f"""
+                        from unittest.mock import patch
+                        with patch("subprocess.Popen", side_effect=AssertionError("unexpected pip")):
+                            %pip install {option} tqdm
+                    """)
+                )
+                self.assertEqual(events[-1]["pythonType"], "ValueError", events)
 
     def test_workspace_imports_edits_and_binary_changes(self):
         first, rerun = self.request(
@@ -152,6 +248,38 @@ class TestRunner(unittest.TestCase):
         """)
         )
         self.assertEqual(output(events), "[1, 4, 9]\n", events)
+
+    def test_spawn_with_top_level_await_and_conditional_pip(self):
+        # Nuola's coordinator is an IDE script. Only the importable worker should be
+        # loaded by spawn, while the original ajuste.py remains available for hashing.
+        request = run(
+            """
+            import asyncio, multiprocessing, sys
+            from concurrent.futures import ProcessPoolExecutor
+            from paralelo import batch
+
+            if sys.platform == "emscripten":
+                %pip install tqdm==4.67.1
+            with ProcessPoolExecutor(1, mp_context=multiprocessing.get_context("spawn")) as pool:
+                result = await asyncio.get_running_loop().run_in_executor(pool, batch, 21)
+                print(*result)
+            """,
+            {
+                "paralelo.py": (
+                    "from hashlib import sha256\n"
+                    "from pathlib import Path\n"
+                    "def batch(n):\n"
+                    "    return 2*n, sha256(Path('ajuste.py').read_bytes()).hexdigest()\n"
+                )
+            },
+            filename="ajuste.py",
+        )
+        (events,) = self.request(request)
+        self.assertEqual(events[-1]["type"], "done", events)
+        digest = hashlib.sha256(request["code"].encode()).hexdigest()
+        self.assertEqual(output(events), f"42 {digest}\n")
+        self.assertEqual(events[-1]["changed"], {})
+        self.assertEqual(events[-1]["deleted"], [])
 
     @unittest.skipUnless(importlib.util.find_spec("jedi"), "Requires the desktop Jedi package")
     def test_editor_queries(self):
