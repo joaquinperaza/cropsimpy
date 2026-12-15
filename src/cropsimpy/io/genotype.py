@@ -12,7 +12,9 @@ three lines of two numbers each, which ``PLANT`` reads for the soil-plant-atmosp
 Fortran sources: ``Utilities/CSREADS.for`` (``CUREADR``, ``ECREADR``, ``SPREADR``,
 ``SPREADRA``), ``InputModule/IPVAR.for``, for the files of CERES-Maize the ``RUNINIT``
 sections of ``Plant/CERES-Maize/MZ_PHENOL.for`` and ``MZ_GROSUB.for``, for soybean
-``Plant/CROPGRO/Ipphenol.for``, ``IPPLNT.for``, and
+``Plant/CROPGRO/Ipphenol.for``, ``IPPLNT.for``, ``INCOMP.for``, ``CANOPY.for``, ``DEMAND.for``,
+``GROW.for``, ``NFIX.for``, ``NUPTAK.for``, ``PHOTO.for``, ``PODDET.for``, ``PODS.for``, ``ROOTS.for``,
+``SENES.for``, ``VEGGR.for``, and
 ``Plant/plant.for`` (``READ_ASCE_KT``) for the evapotranspiration section.
 """
 
@@ -38,7 +40,7 @@ _ECO_VALUE_WIDTH = 6
 
 # The evapotranspiration section of a species file: the first six characters of its heading,
 # as READ_ASCE_KT looks for it, and the codes of the two values of each of its three lines.
-# The first line (KEP and EORATIO) is read by DSSAT-CSM and not used: it is not kept.
+# Only the soybean reader keeps the first line (KEP and EORATIO) for IPPLNT.
 _EVAP_SECTION = "!*EVAP"
 _EVAP_CODES = ((None, None), ("SSKC", "SKCBMAX"), ("TSKC", "TKCBMAX"))
 
@@ -151,12 +153,12 @@ def _read_eco_soybean(lines: list[str], ecotype_id: str) -> Ecotype:
 
 
 def read_spe(path: str | PathLike[str]) -> Species:
-    """Read a species file, including the phenology tables of CROPGRO soybean.
+    """Read a species file, including the growth and phenology tables of CROPGRO soybean.
 
     A file with header lines (``@``) has the CSCER/CSCRP layout. When a code heads more than
     one table, the first table is the one that counts, as in ``SPREADR``.
 
-    A soybean file has positional tables for developmental phases and temperature curves.
+    A soybean file has positional tables for plant composition and growth responses.
     The remaining files have the layout of the CERES models: one coefficient per line, its name
     first. DSSAT-CSM reads those files by position (the first line of ``*ROOT PARAMETERS`` is
     the minimum pore space, whatever its name says); cropsimpy reads them by name, so the names
@@ -176,33 +178,152 @@ def read_spe(path: str | PathLike[str]) -> Species:
 
 
 def _read_spe_soybean(lines: list[str]) -> Species:
-    """Read soybean leaf growth and development as IPPHENOL reads them by position."""
+    """Read the positional soybean tables used by CROPGRO and ETphot."""
     species = Species(name="SBGRO048")
     coefficients = species.coefficients
+    selectors = species.selectors
 
-    def section(prefix: str, count: int) -> list[str]:
-        rows = []
-        start = next((i for i, line in enumerate(lines) if line.upper().startswith(prefix)), None)
-        if start is not None:
-            for line in lines[start + 1 :]:
-                if line.startswith(("!*", "*", "$")):
-                    break
-                if _is_data(line):
-                    rows.append(line)
-                    if len(rows) == count:
-                        return rows
-        raise ValueError(f"missing or incomplete soybean species section {prefix}")
+    # FIND uses the first six characters. LEAF and SEED each occur twice.
+    sections: dict[str, list[list[str]]] = {}
+    rows: list[str] = []
+    for line in lines:
+        if line.startswith(("!*", "*", "$")):
+            rows = []
+            sections.setdefault(line[:6].upper(), []).append(rows)
+        elif _is_data(line):
+            rows.append(line)
 
-    leaf = section("!*LEAF", 1)[0]
-    for index, key in enumerate(("FINREF", "SLAREF", "SIZREF", "VSSINK", "EVMODC")):
-        coefficients[key] = [float(leaf[index * 6 : index * 6 + 6])]
+    def section(prefix: str, count: int, occurrence: int = 1) -> list[str]:
+        matches = sections.get(prefix, [])
+        if len(matches) < occurrence or len(matches[occurrence - 1]) < count:
+            raise ValueError(f"missing or incomplete soybean species section {prefix}")
+        return matches[occurrence - 1]
+
+    def real(field: str, decimals: int = 0) -> float:
+        # An Fw.d input with no decimal point has d implied fractional digits.
+        value = float(field.strip() or "0")
+        return value if "." in field else value / 10**decimals
+
+    def scalars(row: str, names: str, decimals: int = 0) -> None:
+        for index, name in enumerate(names.split()):
+            coefficients[name] = [real(row[index * 6 : index * 6 + 6], decimals)]
+
+    def vector(row: str, name: str, count: int, decimals: int = 0) -> None:
+        coefficients[name] = [real(row[i : i + 6], decimals) for i in range(0, 6 * count, 6)]
+
+    def curve(row: str, name: str, decimals: int = 0) -> None:
+        vector(row, "FN" + name, 4, decimals)
+        selectors["TYP" + name] = [row[27:30].strip()]
+
+    rows = section("!*PHOT", 11)
+    scalars(rows[0], "PARMAX PHTMAX", 2)
+    scalars(rows[0][12:], "KCAN")
+    try:
+        scalars(rows[0][18:], "KC_SLOPE")
+    except ValueError:
+        coefficients["KC_SLOPE"] = [0.1]  # IPPLNT accepts a missing or invalid slope.
+    scalars(rows[1], "CCMP CCMAX CCEFF", 1)
+    curve(rows[2], "PGN")
+    curve(rows[3], "PGT")
+    vector(rows[4], "XLMAXT", 6)
+    vector(rows[5], "YLMAXT", 6)
+    curve(rows[6], "PGL")
+    scalars(rows[7], "QEREF SCVP KDIF LFANGB")
+    scalars(rows[8], "SLWREF SLWSLO NSLOPE LNREF PGREF")
+    vector(rows[9], "XPGSLW", 10)
+    vector(rows[10], "YPGSLW", 10)
+
+    rows = section("!*RESP", 3)
+    coefficients["RES30C"] = [real(rows[0][:12])]
+    coefficients["R30C2"] = [real(rows[0][12:18], 1)]
+    scalars(rows[1], "RNO3C RNH4C RPRO RFIXN")
+    scalars(rows[2], "RCH2O RLIP RLIG ROA RMIN PCH2O")
+
+    rows = section("!*PLAN", 8)
+    scalars(rows[0], "PROLFI PROLFG PROLFF PROSTI PROSTG PROSTF")
+    scalars(rows[1], "PRORTI PRORTG PRORTF PROSHI PROSHG PROSHF")
+    scalars(rows[2], "SDPROS SDPROG PRONOD PROMIN PROMAX THETA")
+    scalars(rows[3], "PCARLF PCARST PCARRT PCARSH PCARSD PCARNO")
+    scalars(rows[4], "PLIPLF PLIPST PLIPRT PLIPSH PLIPNO")
+    scalars(rows[5], "PLIGLF PLIGST PLIGRT PLIGSH PLIGSD PLIGNO")
+    scalars(rows[6], "POALF POAST POART POASH POASD POANO")
+    scalars(rows[7], "PMINLF PMINST PMINRT PMINSH PMINSD PMINNO")
+
+    scalars(section("!*SEED", 1)[0], "LIPTB LIPOPT SLOSUM CARMIN")
+    rows = section("!*CARB", 3)
+    scalars(rows[0], "CMOBMX CADSTF CADPR1 NMOBMX NVSMOB NRCVR")
+    selectors["XPODF"] = [rows[1][4:6]]
+    scalars(rows[1][6:], "NSTFAC")
+    scalars(rows[2], "ALPHL ALPHS ALPHR ALPHSH")
+
+    rows = section("!*NITR", 6)
+    scalars(rows[0], "SNACTM NODRGM DWNODI TTFIX NDTHMX CNODCR")
+    for row, name in zip(rows[1:], ("NGT", "FXT", "FXD", "FXW", "FXA")):
+        curve(row, name)
+
+    rows = section("!*VEGE", 5)
+    vector(rows[0], "XLEAF", 8)
+    vector(rows[1], "YLEAF", 8)
+    vector(rows[2], "YSTEM", 8)
+    scalars(rows[3], "WTFSD PORPT FRSTMF FRLFF ATOP FRCNOD")
+    scalars(rows[4], "FRLFMX")
+
+    rows = section("!*LEAF", 6)
+    scalars(rows[0], "FINREF SLAREF SIZREF VSSINK")
+    scalars(rows[0][24:], "EVMODC", 1)
+    scalars(rows[1], "SLAMAX SLAMIN SLAPAR TURSLA NSLA")
+    vector(rows[2], "XVGROW", 6)
+    vector(rows[3], "YVREF", 6)
+    vector(rows[4], "XSLATM", 5)
+    vector(rows[5], "YSLATM", 5)
+
+    rows = section("!*LEAF", 4, 2)
+    scalars(rows[0], "SENRTE SENRT2 SENDAY FREEZ1 FREEZ2")
+    scalars(rows[1], "ICMP TCMP")
+    vector(rows[2], "XSTAGE", 4)
+    vector(rows[2][24:], "XSENMX", 4)
+    vector(rows[3], "SENPOR", 4)
+    vector(rows[3][24:], "SENMAX", 4)
+
+    rows = section("!*ROOT", 3)
+    scalars(rows[0], "RTDEPI RFAC1 RTSEN RLDSM RTSDF RWUEP1 RWUMX")
+    # IPROOT reads four alternating pairs, then checks a literal label at T45.
+    coefficients["XRTFAC"] = [real(rows[1][i : i + 6]) for i in range(0, 48, 12)]
+    coefficients["YRTFAC"] = [real(rows[1][i : i + 6]) for i in range(6, 48, 12)]
+    scalars(rows[2], "RTNO3 RTNH4 PORMIN RTEXF")
+    coefficients["RTWTMIN"] = [0.0]
+    if len(rows) > 3 and rows[3][44:51] == "RTWTMIN":
+        try:
+            scalars(rows[3], "RTWTMIN")
+        except ValueError:
+            pass  # The optional record defaults to zero on read error.
+
+    rows = section("!*SEED", 12, 2)
+    scalars(rows[0], "SETMAX SRMAX RFLWAB XMPAGE")
+    scalars(rows[1], "DSWBAR XFRMAX SHLAG")
+    curve(rows[2], "PDT")
+    curve(rows[3], "SDT", 2)
+    vector(rows[4], "XXFTEM", 6)
+    vector(rows[5], "YXFTEM", 6)
+    vector(rows[6], "XSWFAC", 4)
+    vector(rows[7], "YSWFAC", 4)
+    vector(rows[8], "XSWBAR", 5)
+    vector(rows[9], "YSWBAR", 5)
+    vector(rows[10], "XTRFAC", 4)
+    vector(rows[11], "YTRFAC", 4)
+
+    row = section("!*POD ", 1)[0]
+    selectors["DETACH"] = [row[5:6]]
+    scalars(row[6:], "DWC PR1DET PR2DET XP1DET XP2DET")
+    fresh = sections.get("*FRESH", [[]])[0]
+    selectors["ISWFWT"] = ["Y" if fresh and "Y" in fresh[0][:10] else "N"]
 
     rows = section("!*PHEN", 16)
     for index, key in enumerate(("TB", "TO1", "TO2", "TM")):
-        coefficients[key] = [float(line[index * 6 : index * 6 + 6]) for line in rows[:3]]
+        coefficients[key] = [real(line[index * 6 : index * 6 + 6]) for line in rows[:3]]
 
     # IPPHENOL format 270 uses the phase number in the file as the array subscript.
-    stages = {int(line[:3]): line for line in rows[3:]}
+    stages = {int(line[:3]): line for line in rows[3:16]}
     if set(stages) != set(range(1, 14)):
         raise ValueError("soybean phenology must have one record for each phase from 1 to 13")
     for phase in range(1, 14):
@@ -210,9 +331,20 @@ def _read_spe_soybean(lines: list[str]) -> Species:
         for key, value in (("NPRIOR", line[3:6]), ("TSELC", line[17:19])):
             coefficients.setdefault(key, []).append(int(value))
         for key, value in (("DLTYP", line[8:11]), ("CTMP", line[13:16])):
-            species.selectors.setdefault(key, []).append(value.strip())
+            selectors.setdefault(key, []).append(value.strip())
         for key, start in (("WSENP", 20), ("NSENP", 26), ("PSENP", 32)):
-            coefficients.setdefault(key, []).append(float(line[start : start + 5]))
+            coefficients.setdefault(key, []).append(real(line[start : start + 5]))
+
+    rows = section("!*CANO", 8)
+    vector(rows[0], "XVSHT", 10)
+    vector(rows[1], "YVSHT", 10)
+    vector(rows[2], "YVSWH", 10)
+    vector(rows[3], "XHWTEM", 5)
+    vector(rows[4], "YHWTEM", 5)
+    vector(rows[5], "XHWPAR", 8)
+    vector(rows[6], "YHWPAR", 8)
+    scalars(rows[7], "NHGT")
+    scalars(section("!*EVAP", 1)[0], "KEP EORATIO")
     return species
 
 

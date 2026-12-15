@@ -5,28 +5,31 @@ run asks for and hands its results to the soil, the soil-plant-atmosphere and th
 modules in a common form: leaf area index, root length density, extinction coefficients,
 uptake of nitrogen, senesced matter, residues left at harvest and the date of maturity.
 
-Two models are ported:
+Three models are ported:
 
 | Model   | Crops         | Fortran interface                                    |
 | ------- | ------------- | ---------------------------------------------------- |
 | `CSCER` | wheat, barley | ``CSCERES_Interface`` and ``CSCER``                    |
 | `MZCER` | maize         | ``MZ_CERES``                                           |
+| `CRGRO` | soybean       | ``CROPGRO``                                           |
 
 They differ in more than their equations. CSCER computes its rates in the ``RATE`` phase and
 integrates them in ``INTEGR``; it decides the harvest itself and gives its senesced matter and
 its harvest residues as carbon. CERES-Maize computes everything in ``INTEGR``; its season
 ends when the management module says so, from the maturity date it reports; only its roots
 senesce into the soil during the season, and in a single season it leaves no harvest residues
-to the soil. Both leave the uptake of water to the soil-plant-atmosphere module, and both
-give it their extinction coefficient for the partition of the evapotranspiration and the
-height of their canopy, which some methods of evapotranspiration use (CSCER in centimetres and
-CERES-Maize in metres: ``PLANT`` passes them on as they come).
+to the soil. CROPGRO receives hourly photosynthesis and temperature from SPAM, and returns
+the canopy, roots and senesced matter after integration. All three leave water uptake to SPAM
+and give it their extinction coefficients and canopy height. ``PLANT`` passes the height on in
+the units of each model, centimetres for CSCER and metres for CERES-Maize and CROPGRO.
 
 Fortran source: ``Plant/plant.for`` (``PLANT``, ``READ_ASCE_KT``),
-``Plant/CERES-Wheat_Barley/CSCERES_Interface.for`` and ``Plant/CERES-Maize/MZ_CERES.for``.
+``Plant/CERES-Wheat_Barley/CSCERES_Interface.for``, ``Plant/CERES-Maize/MZ_CERES.for`` and
+``Plant/CROPGRO/CROPGRO.for``.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from pathlib import Path
 
 from cropsimpy.core.dates import to_yrdoy
 from cropsimpy.core.fortran import NL, as_written
@@ -38,6 +41,7 @@ from cropsimpy.management.experiment import (
     AutomaticPlanting,
     Fertilizer,
     Harvest,
+    InitialConditions,
     Planting,
     SimulationManagement,
 )
@@ -45,9 +49,9 @@ from cropsimpy.soil.soildyn import SoilProp
 from cropsimpy.weather.weathr import WeatherVars
 
 # The crop model that simulates each crop when the experiment does not name one.
-DEFAULT_MODELS = {"WH": "CSCER", "BA": "CSCER", "MZ": "MZCER"}
+DEFAULT_MODELS = {"WH": "CSCER", "BA": "CSCER", "MZ": "MZCER", "SB": "CRGRO"}
 # Crops that each model simulates.
-MODEL_CROPS = {"CSCER": ("WH", "BA"), "MZCER": ("MZ",)}
+MODEL_CROPS = {"CSCER": ("WH", "BA"), "MZCER": ("MZ",), "CRGRO": ("SB",)}
 
 
 def crop_model(crop_code: str, smodel: str | None) -> str:
@@ -75,8 +79,8 @@ def crop_model(crop_code: str, smodel: str | None) -> str:
 class PlantSetup:
     """What a crop model needs to know about the run."""
 
-    model: str  # Crop model: "CSCER" or "MZCER"; "CRGRO" for a fallow
-    crop_code: str  # "WH", "BA", "MZ"; "FA" for a fallow
+    model: str  # Crop model: "CSCER", "MZCER" or "CRGRO"
+    crop_code: str  # "WH", "BA", "MZ", "SB"; "FA" for a fallow
     cultivar: Cultivar | None  # A fallow has no genotype
     ecotype: Ecotype | None
     species: Species | None
@@ -97,6 +101,14 @@ class PlantSetup:
     automatic_planting: AutomaticPlanting | None = None  # Window and limits, with PLANT = A or F
     automatic_harvest: AutomaticHarvest | None = None  # Window of the automatic harvest
     meevp: str = "R"  # Method of evapotranspiration (simulation option EVAPO)
+    mepho: str = "C"  # Canopy or leaf-level photosynthesis
+    isimi: str = "S"  # Start of the simulation
+    iswsym: str = "N"  # Symbiotic nitrogen fixation
+    initial: InitialConditions | None = None
+    latitude: float = 0.0
+    path_t: Path | None = None  # FileT pest observations
+    treatment_number: int = 1
+    frop: int = 1  # Output interval for mean stress factors
 
 
 @dataclass
@@ -121,6 +133,11 @@ class PlantDay:
     evap: float  # Evaporation from the soil and the mulch, mm/d
     trwup: float  # Potential root water uptake, cm/d
     yrend: int = -99  # Last day of the season, once the management module knows it
+    pg: float = 0.0  # Gross photosynthesis from ETPHOT
+    agefac: float = 1.0  # Reduction of leaf photosynthesis with age
+    pcinpd: float = 0.0  # Percentage of PAR intercepted
+    tgro: list[float] = field(default_factory=lambda: [0.0] * 25)  # Hourly growth temperatures
+    tgroav: float = 0.0  # Mean growth temperature, deg C
 
 
 def _or_missing(value: float | None) -> float:
@@ -191,6 +208,7 @@ class Plant:
         # layer, kg/ha
         self.senesce: list[float] = [0.0] * (NL + 1)
         self.senesce_n: list[float] = [0.0] * (NL + 1)
+        self.senesce_lig: list[float] = [0.0] * (NL + 1)
         # Residues that the crop leaves at harvest, and their nitrogen, kg/ha
         self.harvres: list[float] = [0.0] * (NL + 1)
         self.harvres_n: list[float] = [0.0] * (NL + 1)
@@ -203,6 +221,7 @@ class Plant:
 
         self.cscer: cscer.Cscer | None = None
         self.mzcer: mzcer.Mzcer | None = None
+        self.crgro = None
         self.fallow = setup.crop_code == "FA"  # No crop: the crop model is never called
         if self.fallow:
             return
@@ -289,6 +308,10 @@ class Plant:
                 ),
                 self._mzcer_layers(),
             )
+        elif self.model == "CRGRO":
+            from cropsimpy.crops.crgro.model import Crgro
+
+            self.crgro = Crgro(setup)
         else:
             raise NotImplementedError(f"crop model {self.model!r} is not ported yet")
 
@@ -351,6 +374,8 @@ class Plant:
         self.yrplt = yrplt
         if self.mzcer is not None:
             self.mzcer.state.yrplt = yrplt
+        if self.crgro is not None:
+            self.crgro.state.yrplt = yrplt
 
     @property
     def stgdoy(self) -> list[int]:
@@ -359,6 +384,8 @@ class Plant:
             return self.cscer.state.stgdoy
         if self.mzcer is not None:
             return self.mzcer.state.stgdoy
+        if self.crgro is not None:
+            return self.crgro.state.stgdoy
         return [9999999] * 21
 
     def seasinit(self) -> None:
@@ -383,6 +410,21 @@ class Plant:
             self.xlai = state.xlai
             self.xhlai = state.xhlai
             self.rlv = state.rlv
+        elif self.crgro is not None:
+            self._crgro_canopy()
+
+    def _crgro_canopy(self) -> None:
+        """Transfer the canopy and root properties shared with SPAM and the soil."""
+        state = self.crgro.state
+        self.eoratio = state.eoratio
+        self.ktrans = state.ktrans
+        self.ksevap = state.ksevap
+        self.pormin = state.pormin
+        self.rwumx = state.rwumx
+        self.xlai = state.xlai
+        self.xhlai = state.xhlai
+        self.canht = state.canht
+        self.rlv = state.rlv
 
     def rate(self, day: PlantDay) -> None:
         """Compute today's rates (the ``RATE`` phase). Called every day."""
@@ -429,6 +471,8 @@ class Plant:
         elif self.mzcer is not None:
             # CERES-Maize has no rates: it computes everything when it integrates.
             self.mzcer.rate()
+        elif self.crgro is not None:
+            self.crgro.rate(day)
 
     def integr(self, day: PlantDay) -> None:
         """Update the crop with today's rates (the ``INTEGR`` phase). From planting on.
@@ -474,6 +518,17 @@ class Plant:
             self.senesce_n = list(state.senesce_rese)
             self.mdate = state.mdate
             self.cropstatus = state.cropstatus
+        elif self.crgro is not None:
+            self.crgro.integr(day)
+            self._crgro_canopy()
+            state = self.crgro.state
+            self.unh4 = list(state.unh4)
+            self.uno3 = list(state.uno3)
+            self.senesce = list(state.senesce_reswt)
+            self.senesce_n = list(state.senesce_rese)
+            self.senesce_lig = list(state.senesce_reslig)
+            self.mdate = state.mdate
+            self.cropstatus = state.cropstatus
 
         # The canopy height is a variable that PLANT and the crop model share. With the
         # dynamic Penman-Monteith method PLANT sets it to 0.5 on the first day with leaves,
@@ -487,6 +542,8 @@ class Plant:
         """Return today's values of ``PlantGro.OUT`` and ``PlantN.OUT`` (``OUTPUT`` phase)."""
         if self.cscer is not None:
             return self.cscer.daily_output(), self.cscer.daily_output_n()
+        if self.crgro is not None:
+            return self.crgro.output(day)
         assert self.mzcer is not None
         return self.mzcer.output(self._mzcer_environment(day))
 
@@ -503,6 +560,8 @@ class Plant:
             return _fallow_summary(yrdoy)
         if self.cscer is not None:
             return self.cscer.summary(totir_crop)
+        if self.crgro is not None:
+            return self.crgro.summary(yrdoy, totir, cep, cumnit)
         assert self.mzcer is not None
         summary = self.mzcer.summary(yrdoy, totir, cep, cumnit)
         state = self.mzcer.state

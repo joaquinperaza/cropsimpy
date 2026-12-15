@@ -32,7 +32,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cache
 from importlib import resources
-
 from math import exp
 
 from cropsimpy.core.dates import incyd, timdif, to_yrdoy
@@ -221,14 +220,16 @@ class FertPlace:
                 raise ValueError("the N of a fertilizer application is negative or missing")
             fmcd = (application.fmcd or "").strip()
             try:
-                fertyp = int(fmcd[2:5])
+                # FERT_PLACE reads (2X,I3) from a five-character field. Older files
+                # can give a right-aligned number in place of an FE code.
+                fertyp = int(fmcd.rjust(5)[2:5])
             except ValueError:
                 raise ValueError(f"fertilizer code {fmcd!r} is not valid") from None
             if fertyp not in types:
                 raise ValueError(f"fertilizer code {fmcd!r} is not in FERCH048.SDA")
             facd = (application.facd or "").strip()
             try:
-                metfer = int(facd[2:5])
+                metfer = int(facd.rjust(5)[2:5])
             except ValueError:
                 metfer = 1
             if metfer < 1 or metfer > 20:

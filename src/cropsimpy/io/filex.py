@@ -45,7 +45,9 @@ It departs from the Fortran code in these places:
 The lines of ``*ENVIRONMENT MODIFICATIONS`` are read in the fixed columns of ``IPENV``
 (``InputModule/IPENV.for``), because their headers do not stand over their values.
 
-The sections that the classes have no place for are skipped: ``*GENERAL``, ``*SOIL ANALYSIS``
+The reader of ``*SOIL ANALYSIS`` follows ``IPSLAN`` in ``InputModule/IPSLIN.for``.
+
+The sections that the classes have no place for are skipped: ``*GENERAL``
 and ``*CHEMICAL APPLICATIONS``. So are the columns that they have no field for.
 """
 
@@ -78,6 +80,8 @@ from cropsimpy.management.experiment import (
     Residue,
     ResidueApplication,
     SimulationControls,
+    SoilAnalysis,
+    SoilAnalysisLayer,
     Tillage,
     TillageEvent,
     Treatment,
@@ -88,6 +92,7 @@ from cropsimpy.management.experiment import (
 _SECTIONS: dict[str, tuple] = {
     "CULTI": ("cultivars", CultivarEntry),
     "FIELD": ("fields", Field),
+    "SOIL ": ("soil_analyses", SoilAnalysis, "sabl", "layers", SoilAnalysisLayer),
     "INITI": ("initial_conditions", InitialConditions, "icbl", "layers", InitialLayer),
     "PLANT": ("plantings", Planting),
     "IRRIG": ("irrigations", Irrigation, "idate", "events", IrrigationEvent),
@@ -99,7 +104,7 @@ _SECTIONS: dict[str, tuple] = {
 }
 # The left-aligned columns
 _LEFT = {"tname", "wsta", "sltx", "id_soil", "sname", "smodel", "cname", "flname", "icname"}
-_LEFT |= {"plname", "irname", "fername", "rename", "hname"}
+_LEFT |= {"plname", "irname", "fername", "rename", "hname", "saname"}
 _ALIASES = {"model": "smodel", "long": "vbose"}  # headers of old files
 # Date columns that may hold days after planting instead, and the fields for those
 _DAYS = {"idate": "iday", "fdate": "fday", "rdate": "rday", "hdate": "hday"}
@@ -136,6 +141,9 @@ def read_filex(path: str | PathLike[str]) -> Experiment:
                 raise ValueError(f"{path}, line {number}: {error}") from None
     if not experiment.treatments:
         raise ValueError(f"{path}: not an experiment file, it has no treatments")
+    # Remember the FileX location to find measurements in FileA and pest data in FileT.
+    # A local path does not belong in the JSON of the experiment.
+    experiment._source_path = Path(path).resolve()
     return experiment
 
 

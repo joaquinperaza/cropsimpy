@@ -26,7 +26,7 @@ from collections.abc import Sequence
 from math import exp
 
 from cropsimpy.core.fortran import NL, as_written, one_based, single
-from cropsimpy.management.experiment import InitialConditions
+from cropsimpy.management.experiment import InitialConditions, SoilAnalysis
 from cropsimpy.management.tillage import TillVals, tillevent
 from cropsimpy.soil.layers import MISSING, lmatch, model_depths
 from cropsimpy.soil.mulch import Mulch
@@ -88,18 +88,50 @@ def _number(value: float | None) -> float:
     return MISSING if value is None else value
 
 
+# The REAL constants of the effects of the organic matter on the soil properties (SOILDYN)
+_R0_01 = single(0.01)
+_R1_E_5 = single(1.0e-5)
+_R4_46E_5 = single(4.46e-5)
+_R0_224 = single(0.224)
+_R2_65 = single(2.65)
+_R1_2 = single(1.2)
+_R1_80 = single(1.80)
+_R0_8 = single(0.8)
+_R0_95 = single(0.95)
+_R0_004966 = single(0.004966)
+_R0_2423 = single(0.2423)
+_R0_002208 = single(0.002208)
+_R0_1434 = single(0.1434)
+_R0_002228 = single(0.002228)
+_R0_02671 = single(0.02671)
+
+
+def _som_pct(somlit: float, bd: float, dlayr: float) -> float:
+    """``SomLit * 1.E-5 / (BD * DLAYR) * 100.``: organic matter, %, in single precision."""
+    f = single
+    return f(f(f(somlit * _R1_E_5) / f(bd * dlayr)) * 100.0)
+
+
+def _bd_calc(som_pct: float) -> float:
+    """``100. / (SOM_PCT / 0.224 + (100. - SOM_PCT) / 2.65)``, in single precision."""
+    f = single
+    return f(100.0 / f(f(som_pct / _R0_224) + f(f(100.0 - som_pct) / _R2_65)))
+
+
 def read_soil(
     soil: Soil,
     mesol: str,
     iswwat: str,
     initial: InitialConditions | None = None,
     iswnit: str = "N",
+    analysis: SoilAnalysis | None = None,
 ) -> tuple[SoilProp, list[float]]:
     """Return the soil of the simulation and its initial water content by layer.
 
     ``mesol`` is the soil layer distribution option, ``iswwat`` the water balance switch and
     ``iswnit`` the nitrogen balance switch. ``initial`` holds the initial conditions of the
-    experiment, if it has them.
+    experiment, if it has them. With nitrogen enabled, ``analysis`` replaces the soil profile
+    data in the layers covered by the analysis.
     """
     # ------------------------------------------------------------------------------------------
     # Input module: IPSOIL_Inp
@@ -181,6 +213,31 @@ def read_soil(
                     raise ValueError("initial soil water greater than 0.75 cm3/cm3")
                 if swinit[layer] < 0.00:
                     swinit[layer] = dul[layer]
+
+    # Input module: IPSLAN, the soil analysis of the experiment. With the nitrogen balance, its
+    # values replace those of the profile in the layers it covers; a column whose first value
+    # is missing is not used.
+    if iswnit == "Y" and analysis is not None and analysis.layers:
+        sabl = [_number(layer.sabl) for layer in analysis.layers]
+
+        def analysed(name: str) -> list[float]:
+            return [_number(getattr(layer, name)) for layer in analysis.layers]
+
+        for name, limit in (("sadm", 10.0), ("saoc", 100.0), ("sani", 10.0)):
+            if any(value > limit for value in analysed(name)):
+                raise ValueError(f"soil analysis: {name.upper()} greater than {limit}")
+        for name, values, lowest in (
+            ("sadm", bd, 0.0),  # Bulk density
+            ("saoc", oc, -1.0e-6),  # Organic carbon, %
+            ("sani", totn, -1.0e-6),  # Total nitrogen, %
+            ("saphw", ph, 0.0),  # pH in water
+        ):
+            given = analysed(name)
+            if given[0] > lowest:
+                matched_values = lmatch(sabl, given, depths)
+                for layer in range(nlayr):
+                    if matched_values[layer] > lowest:
+                        values[layer] = matched_values[layer]
 
     # Input module: INSOIL
     if iswwat != "Y":
@@ -543,18 +600,20 @@ class Soildyn:
         if self.iswwat == "N":
             return
         s = self.soilprop
+        # The changes of the soil properties with the organic matter are differences of
+        # nearly equal numbers (a bulk density changes by its last digits): they are worked out
+        # in single precision, operation by operation, as DSSAT-CSM does. The water limits of a
+        # dry layer are compared with its water content: their last bit decides whether roots
+        # take water from it.
+        f = single
         if self.first:
             # The initial organic matter is not known until the end of the initialization.
             self.somlit_init = list(somlit)
             for layer in range(1, s.nlayr + 1):
-                self.som_pct[layer] = (
-                    somlit[layer] * 1.0e-5 / (s.bd[layer] * s.dlayr[layer]) * 100.0
-                )
+                self.som_pct[layer] = _som_pct(somlit[layer], f(s.bd[layer]), f(s.dlayr[layer]))
                 # A bulk density computed from the organic matter: its change scales the bulk
                 # density that the user gave.
-                self.bd_calc[layer] = 100.0 / (
-                    self.som_pct[layer] / 0.224 + (100.0 - self.som_pct[layer]) / 2.65
-                )
+                self.bd_calc[layer] = _bd_calc(self.som_pct[layer])
             self.som_pct_init = list(self.som_pct)
             self.bd_calc_init = list(self.bd_calc)
             self.first = False
@@ -564,8 +623,8 @@ class Soildyn:
         if self.meinf in ("R", "S", "M"):
             self.mulchcover = mulch.mulchcover
             for layer in range(1, s.nlayr + 1):
-                dsom = somlit[layer] - self.somlit_init[layer]  # kg[OM]/ha
-                if dsom < 0.01:
+                dsom = f(somlit[layer] - self.somlit_init[layer])  # kg[OM]/ha
+                if dsom < _R0_01:
                     # No increase of organic matter: the properties are the initial ones.
                     self.bd_som[layer] = self.bd_init[layer]
                     self.dlayr_som[layer] = self.dlayr_init[layer]
@@ -575,50 +634,52 @@ class Soildyn:
                 else:
                     # The layer thickens with the organic matter added: its mean bulk density
                     # is 0.224 g/cm3 (Adams, 1973).
-                    ddlayr_som = dsom * 4.46e-5  # cm
-                    self.dlayr_som[layer] = self.dlayr_init[layer] + ddlayr_som
+                    # The REAL values of the input module (the soil, as written in its file)
+                    bd_init = f(self.bd_init[layer])
+                    dul_init = f(self.dul_init[layer])
+                    ll_init = f(self.ll_init[layer])
+                    ddlayr_som = f(dsom * _R4_46E_5)  # cm
+                    self.dlayr_som[layer] = f(f(self.dlayr_init[layer]) + ddlayr_som)
 
                     # Organic matter as a percentage, with yesterday's bulk density.
-                    self.som_pct[layer] = (
-                        somlit[layer] * 1.0e-5 / (self.bd_som[layer] * self.dlayr_som[layer])
-                    ) * 100.0
-                    self.bd_calc[layer] = 100.0 / (
-                        self.som_pct[layer] / 0.224 + (100.0 - self.som_pct[layer]) / 2.65
+                    self.som_pct[layer] = _som_pct(
+                        somlit[layer], self.bd_som[layer], self.dlayr_som[layer]
                     )
-                    self.bd_som[layer] = (
-                        self.bd_calc[layer] / self.bd_calc_init[layer] * self.bd_init[layer]
+                    self.bd_calc[layer] = _bd_calc(self.som_pct[layer])
+                    self.bd_som[layer] = f(
+                        f(self.bd_calc[layer] / self.bd_calc_init[layer]) * bd_init
                     )
                     # Limits of the bulk density
-                    self.bd_som[layer] = min(self.bd_som[layer], self.bd_init[layer] * 1.2, 1.80)
-                    self.bd_som[layer] = max(self.bd_som[layer], self.bd_init[layer] * 0.8, 0.95)
-                    dbd_som = self.bd_som[layer] - self.bd_init[layer]
+                    self.bd_som[layer] = min(self.bd_som[layer], f(bd_init * _R1_2), _R1_80)
+                    self.bd_som[layer] = max(self.bd_som[layer], f(bd_init * _R0_8), _R0_95)
+                    dbd_som = f(self.bd_som[layer] - bd_init)
 
                     if layer == 1:
                         self.ds_som[1] = self.dlayr_som[1]
                     else:
-                        self.ds_som[layer] = s.ds[layer - 1] + self.dlayr_som[layer]
+                        self.ds_som[layer] = f(f(s.ds[layer - 1]) + self.dlayr_som[layer])
 
-                    self.som_pct[layer] = (
-                        somlit[layer] * 1.0e-5 / (self.bd_som[layer] * self.dlayr_som[layer])
-                    ) * 100.0
-                    doc = self.som_pct[layer] - self.som_pct_init[layer]
+                    self.som_pct[layer] = _som_pct(
+                        somlit[layer], self.bd_som[layer], self.dlayr_som[layer]
+                    )
+                    doc = f(self.som_pct[layer] - self.som_pct_init[layer])
 
                     # The drained upper limit follows the texture (Gupta and Larson, 1979).
                     if s.coarse[layer]:
-                        ddul_som = 0.004966 * doc - 0.2423 * dbd_som
+                        ddul_som = f(f(_R0_004966 * doc) - f(_R0_2423 * dbd_som))
                     else:
-                        ddul_som = 0.002208 * doc - 0.1434 * dbd_som
-                    if self.dul_init[layer] + ddul_som < self.ll_init[layer]:
+                        ddul_som = f(f(_R0_002208 * doc) - f(_R0_1434 * dbd_som))
+                    if f(dul_init + ddul_som) < ll_init:
                         ddul_som = 0.0  # Unrealistic: the limit is left as it was yesterday.
                     else:
-                        self.dul_som[layer] = self.dul_init[layer] + ddul_som
+                        self.dul_som[layer] = f(dul_init + ddul_som)
 
                     # Lower limit
-                    dll_som = 0.002228 * doc + 0.02671 * dbd_som
-                    if self.ll_init[layer] + dll_som < s.wcr[layer]:
+                    dll_som = f(f(_R0_002228 * doc) + f(_R0_02671 * dbd_som))
+                    if f(ll_init + dll_som) < f(s.wcr[layer]):
                         dll_som = 0.0
                     else:
-                        self.ll_som[layer] = self.ll_init[layer] + dll_som
+                        self.ll_som[layer] = f(ll_init + dll_som)
 
         # The effects of tillage are applied to the values modified by the organic matter.
         if (

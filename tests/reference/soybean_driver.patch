@@ -1,0 +1,478 @@
+--- a/cropsimpy/core/outputs.py
++++ b/cropsimpy/core/outputs.py
+@@ -230,4 +230,6 @@
+     if land.model == "CSCER":
+         return s.idetg != "N" and s.idetl != "0" and land.iswnit == "Y"
++    if land.crop_code == "SB":
++        return s.idetg != "N"  # OPGROW writes PlantGro, PlantC and PlantN together.
+     return s.idetg != "N" and s.idetn != "N"
+
+@@ -299,4 +301,8 @@
+     ("PlantGro.OUT", "daily", _plantgro_written),
+     ("PlantN.OUT", "plant_n", _plantn_written),
++    ("PlantC.OUT", "plant_c", lambda land: land.crop_code == "SB" and _plantgro_written(land)),
++    ("PlantNBal.OUT", "plant_n_balance", lambda land: land.crop_code == "SB" and _nbalsum_written(land)),
++    ("ETPhot.OUT", "etphot", lambda land: land.crop_code == "SB" and land.switches.idetc == "Y"),
++    ("Pest.OUT", "pest", lambda land: land.iswdis == "Y" and land.switches.idetd == "Y"),
+     ("SoilWat.OUT", "soil_water", _soilwat_written),
+     ("ET.OUT", "et", _et_written),
+--- a/cropsimpy/core/reports.py
++++ b/cropsimpy/core/reports.py
+@@ -308,6 +308,7 @@
+                 result.evaluate = record
+                 self.evaluate_file = evaluate_text(record, self.experiment.description, self.now)
+-        if mz is not None and land.wants("EnvSum.OUT"):
+-            env = mz.opstress.env
++        crop_model = mz or plant.crgro
++        if crop_model is not None and land.wants("EnvSum.OUT"):
++            env = crop_model.opstress.env
+             result.env_summary = env_summary_record(
+                 control.run,
+--- a/cropsimpy/core/simulation.py
++++ b/cropsimpy/core/simulation.py
+@@ -18,4 +18,5 @@
+ from dataclasses import dataclass, field
+ from datetime import date, timedelta
++from pathlib import Path
+ from typing import Any
+
+@@ -149,4 +150,8 @@
+     summary: Summary = field(default_factory=Summary)  # End-of-season results
+     soil_water: list[dict[str, float]] = field(default_factory=list)  # SoilWat.OUT
++    plant_c: list[dict[str, float]] = field(default_factory=list)  # PlantC.OUT
++    pest: list[dict[str, float]] = field(default_factory=list)  # Pest.OUT
++    plant_n_balance: dict[str, float] = field(default_factory=dict)  # PlantNBal.OUT
++    etphot: list[dict[str, float]] = field(default_factory=list)  # ETPhot.OUT
+     et: list[dict[str, float]] = field(default_factory=list)  # ET.OUT
+     soil_temperature: list[dict[str, float]] = field(default_factory=list)  # SoilTemp.OUT
+@@ -216,4 +221,5 @@
+     species: Species,
+     co2: Co2Table | None = None,
++    path_t: str | Path | None = None,
+     run: int = 1,
+     outputs: Collection[str] | None = None,
+@@ -349,4 +355,5 @@
+             species=species,
+             co2=co2,
++            path_t=path_t,
+             run=run,
+             outputs=outputs,
+@@ -511,4 +518,5 @@
+         species: Species,
+         co2: Co2Table | None = None,
++        path_t: str | Path | None = None,
+         run: int = 1,
+         outputs: Collection[str] | None = None,
+@@ -610,5 +618,5 @@
+         # CERES-Maize for the damage of ozone, which the other crop models ignore.
+         iswdis = (options.dises or "N").upper()
+-        if iswdis == "Y":
++        if iswdis == "Y" and crop_code != "SB":
+             raise NotImplementedError("pests and diseases (DISES) are not simulated yet")
+
+@@ -757,4 +765,6 @@
+         self.meevp = meevp
+         self.iswdis = iswdis
++        self.path_t = path_t
++        self.latitude = weather.lat if weather is not None else 0.0
+         self.spam = Spam(
+             self.soilprop, crop_code, iswwat, meevp, meinf, mesev, metmp,
+@@ -904,4 +914,17 @@
+         options, management = controls.options, controls.management
+         iswnit = self.iswnit
++        planting = experiment.planting(trt.mp)
++        path_t = self.path_t
++        mepho = "C"
++        if self.crop_code == "SB":
++            mepho = (controls.methods.photo or "L").upper()
++            source = getattr(experiment, "_source_path", None)
++            if source is not None:
++                if self.iswdis == "Y" and path_t is None:
++                    path_t = source.with_suffix(".SBT")
++                if not self.observed and source.with_suffix(".SBA").is_file():
++                    from cropsimpy.io.observed import read_observed_text
++
++                    self.observed = read_observed_text(source.with_suffix(".SBA"))
+         self.plant = Plant(
+             PlantSetup(
+@@ -911,5 +934,5 @@
+                 ecotype=ecotype,
+                 species=species,
+-                planting=experiment.planting(trt.mp),
++                planting=planting,
+                 management=management,
+                 harvest=experiment.harvest(trt.mh),
+@@ -928,4 +951,12 @@
+                 automatic_harvest=controls.harvest,
+                 meevp=self.meevp,
++                mepho=mepho,
++                isimi=controls.general.start or "S",
++                iswsym=(options.symbi or "N").upper(),
++                initial=experiment.initial_condition(trt.ic),
++                latitude=self.latitude,
++                path_t=Path(path_t) if path_t is not None else None,
++                treatment_number=trt.n,
++                frop=self.frop,
+                 **_cscer_run(experiment, trt, controls),
+             )
+@@ -940,5 +971,12 @@
+             # HRes_Ceres leaves residues to the next crop only in a sequence
+             self.plant.mzcer.rnmode = self.control.rnmode
+-        self.crop = self.plant.cscer if self.model == "CSCER" else self.plant.mzcer
++        self.crop = self.plant.cscer or self.plant.mzcer or self.plant.crgro
++        self.etphot = None
++        if self.plant.crgro is not None and mepho == "L":
++            from cropsimpy.crops.crgro.inputs import planting_inputs
++            from cropsimpy.spam.etphot import ETPhot
++
++            rows = planting_inputs(planting)
++            self.etphot = ETPhot(cultivar, species, rows["rowspc"], rows["azir"], self.soilprop)
+         self.plant.set_yrplt(self.yrplt)
+         # The crop coefficients of the species for the ASCE evapotranspiration methods.
+@@ -992,4 +1030,6 @@
+         season of a seasonal run after the first, which no ``RUNINIT`` precedes.
+         """
++        if self.plant.crgro is not None and old.crgro is not None:
++            self.plant.crgro.carry_over(old.crgro, season)
+         new_cscer, old_cscer = self.plant.cscer, old.cscer
+         if new_cscer is not None and old_cscer is not None:
+@@ -1300,4 +1340,18 @@
+             watbal.upflow = spam.upflow
+
++        # SPAM calls ETPHOT for leaf-level photosynthesis after computing the potential
++        # transpiration. The canopy is that of yesterday's integration.
++        if self.etphot is not None:
++            state = plant.crgro.state
++            self.etphot.rate(
++                wvars, watbal.sw, self.das, plant.xlai, plant.canht, state.canwh,
++                state.pltpop, state.rnitp, state.slaad, state.excess, state.nr5,
++                state.dxr57, state.xpod, spam.eop, spam.trwup, self.iswwat, state.pstres1,
++                xhlai=plant.xhlai, pdla=state.pdla, betals=state.betals,
++            )  # fmt: skip
++            if plant.xhlai > 0.0:
++                # SPAM overwrites total evaporation with that of the soil after ETPHOT.
++                spam.evap = spam.es
++
+         # Crop: before planting it only sets its leaf area and its roots to zero.
+         plant.rate(self._plant_day())
+@@ -1324,4 +1378,9 @@
+             trwup=spam.trwup,
+             yrend=self.yrend,
++            pg=self.etphot.pg if self.etphot is not None else 0.0,
++            agefac=self.etphot.agefac if self.etphot is not None else 1.0,
++            pcinpd=self.etphot.pcinpd if self.etphot is not None else 0.0,
++            tgro=self.wvars.tairhr,
++            tgroav=self.wvars.tgroav,
+         )
+
+@@ -1385,4 +1444,6 @@
+         every = EVERY_FROP.output(das, frop)
+         first = EVERY_FROP_AND_FIRST_DAY.output(das, frop)
++        if self.etphot is not None:
++            result.etphot.append(self.etphot.daily_output(self.yrdoy, self.das))
+         if first:
+             result.weather.append(self.weathr.daily_output(self.yrdoy, das))
+@@ -1443,4 +1504,8 @@
+             if growth is not None:
+                 result.daily.append(growth)
++            if self.plant.crgro is not None:
++                result.plant_c.append(self.plant.crgro.plant_c)
++                if self.plant.crgro.pest_output:
++                    result.pest.append(self.plant.crgro.pest_output)
+             # CERES-Maize writes PlantN.OUT, full of zeros, without a nitrogen balance too.
+             if nitrogen is not None and (self.iswnit == "Y" or self.model != "CSCER"):
+@@ -1665,4 +1730,10 @@
+             self.yrdoy, self.totir, self.irrig.totir, self.spam.cep, self.fertdata.amtfer
+         )
++        if self.plant.crgro is not None:
++            from cropsimpy.crops.crgro.n_balance import plant_n_balance
++
++            result.plant_n_balance = plant_n_balance(
++                self.plant.crgro.state, outputs=self._inputs[2].outputs
++            )
+         # OPSUM writes the start of the simulation, the planting date of the management module
+         # (LAND passes its YRPLT to OPSUM, whatever the crop did), and the last day of the
+--- a/cropsimpy/crops/plant.py
++++ b/cropsimpy/crops/plant.py
+@@ -6,5 +6,5 @@
+ uptake of nitrogen, senesced matter, residues left at harvest and the date of maturity.
+
+-Two models are ported:
++Three models are ported:
+
+ | Model   | Crops         | Fortran interface                                    |
+@@ -12,4 +12,5 @@
+ | `CSCER` | wheat, barley | ``CSCERES_Interface`` and ``CSCER``                    |
+ | `MZCER` | maize         | ``MZ_CERES``                                           |
++| `CRGRO` | soybean       | ``CROPGRO``                                           |
+
+ They differ in more than their equations. CSCER computes its rates in the ``RATE`` phase and
+@@ -18,14 +19,16 @@
+ ends when the management module says so, from the maturity date it reports; only its roots
+ senesce into the soil during the season, and in a single season it leaves no harvest residues
+-to the soil. Both leave the uptake of water to the soil-plant-atmosphere module, and both
+-give it their extinction coefficient for the partition of the evapotranspiration and the
+-height of their canopy, which some methods of evapotranspiration use (CSCER in centimetres and
+-CERES-Maize in metres: ``PLANT`` passes them on as they come).
++to the soil. CROPGRO receives hourly photosynthesis and temperature from SPAM, and returns
++the canopy, roots and senesced matter after integration. All three leave water uptake to SPAM
++and give it their extinction coefficients and canopy height. ``PLANT`` passes the height on in
++the units of each model, centimetres for CSCER and metres for CERES-Maize and CROPGRO.
+
+ Fortran source: ``Plant/plant.for`` (``PLANT``, ``READ_ASCE_KT``),
+-``Plant/CERES-Wheat_Barley/CSCERES_Interface.for`` and ``Plant/CERES-Maize/MZ_CERES.for``.
++``Plant/CERES-Wheat_Barley/CSCERES_Interface.for``, ``Plant/CERES-Maize/MZ_CERES.for`` and
++``Plant/CROPGRO/CROPGRO.for``.
+ """
+
+-from dataclasses import dataclass
++from dataclasses import dataclass, field
++from pathlib import Path
+
+ from cropsimpy.core.dates import to_yrdoy
+@@ -40,4 +43,5 @@
+     Fertilizer,
+     Harvest,
++    InitialConditions,
+     Planting,
+     SimulationManagement,
+@@ -47,7 +51,7 @@
+
+ # The crop model that simulates each crop when the experiment does not name one.
+-DEFAULT_MODELS = {"WH": "CSCER", "BA": "CSCER", "MZ": "MZCER"}
++DEFAULT_MODELS = {"WH": "CSCER", "BA": "CSCER", "MZ": "MZCER", "SB": "CRGRO"}
+ # Crops that each model simulates.
+-MODEL_CROPS = {"CSCER": ("WH", "BA"), "MZCER": ("MZ",)}
++MODEL_CROPS = {"CSCER": ("WH", "BA"), "MZCER": ("MZ",), "CRGRO": ("SB",)}
+
+
+@@ -77,6 +81,6 @@
+     """What a crop model needs to know about the run."""
+
+-    model: str  # Crop model: "CSCER" or "MZCER"; "CRGRO" for a fallow
+-    crop_code: str  # "WH", "BA", "MZ"; "FA" for a fallow
++    model: str  # Crop model: "CSCER", "MZCER" or "CRGRO"
++    crop_code: str  # "WH", "BA", "MZ", "SB"; "FA" for a fallow
+     cultivar: Cultivar | None  # A fallow has no genotype
+     ecotype: Ecotype | None
+@@ -99,4 +103,12 @@
+     automatic_harvest: AutomaticHarvest | None = None  # Window of the automatic harvest
+     meevp: str = "R"  # Method of evapotranspiration (simulation option EVAPO)
++    mepho: str = "C"  # Canopy or leaf-level photosynthesis
++    isimi: str = "S"  # Start of the simulation
++    iswsym: str = "N"  # Symbiotic nitrogen fixation
++    initial: InitialConditions | None = None
++    latitude: float = 0.0
++    path_t: Path | None = None  # FileT pest observations
++    treatment_number: int = 1
++    frop: int = 1  # Output interval for mean stress factors
+     # The run, which the outputs of CSCER name
+     excode: str = ""  # Experiment code and crop, e.g. "KSAS8101WH"
+@@ -132,4 +144,9 @@
+     trwup: float  # Potential root water uptake, cm/d
+     yrend: int = -99  # Last day of the season, once the management module knows it
++    pg: float = 0.0  # Gross photosynthesis from ETPHOT
++    agefac: float = 1.0  # Reduction of leaf photosynthesis with age
++    pcinpd: float = 0.0  # Percentage of PAR intercepted
++    tgro: list[float] = field(default_factory=lambda: [0.0] * 25)  # Hourly growth temperatures
++    tgroav: float = 0.0  # Mean growth temperature, deg C
+
+
+@@ -234,4 +251,5 @@
+         self.cscer: cscer.Cscer | None = None
+         self.mzcer: mzcer.Mzcer | None = None
++        self.crgro = None
+         self.fallow = setup.crop_code == "FA"  # No crop: the crop model is never called
+         if self.fallow:
+@@ -336,4 +354,8 @@
+                 self._mzcer_layers(),
+             )
++        elif self.model == "CRGRO":
++            from cropsimpy.crops.crgro.model import Crgro
++
++            self.crgro = Crgro(setup)
+         else:
+             raise NotImplementedError(f"crop model {self.model!r} is not ported yet")
+@@ -399,4 +421,6 @@
+         if self.mzcer is not None:
+             self.mzcer.state.yrplt = yrplt
++        if self.crgro is not None:
++            self.crgro.state.yrplt = yrplt
+
+     def set_mdate(self, mdate: int) -> None:
+@@ -408,4 +432,6 @@
+         if self.mzcer is not None:
+             self.mzcer.state.mdate = mdate
++        if self.crgro is not None:
++            self.crgro.state.mdate = mdate
+
+     @property
+@@ -416,4 +442,6 @@
+         if self.mzcer is not None:
+             return self.mzcer.state.stgdoy
++        if self.crgro is not None:
++            return self.crgro.state.stgdoy
+         return [9999999] * 21
+
+@@ -440,4 +468,19 @@
+             self.xhlai = state.xhlai
+             self.rlv = state.rlv
++        elif self.crgro is not None:
++            self._crgro_canopy()
++
++    def _crgro_canopy(self) -> None:
++        """Transfer the canopy and root properties shared with SPAM and the soil."""
++        state = self.crgro.state
++        self.eoratio = state.eoratio
++        self.ktrans = state.ktrans
++        self.ksevap = state.ksevap
++        self.pormin = state.pormin
++        self.rwumx = state.rwumx
++        self.xlai = state.xlai
++        self.xhlai = state.xhlai
++        self.canht = state.canht
++        self.rlv = state.rlv
+
+     def rate(self, day: PlantDay) -> None:
+@@ -487,4 +530,6 @@
+             # CERES-Maize has no rates: it computes everything when it integrates.
+             self.mzcer.rate()
++        elif self.crgro is not None:
++            self.crgro.rate(day)
+
+     def integr(self, day: PlantDay) -> None:
+@@ -536,4 +581,15 @@
+             self.mdate = state.mdate
+             self.cropstatus = state.cropstatus
++        elif self.crgro is not None:
++            self.crgro.integr(day)
++            self._crgro_canopy()
++            state = self.crgro.state
++            self.unh4 = list(state.unh4)
++            self.uno3 = list(state.uno3)
++            self.senesce = list(state.senesce_reswt)
++            self.senesce_n = list(state.senesce_rese)
++            self.senesce_lig = list(state.senesce_reslig)
++            self.mdate = state.mdate
++            self.cropstatus = state.cropstatus
+
+         # The canopy height is a variable that PLANT and the crop model share. With the
+@@ -559,4 +615,6 @@
+                 return None, None
+             return self.cscer.daily_output(), self.cscer.daily_output_n()
++        if self.crgro is not None:
++            return self.crgro.output(day)
+         assert self.mzcer is not None
+         return self.mzcer.output(self._mzcer_environment(day), frop)
+@@ -590,4 +648,11 @@
+             summary = self.cscer.summary(totir_crop, self.harvested)
+             self.bwah_sent = self.cscer.bwah_sent
++            return summary
++        if self.crgro is not None:
++            from cropsimpy.crops.crgro.evaluate import evaluate
++
++            self.evaluation = evaluate(self.crgro.state, **self.evaluate_inputs)
++            summary = self.crgro.summary(yrdoy, totir, cep, cumnit)
++            self.bwah_sent = summary["BWAH"] / 10.0
+             return summary
+         assert self.mzcer is not None
+--- a/cropsimpy/io/filex.py
++++ b/cropsimpy/io/filex.py
+@@ -230,4 +230,5 @@
+     if not experiment.treatments:
+         raise ValueError(f"{path}: not an experiment file, it has no treatments")
++    experiment._source_path = Path(path).resolve()
+     return experiment
+
+--- a/cropsimpy/management/fertilizer.py
++++ b/cropsimpy/management/fertilizer.py
+@@ -245,5 +245,5 @@
+             fmcd = (application.fmcd or "").strip()
+             try:
+-                fertyp = int(fmcd[2:5])
++                fertyp = int(fmcd.rjust(5)[2:5])
+             except ValueError:
+                 raise ValueError(f"fertilizer code {fmcd!r} is not valid") from None
+@@ -268,5 +268,5 @@
+             facd = (application.facd or "").strip()
+             try:
+-                metfer = int(facd[2:5])
++                metfer = int(facd.rjust(5)[2:5])
+             except ValueError:
+                 metfer = 1
+--- a/cropsimpy/management/irrigation.py
++++ b/cropsimpy/management/irrigation.py
+@@ -203,4 +203,6 @@
+                 else:
+                     if event.idate is None:
++                        if event.iday is None and event.irval == 0.0 and irrcod <= 6:
++                            continue
+                         raise ValueError("an irrigation has no date")
+                     idlapl = to_yrdoy(event.idate)
+--- a/cropsimpy/weather/weathr.py
++++ b/cropsimpy/weather/weathr.py
+@@ -117,4 +117,9 @@
+     cpred: float = 0.0  # Precipitation since the start of the season, mm
+     # Hourly values. Index 0 is not used: hour 1 ends at 1 h and hour 24 at midnight.
++    azzon: list[float] = field(default_factory=lambda: [0.0] * (TS + 1))  # Solar azimuth, deg
++    beta: list[float] = field(default_factory=lambda: [0.0] * (TS + 1))  # Solar elevation, deg
++    parhr: list[float] = field(default_factory=lambda: [0.0] * (TS + 1))  # PAR, umol m-2 s-1
++    frdifp: list[float] = field(default_factory=lambda: [0.0] * (TS + 1))  # Diffuse fraction of PAR
++    frdifr: list[float] = field(default_factory=lambda: [0.0] * (TS + 1))  # Diffuse solar fraction
+     tairhr: list[float] = field(default_factory=lambda: [0.0] * (TS + 1))  # Temperature, deg C
+     radhr: list[float] = field(default_factory=lambda: [0.0] * (TS + 1))  # Radiation, J m-2 s-1
+@@ -180,4 +185,39 @@
+         return sinb * (1.0 + 0.4 * sinb) * srad * 1.0e6 / isinb
+     return 0.0
++
++
++def fracd(
++    beta: float, clouds: float, hs: float, radhr: float, s0n: float, sndn: float, snup: float
++) -> tuple[float, float]:
++    """Diffuse fractions of photon flux and solar radiation (``FRACD``, Spitters 1986)."""
++    if not snup < hs < sndn:
++        return 1.0, 1.0
++    sinb = sin(RAD * beta)
++    cosb = cos(RAD * beta)
++    cos90b = cos(RAD * (90.0 - beta))
++    s0 = s0n * sinb
++    amtrh = radhr / s0
++    if amtrh < 5.0:
++        frdfh = min(0.156 + 0.86 / (1.0 + exp(11.1 * (amtrh - 0.53))), 1.0)
++    else:
++        frdfh = 0.156
++    sdf = radhr * frdfh
++    # Circumsolar diffuse radiation acts as direct radiation.
++    corr = (1.0 - clouds) * cos90b**2 * cosb**3
++    sdf = sdf / (1.0 + corr)
++    frdifr = sdf / radhr if radhr > 0.0 else 0.0
++    frdifp = (1.0 + 0.3 * (1.0 - clouds)) * frdifr
++    return min(max(frdifp, 0.0), 1.0), min(max(frdifr, 0.0), 1.0)
++
++
++def hpar(hs: float, par: float, radhr: float, sndn: float, snup: float, srad: float) -> float:
++    """Hourly PAR, umol per square metre per second (``HPAR``)."""
++    if not snup < hs < sndn:
++        return 0.0
++    if par > 1.0e-4:
++        return radhr * par / srad
++    # HPAR estimates PAR from radiation before HMET assigns a missing daily PAR.
++    parfac = (0.43 + 0.12 * exp(-srad / 2.8)) * 4.6
++    return radhr * parfac
+
+
+@@ -1134,8 +1174,12 @@
+         for h in range(1, TS + 1):
+             hs = float(h) * (24.0 / TS)
+-            _azzon, beta = hang(v.dec, hs, v.xlat)
++            v.azzon[h], v.beta[h] = hang(v.dec, hs, v.xlat)
+             tairhr = htemp(v.dayl, hs, v.sndn, v.snup, v.tmax, v.tmin)
+             v.tairhr[h] = tairhr
+-            v.radhr[h] = hrad(beta, hs, v.isinb, v.sndn, v.snup, v.srad)
++            v.radhr[h] = hrad(v.beta[h], hs, v.isinb, v.sndn, v.snup, v.srad)
++            v.frdifp[h], v.frdifr[h] = fracd(
++                v.beta[h], v.clouds, hs, v.radhr[h], v.s0n, v.sndn, v.snup
++            )
++            v.parhr[h] = hpar(hs, v.par, v.radhr[h], v.sndn, v.snup, v.srad)
+             tavg += tairhr
+             if h >= v.snup and h <= v.sndn:

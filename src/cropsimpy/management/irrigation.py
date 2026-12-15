@@ -157,8 +157,7 @@ class Irrig:
             dsoilx = _or_missing(level.idep)
             thetcx = _or_missing(level.ithr)
             airamx = _or_missing(level.iamt)
-            if airamx < 0.0:
-                airamx = 0.0
+            airamx = max(airamx, 0.0)
             if effirx <= 0.0:
                 effirx = 1.0
             if dsoilx <= 0.0:
@@ -182,6 +181,10 @@ class Irrig:
                     )
                 else:
                     if event.idate is None:
+                        # Old FileX schedules may end with a zero-amount irrigation on
+                        # day 000 of the next year. IRRIG never reaches that date.
+                        if event.iday is None and event.irval == 0.0 and irrcod <= 6:
+                            continue
                         raise ValueError("an irrigation has no date")
                     idlapl = to_yrdoy(event.idate)
                 if iirri == "R" and idlapl < yrsim:
@@ -339,8 +342,7 @@ class Irrig:
                     self.irinc = self.irinc + 1
                     # The water used in the growth stage starts again.
                     self.gswatused = 0.0
-            if self.irinc > self.ngsirrigs:
-                self.irinc = self.ngsirrigs
+            self.irinc = min(self.irinc, self.ngsirrigs)
 
             k = self.irinc - 1
             dsoil = self.imdep[k]
@@ -404,9 +406,7 @@ class Irrig:
                         else:
                             irrapl = max(0.0, airamt)
 
-                if irrapl > avwatt:
-                    # No more than the water available
-                    irrapl = avwatt
+                irrapl = min(irrapl, avwatt)  # No more than the water available
 
                 if self.airrcod in (1, 2, 3, 4, 6):
                     self.til_irr = self.til_irr + irrapl

@@ -4,7 +4,7 @@ Each day every module is asked for its rates, then to integrate them and then fo
 in the order in which DSSAT-CSM calls them: weather, management, soil, soil-plant-atmosphere
 and crop.
 
-The driver runs wheat and barley (the model CSCER) and maize (CERES-Maize, MZCER), with or
+The driver runs wheat and barley (CSCER), maize (MZCER) and soybean (CROPGRO, CRGRO), with or
 without the soil water balance (simulation option ``WATER``) and, with it, with or without the
 nitrogen balance (``NITRO``). `cropsimpy.crops.plant` chooses the crop model.
 
@@ -15,6 +15,8 @@ order of the module calls), ``Soil/SOIL.for`` (the order of the soil processes) 
 
 from dataclasses import dataclass, field
 from datetime import date, timedelta
+from os import PathLike
+from pathlib import Path
 
 from cropsimpy.core.dates import incyd, to_yrdoy, yr_doy
 from cropsimpy.core.fortran import NL, nint
@@ -58,7 +60,12 @@ class SimulationResult:
     nitrogen balance ``soil_n`` and ``n2o`` are, and so is ``n_balance``, the nitrogen balance
     of the soil over the season; ``plant_n`` is then empty for wheat and barley and holds zeros
     for maize, as in DSSAT. The variables of ``daily`` and ``plant_n`` are those of the crop
-    model: CERES-Maize does not write the ones of wheat and barley.
+    model. Soybean also reports hourly photosynthesis aggregated by day in ``etphot``,
+    daily carbon in ``plant_c``, pest damage in ``pest`` when enabled, and plant nitrogen
+    at harvest in ``plant_n_balance`` when the nitrogen report is enabled. The ``evaluate``
+    record pairs simulated soybean values with measurements from FileA. The driver
+    retains every crop day. On output dates, soybean stress factors are means over the
+    configured reporting interval (``FROPT``).
 
     Examples:
         Follow the crop through the season. The daily records hold the variables DSSAT writes to
@@ -107,13 +114,20 @@ class SimulationResult:
     summary: Summary = field(default_factory=Summary)  # End-of-season results
     soil_water: list[dict[str, float]] = field(default_factory=list)  # SoilWat.OUT
     et: list[dict[str, float]] = field(default_factory=list)  # ET.OUT
+    etphot: list[dict[str, float]] = field(default_factory=list)  # ETPhot.OUT
     soil_temperature: list[dict[str, float]] = field(default_factory=list)  # SoilTemp.OUT
     weather: list[dict[str, float]] = field(default_factory=list)  # Weather.OUT
+    plant_c: list[dict[str, float]] = field(default_factory=list)  # PlantC.OUT
+    pest: list[dict[str, float]] = field(default_factory=list)  # Pest.OUT
     plant_n: list[dict[str, float]] = field(default_factory=list)  # PlantN.OUT
     soil_n: list[dict[str, float]] = field(default_factory=list)  # SoilNi.OUT
     n2o: list[dict[str, float]] = field(default_factory=list)  # N2O.OUT
     mulch: list[dict[str, float]] = field(default_factory=list)  # Mulch.OUT
+    plant_n_balance: dict[str, float] = field(default_factory=dict)  # PlantNBal.OUT
     n_balance: dict[str, float] = field(default_factory=dict)  # SoilNBalSum.OUT
+    evaluate: dict[str, object] = field(default_factory=dict)  # Evaluate.OUT
+    run: int = 1
+    trtnum: int = 0
 
 
 def simulate(
@@ -126,12 +140,17 @@ def simulate(
     ecotype: Ecotype,
     species: Species,
     co2: Co2Table | None = None,
+    path_t: str | PathLike[str] | None = None,
+    run: int = 1,
 ) -> SimulationResult:
     """Simulate one treatment of an experiment and return its daily and final results.
 
     The experiment says what was done: planting, fertilizer, irrigation and the simulation
     options. The weather, the soil and the genotype are given as objects, so any of them can be
-    changed before the run.
+    changed before the run. For soybean with ``DISES = Y``, ``path_t`` gives the FileT pest
+    observations. When omitted, the driver looks beside the original experiment file for
+    a file with the same name and the extension ``.SBT``. Soybean evaluation uses ``.SBA``
+    measurements beside the experiment when available. ``run`` labels the report.
 
     Examples:
         These examples run in your browser: edit the code and press **Run**. The files they
@@ -238,6 +257,8 @@ def simulate(
         ecotype=ecotype,
         species=species,
         co2=co2,
+        path_t=path_t,
+        run=run,
     )
     result = SimulationResult()
     land.run(Phase.SEASINIT, result)
@@ -268,8 +289,15 @@ class Land:
         ecotype: Ecotype,
         species: Species,
         co2: Co2Table | None = None,
+        path_t: str | PathLike[str] | None = None,
+        run: int = 1,
     ) -> None:
         trt = experiment.treatment(treatment)
+        self.run_number = run
+        self.trt = trt
+        self.excode = experiment.name[:10]
+        source = getattr(experiment, "_source_path", None)
+        self.filea = source.with_suffix(".SBA") if source is not None else None
         controls = experiment.simulation_control(trt.sm)
         planting = experiment.planting(trt.mp)
         entry = experiment.cultivar(trt.cu)
@@ -306,6 +334,10 @@ class Land:
         meevp = (methods.evapo or " ").upper()
         meinf = (methods.infil or " ").upper()
         if meevp == "Z":
+            if crop_code == "SB":
+                raise NotImplementedError(
+                    "hourly energy balance (EVAPO = Z) is not simulated yet for soybean"
+                )
             # DSSAT-CSM refuses it too, with or without a water balance: the hourly energy
             # balance needs the leaf-level photosynthesis (PHOTO = L), which the input module
             # changes to C for any model but CROPGRO.
@@ -325,8 +357,11 @@ class Land:
         self.mulch_effects = meinf in ("R", "S", "M")
         if iswnit == "Y" and "Y" in (options.phosp, options.potas):
             raise NotImplementedError("phosphorus and potassium are not simulated yet")
-        if (options.dises or "N") != "N":
-            raise NotImplementedError("pests and diseases (DISES) are not simulated yet")
+        iswdis = (options.dises or "N").upper()
+        if iswdis != "N" and (crop_code != "SB" or iswdis != "Y"):
+            raise NotImplementedError(
+                f"pests and diseases (DISES = {iswdis}) are not simulated for {crop_code}"
+            )
 
         field_ = experiment.field(trt.fl)
         initial = experiment.initial_condition(trt.ic)
@@ -351,7 +386,11 @@ class Land:
 
         # The modules
         self.weathr = Weathr(weather, WthMod(experiment.environment(trt.me)))
-        self.soilprop, sw = read_soil(soil, mesol, iswwat, initial, iswnit)
+        try:
+            analysis = experiment.soil_analysis(trt.sa)
+        except KeyError:
+            raise NotImplementedError("the treatment refers to missing soil analyses") from None
+        self.soilprop, sw = read_soil(soil, mesol, iswwat, initial, iswnit, analysis)
         self.mulch = Mulch()
         # Tillage option (IPSIM): in capitals, and N if it is blank. Y and R switch it on.
         iswtil = (options.till or "N").upper()
@@ -409,6 +448,16 @@ class Land:
             controls.planting,
         )
         self.yrend = -99  # Last day of the season, once it is known
+        mepho = (methods.photo or "L").upper() if crop_code == "SB" else "C"
+        if iswdis == "Y" and path_t is None and source is not None:
+            path_t = source.with_suffix(".SBT")
+        # IPSIM uses an interval of three when the output line is absent.
+        self.output_controls = controls.outputs
+        self.frop = 3 if controls.outputs is None else (controls.outputs.fropt or 0)
+        if controls.outputs and controls.outputs.vbose in ("A", "D"):
+            self.frop = 1
+        if self.frop <= 0:
+            self.frop = 10
         self.plant = Plant(
             PlantSetup(
                 model=model,
@@ -428,14 +477,29 @@ class Land:
                 nitro=options.nitro,
                 iswpho=(options.phosp or "N") if iswnit == "Y" else "N",
                 iswpot=(options.potas or "N") if iswnit == "Y" else "N",
-                iswdis=options.dises or "N",
+                iswdis=iswdis,
                 harvfrac=self.authar.harvfrac if model != "CSCER" else (1.0, 0.0),
                 automatic_planting=controls.planting,
                 automatic_harvest=controls.harvest,
                 meevp=meevp,
+                mepho=mepho,
+                isimi=controls.general.start or "S",
+                iswsym=(options.symbi or "N").upper(),
+                initial=initial,
+                latitude=weather.lat,
+                path_t=Path(path_t) if path_t is not None else None,
+                treatment_number=trt.n,
+                frop=self.frop,
             )
         )
-        self.crop = self.plant.cscer if model == "CSCER" else self.plant.mzcer
+        self.crop = self.plant.cscer or self.plant.mzcer or self.plant.crgro
+        self.etphot = None
+        if self.plant.crgro is not None and mepho == "L":
+            from cropsimpy.crops.crgro.inputs import planting_inputs
+            from cropsimpy.spam.etphot import ETPhot
+
+            rows = planting_inputs(planting)
+            self.etphot = ETPhot(cultivar, species, rows["rowspc"], rows["azir"], self.soilprop)
         self.plant.set_yrplt(self.yrplt)
         # The crop coefficients of the species for the ASCE evapotranspiration methods.
         self.spam.petstate.skc = self.plant.skc
@@ -482,6 +546,8 @@ class Land:
         return self._co2_table.base if self._co2_table.base > 1.0 else DEFAULT_CO2
 
     def _seasinit(self, result: SimulationResult) -> None:
+        result.run = self.run_number
+        result.trtnum = self.trt.n
         # Weather: that of the day before the start, with the day length of the start date.
         self.wvars = self.weathr.seasinit(self.start, self._co2(self.yrsim))
 
@@ -505,7 +571,7 @@ class Land:
                 result.mulch.append(self._mulch_record(incyd(self.yrsim, -1), 0))
 
         # Soil-plant-atmosphere
-        if self.iswwat == "Y":
+        if self.iswwat == "Y" or self.plant.crgro is not None:
             self.spam.seasinit(self.watbal.sw, self.wvars, self.yrsim % 1000)
 
         # Crop: its extinction coefficient partitions the potential evapotranspiration.
@@ -616,10 +682,8 @@ class Land:
                 tdlno=watbal.tiledrain.tdlno,
             )
 
-        # Soil-plant-atmosphere. Without a water balance DSSAT-CSM still computes the soil
-        # temperature, which the crop model only uses to decide an automatic planting: it is
-        # not computed here.
-        if self.iswwat == "Y":
+        # CROPGRO also receives the soil temperature in potential production.
+        if self.iswwat == "Y" or plant.crgro is not None:
             spam.rate(
                 yrdoy % 1000,
                 plant.ksevap,
@@ -646,6 +710,20 @@ class Land:
                 # of each layer: the soil sees it tomorrow.
                 watbal.upflow = spam.upflow
 
+        # SPAM calls ETPHOT for leaf-level photosynthesis after computing the potential
+        # transpiration. The canopy is that of yesterday's integration.
+        if self.etphot is not None:
+            state = plant.crgro.state
+            self.etphot.rate(
+                wvars, watbal.sw, self.das, plant.xlai, plant.canht, state.canwh,
+                state.pltpop, state.rnitp, state.slaad, state.excess, state.nr5,
+                state.dxr57, state.xpod, spam.eop, spam.trwup, self.iswwat, state.pstres1,
+                xhlai=plant.xhlai, pdla=state.pdla, betals=state.betals,
+            )  # fmt: skip
+            if plant.xhlai > 0.0:
+                # SPAM overwrites total evaporation with that of the soil after ETPHOT.
+                spam.evap = spam.es
+
         # Crop: before planting it only sets its leaf area and its roots to zero.
         plant.rate(self._plant_day())
 
@@ -660,7 +738,7 @@ class Land:
             weather=self.wvars,
             snow=watbal.snow,
             sw=watbal.sw,
-            st=spam.st if self.iswwat == "Y" else self._zeros1,
+            st=spam.st,
             no3=soilni.no3_plant if soilni is not None else self._zeros1,
             nh4=soilni.nh4_plant if soilni is not None else self._zeros1,
             eo=spam.eo,
@@ -670,6 +748,11 @@ class Land:
             evap=spam.evap,
             trwup=spam.trwup,
             yrend=self.yrend,
+            pg=self.etphot.pg if self.etphot is not None else 0.0,
+            agefac=self.etphot.agefac if self.etphot is not None else 1.0,
+            pcinpd=self.etphot.pcinpd if self.etphot is not None else 0.0,
+            tgro=self.wvars.tairhr,
+            tgroav=self.wvars.tgroav,
         )
 
     def _integr(self) -> None:
@@ -719,6 +802,8 @@ class Land:
     def _output(self, result: SimulationResult) -> None:
         wvars = self.wvars
         result.weather.append(self.weathr.daily_output(self.das))
+        if self.etphot is not None:
+            result.etphot.append(self.etphot.daily_output(self.yrdoy, self.das))
         if self.iswwat == "Y":
             result.soil_water.append(self.watbal.daily_output(self.day, self.das, self.mulch))
             result.et.append(
@@ -736,6 +821,10 @@ class Land:
         if self.planted:
             growth, nitrogen = self.plant.output(self._plant_day())
             result.daily.append(growth)
+            if self.plant.crgro is not None:
+                result.plant_c.append(self.plant.crgro.plant_c)
+                if self.plant.crgro.pest_output:
+                    result.pest.append(self.plant.crgro.pest_output)
             # CERES-Maize writes PlantN.OUT, full of zeros, without a nitrogen balance too.
             if self.iswnit == "Y" or self.model != "CSCER":
                 result.plant_n.append(nitrogen)
@@ -758,6 +847,27 @@ class Land:
         result.summary = self.plant.seasend(
             self.yrdoy, self.totir, self.irrig.totir, self.spam.cep, self.fertdata.amtfer
         )
+        if self.plant.crgro is not None:
+            from cropsimpy.crops.crgro.evaluate import evaluate, read_filea
+            from cropsimpy.crops.crgro.n_balance import plant_n_balance
+
+            observed = read_filea(self.filea) if self.filea and self.filea.is_file() else ()
+            evaluation = evaluate(self.plant.crgro.state, observed, self.trt.n, self.autplt.iplti)
+            result.evaluate = evaluation.record(
+                self.run_number, self.excode, self.trt.n, self.trt.r
+            )
+
+            result.plant_n_balance = plant_n_balance(
+                self.plant.crgro.state, outputs=self.output_controls
+            )
+            result.summary.values.update(
+                {
+                    "SDAT": self.yrsim,
+                    "HYEAR": self.yrdoy // 1000,
+                    "IR#M": self.irrig.nap,
+                    "IRCM": self.irrig.totir,
+                }
+            )
         if self.model != "CSCER" and self.plant.cropstatus <= 0:
             # The crop did not say how it ended: the harvest does.
             result.summary.values["CRST"] = self.authar.cropstatus
@@ -804,8 +914,6 @@ def _check_water_options(
         raise NotImplementedError(
             "soil organic matter method MESOM = P (CENTURY) is not simulated yet: use G"
         )
-    if trt.sa:
-        raise NotImplementedError("soil analyses (treatment factor SA) are not used yet")
 
 
 def _or_missing(value: float | None) -> float:

@@ -1,0 +1,298 @@
+*SOILS: General DSSAT Soil Input File
+! DSSAT v4.8; 11/22/2024
+!
+! Standard Soil Profiles
+!
+! The following generic information was developed by A.J. Gijsman:
+!
+! - BD was estimated as BD = 100 / (SOM% / 0.224 + (100 - SOM%) / mineral BD)
+!   (Adams, 1973; Rawls and Brakensiek, 1985).
+! - LL and DUL are according to Saxton et al., 1986.
+! - SAT was taken as a fraction of porosity (Dalgliesh and Foale, 1998):
+!   0.93 for soil classes S, SL and LS; 0.95 for soil classes L, SIL, SI,
+!   SCL and SC; and 0.97 for soil classes C, CL, SIC and SICL.
+!   For this, porosity was estimated as: POR = 1 - BD / APD (in which APD
+!   is the adjusted particle density, i.e. corrected for SOM; Baumer and Rice, 1988).
+! - The ranges of LL and DUL values were calculated by stepping through the
+!   complete texture triangle in steps of 1% sand, 1% silt and 1% clay (>5000
+!   combinations), but with the texture limitations that Saxton set for his method
+!   taken into consideration. For SAT, these limitations do not hold, as this was
+!   based on POR and not on Saxton. See Gijsman et al., 2002.
+! - The root growth distribution function SRGF was was calculated as:
+!   SRGF = 1 * EXP(-0.02 * LAYER_CENTER); SRGF was set 1 for LAYER_BOTTOM <= 15.
+!
+! SOIL CLASS       BD                LL               DUL               SAT
+! ========== =============     =============     =============     =============
+!   C        1.129 - 1.512     0.220 - 0.346     0.330 - 0.467     0.413 - 0.488
+!   CL       1.243 - 1.502     0.156 - 0.218     0.282 - 0.374     0.417 - 0.512
+!   L        1.245 - 1.483     0.083 - 0.156     0.222 - 0.312     0.415 - 0.501
+!   LS       1.353 - 1.629     0.059 - 0.110     0.137 - 0.185     0.355 - 0.416
+!   S        1.446 - 1.574     0.055 - 0.085     0.123 - 0.158     0.374 - 0.400
+!   SC       1.501 - 1.593     0.195 - 0.294     0.276 - 0.389     0.376 - 0.409
+!   SCL      1.475 - 1.636     0.132 - 0.191     0.213 - 0.304     0.360 - 0.418
+!   SI       0.978 - 1.464     0.096 - 0.099     0.299 - 0.307     0.442 - 0.488
+!   SIC      1.307 - 1.446     0.224 - 0.326     0.379 - 0.456     0.455 - 0.489
+!   SICL     1.248 - 1.464     0.155 - 0.219     0.324 - 0.392     0.448 - 0.511
+!   SIL      0.968 - 1.464     0.082 - 0.152     0.240 - 0.333     0.439 - 0.547
+!   SL       1.142 - 1.647     0.066 - 0.133     0.164 - 0.243     0.348 - 0.499
+!
+!======================================================================================================
+! Start of Generic soil profiles
+!======================================================================================================
+!
+! The 12 Generic soils for SOIL.SOL, as estimated by Arjan Gijsman:
+!
+! - LL, DUL are according to the Nearest Neighbor method (Jagtap et al, 2004)
+! - Ksat at -99
+! - BD according to Gijsman et al (2002)
+! - SAT based on the APSRU manual (Dalgliesh and Foale, 1998); i.e. 93-97% of porosity
+!   depending on the soil type) in which porosity is according to Baumer and Rice (1988).
+!
+! References
+! Adams W.A. 1973. The effect of organic matter on the bulk and true densities of some
+!   uncultivated podzolic soils. J. Soil Science 24, 10-17.
+! Baumer O.W. and Rice J.W. 1988. Methods to predict soil input data for DRAINMOD.
+!   Am. Soc. Agr. Eng. Paper 88-2564
+! Dalgliesh, N.P., and M.A. Foale. 1998. Soil Matters � monitoring soil water and nitrogen
+!   in dryland farming. CSIRO, Agricultural Production Systems Research Unit,
+!   Toowoomba, Queensland, Australia. 122 pp.
+! Gijsman A.J., Jagtap S.S., Jones J.W. 2002. Wading through a swamp of complete confusion:
+!   how to choose a method for estimating soil water retention parameters for crop models.
+!   European Journal of Agronomy, 18: 75-105.
+! Jagtap S.S., Lal U., Jones J.W., Gijsman A.J., Ritchie J.T. 2004. A dynamic nearest-neighbor
+!   method for estimating soil water parameters. Transactions of ASAE 47: 1437-1444
+! Rawls W.J. and Brakensiek D.L. 1985. Prediction of soil water properties for hydrologic
+!   modeling. In: Jones, E.B. and Ward, T.J. (Eds.), Proc. Symp. Watershed Management
+!   in the Eighties. April 30-May 1, 1985, Denver, CO. Am. Soc. Civil Eng.,
+!   New York, NY. pp.293-299.
+! Saxton K.E., Rawls W.J., Romberger J.S., Papendick R.I. 1986. Estimating generalized soil-water
+!   characteristics from texture. Soil Sci. Soc. Am. J. 50, 1031-1036
+!
+!======================================================================================================
+
+*IBSB910015  SCS         -99     180 Millhopper Fine Sand
+@SITE        COUNTRY          LAT     LONG SCS FAMILY
+ Gainesville USA           29.630  -82.370 Loamy,silic,hyperth Gross. Paleudults
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE
+   -99  0.18   5.0  0.50  66.0  1.00  0.92 IB001 IB001 IB001
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC
+     5   -99 0.023 0.086 0.230 1.000  7.40  1.36  0.90   0.9  11.8   -99   -99   5.3   -99   -99   -99
+    15   -99 0.023 0.086 0.230 1.000  7.40  1.40  0.69   0.9  11.8   -99   -99   5.4   -99   -99   -99
+    30   -99 0.023 0.086 0.230 0.498 15.80  1.46  0.28   4.6   6.4   -99   -99   5.7   -99   -99   -99
+    45   -99 0.023 0.086 0.230 0.294 28.00  1.46  0.20   5.8   5.4   -99   -99   5.8   -99   -99   -99
+    60   -99 0.023 0.086 0.230 0.294 28.00  1.47  0.20   5.8   5.4   -99   -99   5.8   -99   -99   -99
+    90   -99 0.021 0.076 0.230 0.380 27.60  1.43  0.09   9.6   4.2   -99   -99   5.9   -99   -99   -99
+   120   -99 0.020 0.076 0.230 0.133 17.50  1.48  0.03   9.6   4.2   -99   -99   5.9   -99   -99   -99
+   150   -99 0.027 0.130 0.230 0.062  0.30  1.57  0.03   8.3   3.6   -99   -99   5.9   -99   -99   -99
+   180   -99 0.070 0.258 0.360 0.031  0.10  1.79  0.03   8.3   3.6   -99   -99   5.9   -99   -99   -99
+
+!modified for W-2, cowpea, increased DUL and SAT by 0.01 for top 15 cm, and reduced SRGF
+*IBSB910009  IBSNAT      -99     136 Norfolk Sandy Clay Loam (
+@SITE        COUNTRY          LAT     LONG SCS FAMILY
+ -99         USA              -99      -99 Fine loamy,silic.,therm. Typic Paleudults
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE
+   -99  0.14   3.0  0.23  60.0  1.00  0.95 IB001 IB001 IB001
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC
+     5   -99 0.042 0.169 0.392 1.000   -99  0.00  0.00   -99   -99   -99   -99   -99   -99   -99   -99
+    15   -99 0.042 0.169 0.392 1.000   -99  0.00  0.00   -99   -99   -99   -99   -99   -99   -99   -99
+    25   -99 0.042 0.169 0.392 0.779   -99  0.00  0.00   -99   -99   -99   -99   -99   -99   -99   -99
+    33   -99 0.044 0.177 0.358 0.349   -99  0.00  0.00   -99   -99   -99   -99   -99   -99   -99   -99
+    46   -99 0.056 0.165 0.396 0.209   -99  0.00  0.00   -99   -99   -99   -99   -99   -99   -99   -99
+    61   -99 0.150 0.291 0.377 0.070   -99  0.00  0.00   -99   -99   -99   -99   -99   -99   -99   -99
+    76   -99 0.150 0.291 0.377 0.070   -99  0.00  0.00   -99   -99   -99   -99   -99   -99   -99   -99
+   106   -99 0.150 0.291 0.377 0.017   -99  0.00  0.00   -99   -99   -99   -99   -99   -99   -99   -99
+   136   -99 0.150 0.291 0.377 0.000   -99  0.00  0.00   -99   -99   -99   -99   -99   -99   -99   -99
+
+*IBSB910017  SCS         -99     203 Orangeburg Sandy Loam
+@SITE        COUNTRY          LAT     LONG SCS FAMILY
+ Quincy      USA           30.600  -86.400 Loamy,silic,hyperth Gross. Paleud(17)
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE
+   -99  0.13   9.0  0.27  84.0  1.00  0.97 IB001 IB001 IB001
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC
+     5   -99 0.125 0.198 0.294 1.000   -99  1.49  1.73   -99   -99   -99   -99   -99   -99   -99   -99
+    15   -99 0.125 0.198 0.294 0.874   -99  1.49  1.73   -99   -99   -99   -99   -99   -99   -99   -99
+    25   -99 0.125 0.198 0.294 0.874   -99  1.49  1.73   -99   -99   -99   -99   -99   -99   -99   -99
+    34   -99 0.117 0.226 0.323 0.351   -99  1.41  0.40   -99   -99   -99   -99   -99   -99   -99   -99
+    43   -99 0.117 0.226 0.323 0.351   -99  1.41  0.40   -99   -99   -99   -99   -99   -99   -99   -99
+    53   -99 0.138 0.250 0.332 0.310   -99  1.44  0.20   -99   -99   -99   -99   -99   -99   -99   -99
+    64   -99 0.138 0.250 0.332 0.310   -99  1.44  0.20   -99   -99   -99   -99   -99   -99   -99   -99
+   102   -99 0.167 0.281 0.331 0.302   -99  1.57  0.14   -99   -99   -99   -99   -99   -99   -99   -99
+   145   -99 0.182 0.291 0.334 0.077   -99  1.59  0.16   -99   -99   -99   -99   -99   -99   -99   -99
+   175   -99 0.162 0.272 0.320 0.036   -99  1.61  0.09   -99   -99   -99   -99   -99   -99   -99   -99
+   203   -99 0.154 0.263 0.319 0.006   -99  1.58  0.03   -99   -99   -99   -99   -99   -99   -99   -99
+
+*IBSB910026  SCS         -99     180 Ida Silt Loam
+@SITE        COUNTRY          LAT     LONG SCS FAMILY
+ Castana     USA           42.200  -93.700 Ida Silt Loam
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE
+   -99  0.12   6.0  0.30  60.0  1.00  1.00 IB001 IB001 IB001
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC
+     5   -99 0.135 0.290 0.485 1.000   -99  0.00  0.00   -99   -99   -99   -99   -99   -99   -99   -99
+    15   -99 0.135 0.290 0.485 1.000   -99  0.00  0.00   -99   -99   -99   -99   -99   -99   -99   -99
+    30   -99 0.135 0.290 0.485 0.175   -99  0.00  0.00   -99   -99   -99   -99   -99   -99   -99   -99
+    45   -99 0.106 0.228 0.514 0.138   -99  0.00  0.00   -99   -99   -99   -99   -99   -99   -99   -99
+    60   -99 0.106 0.228 0.514 0.138   -99  0.00  0.00   -99   -99   -99   -99   -99   -99   -99   -99
+    90   -99 0.105 0.254 0.517 0.188   -99  0.00  0.00   -99   -99   -99   -99   -99   -99   -99   -99
+   120   -99 0.133 0.290 0.507 0.250   -99  0.00  0.00   -99   -99   -99   -99   -99   -99   -99   -99
+   150   -99 0.108 0.283 0.505 0.213   -99  0.00  0.00   -99   -99   -99   -99   -99   -99   -99   -99
+   180   -99 0.108 0.291 0.542 0.100   -99  0.00  0.00   -99   -99   -99   -99   -99   -99   -99   -99
+
+*IBSB910055  Troup SCS   -99     190 TROUP FINE SAND
+@SITE        COUNTRY          LAT     LONG SCS FAMILY
+ Jackson CO  USA              -99      -99 TROUP, SCS JACKSON CO, GROSSARENIC PALEUDULT, L,
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE
+   -99  0.13   6.2  0.60  76.0  1.00  0.92 SA001 SA001 SA001
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC
+     5   -99 0.033 0.105 0.314 1.000   -99  1.56  0.64   -99   -99   -99   -99   5.8   -99   -99   -99
+    15   -99 0.033 0.105 0.314 1.000   -99  1.56  0.64   -99   -99   -99   -99   5.8   -99   -99   -99
+    30   -99 0.031 0.099 0.313 0.927   -99  1.56  0.19   -99   -99   -99   -99   5.9   -99   -99   -99
+    45   -99 0.031 0.099 0.313 0.229   -99  1.56  0.19   -99   -99   -99   -99   5.9   -99   -99   -99
+    60   -99 0.031 0.099 0.313 0.060   -99  1.56  0.19   -99   -99   -99   -99   5.9   -99   -99   -99
+    90   -99 0.029 0.092 0.315 0.016   -99  1.60  0.05   -99   -99   -99   -99   5.4   -99   -99   -99
+   120   -99 0.029 0.092 0.315 0.011   -99  1.60  0.05   -99   -99   -99   -99   5.4   -99   -99   -99
+   145   -99 0.030 0.096 0.316 0.006   -99  1.60  0.04   -99   -99   -99   -99   5.1   -99   -99   -99
+   167   -99 0.047 0.151 0.357 0.000   -99  1.56  0.10   -99   -99   -99   -99   5.2   -99   -99   -99
+   190   -99 0.047 0.151 0.357 0.000   -99  1.56  0.10   -99   -99   -99   -99   5.2   -99   -99   -99
+
+*IBMZ910114  Gainesville -99     180 Millhopper Fine Sand
+@SITE        COUNTRY          LAT     LONG SCS FAMILY
+ Gainesville USA           29.630  -82.370 Loamy,silic,hyperth Arenic Paleudult
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE
+   -99  0.18   2.0  0.65  60.0  1.00  0.72 IB001 IB001 IB001
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC
+     5   -99 0.026 0.096 0.230 1.000   -99  1.30  2.00   -99   -99   -99   -99   -99   -99  20.0   -99
+    15   -99 0.025 0.086 0.230 1.000   -99  1.30  1.00   -99   -99   -99   -99   -99   -99   -99   -99
+    30   -99 0.025 0.086 0.230 0.700   -99  1.40  1.00   -99   -99   -99   -99   -99   -99   -99   -99
+    60   -99 0.025 0.086 0.230 0.300   -99  1.40  0.50   -99   -99   -99   -99   -99   -99   -99   -99
+    90   -99 0.028 0.090 0.230 0.050   -99  1.45  0.10   -99   -99   -99   -99   -99   -99   -99   -99
+   120   -99 0.028 0.090 0.230 0.030   -99  1.45  0.10   -99   -99   -99   -99   -99   -99   -99   -99
+   150   -99 0.029 0.130 0.230 0.002   -99  1.45  0.04   -99   -99   -99   -99   -99   -99   -99   -99
+   180   -99 0.070 0.258 0.360 0.000   -99  1.20  0.24   -99   -99   -99   -99   -99   -99   -99   -99
+
+*IBSB910032  Sioux       -99     182 Sioux Loam
+@SITE        COUNTRY          LAT     LONG SCS FAMILY
+ -99         -99              -99      -99 Sioux Loam
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE
+   -99  0.11   9.0  0.50  77.0  1.00  1.00 IB001 IB001 IB001
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC
+     7   -99 0.265 0.467 0.653 1.000   -99  1.20  0.00   -99   -99   -99   -99   -99   -99   -99   -99
+    19   -99 0.270 0.444 0.580 1.000   -99  1.20  0.00   -99   -99   -99   -99   -99   -99   -99   -99
+    32   -99 0.270 0.444 0.580 1.000   -99  1.20  0.00   -99   -99   -99   -99   -99   -99   -99   -99
+    47   -99 0.270 0.444 0.580 0.500   -99  1.20  0.00   -99   -99   -99   -99   -99   -99   -99   -99
+    62   -99 0.270 0.444 0.580 0.500   -99  1.20  0.00   -99   -99   -99   -99   -99   -99   -99   -99
+    92   -99 0.202 0.333 0.435 0.250   -99  1.20  0.00   -99   -99   -99   -99   -99   -99   -99   -99
+   122   -99 0.202 0.333 0.435 0.100   -99  1.20  0.00   -99   -99   -99   -99   -99   -99   -99   -99
+   152   -99 0.202 0.333 0.435 0.000   -99  1.20  0.00   -99   -99   -99   -99   -99   -99   -99   -99
+   182   -99 0.202 0.333 0.435 0.000   -99  1.20  0.00   -99   -99   -99   -99   -99   -99   -99   -99
+
+*IBSB910049  Nicollet mo -99     202 NICOLLET CLAY LOAM
+@SITE        COUNTRY          LAT     LONG SCS FAMILY
+ -99         -99              -99      -99 NICOLLET CLAY LOAM (FINE-LOAMY,MIXED,MESIC AQUIC H
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE
+   -99  0.09  10.6  0.60  75.0  1.00  1.00 IB001 IB001 IB001
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC
+     5   -99 0.153 0.283 0.340 1.000   -99  1.37  0.00   -99   -99   -99   -99   7.0   -99   -99   -99
+    17   -99 0.143 0.283 0.340 1.000   -99  1.37  0.00   -99   -99   -99   -99   7.0   -99   -99   -99
+    29   -99 0.220 0.330 0.390 0.800   -99  1.37  0.00   -99   -99   -99   -99   7.0   -99   -99   -99
+    43   -99 0.205 0.340 0.400 0.800   -99  1.37  0.00   -99   -99   -99   -99   7.0   -99   -99   -99
+    55   -99 0.205 0.340 0.400 0.800   -99  1.35  0.00   -99   -99   -99   -99   7.0   -99   -99   -99
+    67   -99 0.205 0.340 0.400 0.700   -99  1.35  0.00   -99   -99   -99   -99   7.0   -99   -99   -99
+    79   -99 0.205 0.330 0.390 0.700   -99  1.35  0.00   -99   -99   -99   -99   7.0   -99   -99   -99
+    94   -99 0.190 0.320 0.380 0.600   -99  1.35  0.00   -99   -99   -99   -99   7.0   -99   -99   -99
+   123   -99 0.160 0.300 0.355 0.600   -99  1.40  0.00   -99   -99   -99   -99   7.0   -99   -99   -99
+   152   -99 0.140 0.300 0.355 0.500   -99  1.40  0.00   -99   -99   -99   -99   7.0   -99   -99   -99
+   177   -99 0.140 0.300 0.355 0.500   -99  1.40  0.00   -99   -99   -99   -99   7.0   -99   -99   -99
+   202   -99 0.140 0.300 0.355 0.500   -99  1.40  0.00   -99   -99   -99   -99   7.0   -99   -99   -99
+
+*IUBF970110  wine2   IA  L       210 Ritchie 6/12/97  Loam
+@SITE        COUNTRY          LAT     LONG SCS FAMILY
+ -99         -99            2.000      -99 unknown
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE
+   -99  0.09   7.0  0.55  70.0  0.50  1.00 IB001 IB001 IB001
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC
+     5   -99 0.183 0.360 0.465 1.000 79.00  1.31  2.03  26.0  36.0   -99   -99   6.4   -99   -99   -99
+    15   -99 0.183 0.360 0.438 1.000 79.00  1.39  2.03  26.0  36.0   -99   -99   6.4   -99   -99   -99
+    30   -99 0.183 0.360 0.451 1.000 79.00  1.35  2.03  27.0  37.0   -99   -99   6.4   -99   -99   -99
+    45   -99 0.183 0.360 0.458 1.000 79.00  1.33  2.03  27.0  37.0   -99   -99   6.4   -99   -99   -99
+    60   -99 0.183 0.360 0.451 1.000 79.00  1.35  0.44  27.0  37.0   -99   -99   6.7   -99   -99   -99
+    75   -99 0.183 0.360 0.458 1.000 79.00  1.33  0.44  29.0  36.0   -99   -99   6.7   -99   -99   -99
+    90   -99 0.183 0.360 0.458 1.000 79.00  1.33  0.44  29.0  36.0   -99   -99   6.7   -99   -99   -99
+   105   -99 0.163 0.330 0.434 0.850 79.00  1.40  0.15  20.0  28.0   -99   -99   7.9   -99   -99   -99
+   120   -99 0.163 0.330 0.410 0.700 79.00  1.47  0.15  20.0  28.0   -99   -99   7.9   -99   -99   -99
+   135   -99 0.163 0.330 0.396 0.550 79.00  1.51  0.15  18.0  31.0   -99   -99   7.9   -99   -99   -99
+   150   -99 0.163 0.330 0.403 0.400 79.00  1.49  0.15  18.0  31.0   -99   -99   7.9   -99   -99   -99
+   165   -99 0.163 0.330 0.403 0.300 79.00  1.49  0.15  18.0  31.0   -99   -99   7.9   -99   -99   -99
+   180   -99 0.163 0.330 0.403 0.200 79.00  1.49  0.15  18.0  31.0   -99   -99   7.9   -99   -99   -99
+   195   -99 0.163 0.330 0.403 0.100 79.00  1.49  0.15  18.0  31.0   -99   -99   7.9   -99   -99   -99
+   210   -99 0.163 0.330 0.403 0.000 79.00  1.49  0.15  18.0  31.0   -99   -99   7.9   -99   -99   -99
+! tiledrain at 100 cm
+
+*IUBF970211  SOREN-  IA  L       210 Ritchie 6/12/97  Loam
+@SITE        COUNTRY          LAT     LONG SCS FAMILY
+ -99         -99            2.000      -99 unknown
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE
+   -99  0.09   7.0  0.55  60.0  0.50  0.92 IB001 IB001 IB001
+!   -99  0.09   7.0  0.55  60.0  0.50  1.00 IB001 IB001 IB001, KJB - 5/31/09 decreased .99 to .92
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC
+     5   -99 0.163 0.340 0.465 1.000 79.00  1.31  2.03  26.0  36.0   -99   -99   6.4   -99   -99   -99
+    15   -99 0.163 0.340 0.438 1.000 79.00  1.39  2.03  26.0  36.0   -99   -99   6.4   -99   -99   -99
+    30   -99 0.173 0.350 0.451 1.000 79.00  1.35  2.03  27.0  37.0   -99   -99   6.4   -99   -99   -99
+    45   -99 0.193 0.350 0.458 1.000 79.00  1.33  2.03  27.0  37.0   -99   -99   6.4   -99   -99   -99
+    60   -99 0.193 0.350 0.451 1.000 79.00  1.35  0.44  27.0  37.0   -99   -99   6.7   -99   -99   -99
+    75   -99 0.173 0.350 0.458 1.000 79.00  1.33  0.44  29.0  36.0   -99   -99   6.7   -99   -99   -99
+    90   -99 0.173 0.350 0.458 1.000 79.00  1.33  0.44  29.0  36.0   -99   -99   6.7   -99   -99   -99
+   105   -99 0.163 0.330 0.434 0.850 79.00  1.40  0.15  20.0  28.0   -99   -99   7.9   -99   -99   -99
+   120   -99 0.163 0.330 0.410 0.700 79.00  1.47  0.15  20.0  28.0   -99   -99   7.9   -99   -99   -99
+   135   -99 0.163 0.330 0.396 0.550 79.00  1.51  0.15  18.0  31.0   -99   -99   7.9   -99   -99   -99
+   150   -99 0.163 0.330 0.403 0.400 79.00  1.49  0.15  18.0  31.0   -99   -99   7.9   -99   -99   -99
+   165   -99 0.163 0.330 0.403 0.300 79.00  1.49  0.15  18.0  31.0   -99   -99   7.9   -99   -99   -99
+   180   -99 0.163 0.330 0.403 0.200 79.00  1.49  0.15  18.0  31.0   -99   -99   7.9   -99   -99   -99
+   195   -99 0.163 0.330 0.403 0.100 79.00  1.49  0.15  18.0  31.0   -99   -99   7.9   -99   -99   -99
+   210   -99 0.163 0.330 0.403 0.000 79.00  1.49  0.15  18.0  31.0   -99   -99   7.9   -99   -99   -99
+
+*LUGO930001  SAU CAL SOY SCL     150 FINCA DE PRACTICAS EPS CALICATA 1 (LUGO) Plus 0.01 water
+@SITE        COUNTRY          LAT     LONG SCS FAMILY
+ LUGO        SPAIN         43.040   -3.300 TYPIC HAPLUMREPT
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE
+    YR  0.14   9.7  0.60  80.0  1.00  1.00 IB001 IB001 IB001
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC
+    15    A1 0.121 0.265 0.348 1.000 21.50  0.95  2.83  21.0  26.0   9.9 4.880   6.5   5.3  15.4   -99
+    30    A2 0.125 0.274 0.350 0.750 28.10  1.12  2.34  21.0  27.0   4.8 4.030   6.4   5.0  11.4   -99
+    50     B 0.111 0.260 0.354 0.500 50.30  1.26  0.56  18.0  32.0   6.9 0.960   6.0   4.0   6.6   -99
+    65    BC 0.101 0.252 0.344 0.350 31.00  1.31  0.48  15.0  29.0   2.2 0.830   5.2   3.7   5.9   -99
+   150     C 0.085 0.232 0.321 0.200 12.90  1.35  0.41  11.0  19.0   0.2 0.720   4.9   3.3   5.0   -99
+
+*IBSB910046  Wooster     -99     153 WOOSTER SILT LOAM
+@SITE        COUNTRY          LAT     LONG SCS FAMILY
+ -99         -99              -99      -99 WOOSTER SILT LOAM (FINE-LOAMY,MIXED MESIC TYPIC FR
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE
+   -99  0.13   8.8  0.40  84.0  1.00  1.00 IB001 IB001 IB001
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC
+     5   -99 0.042 0.222 0.427 0.100   -99  1.40  2.50   -99   -99   -99   -99   6.0   -99   -99   -99
+    15   -99 0.042 0.222 0.427 0.750   -99  1.40  2.50   -99   -99   -99   -99   6.0   -99   -99   -99
+    25   -99 0.042 0.222 0.427 0.750   -99  1.40  0.00   -99   -99   -99   -99   5.5   -99   -99   -99
+    33   -99 0.083 0.223 0.427 0.500   -99  1.50  0.00   -99   -99   -99   -99   5.5   -99   -99   -99
+    41   -99 0.083 0.223 0.427 0.500   -99  1.50  0.00   -99   -99   -99   -99   5.5   -99   -99   -99
+    54   -99 0.112 0.252 0.372 0.350   -99  1.50  0.00   -99   -99   -99   -99   5.5   -99   -99   -99
+    62   -99 0.112 0.252 0.372 0.350   -99  1.50  0.00   -99   -99   -99   -99   5.5   -99   -99   -99
+    70   -99 0.112 0.252 0.372 0.350   -99  1.50  0.00   -99   -99   -99   -99   5.5   -99   -99   -99
+    98   -99 0.116 0.196 0.315 0.200   -99  1.65  0.00   -99   -99   -99   -99   5.6   -99   -99   -99
+   123   -99 0.116 0.196 0.315 0.200   -99  1.65  0.00   -99   -99   -99   -99   5.5   -99   -99   -99
+   148   -99 0.116 0.196 0.315 0.150   -99  1.65  0.00   -99   -99   -99   -99   5.5   -99   -99   -99
+   153   -99 0.116 0.196 0.315 0.150   -99  1.53  0.00   -99   -99   -99   -99   6.0   -99   -99   -99
+
+*IBSB910064              -99     205 Deep Silt Loam
+@SITE        COUNTRY          LAT     LONG SCS FAMILY
+ -99         -99              -99      -99 DEEP SILT LOAM
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE
+   -99  0.12   6.0  0.40  77.0  1.00  1.00 IB001 IB001 IB001
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC
+    10   -99 0.106 0.262 0.362 1.000   -99  1.37  1.16   -99   -99   -99   -99   6.5   -99   -99   -99
+    25   -99 0.106 0.262 0.362 0.819   -99  1.37  1.10   -99   -99   -99   -99   6.5   -99   -99   -99
+    40   -99 0.107 0.262 0.362 0.607   -99  1.37  0.97   -99   -99   -99   -99   6.5   -99   -99   -99
+    55   -99 0.107 0.262 0.362 0.607   -99  1.37  0.97   -99   -99   -99   -99   6.5   -99   -99   -99
+    85   -99 0.108 0.261 0.361 0.368   -99  1.38  0.72   -99   -99   -99   -99   6.5   -99   -99   -99
+   115   -99 0.110 0.260 0.360 0.202   -99  1.38  0.43   -99   -99   -99   -99   6.5   -99   -99   -99
+   145   -99 0.111 0.259 0.359 0.111   -99  1.39  0.20   -99   -99   -99   -99   6.5   -99   -99   -99
+   175   -99 0.112 0.258 0.358 0.061   -99  1.39  0.06   -99   -99   -99   -99   6.5   -99   -99   -99
+   205   -99 0.112 0.258 0.358 0.033   -99  1.39  0.01   -99   -99   -99   -99   6.5   -99   -99   -99

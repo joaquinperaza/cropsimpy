@@ -9,7 +9,7 @@ The routines are translated literally. Variable names are the Fortran names in l
 the constants, including the truncated value of pi, are those of the Fortran code.
 
 Fortran source: ``Weather/weathr.for`` (``WEATHR``), ``Weather/HMET.for`` (``HMET``, ``HANG``,
-``HTEMP``, ``HRAD``, ``VPSAT``, ``VPSLOP``, ``CALC_TDEW``), ``Weather/SOLAR.for`` (``DAYLEN``,
+``HTEMP``, ``HRAD``, ``FRACD``, ``HPAR``, ``VPSAT``, ``VPSLOP``, ``CALC_TDEW``), ``Weather/SOLAR.for`` (``DAYLEN``,
 ``SOLAR``) and ``Weather/IPWTH_alt.for`` (the defaults of the station header,
 ``DailyWeatherCheck`` and the choice of the record used to initialize a season).
 """
@@ -69,6 +69,11 @@ class WeatherVars:
     nowind: bool = True  # True if the wind was not measured
     cpred: float = 0.0  # Precipitation since the start of the season, mm
     # Hourly values. Index 0 is not used: hour 1 ends at 1 h and hour 24 at midnight.
+    azzon: list[float] = field(default_factory=lambda: [0.0] * (TS + 1))  # Solar azimuth, deg
+    beta: list[float] = field(default_factory=lambda: [0.0] * (TS + 1))  # Solar elevation, deg
+    parhr: list[float] = field(default_factory=lambda: [0.0] * (TS + 1))  # PAR, umol m-2 s-1
+    frdifp: list[float] = field(default_factory=lambda: [0.0] * (TS + 1))  # Diffuse fraction of PAR
+    frdifr: list[float] = field(default_factory=lambda: [0.0] * (TS + 1))  # Diffuse solar fraction
     tairhr: list[float] = field(default_factory=lambda: [0.0] * (TS + 1))  # Temperature, deg C
     radhr: list[float] = field(default_factory=lambda: [0.0] * (TS + 1))  # Radiation, J m-2 s-1
 
@@ -132,6 +137,41 @@ def hrad(beta: float, hs: float, isinb: float, sndn: float, snup: float, srad: f
         sinb = sin(RAD * beta)
         return sinb * (1.0 + 0.4 * sinb) * srad * 1.0e6 / isinb
     return 0.0
+
+
+def fracd(
+    beta: float, clouds: float, hs: float, radhr: float, s0n: float, sndn: float, snup: float
+) -> tuple[float, float]:
+    """Diffuse fractions of photon flux and solar radiation (``FRACD``, Spitters 1986)."""
+    if not snup < hs < sndn:
+        return 1.0, 1.0
+    sinb = sin(RAD * beta)
+    cosb = cos(RAD * beta)
+    cos90b = cos(RAD * (90.0 - beta))
+    s0 = s0n * sinb
+    amtrh = radhr / s0
+    if amtrh < 5.0:
+        frdfh = min(0.156 + 0.86 / (1.0 + exp(11.1 * (amtrh - 0.53))), 1.0)
+    else:
+        frdfh = 0.156
+    sdf = radhr * frdfh
+    # Circumsolar diffuse radiation acts as direct radiation.
+    corr = (1.0 - clouds) * cos90b**2 * cosb**3
+    sdf = sdf / (1.0 + corr)
+    frdifr = sdf / radhr if radhr > 0.0 else 0.0
+    frdifp = (1.0 + 0.3 * (1.0 - clouds)) * frdifr
+    return min(max(frdifp, 0.0), 1.0), min(max(frdifr, 0.0), 1.0)
+
+
+def hpar(hs: float, par: float, radhr: float, sndn: float, snup: float, srad: float) -> float:
+    """Hourly PAR, umol per square metre per second (``HPAR``)."""
+    if not snup < hs < sndn:
+        return 0.0
+    if par > 1.0e-4:
+        return radhr * par / srad
+    # HPAR estimates PAR from radiation before HMET assigns a missing daily PAR.
+    parfac = (0.43 + 0.12 * exp(-srad / 2.8)) * 4.6
+    return radhr * parfac
 
 
 def htemp(dayl: float, hs: float, sndn: float, snup: float, tmax: float, tmin: float) -> float:
@@ -312,10 +352,14 @@ class Weathr:
         nday = 0
         for h in range(1, TS + 1):
             hs = float(h) * (24.0 / TS)
-            _azzon, beta = hang(v.dec, hs, v.xlat)
+            v.azzon[h], v.beta[h] = hang(v.dec, hs, v.xlat)
             tairhr = htemp(v.dayl, hs, v.sndn, v.snup, v.tmax, v.tmin)
             v.tairhr[h] = tairhr
-            v.radhr[h] = hrad(beta, hs, v.isinb, v.sndn, v.snup, v.srad)
+            v.radhr[h] = hrad(v.beta[h], hs, v.isinb, v.sndn, v.snup, v.srad)
+            v.frdifp[h], v.frdifr[h] = fracd(
+                v.beta[h], v.clouds, hs, v.radhr[h], v.s0n, v.sndn, v.snup
+            )
+            v.parhr[h] = hpar(hs, v.par, v.radhr[h], v.sndn, v.snup, v.srad)
             tavg += tairhr
             if h >= v.snup and h <= v.sndn:
                 tday += tairhr

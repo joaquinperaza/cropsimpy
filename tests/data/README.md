@@ -14,6 +14,78 @@ were generated once and are kept here.
 DSSAT-CSM was compiled with gfortran 13 (`cmake -DCMAKE_BUILD_TYPE=RELEASE`). The official
 Windows release is compiled with another compiler, so its outputs may differ in the last digit.
 
+## Soybean seasons
+
+`test_crgro_seasons.py` drives `simulate` directly from FileX, genotype, soil and weather
+inputs. The 36 original experiments include 189 treatments. Files in `inputs/soybean`
+contain the 21 soil profiles and 44 weather files those treatments use. FileA and
+FileT observations are beside each experiment when supplied by DSSAT. Pest damage
+uses FileT. No simulated reference trajectory is an input to a coupled run.
+`growth.txt.gz` holds the 18,129 PlantGro records for the CWAD and GWAD tests.
+Regenerate it with `python tests/reference/soybean_growth.py "$REFERENCE" tests/data/soybean/growth.txt.gz`.
+
+The standalone driver supports the 155 treatments using its soil models. It rejects
+the 34 that request CENTURY. For all 189, stage the current crop with a separate
+CENTURY-enabled checkout. The integration patch targets the development driver
+with `soil/century/outputs.py` and `core/session.py` and changes only a temporary copy.
+The staged package has no runtime dependency on the original source directories.
+
+```bash
+python tests/reference/integrate_soybean.py --upstream "$DRIVER" --out "$STAGED"
+export PYTHONPATH="$STAGED"
+python tests/reference/run_soybean.py --out "$RUNS"
+python -m pytest tests/test_crgro_*.py tests/test_etphot.py tests/test_soybean_validation.py
+python tests/reference/validate_soybean.py --reference "$REFERENCE" \
+    --data tests/data/inputs/soybean --out "$REPORT"
+python tests/reference/benchmark_soybean.py --repeat 3
+```
+
+`REFERENCE` holds one directory per experiment with the files from an unmodified
+DSSAT-CSM 4.8.6.4 mode A run. The validator uses one session per experiment in
+FileX order. It compares all columns in 25 numeric reports and records missing
+dates and fields. Python keeps every simulated day. Days between DSSAT print
+intervals are listed as extra rows. Human-readable logs and event narratives
+are outside this comparison.
+
+`seasonal.csv` lists all end-of-season fields. `large.csv` lists daily discrepancies
+above 5%, changes from zero and changes of missing status. Both use the precision of
+the printed reference first, then the absolute difference divided by the absolute
+DSSAT value. Calendar dates must match exactly. Use `--check-tolerance`
+to fail the command on coverage gaps or out-of-tolerance differences and `--strict`
+for equality to the printed precision. `growth.csv` gives signed residuals for every
+printed CWAD and GWAD. Percentages are blank when DSSAT reports zero. `variables.csv` gives counts and worst
+errors by variable, and `validation.json` gives counts by report and treatment.
+Agreement on `Summary.OUT` does not imply agreement on every daily flux. In particular,
+small remaining amounts of carbon or nitrogen can change pod set and root extension.
+
+The timing experiment compares the regular Python implementation with a temporary
+copy that inserts explicit binary32 rounding in six crop kernels. It times complete
+seasons with the same driver, report selection, input files and warm-up. The
+comparison measures the cost of emulating REAL arithmetic in Python.
+
+### Coupled results
+
+With the 15 December 2026 development driver, the unmodified Docker runs gave
+the following results. Exact means agreement at printed precision. All columns
+of Summary.OUT were compared, including site and management fields.
+
+| Output | Compared | Exact | Outside tolerance |
+| --- | ---: | ---: | ---: |
+| All 25 numeric reports | 7,943,655 | 7,886,832 | 1,298 |
+| Summary.OUT | 18,711 | 18,456 | 0 |
+| CWAM, aboveground biomass | 189 | 165 | 0 |
+| HWAM, grain yield | 189 | 174 | 0 |
+| CWAD, daily aboveground biomass | 18,129 | 17,575 | 0 |
+| GWAD, daily grain weight | 18,129 | 17,831 | 0 |
+
+Maximum absolute relative errors were 0.933% for CWAM and 0.356% for HWAM,
+and 1.018% and 0.466% respectively for CWAD and GWAD (upper bounds).
+All emergence, flowering, maturity and harvest dates agreed, including absent dates.
+There were 1,263 other fields over 5% and 35 deviations from a printed zero.
+These include crop carbon flows, root extension, greenhouse gases and small
+soil and water balance residuals. The all-report tolerance check fails on these
+discrepancies. The validation script retains them in the diagnostics.
+
 ## Soybean phenology
 
 The 36 `soybean/<experiment>/` folders cover all 189 treatments in the Soybean directory

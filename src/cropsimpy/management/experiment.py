@@ -85,6 +85,39 @@ class Field(JsonMixin):
 
 
 @dataclass
+class SoilAnalysisLayer(JsonMixin):
+    """The analysis of one soil layer."""
+
+    sabl: float | None = None  # depth of the layer's base, cm
+    sadm: float | None = None  # bulk density, g/cm3
+    saoc: float | None = None  # organic carbon, %
+    sani: float | None = None  # total nitrogen, %
+    saphw: float | None = None  # pH in water
+    saphb: float | None = None  # pH in buffer
+    sapx: float | None = None  # extractable phosphorus, mg/kg
+    sake: float | None = None  # exchangeable potassium, cmol/kg
+    sasc: float | None = None  # stable organic carbon, %
+    saea: float | None = None  # alternative electron acceptors, mol Ceq/m3
+
+
+@dataclass
+class SoilAnalysis(JsonMixin):
+    """A soil analysis level: properties that replace those of the soil profile.
+
+    With the nitrogen balance, the values of the analysis replace those of the soil file in
+    the layers that it covers.
+    """
+
+    level: int
+    sadat: date | None = None  # date of the analysis
+    smhb: str | None = None  # method of the pH in buffer, code
+    smpx: str | None = None  # method of the extractable phosphorus, code
+    smke: str | None = None  # method of the exchangeable potassium, code
+    saname: str | None = None  # name of the level
+    layers: list[SoilAnalysisLayer] = field(default_factory=list)
+
+
+@dataclass
 class InitialLayer(JsonMixin):
     """The initial conditions of one soil layer."""
 
@@ -506,6 +539,7 @@ class Experiment(JsonMixin):
     environments: list[EnvironmentModifications] = field(default_factory=list)
     harvests: list[Harvest] = field(default_factory=list)
     simulation_controls: list[SimulationControls] = field(default_factory=list)
+    soil_analyses: list[SoilAnalysis] = field(default_factory=list)
 
     @classmethod
     def from_filex(cls, path: str | PathLike[str]) -> "Experiment":
@@ -534,6 +568,10 @@ class Experiment(JsonMixin):
     def field(self, level: int) -> Field | None:
         """Return the field of a level."""
         return _of_level(self.fields, level)
+
+    def soil_analysis(self, level: int) -> SoilAnalysis | None:
+        """Return the soil analysis of a level."""
+        return _of_level(self.soil_analyses, level)
 
     def initial_condition(self, level: int) -> InitialConditions | None:
         """Return the initial conditions of a level."""

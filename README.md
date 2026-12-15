@@ -16,8 +16,8 @@ executable, so it needs neither a DSSAT installation nor a Fortran compiler.
 
 **Early development.** Version 0.0.1 has not been published.
 
-The [soybean port](#roadmap) currently covers the daily development stages of CROPGRO.
-The complete crop simulations below use CERES.
+The [soybean port](tests/data/README.md#soybean-seasons) runs CROPGRO through harvest.
+The crop and the CENTURY soil model are being developed on separate branches.
 
 What works today:
 
@@ -36,10 +36,15 @@ What works today:
   something that is not supported yet and are refused. For a subset the daily outputs are
   compared too, value by value (see [Validation](#validation)).
 
-What does not work yet: soybean, automatic management (planting, irrigation, fertilizer),
-tillage and residue applications, pests and diseases, phosphorus and potassium, the CENTURY
-organic matter model, flooded soils, the methane module, and writing experiment files. An
-option that is not supported raises `NotImplementedError`: nothing is approximated silently.
+- **Soybean** (`CRGRO`) uses hourly leaf photosynthesis (`PHOTO=L`), phenology, root
+  growth, nodulation, nitrogen uptake and fixation, vegetative and reproductive growth,
+  senescence and harvest. The six pest treatments use the damage observations in FileT.
+  The driver in this branch can simulate 155 treatments. The other 34 request CENTURY
+  (`MESOM=P`) and run with the development driver. The same crop code runs in both.
+
+The standalone driver has limited management and pest options. It does not yet support
+CENTURY, flooded soils, methane, phosphorus and potassium, or writing experiment files.
+Unsupported crop options raise `NotImplementedError`.
 
 <!-- --8<-- [end:status] -->
 ## Example
@@ -118,7 +123,7 @@ weather.to_wth("UFGA8201.WTH")  # legacy format
 | FileA, FileT (observed)  | list of dictionaries             | yes  | no   | no           |
 
 The `.SPE` reader handles the layouts of the CROPSIM family of models (`CSCER`, `CSCRP`),
-CERES-Maize and the phenology tables of CROPGRO soybean.
+CERES-Maize and CROPGRO soybean.
 
 ## Package layout
 
@@ -143,12 +148,12 @@ The first crops are wheat, barley, maize and soybean:
 | Wheat   | CERES-Wheat (`CSCER`)     | Validated: potential, water and nitrogen      |
 | Barley  | CERES-Barley (`CSCER`)    | Validated: potential, water and nitrogen      |
 | Maize   | CERES-Maize (`MZCER`)     | Validated: potential, water and nitrogen      |
-| Soybean | CROPGRO-Soybean (`CRGRO`) | Phenology validated on 189 treatments        |
+| Soybean | CROPGRO-Soybean (`CRGRO`) | Coupled validation on 189 treatments         |
 
-The soybean module `cropsimpy.crops.crgro.Phenology` calculates development from planting
-to harvest maturity. It accepts daily inputs from the soil and crop processes. In the
-[soybean validation](tests/data/README.md#soybean-phenology), DSSAT supplies those inputs
-and calculates growth and yield. A full soybean season through `simulate` is still pending.
+For soybean, pass the experiment, treatment, soil, weather, cultivar, ecotype and species
+to `simulate`. The [season tests](tests/test_crgro_seasons.py) provide a runnable example.
+The [validation guide](tests/data/README.md#soybean-seasons) separates coupled runs from
+the independent PHENOL replay. Some daily records differ from DSSAT by more than 5%.
 
 Version 0.0.1 will not be published until the examples and tests of the Fortran DSSAT-CSM have
 been migrated to cropsimpy and its results compared with the official ones.
