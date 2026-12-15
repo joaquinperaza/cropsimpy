@@ -49,6 +49,14 @@
       "description": "Compare nitrogen fixation, uptake from the soil and seed yield in irrigated and rainfed soybean at Morris, Minnesota."
     },
     {
+      "file": "canola_nitrogen_response.py",
+      "icon": "bars",
+      "title": "Canola response to nitrogen",
+      "crop": "canola",
+      "topic": "management",
+      "description": "Compare seed yield and biomass across four nitrogen rates in West Nipissing, Ontario, including the starter dose."
+    },
+    {
       "file": "wheat_sowing_date_nitrogen.py",
       "icon": "calendar",
       "title": "Sowing date by nitrogen dose",

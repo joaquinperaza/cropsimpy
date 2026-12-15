@@ -1,8 +1,8 @@
-"""Compare coupled Python soybean simulations with saved DSSAT-CSM 4.8.6.4 runs.
+"""Compare coupled Python soybean or canola simulations with saved DSSAT-CSM 4.8.6.4 runs.
 
 Run from the checkout with ``PYTHONPATH=src python tests/reference/validate_soybean.py
 --reference /path/to/baseline --data /path/to/dssat-csm-data --out /tmp/soy-check``.
-The reference directory has one folder per experiment, with the SBX, SBT and OUT
+For canola, add --crop CN. The reference directory has one folder per experiment with FileX, FileT and OUT
 files from a DSSAT run in mode A. The data directory supplies Soil and Weather.
 Use ``--only CLMO8501 UFGA7802:2`` to report a subset. The validator also
 simulates earlier treatments, since a few soil variables persist
@@ -96,6 +96,17 @@ EXACT = {
     "ADAP",
     "MDAP",
     "CRST",
+    "NDCH",
+    "NDCH1",
+    "NDCH2",
+    "NDCH3",
+    "NDCH4",
+    # Evaluate.OUT appends S (simulated) or M (measured) to each stage age.
+    *(
+        phase + suffix
+        for phase in ("EDAP", "ADAP", "PD1P", "PDFP", "MDAP", "R8AP")
+        for suffix in "SM"
+    ),
 }
 DETAIL = ("variable", "reference", "python", "status", "absolute_error", "percent_error")
 DEFAULT_GENOTYPES = Path(__file__).resolve().parents[1] / "data/inputs"
@@ -104,10 +115,11 @@ DEFAULT_GENOTYPES = Path(__file__).resolve().parents[1] / "data/inputs"
 class Inputs:
     """Resolve FileX fields using the DSSAT data distribution."""
 
-    def __init__(self, data, genotypes):
+    def __init__(self, data, genotypes, crop="SB"):
+        self.crop = crop
         self.data = data
         self.genotypes = genotypes
-        self.species = Species.from_spe(genotypes / "SBGRO048.SPE")
+        self.species = Species.from_spe(genotypes / f"{self.crop}GRO048.SPE")
         self.soil = cache(self.soil)
         self.weather = cache(self.weather)
         self.genotype = cache(self.genotype)
@@ -131,18 +143,20 @@ class Inputs:
         return Weather.from_wth(paths[0], *[p for p in paths[1:] if p.is_file()])
 
     def genotype(self, code):
-        cultivar = Cultivar.from_cul(self.genotypes / "SBGRO048.CUL", code)
-        return cultivar, Ecotype.from_eco(self.genotypes / "SBGRO048.ECO", cultivar.eco)
+        cultivar = Cultivar.from_cul(self.genotypes / f"{self.crop}GRO048.CUL", code)
+        return cultivar, Ecotype.from_eco(self.genotypes / f"{self.crop}GRO048.ECO", cultivar.eco)
 
     def start_experiment(self, filex):
         """Keep state between treatments of a FileX, as in a DSSAT mode A run."""
         outputs = {name + ".OUT" for name in DAILY | SEASONAL if name + ".OUT" in OUTPUT_FILES}
         self.session = Session("A", outputs=outputs)
         self.options = {}
-        for key, ext in (("observed", ".SBA"), ("observed_daily", ".SBT")):
+        for key, ext in (("observed", f".{self.crop}A"), ("observed_daily", f".{self.crop}T")):
             path = filex.with_suffix(ext)
             if path.is_file():
-                self.options[key] = read_filea(path) if ext == ".SBA" else read_observed_text(path)
+                self.options[key] = (
+                    read_filea(path) if key == "observed" else read_observed_text(path)
+                )
 
     def run(self, experiment, number):
         trt = experiment.treatment(number)
@@ -354,12 +368,12 @@ def open_reports(stack, out):
 
 
 def validate(args, writers, *, reports=None):
-    inputs = Inputs(args.data, args.genotypes)
+    inputs = Inputs(args.data, args.genotypes, getattr(args, "crop", "SB"))
     runs = []
     totals = defaultdict(Counter)
     selected = set(args.only or ())
     matched = set()
-    for filex in sorted(args.reference.glob("*/*.SBX")):
+    for filex in sorted(args.reference.glob(f"*/*.{inputs.crop}X")):
         name = filex.stem
         if selected and not any(label.partition(":")[0] == name for label in selected):
             continue
@@ -427,6 +441,7 @@ def validate(args, writers, *, reports=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--crop", choices=("SB", "CN"), default="SB")
     parser.add_argument("--reference", type=Path, required=True, help="DSSAT results by experiment")
     parser.add_argument("--data", type=Path, required=True, help="DSSAT data with Weather and Soil")
     parser.add_argument("--genotypes", type=Path, default=DEFAULT_GENOTYPES)

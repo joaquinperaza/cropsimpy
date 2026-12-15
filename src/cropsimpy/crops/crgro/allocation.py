@@ -5,6 +5,7 @@ Fortran sources: Plant/CROPGRO/DEMAND.for, Plant/CROPGRO/SDCOMP.for, Plant/CROPG
 
 from math import exp
 
+from cropsimpy.core.fortran import single
 from cropsimpy.core.phases import Phase
 from cropsimpy.crops.utils import curv, tabex
 
@@ -291,8 +292,13 @@ def sdcomp(s: State) -> None:
         + s.potlip * s.demand.rlip
         + s.potcar * s.demand.rch2o
     )
-    s.agrsd2 = s.agrsd1 + s.demand.rno3c * c.potpro
     s.fninsd = c.potpro / 6.25
+    # SDCOMP hands these two REALs to PODCOMP. For small canola seeds,
+    # rounding both inputs matters when the N and carbon limits coincide.
+    if s.crop == "CN":
+        s.agrsd1 = single(s.agrsd1)
+        s.fninsd = single(s.fninsd)
+    s.agrsd2 = s.agrsd1 + s.demand.rno3c * c.potpro
 
 
 def mobil(s: State, phase: Phase | int) -> None:

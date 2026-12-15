@@ -8,7 +8,7 @@ from collections.abc import Sequence
 
 from cropsimpy.core.fortran import anint, single
 
-# STNAMES in Plant/CROPGRO/OPHARV.for, soybean branch. OPVIEW uses 1-based
+# STNAMES in Plant/CROPGRO/OPHARV.for, soybean and canola branch. OPVIEW uses 1-based
 # CHARACTER*10 labels. Two stages can coincide on a day.
 STNAME = (
     "", "Emergence ", "Unifoliate", "End Juven.", "Flower Ind", "First Flwr",

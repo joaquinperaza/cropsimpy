@@ -52,7 +52,12 @@ def _value(code: str, text: str) -> float | int | date | str | None:
     if MISSING - 0.5 <= number <= MISSING + 0.5:
         return None
     if _is_date_column(code):
-        return from_yrdoy(int(number)) if number > 0 else None
+        if number <= 0:
+            return None
+        day = from_yrdoy(int(number))
+        # READA_Dates resolves a bare day of year using the simulation start.
+        # Retain the token until the crop knows which season it belongs to.
+        return ObservedDate.of(day, text) if number < 1000 else day
     if code == "TRNO":
         return int(number)
     return number

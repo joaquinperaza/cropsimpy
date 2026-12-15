@@ -74,6 +74,8 @@ def test_calendar_dates_are_not_percentages():
     assert difference("1997267", 1997268, "MDAT")[0] == "discrete"
     assert difference("1997267", 1997267, "MDAT")[0] == "match"
     assert difference("-99", 1997267, "MDAT")[0] == "missing"
+    for code in ("PD1PS", "EDAPM", "R8APS", "NDCH4"):
+        assert difference("63", 64, code)[0] == "discrete"
 
 
 def test_daily_grain_and_biomass_report(tmp_path):

@@ -1,4 +1,4 @@
-"""CROPGRO soybean, from Plant/CROPGRO/CROPGRO.for in DSSAT-CSM.
+"""CROPGRO soybean and canola, from Plant/CROPGRO/CROPGRO.for in DSSAT-CSM.
 
 The plant integrates after water and soil nitrogen. Leaf photosynthesis and canopy
 temperatures are provided by SPAM before the plant's daily rate calculation.
@@ -28,19 +28,17 @@ if TYPE_CHECKING:
 
 
 class Crgro:
-    """One independent soybean crop, from run initialization to harvest."""
+    """One independent CROPGRO crop, from run initialization to harvest."""
 
     def __init__(self, setup: "PlantSetup") -> None:
         self.setup = setup
         if setup.mepho != "L":
-            raise NotImplementedError(
-                "CROPGRO soybean requires hourly leaf photosynthesis (PHOTO=L)"
-            )
+            raise NotImplementedError("CROPGRO requires hourly leaf photosynthesis (PHOTO=L)")
         if setup.iswpho != "N" or setup.iswpot != "N":
-            raise NotImplementedError("soybean phosphorus and potassium balances are not enabled")
+            raise NotImplementedError("CROPGRO phosphorus and potassium balances are not enabled")
         plant = setup.planting
         if not plant or plant.pldp is None:
-            raise ValueError("soybean requires planting depth")
+            raise ValueError("CROPGRO requires planting depth")
         genotype = setup.cultivar, setup.ecotype, setup.species
         fallback = getattr(setup.ecotype, "_fallback", None)
         if fallback is not None:
@@ -53,9 +51,12 @@ class Crgro:
                     "Default ecotype parameters will be used.",
                 ],
             )
-        inputs = growth_inputs(*genotype, planting=plant, initial=setup.initial)
+        inputs = growth_inputs(
+            *genotype, crop=setup.crop_code, planting=plant, initial=setup.initial
+        )
         p = ipphenol(
             *genotype,
+            crop=setup.crop_code,
             sdepth=plant.pldp,
             plme=plant.plme or "S",
             sdage=plant.page if plant.page is not None else -99.0,
@@ -76,7 +77,7 @@ class Crgro:
         for name, value in inputs["ipplnt"].items():
             setattr(s, name, value)
         if s.detach == "Y" or inputs["pods"]["iswfwt"] == "Y":
-            raise NotImplementedError("SBGRO requires dry seed weight without pod detachment")
+            raise NotImplementedError("CROPGRO requires dry seed weight without pod detachment")
         s.ktrans, s.ksevap = s.kep, -99.0
         for name in (
             "demand",
@@ -428,7 +429,7 @@ class Crgro:
                 cumnit,
                 values["NUCM"],
                 s.iswnit,
-                **({"iswwat": s.iswwat, "crop": "SB"} if self.plantstres is not None else {}),
+                **({"iswwat": s.iswwat, "crop": s.crop} if self.plantstres is not None else {}),
             )
         )
         return Summary(values)

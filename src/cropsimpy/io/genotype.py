@@ -4,14 +4,14 @@ The cultivar and ecotype files are tables with one line per entry. The species f
 the CROPSIM family of models (CSCER, CSCRP) is a series of small tables,
 each with its own header line. That of the CERES models (MZCER) is a series of sections
 (``*PHOTOSYNTHESIS PARAMETERS``), each with one coefficient per line: its name and its value
-or values. In CROPGRO soybean, fixed-width rows within each section supply the coefficients.
+or values. In CROPGRO, fixed-width rows within each section supply the coefficients.
 
 The files may have an ``!*EVAPOTRANSPIRATION`` section:
 three lines of two numbers each, which ``PLANT`` reads for the soil-plant-atmosphere module.
 
 Fortran sources: ``Utilities/CSREADS.for`` (``CUREADR``, ``ECREADR``, ``SPREADR``,
 ``SPREADRA``), ``InputModule/IPVAR.for``, for the files of CERES-Maize the ``RUNINIT``
-sections of ``Plant/CERES-Maize/MZ_PHENOL.for`` and ``MZ_GROSUB.for``, for soybean
+sections of ``Plant/CERES-Maize/MZ_PHENOL.for`` and ``MZ_GROSUB.for``, for CROPGRO
 ``Plant/CROPGRO/Ipphenol.for``, ``IPPLNT.for``, ``INCOMP.for``, ``CANOPY.for``, ``DEMAND.for``,
 ``GROW.for``, ``NFIX.for``, ``NUPTAK.for``, ``PHOTO.for``, ``PODDET.for``, ``PODS.for``, ``ROOTS.for``,
 ``SENES.for``, ``VEGGR.for``, and
@@ -40,7 +40,7 @@ _ECO_VALUE_WIDTH = 6
 
 # The evapotranspiration section of a species file: the first six characters of its heading,
 # as READ_ASCE_KT looks for it, and the codes of the two values of each of its three lines.
-# Only the soybean reader keeps the first line (KEP and EORATIO) for IPPLNT.
+# Only the CROPGRO reader keeps the first line (KEP and EORATIO) for IPPLNT.
 _EVAP_SECTION = "!*EVAP"
 _EVAP_CODES = ((None, None), ("SSKC", "SKCBMAX"), ("TSKC", "TKCBMAX"))
 
@@ -96,15 +96,15 @@ def read_eco(path: str | PathLike[str], ecotype_id: str) -> Ecotype:
 
     A file whose second column is the name of the ecotype (``ECONAME``, as in ``MZCER048.ECO``)
     is read by columns, as its Fortran reader does, because the name may hold blanks.
-    In CROPGRO soybean, IPPHENOL uses the DFAULT ecotype if the requested code is absent.
+    In CROPGRO, IPPHENOL uses the DFAULT ecotype if the requested code is absent.
     """
     codes: list[str] = []
     coefficients: dict[str, float] = {}
     found = False
     named = False
     lines = _lines(path)
-    if any(line.upper().startswith("*SOYBEAN ECOTYPE") for line in lines):
-        ecotype = _read_eco_soybean(lines, ecotype_id)
+    if any(line.upper().startswith(("*SOYBEAN ECOTYPE", "*CANOLA ECOTYPE")) for line in lines):
+        ecotype = _read_eco_cropgro(lines, ecotype_id)
         if ecotype.id != ecotype_id:
             # A file may be read once for many runs. IPPLNT reports the fallback
             # at crop initialization, when the run and its date are known.
@@ -135,18 +135,18 @@ def read_eco(path: str | PathLike[str], ecotype_id: str) -> Ecotype:
     return Ecotype(id=ecotype_id, coefficients=coefficients)
 
 
-def _read_eco_soybean(lines: list[str], ecotype_id: str) -> Ecotype:
+def _read_eco_cropgro(lines: list[str], ecotype_id: str) -> Ecotype:
     """Read MG and TM in three columns each, then six columns per coefficient."""
     header = next((line for line in lines if line.startswith("@ECO#")), None)
     if header is None:
-        raise ValueError("missing @ECO# header in the soybean ecotype file")
+        raise ValueError("missing @ECO# header in the CROPGRO ecotype file")
     codes = _without_comment(header).split()[2:]
     records = {}
     for line in lines:
         if _is_data(line) and line[0] != " ":
             records.setdefault(line[:6], line)
     if ecotype_id not in records and "DFAULT" not in records:
-        raise KeyError(f"soybean ecotype {ecotype_id!r} and DFAULT are both missing")
+        raise KeyError(f"CROPGRO ecotype {ecotype_id!r} and DFAULT are both missing")
     if ecotype_id not in records:
         ecotype_id = "DFAULT"
     row = _without_comment(records[ecotype_id])
@@ -158,12 +158,12 @@ def _read_eco_soybean(lines: list[str], ecotype_id: str) -> Ecotype:
 
 
 def read_spe(path: str | PathLike[str]) -> Species:
-    """Read a species file, including the growth and phenology tables of CROPGRO soybean.
+    """Read a species file, including the growth and phenology tables of CROPGRO.
 
     A file with header lines (``@``) has the CSCER/CSCRP layout. When a code heads more than
     one table, the first table is the one that counts, as in ``SPREADR``.
 
-    A soybean file has positional tables for plant composition and growth responses.
+    A CROPGRO file has positional tables for plant composition and growth responses.
     The remaining files have the layout of the CERES models: one coefficient per line, its name
     first. DSSAT-CSM reads those files by position (the first line of ``*ROOT PARAMETERS`` is
     the minimum pore space, whatever its name says); cropsimpy reads them by name, so the names
@@ -174,7 +174,9 @@ def read_spe(path: str | PathLike[str]) -> Species:
     """
     lines = _lines(path)
     if any(line.upper().startswith("*SOYBEAN SPECIES") for line in lines):
-        species = _read_spe_soybean(lines)
+        species = _read_spe_cropgro(lines, "SBGRO048")
+    elif any(line.upper().startswith("*CANOLA SPECIES") for line in lines):
+        species = _read_spe_cropgro(lines, "CNGRO048")
     elif not any(line.startswith("@") for line in lines):
         species = _read_spe_ceres(lines)
     else:
@@ -184,9 +186,9 @@ def read_spe(path: str | PathLike[str]) -> Species:
     return species
 
 
-def _read_spe_soybean(lines: list[str]) -> Species:
-    """Read the positional soybean tables used by CROPGRO and ETphot."""
-    species = Species(name="SBGRO048")
+def _read_spe_cropgro(lines: list[str], species_name: str) -> Species:
+    """Read the positional tables used by CROPGRO and ETphot."""
+    species = Species(name=species_name)
     coefficients = species.coefficients
     selectors = species.selectors
 
@@ -203,12 +205,13 @@ def _read_spe_soybean(lines: list[str]) -> Species:
     def section(prefix: str, count: int, occurrence: int = 1) -> list[str]:
         matches = sections.get(prefix, [])
         if len(matches) < occurrence or len(matches[occurrence - 1]) < count:
-            raise ValueError(f"missing or incomplete soybean species section {prefix}")
+            raise ValueError(f"missing or incomplete CROPGRO species section {prefix}")
         return matches[occurrence - 1]
 
     def real(field: str, decimals: int = 0) -> float:
         # An Fw.d input with no decimal point has d implied fractional digits.
-        value = float(field.strip() or "0")
+        # Fortran ignores embedded blanks, e.g. "0  20." in CNGRO048.SPE (XSLATM).
+        value = float(field.replace(" ", "") or "0")
         return value if "." in field else value / 10**decimals
 
     def scalars(row: str, names: str, decimals: int = 0) -> None:
@@ -332,7 +335,7 @@ def _read_spe_soybean(lines: list[str]) -> Species:
     # IPPHENOL format 270 uses the phase number in the file as the array subscript.
     stages = {int(line[:3]): line for line in rows[3:16]}
     if set(stages) != set(range(1, 14)):
-        raise ValueError("soybean phenology must have one record for each phase from 1 to 13")
+        raise ValueError("CROPGRO phenology must have one record for each phase from 1 to 13")
     for phase in range(1, 14):
         line = stages[phase]
         for key, value in (("NPRIOR", line[3:6]), ("TSELC", line[17:19])):

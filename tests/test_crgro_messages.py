@@ -1,26 +1,12 @@
 """WARNING.OUT, INFO.OUT and OUTPUT.LST of the 189 soybean runs, DSSAT-CSM 4.8.6.4."""
 
-from pathlib import Path
-
 import pytest
 from conftest import DATA
+from reference.supplemental_reports import message_fields
 
 from cropsimpy.io.out import read_messages
 
 EXPERIMENTS = sorted(path.stem for path in (DATA / "soybean").glob("*/*.SBX"))
-
-
-def _line(line):
-    """Keep file names and indentation, omitting machine-specific directories and padding."""
-    line = line.rstrip()
-    if line.endswith((".WTH", ".WDA", ".ECO")):
-        path = line.lstrip()
-        return line[: len(line) - len(path)] + Path(path).name
-    return line
-
-
-def _message(message):
-    return message.run, message.errkey, message.yrdoy, [_line(line) for line in message.lines]
 
 
 @pytest.mark.parametrize("experiment", EXPERIMENTS)
@@ -31,13 +17,13 @@ def test_messages_in_file_order(experiment, kind, soybean_reference, soybean_sup
     path = soybean_reference / experiment / f"{kind}.OUT"
     expected = read_messages(path) if path.exists() else []
     actual = [
-        _message(message)
+        message_fields(message)
         for (name, _), result in soybean_supplemental.items()
         if name == experiment
         for message in result.messages
         if message.kind == kind
     ]
-    assert actual == [_message(message) for message in expected]
+    assert actual == [message_fields(message) for message in expected]
 
 
 @pytest.mark.parametrize("experiment", EXPERIMENTS)

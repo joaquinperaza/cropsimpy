@@ -70,6 +70,9 @@ COPY tests/data/inputs/KSAS8101.WHX tests/data/inputs/KSAS8101.WTH tests/data/in
      tests/data/soybean/CLMO8501/CLMO8501.SBX tests/data/soybean/CLMO8501/CLMO8501.SBA \
      tests/data/soybean/CLMO8501/CLMO8501.SBT tests/data/inputs/soybean/Weather/CLMO8501.WTH \
      tests/data/inputs/SBGRO048.CUL tests/data/inputs/SBGRO048.ECO tests/data/inputs/SBGRO048.SPE \
+     tests/data/canola/NOTH1201/NOTH1201.CNX tests/data/inputs/canola/Weather/NOTH1201.WTH \
+     tests/data/inputs/canola/Soil/NO.SOL \
+     tests/data/inputs/CNGRO048.CUL tests/data/inputs/CNGRO048.ECO tests/data/inputs/CNGRO048.SPE \
      ./files/
 COPY tests/data/inputs/soybean/Soil/SOIL.SOL ./files/SB.SOL
 COPY website/data/ ./files/

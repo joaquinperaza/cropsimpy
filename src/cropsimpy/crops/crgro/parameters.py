@@ -1,4 +1,4 @@
-"""Soybean time thresholds, daylength and temperature responses for CROPGRO.
+"""Time thresholds, daylength and temperature responses for CROPGRO.
 
 Fortran sources: `Plant/CROPGRO/Ipphenol.for` (IPPHENOL), `InputModule/optempy2k.for`
 (formats 70–73 and 1500 of the temporary input file).
@@ -48,18 +48,19 @@ def ipphenol(
     species: Species,
     *,
     sdepth: float,
+    crop: str = "SB",
     plme: str = "S",
     sdage: float = -99.0,
     atemp: float = -99.0,
 ) -> PhenologyParameters:
-    """Initialize soybean development from the genotype and planting details.
+    """Initialize CROPGRO development from the genotype and planting details.
 
     The cultivar and planting data pass through the input module's formatted file.
     The crop reads the ecotype and species directly. Depth is in cm, seedling age
     in days, and transplant temperature in degrees Celsius.
     """
     if not 0.0 < sdepth <= 100.0:
-        raise ValueError("soybean planting depth must be in (0, 100] cm")
+        raise ValueError("CROPGRO planting depth must be in (0, 100] cm")
 
     # IPPHENOL reads REALs. Keep its single-precision intermediates, since a difference
     # in the last bit of a threshold can change the day a stage is reached.
@@ -96,7 +97,7 @@ def ipphenol(
     cldvar = single(csdvar + single(single(1.0 - thvar) / slope))
 
     return PhenologyParameters(
-        crop="SB",
+        crop=crop,
         plme=plme,
         sdepth=single(as_written(sdepth, 1)),
         sdage=single(as_written(sdage, 0)),

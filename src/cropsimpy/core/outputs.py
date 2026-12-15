@@ -229,7 +229,7 @@ def _plantn_written(land: Any) -> bool:
         return False
     if land.model == "CSCER":
         return s.idetg != "N" and s.idetl != "0" and land.iswnit == "Y"
-    if land.crop_code == "SB":
+    if land.crop_code in ("SB", "CN"):
         return s.idetg != "N"  # OPGROW writes PlantGro, PlantC and PlantN together.
     return s.idetg != "N" and s.idetn != "N"
 
@@ -300,13 +300,21 @@ def _info_written(land: Any) -> bool:  # INFO
 for _name, _attribute, _rule in (
     ("PlantGro.OUT", "daily", _plantgro_written),
     ("PlantN.OUT", "plant_n", _plantn_written),
-    ("PlantC.OUT", "plant_c", lambda land: land.crop_code == "SB" and _plantgro_written(land)),
+    (
+        "PlantC.OUT",
+        "plant_c",
+        lambda land: land.crop_code in ("SB", "CN") and _plantgro_written(land),
+    ),
     (
         "PlantNBal.OUT",
         "plant_n_balance",
-        lambda land: land.crop_code == "SB" and _nbalsum_written(land),
+        lambda land: land.crop_code in ("SB", "CN") and _nbalsum_written(land),
     ),
-    ("ETPhot.OUT", "etphot", lambda land: land.crop_code == "SB" and land.switches.idetc == "Y"),
+    (
+        "ETPhot.OUT",
+        "etphot",
+        lambda land: land.crop_code in ("SB", "CN") and land.switches.idetc == "Y",
+    ),
     ("Pest.OUT", "pest", lambda land: land.iswdis == "Y" and land.switches.idetd == "Y"),
     ("SoilWat.OUT", "soil_water", _soilwat_written),
     ("ET.OUT", "et", _et_written),

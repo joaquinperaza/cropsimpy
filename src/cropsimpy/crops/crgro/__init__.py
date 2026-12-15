@@ -1,4 +1,4 @@
-"""CROPGRO soybean (DSSAT-CSM CRGRO048).
+"""CROPGRO soybean and canola (DSSAT-CSM CRGRO048).
 
 The plant driver constructs `model.Crgro` for a complete crop season. The
 standalone `Phenology` class also supports callers supplying their own daily

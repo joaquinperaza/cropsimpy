@@ -42,7 +42,14 @@ VBRANCH = (
 MONTHS = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
 
 # Crop names, from DETAIL.CDE (GET_CROPD)
-CROPD = {"WH": "Wheat", "BA": "Barley", "MZ": "Maize", "SB": "Soybean", "FA": "Fallow"}
+CROPD = {
+    "WH": "Wheat",
+    "BA": "Barley",
+    "MZ": "Maize",
+    "SB": "Soybean",
+    "CN": "Canola",
+    "FA": "Fallow",
+}
 
 
 # ----------------------------------------------------------------------------------------------
@@ -326,15 +333,17 @@ def input_soil(soil, mesol: str, iswwat: str, iswnit: str, initial, analysis, sl
                     bd[layer] = 1.2
                 if ph[layer] <= 0.0:
                     ph[layer] = 7.0
-                kg2ppm = 1.0 / (bd[layer] * 0.1 * dlayr[layer])
-                s.aino3 = s.aino3 + s.ino3[layer] / kg2ppm
-                s.ainh4 = s.ainh4 + s.inh4[layer] / kg2ppm
+                # INSOIL accumulates initial mineral N in REAL before OPHEAD rounds it.
+                density = single(single(bd[layer]) * single(0.1))
+                kg2ppm = single(1.0 / single(density * dlayr[layer]))
+                s.aino3 = single(s.aino3 + single(single(s.ino3[layer]) / kg2ppm))
+                s.ainh4 = single(s.ainh4 + single(single(s.inh4[layer]) / kg2ppm))
                 if oc[layer] > 1.0e-6:
                     s.tsoc = s.tsoc + oc[layer] * 1000.0 * bd[layer] * dlayr[layer]
-    # The texture: that of the field, or that of the soil file when the field has none
+    # INSOIL returns before filling missing field texture when water is disabled.
     texture = (sltx or "-99").strip()
     textures = (soil.texture or "-99").strip()
-    if (texture[:2] == "-9" or not texture) and textures:
+    if iswwat == "Y" and (texture[:2] == "-9" or not texture) and textures:
         texture = textures
     s.sltx = texture
     return s
@@ -639,15 +648,16 @@ def _opsoil(inputs: HeaderInputs) -> list[str]:
             f" G2     :{f_fmt(c['G2'], 7, 2)}  G3     :{f_fmt(c['G3'], 7, 3)}"
             f"  PHINT  :{f_fmt(c['PHINT'], 7, 3)}"
         )
-    elif model == "CRGRO" and inputs.crop == "SB":
-        # OPSOIL, formats 850, 851 and 855. Several labels differ from the .CUL codes.
+    elif model == "CRGRO" and inputs.crop in ("SB", "CN"):
+        # OPHEAD uses format 851 for soybean and 852 for canola.
+        seed_digits = 1 if inputs.crop == "CN" else 2
         lines.append(
             f" CSDVAR :{f_fmt(c['CSDL'], 5, 2)}  PPSEN  :{f_fmt(c['PPSEN'], 5, 2)}"
             f"  EMG-FLW :{f_fmt(c['EM-FL'], 5, 2)}  FLW-FSD:{f_fmt(c['FL-SD'], 5, 2)}"
             f"  FSD-PHM :{f_fmt(c['SD-PM'], 6, 2)}"
         )
         lines.append(
-            f" WTPSD  :{f_fmt(c['WTPSD'], 5, 3)}  SDPDVR :{f_fmt(c['SDPDV'], 5, 2)}"
+            f" WTPSD  :{f_fmt(c['WTPSD'], 5, 3)}  SDPDVR :{f_fmt(c['SDPDV'], 5, seed_digits)}"
             f"  SDFDUR  :{f_fmt(c['SFDUR'], 5, 2)}  PODDUR :{f_fmt(c['PODUR'], 5, 2)}"
             f"  XFRUIT  :{f_fmt(c['XFRT'], 6, 2)}"
         )
