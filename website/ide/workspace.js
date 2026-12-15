@@ -67,9 +67,11 @@ export class Workspace extends EventTarget {
     this.dispatchEvent(new CustomEvent("change", { detail }));
   }
 
-  async #put(pairs, removals = []) {
+  async #put(pairs, removals = [], { replace = false } = {}) {
     const transaction = this.db.transaction(STORE, "readwrite");
     const store = transaction.objectStore(STORE);
+    // Clear inside this transaction, including keys another tab added since open().
+    if (replace) store.clear();
     for (const [path, entry] of pairs) {
       store.put(entry, path);
     }
@@ -183,8 +185,7 @@ export class Workspace extends EventTarget {
     const next = new Map(Object.entries(files).map(([path, data]) => [
       path, { data, modified: Date.now() },
     ]));
-    const removals = [...this.entries.keys()].filter((path) => !next.has(path));
-    await this.#put(next, removals);
+    await this.#put(next, [], { replace: true });
     this.entries = next;
     this.#changed({ kind: "replace" });
   }

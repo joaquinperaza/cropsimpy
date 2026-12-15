@@ -15,6 +15,17 @@ test("the download and share readers both preserve a workspace's text and binary
   assert.deepEqual({ ...await read(zip) }, files);
 });
 
+test("local imports reject corrupt or ambiguous snapshots before replacing the workspace", async () => {
+  for (const paths of [["main.py", "./main.py"], ["data", "data/soil"], ["data/soil", "data"], ["../file"]]) {
+    const files = Object.fromEntries(paths.map((path) => [path, text]));
+    await assert.rejects(unzipFiles(await encode(files)));
+  }
+  const zip = await encode({ "main.py": text });
+  zip[37] ^= 1;
+  await assert.rejects(unzipFiles(zip), /checksum/);
+  assert.deepEqual({ ...await unzipFiles(await encode({ "./src/run.py": text })) }, { "src/run.py": text });
+});
+
 test("a shared ZIP cannot create ambiguous, unsafe or conflicting workspace paths", async () => {
   for (const paths of [
     ["../file"], ["a\\..\\file"], ["/root"], ["C:/file"], ["__proto__"], ["constructor/name"],

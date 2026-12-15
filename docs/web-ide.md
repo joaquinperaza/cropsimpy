@@ -49,11 +49,17 @@ in the Web IDE, as a file in the `docs` folder, and runs it there.
 
 The files are kept in the browser, in the storage of this site: they are still there when you
 come back on the same computer and the same browser. **File › Download the workspace** saves
-a local ZIP. **File › Import a workspace** brings those files back here or in another browser.
+a local ZIP. **File › Import a workspace** and Google Drive links replace the current
+workspace with the files in the ZIP. The IDE adds no starter files when you reopen it.
+If the ZIP contains its own `main.py` or `data/` files, the IDE keeps them as saved.
+
+Choose **Backup ZIP & Open** to download your current files before replacing them, or
+**Discard & Open** to continue without a backup. Press **Escape** or click outside the
+dialog to keep the current workspace. To add files to it, use **Upload**.
 
 - **Upload** your own files (weather, soil, cultivars, experiments, CSV) with the **Upload**
   button, or by dropping them on the list of files.
-- **The `data` folder** has the DSSAT files of the examples: experiments, weather, soils and
+- **The starter workspace** includes a `data` folder with DSSAT experiments, weather, soils and
   cultivars, and the weather of La Estanzuela with 69 Uruguayan soil profiles.
   **File › Restore the example data** puts them back if you delete or change them.
 - **The working folder** of the code is the root of your files: open a file by its path from
@@ -75,10 +81,8 @@ passwords, credentials and private data. **Anyone with the link can read the who
    or change the folder and select **Update link**. Local saves alone do not change the
    shared ZIP. To stop sharing, restrict access to the ZIP in Drive or delete it.
 
-When you open a link, **Backup ZIP & Open** downloads your current workspace as a ZIP
-before opening the shared files. **Discard & Open** replaces your files without a backup.
-Press **Escape** or click outside the dialog to keep your current workspace.
-Sharing your edits creates a new file in your Drive with its own link.
+When you open someone else's link and share your edits, the IDE creates a new file in
+your Drive with its own link.
 
 The IDE accepts shared ZIPs up to 50 MiB and 5,000 entries, with up to 100 MiB of extracted
 data. If your organization blocks public links, the file stays in your Drive. Only share
