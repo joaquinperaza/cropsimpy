@@ -1200,7 +1200,7 @@ class Weathr:
         tmini = (tmin - tsndn * exp(-b)) / (1.0 - exp(-b))
         hdecay = 24.0 + c - dayl
         # CROPGRO and standalone weather calculations also need hourly light quality.
-        hourly_light = self.control.crop in ("", "SB")
+        hourly_light = self.control.crop in ("", "SB", "CN")
         cosdec = cos(RAD * dec)
         tairhrs, radhrs = v.tairhr, v.radhr
         tavg = 0.0

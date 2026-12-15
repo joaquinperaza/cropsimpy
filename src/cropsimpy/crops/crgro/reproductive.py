@@ -149,12 +149,20 @@ def pods(s: State, phase: Phase | int) -> None:
             c.nleft = max(0.0, single(s.navl) - single(s.ngrsd))
             c.pgnpod = c.pgleft
             c.navpod = c.nleft
+            # With a soil N budget, canola can exhaust its entire supply
+            # in a single cohort. Keep TEMPOD and AVTEM at Fortran REAL
+            # precision here. A positive N remainder sets a new shell and
+            # changes the following day's demand in DEMAND.
+            limit_by_n = s.crop == "CN" and s.iswnit == "Y"
             c.tempod = 0.0
-            for i in range(1, 24 + 1):
-                c.tempod = c.tempod + curv(
-                    c.typpdt, c.fnpdt[1], c.fnpdt[2], c.fnpdt[3], c.fnpdt[4], s.tgro[i]
-                )
-            c.tempod = c.tempod / float(24)
+            for i in range(1, 25):
+                response = curv(c.typpdt, c.fnpdt[1], c.fnpdt[2], c.fnpdt[3], c.fnpdt[4], s.tgro[i])
+                c.tempod += response
+                if limit_by_n:
+                    c.tempod = single(c.tempod)
+            c.tempod /= 24
+            if limit_by_n:
+                c.tempod = single(c.tempod)
             if s.iswwat == "Y":
                 c.actsw = 0.0
                 c.potsw = 0.0
@@ -217,6 +225,8 @@ def pods(s: State, phase: Phase | int) -> None:
                         else:
                             c.supde[npp] = (c.supde[npp] * (c.nage - 1) + c.supday) / c.nage
                             c.avtem[npp] = (c.avtem[npp] * (c.nage - 1) + c.tempod) / c.nage
+                            if limit_by_n:
+                                c.avtem[npp] = single(c.avtem[npp])
                         s.wshdtn = s.wshdtn + c.addshl
                         s.ngrsh = s.ngrsh + c.addshl * c.proshi * 0.16 * c.cnstres**0.5
                         if c.pgleft < 1.0e-6:

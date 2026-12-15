@@ -84,7 +84,7 @@ class Species(JsonMixin):
     """The coefficients of a species (a ``.SPE`` file).
 
     Each code maps to the list of values found below it (CROPSIM family of models: CSCER) or
-    beside it (CERES models: MZCER) in the file. For CROPGRO soybean, the file layout
+    beside it (CERES models: MZCER) in the file. For CROPGRO, the file layout
     determines each code and the selectors hold the names of the response functions.
     """
 
@@ -94,7 +94,7 @@ class Species(JsonMixin):
 
     @classmethod
     def from_spe(cls, path: str | PathLike[str]) -> Self:
-        """Read a species file (CSCER, CSCRP, MZCER or CROPGRO soybean)."""
+        """Read a species file (CSCER, CSCRP, MZCER or CROPGRO soybean and canola)."""
         from cropsimpy.io.genotype import read_spe
 
         return read_spe(path)

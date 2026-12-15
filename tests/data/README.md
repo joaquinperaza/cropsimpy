@@ -14,6 +14,77 @@ were generated once and are kept here.
 DSSAT-CSM was compiled with gfortran 13 (`cmake -DCMAKE_BUILD_TYPE=RELEASE`). The official
 Windows release is compiled with another compiler, so its outputs may differ in the last digit.
 
+## Canola seasons
+
+The five original `.CNX` experiments in `canola/` have 14 treatments. The three Ontario
+experiments (NOTH1201, NOTH1301 and NOTH1401) each have four nitrogen rates and use
+CENTURY. DSSAT turns off symbiotic nitrogen fixation for canola even when the FileX
+requests it. The two Sardinian experiments (USON0801 and USOT0801) cross New Year.
+Tests check the measured dates both when FileA is discovered automatically and when
+the caller supplies observations. The weather and soil inputs are in `inputs/canola/`
+and the three CNGRO048 genotype files are in `inputs/`.
+
+Run `python -m pytest -q tests/test_canola*.py` from the repository root after installing
+the package or setting `PYTHONPATH=src`. The tests read the original DSSAT output from
+`canola/*/Summary.OUT`, `canola/reports.zip` and `canola/supplemental.zip`. Each run uses the
+experiment and its inputs. Tests compare the outputs only after the simulation.
+
+To regenerate the references, set `DATA` to the absolute path of the DSSAT data checkout
+above, and use a new directory per experiment. The Docker image contains the unmodified
+Fortran executable. Run from the repository root.
+
+```bash
+export PYTHONPATH=src
+REFERENCE=$(mktemp -d)
+for file in "$DATA"/Canola/*.CNX; do
+    exp=$(basename "$file" .CNX)
+    mkdir "$REFERENCE/$exp"
+    cp "$DATA"/Canola/"$exp".CN* "$REFERENCE/$exp/"
+    docker run --rm --network none --user "$(id -u):$(id -g)" \
+        -v "$DATA:/data:ro" -v "$REFERENCE/$exp:/work" \
+        dssat-csm-ref:4.8.6.4 /opt/dssat/dscsm048 CRGRO048 A "$exp.CNX"
+done
+python tests/reference/soybean_reports.py "$REFERENCE" "$REFERENCE/reports.zip" --crop CN
+python tests/reference/soybean_reports.py "$REFERENCE" "$REFERENCE/supplemental.zip" --crop CN --supplemental
+python tests/reference/validate_soybean.py --crop CN --reference "$REFERENCE" \
+    --data tests/data/inputs/canola --out "$REFERENCE/comparison" --check-tolerance
+```
+
+Of 706,517 fields across 24 numeric reports, 703,036 agree at printed precision.
+All 1,386 fields of `Summary.OUT` and all 1,687 daily records for each of `PlantGro.OUT`,
+`PlantC.OUT` and `PlantN.OUT` agree at printed precision or within 5% relative error.
+Dates, stage codes and missing values must match exactly. Maximum absolute relative errors
+against printed values are below 0.138% for HWAM and 0.0045% for CWAM.
+
+The last command exits with status 1 while any field exceeds tolerance. The 50 remaining
+differences are in `GHG.OUT` (14), `N2O.OUT` (12), `SoilNi.OUT` (1), `SoilCBalSum.OUT` (12)
+and `SWBalSum.OUT` (11). The balance differences are in the final residuals. The regression
+test fails for new or larger errors, missing rows or missing fields. Each cell in
+`canola/known_differences.txt` has its own reference and absolute limit. To see the five
+expected failures as ordinary failures, run
+`python -m pytest tests/test_canola.py --runxfail -k soil_parity`.
+
+The supplemental tests compare `RunList.OUT`, `OUTPUT.LST` and the complete `OVERVIEW.OUT`,
+including 210 stage records. One additional printed value is outside tolerance. At first
+flower in NOTH1401 treatment 1, nitrogen stress prints as 0.17 in DSSAT and 0.16 in
+Python. The underlying means are 0.16500020 and 0.16499507, a relative difference of
+0.0031%. A sixth expected failure tracks the printed disagreement independently.
+
+For this diagnostic only, `canola/NOTH1401/first_flower_nstres.txt` contains the daily
+`YRDOY` and `NSTRES` values of a separate instrumented Fortran run. To reproduce it,
+log these variables after integration in CROPGRO, before rounding the output, and select
+run 1, days 2014165 to 2014191 inclusive. The test compares all 27 daily values with
+`1 - NSTD` and recomputes the OPVIEW mean using single precision. The archives contain
+only reports from the unmodified Docker image.
+
+All 120 management events, 114 informational messages and eight warnings agree. The four
+detailed balance files contribute 48 sections. Of these, 12 carbon and nine water balance
+sections repeat residual discrepancies already counted in the numeric summaries, at a
+different print precision. Each has a separate limit in `canola/balance_differences.txt`.
+Two further expected failures flag the affected detailed reports. To expose all eight
+expected failures, run
+`python -m pytest tests/test_canola*.py --runxfail`.
+
 ## Soybean seasons
 
 `test_crgro_seasons.py` drives `simulate` directly from FileX, genotype, soil and weather

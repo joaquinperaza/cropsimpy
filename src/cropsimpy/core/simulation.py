@@ -4,7 +4,7 @@ Each day every module is asked for its rates, then to integrate them and then fo
 in the order in which DSSAT-CSM calls them: weather, management, soil, soil-plant-atmosphere
 and crop.
 
-The driver runs wheat and barley (CSCER), maize (MZCER) and soybean (CRGRO), with or
+The driver runs wheat and barley (CSCER), maize (MZCER), soybean and canola (CRGRO), with or
 without the soil water balance (simulation option ``WATER``) and, with it, with or without the
 nitrogen balance (``NITRO``). `cropsimpy.crops.plant` chooses the crop model.
 
@@ -567,14 +567,14 @@ class Land:
 
         crop_code = (entry.cr or "").upper()
         self.crop_code = crop_code
+        self.model = model = crop_model(crop_code, controls.general.smodel)
         # The species file that the input module names for the run (FILEC), which a fallow
         # keeps from the crop of a run before
         self.crop_species = (
             getattr(previous, "crop_species", None)
             if fallow_entry(entry)
-            else f"{crop_code}CER048.SPE"
+            else f"{crop_code}{model[2:]}048.SPE"
         )
-        self.model = model = crop_model(crop_code, controls.general.smodel)
         self.iswwat = iswwat = options.water
         if iswwat not in ("Y", "N"):
             raise ValueError(f"simulation option WATER must be Y or N, not {iswwat!r}")
@@ -988,16 +988,17 @@ class Land:
         planting = experiment.planting(trt.mp)
         path_t = self.path_t
         mepho = "C"
-        if self.crop_code == "SB":
+        if self.model == "CRGRO" and not self.fallow:
             mepho = (controls.methods.photo or "L").upper()
             source = getattr(experiment, "_source_path", None)
             if source is not None:
                 if self.iswdis == "Y" and path_t is None:
-                    path_t = source.with_suffix(".SBT")
-                if not self.observed and source.with_suffix(".SBA").is_file():
+                    path_t = source.with_suffix(f".{self.crop_code}T")
+                file_a = source.with_suffix(f".{self.crop_code}A")
+                if not self.observed and file_a.is_file():
                     from cropsimpy.io.observed import read_observed_text
 
-                    self.observed = read_observed_text(source.with_suffix(".SBA"))
+                    self.observed = read_observed_text(file_a)
         self.plant = Plant(
             PlantSetup(
                 model=self.model,
@@ -1020,7 +1021,8 @@ class Land:
                 iswdis=self.iswdis,
                 mepho=mepho,
                 isimi=controls.general.start or "S",
-                iswsym=(options.symbi or "N").upper(),
+                # IPSIM disables fixation for non-legumes even when FileX requests it.
+                iswsym=(options.symbi or "N").upper() if self.crop_code == "SB" else "N",
                 initial=experiment.initial_condition(trt.ic),
                 latitude=self.latitude,
                 path_t=Path(path_t) if path_t is not None else None,

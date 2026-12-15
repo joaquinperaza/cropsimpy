@@ -16,3 +16,8 @@ tests/data/soybean/CLMO8501/*
 !tests/data/soybean/CLMO8501/CLMO8501.SBX
 !tests/data/soybean/CLMO8501/CLMO8501.SBA
 !tests/data/soybean/CLMO8501/CLMO8501.SBT
+!tests/data/canola
+tests/data/canola/*
+!tests/data/canola/NOTH1201
+tests/data/canola/NOTH1201/*
+!tests/data/canola/NOTH1201/NOTH1201.CNX

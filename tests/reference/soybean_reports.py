@@ -1,7 +1,7 @@
 """Pack the mode-A reports produced by DSSAT-CSM v4.8.6.4.
 
 Run with the unmodified Docker output directory used by validate_soybean.py.
-FileX, observations and Summary.OUT already live under tests/data/soybean.
+FileX, observations and Summary.OUT already live under tests/data/soybean or canola.
 By default pack the numeric tables. Use --supplemental for the remaining reports.
 Each archive contains only original output files, never Python predictions.
 """
@@ -12,7 +12,7 @@ from zipfile import ZIP_LZMA, ZipFile, ZipInfo
 
 from validate_soybean import DAILY, SEASONAL
 
-DATA = Path(__file__).resolve().parents[1] / "data/soybean"
+DATA = Path(__file__).resolve().parents[1] / "data"
 
 
 SUPPLEMENTAL = {
@@ -21,10 +21,11 @@ SUPPLEMENTAL = {
 }  # fmt: skip
 
 
-def pack(reference: Path, out: Path, *, supplemental: bool = False) -> None:
-    experiments = sorted(DATA.glob("*/*.SBX"))
-    if len(experiments) != 36:
-        raise ValueError("Expected the 36 soybean experiments")
+def pack(reference: Path, out: Path, *, crop: str = "SB", supplemental: bool = False) -> None:
+    folder_name, count = {"SB": ("soybean", 36), "CN": ("canola", 5)}[crop]
+    experiments = sorted((DATA / folder_name).glob(f"*/*.{crop}X"))
+    if len(experiments) != count:
+        raise ValueError(f"Expected the {count} {folder_name} experiments")
     with ZipFile(out, "x", compression=ZIP_LZMA) as archive:
         for filex in experiments:
             folder = reference / filex.stem
@@ -43,10 +44,11 @@ def pack(reference: Path, out: Path, *, supplemental: bool = False) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--crop", choices=("SB", "CN"), default="SB")
     parser.add_argument("reference", type=Path)
     parser.add_argument("out", type=Path)
     parser.add_argument(
         "--supplemental", action="store_true", help="Pack the other nine reports and OUTPUT.LST"
     )
     args = parser.parse_args()
-    pack(args.reference, args.out, supplemental=args.supplemental)
+    pack(args.reference, args.out, crop=args.crop, supplemental=args.supplemental)

@@ -11,7 +11,7 @@ Three models are ported:
 | ------- | ------------- | ---------------------------------------------------- |
 | `CSCER` | wheat, barley | ``CSCERES_Interface`` and ``CSCER``                    |
 | `MZCER` | maize         | ``MZ_CERES``                                           |
-| `CRGRO` | soybean       | ``CROPGRO``                                           |
+| `CRGRO` | soybean, canola | ``CROPGRO``                                           |
 
 They differ in more than their equations. CSCER computes its rates in the ``RATE`` phase and
 integrates them in ``INTEGR``; it decides the harvest itself and gives its senesced matter and
@@ -51,9 +51,9 @@ from cropsimpy.soil.soildyn import SoilProp
 from cropsimpy.weather.weathr import WeatherVars
 
 # The crop model that simulates each crop when the experiment does not name one.
-DEFAULT_MODELS = {"WH": "CSCER", "BA": "CSCER", "MZ": "MZCER", "SB": "CRGRO"}
+DEFAULT_MODELS = {"WH": "CSCER", "BA": "CSCER", "MZ": "MZCER", "SB": "CRGRO", "CN": "CRGRO"}
 # Crops that each model simulates.
-MODEL_CROPS = {"CSCER": ("WH", "BA"), "MZCER": ("MZ",), "CRGRO": ("SB",)}
+MODEL_CROPS = {"CSCER": ("WH", "BA"), "MZCER": ("MZ",), "CRGRO": ("SB", "CN")}
 
 
 def crop_model(crop_code: str, smodel: str | None) -> str:
@@ -82,7 +82,7 @@ class PlantSetup:
     """What a crop model needs to know about the run."""
 
     model: str  # Crop model: "CSCER", "MZCER" or "CRGRO"
-    crop_code: str  # "WH", "BA", "MZ", "SB"; "FA" for a fallow
+    crop_code: str  # "WH", "BA", "MZ", "SB", "CN"; "FA" for a fallow
     cultivar: Cultivar | None  # A fallow has no genotype
     ecotype: Ecotype | None
     species: Species | None

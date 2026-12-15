@@ -1,4 +1,4 @@
-"""Daily phenology of CROPGRO soybean.
+"""Daily phenology of CROPGRO soybean and canola.
 
 Fortran sources: Plant/CROPGRO/PHENOL.for (PHENOL) and Utilities/UTILS.for (CURV).
 One day consists of a rate calculation and an integration. The other plant and soil
@@ -44,6 +44,15 @@ def _temperature(kind: str, tb: float, to1: float, to2: float, tm: float, x: flo
 
 
 def _daylength(kind: str, csd: float, cld: float, minimum: float, dayl: float) -> float:
+    if kind.upper() == "LON":
+        # For long-day crops the critical day lengths are reversed. Retain
+        # CURV's REAL intermediates before accumulating photothermal days.
+        if dayl < cld:
+            return minimum
+        if dayl >= csd:
+            return 1.0
+        fraction = single(single(csd - dayl) / single(csd - cld))
+        return single(1.0 - single(single(1.0 - minimum) * fraction))
     if kind.upper() != "INL":
         return single(curv(kind, 1.0, csd, cld, minimum, dayl))
     if dayl >= cld:
@@ -59,7 +68,7 @@ def _stress(factor: float, sensitivity: float) -> float:
 
 
 class Phenology:
-    """Phenological development of a single soybean crop, initialized at planting.
+    """Phenological development of a single CROPGRO crop, initialized at planting.
 
     Use YYYYDDD dates and the simulator's day counter (DAS). The caller supplies
     one day of rate inputs at a time, then calls `integrate`. Stage dates are
@@ -91,13 +100,13 @@ class Phenology:
     def from_experiment(
         cls, experiment: Experiment, number: int, *, genotype_dir: str | PathLike[str]
     ) -> Self:
-        """Initialize from a soybean FileX treatment with fixed start and planting dates."""
+        """Initialize from a soybean or canola FileX treatment with fixed start and planting dates."""
         trt = experiment.treatment(number)
         entry = experiment.cultivar(trt.cu)
         planting = experiment.planting(trt.mp)
         controls = experiment.simulation_control(trt.sm)
-        if entry is None or entry.cr != "SB" or not entry.ingeno:
-            raise ValueError("a soybean cultivar is required")
+        if entry is None or entry.cr not in ("SB", "CN") or not entry.ingeno:
+            raise ValueError("a soybean or canola cultivar is required")
         if not controls or not planting or not planting.pdate or not controls.general.sdate:
             raise ValueError("a simulation start date and planting date are required")
         if controls.general.start != "S" or controls.management.plant != "R":
@@ -105,14 +114,16 @@ class Phenology:
         if planting.pldp is None:
             raise ValueError("the planting depth is required")
         directory = Path(genotype_dir)
-        cultivar = Cultivar.from_cul(directory / "SBGRO048.CUL", entry.ingeno)
-        ecotype = Ecotype.from_eco(directory / "SBGRO048.ECO", cultivar.eco)
-        species = Species.from_spe(directory / "SBGRO048.SPE")
+        stem = f"{entry.cr}GRO048"
+        cultivar = Cultivar.from_cul(directory / f"{stem}.CUL", entry.ingeno)
+        ecotype = Ecotype.from_eco(directory / f"{stem}.ECO", cultivar.eco)
+        species = Species.from_spe(directory / f"{stem}.SPE")
         parameters = ipphenol(
             cultivar,
             ecotype,
             species,
             sdepth=planting.pldp,
+            crop=entry.cr,
             plme=planting.plme or "S",
             sdage=planting.page if planting.page is not None else -99.0,
             atemp=planting.penv if planting.penv is not None else -99.0,

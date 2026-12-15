@@ -1,4 +1,4 @@
-"""Seasonal nitrogen in the soybean plant, in kg N/ha.
+"""Seasonal nitrogen in the CROPGRO plant, in kg N/ha.
 
 Fortran sources: `Plant/CROPGRO/CROPGRO.for` (SEASEND) and `Plant/CROPGRO/PlantNBal.for`.
 """

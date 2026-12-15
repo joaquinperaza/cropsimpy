@@ -16,8 +16,8 @@ executable, so it needs neither a DSSAT installation nor a Fortran compiler.
 
 **Early development.** Version 0.0.1 has not been published.
 
-The [soybean port](tests/data/README.md#soybean-seasons) runs CROPGRO through harvest.
-All 189 soybean treatments run from their original inputs, including 34 with CENTURY.
+CROPGRO runs all [189 soybean treatments](tests/data/README.md#soybean-seasons) and
+[14 canola treatments](tests/data/README.md#canola-seasons) from the original DSSAT inputs.
 
 What works today:
 
@@ -108,6 +108,12 @@ What works today:
   All 189 runs also generate `OVERVIEW.OUT`. The [validation results](tests/data/README.md#coupled-results)
   detail 1,078 discrepancies in the numeric tables, five in the overviews and 267
   residuals in detailed soil balances. Some balances appear in both sets of reports.
+- **Canola** (`CN`, `CRGRO`) uses long-day development and disables symbiotic nitrogen
+  fixation as DSSAT does. All 14 treatments in five experiments agree within tolerance for
+  every field in `Summary.OUT`, `Evaluate.OUT`, `PlantGro.OUT`, `PlantN.OUT` and `PlantC.OUT`.
+  The [canola tests](tests/data/README.md#canola-seasons) track 50 discrepancies in soil
+  and gas reports and in water and carbon balance residuals. One more nitrogen stress
+  value differs in the printed `OVERVIEW.OUT` after rounding to two decimals.
 
 Other CROPGRO crops, CERES-Rice, CROPSIM-CSCRP, IXIM, sweet corn, NWheat, phosphorus,
 potassium and the hourly energy balance (`EVAPO = Z`) are still unsupported. Pest and
@@ -180,8 +186,9 @@ Both the documentation and the Web IDE run the real package in the browser with 
   that anyone with the link can read. Write Python files, upload your own `.WTH`, `.SOL`,
   `.CUL` or CSV files, run, and see the console, the plots and the tables. numpy, pandas,
   matplotlib and scipy can be imported. Its home page has examples for wheat,
-  barley, maize and soybean. The [soybean examples](docs/web-ide.md) show growth against
-  field observations and nitrogen fixation against soil uptake.
+  barley, maize, soybean and canola. The [soybean examples](docs/web-ide.md) show growth against
+  field observations and nitrogen fixation against soil uptake. The canola example compares
+  four nitrogen rates in Ontario.
 
 ## Data model and file formats
 
@@ -212,7 +219,7 @@ weather.to_wth("UFGA8201.WTH")  # legacy format
 | FileA, FileT (observed)  | list of dictionaries             | yes  | no   | no           |
 
 The `.SPE` reader handles the layouts of the CROPSIM family of models (`CSCER`, `CSCRP`),
-CERES-Maize and CROPGRO soybean.
+CERES-Maize and CROPGRO soybean and canola.
 
 ## Package layout
 
@@ -230,7 +237,7 @@ Each package corresponds to a part of DSSAT-CSM:
 
 ## Roadmap
 
-The first crops are wheat, barley, maize and soybean:
+The first crops are wheat, barley, maize, soybean and canola.
 
 | Crop    | DSSAT-CSM model           | State                                         |
 | ------- | ------------------------- | --------------------------------------------- |
@@ -238,6 +245,7 @@ The first crops are wheat, barley, maize and soybean:
 | Barley  | CERES-Barley (`CSCER`)    | Validated: potential, water and nitrogen      |
 | Maize   | CERES-Maize (`MZCER`)     | Validated: potential, water and nitrogen      |
 | Soybean | CROPGRO-Soybean (`CRGRO`) | Coupled validation on 189 treatments         |
+| Canola  | CROPGRO-Canola (`CRGRO`)  | Coupled validation on 14 treatments          |
 
 For soybean, pass the experiment, treatment, soil, weather, cultivar, ecotype and species
 to `simulate`. The [season tests](tests/test_crgro_seasons.py) provide a runnable example.

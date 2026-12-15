@@ -1,4 +1,4 @@
-"""CROPGRO's simulated and measured soybean values for Evaluate.OUT and OVERVIEW.OUT.
+"""CROPGRO's simulated and measured values for Evaluate.OUT and OVERVIEW.OUT.
 
 Fortran sources: Plant/CROPGRO/OPHARV.for (SEASEND), Utilities/READS.for (READA_Y4K,
 READA_Dates and GETDESC) and the Evaluate.OUT record of OPSUM.
@@ -146,7 +146,7 @@ def evaluate(
     iplti: str = "R",
     isens: int = 0,
 ) -> Evaluation:
-    """Compare the final soybean state with FileA for this treatment.
+    """Compare the final crop state with FileA for this treatment.
 
     Use `read_filea` for the original text of the measurement fields. Numeric rows
     and rows containing datetime.date objects are accepted too.

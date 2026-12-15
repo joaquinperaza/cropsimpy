@@ -1,15 +1,12 @@
 """Check mode-A soybean runs, operations, stage dates and detailed soil balances."""
 
-from collections import Counter
-from decimal import Decimal
 from zipfile import ZipFile
 
 import pytest
 from conftest import DATA, event_differences
-from reference.validate_soybean import difference
+from reference.supplemental_reports import check_residuals, compare_balances
 
-from cropsimpy.core.outputs import OUTPUT_FILES
-from cropsimpy.io.out import read_balance_report, read_mgmtevent
+from cropsimpy.io.out import read_mgmtevent
 
 
 def test_soybean_run_list(soybean_reference, soybean_supplemental):
@@ -59,55 +56,11 @@ def test_supplemental_inventory():
 
 @pytest.fixture(scope="module")
 def balance_residuals(soybean_reference, soybean_supplemental):
-    """Check labels, dates, numeric fields and report boundaries across all 632 sections."""
-    counts = Counter()
-    outside = {}
-    for name in BALANCES:
-        for path in sorted(soybean_reference.glob("*/" + name)):
-            for expected in read_balance_report(path):
-                key = (path.parent.name, expected.run)
-                report = getattr(soybean_supplemental[key], OUTPUT_FILES[name].attribute)
-                assert expected.rows == report["daily"] == [], (key, name)
-                actual = report["season"].splitlines()
-                for i, (left, right) in enumerate(zip(expected.season, actual, strict=True), 1):
-                    for j, (ref, value) in enumerate(
-                        zip(left.split(), right.split(), strict=True), 1
-                    ):
-                        if ref == value:
-                            continue
-                        status, *_ = difference(ref, value)
-                        if status in ("match", "difference"):
-                            continue
-                        assert status in ("over_5pct", "from_zero"), (key, name, left, right)
-                        # Every known difference is in the final residual, never in a flux or stock.
-                        assert i == len(actual) and j == len(right.split()), (
-                            key,
-                            name,
-                            left,
-                            right,
-                        )
-                        ident = (name, *key)
-                        assert ident not in outside
-                        outside[ident] = ref, value
-                counts[name] += 1
-    assert counts == BALANCES
-    return outside
+    return compare_balances(soybean_reference, soybean_supplemental, BALANCES)
 
 
 def test_soybean_balance_sections(balance_residuals):
-    """Any new or larger residual discrepancy is a hard failure, including from zero."""
-    records = (DATA / "soybean/balance_differences.txt").read_text("ascii").splitlines()
-    known = {}
-    for record in records[1:]:
-        name, experiment, run, printed, limit = record.split()
-        key = (name, experiment, int(run))
-        assert key not in known
-        known[key] = printed, Decimal(limit)
-    for key, (ref, value) in balance_residuals.items():
-        assert key in known, (key, ref, value)
-        reference, limit = known[key]
-        assert reference == ref
-        assert abs(Decimal(value) - Decimal(ref)) <= limit, (key, ref, value)
+    check_residuals(balance_residuals, DATA / "soybean/balance_differences.txt")
 
 
 @pytest.mark.parametrize("name", sorted(BALANCES))

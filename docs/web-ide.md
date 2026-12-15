@@ -24,7 +24,7 @@ WebAssembly). The IDE keeps your workspace in the browser unless you choose to s
 
 ## Examples
 
-The **Examples** page has scripts for wheat, barley, maize and soybean. Explore a first
+The **Examples** page has scripts for wheat, barley, maize, soybean and canola. Explore a first
 simulation, treatments, sowing dates, nitrogen and irrigation, weather scenarios, 26 seasons at La
 Estanzuela (Uruguay), the calibration of a cultivar, the validation against observed data and
 plots of the crop and the soil over the season. Opening one copies it to the `examples` folder
@@ -36,6 +36,11 @@ and press **Run** to see the growth curves. **Soybean nitrogen sources** compare
 fixation, uptake from soil and seed yield for both treatments. Plant density and row spacing
 also differ between the two treatments. To compare simulated growth with field measurements,
 set `CROP = "soybean"` in **Simulated against observed during the season**.
+
+Select **Canola** and open **Canola response to nitrogen** to compare seed yield and
+above-ground biomass at maturity for four treatments in West Nipissing, Ontario, in 2012
+(NOTH1201). The plot includes the starter fertilizer of 4 kg N/ha, so the four totals are
+4, 54, 104 and 154 kg N/ha.
 
 Every example of this documentation has a **Run on the Web IDE** button too. It opens the code
 in the Web IDE, as a file in the `docs` folder, and runs it there.

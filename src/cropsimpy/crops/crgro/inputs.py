@@ -1,4 +1,4 @@
-"""Soybean growth inputs and tissue construction costs, DSSAT-CSM 4.8.6.4.
+"""CROPGRO growth inputs and tissue construction costs, DSSAT-CSM 4.8.6.4.
 
 Fortran sources: `Plant/CROPGRO/IPPLNT.for`, `INCOMP.for` and the input routines of
 `GROW.for`, `DEMAND.for`, `PODS.for`, `PODDET.for`, `PHOTO.for`, `CANOPY.for`,
@@ -82,7 +82,7 @@ def planting_inputs(planting: Planting) -> dict[str, Any]:
     if pltpop <= 0.0 and plants > 0.0:
         pltpop = plants
     if pltpop <= 0.0:
-        raise ValueError("soybean planting requires a positive plant population")
+        raise ValueError("CROPGRO planting requires a positive plant population")
     rowspc = single(planting.plrs or 0.0)
     if rowspc <= 0.0:
         rowspc = single(single(1.0 / single(sqrt(pltpop))) * 100.0)
@@ -97,7 +97,7 @@ def planting_inputs(planting: Planting) -> dict[str, Any]:
     }
 
 
-def ipplnt(ecotype: Ecotype, species: Species) -> dict[str, Any]:
+def ipplnt(ecotype: Ecotype, species: Species, *, crop: str = "SB") -> dict[str, Any]:
     """Read the common crop coefficients supplied by IPPLNT to CROPGRO and WATBAL."""
     values = _species_inputs(
         species,
@@ -110,7 +110,7 @@ def ipplnt(ecotype: Ecotype, species: Species) -> dict[str, Any]:
     if values["kc_slope"] < single(1.0e-6):
         values["kc_slope"] = single(0.1)
     values["detach"] = values["detach"].upper()
-    values.update(crop="SB", econo=ecotype.id)
+    values.update(crop=crop, econo=ecotype.id)
     for name in ("FOZ1", "SFOZ1", "OBASE"):
         values[name.lower()] = single(ecotype.coefficients.get(name, 0.0))
     return values
@@ -121,6 +121,7 @@ def growth_inputs(
     ecotype: Ecotype,
     species: Species,
     *,
+    crop: str = "SB",
     planting: Planting | None = None,
     initial: InitialConditions | None = None,
 ) -> dict[str, dict[str, Any]]:
@@ -144,7 +145,7 @@ def growth_inputs(
 
     for code in ("LFMAX", "SLAVR", "SIZLF", "XFRT", "WTPSD", "SDPDV", "SFDUR", "PODUR", "THRSH"):
         if cultivar.coefficients[code] <= 0.0:
-            raise ValueError(f"soybean cultivar coefficient {code} must be positive")
+            raise ValueError(f"CROPGRO cultivar coefficient {code} must be positive")
     sdpro = cul("SDPRO", 3)
     sdlip = cul("SDLIP", 3)
     wtpsd = cul("WTPSD", 3)
@@ -159,7 +160,7 @@ def growth_inputs(
         "RMIN PROLFI PROLFF PROSTI PROSTF PRORTI PRORTF PROSHF PRONOD "
         "XPODF ALPHL ALPHS ALPHR ALPHSH WTFSD" + _COMPOSITION
     )
-    grow.update(crop="SB", wtpsd=wtpsd, sdpro=sdpro, sdlip=sdlip, xpodf=grow["xpodf"].upper())
+    grow.update(crop=crop, wtpsd=wtpsd, sdpro=sdpro, sdlip=sdlip, xpodf=grow["xpodf"].upper())
 
     photo = spe(
         "PARMAX PHTMAX CCMP CCMAX CCEFF FNPGN TYPPGN FNPGT TYPPGT LNREF PGREF XPGSLW YPGSLW"
@@ -201,7 +202,7 @@ def growth_inputs(
         "XSWFAC YSWFAC XSWBAR YSWBAR ISWFWT"
     )
     pods.update(
-        crop="SB",
+        crop=crop,
         econo=ecotype.id,
         wtpsd=wtpsd,
         sfdur=cul("SFDUR", 2),
@@ -224,7 +225,7 @@ def growth_inputs(
     canopy.update(rwidth=eco("RWDTH"), rhght=eco("RHGHT"))
 
     return {
-        "ipplnt": ipplnt(ecotype, species),
+        "ipplnt": ipplnt(ecotype, species, crop=crop),
         "incomp": composition,
         "grow": grow,
         "demand": demand,

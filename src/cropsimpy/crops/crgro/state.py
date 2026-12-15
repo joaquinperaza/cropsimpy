@@ -593,7 +593,7 @@ class CanopyState:
 
 @dataclass
 class State:
-    """Daily state and coefficients of CROPGRO soybean."""
+    """Daily state and coefficients of CROPGRO soybean and canola."""
 
     agefac: float = 0.0
     agrlf: float = 0.0
