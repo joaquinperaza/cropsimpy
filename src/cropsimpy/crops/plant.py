@@ -33,6 +33,7 @@ from cropsimpy.core.fortran import NL, as_written
 from cropsimpy.core.messages import warning
 from cropsimpy.crops import cscer, mzcer
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
+from cropsimpy.crops.plantp import OpPlantP, RootSoilVol
 from cropsimpy.crops.summary import Summary
 from cropsimpy.management.experiment import (
     AutomaticHarvest,
@@ -107,6 +108,11 @@ class PlantSetup:
     sname: str = ""  # Title of the simulation controls
     ingeno: str = ""  # Cultivar identifier
     cname: str = ""  # Cultivar name
+    # The volume of soil in contact with roots, which the plant and the soil P models share
+    # (cropsimpy.crops.plantp.RootSoilVol); a new one if not given
+    rootsoilvol: RootSoilVol | None = None
+    # The outputs of the plant P model (cropsimpy.crops.plantp.OpPlantP), if asked for
+    plantp_outputs: OpPlantP | None = None
 
 
 @dataclass
@@ -131,6 +137,8 @@ class PlantDay:
     evap: float  # Evaporation from the soil and the mulch, mm/d
     trwup: float  # Potential root water uptake, cm/d
     yrend: int = -99  # Last day of the season, once the management module knows it
+    spi_avail: list[float] | None = None  # Soil P available for uptake, kg/ha
+    ski_avail: list[float] | None = None  # Soil K available for uptake, kg/ha
 
 
 def _or_missing(value: float | None) -> float:
@@ -219,6 +227,17 @@ class Plant:
         # Nitrogen taken up by the crop from each layer, kg/ha/d
         self.unh4: list[float] = [0.0] * (NL + 1)
         self.uno3: list[float] = [0.0] * (NL + 1)
+        # Phosphorus and potassium taken up from each layer, kg/ha/d (PUptake, KUptake)
+        self.puptake: list[float] = [0.0] * (NL + 1)
+        self.kuptake: list[float] = [0.0] * (NL + 1)
+        self.senesce_p: list[float] = [0.0] * (NL + 1)  # P of the matter shed, kg/ha
+        self.harvres_p: list[float] = [0.0] * (NL + 1)  # P of the harvest residues, kg/ha
+        # The fraction of each layer in contact with roots (FracRts), which the plant and the
+        # soil P models share
+        self.rootsoilvol = setup.rootsoilvol if setup.rootsoilvol is not None else RootSoilVol()
+        self.fracrts = self.rootsoilvol.fracrts
+        for layer in range(NL + 1):
+            self.fracrts[layer] = 0.0  # PLANT, SEASINIT
         self.mdate = -99  # Maturity date
         self.cropstatus = -99  # How the crop ended, when the crop model says so
         self.harvested = False  # True when the crop model itself has ended the season
@@ -332,6 +351,8 @@ class Plant:
                     iswdis=setup.iswdis,
                     slpf=soilprop.slpf,
                     harvfrac=setup.harvfrac,
+                    rootsoilvol=self.rootsoilvol,
+                    plantp_outputs=setup.plantp_outputs,
                 ),
                 self._mzcer_layers(),
             )
@@ -388,6 +409,8 @@ class Plant:
             evap=day.evap,
             trwup=day.trwup,
             yrend=day.yrend,
+            spi_avail=day.spi_avail[1 : nlayr + 1] if day.spi_avail is not None else (),
+            ski_avail=day.ski_avail[1 : nlayr + 1] if day.ski_avail is not None else (),
         )
 
     def set_yrplt(self, yrplt: int) -> None:
@@ -454,6 +477,7 @@ class Plant:
         self.senesce = [0.0] * (NL + 1)
         self.senesce_n = [0.0] * (NL + 1)
         self.senesce_lig = [0.0] * (NL + 1)
+        self.senesce_p = [0.0] * (NL + 1)
         if self.cscer is not None:
             nlayr = self.soilprop.nlayr
             weather = day.weather
@@ -529,10 +553,13 @@ class Plant:
             self.rlv = state.rlv
             self.unh4 = list(state.unh4)
             self.uno3 = list(state.uno3)
-            # Roots that senesced today, and their nitrogen
+            self.puptake = list(state.puptake)
+            self.kuptake = list(state.kuptake)
+            # Roots that senesced today, and their nitrogen and phosphorus
             self.senesce = list(state.senesce_reswt)
             self.senesce_n = list(state.senesce_rese)
             self.senesce_lig = list(state.senesce_reslig)
+            self.senesce_p = list(state.senesce_resp)
             self.mdate = state.mdate
             self.cropstatus = state.cropstatus
 
@@ -598,6 +625,7 @@ class Plant:
         self.harvres = list(state.harvres_reswt)
         self.harvres_n = list(state.harvres_rese)
         self.harvres_lig = list(state.harvres_reslig)
+        self.harvres_p = list(state.harvres_resp)
         return summary
 
 

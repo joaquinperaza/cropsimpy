@@ -1,7 +1,10 @@
 """Growth of CERES-Maize: photosynthesis, partitioning, leaf area, grain and plant nitrogen.
 
 A line-by-line translation: variable names are the Fortran names in lowercase and arrays keep
-their Fortran indices, so the code can be read side by side with the original.
+their Fortran indices, so the code can be read side by side with the original. The phosphorus
+of the plant (``P_Ceres``, `cropsimpy.crops.plantp.PCeres`) is called where ``MZ_GROSUB``
+calls it: its stresses reduce photosynthesis, the expansion of the leaves and the growth of
+the stems, and hasten the senescence of the leaves.
 
 Fortran source: ``Plant/CERES-Maize/MZ_GROSUB.for``.
 """
@@ -191,9 +194,11 @@ def grosub_seasinit(s: State) -> None:
     nuptak(s)
     kuptak(s)
 
-    # Phosphorus (P_Ceres) is not simulated: no phosphorus stress.
-    s.pstres1 = 1.0
-    s.pstres2 = 1.0
+    # The plant phosphorus model (P_Ceres), called whether phosphorus is simulated or not
+    s.pceres.seasinit(s)
+    s.pstres1 = s.pceres.pp.pstres1
+    s.pstres2 = s.pceres.pp.pstres2
+    s.puptake = list(s.pceres.pp.puptake)
 
 
 def grosub(s: State) -> None:
@@ -206,6 +211,7 @@ def grosub(s: State) -> None:
     s.senesce_reswt = [0.0] * (NL + 1)
     s.senesce_reslig = [0.0] * (NL + 1)
     s.senesce_rese = [0.0] * (NL + 1)
+    s.senesce_resp = [0.0] * (NL + 1)
     s.kuptake = [0.0] * (NL + 1)
 
     # Keep yesterday's cumulative senescence.
@@ -256,6 +262,7 @@ def grosub(s: State) -> None:
         s.wtlf = s.lfwt * s.pltpop  # Leaf weight, g/m2
         s.stmwto = s.stmwt * s.pltpop  # Stem weight, g/m2
         s.rtwto = s.rtwt * s.pltpop  # Root weight, g/m2
+        s.pceres.emerg(s)
 
     if s.mdate == yrdoy:
         return
@@ -850,6 +857,11 @@ def grosub(s: State) -> None:
     else:
         s.pcnrt = 0.0
 
+    if s.iswpho != "N":
+        # The plant phosphorus model: P uptake, P of the plant parts and P stress. The soil
+        # layers it reads are those of the crop.
+        s.pceres.integr(s, s)
+
     # Average stress factors of each growth stage. The sums are never set back to zero.
     s.csd1 = s.csd1 + 1.0 - s.swfac
     s.csd2 = s.csd2 + 1.0 - s.turfac
@@ -909,6 +921,9 @@ def grosub_seasend(s: State) -> None:
         if s.grnwt > 0.0:
             s.xgnp = (s.grainn / s.grnwt) * 100.0
             s.gnup = s.grainn * s.ears * 10.0
+
+    # The seasonal plant P balance, and the P of the senesced leaves (P_Ceres)
+    s.pceres.seasend(s)
 
     # Senesced leaves do not fall to the ground: they are added to the surface litter only
     # at harvest.

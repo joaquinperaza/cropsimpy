@@ -21,7 +21,7 @@ module (``IPSOIL``, ``IPSLIN``) to the messages of the simulation, and the daily
 ``SoilDyn.OUT``.
 
 Fortran source: ``Soil/SoilUtilities/SOILDYN.for`` (``SOILDYN``, ``ALBEDO_avg``, ``SETPM``,
-``PRINT_SOILPROP``, ``OPSOILDYN``, the parameters of ``calBrokCryPara`` in
+``PRINT_SOILPROP``, ``SoilLayerClass``, ``OPSOILDYN``, the parameters of ``calBrokCryPara`` in
 ``Soil/SoilWater/RETC_VG.for`` that its notes give), and for what
 the input module does before it ``InputModule/IPSOIL_Inp.for``, ``InputModule/IPSLIN.for``
 (``IPSLIN``, and ``IPSLAN`` for the soil analysis of the experiment),
@@ -33,7 +33,7 @@ from collections.abc import Sequence
 from math import exp, nan
 
 from cropsimpy.core.control import Control
-from cropsimpy.core.fortran import NL, as_written, f_fmt, i_fmt, nint, one_based, single
+from cropsimpy.core.fortran import NL, as_written, f_fmt, fit, i_fmt, nint, one_based, single
 from cropsimpy.core.messages import current_control, info, warning
 from cropsimpy.management.experiment import InitialConditions, SoilAnalysis
 from cropsimpy.management.tillage import TillVals, tillevent
@@ -80,6 +80,19 @@ class SoilProp:
         self.sasc: list[float] = [-99.0] * (NL + 1)
         self.wr: list[float] = [0.0] * (NL + 1)  # Root growth factor, 0-1
         self.wcr: list[float] = [0.0] * (NL + 1)  # Residual water content, cm3/cm3
+        # The second tier of the soil data, which the phosphorus model reads (-99: not known)
+        self.caco3: list[float] = [-99.0] * (NL + 1)  # Calcium carbonate, %
+        self.extp: list[float] = [-99.0] * (NL + 1)  # Extractable phosphorus, mg/kg
+        self.totp: list[float] = [-99.0] * (NL + 1)  # Total phosphorus, mg/kg
+        self.orgp: list[float] = [-99.0] * (NL + 1)  # Organic phosphorus, mg/kg
+        self.totbas: list[float] = [-99.0] * (NL + 1)  # Base saturation, cmol/kg
+        self.exk: list[float] = [-99.0] * (NL + 1)  # Exchangeable potassium, cmol/kg
+        self.exna: list[float] = [-99.0] * (NL + 1)  # Exchangeable sodium, cmol/kg
+        self.exca: list[float] = [-99.0] * (NL + 1)  # Exchangeable calcium, cmol/kg
+        self.smpx = "-99  "  # Method of extraction of the phosphorus, code (SA001...)
+        # Kind of each layer for the phosphorus model (SoilLayerClass): CALCAREOUS,
+        # SLIGHTLYWEATHERED, HIGHLYWEATHERED, ANDISOL or UNKNOWN, in 17 characters
+        self.soillayertype: list[str] = [" " * 17] * (NL + 1)
         # Van Genuchten parameters of the water retention curve (not a number: no fit)
         self.alphavg: list[float] = [0.0] * (NL + 1)  # 1/cm
         self.mvg: list[float] = [0.0] * (NL + 1)
@@ -151,6 +164,7 @@ def read_soil(
     pmwd: float | None = None,
     rowspc: float | None = None,
     century_note: bool = False,
+    iswpho: str = "N",
 ) -> tuple[SoilProp, list[float]]:
     """Return the soil of the simulation and its initial water content by layer.
 
@@ -161,7 +175,9 @@ def read_soil(
     width (cm) of a plastic mulch, from the field of the experiment, and ``rowspc`` the row
     spacing of the planting (cm). ``century_note`` asks for the warning of ``SOILDYN`` on the
     texture data that the CENTURY organic matter model needs (``MESOM = P``, in a run that is
-    not of a seasonal, sequence or forecast analysis, or in the first run of one).
+    not of a seasonal, sequence or forecast analysis, or in the first run of one). ``iswpho``
+    is the phosphorus switch, with which ``SoilLayerClass`` reports how it classifies the
+    layers for the phosphorus model.
 
     Inside a simulation the warnings and notes of the input module (``IPSOIL``, ``IPSLIN``,
     written before the run is dated) and of ``SOILDYN`` (the defaults it gives, the fitted
@@ -636,6 +652,20 @@ def read_soil(
     if no_oc:
         warning(ERRKEY, msg)
 
+    # The type of each soil layer, for the phosphorus model
+    s.soillayertype = soillayerclass(
+        iswpho,
+        control.multi,
+        s.ds,
+        nlayr,
+        soil.description,
+        soil.family or "",
+        caco3,
+        s.ph,
+        s.cec,
+        s.clay,
+    )
+
     # The warning for the CENTURY model, after SoilLayerClass
     if century_note and notexture:
         warning(
@@ -737,7 +767,102 @@ def read_soil(
     if iswwat != "N":
         _print_soilprop(soil, s, mesol, smpx, caco3, sasc, tier2)
     s.sasc = list(sasc)
+    # SOILPROP: the second tier of the soil data, which the phosphorus model reads
+    s.caco3 = list(caco3)
+    for name in ("extp", "totp", "orgp", "totbas", "exk", "exna", "exca"):
+        setattr(s, name, list(tier2[name]))
+    s.smpx = fit(smpx, 5)
     return s, sw
+
+
+def soillayerclass(
+    iswpho: str,
+    multi: int,
+    ds: Sequence[float],
+    nlayr: int,
+    sldesc: str,
+    taxon: str,
+    caco3: Sequence[float],
+    ph: Sequence[float],
+    cec: Sequence[float],
+    clay: Sequence[float],
+) -> list[str]:
+    """Return the type of each soil layer for the phosphorus model (``SoilLayerClass``).
+
+    A layer is calcareous with more than 0.15% of calcium carbonate, an andisol if the name or
+    the family of the soil says it is volcanic, slightly weathered if its cation exchange
+    capacity per unit of clay is above 16 cmol/kg, highly weathered if not, and unknown
+    without the data. With the phosphorus model on (``iswpho`` not N) the missing data are
+    reported, and with ``iswpho`` Y the classification goes to ``INFO.OUT``. Each type is a
+    text of 17 characters, as in the Fortran.
+    """
+    errkey = "SOILLay"  # ERRKEY = 'SOILLayerClass' in a CHARACTER*7
+    soillayertype = [" " * 17] * (NL + 1)
+    # The name and the family of the soil, in capitals, each in its CHARACTER*50
+    both = fit(sldesc, 50).upper() + fit(taxon, 50).upper()
+    volcanic = any(word in both for word in ("ANDOSOL", "ANDISOL", "VOLCAN", "ANDEPT"))
+    for layer in range(1, nlayr + 1):
+        # First check for calcareous soil
+        if caco3[layer] > 0.15:
+            soillayertype[layer] = "CALCAREOUS       "
+            continue
+        elif caco3[layer] < 0.0:
+            if ph[layer] > 7 and iswpho != "N" and multi < 2:
+                # The second line is written over the first's continuation: two lines.
+                warning(
+                    errkey,
+                    [
+                        f"CaCO3 value missing for soil layer. {i_fmt(layer, 2)}",
+                        f"pH ={f_fmt(ph[layer], 8, 1)} Possible calcareous soil type.",
+                    ],
+                )
+        # Next check for andisol
+        if volcanic:
+            soillayertype[layer] = "ANDISOL          "
+            continue
+        # Last classify by slightly or highly weathered (or unknown)
+        if cec[layer] > 0.0 and clay[layer] > 0.0:
+            if cec[layer] / (clay[layer] / 100.0) > 16.0:
+                soillayertype[layer] = "SLIGHTLYWEATHERED"
+            else:
+                soillayertype[layer] = "HIGHLYWEATHERED  "
+            continue
+        soillayertype[layer] = "UNKNOWN          "
+        if iswpho != "N" and multi < 2:
+            info(
+                errkey,
+                [
+                    f"Insufficient data available to classify soil layer {i_fmt(layer, 2)}",
+                    "Default characteristics will be used.",
+                    f"  CaCO3 ={f_fmt(caco3[layer], 8, 2)}%",
+                    f"  CEC   ={f_fmt(cec[layer], 8, 2)} cmol/kg",
+                    f"  pH    ={f_fmt(ph[layer], 8, 1)}",
+                    f"  Clay  ={f_fmt(clay[layer], 8, 1)}%",
+                    "This may affect results of soil phosphorus model.",
+                ],
+            )
+    if iswpho == "Y":
+        msg = [
+            "Soil layer classifications (used for soil P model)",
+            "Layer Depth Soil_Layer_Type   Backup_Data",
+        ]
+        for layer in range(1, nlayr + 1):
+            head = f"{i_fmt(layer, 3)}{i_fmt(nint(ds[layer]), 7)}  {soillayertype[layer]}"
+            if soillayertype[layer] == "CALCAREOUS       ":
+                msg.append(f"{head} CaCO3:{f_fmt(caco3[layer], 6, 2)}%")
+            elif soillayertype[layer] == "ANDISOL          ":
+                desc = fit(sldesc, 50).upper().rstrip()
+                family = fit(taxon, 50).upper().rstrip()
+                len1 = min(39, len(desc))
+                len2 = min(47 - len1, len(family))
+                msg.append(f"{head} {desc[:len1]},{family[:len2]}")
+            else:
+                msg.append(
+                    f"{head} CaCO3:{f_fmt(caco3[layer], 6, 2)}%; CEC:{f_fmt(cec[layer], 6, 1)}"
+                    f" cmol/kg; CLAY:{f_fmt(clay[layer], 6, 1)}%"
+                )
+        info(errkey, [line[:78] for line in msg])
+    return soillayertype
 
 
 def setpm(s: SoilProp, pmalb: float | None, pmwd: float | None, rowspc: float | None) -> None:

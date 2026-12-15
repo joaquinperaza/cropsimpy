@@ -127,8 +127,10 @@ def read_spe(path: str | PathLike[str]) -> Species:
     A file without them has the layout of the CERES models: one coefficient per line, its name
     first. DSSAT-CSM reads those files by position (the first line of ``*ROOT PARAMETERS`` is
     the minimum pore space, whatever its name says); cropsimpy reads them by name, so the names
-    must be those of the files distributed with DSSAT. The lines without a name (the tables of
-    the phosphorus section) are not kept.
+    must be those of the files distributed with DSSAT. The rows of the phosphorus section,
+    which have no names, are read by position, as the plant phosphorus model reads them, and
+    kept under the codes ``PCSHUTOPT`` to ``N2PMIN``, ``SRATPHOTO``, ``SRATPART``,
+    ``FRACPMOBIL``, ``FRACPUPTAKE`` and ``ROOTRAD`` (see `cropsimpy.crops.plantp`).
     """
     lines = _lines(path)
     if not any(line.startswith("@") for line in lines):
@@ -178,7 +180,65 @@ def _read_spe_ceres(lines: list[str]) -> Species:
             if not tokens or _numbers(tokens[:1]):
                 continue  # A line without a name: a table of the phosphorus section.
             coefficients.setdefault(tokens[0], _numbers(tokens[1:]))
+    coefficients.update(_read_spe_phosphorus(lines))
     return Species(name=name, coefficients=coefficients)
+
+
+# The rows of the phosphorus section, in the order that P_IPPLNT reads them: the optimum and
+# the minimum P concentrations of shoot, leaf, stem, root, shell and seed at three stages and
+# the maximum and minimum N:P ratios (each 4F8.0 of which three values are read), then the
+# stress thresholds (2F8.0), the mobile fraction and the uptake fraction (F8.0).
+_PHOSPHORUS_ROWS = (
+    "PCSHUTOPT", "PCLEAFOPT", "PCSTEMOPT", "PCROOTOPT", "PCSHELOPT", "PCSEEDOPT",
+    "PCSHUTMIN", "PCLEAFMIN", "PCSTEMMIN", "PCROOTMIN", "PCSHELMIN", "PCSEEDMIN",
+    "N2PMAX", "N2PMIN",
+)  # fmt: skip
+
+
+def _f8(text: str) -> float:
+    """Read a field as ``F8.0`` does: blanks are ignored, a blank field is zero."""
+    text = text.replace(" ", "")
+    return float(text) if text else 0.0
+
+
+def _read_spe_phosphorus(lines: list[str]) -> dict[str, list[float]]:
+    """Read the phosphorus section of a species file of the CERES models (``P_IPPLNT``).
+
+    The section starts at the line that begins with ``*PHOSP``; its rows have no names, and
+    are read by position, as ``IGNORE`` returns them (lines that are not blank and do not
+    begin with ``!`` or ``@``, until the next section). The radius of the soil around the
+    roots from which P is taken is the first eight characters of the first row of the section
+    that names ``ROOTRAD`` (``RootSoilVol``). Returns the values by code: nothing if the file
+    has no such section, and only the rows found before the section ends.
+    """
+    start = next((i for i, line in enumerate(lines) if line.startswith("*PHOSP")), None)
+    if start is None:
+        return {}
+    rows = []
+    for line in lines[start + 1 :]:
+        if line[:1] in ("*", "$", "\x1a"):
+            break
+        if line[:1] in ("!", "@") or not line.strip():
+            continue
+        rows.append(line)
+    values: dict[str, list[float]] = {}
+    try:
+        for code, row in zip(_PHOSPHORUS_ROWS, rows, strict=False):
+            values[code] = [_f8(row[i : i + 8]) for i in (0, 8, 16)]
+        layout = (("SRATPHOTO", "SRATPART"), ("FRACPMOBIL",), ("FRACPUPTAKE",))
+        for codes, row in zip(layout, rows[len(_PHOSPHORUS_ROWS) :], strict=False):
+            for i, code in enumerate(codes):
+                values[code] = [_f8(row[8 * i : 8 * i + 8])]
+    except ValueError:
+        return values
+    for row in rows:
+        if "ROOTRAD" in row[:120]:
+            try:
+                values["ROOTRAD"] = [_f8(row[:8])]
+            except ValueError:
+                pass  # The search ends at a row that cannot be read
+            break
+    return values
 
 
 def _read_spe_evap(lines: list[str]) -> dict[str, float]:

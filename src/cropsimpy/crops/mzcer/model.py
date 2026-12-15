@@ -24,6 +24,7 @@ from cropsimpy.crops.mzcer.roots import rootgr, rootgr_seasinit
 from cropsimpy.crops.mzcer.state import State
 from cropsimpy.crops.opstress import OpStress
 from cropsimpy.crops.opview import OpView
+from cropsimpy.crops.plantp import PCeres, RootSoilVol
 from cropsimpy.crops.summary import Summary
 
 # Names of the growth stages, by their number in ``STGDOY`` (index 0 not used), as
@@ -76,6 +77,8 @@ class Environment:
     trwup: float = 0.0  # Potential root water uptake, cm/d
     ozon7: float = -99.0  # Mean ozone concentration from 9:00 to 16:00, ppb
     yrend: int = -99  # Date on which the season ends, once the management module knows it
+    spi_avail: Sequence[float] = ()  # Soil P available for uptake, kg/ha
+    ski_avail: Sequence[float] = ()  # Soil K available for uptake, kg/ha
 
 
 @dataclass
@@ -100,6 +103,9 @@ class Mzcer:
         init(s, inputs)
         s.nlayr = len(soil.dlayr)
         self.update_soil(soil)
+        # The plant phosphorus model (P_Ceres), with the root zone that it shares with the soil
+        rootsoilvol = inputs.rootsoilvol if inputs.rootsoilvol is not None else RootSoilVol()
+        s.pceres = PCeres(rootsoilvol, inputs.species, inputs.plantp_outputs)
         # MZ_OPHARV: the phases and stresses that OPSTRESS sums, and the part of the crop in
         # OVERVIEW.OUT (OPVIEW), which the driver asks for with `report`.
         self.plantstres = new_plant_stres()
@@ -186,6 +192,10 @@ class Mzcer:
         s.eop = env.eop
         s.trwup = env.trwup
         s.yrend = env.yrend
+        if env.spi_avail:
+            s.spi_avail = one_based(env.spi_avail)
+        if env.ski_avail:
+            s.ski_avail = one_based(env.ski_avail)
 
     def rate(self) -> None:
         """Nothing is computed in the ``RATE`` phase; yesterday's senescence is forgotten.
@@ -197,6 +207,7 @@ class Mzcer:
         s.senesce_reswt = [0.0] * (NL + 1)
         s.senesce_reslig = [0.0] * (NL + 1)
         s.senesce_rese = [0.0] * (NL + 1)
+        s.senesce_resp = [0.0] * (NL + 1)
 
     def integrate(self, env: Environment) -> None:
         """Develop and grow the crop for a day (the ``INTEGR`` phase).
@@ -247,6 +258,7 @@ class Mzcer:
 
         if s.yrdoy >= s.yrplt:
             grosub_output(s)
+            s.pceres.output(s, frop)  # P_Ceres, at the end of MZ_GROSUB's OUTPUT
 
         prints = s.das % frop == 0 or s.yrdoy == s.yrplt or s.yrdoy == s.mdate
         growth = self._opgrow(prints)
@@ -464,6 +476,7 @@ class Mzcer:
         s.senesce_reswt = [0.0] * (NL + 1)
         s.senesce_reslig = [0.0] * (NL + 1)
         s.senesce_rese = [0.0] * (NL + 1)
+        s.senesce_resp = [0.0] * (NL + 1)
         return Summary(values)
 
     def _hres_ceres(self) -> None:
@@ -479,6 +492,11 @@ class Mzcer:
         hreswt = [0.0] * (NL + 1)
         hreslig = [0.0] * (NL + 1)
         hrese = [0.0] * (NL + 1)
+        hresp = [0.0] * (NL + 1)  # HResE(L,P)
+        pp = s.pceres.pp  # The P concentrations of the plant parts (P_Ceres)
+        n_elems = 1 if s.iswnit == "Y" else 0  # CONTROL % N_ELEMS
+        if n_elems == 1 and s.iswpho in ("Y", "H"):
+            n_elems = 2
         if getattr(self, "rnmode", "C") in ("Q", "F"):
             harvfrac = s.harvfrac
             # Stover, grain and cob not harvested, kg/ha
@@ -492,27 +510,34 @@ class Mzcer:
                 hrese[0] = s.stovn * topres / s.stovwt + s.wtnsd * 10.0 * (1.0 - harvfrac[1])
             else:
                 hrese[0] = s.wtnsd * 10.0 * (1.0 - harvfrac[1])
+            if n_elems > 1:
+                hresp[0] = pp.pconc_shut * topres + pp.pconc_seed * grnres + pp.pconc_shel * cobres
             # The roots, distributed as their length
             trlv = 0.0
             for layer in range(1, nlayr + 1):
                 trlv = trlv + s.rlv[layer] * s.dlayr[layer]
             trtres = s.rtwt * s.pltpop * 10.0  # kg/ha
             trtrese = s.rootn * s.pltpop * 10.0  # kg N/ha
-            n_elems = 1 if s.iswnit == "Y" else 0  # CONTROL % N_ELEMS
+            trtresp = pp.pconc_root * trtres  # kg P/ha
             if trlv > 1.0e-6:
                 for layer in range(1, nlayr + 1):
                     hreswt[layer] = trtres * s.rlv[layer] * s.dlayr[layer] / trlv
                     hreslig[layer] = hreswt[layer] * s.pligrt
                     if n_elems >= 1:
                         hrese[layer] = trtrese * s.rlv[layer] * s.dlayr[layer] / trlv
+                    if n_elems >= 2:
+                        hresp[layer] = trtresp * s.rlv[layer] * s.dlayr[layer] / trlv
             # The matter that senesced on the last day, which the soil has not taken up
             hreswt[0] = hreswt[0] + s.senesce_reswt[0] * (1.0 - harvfrac[2])
             hreslig[0] = hreslig[0] + s.senesce_reslig[0] * (1.0 - harvfrac[2])
             hrese[0] = hrese[0] + s.senesce_rese[0] * (1.0 - harvfrac[2])
+            hresp[0] = hresp[0] + s.senesce_resp[0] * (1.0 - harvfrac[2])
             for layer in range(1, nlayr + 1):
                 hreswt[layer] = hreswt[layer] + s.senesce_reswt[layer]
                 hreslig[layer] = hreslig[layer] + s.senesce_reslig[layer]
                 hrese[layer] = hrese[layer] + s.senesce_rese[layer]
+                hresp[layer] = hresp[layer] + s.senesce_resp[layer]
         s.harvres_reswt = hreswt
         s.harvres_reslig = hreslig
         s.harvres_rese = hrese
+        s.harvres_resp = hresp
