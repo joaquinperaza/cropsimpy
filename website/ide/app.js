@@ -1126,6 +1126,10 @@ function appendDesktopHelp(page) {
     element("p", { text: "Use plt.show() to view Matplotlib figures in Plots and display(table) to view data in Tables." }),
     element("h2", { text: "Included packages" }),
     element("p", { text: ["cropsimpy", ...(runtime.packages ?? [])].join(", ") }),
+    element("p", {
+      text: "To add a package, put a line like %pip install humanize before its first import. " +
+        "You can also install a .whl file from your workspace. Extra packages last until Python restarts.",
+    }),
     element("a", { href: DOCS, target: "_blank", rel: "noopener", text: "Read the cropsimpy documentation ↗" }),
   );
 }
@@ -1555,7 +1559,8 @@ async function runCode(code, filename, fresh) {
     if (/ModuleNotFoundError/.test(result.text)) {
       write(
         DESKTOP
-          ? `Included packages are ${["cropsimpy", ...(runtime.packages ?? [])].join(", ")}.\n`
+          ? `Included packages are ${["cropsimpy", ...(runtime.packages ?? [])].join(", ")}. ` +
+            "To add another package, put a line like %pip install humanize before the import.\n"
           : `Available packages: ${(runtime.packages ?? []).join(", ")}, and the standard library. ` +
             "Install others for this session with a line like %pip install tqdm.\n",
         "console-stderr",

@@ -40,7 +40,7 @@ your browser through Pyodide, and the browser keeps your files on this device. Y
 share a workspace through Google Drive.
 
 **Desktop IDE** runs your scripts in a separate native CPython 3.13 process. The app
-includes cropsimpy, NumPy, pandas, SciPy, Matplotlib and Jedi. You can run simulations
+includes cropsimpy, NumPy, pandas, SciPy, Matplotlib, Jedi and tqdm. You can run simulations
 offline without a separate Python installation. Electron displays the editor. Use ZIP
 files to exchange workspaces. Google Drive sharing is available in the Web IDE only.
 
@@ -82,8 +82,8 @@ Web IDE, the platform is `emscripten`.
    Python script, check its input paths and press **Run**.
 
 The ZIP carries your scripts, data and saved output files. Variables in a running Python
-session stay behind. Before moving to desktop, remove any `%pip` lines and replace
-browser-specific imports such as `micropip`, `js` and `pyodide` with local Python code.
+session stay behind. Both editions understand `%pip install`. Before moving to desktop,
+replace browser-specific imports such as `micropip`, `js` and `pyodide` with local Python code.
 
 ## Using the editor
 
@@ -167,35 +167,49 @@ code calls `plt.show()` and when it ends. `display(table)` shows a pandas DataFr
 dictionaries (such as `result.daily`) or a dictionary in **Tables**, where it can be
 downloaded as a CSV file. For a script that also runs in a regular Python terminal, use `print`.
 
-## Packages in the Web IDE
+## Install Python packages
+
+Put the install command on its own line before the first import. In either IDE,
+the package stays available across runs until Python restarts. Keep the command
+in your script so the IDE can install it again in a new session.
+
+```python
+%pip install humanize
+import humanize
+print(humanize.intcomma(3744))
+```
+
+### Desktop IDE
+
+Desktop preview 0.0.2 and later include `tqdm==4.67.1`, so `from tqdm import tqdm`
+works offline. Other packages install from PyPI into a temporary environment
+separate from your system Python and workspace. To work offline, include a compatible
+wheel and its dependencies in your ZIP. For example, if your workspace contains
+the following wheel, run this line before importing the package.
+
+```python
+%pip install --no-index packages/humanize-4.12.3-py3-none-any.whl
+```
+
+Install only packages you trust. If you use multiprocessing in a script with
+`%pip` or top-level `await`, put worker functions in a separate Python file and
+import them in the script.
+
+### Web IDE
 
 Besides the standard library and cropsimpy, the code can import numpy, pandas, matplotlib and
 scipy. A package is downloaded from this site the first time a file imports it, which takes a
 few seconds.
 
-### Installing other packages in the browser
-
-The desktop preview includes a fixed set of packages. In the Web IDE you can use
-`%pip install` to install additional packages for the current session.
-
-```python
-%pip install tqdm statsmodels
-
-import statsmodels.api as sm
-```
-
 - **What can be installed:** packages written only in Python, from PyPI, and the packages that
   Pyodide compiles for the browser, such as scikit-learn, statsmodels, xarray, sympy, shapely
   or geopandas. A package with compiled code that Pyodide does not provide cannot be
   installed.
-- **Only for this session.** The packages are installed in the memory of the browser tab: they
-  are gone when Python restarts (**Run › Restart Python**) or the page is reloaded. Leave the
-  `%pip install` line at the top of the file, and it installs them again when needed; when they
-  are already installed, it does nothing.
+- Reloading the browser tab also clears packages installed during the session.
 - **From other sites.** The IDE downloads the extra packages you request from PyPI
   (pypi.org) and Pyodide's server (cdn.jsdelivr.net).
-- Options of pip (words that start with `-`) are ignored. In Python code that is not run in
-  the Web IDE, `%pip` is not valid: install the packages with pip instead.
+- The browser ignores pip options such as `-q`. For a standard Python script outside
+  the IDE, use `python -m pip install` in a terminal and omit the `%pip` line.
 
 ## Download a file in the Web IDE
 

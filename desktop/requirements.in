@@ -3,3 +3,5 @@ pandas
 scipy
 matplotlib
 jedi
+tqdm==4.67.1
+packaging

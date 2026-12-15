@@ -34,7 +34,7 @@ def prepare_interpreter():
     for link in packages.glob("cropsimpy-*.dist-info/direct_url.json"):
         link.unlink()
     subprocess.run([INTERPRETER, "-I", "-B", "-c",
-                    "import cropsimpy, numpy, pandas, scipy, matplotlib, jedi; print(cropsimpy.__version__)"],
+                    "import cropsimpy, numpy, pandas, scipy, matplotlib, jedi, pip, tqdm; print(cropsimpy.__version__)"],
                    check=True)
 
 
@@ -57,7 +57,8 @@ def prepare_site():
         shutil.copy2(ROOT / filename, NATIVE / filename)
     for filename in ["webrun.py", "webrun_backend.py"]:
         shutil.copy2(ROOT / "website/runtime" / filename, NATIVE / filename)
-    shutil.copy2(HERE / "runner.py", NATIVE / "runner.py")
+    for filename in ["runner.py", "session_packages.py"]:
+        shutil.copy2(HERE / filename, NATIVE / filename)
     editor = HERE / "node_modules/monaco-editor"
     monaco = runtime / "monaco"
     shutil.copytree(editor / "min/vs", monaco / "vs")
@@ -69,7 +70,7 @@ def prepare_site():
     manifest = {
         "python": PYTHON,
         "wheel": f"cropsimpy-{version}-py3-none-any.whl",
-        "packages": ["numpy", "pandas", "matplotlib", "scipy", "jedi"],
+        "packages": ["numpy", "pandas", "matplotlib", "scipy", "jedi", "tqdm"],
         "files": sorted(p.name for p in files.iterdir() if p.is_file()),
     }
     (runtime / "runtime.json").write_text(json.dumps(manifest, indent=2))
