@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING
 
 from cropsimpy.core.dates import yr_doy
 from cropsimpy.core.fortran import nint, single
-from cropsimpy.core.messages import info, warning
+from cropsimpy.core.messages import info, message_path, warning
 
 if TYPE_CHECKING:
     from cropsimpy.core.control import Control
@@ -123,7 +123,7 @@ def check_weather_headers(headers: list[tuple[str, int, int]], fileww: str) -> N
     first and last columns (``PARSE_HEADERS``), the date first. A weather file without one of
     the required columns stops DSSAT-CSM: ``ValueError``.
     """
-    msg = [fileww[:78], "Found daily weather data headers for:"]
+    msg = [message_path(fileww), "Found daily weather data headers for:"]
     found = [False] * len(REQUIRED)
     for header, col1, col2 in headers:
         if header in REPORTED:
@@ -179,7 +179,7 @@ def daily_weather_check(
             errkey,
             [
                 "Warning: TMAX ~= TMIN",
-                fileww[:78],
+                message_path(fileww),
                 f"Line {recnum:8d}",
                 f"TMAX = {tmax_s:6.2f} TMIN = {tmin_s:6.2f}",
             ],
@@ -201,7 +201,7 @@ def daily_weather_check(
             errkey,
             [
                 "Error in weather data:",
-                fileww[:78],
+                message_path(fileww),
                 f"Line {recnum:4d}",
                 f"SRAD = {srad_s:6.2f} MJ.m-2.d-1",
                 f"TMAX = {tmax_s:6.2f} oC",
@@ -220,7 +220,7 @@ def daily_weather_check(
     if srad_s < 0.1:
         msg = [
             "Warning: SRAD < 0.1 MJ.m-2.d-1.",
-            fileww[:78],
+            message_path(fileww),
             f"Line {recnum:8d}",
             f"SRAD = {srad_s:6.2f} MJ.m-2.d-1",
             "SRAD will be set equal to 0.1 MJ.m-2.d-1.",
@@ -232,7 +232,7 @@ def daily_weather_check(
             errkey,
             [
                 "Warning: SRAD < 1 MJ.m-2.d-1.",
-                fileww[:78],
+                message_path(fileww),
                 f"Line {recnum:8d}",
                 f"SRAD = {srad_s:6.2f} MJ.m-2.d-1",
             ],
@@ -272,8 +272,7 @@ def weather_error(control: "Control", errcode: int, fileww: str, lnum: int, yrdo
         msg.append("Generated weather data")
     elif errcode > 70:
         msg.append("Modified weather data")
-    nchar = min(76, len(fileww.rstrip()))
-    msg.append("  " + fileww[:nchar])
+    msg.append("  " + message_path(fileww.rstrip(), 76))
     msg.append("Simulation will end.")
     yrend = control.yrdoy
     control.errcode = errcode

@@ -12,6 +12,7 @@ simulation they are dropped.
 Fortran source: ``Utilities/Warning.for`` and ``Utilities/Info.for``.
 """
 
+import os
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -79,6 +80,20 @@ def collect(log: MessageLog) -> Iterator[MessageLog]:
         yield log
     finally:
         _LOG.reset(token)
+
+
+def message_path(path: str, width: int = 78) -> str:
+    """Fit a file name in a DSSAT message field even in a deep checkout."""
+    if len(path) <= width:
+        return path
+    try:
+        relative = os.path.relpath(path)
+    except (OSError, ValueError):  # Inaccessible working directory or a different drive
+        pass
+    else:
+        if len(relative) <= width:
+            return relative
+    return os.path.basename(path)[:width]
 
 
 def warning(errkey: str, lines: Sequence[str]) -> None:
