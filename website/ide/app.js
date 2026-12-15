@@ -313,17 +313,12 @@ async function fetchRuntime(path) {
   return response;
 }
 
-async function seedData(overwrite = false) {
-  const response = await fetchRuntime("runtime.json");
-  runtime = await response.json();
+async function seedData() {
   const files = {};
   await Promise.all(
     runtime.files.map(async (name) => {
-      const path = `data/${name}`;
-      if (overwrite || !workspace.exists(path)) {
-        const file = await fetchRuntime(`files/${name}`);
-        files[path] = new Uint8Array(await file.arrayBuffer());
-      }
+      const file = await fetchRuntime(`files/${name}`);
+      files[`data/${name}`] = new Uint8Array(await file.arrayBuffer());
     }),
   );
   if (Object.keys(files).length) {
@@ -615,86 +610,64 @@ function downloadPath(path) {
   download(baseName(path), workspace.read(path));
 }
 
-/**
- * Local ZIPs merge into the workspace. A public link replaces the whole workspace after
- * confirmation, so a subsequent fork cannot silently include unrelated private files.
- */
+/** Open a complete snapshot. Upload remains the way to add files to an existing workspace. */
 async function importWorkspace(file, { shared = false, firstVisit = false, signal } = {}) {
   let files;
   try {
-    const entries = await unzipFiles(await readUpload(file), { shared });
-    files = Object.fromEntries(Object.entries(entries).map(([path, data]) => [cleanPath(path), data]));
+    files = await unzipFiles(await readUpload(file), { shared });
   } catch (error) {
     if (shared) throw new Error("Could not open this shared ZIP. " + error.message);
-    await ask(`${file.name} could not be imported: ${error.message}.`);
-    return;
+    throw new Error(`${file.name} could not be imported: ${error.message}.`);
   }
-  const paths = Object.keys(files).filter(Boolean);
+  const paths = Object.keys(files);
   if (!paths.length) {
-    if (shared) throw new Error("The shared workspace contains no files.");
-    await ask(`${file.name} has no files.`);
-    return;
+    throw new Error(shared ? "The shared workspace contains no files." : `${file.name} has no files.`);
   }
-  if (shared) {
-    if (signal.aborted) return false;
-    // Save pending editor changes before asking so the ZIP includes the latest text
-    // and its download can start directly from the user's click.
-    await saveAll();
-    if (signal.aborted) return false;
-    if (!firstVisit && !workspace.isEmpty) {
-      const choice = await ask(
-        "Opening this link will replace your current workspace. Download a ZIP backup first?",
-        null, { ok: "Discard & Open", backup: true, signal },
-      );
-      if (!choice || signal.aborted) return false;
-      if (choice === "backup") {
-        try {
-          downloadFolder("");
-        } catch {
-          throw new Error("Could not start the ZIP backup. Your current workspace is unchanged.");
-        }
+  if (signal?.aborted) return false;
+  // Save pending changes before the prompt so the backup includes the latest editor text.
+  await saveAll();
+  if (signal?.aborted) return false;
+  if (!workspace.isEmpty) {
+    const source = shared ? "this link" : file.name;
+    const choice = await ask(
+      `Opening ${source} will replace your current workspace. Download a ZIP backup first?`,
+      null, { ok: "Discard & Open", backup: true, signal },
+    );
+    if (!choice || signal?.aborted) return false;
+    if (choice === "backup") {
+      try {
+        downloadFolder("");
+      } catch {
+        throw new Error("Could not start the ZIP backup. Your current workspace is unchanged.");
       }
     }
-    await workspace.replace(files);
-    // A received snapshot is independent of any file this tab previously published.
-    detachDrive();
-    editor.setModel(null);
-    for (const tab of tabs) {
-      clearTimeout(saveTimers.get(tab));
-      tab.model?.dispose();
-    }
-    saveTimers.clear();
-    tabs.length = 0;
-    activeTab = null;
-    lastRunFile = null;
-    selected = "";
-    expanded.clear();
-    settings.recent = [];
-    if (!firstVisit) python.restart();
-    const entry = paths.includes("main.py") ? "main.py" : paths.find((p) => p.endsWith(".py"));
-    if (entry) openFile(entry);
-    else openPage("welcome");
-    renderTree();
-    logInfo("Opened " + paths.length + " shared files. Share creates your own copy.");
-    return true;
   }
-  const replaced = paths.filter((path) => workspace.exists(path));
-  const question =
-    `Import ${paths.length} file${paths.length === 1 ? "" : "s"} from ${file.name}?` +
-    (replaced.length
-      ? replaced.length === 1
-        ? " One of them replaces a file of your workspace with the same name."
-        : ` ${replaced.length} of them replace files of your workspace with the same name.`
-      : "");
-  if (!(await ask(question))) {
-    return;
+
+  await workspace.replace(files);
+  // A received snapshot is independent of any file this tab previously published.
+  if (shared) detachDrive();
+  else disconnectWorkspace();
+  editor.setModel(null);
+  for (const tab of tabs) {
+    clearTimeout(saveTimers.get(tab));
+    tab.model?.dispose();
   }
-  await saveAll();
-  await workspace.writeMany(Object.fromEntries(paths.map((path) => [path, files[path]])));
-  disconnectWorkspace();
-  await reloadChangedFiles(replaced);
+  saveTimers.clear();
+  tabs.length = 0;
+  activeTab = null;
+  lastRunFile = null;
+  selected = "";
+  expanded.clear();
+  settings.recent = [];
+  if (!firstVisit) python.restart();
+  const entry = paths.includes("main.py") ? "main.py" : paths.find((p) => p.endsWith(".py"));
+  if (entry) openFile(entry);
+  else openPage("welcome");
   renderTree();
-  logInfo(`Imported ${paths.length} file${paths.length === 1 ? "" : "s"} from ${file.name}.`);
+  logInfo(shared
+    ? "Opened " + paths.length + " shared files. Share creates your own copy."
+    : `Imported ${paths.length} file${paths.length === 1 ? "" : "s"} from ${file.name}.`);
+  return true;
 }
 
 function downloadFolder(folder) {
@@ -1051,8 +1024,8 @@ function renderWelcome() {
     element("h2", { text: "Examples" }),
     element("p", {
       text:
-        "Each example opens as a file in the examples/ folder of your workspace: change it and run " +
-        "it. The input files are in data/.",
+        "Each example opens in examples/. If you need the sample inputs in data/, " +
+        "choose File › Restore the example data.",
     }),
   );
   const filters = element("div", { class: "filters", role: "toolbar" });
@@ -1139,7 +1112,8 @@ function renderHelp() {
     }),
     element("p", {
       text:
-        "Backup ZIP & Open downloads your current files before opening the shared workspace. " +
+        "Importing a ZIP or opening a Drive link replaces the workspace with just the archived files. " +
+        "Backup ZIP & Open downloads your current files first. " +
         "Discard & Open replaces them without a backup. Press Escape to keep your current files. " +
         "Sharing your edits creates a new link to your own copy.",
     }),
@@ -1809,7 +1783,7 @@ const commands = {
   async restoreData() {
     const confirmed = await ask("Put back the example files of data/ as they were distributed? Changes you made to them are lost.");
     if (confirmed) {
-      await seedData(true);
+      await seedData();
       await reloadChangedFiles(workspace.files().filter((path) => path.startsWith("data/")));
       renderTree();
       logInfo("The example data was restored.");
@@ -1828,7 +1802,7 @@ const commands = {
     }
     await workspace.clear();
     disconnectWorkspace();
-    await seedData(true);
+    await seedData();
     await workspace.write("main.py", STARTER);
     settings.recent = [];
     renderTree();
@@ -1974,7 +1948,17 @@ function setupCommands() {
     const [file] = event.target.files;
     event.target.value = "";
     if (file && !driveBusy) {
-      await importWorkspace(file);
+      if (python.state === "running") {
+        await ask("Stop the current Python run before importing a workspace.");
+        return;
+      }
+      app.inert = true;
+      try {
+        await attempt(() => importWorkspace(file));
+      } finally {
+        app.inert = false;
+        if (activeTab?.model) editor.focus();
+      }
     }
   });
 
@@ -2075,12 +2059,16 @@ async function main() {
 
   workspace = await Workspace.open();
   const firstVisit = workspace.isEmpty;
-  const [, examplesResponse] = await Promise.all([
-    seedData(false),
+  const [manifest, examplesResponse] = await Promise.all([
+    fetchRuntime("runtime.json"),
     fetch(new URL("examples.json", EXAMPLES)).catch(() => null),
   ]);
+  runtime = await manifest.json();
   examples = examplesResponse?.ok ? (await examplesResponse.json()).examples : [];
-  if (firstVisit) {
+  // The manifest is needed for help and documentation examples, even in a custom workspace.
+  // Only a new, unlinked workspace should start with the bundled files.
+  if (firstVisit && !new URLSearchParams(location.hash.slice(1)).has("gdrive")) {
+    await seedData();
     await workspace.write("main.py", STARTER);
   }
   setupExplorer();

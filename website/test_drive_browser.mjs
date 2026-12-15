@@ -13,7 +13,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
-import { unzipFiles } from "./ide/util.js";
+import { unzipFiles, zipFiles } from "./ide/util.js";
 
 const site = dirname(fileURLToPath(import.meta.url));
 const runtime = resolve(process.argv[2] ?? join(site, "_runtime"));
@@ -264,14 +264,56 @@ async function dialog(page) {
   return page.locator("#dialog-message").innerText();
 }
 
-async function openSharedPrompt(page) {
-  await page.evaluate(() => { location.hash = "gdrive=file_1"; });
+async function replacementPrompt(page) {
   const message = await dialog(page);
   assert.doesNotMatch(message, /this removes all current files|download a backup first|review shared code/i);
   assert.equal(await page.locator("#dialog button:visible").count(), 2);
   assert.equal(await page.locator("#dialog-backup:visible").innerText(), "Backup ZIP & Open");
   assert.equal(await page.locator("#dialog-ok:visible").innerText(), "Discard & Open");
   assert.equal(await page.evaluate(() => document.activeElement.id), "dialog-backup");
+  return message;
+}
+
+async function openSharedPrompt(page) {
+  await page.evaluate(() => { location.hash = "gdrive=file_1"; });
+  await replacementPrompt(page);
+}
+
+async function archive(entries) {
+  const bytes = Object.entries(entries).map(([path, text]) => [path, Buffer.from(text)]);
+  return Buffer.from(await zipFiles(Object.fromEntries(bytes)).arrayBuffer());
+}
+
+async function openLocalPrompt(page, entries) {
+  await page.locator("#import-input").setInputFiles({
+    name: "rotation.zip", mimeType: "application/zip", buffer: await archive(entries),
+  });
+  const message = await replacementPrompt(page);
+  assert.match(message, /rotation\.zip/);
+  assert.match(message, /replace your current workspace/i);
+}
+
+async function checkWorkspace(page, entries) {
+  await page.waitForFunction(() => !document.getElementById("app").inert);
+  const state = await page.evaluate(async (paths) => {
+    const workspace = await (await import("./workspace.js")).Workspace.open();
+    return {
+      files: workspace.files(),
+      contents: Object.fromEntries(paths.map((path) => [path, workspace.readText(path)])),
+    };
+  }, Object.keys(entries));
+  assert.deepEqual(state.files, Object.keys(entries).sort());
+  assert.deepEqual(state.contents, entries);
+  assert.equal(await page.locator('#tree [data-path="data"]').count(),
+    Number(Object.keys(entries).some((path) => path.startsWith("data/"))));
+  assert.equal(await page.locator('#tabs .tab[title="main.py"]').count(), Number("main.py" in entries));
+}
+
+async function checkReload(page, entries) {
+  await ready(page);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.locator("#app:not(.loading)").waitFor();
+  await checkWorkspace(page, entries);
 }
 
 async function checkOpened(page, methods, forkId) {
@@ -567,8 +609,68 @@ try {
   assert.equal(files.get("file_8").name, "Soja 2026.zip");
   await share(d, "file_8", { prefill: "Soja 2026.zip", expectedFolder: customFolder });
   assert.deepEqual(customWrites, ["POST", "POST", "PATCH"]);
-  assert.deepEqual(errors, []);
   console.log("PASS invalid paths rejected, custom folder created and reused with quotes and accents");
+
+  const lean = { "rotation.py": "print('rotation')\n", "inputs/site.csv": "site\r\nUYLE\r\n" };
+  assert.ok(await local(d, "data/SOIL.SOL"));
+  await d.locator("#upload-input").setInputFiles({
+    name: "unrelated.txt", mimeType: "text/plain", buffer: Buffer.from("keep until confirmed"),
+  });
+  await d.locator('#tree [data-path="unrelated.txt"]').waitFor();
+  await openLocalPrompt(d, lean);
+  await d.keyboard.press("Escape");
+  await d.locator("#dialog-backdrop").waitFor({ state: "hidden" });
+  assert.equal(await local(d, "unrelated.txt"), "keep until confirmed");
+  assert.ok(await local(d));
+  assert.equal(d.url(), start + "#gdrive=file_8");
+  const damaged = await archive(lean);
+  damaged[30 + "rotation.py".length] ^= 1;
+  await d.locator("#import-input").setInputFiles({
+    name: "damaged.zip", mimeType: "application/zip", buffer: damaged,
+  });
+  assert.match(await dialog(d), /checksum/);
+  await ok(d);
+  assert.equal(await local(d, "unrelated.txt"), "keep until confirmed");
+  assert.equal(d.url(), start + "#gdrive=file_8");
+  await openLocalPrompt(d, lean);
+  await ok(d);
+  await d.locator('#tree [data-path="rotation.py"]').waitFor();
+  await checkWorkspace(d, lean);
+  assert.equal(d.url(), start);
+  await checkReload(d, lean);
+  assert.deepEqual(customWrites, ["POST", "POST", "PATCH"]);
+  console.log("PASS local ZIP replaces unrelated and starter files, detaches Drive and stays exact after reload");
+
+  const custom = { "main.py": "print('mine')\n", "data/SOIL.SOL": "custom soil\r\n" };
+  await openLocalPrompt(d, custom);
+  const localBackup = d.waitForEvent("download");
+  await d.locator("#dialog-backup").click();
+  const saved = await unzipFiles(await readFile(await (await localBackup).path()));
+  assert.deepEqual(Object.keys(saved).sort(), Object.keys(lean).sort());
+  assert.equal(new TextDecoder().decode(saved["rotation.py"]), lean["rotation.py"]);
+  await d.locator('#tree [data-path="main.py"]').waitFor();
+  await checkWorkspace(d, custom);
+  await checkReload(d, custom);
+  console.log("PASS local backup contains the previous ZIP and imported main.py and data stay unchanged");
+
+  files.set("lean", { public: true, bytes: await archive(lean) });
+  await d.evaluate(() => { location.hash = "gdrive=lean"; });
+  await replacementPrompt(d);
+  await ok(d);
+  await d.locator('#tree [data-path="rotation.py"]').waitFor();
+  await checkWorkspace(d, lean);
+  console.log("PASS Drive replaces an existing workspace including its main.py and data folder");
+
+  const { page: e, methods: leanReads } = await visit("E", "#gdrive=lean");
+  await e.locator('#tree [data-path="rotation.py"]').waitFor();
+  await checkWorkspace(e, lean);
+  // Reload the saved copy without requesting another download of the shared link.
+  await e.evaluate(() => history.replaceState(null, "", location.pathname));
+  await checkReload(e, lean);
+  assert.deepEqual(leanReads, ["GET"]);
+  assert.deepEqual(await e.evaluate(() => window.oauth), []);
+  assert.deepEqual(errors, []);
+  console.log("PASS anonymous Drive ZIP without main.py or data remains exact after a local reload");
 } finally {
   await browser.close();
 }
