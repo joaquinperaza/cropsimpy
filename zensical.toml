@@ -11,7 +11,7 @@ extra_css = ["stylesheets/runner.css"]
 extra_javascript = ["javascripts/runner.js"]
 nav = [
   { "Home" = "index.md" },
-  { "Web IDE" = "web-ide.md" },
+  { "IDE" = "web-ide.md" },
 ]
 
 [project.theme]

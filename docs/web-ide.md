@@ -1,24 +1,96 @@
 ---
 exact_title: true
-title: Run cropsimpy examples in your browser
-description: Learn how to run cropsimpy examples in the Web IDE, load your own files, and view simulation results as plots and tables.
+title: cropsimpy IDE for the web, macOS, Windows and Linux
+description: Run cropsimpy in your browser or download the desktop IDE for macOS, Windows or Linux. Move Python scripts, crop data and results between editions with a workspace ZIP.
 ---
 
-# Web IDE
+# cropsimpy IDE
 
-The [Web IDE](/ide/){ target="_blank" } is a place to work with cropsimpy without installing
-anything: write Python files, upload your own data, run the models and see the console, the
-plots and the tables. Python and cropsimpy run in your browser (Pyodide, Python compiled to
-WebAssembly). The IDE keeps your workspace in the browser unless you choose to share it.
+Try a crop simulation in your browser, or download the desktop preview to run Python
+locally. Both editions let you edit scripts, load DSSAT files and inspect the results.
 
-[Open the Web IDE](/ide/){ .md-button .md-button--primary target="_blank" }
+<div class="ide-editions">
+  <a class="ide-edition ide-edition--web" href="/ide/" target="_blank" rel="noopener">
+    <strong>Open the Web IDE</strong>
+    <span>In your browser · No installation</span>
+  </a>
+  <a class="ide-edition" href="https://github.com/joaquinperaza/cropsimpy/releases/download/desktop-preview/cropsimpy-ide-macos-arm64.dmg">
+    <strong>Download for macOS</strong>
+    <span>Apple silicon · ARM64 · DMG</span>
+  </a>
+  <a class="ide-edition" href="https://github.com/joaquinperaza/cropsimpy/releases/download/desktop-preview/cropsimpy-ide-windows-x64.exe">
+    <strong>Download for Windows</strong>
+    <span>64-bit Intel or AMD · EXE</span>
+  </a>
+  <a class="ide-edition" href="https://github.com/joaquinperaza/cropsimpy/releases/download/desktop-preview/cropsimpy-ide-linux-amd64.deb">
+    <strong>Download for Linux</strong>
+    <span>Ubuntu or Debian · AMD64 · DEB</span>
+  </a>
+</div>
 
-## The screen
+**These previews have no verified publisher signature.** macOS and Windows may
+display a warning. You can compare your download with the
+[SHA-256 checksums](https://github.com/joaquinperaza/cropsimpy/releases/download/desktop-preview/desktop-sha256.txt). Only run scripts you trust. Desktop Python can access local files
+with your user account’s permissions.
+
+## Which edition should I use?
+
+**Web IDE** is a good starting point for examples and short experiments. Python runs in
+your browser through Pyodide, and the browser keeps your files on this device. You can
+share a workspace through Google Drive.
+
+**Desktop IDE** runs your scripts in a separate native CPython 3.13 process. The app
+includes cropsimpy, NumPy, pandas, SciPy, Matplotlib and Jedi. You can run simulations
+offline without a separate Python installation. Electron displays the editor. Use ZIP
+files to exchange workspaces. Google Drive sharing is available in the Web IDE only.
+
+### How long does a batch take in the browser?
+
+Large batches can take several minutes. In a local Web IDE test in Chrome on one Mac,
+72 rotations covering 3,744 seasons at La Estanzuela took about **4 minutes 40 seconds**
+in sequence. A workspace written to split those rotations among eight browser workers
+took **43 seconds** on the same Mac. The standard **Run** button does not automatically
+parallelize a script. Both measurements include the plots. They describe one browser
+test, and times will vary with your computer and workload.
+
+## Install the desktop IDE
+
+- **macOS with Apple silicon** — Open the DMG and drag cropsimpy IDE into Applications.
+  This preview uses an ad hoc signature and has not been notarized by Apple.
+- **Windows x64** — Open the EXE installer and choose the installation folder.
+- **Ubuntu or Debian on AMD64** — From your download folder, run
+  `sudo apt install ./cropsimpy-ide-linux-amd64.deb`.
+
+Open `main.py` and press **Run** to try the wheat simulation. To see which interpreter
+runs your code, run this in a new Python file.
+
+```python
+import sys
+
+print(sys.implementation.name, sys.version)
+print(sys.platform, sys.executable)
+```
+
+On desktop, the executable path points to the bundled Python installation. In the
+Web IDE, the platform is `emscripten`.
+
+## Move a workspace between editions
+
+1. In the original IDE, choose **File › Download the workspace (.zip)**.
+2. In the other edition, choose **File › Import a workspace (.zip)…** and select the ZIP.
+3. Back up any work you want to keep before replacing the current workspace. Open your
+   Python script, check its input paths and press **Run**.
+
+The ZIP carries your scripts, data and saved output files. Variables in a running Python
+session stay behind. Before moving to desktop, remove any `%pip` lines and replace
+browser-specific imports such as `micropip`, `js` and `pyodide` with local Python code.
+
+## Using the editor
 
 - **The bar on the left** opens your files (**Files**), the examples (**Examples**), the help
   (**Help**) and the information about cropsimpy (**About**).
 - **Run** runs the file open in the editor. **Stop** interrupts it and may restart Python.
-- **Share** saves a copy on your Google Drive and copies a link to the workspace.
+- In the **Web IDE**, **Share** saves a copy on your Google Drive and copies a link to the workspace.
 - **The panel at the bottom** shows what the code prints (**Console**), its figures (**Plots**)
   and its tables (**Tables**).
 
@@ -45,12 +117,12 @@ above-ground biomass at maturity for four treatments in West Nipissing, Ontario,
 Every example of this documentation has a **Run on the Web IDE** button too. It opens the code
 in the Web IDE, as a file in the `docs` folder, and runs it there.
 
-## Your files
+## Files and local storage
 
-The files are kept in the browser, in the storage of this site: they are still there when you
-come back on the same computer and the same browser. **File › Download the workspace** saves
-a local ZIP. **File › Import a workspace** and Google Drive links replace the current
-workspace with the files in the ZIP. The IDE adds no starter files when you reopen it.
+The desktop app and each browser keep separate workspaces on your computer. Edits are
+saved automatically in the current workspace. **File › Download the workspace** saves
+a local ZIP. **File › Import a workspace** replaces the current workspace with the files
+in the ZIP. Opening a Google Drive link in the Web IDE does the same. The IDE adds no starter files when you reopen it.
 If the ZIP contains its own `main.py` or `data/` files, the IDE keeps them as saved.
 
 Choose **Backup ZIP & Open** to download your current files before replacing them, or
@@ -66,7 +138,7 @@ dialog to keep the current workspace. To add files to it, use **Upload**.
   there, such as `data/KSAS8101.WTH`. The files your code writes (to `output/`, for example)
   appear in the list.
 
-## Share a workspace through Google Drive
+## Share from the Web IDE through Google Drive
 
 Review **all files** in the explorer first, including data and generated outputs. Remove
 passwords, credentials and private data. **Anyone with the link can read the whole ZIP.**
@@ -93,17 +165,18 @@ data you have permission to distribute.
 Figures made with matplotlib, or with the `.plot()` of pandas, appear in **Plots** when the
 code calls `plt.show()` and when it ends. `display(table)` shows a pandas DataFrame, a list of
 dictionaries (such as `result.daily`) or a dictionary in **Tables**, where it can be
-downloaded as a CSV file. `display` exists only in the Web IDE: in your own Python, use `print`.
+downloaded as a CSV file. For a script that also runs in a regular Python terminal, use `print`.
 
-## Packages
+## Packages in the Web IDE
 
 Besides the standard library and cropsimpy, the code can import numpy, pandas, matplotlib and
 scipy. A package is downloaded from this site the first time a file imports it, which takes a
 few seconds.
 
-### Installing other packages
+### Installing other packages in the browser
 
-A line `%pip install` in the code installs other packages, as in a Jupyter notebook:
+The desktop preview includes a fixed set of packages. In the Web IDE you can use
+`%pip install` to install additional packages for the current session.
 
 ```python
 %pip install tqdm statsmodels
@@ -124,7 +197,7 @@ import statsmodels.api as sm
 - Options of pip (words that start with `-`) are ignored. In Python code that is not run in
   the Web IDE, `%pip` is not valid: install the packages with pip instead.
 
-## Downloading a file from the internet
+## Download a file in the Web IDE
 
 The code can download a file from a web address with `pyfetch` and save it among your files.
 For example, the weather of La Estanzuela in 1970 from the DSSAT repository:
@@ -150,7 +223,7 @@ The file appears in the `data` folder, and the code can read it like any other.
 - **`await`** is needed before `pyfetch(...)` and `response.bytes()`. It works at the top
   level of the file; inside a function, make the function `async def`.
 
-## Keyboard
+## Keyboard shortcuts
 
 | Keys | Action |
 | --- | --- |
@@ -161,13 +234,13 @@ The file appears in the `data` folder, and the code can read it like any other.
 | ++ctrl+shift+s++ | Download the file |
 | ++alt+n++ | New file |
 | ++ctrl+b++ / ++ctrl+j++ | Show or hide the list of files / the panel |
-| ++ctrl+space++ | Suggestions; hover a name to read its documentation |
+| ++ctrl+space++ | Suggestions. Hover over a name to read its documentation |
 
-## Limits
+## Browser limits
 
 - **A recent browser.** Chrome, Edge, Firefox and Safari of the last two years. Older Safari
   versions cannot run Pyodide.
 - **The computer's memory.** Long runs or many seasons use the memory of the browser tab;
-  very large jobs are better run with cropsimpy installed on your computer.
+  for very large jobs, consider the desktop IDE or a local Python environment.
 - **One browser, one copy.** The files of another browser or computer are a different
   workspace: move them with **Download the workspace** and **Import a workspace**.
