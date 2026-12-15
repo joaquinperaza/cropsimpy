@@ -71,6 +71,62 @@ export function zipFiles(files) {
   return new Blob([...chunks, ...central, new Uint8Array(end.buffer)], { type: "application/zip" });
 }
 
+/**
+ * The files of a ZIP archive: {path: Uint8Array}. Reads stored and deflated entries (the two
+ * methods that ZIP tools use), skips folders and the extra files macOS adds, and throws on
+ * anything else, such as an encrypted archive.
+ */
+export async function unzipFiles(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let end = -1;
+  for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65557); i -= 1) {
+    if (view.getUint32(i, true) === 0x06054b50) {
+      end = i;
+      break;
+    }
+  }
+  if (end < 0) {
+    throw new Error("this is not a ZIP file");
+  }
+  const count = view.getUint16(end + 10, true);
+  let position = view.getUint32(end + 16, true);
+  const decoder = new TextDecoder();
+  const files = {};
+  for (let n = 0; n < count; n += 1) {
+    if (view.getUint32(position, true) !== 0x02014b50) {
+      throw new Error("the ZIP file is damaged");
+    }
+    const flags = view.getUint16(position + 8, true);
+    const method = view.getUint16(position + 10, true);
+    const compressed = view.getUint32(position + 20, true);
+    const nameLength = view.getUint16(position + 28, true);
+    const extraLength = view.getUint16(position + 30, true);
+    const commentLength = view.getUint16(position + 32, true);
+    const offset = view.getUint32(position + 42, true);
+    const name = decoder.decode(bytes.subarray(position + 46, position + 46 + nameLength));
+    position += 46 + nameLength + extraLength + commentLength;
+
+    const skipped = name.endsWith("/") || name.startsWith("__MACOSX/") || /(^|\/)\.DS_Store$/.test(name);
+    if (skipped) {
+      continue;
+    }
+    if (flags & 1) {
+      throw new Error(`${name} is encrypted`);
+    }
+    const start = offset + 30 + view.getUint16(offset + 26, true) + view.getUint16(offset + 28, true);
+    const data = bytes.subarray(start, start + compressed);
+    if (method === 0) {
+      files[name] = data.slice();
+    } else if (method === 8) {
+      const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+      files[name] = new Uint8Array(await new Response(stream).arrayBuffer());
+    } else {
+      throw new Error(`${name} is compressed with a method the Web IDE cannot read`);
+    }
+  }
+  return files;
+}
+
 /** Split CSV text into rows of cells (quotes, doubled quotes, commas or semicolons). */
 export function parseCsv(text, limit = 2000) {
   const firstLine = text.slice(0, text.indexOf("\n") >>> 0);

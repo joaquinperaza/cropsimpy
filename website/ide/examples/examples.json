@@ -2,6 +2,7 @@
   "examples": [
     {
       "file": "wheat_first_simulation.py",
+      "icon": "wheat",
       "title": "Your first simulation",
       "crop": "wheat",
       "topic": "basics",
@@ -9,6 +10,7 @@
     },
     {
       "file": "barley_first_simulation.py",
+      "icon": "wheat",
       "title": "First simulation: barley",
       "crop": "barley",
       "topic": "basics",
@@ -16,6 +18,7 @@
     },
     {
       "file": "maize_first_simulation.py",
+      "icon": "maize",
       "title": "First simulation: maize",
       "crop": "maize",
       "topic": "basics",
@@ -23,6 +26,7 @@
     },
     {
       "file": "compare_treatments.py",
+      "icon": "bars",
       "title": "Compare all the treatments",
       "crop": "all",
       "topic": "basics",
@@ -30,6 +34,7 @@
     },
     {
       "file": "wheat_sowing_date_nitrogen.py",
+      "icon": "calendar",
       "title": "Sowing date by nitrogen dose",
       "crop": "wheat",
       "topic": "management",
@@ -37,6 +42,7 @@
     },
     {
       "file": "maize_irrigation_scenarios.py",
+      "icon": "drop",
       "title": "Irrigation scenarios",
       "crop": "maize",
       "topic": "management",
@@ -44,6 +50,7 @@
     },
     {
       "file": "maize_plant_population.py",
+      "icon": "rows",
       "title": "Plant population",
       "crop": "maize",
       "topic": "management",
@@ -51,6 +58,7 @@
     },
     {
       "file": "maize_nitrogen_economic_optimum.py",
+      "icon": "coin",
       "title": "Nitrogen response and economic optimum",
       "crop": "maize",
       "topic": "management",
@@ -58,6 +66,7 @@
     },
     {
       "file": "barley_rain_and_warming.py",
+      "icon": "rain",
       "title": "Drier, wetter and warmer seasons",
       "crop": "barley",
       "topic": "weather",
@@ -65,6 +74,7 @@
     },
     {
       "file": "wheat_uruguay_seasons.py",
+      "icon": "pin",
       "title": "26 seasons at La Estanzuela, Uruguay",
       "crop": "wheat",
       "topic": "weather",
@@ -72,6 +82,7 @@
     },
     {
       "file": "maize_calibrate_cultivar.py",
+      "icon": "sliders",
       "title": "Calibrate a cultivar",
       "crop": "maize",
       "topic": "calibration",
@@ -79,6 +90,7 @@
     },
     {
       "file": "validation_end_of_season.py",
+      "icon": "check",
       "title": "Simulated against observed at harvest",
       "crop": "all",
       "topic": "validation",
@@ -86,6 +98,7 @@
     },
     {
       "file": "validation_in_season.py",
+      "icon": "line",
       "title": "Simulated against observed during the season",
       "crop": "wheat",
       "topic": "validation",
@@ -93,6 +106,7 @@
     },
     {
       "file": "wheat_growth_partitioning.py",
+      "icon": "layers",
       "title": "Biomass by organ, leaves and tillers",
       "crop": "wheat",
       "topic": "plots",
@@ -100,6 +114,7 @@
     },
     {
       "file": "wheat_soil_water.py",
+      "icon": "soilwater",
       "title": "Soil water by layer",
       "crop": "wheat",
       "topic": "plots",
@@ -107,6 +122,7 @@
     },
     {
       "file": "maize_soil_nitrogen.py",
+      "icon": "flask",
       "title": "Soil nitrate and nitrogen uptake",
       "crop": "maize",
       "topic": "plots",
@@ -114,6 +130,7 @@
     },
     {
       "file": "barley_weather_from_csv.py",
+      "icon": "table",
       "title": "Use your own weather (CSV)",
       "crop": "barley",
       "topic": "data",
@@ -121,6 +138,7 @@
     },
     {
       "file": "barley_export_results.py",
+      "icon": "download",
       "title": "Export results to CSV and JSON",
       "crop": "barley",
       "topic": "data",

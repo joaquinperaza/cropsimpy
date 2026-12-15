@@ -73,7 +73,8 @@ checkout of that tag next to this repository to read the Fortran.
 
 The site, https://cropsimpy.agronomia.uy, comes from the docstrings: Zensical with mkdocstrings
 generates the whole API reference (`zensical.toml`). `docs/index.md`, which includes parts of
-`README.md`, is the only page written by hand. Keep it that way: document in the docstrings.
+`README.md`, and `docs/web-ide.md`, the guide to the Web IDE, are the only pages written by
+hand. Keep it that way: document the package in the docstrings.
 The Web IDE (`website/ide/`, served at `/ide/`) is a static app: Monaco as the editor, the
 workspace in the browser's IndexedDB, and the same Python session as the documentation
 (`website/runtime/session.mjs`, `webrun.py`). Its examples are `website/ide/examples/*.py`,
@@ -96,7 +97,10 @@ listed in `examples.json`.
   documentation and of the IDE, with the browser's Python, and fails if one fails:
   `docker compose up -d --build docs` serves it on `127.0.0.1:8101`.
 - The site loads nothing from other sites: Python, the editor and the example files are served
-  from the image. Do not add a font, script or style from a CDN.
+  from the image. Do not add a font, script or style from a CDN. The one exception is what the
+  user asks for: a `%pip install` line in their code installs packages with micropip from PyPI
+  and from Pyodide's server, for that session only (`website/runtime/session.mjs`,
+  `webrun.pip_install`). An import alone never downloads from another site.
 
 ## Scope and release
 

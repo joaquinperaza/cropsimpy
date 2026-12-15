@@ -68,6 +68,40 @@ def _interruptible_sleep() -> None:
     time.sleep = sleep
 
 
+def _project_name(requirement: str) -> str:
+    """The normalized name of the project a requirement asks for: "Foo_Bar>=1" gives "foo-bar"."""
+    name = requirement
+    for separator in "<>=!~[;@ ":
+        name = name.split(separator)[0]
+    return name.lower().replace("_", "-").replace(".", "-")
+
+
+async def pip_install(requirements: list[str]) -> None:
+    """Install packages for this session: a `%pip install` line of the code becomes this call.
+
+    micropip installs pure-Python packages from PyPI and the packages Pyodide compiles for the
+    browser, with their dependencies. They are installed in the memory of this Python, and are
+    gone when it restarts or the page is reloaded.
+    """
+    import micropip
+
+    if not requirements:
+        raise ValueError("%pip install needs the name of a package, such as %pip install tqdm")
+    installed = {_project_name(name) for name in micropip.list()}
+    missing = [item for item in requirements if _project_name(item) not in installed]
+    if not missing:
+        return
+    print(f"Installing {', '.join(missing)}…", flush=True)
+    try:
+        await micropip.install(missing)
+    except ValueError as error:
+        raise ModuleNotFoundError(
+            f"{error}\nOnly pure-Python packages, and the packages that Pyodide compiles for the "
+            "browser, can be installed here."
+        ) from None
+    print("Installed, until Python restarts or the page is reloaded.", flush=True)
+
+
 def finish(value=None) -> None:
     """Show what a run left: its open figures, and the value of its last expression."""
     flush_figures()

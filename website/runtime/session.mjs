@@ -115,13 +115,23 @@ export class Session {
 
   async #loadPackages(code) {
     const pyodide = this.pyodide;
+    // The imports load only the packages this site serves. Pyodide's other packages (whose file
+    // names are full addresses, see fetch_packages.mjs) come only with `%pip install`.
+    this.served ??= new Set(
+      Object.values(pyodide.lockfile.packages)
+        .filter((entry) => !entry.file_name.includes("://"))
+        .flatMap((entry) => entry.imports ?? []),
+    );
     const imported = new Set(
       this.findImports(code)
         .toJs()
         .map((name) => name.split(".")[0]),
     );
     const extra = [...imported].flatMap((name) => ALSO_NEEDS[name] ?? []);
-    const lines = [...imported, ...extra].map((name) => `import ${name}`).join("\n");
+    const lines = [...imported, ...extra]
+      .filter((name) => this.served.has(name))
+      .map((name) => `import ${name}`)
+      .join("\n");
     await pyodide.loadPackagesFromImports(lines, {
       messageCallback: (message) => {
         if (message.startsWith("Loading")) {
@@ -163,6 +173,11 @@ export class Session {
     }
     pyodide.FS.chdir(directory);
 
+    const pip = pipCommands(code);
+    code = pip.code;
+    if (pip.found) {
+      await pyodide.loadPackage("micropip", { messageCallback: () => {} });
+    }
     await this.#loadPackages(code);
     if (fresh || this.namespace === null) {
       this.namespace?.destroy();
@@ -245,6 +260,27 @@ export function tidyTraceback(message, filename) {
     return message.trimEnd();
   }
   return ["Traceback (most recent call last):", ...lines.slice(first)].join("\n").trimEnd();
+}
+
+/**
+ * `%pip install name …` lines (or `!pip install`, as in Jupyter) become calls of
+ * webrun.pip_install, on the same line so that the line numbers of tracebacks stay right.
+ * Options (words that start with "-") and a trailing comment are ignored.
+ */
+const PIP_LINE = /^([ \t]*)[%!]pip[ \t]+install\b(.*)$/gm;
+
+export function pipCommands(code) {
+  let found = false;
+  const converted = code.replace(PIP_LINE, (_, indent, rest) => {
+    found = true;
+    const requirements = rest
+      .split("#")[0]
+      .split(/\s+/)
+      .map((word) => word.replace(/^["']|["']$/g, ""))
+      .filter((word) => word && !word.startsWith("-"));
+    return `${indent}await __import__("webrun").pip_install(${JSON.stringify(requirements)})`;
+  });
+  return { code: converted, found };
 }
 
 function removeTree(FS, path) {

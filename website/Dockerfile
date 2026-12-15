@@ -15,7 +15,7 @@ ARG CODEMIRROR_VERSION=5.65.21
 ARG MONACO_VERSION=0.58.0
 # Python packages the browser can import, besides the standard library and cropsimpy. Each is
 # downloaded only when the code imports it.
-ARG PYTHON_PACKAGES="numpy pandas matplotlib scipy jedi"
+ARG PYTHON_PACKAGES="numpy pandas matplotlib scipy jedi micropip"
 
 # 1. The wheel and the documentation pages. The API reference is generated from the docstrings.
 FROM python:${PYTHON_VERSION}-slim AS site

@@ -6,7 +6,8 @@
  */
 
 import { Python } from "./python.js";
-import { download, element, parseCsv, renderTable, tableToCsv, zipFiles } from "./util.js";
+import { icon } from "./icons.js";
+import { download, element, parseCsv, renderTable, tableToCsv, unzipFiles, zipFiles } from "./util.js";
 import { Workspace, baseName, cleanPath, folderOf } from "./workspace.js";
 
 const RUNTIME = new URL("../_runtime/", import.meta.url);
@@ -464,6 +465,7 @@ function showTreeMenu(x, y, path, folder) {
       { label: "Upload files…", action: () => commands.upload() },
       "-",
       { label: "Download the workspace (.zip)", action: () => commands.downloadWorkspace() },
+      { label: "Import a workspace (.zip)…", action: () => commands.importWorkspace() },
     ]);
     return;
   }
@@ -550,6 +552,42 @@ async function duplicatePath(path) {
 
 function downloadPath(path) {
   download(baseName(path), workspace.read(path));
+}
+
+/**
+ * Add the files of a ZIP archive (a workspace downloaded before, or any ZIP) to the workspace,
+ * keeping their folders. A file with the same path is replaced, after the user agrees.
+ */
+async function importWorkspace(file) {
+  let files;
+  try {
+    const entries = await unzipFiles(new Uint8Array(await file.arrayBuffer()));
+    files = Object.fromEntries(Object.entries(entries).map(([path, data]) => [cleanPath(path), data]));
+  } catch (error) {
+    await ask(`${file.name} could not be imported: ${error.message}.`);
+    return;
+  }
+  const paths = Object.keys(files).filter(Boolean);
+  if (!paths.length) {
+    await ask(`${file.name} has no files.`);
+    return;
+  }
+  const replaced = paths.filter((path) => workspace.exists(path));
+  const question =
+    `Import ${paths.length} file${paths.length === 1 ? "" : "s"} from ${file.name}?` +
+    (replaced.length
+      ? replaced.length === 1
+        ? " One of them replaces a file of your workspace with the same name."
+        : ` ${replaced.length} of them replace files of your workspace with the same name.`
+      : "");
+  if (!(await ask(question))) {
+    return;
+  }
+  await saveAll();
+  await workspace.writeMany(Object.fromEntries(paths.map((path) => [path, files[path]])));
+  await reloadChangedFiles(replaced);
+  renderTree();
+  logInfo(`Imported ${paths.length} file${paths.length === 1 ? "" : "s"} from ${file.name}.`);
 }
 
 function downloadFolder(folder) {
@@ -847,6 +885,7 @@ function renderWelcome() {
           element(
             "button",
             { type: "button", class: "example-card", onclick: () => openExample(example) },
+            element("span", { class: `example-icon crop-${example.crop}` }, icon(example.icon)),
             element("span", { class: `crop-tag crop-${example.crop}`, text: CROPS[example.crop] ?? example.crop }),
             element("span", { class: "example-title", text: example.title }),
             element("span", { class: "example-description", text: example.description }),
@@ -878,7 +917,7 @@ function renderHelp() {
       text:
         "Python runs in this browser with Pyodide (CPython compiled to WebAssembly) and the real " +
         "cropsimpy package. Your files are kept in this browser's storage: nothing is uploaded to a " +
-        "server. Download the workspace (File menu) to keep a copy, or to move it to another computer.",
+        "server. Download the workspace (File menu) to keep a copy, and import it again here or in another browser.",
     }),
     element("p", {
       text:
@@ -899,6 +938,13 @@ function renderHelp() {
         `Besides the standard library and cropsimpy: ${(runtime.packages ?? []).join(", ")}. A package ` +
         "is downloaded the first time a file imports it, which takes a few seconds.",
     }),
+    element("p", {
+      text:
+        "Install other packages with a line like %pip install tqdm in your code: pure-Python " +
+        "packages from PyPI, and the packages Pyodide compiles for the browser (scikit-learn, " +
+        "statsmodels, xarray…). They are installed only for this session, until Python restarts " +
+        "or the page is reloaded; leave the line in the file and it installs them again.",
+    }),
     element("h2", { text: "Your own data" }),
     element("p", {
       text:
@@ -907,6 +953,31 @@ function renderHelp() {
         "path in the workspace. The examples in the Your own data section show how to build a " +
         "Weather from a CSV file.",
     }),
+    element("h2", { text: "Downloading a file from the internet" }),
+    element("p", {
+      text:
+        "Your code can download a file from a web address with pyfetch and save it in the " +
+        "workspace. Use pyfetch: requests and urllib do not work in the browser.",
+    }),
+    element(
+      "pre",
+      { class: "help-code" },
+      element("code", {
+        text:
+          "from pyodide.http import pyfetch\n\n" +
+          'url = "https://raw.githubusercontent.com/DSSAT/dssat-csm-data/v4.8.6.0/Weather/UYLE7001.WTH"\n' +
+          "response = await pyfetch(url)\n" +
+          'with open("data/UYLE7001.WTH", "wb") as file:\n' +
+          "    file.write(await response.bytes())",
+      }),
+    ),
+    element("p", {
+      text:
+        "The browser downloads only from sites that allow other sites to read their files (CORS), " +
+        "such as GitHub's raw files. From other sites, download the file to your computer " +
+        "and upload it.",
+    }),
+    element("p", {}, "More in the ", element("a", { href: "../web-ide/", target: "_blank", rel: "noopener", text: "guide to the Web IDE" }), "."),
     element("h2", { text: "Keyboard" }),
   );
   const table = element("table", { class: "shortcuts" });
@@ -1222,7 +1293,11 @@ async function runCode(code, filename, fresh) {
   } else {
     write(`${result.text}\n`, "console-error");
     if (/ModuleNotFoundError/.test(result.text)) {
-      write(`Available packages: ${(runtime.packages ?? []).join(", ")}, and the standard library.\n`, "console-stderr");
+      write(
+        `Available packages: ${(runtime.packages ?? []).join(", ")}, and the standard library. ` +
+          "Install others for this session with a line like %pip install tqdm.\n",
+        "console-stderr",
+      );
     }
     showPanel("console");
     highlightError(result.text, filename);
@@ -1405,7 +1480,7 @@ function createEditor() {
   editor = monaco.editor.create(document.getElementById("editor"), {
     model: null,
     automaticLayout: false,
-    fontSize: 14,
+    fontSize: 15,
     fontFamily: 'ui-monospace, "Cascadia Code", Menlo, Consolas, "DejaVu Sans Mono", monospace',
     minimap: { enabled: true, renderCharacters: false },
     rulers: [100],
@@ -1501,6 +1576,9 @@ const commands = {
   async downloadWorkspace() {
     await saveAll();
     downloadFolder("");
+  },
+  importWorkspace() {
+    document.getElementById("import-input").click();
   },
   async restoreData() {
     const confirmed = await ask("Put back the example files of data/ as they were distributed? Changes you made to them are lost.");
@@ -1663,6 +1741,13 @@ function setupCommands() {
     const files = [...event.target.files];
     event.target.value = "";
     await uploadFiles(files);
+  });
+  document.getElementById("import-input").addEventListener("change", async (event) => {
+    const [file] = event.target.files;
+    event.target.value = "";
+    if (file) {
+      await importWorkspace(file);
+    }
   });
 
   document.addEventListener("keydown", (event) => {

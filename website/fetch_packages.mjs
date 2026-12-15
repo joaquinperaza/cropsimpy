@@ -4,7 +4,8 @@
  * Reads Pyodide's lock file, adds the dependencies of the packages asked for, downloads each
  * wheel from Pyodide's distribution once, at build time, and checks it against the lock file's
  * SHA-256. In the browser the packages are then loaded from this site, and only when the code
- * imports them.
+ * imports them. The lock file is rewritten so that Pyodide's other packages point to its
+ * server, for `%pip install`.
  *
  * Usage: node fetch_packages.mjs <pyodide folder> <pyodide version> <package> [<package> ...]
  */
@@ -50,3 +51,13 @@ for (const [name, entry] of [...chosen].sort()) {
   console.log(`${name.padEnd(18)} ${entry.version.padEnd(14)} ${(data.length / 1e6).toFixed(1)} MB`);
 }
 console.log(`${chosen.size} packages, ${(total / 1e6).toFixed(1)} MB`);
+
+// The other packages of Pyodide stay on its server: their file names become full addresses, so
+// `%pip install` can load them from there (with the lock file's SHA-256 as the integrity check).
+// The code's imports load only the packages served here (session.mjs).
+for (const [key, entry] of Object.entries(lock.packages)) {
+  if (!chosen.has(key)) {
+    entry.file_name = base + entry.file_name;
+  }
+}
+writeFileSync(join(folder, "pyodide-lock.json"), JSON.stringify(lock));
