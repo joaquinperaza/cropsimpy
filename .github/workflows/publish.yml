@@ -1,8 +1,10 @@
-name: Publish to PyPI
+name: Build package and publish releases
 
 on:
   push:
     branches: [main]
+  release:
+    types: [published]
 
 permissions:
   contents: read
@@ -15,29 +17,20 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Set distribution and runtime version
+      - name: Verify release tag matches package version
+        if: github.event_name == 'release'
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         shell: python
         run: |
           import os
-          import re
           import tomllib
           from pathlib import Path
 
-          project = Path("pyproject.toml")
-          base = tomllib.loads(project.read_text())["project"]["version"]
-          major, minor, patch = map(int, base.split("."))
-          version = f"{major}.{minor}.{patch + int(os.environ['GITHUB_RUN_NUMBER']) - 1}"
-          for path, field in [(project, "version"), (Path("src/cropsimpy/__init__.py"), "__version__")]:
-              text, count = re.subn(
-                  rf'^{field} = "{re.escape(base)}"$',
-                  f'{field} = "{version}"',
-                  path.read_text(),
-                  flags=re.MULTILINE,
-              )
-              if count != 1:
-                  raise ValueError(f"Expected one {field} matching {base} in {path}")
-              path.write_text(text)
-          print(f"Building cropsimpy {version}")
+          version = tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"]
+          tag = os.environ["RELEASE_TAG"]
+          if tag.removeprefix("v") != version:
+              raise SystemExit(f"Release tag {tag} must match package version {version}")
       - run: python -m pip install build twine
       - run: python -m build
       - run: python -m twine check --strict dist/*
@@ -52,6 +45,7 @@ jobs:
           if-no-files-found: error
 
   publish:
+    if: github.event_name == 'release' && github.event.action == 'published'
     needs: build
     runs-on: ubuntu-latest
     steps:
