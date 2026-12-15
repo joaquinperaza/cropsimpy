@@ -9,7 +9,7 @@ description: Learn how to run cropsimpy examples in the Web IDE, load your own f
 The [Web IDE](/ide/){ target="_blank" } is a place to work with cropsimpy without installing
 anything: write Python files, upload your own data, run the models and see the console, the
 plots and the tables. Python and cropsimpy run in your browser (Pyodide, Python compiled to
-WebAssembly). Your code and your files are never sent to a server.
+WebAssembly). The IDE keeps your workspace in the browser unless you choose to share it.
 
 [Open the Web IDE](/ide/){ .md-button .md-button--primary target="_blank" }
 
@@ -17,7 +17,8 @@ WebAssembly). Your code and your files are never sent to a server.
 
 - **The bar on the left** opens your files (**Files**), the examples (**Examples**), the help
   (**Help**) and the information about cropsimpy (**About**).
-- **Run** runs the file open in the editor; **Stop** interrupts it.
+- **Run** runs the file open in the editor. **Stop** interrupts it and may restart Python.
+- **Share** saves a copy on your Google Drive and copies a link to the workspace.
 - **The panel at the bottom** shows what the code prints (**Console**), its figures (**Plots**)
   and its tables (**Tables**).
 
@@ -42,9 +43,8 @@ in the Web IDE, as a file in the `docs` folder, and runs it there.
 ## Your files
 
 The files are kept in the browser, in the storage of this site: they are still there when you
-come back, on the same computer and the same browser. They are not copied anywhere else, so
-download the ones you want to keep (**File › Download the workspace** saves them all in a ZIP
-file, and **File › Import a workspace** brings them back, here or in another browser).
+come back on the same computer and the same browser. **File › Download the workspace** saves
+a local ZIP. **File › Import a workspace** brings those files back here or in another browser.
 
 - **Upload** your own files (weather, soil, cultivars, experiments, CSV) with the **Upload**
   button, or by dropping them on the list of files.
@@ -54,6 +54,28 @@ file, and **File › Import a workspace** brings them back, here or in another b
 - **The working folder** of the code is the root of your files: open a file by its path from
   there, such as `data/KSAS8101.WTH`. The files your code writes (to `output/`, for example)
   appear in the list.
+
+## Share a workspace through Google Drive
+
+Review **all files** in the explorer first, including data and generated outputs. Remove
+passwords, credentials and private data. **Anyone with the link can read the whole ZIP.**
+
+1. Select **Share** or **File › Save & share link (Google Drive)…**. Choose a Google account
+   and allow the IDE to manage the files it creates. The IDE loads Google Identity Services
+   for sign-in and sends the ZIP directly to Drive.
+2. Paste the copied link wherever you want to share it. If the browser blocks clipboard
+   access, copy the link from the dialog. Recipients can open it without a Google account.
+3. Edit your local files and press **Share** again in the same tab to update the same link.
+   Local saves alone do not change the shared ZIP. To stop sharing, restrict access to
+   `cropsimpy-workspace.zip` in Drive or delete it.
+
+When opening someone else's link, choose **Download ZIP** to back up existing files before
+replacing them, or **Cancel** to keep working locally. Review the shared code before pressing
+**Run**. Sharing your edits creates a new file in your Drive with its own link.
+
+The IDE accepts shared ZIPs up to 50 MiB and 5,000 entries, with up to 100 MiB of extracted
+data. If your organization blocks public links, the file stays in your Drive. Only share
+data you have permission to distribute.
 
 ## Plots and tables
 
@@ -86,9 +108,8 @@ import statsmodels.api as sm
   are gone when Python restarts (**Run › Restart Python**) or the page is reloaded. Leave the
   `%pip install` line at the top of the file, and it installs them again when needed; when they
   are already installed, it does nothing.
-- **From other sites.** This is the only time the Web IDE downloads from another site: from
-  PyPI (pypi.org) and from Pyodide's server (cdn.jsdelivr.net), and only for the packages
-  you ask for.
+- **From other sites.** The IDE downloads the extra packages you request from PyPI
+  (pypi.org) and Pyodide's server (cdn.jsdelivr.net).
 - Options of pip (words that start with `-`) are ignored. In Python code that is not run in
   the Web IDE, `%pip` is not valid: install the packages with pip instead.
 

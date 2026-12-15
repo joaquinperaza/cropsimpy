@@ -2,12 +2,13 @@
  * cropsimpy Web IDE: write and run Python with cropsimpy in the browser.
  *
  * The editor is Monaco (VS Code's editor). Python is Pyodide, in a web worker (python.js). The
- * files are kept in this browser (workspace.js): nothing is sent to a server.
+ * files are kept in this browser (workspace.js). Drive sharing is optional.
  */
 
 import { Python } from "./python.js";
+import { detachDrive, ownedId, readSharedWorkspace, shareWorkspace } from "./drive.js";
 import { icon } from "./icons.js";
-import { download, element, parseCsv, renderTable, tableToCsv, unzipFiles, zipFiles } from "./util.js";
+import { download, element, parseCsv, renderTable, tableToCsv, unzipFiles, validateSharedWorkspace, zipFiles } from "./util.js";
 import { Workspace, baseName, cleanPath, folderOf } from "./workspace.js";
 
 const RUNTIME = new URL("../_runtime/", import.meta.url);
@@ -75,6 +76,8 @@ let runStarted = 0;
 let runTimer = null;
 let figureCount = 0;
 let cropFilter = "all";
+let driveBusy = false;
+let pendingDownload = null;
 
 function loadSettings() {
   try {
@@ -147,26 +150,42 @@ function setupSashes() {
 
 /* Dialogs ---------------------------------------------------------------------------------- */
 
-function ask(message, value = null) {
+function ask(message, value = null, { ok = "OK", backup = false, link = false, signal } = {}) {
   const backdrop = document.getElementById("dialog-backdrop");
   const form = document.getElementById("dialog");
   const input = document.getElementById("dialog-input");
+  const cancel = document.getElementById("dialog-cancel");
+  const downloadButton = document.getElementById("dialog-backup");
+  document.getElementById("dialog-ok").textContent = ok;
+  cancel.hidden = link;
+  downloadButton.hidden = !backup;
+  downloadButton.onclick = backup ? () => commands.downloadWorkspace() : null;
+  input.readOnly = link;
   document.getElementById("dialog-message").textContent = message;
   input.hidden = value === null;
   input.value = value ?? "";
   backdrop.hidden = false;
-  if (value !== null) {
+  const wasInert = app.inert;
+  app.inert = true;
+  if (link) {
+    input.focus();
+    input.select();
+  } else if (value !== null) {
     input.focus();
     const dot = input.value.lastIndexOf(".");
     input.setSelectionRange(input.value.lastIndexOf("/") + 1, dot > 0 ? dot : input.value.length);
   } else {
-    document.getElementById("dialog-ok").focus();
+    // Accidental Enter must not replace a workspace.
+    (backup ? cancel : document.getElementById("dialog-ok")).focus();
   }
   return new Promise((resolve) => {
     const finish = (answer) => {
       backdrop.hidden = true;
+      app.inert = wasInert;
+      downloadButton.onclick = null;
       form.removeEventListener("submit", submit);
       cancel.removeEventListener("click", dismiss);
+      signal?.removeEventListener("abort", dismiss);
       backdrop.removeEventListener("keydown", escape);
       editor?.focus();
       resolve(answer);
@@ -181,9 +200,9 @@ function ask(message, value = null) {
         dismiss();
       }
     };
-    const cancel = document.getElementById("dialog-cancel");
     form.addEventListener("submit", submit);
     cancel.addEventListener("click", dismiss);
+    signal?.addEventListener("abort", dismiss, { once: true });
     backdrop.addEventListener("keydown", escape);
   });
 }
@@ -564,22 +583,58 @@ function downloadPath(path) {
 }
 
 /**
- * Add the files of a ZIP archive (a workspace downloaded before, or any ZIP) to the workspace,
- * keeping their folders. A file with the same path is replaced, after the user agrees.
+ * Local ZIPs merge into the workspace. A public link replaces the whole workspace after
+ * confirmation, so a subsequent fork cannot silently include unrelated private files.
  */
-async function importWorkspace(file) {
+async function importWorkspace(file, { shared = false, firstVisit = false, signal } = {}) {
   let files;
   try {
-    const entries = await unzipFiles(new Uint8Array(await file.arrayBuffer()));
+    const entries = await unzipFiles(await readUpload(file), { shared });
     files = Object.fromEntries(Object.entries(entries).map(([path, data]) => [cleanPath(path), data]));
   } catch (error) {
+    if (shared) throw new Error("Could not open this shared ZIP. " + error.message);
     await ask(`${file.name} could not be imported: ${error.message}.`);
     return;
   }
   const paths = Object.keys(files).filter(Boolean);
   if (!paths.length) {
+    if (shared) throw new Error("The shared workspace contains no files.");
     await ask(`${file.name} has no files.`);
     return;
+  }
+  if (shared) {
+    if (signal.aborted) return false;
+    if (!firstVisit && !workspace.isEmpty) {
+      const accepted = await ask(
+        "Replace your local workspace with " + paths.length + " shared files? This removes all current files in this browser. Download a backup first if you want to keep them. Review shared code before running it.",
+        null, { ok: "Replace files", backup: true, signal },
+      );
+      if (!accepted || signal.aborted) return false;
+    }
+    await saveAll();
+    if (signal.aborted) return false;
+    await workspace.replace(files);
+    // A received snapshot is independent of any file this tab previously published.
+    detachDrive();
+    editor.setModel(null);
+    for (const tab of tabs) {
+      clearTimeout(saveTimers.get(tab));
+      tab.model?.dispose();
+    }
+    saveTimers.clear();
+    tabs.length = 0;
+    activeTab = null;
+    lastRunFile = null;
+    selected = "";
+    expanded.clear();
+    settings.recent = [];
+    if (!firstVisit) python.restart();
+    const entry = paths.includes("main.py") ? "main.py" : paths.find((p) => p.endsWith(".py"));
+    if (entry) openFile(entry);
+    else openPage("welcome");
+    renderTree();
+    logInfo("Opened " + paths.length + " shared files. Review the code before you run it. Share creates your own copy.");
+    return true;
   }
   const replaced = paths.filter((path) => workspace.exists(path));
   const question =
@@ -594,12 +649,17 @@ async function importWorkspace(file) {
   }
   await saveAll();
   await workspace.writeMany(Object.fromEntries(paths.map((path) => [path, files[path]])));
+  disconnectWorkspace();
   await reloadChangedFiles(replaced);
   renderTree();
   logInfo(`Imported ${paths.length} file${paths.length === 1 ? "" : "s"} from ${file.name}.`);
 }
 
 function downloadFolder(folder) {
+  download(`${folder ? baseName(folder) : "cropsimpy-workspace"}.zip`, workspaceArchive(folder));
+}
+
+function workspaceArchive(folder = "", shared = false) {
   const prefix = folder ? `${folder}/` : "";
   const files = Object.fromEntries(
     workspace
@@ -607,7 +667,94 @@ function downloadFolder(folder) {
       .filter((path) => path.startsWith(prefix))
       .map((path) => [path.slice(prefix.length), workspace.read(path)]),
   );
-  download(`${folder ? baseName(folder) : "cropsimpy-workspace"}.zip`, zipFiles(files));
+  if (shared) validateSharedWorkspace(files);
+  return zipFiles(files);
+}
+
+function disconnectWorkspace() {
+  detachDrive();
+  if (new URLSearchParams(location.hash.slice(1)).has("gdrive")) {
+    history.replaceState(null, "", location.pathname + location.search);
+  }
+}
+
+function driveStatus(message) {
+  driveBusy = !!message;
+  document.getElementById("drive-status").textContent = message;
+  for (const button of document.querySelectorAll('[data-command="shareDrive"]')) {
+    button.disabled = driveBusy;
+  }
+}
+
+async function shareDrive() {
+  if (driveBusy || !workspace) return;
+  driveStatus("Connecting to Drive…");
+  try {
+    // The token client opens its popup in this click, before the first asynchronous save.
+    const id = await shareWorkspace(async () => {
+      driveStatus("Saving to Drive…");
+      await saveAll();
+      return workspaceArchive("", true);
+    });
+    history.replaceState(null, "", "#gdrive=" + id);
+    const link = location.origin + location.pathname + location.hash;
+    let copied = false;
+    try {
+      await navigator.clipboard.writeText(link);
+      copied = true;
+    } catch {
+      // Clipboard access can require a second gesture. Select the link for manual copying.
+    }
+    await ask(
+      (copied ? "Link copied. " : "Saved to Drive. Copy the selected link. ") +
+        "Anyone with this link can read every file in the workspace. Share again in this tab to update it.",
+      link, { ok: "Done", link: true },
+    );
+  } catch (error) {
+    await ask(error instanceof TypeError ? "Could not reach Google Drive. Check your connection and try Share again." : error.message);
+  } finally {
+    driveStatus("");
+  }
+}
+
+async function openLink(firstVisit = false) {
+  pendingDownload?.abort();
+  const id = new URLSearchParams(location.hash.slice(1)).get("gdrive");
+  if (id === null) return openFromDocumentation();
+  // Reloading a link just created here must keep any edits since the last upload.
+  if (id === ownedId() && !firstVisit) return;
+  if (driveBusy && !pendingDownload) return;
+  if (python.state === "running") {
+    await ask("Stop the current Python run before opening a shared workspace.");
+    return;
+  }
+  const controller = new AbortController();
+  pendingDownload = controller;
+  driveStatus("Opening shared files…");
+  app.inert = true;
+  let loaded = false;
+  try {
+    const timeout = AbortSignal.timeout(60000);
+    const bytes = await readSharedWorkspace(id, AbortSignal.any([controller.signal, timeout]));
+    if (controller.signal.aborted) return;
+    loaded = await importWorkspace(new Blob([bytes]), { shared: true, firstVisit, signal: controller.signal });
+  } catch (error) {
+    if (!controller.signal.aborted) {
+      const message = error instanceof TypeError || error.name === "TimeoutError"
+        ? "Could not reach Google Drive. Check your connection and reopen the link." : error.message;
+      await ask(message, null, { signal: controller.signal });
+    }
+  } finally {
+    if (pendingDownload === controller) {
+      pendingDownload = null;
+      if (!loaded && !controller.signal.aborted) {
+        history.replaceState(null, "", ownedId() ? "#gdrive=" + ownedId() : location.pathname + location.search);
+      }
+      app.inert = false;
+      driveStatus("");
+      if (activeTab?.model) editor.focus();
+    }
+  }
 }
 
 /* Tabs and editor -------------------------------------------------------------------------- */
@@ -826,8 +973,8 @@ function renderWelcome() {
     element("p", {
       class: "lead",
       text:
-        "Run the DSSAT crop models in your browser with Python. Nothing is installed and nothing " +
-        "leaves your computer: the files stay in this browser and the code runs here.",
+        "Run DSSAT crop models in your browser with Python. Files stay in your browser by default. " +
+        "Share saves the whole workspace to your Google Drive for anyone with the link.",
     }),
     element(
       "div",
@@ -931,8 +1078,19 @@ function renderHelp() {
     element("p", {
       text:
         "Python runs in this browser with Pyodide (CPython compiled to WebAssembly) and the real " +
-        "cropsimpy package. Your files are kept in this browser's storage: nothing is uploaded to a " +
-        "server. Download the workspace (File menu) to keep a copy, and import it again here or in another browser.",
+        "cropsimpy package. Files are kept in this browser. Use File to download a ZIP or import one.",
+    }),
+    element("h2", { text: "Sharing a workspace" }),
+    element("p", {
+      text:
+        "Check all files for private data before choosing Share. The IDE saves a ZIP to your Google Drive " +
+        "and copies a link anyone can open without signing in. Share again in this tab to update the same link. " +
+        "Local edits stay private until you share again. Change access or delete the ZIP in Drive to stop sharing.",
+    }),
+    element("p", {
+      text:
+        "Opening a shared link loads a copy. Download a backup before replacing your local files. " +
+        "Review the code before pressing Run. If you choose Share, you get a new link to your own copy.",
     }),
     element("p", {
       text:
@@ -1006,8 +1164,8 @@ function renderHelp() {
     element("h2", { text: "Stopping a run" }),
     element("p", {
       text:
-        "Stop interrupts the code (it raises KeyboardInterrupt). If the code does not respond, " +
-        "Python is restarted, and the packages are loaded again on the next run.",
+        "Stop interrupts the code. In browsers without cross-origin isolation it restarts Python. " +
+        "The next run reloads any packages it needs.",
     }),
   );
   return page;
@@ -1051,9 +1209,9 @@ function renderAbout() {
     element("h2", { text: "This Web IDE" }),
     element("p", {
       text:
-        "Everything runs in your browser: Python, cropsimpy and your code. Your files are kept in " +
-        "this browser's storage and are never sent to a server, and the site loads nothing from " +
-        "other sites. Download the workspace (File menu) to keep a copy of your files.",
+        "Python, cropsimpy and your code run in your browser. Files are saved locally by default. " +
+        "The IDE loads Google Identity Services for optional Drive sharing. Only Share uploads your " +
+        "workspace to Google Drive. Use File to download a private ZIP instead.",
     }),
     element("h2", { text: "Credits" }),
     element(
@@ -1592,7 +1750,9 @@ const commands = {
     await saveAll();
     downloadFolder("");
   },
+  shareDrive,
   importWorkspace() {
+    if (driveBusy) return;
     document.getElementById("import-input").click();
   },
   async restoreData() {
@@ -1605,6 +1765,7 @@ const commands = {
     }
   },
   async resetWorkspace() {
+    if (driveBusy) return;
     const confirmed = await ask("Delete every file of the workspace and start again with the example data? Download the workspace first if you want to keep it.");
     if (!confirmed) {
       return;
@@ -1615,6 +1776,7 @@ const commands = {
       }
     }
     await workspace.clear();
+    disconnectWorkspace();
     await seedData(true);
     await workspace.write("main.py", STARTER);
     settings.recent = [];
@@ -1760,12 +1922,13 @@ function setupCommands() {
   document.getElementById("import-input").addEventListener("change", async (event) => {
     const [file] = event.target.files;
     event.target.value = "";
-    if (file) {
+    if (file && !driveBusy) {
       await importWorkspace(file);
     }
   });
 
   document.addEventListener("keydown", (event) => {
+    if (app.inert) return;
     const ctrl = event.ctrlKey || event.metaKey;
     const key = event.key.toLowerCase();
     if (event.key === "Escape") {
@@ -1825,6 +1988,7 @@ function setupCommands() {
       event.preventDefault();
       dragDepth = 0;
       hideDropHint();
+      if (app.inert) return;
       await uploadFiles(event.dataTransfer.files);
     }
   });
@@ -1851,6 +2015,7 @@ function closeMenus() {
 /* Start ------------------------------------------------------------------------------------ */
 
 async function main() {
+  app.inert = true;
   applyTheme();
   applyLayout();
   setupSashes();
@@ -1900,9 +2065,11 @@ async function main() {
   document.getElementById("tables").append(element("div", { class: "panel-empty", text: "Tables appear here when your code calls display(table)." }));
   workspace.addEventListener("change", () => renderTree());
   app.classList.remove("loading");
+  app.inert = false;
   editor.layout();
-  await openFromDocumentation();
-  window.addEventListener("hashchange", () => openFromDocumentation());
+  driveStatus("");
+  window.addEventListener("hashchange", () => openLink());
+  await openLink(firstVisit);
 }
 
 /* Examples sent by the documentation ---------------------------------------------------------- */
