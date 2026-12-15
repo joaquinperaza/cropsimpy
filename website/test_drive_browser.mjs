@@ -187,9 +187,8 @@ const run = ".title-actions [data-command=runFile]";
 const ready = (page) => page.locator("#python-status.python-ready").waitFor({ timeout: 30000 });
 const ok = (page) => page.locator("#dialog-ok").click();
 const read = (id, path) => new TextDecoder().decode(files.get(id).zip[path]);
-const local = (page) => page.evaluate(async () =>
-  (await (await import("./workspace.js")).Workspace.open()).readText("main.py")
-);
+const local = (page, path = "main.py") => page.evaluate(async (path) =>
+  (await (await import("./workspace.js")).Workspace.open()).readText(path), path);
 
 async function edit(page, text) {
   await page.locator('#tree [data-path="main.py"]').click();
@@ -201,6 +200,35 @@ async function edit(page, text) {
 async function dialog(page) {
   await page.locator("#dialog-backdrop:not([hidden])").waitFor();
   return page.locator("#dialog-message").innerText();
+}
+
+async function openSharedPrompt(page) {
+  await page.evaluate(() => { location.hash = "gdrive=file_1"; });
+  const message = await dialog(page);
+  assert.doesNotMatch(message, /this removes all current files|download a backup first|review shared code/i);
+  assert.equal(await page.locator("#dialog button:visible").count(), 2);
+  assert.equal(await page.locator("#dialog-backup:visible").innerText(), "Backup ZIP & Open");
+  assert.equal(await page.locator("#dialog-ok:visible").innerText(), "Discard & Open");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "dialog-backup");
+}
+
+async function checkOpened(page, methods, forkId) {
+  // Waiting for the editor to become usable also catches an unexpected second prompt.
+  await page.waitForFunction(() => !document.getElementById("app").inert);
+  assert.ok(await page.locator("#dialog-backdrop").isHidden());
+  assert.equal(page.url(), start + "#gdrive=file_1");
+  assert.equal(await local(page), "print(2)");
+  assert.equal(await local(page, "local-only.csv"), null);
+  assert.equal(await page.evaluate(() =>
+    monaco.editor.getModels().find((model) => model.uri.path === "/main.py").getValue()
+  ), "print(2)");
+  assert.equal(await page.evaluate(() => JSON.stringify(sessionStorage).includes("file_")), false);
+  const edited = 'print("' + forkId + '")';
+  await edit(page, edited);
+  await share(page, forkId);
+  assert.deepEqual(methods.slice(-3), ["GET", "POST", "POST"]);
+  assert.equal(read(forkId, "main.py"), edited);
+  assert.equal(read("file_1", "main.py"), "print(2)");
 }
 
 async function share(page, expectedId, copied = true) {
@@ -313,42 +341,81 @@ try {
   assert.deepEqual(reads, ["GET", "POST", "POST"]);
   console.log("PASS anonymous import, explicit Run and recipient fork");
 
-  await b.evaluate(() => { location.hash = "gdrive=file_1"; });
-  assert.match(await dialog(b), /replace|overwrite/i);
+  const downloads = [];
+  b.on("download", (download) => downloads.push(download));
+  const privateCsv = "season,local\n2025,yes\n";
+  await b.locator("#upload-input").setInputFiles({
+    name: "local-only.csv", mimeType: "text/csv", buffer: Buffer.from(privateCsv),
+  });
+  await b.locator('#tree [data-path="local-only.csv"]').waitFor();
+  await openSharedPrompt(b);
+  await b.keyboard.press("Escape");
+  await b.waitForURL(start + "#gdrive=file_2");
+  assert.ok(await b.locator("#dialog-backdrop").isHidden());
+  assert.equal(await local(b), "print(3)");
+  assert.equal(await local(b, "local-only.csv"), privateCsv);
+  assert.ok(await b.evaluate(() => JSON.stringify(sessionStorage).includes("file_2")));
+  await share(b, "file_2");
+  assert.equal(reads.at(-1), "PATCH");
+  assert.equal(downloads.length, 0);
+  console.log("PASS Escape preserves local files and the existing Drive link");
+
+  await openSharedPrompt(b);
+  await b.locator("#dialog-backdrop").click({ position: { x: 5, y: 5 } });
+  await b.waitForURL(start + "#gdrive=file_2");
+  assert.equal(await local(b, "local-only.csv"), privateCsv);
+  await openSharedPrompt(b);
+  await b.evaluate(() => {
+    const original = URL.createObjectURL;
+    URL.createObjectURL = (blob) => {
+      if (blob.type !== "application/zip") return original(blob);
+      URL.createObjectURL = original;
+      throw new Error("Simulated backup failure");
+    };
+  });
+  await b.locator("#dialog-backup").click();
+  assert.match(await dialog(b), /could not start the ZIP backup/i);
+  await ok(b);
+  await b.waitForURL(start + "#gdrive=file_2");
+  assert.equal(await local(b, "local-only.csv"), privateCsv);
+  assert.equal(downloads.length, 0);
+  console.log("PASS outside click and failed backup preserve the original workspace");
+
+  await edit(b, "print(33)");
+  await openSharedPrompt(b);
   const downloading = b.waitForEvent("download");
   await b.locator("#dialog-backup").click();
   const backup = await unzipFiles(await readFile(await (await downloading).path()));
-  assert.equal(new TextDecoder().decode(backup["main.py"]), "print(3)");
-  await b.locator("#dialog-cancel").click();
-  assert.equal(await local(b), "print(3)");
-  assert.equal(b.url(), start + "#gdrive=file_2");
-  await b.evaluate(() => { location.hash = "gdrive=file_1"; });
-  await dialog(b);
+  assert.equal(new TextDecoder().decode(backup["main.py"]), "print(33)");
+  assert.equal(new TextDecoder().decode(backup["local-only.csv"]), privateCsv);
+  await checkOpened(b, reads, "file_3");
+  assert.equal(downloads.length, 1);
+  console.log("PASS Backup ZIP & Open downloads local files with edits, opens directly and forks");
+
+  await edit(b, "print(44)");
+  await openSharedPrompt(b);
   await ok(b);
-  await b.waitForFunction(() => !document.getElementById("app").inert);
-  assert.equal(await local(b), "print(2)");
-  assert.equal(await b.evaluate(() => JSON.stringify(sessionStorage).includes("file_2")), false);
-  assert.equal(await b.evaluate(() =>
-    monaco.editor.getModels().find((model) => model.uri.path === "/main.py").getValue()
-  ), "print(2)");
-  console.log("PASS backup download, cancel, replace, fresh editor tabs and detached ownership");
+  await checkOpened(b, reads, "file_4");
+  assert.equal(downloads.length, 1);
+  console.log("PASS Discard & Open opens directly and forks without another download");
 
   files.set("broken", { public: true, bytes: Buffer.from("invalid archive") });
   await b.evaluate(() => { location.hash = "gdrive=broken"; });
   assert.match(await dialog(b), /ZIP/i);
   await ok(b);
-  assert.equal(await local(b), "print(2)");
+  assert.equal(await local(b), 'print("file_4")');
   console.log("PASS invalid archive cannot overwrite the local workspace");
 
   files.delete("file_1");
-  await share(a, "file_3");
+  await share(a, "file_5");
   assert.deepEqual(writes.slice(-3), ["PATCH", "POST", "POST"]);
   await a.evaluate(() => { window.denyClipboard = true; });
-  await share(a, "file_3", false);
+  await share(a, "file_5", false);
   expireToken = true;
   assert.match(await share(a), /expired/i);
-  await share(a, "file_3", false);
+  await share(a, "file_5", false);
   assert.equal(await a.evaluate(() => window.oauth.length), 2);
+  files.delete("file_4"); // Recreate B's file to exercise the permission request again.
   denyPermission = true;
   const message = await share(b);
   assert.match(message, /saved/i);
