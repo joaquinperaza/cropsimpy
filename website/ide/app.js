@@ -23,15 +23,15 @@ const TOPICS = {
   plots: "Plots over the season",
   data: "Your own data",
 };
-const CROPS = { all: "All crops", wheat: "Wheat", barley: "Barley", maize: "Maize" };
+const CROPS = { all: "All crops", wheat: "Wheat", barley: "Barley", maize: "Maize", soybean: "Soybean" };
 const IMAGE_TYPES = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml" };
 const BINARY_EXTENSIONS = new Set(["zip", "xlsx", "xls", "pdf", "whl", "gz", "parquet", "pkl", "npy", "npz"]);
 
 const STARTER = `"""Your workspace. Press Ctrl+Enter, or Run at the top, to run this file.
 
 The example input files of DSSAT are in the data/ folder. The home page (the house on the
-left) has examples for wheat, barley and maize: simulations, management, weather, calibration,
-validation and plots. Upload your own files (.WTH, .SOL, .CUL, .CSV...) with File > Upload.
+left) has examples for wheat, barley, maize and soybean. Explore management, weather,
+calibration, validation and plots. Upload your own files (.WTH, .SOL, .CUL, .CSV...) with File > Upload.
 """
 
 from cropsimpy.core.simulation import simulate
@@ -871,7 +871,10 @@ function renderWelcome() {
   }
   for (const [topic, title] of Object.entries(TOPICS)) {
     const shown = examples.filter(
-      (example) => example.topic === topic && (cropFilter === "all" || example.crop === cropFilter || example.crop === "all"),
+      (example) =>
+        example.topic === topic &&
+        (cropFilter === "all" || example.crop === cropFilter ||
+          (example.crop === "all" && (!example.crops || example.crops.includes(cropFilter)))),
     );
     if (!shown.length) {
       continue;
@@ -886,7 +889,10 @@ function renderWelcome() {
             "button",
             { type: "button", class: "example-card", onclick: () => openExample(example) },
             element("span", { class: `example-icon crop-${example.crop}` }, icon(example.icon)),
-            element("span", { class: `crop-tag crop-${example.crop}`, text: CROPS[example.crop] ?? example.crop }),
+            element("span", {
+              class: `crop-tag crop-${example.crop}`,
+              text: example.crops?.map((crop) => CROPS[crop]).join(", ") ?? CROPS[example.crop] ?? example.crop,
+            }),
             element("span", { class: "example-title", text: example.title }),
             element("span", { class: "example-description", text: example.description }),
           ),
@@ -1029,8 +1035,8 @@ function renderAbout() {
         "cropsimpy is a port, not a wrapper: it translates DSSAT-CSM, the Fortran crop simulation " +
         "model, into Python, and never calls the DSSAT executable. Its results are checked against " +
         "those of DSSAT-CSM v4.8.6.4, day by day and variable by variable, on the experiments " +
-        "distributed with DSSAT. Wheat, barley and maize are ported, with the soil water and " +
-        "nitrogen balances; the rest of DSSAT-CSM follows.",
+        "distributed with DSSAT. The IDE includes wheat, barley, maize and soybean, with " +
+        "their soil water and nitrogen balances.",
     }),
     element("p", {}, "Read the ", link("documentation", "../"), " for the API, with examples that run in the browser."),
     element("h2", { text: "This Web IDE" }),

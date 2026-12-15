@@ -17,11 +17,18 @@ WebAssembly). Your code and your files are never sent to a server.
 
 ## Examples
 
-The **Examples** page has ready-made scripts for wheat, barley and maize: a first simulation,
-treatments, sowing dates, nitrogen and irrigation, weather scenarios, 26 seasons at La
+The **Examples** page has scripts for wheat, barley, maize and soybean. Explore a first
+simulation, treatments, sowing dates, nitrogen and irrigation, weather scenarios, 26 seasons at La
 Estanzuela (Uruguay), the calibration of a cultivar, the validation against observed data and
 plots of the crop and the soil over the season. Opening one copies it to the `examples` folder
 of your files: change it and run it as you like.
+
+Select **Soybean** to explore the Evans cultivar at Morris, Minnesota, in 1985 (CLMO8501).
+In **First simulation: soybean**, change `TREATMENT` from `1` (irrigated) to `2` (rainfed)
+and press **Run** to see the growth curves. **Soybean nitrogen sources** compares nitrogen
+fixation, uptake from soil and seed yield for both treatments. Plant density and row spacing
+also differ between the two treatments. To compare simulated growth with field measurements,
+set `CROP = "soybean"` in **Simulated against observed during the season**.
 
 Every example of this documentation has a **Run on the Web IDE** button too. It opens the code
 in the Web IDE, as a file in the `docs` folder, and runs it there.

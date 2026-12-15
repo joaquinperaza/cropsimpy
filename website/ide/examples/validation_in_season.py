@@ -1,13 +1,13 @@
 """Simulated against observed during the season: leaf area and biomass.
 
 Runs every treatment of an experiment and draws the simulated course of each variable as a
-line, with the measurements of its FileT (.WHT, .MZT) as points: one panel per treatment. It
+line, with the measurements of its FileT (.WHT, .MZT, .SBT) as points: one panel per treatment. It
 also reports, for each treatment, the RMSE and Willmott's d of the measurements that the
 simulation covers.
 
-Change CROP to "maize" for the Florida experiment (barley has no FileT here). Add a variable to
-VARIABLES with its code in the FileT: for example "T#AD": "Tillers (no./m²)" in wheat, or the
-grain, "GWAD": "Grain (kg/ha)", which the wheat model calls HWAD (see SIMULATED_AS).
+Change CROP to "maize" for Florida or "soybean" for Minnesota. Barley has no FileT here.
+Add a variable to VARIABLES with its code in the FileT, such as "GWAD" for grain weight.
+The wheat model calls it HWAD (see SIMULATED_AS).
 """
 
 import math
@@ -23,7 +23,7 @@ from cropsimpy.management import Experiment
 from cropsimpy.soil import Soil
 from cropsimpy.weather import Weather
 
-CROP = "wheat"  # "wheat" or "maize"
+CROP = "wheat"  # "wheat", "maize" or "soybean"
 VARIABLES = {
     "LAID": "Leaf area index (m²/m²)",
     "CWAD": "Above-ground biomass (kg/ha)",
@@ -47,6 +47,15 @@ EXPERIMENTS = {
         "weather": ["data/UFGA8201.WTH"],
         "soil": ("data/MZ.SOL", "IBMZ910014"),
         "genotype": ("data/MZCER048.CUL", "data/MZCER048.ECO", "data/MZCER048.SPE"),
+        "SIMULATED_AS": {},
+    },
+    "soybean": {
+        "title": "Soybean, Minnesota 1985 (CLMO8501)",
+        "filex": "data/CLMO8501.SBX",
+        "observed": "data/CLMO8501.SBT",
+        "weather": ["data/CLMO8501.WTH"],
+        "soil": ("data/SB.SOL", "IBSB910032"),
+        "genotype": ("data/SBGRO048.CUL", "data/SBGRO048.ECO", "data/SBGRO048.SPE"),
         "SIMULATED_AS": {},
     },
 }
@@ -82,10 +91,16 @@ def days_after_planting(treatment_number, day):
 rows = []
 for code, label in VARIABLES.items():
     model_code = files["SIMULATED_AS"].get(code, code)
-    columns = 3
+    columns = min(3, len(simulated))
     lines = math.ceil(len(simulated) / columns)
     figure, axes = plt.subplots(
-        lines, columns, figsize=(12, 3.2 * lines), sharex=True, sharey=True, layout="constrained"
+        lines,
+        columns,
+        figsize=(4 * columns, 3.2 * lines),
+        sharex=True,
+        sharey=True,
+        squeeze=False,
+        layout="constrained",
     )
     for axis, (number, daily) in zip(axes.flat, simulated.items()):
         line = {day["DAP"]: day[model_code] for day in daily}

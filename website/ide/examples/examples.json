@@ -25,12 +25,28 @@
       "description": "Run irrigated maize in Florida and print its yield components; the maize model names some daily variables differently."
     },
     {
+      "file": "soybean_first_simulation.py",
+      "icon": "sprout",
+      "title": "First simulation: soybean",
+      "crop": "soybean",
+      "topic": "basics",
+      "description": "Run Evans soybean in Minnesota and plot leaf area, above-ground biomass and seed growth alongside field measurements."
+    },
+    {
       "file": "compare_treatments.py",
       "icon": "bars",
       "title": "Compare all the treatments",
       "crop": "all",
       "topic": "basics",
-      "description": "Run every treatment of an experiment of any of the three crops and show their results in a table and a bar chart."
+      "description": "Choose wheat, barley, maize or soybean and compare all treatments in a table and a bar chart."
+    },
+    {
+      "file": "soybean_nitrogen_sources.py",
+      "icon": "flask",
+      "title": "Soybean nitrogen sources",
+      "crop": "soybean",
+      "topic": "management",
+      "description": "Compare nitrogen fixation, uptake from the soil and seed yield in irrigated and rainfed soybean at Morris, Minnesota."
     },
     {
       "file": "wheat_sowing_date_nitrogen.py",
@@ -94,15 +110,16 @@
       "title": "Simulated against observed at harvest",
       "crop": "all",
       "topic": "validation",
-      "description": "Compare every treatment of the three experiments with their FileA: 1:1 plots, RMSE, bias and Willmott's d."
+      "description": "Compare all four experiments against harvest observations with 1:1 plots, RMSE, bias and Willmott's d."
     },
     {
       "file": "validation_in_season.py",
       "icon": "line",
       "title": "Simulated against observed during the season",
-      "crop": "wheat",
+      "crop": "all",
+      "crops": ["wheat", "maize", "soybean"],
       "topic": "validation",
-      "description": "Draw the observations of the FileT over the simulated leaf area and biomass of every treatment, with the fit of each."
+      "description": "Choose wheat, maize or soybean and compare observed leaf area and biomass with daily simulations for each treatment."
     },
     {
       "file": "wheat_growth_partitioning.py",

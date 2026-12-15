@@ -66,7 +66,11 @@ COPY tests/data/inputs/KSAS8101.WHX tests/data/inputs/KSAS8101.WTH tests/data/in
      tests/data/inputs/UFGA8201.MZX tests/data/inputs/UFGA8201.MZA tests/data/inputs/UFGA8201.MZT \
      tests/data/inputs/UFGA8201.WTH tests/data/inputs/MZ.SOL \
      tests/data/inputs/MZCER048.CUL tests/data/inputs/MZCER048.ECO tests/data/inputs/MZCER048.SPE \
+     tests/data/soybean/CLMO8501/CLMO8501.SBX tests/data/soybean/CLMO8501/CLMO8501.SBA \
+     tests/data/soybean/CLMO8501/CLMO8501.SBT tests/data/inputs/soybean/Weather/CLMO8501.WTH \
+     tests/data/inputs/SBGRO048.CUL tests/data/inputs/SBGRO048.ECO tests/data/inputs/SBGRO048.SPE \
      ./files/
+COPY tests/data/inputs/soybean/Soil/SOIL.SOL ./files/SB.SOL
 COPY website/data/ ./files/
 RUN node -e 'const fs = require("fs"); fs.writeFileSync("runtime.json", JSON.stringify({ \
         pyodide: process.argv[1], \
