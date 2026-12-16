@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { exampleSources, lookupReference } from "./ide/cropy-reference.js";
+import { exampleSources, lookupReference, sdkExamples, sdkTerms } from "./ide/cropy-reference.js";
 
 test("search the API of the running IDE, including inherited methods, units and source references", async t => {
   const output = mkdtempSync(join(tmpdir(), "cropy-index-"));
@@ -40,6 +40,29 @@ test("search the API of the running IDE, including inherited methods, units and 
     x.kind === "Fortran" && x.text.includes("Weather/IPWTH_alt.for")));
   assert.match((await find("ejemplo trigo"))[0].name, /^scripts\/wheat_.*\.py$/);
   assert.match((await exampleSources(runtime)).get("scripts/wheat_first_simulation.py"), /KSAS8101\.WHX/);
+  const names = async query => (await find(query)).map(e => e.name);
+  const rotation = await names("ROTACIÓN");
+  assert.ok(rotation.includes("simulate_sequence") && rotation.includes("Session"));
+  assert.deepEqual(rotation, await names("sequences"));
+  assert.ok((await names("cultivos antecesores")).includes("InitialConditions"));
+  assert.ok((await names("experiment crop rotation")).includes("simulate_sequence"));
+  assert.ok((await names("soybean maize wheat")).includes("cropsimpy.crops"));
+  assert.deepEqual(await names("soja maíz trigo"), await names("soybean maize wheat"));
+  const planting = await names("fecha siembra fertilizante");
+  assert.ok(planting.includes("Planting") && planting.includes("FertilizerApplication"));
+  assert.deepEqual(planting, await names("fertilizer planting date"));
+  assert.ok((await names("fechas de siembra y dosis de N")).includes("scripts/wheat_sowing_date_nitrogen.py"));
+  assert.ok((await names("matriz de escenarios")).includes("simulate_treatments"));
+  assert.ok((await names("editar clima")).includes("WeatherDay"));
+  assert.ok((await names("riego de maíz")).includes("Irrigation"));
+  assert.ok((await names("capas de suelo")).includes("SoilLayer"));
+  assert.deepEqual(await names("Experiment.planting"), ["Experiment.planting"]);
+  assert.deepEqual(await names("cropsimpy.core.session.simulate_sequence()"), ["simulate_sequence"]);
+  assert.deepEqual(await names("scripts/crop_sequence.py"), ["scripts/crop_sequence.py"]);
+  assert.deepEqual(await sdkExamples({}), []);
+  assert.deepEqual(await sdkExamples(runtime), index.entries.filter(e => e.kind === "example"));
+  assert.deepEqual(sdkTerms("dosis de N, nitrógeno y siembras"), new Set(["dose", "nitrogen", "planting"]));
+  assert.deepEqual(sdkTerms("rotación de cultivos antecesores"), new Set(["rotation", "crop", "previous"]));
   assert.deepEqual(await find("Weather.nonexistent_api"), []);
   assert.ok(JSON.stringify(await find("weather", 5)).length < 4600);
   assert.equal(request.mock.callCount(), 1, "search terms never leave the IDE");

@@ -1,7 +1,7 @@
 // Exercise real JSON-RPC dispatch and Gemini serialization without models, keys or network.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { runAgent } from "./ide/cropy-agent.js";
+import { agent, agentInstructions, runAgent } from "./ide/cropy-agent.js";
 import { createCropyMcp } from "./ide/cropy-mcp.js";
 import { MODEL, sessionKeys } from "./ide/gemini.js";
 
@@ -265,4 +265,144 @@ test("the same screenshot remains visible through tool calls without consuming t
   for (const { contents } of requests) {
     assert.deepEqual(contents.flatMap(c => c.parts).filter(p => p.inlineData), [{ inlineData: photo }]);
   }
+});
+
+// Simulate the gateway while preserving the production MCP dispatcher and tool filters.
+async function qwenSteps(handlers, steps, activePath = "main.py") {
+  const requests = [];
+  const keys = { qwen: true, async generate(request) {
+    const step = steps[requests.length] ?? { text: "Finished" };
+    requests.push(structuredClone(request));
+    return { parts: Array.isArray(step) ? step : [step] };
+  } };
+  await runAgent({ keys, mcp: createCropyMcp(handlers), payload, activePath });
+  return requests;
+}
+
+test("Qwen keeps complete script revisions local, scoped to path and consumed by edits", async () => {
+  const a = "main.py", b = "other.py", writes = [];
+  const revision = crypto.randomUUID();
+  const requests = await qwenSteps({
+    read_file: ({ path }) => ({ path, start_line: 1, truncated: false, content: "pass", revision }),
+    write_file(args) { writes.push(args); return { path: args.path }; },
+  }, [
+    call("read", "read_file", { intent: "edit", path: a }),
+    call("other", "write_file", { path: b, content: "print(0)", revision: "invented" }),
+    call("write", "write_file", { path: a, content: "print(1)" }),
+    call("retry", "write_file", { path: a, content: "print(2)" }),
+    call("refresh", "read_file", { path: a }),
+    call("correct", "write_file", { path: a, content: "print(3)", revision: "invented" }),
+  ]);
+  assert.deepEqual(writes, [{ path: a, content: "print(1)", revision }, { path: a, content: "print(3)", revision }]);
+  assert.ok(!JSON.stringify(requests).includes(revision));
+  for (const i of [2, 4]) assert.match(responses(requests[i])[0].response.error, /read_file/);
+});
+
+test("Qwen cannot authorize a rewrite from excerpts, withheld reads or another file", async () => {
+  for (const change of [{ truncated: true }, { start_line: 2 }, { path: "different.py" },
+    { content: "API_KEY=credential-kept-private" }, { content: "x".repeat(9000) }]) {
+    let writes = 0;
+    const path = "main.py", revision = crypto.randomUUID();
+    const requests = await qwenSteps({
+      read_file: () => ({ path, start_line: 1, truncated: false, content: "pass", revision, ...change }),
+      write_file() { writes++; return { path }; },
+    }, [
+      call("read", "read_file", { intent: "edit_active", path }),
+      call("write", "write_file", { path, content: "print(5)", revision: "bad" }),
+      { text: "Which part should I change?" },
+    ]);
+    assert.equal(writes, 0);
+    assert.ok(!JSON.stringify(requests).includes(revision));
+    assert.match(responses(requests[2])[0].response.error, /replace_text/);
+  }
+});
+
+test("a new Qwen script never overwrites a read example or the active file, even after saving", async () => {
+  const path = "main.py", writes = [];
+  const requests = await qwenSteps({
+    read_file: ({ path }) => ({ path, start_line: 1, truncated: false, content: "pass", revision: "local" }),
+    write_file(args) {
+      if (args.path === "existing.py") throw new Error("To edit this script use its revision from read_file, or use replace_text.");
+      writes.push(args);
+      return { path: args.path };
+    },
+    replace_text(args) { writes.push(args); return { path: args.path }; },
+    copy_example(args) { writes.push(args); return { path: args.destination }; },
+  }, [
+    call("active", "write_file", { intent: "create_script", path, content: "print(1)" }),
+    call("copy", "copy_example", { path: "scripts/demo.py", destination: path }),
+    call("collision", "write_file", { path: "existing.py", content: "print(2)" }),
+    call("read", "read_file", { path: "existing.py" }),
+    call("overwrite", "write_file", { path: "existing.py", content: "print(3)" }),
+    call("new", "write_file", { path: "simulation.py", content: "print(4)" }),
+    call("overwrite-active", "replace_text", { path, before: "pass", after: "print(5)" }),
+    call("reread", "read_file", { path: "simulation.py" }),
+    call("correct", "write_file", { path: "simulation.py", content: "print(6)" }),
+  ]);
+  assert.deepEqual(writes, [{ path: "simulation.py", content: "print(4)" },
+    { path: "simulation.py", content: "print(6)", revision: "local" }]);
+  for (const i of [1, 2, 3, 5, 7]) assert.match(responses(requests[i])[0].response.error, /new, unused .py/);
+});
+
+test("Qwen has two targeted recovery reads after ten lookups without reopening general browsing", async () => {
+  const reads = [];
+  const requests = await qwenSteps({
+    list_files: () => ({ files: [] }),
+    read_file({ path }) { reads.push(path); return { path, content: "x" }; },
+    write_file: ({ path }) => ({ path }),
+  }, [
+    ...Array.from({ length: 10 }, (_, offset) => call(offset, "list_files", { intent: "create_script", offset })),
+    call("collision", "write_file", { path: "main.py", content: "pass" }),
+    ...["main.py", "site.txt", "extra.txt"].map(path => call(path, "read_file", { path })),
+    call("new", "write_file", { path: "simulation.py", content: "print(4)" }),
+  ]);
+  const names = i => requests[i].tools[0].functionDeclarations.map(t => t.name);
+  assert.ok(!names(10).includes("list_files"));
+  assert.ok(names(11).includes("read_file"));
+  assert.ok(!names(13).includes("read_file"));
+  assert.deepEqual(reads, ["main.py", "site.txt"]);
+});
+
+test("Qwen reuses SDK context and local revisions while Gemini keeps its exact revision workflow", () => {
+  assert.equal(agent, agentInstructions());
+  assert.match(agent, /exact\s+revision from read_file/);
+  assert.match(agent, /first list_examples/);
+  assert.doesNotMatch(agentInstructions(true), /revision|first list_examples/);
+  assert.match(agentInstructions(true), /use the SDK/);
+  assert.match(agentInstructions(true), /read_example directly/);
+});
+
+test("Qwen can adapt a new script copy, but copying alone cannot enable execution", async () => {
+  for (const destination of ["demo.py", undefined]) {
+    const source = "scripts/example.py";
+    const path = destination ?? "scripts/example (2).py";
+    const events = [];
+    const requests = await qwenSteps({
+      copy_example(args) { events.push(["copy", args.destination]); return { path }; },
+      replace_text(args) { events.push(["edited", args.path]); return { path: args.path }; },
+      run_file(args) { events.push(["ran", args.path]); return { ok: true }; },
+    }, [
+      call("copy", "copy_example", { intent: "create_script", path: source, ...(destination && { destination }) }),
+      call("edit", "replace_text", { path, before: "n=5", after: "n=7" }),
+      call("run", "run_file", { path }),
+    ], source);
+    assert.deepEqual(events, [["copy", destination], ["edited", path], ["ran", path]]);
+    const canRun = i => requests[i].tools[0].functionDeclarations.some(t => t.name === "run_file");
+    assert.equal(canRun(1), false);
+    assert.equal(canRun(2), true);
+  }
+});
+
+test("Qwen cannot preplan a rewrite in the same batch as the read", async () => {
+  const path = "main.py", writes = [];
+  const requests = await qwenSteps({
+    read_file: () => ({ path, content: "original", start_line: 1, truncated: false, revision: "local" }),
+    write_file(args) { writes.push(args); return { path }; },
+  }, [
+    [call("read", "read_file", { intent: "edit_active", path }),
+      call("blind", "write_file", { path, content: "blind" })],
+    call("informed", "write_file", { path, content: "updated" }),
+  ]);
+  assert.match(responses(requests[1])[1].response.error, /read_file/);
+  assert.deepEqual(writes, [{ path, content: "updated", revision: "local" }]);
 });

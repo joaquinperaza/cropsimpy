@@ -91,6 +91,20 @@ class PublicLimits(unittest.TestCase):
         self.assertEqual(sum(m["role"] == "tool" for m in messages), 1)
         self.assertEqual(self.policy.db.execute("SELECT COUNT(*) FROM admissions").fetchone()[0], 1)
 
+    def test_public_budget_allows_a_turn_just_over_three_minutes(self):
+        clock = Mock(monotonic=Mock(return_value=1000))
+        def infer(_):
+            clock.monotonic.return_value += 65
+            return next(answers)
+        answers = iter([answer("IN"), tool(intent="inspect"), answer("done")])
+        self.gpu.chat.side_effect = infer
+        with patch("server.time", clock):
+            first = self.request(dict(ASK, agent=True, tools=SCHEMA))
+            call = first["calls"][0]
+            reply = self.request(dict(continuation=first["continuation"], tools=SCHEMA,
+                results=[dict(id=call["id"], name=call["name"], response={})]))
+        self.assertEqual(reply, {"text": "done"})
+
     def test_timeout_cancels_in_flight_and_releases_slot(self):
         cancelled = threading.Event()
         self.gpu.cancel.side_effect = cancelled.set
@@ -101,7 +115,8 @@ class PublicLimits(unittest.TestCase):
 
         self.gpu.chat.side_effect = generation
         with patch("server.TASK_SECONDS", 0.1):
-            self.rejected(422)
+            self.rejected(422, dict(ASK, chat="b"*32))
+        self.assertEqual(self.policy.db.execute("SELECT outcome FROM exchanges").fetchone(), ("timeout",))
         self.gpu.cancel.assert_called_once()
         self.assertFalse(self.gateway.slot.locked())
         self.gpu.chat.side_effect = None
@@ -121,7 +136,7 @@ class PublicLimits(unittest.TestCase):
                         results=[dict(id=call["id"], name=call["name"], response={})])
             clock.monotonic.return_value += 200
             def busy(_):
-                clock.monotonic.return_value += 40
+                clock.monotonic.return_value += 70
                 raise GPUBusy
             self.gpu.chat.side_effect = busy
             with self.assertRaises(GPUBusy):

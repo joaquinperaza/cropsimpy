@@ -94,6 +94,86 @@ def docs(module):
             yield entry(label, kind, use + (inspect.getdoc(impl) or ""), link, signature(bound, label))
 
 
+def example_setup(source):
+    """Index concrete SDK calls from a runnable example, without executing its code."""
+    names = {
+        "Experiment.from_filex": "experiment", "Weather.from_wth": "weather",
+        "Soil.from_sol": "soil", "Cultivar.from_cul": "cultivar",
+        "Ecotype.from_eco": "ecotype", "Species.from_spe": "species",
+    }
+    calls = {}
+    for node in ast.walk(ast.parse(source)):
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+            continue
+        name = ast.unparse(node.func)
+        if name not in names or not node.args:
+            continue
+        path = node.args[0]
+        if not (isinstance(path, ast.Constant) and isinstance(path.value, str)
+                and path.value.startswith("data/")):
+            continue
+        if name in calls:
+            return None  # Multiple setups in one script. Read the source to disambiguate.
+        calls[name] = node
+    if calls.keys() != names.keys():
+        return None
+    # Keep literal loader arguments and resolve genotype IDs from the chosen treatment.
+    # This also handles templates that use a local variable for the cultivar ID.
+    setup = []
+    for name, variable in names.items():
+        call = calls[name]
+        args = [ast.unparse(arg) for arg in call.args]
+        if name == "Cultivar.from_cul":
+            args = [args[0], "experiment.cultivar(t.cu).ingeno"]
+        elif name == "Ecotype.from_eco":
+            args = [args[0], "cultivar.eco"]
+        elif any(not isinstance(a, ast.Constant) for a in call.args):
+            return None
+        setup.append(f"{variable} = {name}({', '.join(args)})")
+        if variable == "experiment":
+            setup.append("t = experiment.treatment(n)")
+    return "\n".join(setup)
+
+
+def example_baselines():
+    """Summarize the bundled FileX records before any script modifies them."""
+    from cropsimpy.core.dates import from_yrdoy
+    from cropsimpy.core.simulation import simulation_start
+    from cropsimpy.management import Experiment
+
+    files = (
+        "inputs/KSAS8101.WHX", "inputs/IEBR8201.BAX", "inputs/UFGA8201.MZX",
+        "soybean/CLMO8501/CLMO8501.SBX", "canola/NOTH1201/NOTH1201.CNX",
+    )
+    baselines = {}
+    for relative in files:
+        path = ROOT / "tests/data" / relative
+        exp = Experiment.from_filex(path)
+        t = exp.treatments[0]
+        general = exp.simulation_control(t.sm).general
+        start = from_yrdoy(simulation_start(exp, t))
+        initial = exp.initial_condition(t.ic)
+        fertilizer = exp.fertilizer(t.mf)
+        applications = fertilizer.applications if fertilizer else []
+        # A recorded zero dose and an absent fertilizer level are different inputs.
+        doses = []
+        for app in applications:
+            when = app.fdate if app.fdate is not None else f"{app.fday} DAP"
+            doses.append(f"{app.famn:g} on {when}")
+        total = sum(app.famn for app in applications)
+        text = (
+            f"Unmodified {path.name}, treatment n={t.n} "
+            f"(SM={t.sm}, IC={t.ic}, MP={t.mp}, MF={t.mf}, MI={t.mi}, CU={t.cu}). "
+            f"START={general.start}, SDATE={general.sdate}, simulation starts {start}. "
+            f"Soil ICDAT={initial.icdat if initial else 'absent'}, planting PDATE={exp.planting(t.mp).pdate}. "
+            f"Recorded fertilizer total {total:g} kg N/ha. Applications (kg N/ha): {', '.join(doses) or 'none'}."
+        )
+        if len(text) > 420:
+            raise ValueError(f"Shorten the FileX summary for {path.name}.")
+        baselines[f"data/{path.name}"] = text
+    return baselines
+
+
 def build(folder):
     sys.path.insert(0, str(ROOT / "src"))
     import cropsimpy
@@ -103,6 +183,7 @@ def build(folder):
     for _, name, _ in pkgutil.walk_packages(cropsimpy.__path__, "cropsimpy."):
         if not name.split(".")[-1].startswith("_"):
             entries.extend(docs(importlib.import_module(name)))
+    baselines = example_baselines()
     for sample in json.loads((EXAMPLES / "examples.json").read_text(encoding="utf-8"))["examples"]:
         filename = sample["file"]
         summary = " ".join(sample[k] for k in ("crop", "topic", "title", "description"))
@@ -110,7 +191,15 @@ def build(folder):
         assets = sorted(set(re.findall(r"data/([\w.-]+\.\w+)", source)))
         if assets:
             summary += "\n" + ", ".join(assets)
-        entries.append(entry(f"scripts/{filename}", "example", summary, "/ide/examples/" + filename))
+        example = entry(f"scripts/{filename}", "example", summary, "/ide/examples/" + filename)
+        example["crop"] = sample["crop"]
+        if setup := example_setup(source):
+            example["setup"] = setup
+            for path, baseline in baselines.items():
+                if f"Experiment.from_filex({path!r})" in setup:
+                    example["baseline"] = baseline
+                    break
+        entries.append(example)
 
     data = {"version": cropsimpy.__version__, "site": config["site_url"], "entries": entries}
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode()

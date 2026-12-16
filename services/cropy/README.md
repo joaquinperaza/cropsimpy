@@ -88,7 +88,7 @@ Each verified session can start five questions per minute and 40 per hour.
 The service also limits new questions and verification attempts to 60 each
 per minute globally. The GPU serves one request at a time. Up to ten requests
 from different sessions wait in arrival order for at most 60 seconds. A task
-has 180 seconds of cumulative GPU time across all model rounds and each HTTP
+has 210 seconds of cumulative GPU time across all model rounds and each HTTP
 call has a 105-second deadline. During a chat request the IDE can POST `{}` to
 `/v1/queue` with the same bearer to check its position. A positive integer
 is the place in line, zero means processing and null means no pending request.
@@ -99,6 +99,35 @@ only that session for one hour. The IP address binds the bearer and tool
 continuations, without grouping classmates behind a shared router. The session
 identity survives normal token renewal. Creating a new anonymous session can
 reset the individual limits. The global limits still apply.
+
+## Public chat diagnostics
+
+Only the web client with the notice sends a random chat identifier, held in
+memory and rotated on **New chat** or workspace reset. The server stores a
+keyed digest for grouping, independent of the verification session and IP.
+The existing SQLite database keeps the last 10,000 exchanges for up to 30
+days. Cleanup runs on startup and daily, even when the service is idle.
+
+The `exchanges` table contains the question and visible answer, the task
+outcome and ordered pairs of tool name and status. It excludes file contents
+from tools, attachments, IDE context, model prompts, edit proposals, tool
+arguments and outputs. Text typed into chat or quoted in a reply can still
+contain personal details. Common identifiers and secrets are masked on a
+best-effort basis. There is no public read endpoint or feedback into the model.
+
+`answered` records a reply without a run, `saved` records an edit and
+`executed` records a successful run. `recovered` means a successful run
+followed an action failure. These report technical results, not scientific
+validity. Other outcomes are `pending`, `failed`, `timeout`, `cancelled`
+and `incomplete`. For example, a pending tool without a reply becomes
+incomplete when its continuation expires. To check counts without disclosing
+any chat text, run this from the service directory.
+
+```sh
+docker compose exec -T api python3 -B -c 'import sqlite3
+db = sqlite3.connect("file:/data/cropy.sqlite3?mode=ro", uri=True)
+print(db.execute("SELECT outcome, count(*) FROM exchanges GROUP BY outcome").fetchall())'
+```
 
 ## Start a private session
 
@@ -160,7 +189,7 @@ Regenerate the profile when changing the IDE's tool schemas or instructions.
   hour block the address for one hour. HTTP 429 includes `Retry-After`. Tool
   continuations do not count as questions. SSH forwarding shares a single
   loopback address, so it cannot distinguish multiple public clients.
-- The database stores keyed address and build digests, counters, expiry times
+- The private preview database stores keyed address and build digests, counters, expiry times
   and identifiers for reviewed tips. A tip requires a matching failed script,
   relevant edit and successful rerun. Raw user code, prompts, images and paths
   are not saved to the database. Treat messages and excerpts as sensitive.

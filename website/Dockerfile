@@ -27,6 +27,10 @@ COPY src ./src
 COPY docs ./docs
 COPY website/griffe_comments.py website/build_reference.py ./website/
 COPY website/ide/examples/ ./website/ide/examples/
+# FileX treatments for the generated example summaries.
+COPY tests/data/inputs/KSAS8101.WHX tests/data/inputs/IEBR8201.BAX tests/data/inputs/UFGA8201.MZX ./tests/data/inputs/
+COPY tests/data/soybean/CLMO8501/CLMO8501.SBX ./tests/data/soybean/CLMO8501/
+COPY tests/data/canola/NOTH1201/NOTH1201.CNX ./tests/data/canola/NOTH1201/
 COPY website/overrides ./website/overrides
 RUN pip wheel --no-cache-dir --disable-pip-version-check --no-deps --wheel-dir /wheel . \
  && python website/build_reference.py /wheel \

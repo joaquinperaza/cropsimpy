@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import select
 import socket
+import sqlite3
 import json
 import os
 import secrets
@@ -18,7 +19,7 @@ from policy import Policy, Rejected, client_ip
 from turn import Turn, require, validate_tools
 
 
-TASK_SECONDS = 180
+TASK_SECONDS = 210
 QUEUE_SECONDS = 60
 MAX_WAITING = 10
 
@@ -156,9 +157,56 @@ class Gateway:
         self.lock = threading.Lock()
 
     def expire(self):
+        # The public service already runs this sweep every 15 seconds, even when idle.
+        if self.public:
+            self.policy.purge_exchanges()
         with self.lock:
             now = time.monotonic()
-            self.turns = {k: v for k, v in self.turns.items() if v[0] > now}
+            for key, (deadline, _, turn) in list(self.turns.items()):
+                if deadline <= now:
+                    del self.turns[key]
+                    self.abandon(turn)
+
+    def abandon(self, turn):
+        if turn.outcome == "pending":
+            self.record(turn, "incomplete")
+
+    def record(self, turn, outcome, answer=""):
+        if not self.public or not turn.chat:
+            return
+        # The opaque conversation group is separate from the IP-bound session.
+        # Only allowlisted tool names and outcomes leave the in-memory trace.
+        trace = turn.trace + [(call["name"], "pending") for call in turn.pending]
+        turn.outcome = outcome
+        try:
+            turn.exchange = self.policy.record_exchange(
+                turn.chat, turn.question, answer, outcome=outcome, tools=trace, rowid=turn.exchange)
+        except (sqlite3.Error, UnicodeError):
+            print("Could not save Cropy exchange.", file=sys.stderr)
+
+    @contextmanager
+    def tracking(self, turn):
+        try:
+            yield
+        except ConnectionAbortedError:
+            self.record(turn, "cancelled")
+            raise
+        except GPUBusy:
+            # A continuation can be retried without replaying completed tools.
+            if turn.trace:
+                self.record(turn, "pending")
+            raise
+        except Rejected as exc:
+            if exc.status == 422 and turn.remaining is not None and turn.remaining <= 0:
+                self.record(turn, "timeout", str(exc))
+            elif exc.status in (422, 429):
+                self.record(turn, "failed", str(exc))
+            else:
+                self.record(turn, "failed")
+            raise
+        except Exception:
+            self.record(turn, "failed")
+            raise
 
     def owner(self, ip, session):
         # The HTTP adapter authenticates this identity. Never use a session from the JSON body.
@@ -200,32 +248,37 @@ class Gateway:
                 self.policy.admit(subject, public=self.public)
                 turn.remaining = TASK_SECONDS if self.public else None
 
-            # Queueing and local tool execution are free. Classification, warmup,
-            # interrupted attempts and every model round share one time budget.
-            inference = Inference(self.gpu, connection, turn.remaining)
-            reply = None
-            try:
-                if token is None:
-                    turn.classify(inference, subject)
-                reply = turn.reply(inference, data.get("tools", []))
-            finally:
-                inference.close()
-                if self.public:
-                    turn.remaining = inference.deadline - time.monotonic()
-                # A failed attempt can resume with identical tool results only
-                # while budget remains. A completed response consumes the token.
-                if token is not None and (reply is not None or (self.public and turn.remaining <= 0)):
+            with self.tracking(turn):
+                # Queueing and local tool execution are free. Classification, warmup,
+                # interrupted attempts and every model round share one time budget.
+                inference = Inference(self.gpu, connection, turn.remaining)
+                reply = None
+                try:
+                    if token is None:
+                        turn.classify(inference, subject)
+                    reply = turn.reply(inference, data.get("tools", []))
+                finally:
+                    inference.close()
+                    if self.public:
+                        turn.remaining = inference.deadline - time.monotonic()
+                    # A failed attempt can resume with identical tool results only
+                    # while budget remains. A completed response consumes the token.
+                    if token is not None and (reply is not None or (self.public and turn.remaining <= 0)):
+                        with self.lock:
+                            self.turns.pop(token, None)
+                    inference.check()
+                if reply.get("calls"):
+                    key = secrets.token_urlsafe(32)
                     with self.lock:
-                        self.turns.pop(token, None)
-                inference.check()
-            if reply.get("calls"):
-                key = secrets.token_urlsafe(32)
-                with self.lock:
-                    # Context exists in RAM only, for a bounded period while the IDE executes tools.
-                    while len(self.turns) >= 12:
-                        del self.turns[next(iter(self.turns))]
-                    self.turns[key] = time.monotonic()+1200, owner, turn
-                reply["continuation"] = key
+                        # Context exists in RAM only, for a bounded period while the IDE executes tools.
+                        while len(self.turns) >= 12:
+                            self.abandon(self.turns.pop(next(iter(self.turns)))[2])
+                        self.turns[key] = time.monotonic()+1200, owner, turn
+                    reply["continuation"] = key
+                    self.record(turn, "pending")
+                elif self.public and turn.chat:
+                    visible = turn.visible_answer(reply["text"])
+                    self.record(turn, turn.result_status() if visible.strip() else "failed", visible)
             return reply
 
 

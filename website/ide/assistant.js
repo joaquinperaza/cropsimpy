@@ -38,7 +38,7 @@ export function createAssistant(params) {
   const send = button("Send", submit);
   send.className = "input-primary";
   const verification = el("div", { class: "chat-verification", "aria-label": "Verify your browser" });
-  const keys = endpoint ? qwenSession(endpoint, params.runtime, verification, status) : sessionKeys(previewKeys);
+  const keys = endpoint ? qwenSession(endpoint, params.runtime, verification, status, workspace) : sessionKeys(previewKeys);
   const keyInput = el("input", { type: "password", autocomplete: "off", spellcheck: "false",
     "aria-label": "Gemini API key", placeholder: "Paste your Gemini API key" });
   // Password fields collapse newlines. Retain separate pasted lines only until submit.
@@ -146,6 +146,7 @@ export function createAssistant(params) {
     status.textContent = "";
     hidePrompt();
     history.length = 0;
+    keys.newChat?.();
     photos.show([]);
     suggestion = null;
     log.replaceChildren(suggestions);
@@ -426,7 +427,9 @@ export function createAssistant(params) {
   panel.append(block("div", "chat-header", el("strong", { text: "Cropy" }),
       forget, button("New chat", () => { reset(); refresh(); }), button("✕", toggle, "Close Cropy")),
     setup, storageNote, log, block("div", "chat-compose", agentMode, source, attachments, files, details,
-      el("small", { text: endpoint ? "Messages, pasted images and excerpts go to Cropy. Keep sensitive data out." : "Google may review messages and images. Keep sensitive data out." }),
+      el("small", { text: endpoint === publicChat
+        ? "Cropy saves chat text and tool status for up to 30 days for troubleshooting. Images and file excerpts are processed only. Omit names and sensitive data."
+        : endpoint ? "Messages, pasted images and excerpts go to Cropy. Keep sensitive data out." : "Google may review messages and images. Keep sensitive data out." }),
       status, verification, photos.note, block("div", "chat-draft", photos.row, input), block("div", "chat-actions", el("small", { text: endpoint ? "Qwen 3.6 · 27B" : MODEL.replace("gemini-", "Gemini ").replace("flash-lite", "Flash-Lite") }), send)));
   clear();
   return { refresh, toggle, reset, stopRun };

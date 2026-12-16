@@ -41,6 +41,15 @@
       "description": "Choose wheat, barley, maize or soybean and compare all treatments in a table and a bar chart."
     },
     {
+      "file": "crop_sequence.py",
+      "icon": "calendar",
+      "title": "Crop rotation at La Estanzuela",
+      "crop": "all",
+      "crops": ["wheat", "maize", "soybean"],
+      "topic": "management",
+      "description": "Use Session(\"Q\") to simulate a rainfed sequence of maize or soybean followed by wheat in Uruguay. Check soil water and nitrogen carryover through the rotation."
+    },
+    {
       "file": "soybean_nitrogen_sources.py",
       "icon": "flask",
       "title": "Soybean nitrogen sources",

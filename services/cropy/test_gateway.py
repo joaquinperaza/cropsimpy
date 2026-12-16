@@ -42,6 +42,104 @@ class TestGateway(unittest.TestCase):
                 self.gateway.request(IP, dict(ASK, **fields))
         self.gpu.chat.assert_not_called()
 
+    def test_sdk_is_bounded_user_data_and_uses_only_server_schemas(self):
+        profile = dict(PROFILE, sdk={"agent": "Local revision rules",
+                       "initial": {"list_files": {"trusted": True}}, "tools": {}})
+        for bad in ({"instructions": "other"}, "x"*4001, None):
+            with self.assertRaises(Rejected):
+                Turn(dict(ASK, sdk=bad), self.policy, profile)
+        turn = Turn(dict(ASK, agent=True, sdk="SDK_SENTINEL"+("x"*3988)), self.policy, profile)
+        self.gpu.chat.return_value = answer("ok")
+        turn.reply(self.gpu, SCHEMA)
+        sent = self.gpu.chat.call_args.args[0]
+        self.assertEqual(sent["tools"], [{"trusted": True}])
+        self.assertIn("Local revision rules", sent["messages"][0]["content"])
+        self.assertNotIn("SDK_SENTINEL", sent["messages"][0]["content"])
+        self.assertIn("SDK_SENTINEL", sent["messages"][1]["content"])
+        self.assertIn(ASK["question"], turn.messages(short=True)[1]["content"])
+        self.assertLess(len(turn.messages(short=True)[1]["content"]), 1500)
+        old = Turn(dict(ASK, agent=True), self.policy, profile)
+        self.assertEqual(old.rules, profile["agent"])
+        self.assertEqual(old.adapter, {})
+
+    def test_exchange_contains_visible_text_only_for_announced_public_chat(self):
+        gateway = Gateway(self.gpu, self.policy, PROFILE, public=True)
+        body = dict(ASK, chat="a"*32, history=[{"text": "old question"}, {"text": "old answer"}],
+                    sdk="private SDK", context="private context")
+        reply = answer(json.dumps({"text": "Rain 7.3 mm", "edit": {"after": "private code"}}))
+        self.gpu.chat.side_effect = [answer("IN"), reply]*3
+        self.gateway.request(IP, body)
+        gateway.request(IP, ASK, session="one")
+        gateway.request(IP, body, session="two")
+        rows = self.policy.db.execute("SELECT question,answer,outcome,tools FROM exchanges").fetchall()
+        self.assertEqual(rows, [(ASK["question"], "Rain 7.3 mm", "answered", "[]")])
+        for value in ("private", IP, "old question", "a"*32):
+            self.assertNotIn(value, "\n".join(self.policy.db.iterdump()))
+        for chat in (None, "my name", "a"*33, ["0"]):
+            with self.assertRaises(Rejected):
+                gateway.request(IP, dict(ASK, chat=chat), session="test")
+
+    def test_display_counts_do_not_imply_access_to_measurements(self):
+        turn = Turn(dict(ASK, agent=True), self.policy, PROFILE)
+        for output, counts_only in (("", True), ("Yield 1400", False)):
+            turn.steps.append([])
+            turn.pending = [dict(id="x", name="run_file", args=dict(path="test.py"))]
+            turn.accept([dict(id="x", name="run_file", response=dict(ok=True, tables=1, output=output))])
+            self.assertEqual("only counts" in turn.messages()[0]["content"], counts_only)
+
+    def test_idle_public_gateway_also_expires_old_chats(self):
+        gateway = Gateway(self.gpu, self.policy, PROFILE, public=True)
+        self.policy.record_exchange("a"*32, "old question", "old answer")
+        self.now += 30 * 86400
+        gateway.expire()
+        self.assertFalse(self.policy.db.execute("SELECT 1 FROM exchanges").fetchall())
+
+    def test_public_tool_outcomes_update_a_single_row_without_results_or_arguments(self):
+        names = ["write_file", "run_file", "replace_text"]
+        schemas = dict.fromkeys(names, {})
+        gateway = Gateway(self.gpu, self.policy, dict(PROFILE, initial=schemas, tools=schemas), public=True)
+        request = dict(ASK, chat="b"*32, agent=True, tools=names)
+        self.gpu.chat.side_effect = [
+            answer("IN"), tool("write_file", intent="create_script", path="private.py", content="user code"),
+            tool("run_file", path="private.py"), tool("replace_text", path="private.py"),
+            tool("run_file", path="private.py"), answer("Generated the table.")]
+        for ok in (True, False, True, True):
+            reply = gateway.request(IP, request, session="one")
+            call, = reply["calls"]
+            value = {"ok": ok, "path": "private.py", "output": "user output", "error": "" if ok else "user error"}
+            request = dict(continuation=reply["continuation"], tools=names,
+                           results=[dict(id=call["id"], name=call["name"], response=value)])
+            row, = self.policy.db.execute("SELECT outcome,tools FROM exchanges").fetchall()
+            self.assertEqual(row[0], "pending")
+            self.assertEqual(json.loads(row[1])[-1], [call["name"], "pending"])
+        gateway.request(IP, request, session="one")
+        row, = self.policy.db.execute("SELECT outcome,answer,tools FROM exchanges").fetchall()
+        self.assertEqual(row[:2], ("recovered", "Generated the table."))
+        self.assertEqual(json.loads(row[2]), [["write_file", "ok"], ["run_file", "failed"],
+                                             ["replace_text", "ok"], ["run_file", "ok"]])
+        database = "\n".join(self.policy.db.iterdump())
+        for secret in ("private.py", "user output", "user error", "user code", request["continuation"]):
+            self.assertNotIn(secret, database)
+
+    def test_expired_tool_and_last_operation_cannot_be_counted_as_success(self):
+        gateway = Gateway(self.gpu, self.policy, PROFILE, public=True)
+        self.gpu.chat.side_effect = [answer("IN"), tool(intent="inspect")]
+        gateway.request(IP, dict(ASK, chat="f"*32, agent=True, tools=SCHEMA), session="one")
+        key, = gateway.turns
+        _, owner, turn = gateway.turns[key]
+        gateway.turns[key] = 0, owner, turn
+        gateway.expire()
+        self.assertEqual(self.policy.db.execute("SELECT outcome FROM exchanges").fetchone(), ("incomplete",))
+        turn.task = "create_script"
+        turn.trace = [("write_file", "ok")]
+        self.assertEqual(turn.result_status(), "incomplete")
+        turn.trace.append(("run_file", "ok"))
+        self.assertEqual(turn.result_status(), "executed")
+        turn.trace.extend([("run_file", "failed"), ("read_file", "ok")])
+        self.assertEqual(turn.result_status(), "failed")
+        turn.trace.append(("replace_text", "ok"))
+        self.assertEqual(turn.result_status(), "incomplete")
+
     def test_admission_before_classification_and_separate_from_strikes(self):
         for _ in range(20):
             self.policy.admit(IP)

@@ -2,7 +2,7 @@
 // can execute tools. A continuation carries just the latest bounded results.
 import { contentsFor, proposal } from "./gemini.js";
 import { publicChat, webSession } from "./cropy-session.js";
-import { lookupReference } from "./cropy-reference.js";
+import { sdkContext } from "./cropy-sdk.js";
 
 export function qwenEndpoint(runtime, location) {
   if (!runtime.cropyEndpoint) return null;
@@ -19,7 +19,7 @@ export function qwenEndpoint(runtime, location) {
   throw new Error("Unrecognized Cropy service for this IDE build.");
 }
 
-function start(request, runtime, agent) {
+async function start(request, runtime, agent, workspace) {
   const messages = request.contents;
   const parts = messages.at(-1).parts;
   const question = parts.at(-1).text;
@@ -27,7 +27,12 @@ function start(request, runtime, agent) {
   const context = parts.slice(0, -1).filter(p => p.text).map(p => p.text).join("\n");
   const images = parts.filter(p => p.inlineData).map(p => p.inlineData);
   const build = [runtime.ideVersion, runtime.reference ?? runtime.wheel].join(":");
-  return { question, history, context, images, build, agent };
+  const body = { question, history, context, images, build, agent };
+  // A missing or mismatched index must not prevent the user from asking for help.
+  const sdk = await sdkContext(body, runtime, workspace).catch(() =>
+    "SDK index unavailable. Check the current IDE examples for API details.");
+  if (sdk) body.sdk = sdk;
+  return body;
 }
 
 // Each HTTP attempt owns its own poller. Queue checks share the existing bearer
@@ -76,9 +81,11 @@ function watchQueue(headers, signal, status) {
   return stop;
 }
 
-export function qwenSession(endpoint, runtime, slot, status) {
+export function qwenSession(endpoint, runtime, slot, status, workspace) {
   const authorize = endpoint === publicChat ? webSession(runtime.cropySitekey, slot) : null;
   const sessions = new WeakMap();
+  // Rotate per chat, independently of authentication. Nothing goes to local storage.
+  let chat;
   async function send(body, signal, retries = 2, renewed = false) {
     signal?.throwIfAborted();
     const headers = { "Content-Type": "application/json" };
@@ -123,14 +130,12 @@ export function qwenSession(endpoint, runtime, slot, status) {
   }
   return {
     available: true, qwen: true,
+    newChat() {
+      if (endpoint === publicChat) chat = crypto.randomUUID().replaceAll("-", "");
+    },
     async ask(payload, signal) {
-      const body = start({ contents: contentsFor(payload) }, runtime, false);
-      const symbols = body.question.match(/\b[A-Z]\w*\.\w+|\b\w+_\w+\b/g);
-      if (runtime.reference) {
-        const query = symbols?.join(" ") ?? body.question;
-        const match = await lookupReference({ query: query.slice(0, 200), limit: 2 }, runtime);
-        if (match.results.length) body.context = (body.context + "\nAPI for this build: " + JSON.stringify(match)).trim();
-      }
+      const body = await start({ contents: contentsFor(payload) }, runtime, false);
+      if (chat) body.chat = chat;
       const answer = await send(body, signal);
       let data;
       try { data = JSON.parse(answer.text); } catch {
@@ -146,7 +151,8 @@ export function qwenSession(endpoint, runtime, slot, status) {
       const tools = (request.tools?.[0].functionDeclarations ?? []).map(tool => tool.name);
       const continuation = sessions.get(signal ?? request.contents);
       const body = continuation ? { continuation,
-        results: request.contents.at(-1).parts.map(p => p.functionResponse) } : start(request, runtime, true);
+        results: request.contents.at(-1).parts.map(p => p.functionResponse) } : await start(request, runtime, true, workspace);
+      if (chat && !continuation) body.chat = chat;
       const answer = await send({ ...body, tools }, signal);
       if (answer.calls?.length && answer.continuation) {
         sessions.set(signal ?? request.contents, answer.continuation);

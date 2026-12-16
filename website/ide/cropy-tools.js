@@ -1,6 +1,6 @@
 import { createCropyMcp, validTool } from "./cropy-mcp.js";
 import { checkText, sensitive } from "./assistant-context.js";
-import { exampleSources, lookupReference } from "./cropy-reference.js";
+import { exampleMatcher, exampleSources, lookupReference } from "./cropy-reference.js";
 import { folderOf } from "./workspace.js";
 
 const decoder = new TextDecoder();
@@ -269,10 +269,12 @@ export function workspaceTools({ workspace, tabs, active, openFile, inputs, pyth
       const sources = query ? await exampleSources(runtime) : new Map();
       const scripts = [];
       const data = [];
-      const keywords = query.toLowerCase().trim().split(/\s+/);
-      for (const [path, { title, crop, topic, description }] of catalog) {
-        const searchable = [path, title, crop, topic, description, sources.get(path)].join(" ").toLowerCase();
-        if (!keywords.every(term => searchable.includes(term))) continue;
+      const match = exampleMatcher(query);
+      const ranked = [...catalog].map(([path, entry]) =>
+        ({ path, entry, score: match(path, entry, sources.get(path)) }));
+      ranked.sort((a, b) => b.score - a.score);
+      for (const { path, entry: { title, crop }, score } of ranked) {
+        if (!score) continue;
         if (path.startsWith("scripts/")) scripts.push({ path, title, crop });
         else data.push(path);
       }

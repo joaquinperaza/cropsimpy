@@ -128,6 +128,30 @@ function browser(t, solve = options => options.callback("verified"), status) {
   return qwenSession(publicEndpoint, hosted, slot, status);
 }
 
+test("a public chat is grouped only after the IDE notice and rotates independently of authentication", async t => {
+  const keys = browser(t);
+  const chats = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    if (url.endsWith("/session")) return Response.json({ token: "signed", expires_in: 1800 });
+    chats.push(JSON.parse(options.body).chat);
+    return Response.json({ text: "ok" });
+  });
+  await keys.ask(payload);
+  keys.newChat();
+  await keys.ask(payload);
+  await keys.ask(payload);
+  keys.newChat();
+  await keys.ask(payload);
+  const local = qwenSession(endpoint, runtime);
+  local.newChat();
+  await local.ask(payload);
+  assert.equal(chats[0], undefined);
+  assert.match(chats[1], /^[0-9a-f]{32}$/);
+  assert.equal(chats[1], chats[2]);
+  assert.notEqual(chats[1], chats[3]);
+  assert.equal(chats[4], undefined);
+});
+
 test("anonymous sessions refresh a continuation once, keeping its owner and tool results", async t => {
   const keys = browser(t);
   const requests = [], auth = [];

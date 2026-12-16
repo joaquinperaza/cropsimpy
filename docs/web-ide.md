@@ -154,10 +154,25 @@ The [Web IDE](https://cropsimpy.agronomia.uy/ide/) uses **Qwen 3.6 · 27B**.
 You can ask a question without an account or API key. Complete the Cloudflare Turnstile check if prompted.
 A verified session lasts 30 minutes. The browser may ask you to verify again.
 
+Cropy looks up relevant Python APIs and examples from this IDE build before
+asking Qwen. In Agent mode, a new simulation goes in a separate Python script.
+Cropy can change planting dates and fertilizer rates in memory while preserving
+the original inputs. For crop sequences, see **Crop rotation at La Estanzuela**
+in Examples. Check the site, season and initial soil assumptions before using
+a simulation for comparisons.
+
 The Cropy server receives your question, recent chat, pasted images and selected
 excerpts. Agent may also send file names, data samples, tool results and errors.
 Python runs in your browser and can use the network. Keep sensitive data out of
 the chat and workspace.
+
+For troubleshooting, the Web IDE saves the text of your questions and Cropy’s
+answers, the outcome of each task and the names and status of tools used.
+The server groups messages by chat for up to 30 days. **New chat** starts a
+separate group. It does not erase earlier messages. The chat record excludes
+account details, IP addresses, attachments, tool arguments and tool output.
+Details you paste or that Cropy quotes in its reply can remain in the text.
+Please leave out names and sensitive information.
 
 The server keeps an active task in memory for up to 20 minutes between steps.
 A successful correction can enable a shared tip from a reviewed list. Tips
@@ -172,7 +187,9 @@ Qwen processes one request at a time. Up to 10 more requests can wait in
 arrival order for up to 60 seconds. The chat shows your place in line.
 **#1** means you are next. **Processing** means Qwen has started your turn.
 Use **Stop** to leave the queue. If the queue is full or the wait expires,
-try again in a moment.
+try again in a moment. Each task has up to 210 seconds of model time across
+all its steps. Waiting in the queue and running Python locally do not use that
+budget. The model unloads after 30 seconds of inactivity.
 
 ### Desktop previews with Gemini
 
