@@ -225,3 +225,43 @@ test("session verification reports the IP timeout before sending a user question
   assert.equal(request.mock.callCount(), 1);
   assert.equal(request.mock.calls[0].arguments[0], "https://cropy.agronomia.uy/v1/session");
 });
+
+test("Turnstile reports only numeric diagnostics, before any network request", async t => {
+  let error = "110200";
+  const keys = browser(t, options => { assert.equal(options["error-callback"](error), true); });
+  const request = t.mock.method(globalThis, "fetch", async () => { throw Error("unexpected request"); });
+  await assert.rejects(keys.ask(payload), /Turnstile verification failed \(110200\)/);
+  error = "110200-do-not-display";
+  await assert.rejects(keys.ask(payload), { message: "Turnstile verification failed. Reload the IDE and try again." });
+  assert.equal(request.mock.callCount(), 0);
+});
+
+test("widget render and script failures have separate diagnostics and never print exception text", async t => {
+  const keys = browser(t, () => { throw Object.assign(new Error("private"), { code: 123456 }); });
+  await assert.rejects(keys.ask(payload), { message: "Turnstile couldn’t open (123456). Reload the IDE and try again." });
+  delete window.turnstile;
+  globalThis.document = {
+    createElement: () => ({ remove() {} }),
+    head: { append(script) { queueMicrotask(() => script.onerror()); } },
+  };
+  t.after(() => { delete globalThis.document; });
+  await assert.rejects(keys.ask(payload), /Couldn’t load Turnstile/);
+});
+
+test("session errors identify network, HTTP and response stages without disclosing data", async t => {
+  const keys = browser(t);
+  let status = 0;
+  const request = t.mock.method(globalThis, "fetch", async url => {
+    assert.equal(url, "https://cropy.agronomia.uy/v1/session");
+    if (!status) throw Error("private");
+    return new Response("private", { status });
+  });
+  await assert.rejects(keys.ask(payload), { message: "Couldn’t reach Cropy for verification. Check your connection and try again." });
+  status = 403;
+  await assert.rejects(keys.ask(payload), { status, message: "Cropy rejected verification (HTTP 403). Try again later." });
+  status = 503;
+  await assert.rejects(keys.ask(payload), { status, message: "Cropy verification is unavailable (HTTP 503). Try again later." });
+  status = 200;
+  await assert.rejects(keys.ask(payload), { message: "Cropy returned an invalid session. Reload the IDE and try again." });
+  assert.equal(request.mock.callCount(), 4);
+});

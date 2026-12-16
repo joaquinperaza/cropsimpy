@@ -2,7 +2,15 @@
 // is public. Keep the bearer in this page's memory, outside the workspace.
 export const publicChat = "https://cropy.agronomia.uy/v1/chat";
 const sessionURL = "https://cropy.agronomia.uy/v1/session";
-const failure = "Couldn’t verify this browser. Allow Cloudflare Turnstile and try again.";
+const loadFailure = "Couldn’t load Turnstile. Allow challenges.cloudflare.com and try again.";
+const invalidSession = "Cropy returned an invalid session. Reload the IDE and try again.";
+
+// Only a numeric diagnostic may leave the widget. Never display provider payloads.
+function widgetError(stage, code) {
+  const number = typeof code === "string" || typeof code === "number" ? String(code) : "";
+  const suffix = /^\d{3,6}$/.test(number) ? " (" + number + ")" : "";
+  return new Error("Turnstile " + stage + suffix + ". Reload the IDE and try again.");
+}
 const timeout = "Verification timed out. Send your message again.";
 
 let loading;
@@ -14,7 +22,7 @@ function loadWidget() {
       clearTimeout(timer);
       script.remove();
       loading = null;
-      reject(new Error(failure));
+      reject(new Error(loadFailure));
     };
     const timer = setTimeout(fail, 15000);
     script.async = true;
@@ -46,14 +54,14 @@ function challenge(sitekey, slot, signal) {
         callback: resolve,
         "expired-callback": () => reject(new Error(timeout)),
         "timeout-callback": () => reject(new Error(timeout)),
-        "unsupported-callback": () => reject(new Error(failure)),
-        "error-callback": () => { reject(new Error(failure)); return true; },
+        "unsupported-callback": () => reject(new Error("Turnstile needs a supported browser. Try an updated browser.")),
+        "error-callback": code => { reject(widgetError("verification failed", code)); return true; },
       });
-    }).catch(() => reject(new Error(failure)));
+    }, () => reject(new Error(loadFailure))).catch(error => reject(widgetError("couldn’t open", error?.code)));
   }).finally(() => {
     clearTimeout(timer);
     signal?.removeEventListener("abort", cancel);
-    if (id != null) widget.remove(id);
+    try { if (id != null) widget.remove(id); } catch { /* Keep the original verification result. */ }
     target.remove();
   });
 }
@@ -65,36 +73,43 @@ export function webSession(sitekey, slot) {
     if (!renew && bearer && Date.now() < expires - 10000) return bearer;
     const token = await challenge(sitekey, slot, signal);
     signal?.throwIfAborted();
-    if (typeof token !== "string" || !token || token.length > 2048) throw new Error(failure);
+    if (typeof token !== "string" || !token || token.length > 2048) throw widgetError("returned an invalid response");
     const headers = { "Content-Type": "application/json" };
     // Keep an interrupted MCP task attached to the same verified visitor.
     if (bearer && Date.now() < expires + 1200000) headers.Authorization = "Bearer " + bearer;
     const deadline = AbortSignal.timeout(20000);
-    let result;
+    let response;
     try {
-      const response = await fetch(sessionURL, {
+      response = await fetch(sessionURL, {
         method: "POST", credentials: "omit", redirect: "error", cache: "no-store",
         headers, body: JSON.stringify({ token }),
         signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
       });
-      if (response.status === 429) {
-        const seconds = Number(response.headers.get("Retry-After"));
-        const wait = seconds > 0 ? " in " + Math.ceil(seconds / 60) + " min" : " later";
-        const reason = await response.json().catch(() => null);
-        const message = reason?.error?.startsWith?.("More than 10 unrelated questions.")
-          ? reason.error : "Too many requests. Try again" + wait + ".";
-        throw Object.assign(new Error(message), { status: 429, retryAfter: seconds });
-      }
-      if (response.ok) result = await response.json();
-    } catch (error) {
+    } catch {
       signal?.throwIfAborted();
-      if (error.status === 429) throw error;
-      throw new Error(deadline.aborted ? timeout : failure);
+      throw new Error(deadline.aborted ? "Cropy verification timed out. Try again."
+        : "Couldn’t reach Cropy for verification. Check your connection and try again.");
     }
     signal?.throwIfAborted();
+    if (response.status === 429) {
+      const seconds = Number(response.headers.get("Retry-After"));
+      const wait = seconds > 0 ? " in " + Math.ceil(seconds / 60) + " min" : " later";
+      const reason = await response.json().catch(() => null);
+      const message = reason?.error?.startsWith?.("More than 10 unrelated questions.") && seconds > 0
+        ? "More than 10 unrelated questions. Access from this IP is paused for " + Math.ceil(seconds / 60) + " min."
+        : "Too many requests. Try again" + wait + ".";
+      throw Object.assign(new Error(message), { status: 429, retryAfter: seconds });
+    }
+    if (!response.ok) {
+      const reason = response.status >= 500 ? "Cropy verification is unavailable" : "Cropy rejected verification";
+      throw Object.assign(new Error(reason + " (HTTP " + response.status + "). Try again later."), { status: response.status });
+    }
+    const result = await response.json().catch(() => null);
+    signal?.throwIfAborted();
+    if (deadline.aborted) throw new Error("Cropy verification timed out. Try again.");
     if (typeof result?.token !== "string" || !/^[a-zA-Z0-9._~-]{1,2048}$/.test(result.token) ||
         !Number.isInteger(result.expires_in) || result.expires_in < 1 || result.expires_in > 1800) {
-      throw new Error(failure);
+      throw new Error(invalidSession);
     }
     bearer = result.token;
     expires = Date.now() + result.expires_in * 1000;

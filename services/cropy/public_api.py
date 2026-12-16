@@ -69,6 +69,24 @@ class Sessions:
         self.attempts.append((now, ip))
 
 
+def verification_result(result):
+    # Use a fixed vocabulary. Never log challenge responses, addresses or messages.
+    if not isinstance(result, dict):
+        return "malformed"
+    if result.get("success") is not True:
+        errors = result.get("error-codes", [])
+        for code in ("invalid-input-secret", "missing-input-secret", "invalid-input-response",
+                     "missing-input-response", "timeout-or-duplicate", "bad-request", "internal-error"):
+            if isinstance(errors, list) and code in errors:
+                return code
+        return "rejected"
+    if result.get("hostname") != IDE:
+        return "wrong-hostname"
+    if result.get("action") != "cropy":
+        return "wrong-action"
+    return "ok"
+
+
 def verify(token, ip):
     # No outbound network in the API. The small proxy pins TLS and one URL.
     secret = (KEYS/"turnstile").read_text().strip()
@@ -79,15 +97,19 @@ def verify(token, ip):
         payload = urlencode({"secret": secret, "response": token, "remoteip": ip})
         conn.request("POST", "/verify", payload, {"Content-Type": "application/x-www-form-urlencoded"})
         response = conn.getresponse()
-        if response.status != 200:
+        if response.status not in (200, 400):
+            print("Turnstile upstream HTTP", response.status, flush=True)
             raise Rejected(503, "Verification unavailable. Try again later.")
         result = json.loads(response.read(16384))
     except (ValueError, OSError, http.client.HTTPException):
         raise Rejected(503, "Verification unavailable. Try again later.") from None
     finally:
         conn.close()
-    if (not isinstance(result, dict) or result.get("success") is not True
-            or result.get("hostname") != IDE or result.get("action") != "cropy"):
+    outcome = verification_result(result)
+    if outcome != "ok" or response.status != 200:
+        print("Turnstile verification", outcome, flush=True)
+        if outcome in ("invalid-input-secret", "missing-input-secret", "internal-error", "malformed"):
+            raise Rejected(503, "Verification unavailable. Try again later.")
         raise Rejected(403, "Verification failed. Please try again.")
 
 
@@ -205,6 +227,8 @@ class App:
             status, result = 400, {"error": "Invalid Cropy request."}
         except Exception:
             status, result = 500, {"error": "Cropy could not complete this request."}
+        if scope["path"] == SESSION and scope["method"] == "POST":
+            print("Cropy session HTTP", status, flush=True)
         raw = json.dumps(result, allow_nan=False).encode() if status != 204 else b""
         await send({"type": "http.response.start", "status": status, "headers": headers})
         await send({"type": "http.response.body", "body": raw})
