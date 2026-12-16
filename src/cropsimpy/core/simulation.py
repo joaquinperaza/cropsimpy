@@ -1684,9 +1684,9 @@ class Land:
         das, frop = self.das, self.frop
         every = EVERY_FROP.output(das, frop)
         first = EVERY_FROP_AND_FIRST_DAY.output(das, frop)
-        if self.etphot is not None:
-            result.etphot.append(self.etphot.daily_output(self.yrdoy, self.das))
         if first:
+            if self.etphot is not None:
+                result.etphot.append(self.etphot.daily_output(self.yrdoy, das))
             result.weather.append(self.weathr.daily_output(self.yrdoy, das))
         if self.iswwat == "Y":
             soil_water = self.watbal.daily_output(self.day, das, self.mulch, every)
@@ -1757,10 +1757,10 @@ class Land:
             growth, nitrogen = self.plant.output(self._plant_day(), frop)
             if growth is not None:
                 result.daily.append(growth)
-            if self.plant.crgro is not None:
-                result.plant_c.append(self.plant.crgro.plant_c)
-                if self.plant.crgro.pest_output:
-                    result.pest.append(self.plant.crgro.pest_output)
+                if self.plant.crgro is not None:
+                    result.plant_c.append(self.plant.crgro.plant_c)
+            if self.plant.crgro is not None and self.plant.crgro.pest_output:
+                result.pest.append(self.plant.crgro.pest_output)
             # CERES-Maize writes PlantN.OUT, full of zeros, without a nitrogen balance too.
             if nitrogen is not None and (self.iswnit == "Y" or self.model != "CSCER"):
                 result.plant_n.append(nitrogen)
@@ -1955,10 +1955,12 @@ class Land:
         plant = self.plant
         das, frop = self.das, self.frop
         if EVERY_FROP_FIRST_AND_LAST_DAY.season_end(das, frop):
-            # OPWEATH, OPSPAM and OpStemp write the last day at the end of the season if they
+            # OPETPHOT, OPWEATH, OPSPAM and OpStemp write the last day at season end if they
             # did not write it in its OUTPUT phase, and a season that ended on its first day
             # again (they write on the first day whatever the phase). ET.OUT has the means
             # since its last line: of nothing (zero) for that first day.
+            if self.etphot is not None:
+                result.etphot.append(self.etphot.daily_output(self.yrdoy, das))
             result.weather.append(self.weathr.daily_output(self.yrdoy, das))
             if self.iswwat == "Y":
                 cef = self.floodwat.cef

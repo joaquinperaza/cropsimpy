@@ -127,7 +127,11 @@ class SoilReports:
             from cropsimpy.soil.century.outputs import SoilPoBalC
 
             self.soilpobal_c = SoilPoBalC(
-                daily and wants("SoilPoBal.OUT"), land.pbalsum_memory, self.soilcbal is not None
+                daily and wants("SoilPoBal.OUT"),
+                land.pbalsum_memory,
+                # Match SoilNoBalC. HARVRES depends on the Fortran switches,
+                # independently of which reports the Python caller requested.
+                switches.idetc != "N" and idetl != "0",
             )
         self.p_summary_start = len(land.pbalsum_memory.lines)
         self._seasinit(land, result)
@@ -188,7 +192,7 @@ class SoilReports:
             self.wbal.seasinit(
                 yrsim,
                 0,
-                watbal.tsw,
+                watbal.initial_water_for_balance(),
                 land.floodwat.flood,
                 watbal.snow,
                 mulch.mulchwat,

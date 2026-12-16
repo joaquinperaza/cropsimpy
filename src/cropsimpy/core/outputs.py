@@ -137,15 +137,16 @@ class OutputDays:
 
     | Rule                            | Routines (files)                                         |
     | ------------------------------- | -------------------------------------------------------- |
-    | `EVERY_FROP`                    | `OPSOILNI` (`SoilNi.OUT`), `OpN2O` (`N2O.OUT`), `OpGHG` (`GHG.OUT`), `OPSWBL` (`SoilWater.OUT`), `SOILCBAL` (`SoilCBal.OUT`), `OPSOILDYN` (`SoilDyn.OUT`, also on the days a layer settles after tillage) |
+    | `EVERY_FROP`                    | `OPPEST` (`Pest.OUT`), `OPSOILNI` (`SoilNi.OUT`), `OpN2O` (`N2O.OUT`), `OpGHG` (`GHG.OUT`), `OPSWBL` (`SoilWater.OUT`), `SOILCBAL` (`SoilCBal.OUT`), `OPSOILDYN` (`SoilDyn.OUT`, also on the days a layer settles after tillage) |
     | `EVERY_FROP_AND_FIRST_DAY`      | `OPFLOODN` (`FloodN.OUT`), `OpMgmt` (`MgmtOps.OUT`)       |
     | `EVERY_FROP_AND_LAST_DAY`       | `OPWBAL` (`SoilWat.OUT`), `OpFlood` (`FloodW.OUT`), `OPMULCH` (`Mulch.OUT`), `OpSoilOrg` (`SoilOrg.OUT`), `OPSOMLIT_C` (`SOMLITC.OUT`, `SOMLITN.OUT`) |
-    | `EVERY_FROP_FIRST_AND_LAST_DAY` | `OPWEATH` (`Weather.OUT`), `OPSPAM` (`ET.OUT`), `OpStemp` (`SoilTemp.OUT`) |
+    | `EVERY_FROP_FIRST_AND_LAST_DAY` | `OPETPHOT` (`ETPhot.OUT`), `OPWEATH` (`Weather.OUT`), `OPSPAM` (`ET.OUT`), `OpStemp` (`SoilTemp.OUT`) |
 
     The crop models have rules of their own: ``CER_Output`` (wheat and barley) writes every
     ``FROPT`` days of its own count of days, on the sowing day and on the harvest day, and
     also when it is called at the end of a season; ``MZ_OPGROW`` and ``MZ_OPNIT``
-    (CERES-Maize) every ``FROPT`` days, on the planting day and on the day of maturity.
+    (CERES-Maize) and ``OPGROW`` (CROPGRO) every ``FROPT`` days, on the planting day and on the day of maturity.
+    CROPGRO accumulates stress on intervening days and writes the interval means.
     ``OpMethane`` writes every day, but only with ``VBOSE = D``, which sets the frequency to 1.
     The line of the initial conditions that some files start with (``DAS`` 0, in the
     ``SEASINIT`` phase, only in the first run of a sequence) is not decided by the frequency.

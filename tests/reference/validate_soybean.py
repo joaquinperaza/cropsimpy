@@ -8,8 +8,8 @@ Use ``--only CLMO8501 UFGA7802:2`` to report a subset. The validator also
 simulates earlier treatments, since a few soil variables persist
 between treatments in mode A. No model executable is used.
 
-Each daily row is matched by date and occurrence within the date. Only the
-dates DSSAT printed are compared. Unmatched dates are listed separately. The
+Each daily row is matched by date and occurrence within the date. Missing
+and extra records are listed separately and fail both coverage checks. The
 reference value determines the last decimal place. A discrepancy is a difference
 larger than half a unit at that place. Percent differences use the absolute
 DSSAT value as denominator. A discrepancy from zero has no finite percentage
@@ -469,7 +469,10 @@ def main():
         json.dump(report, f, indent=2, allow_nan=False)
     print(json.dumps({k: v for k, v in report.items() if k != "runs"}, indent=2))
     failed = "mismatches" if args.strict else "large"
-    incomplete = any(t[failed] or t["missing_rows"] or t["unavailable"] for t in totals.values())
+    incomplete = any(
+        t[failed] or t["missing_rows"] or t["extra_rows"] or t["unavailable"]
+        for t in totals.values()
+    )
     return int(bool(errors or ((args.strict or args.check_tolerance) and incomplete)))
 
 

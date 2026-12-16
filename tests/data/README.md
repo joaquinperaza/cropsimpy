@@ -17,8 +17,8 @@ Windows release is compiled with another compiler, so its outputs may differ in 
 ## Canola seasons
 
 The five original `.CNX` experiments in `canola/` have 14 treatments. The three Ontario
-experiments (NOTH1201, NOTH1301 and NOTH1401) each have four nitrogen rates and use
-CENTURY. DSSAT turns off symbiotic nitrogen fixation for canola even when the FileX
+experiments each have four nitrogen rates. NOTH1201 and NOTH1301 use CENTURY.
+NOTH1401 uses Godwin, as specified by `MESOM = G` in its FileX. DSSAT turns off symbiotic nitrogen fixation for canola even when the FileX
 requests it. The two Sardinian experiments (USON0801 and USOT0801) cross New Year.
 Tests check the measured dates both when FileA is discovered automatically and when
 the caller supplies observations. The weather and soil inputs are in `inputs/canola/`
@@ -60,15 +60,15 @@ The last command exits with status 1 while any field exceeds tolerance. The 50 r
 differences are in `GHG.OUT` (14), `N2O.OUT` (12), `SoilNi.OUT` (1), `SoilCBalSum.OUT` (12)
 and `SWBalSum.OUT` (11). The balance differences are in the final residuals. The regression
 test fails for new or larger errors, missing rows or missing fields. Each cell in
-`canola/known_differences.txt` has its own reference and absolute limit. To see the five
-expected failures as ordinary failures, run
+`canola/known_differences.txt` has its own reference and absolute limit. To see the nine groups of differences by model and report
+as ordinary failures, run
 `python -m pytest tests/test_canola.py --runxfail -k soil_parity`.
 
 The supplemental tests compare `RunList.OUT`, `OUTPUT.LST` and the complete `OVERVIEW.OUT`,
 including 210 stage records. One additional printed value is outside tolerance. At first
 flower in NOTH1401 treatment 1, nitrogen stress prints as 0.17 in DSSAT and 0.16 in
 Python. The underlying means are 0.16500020 and 0.16499507, a relative difference of
-0.0031%. A sixth expected failure tracks the printed disagreement independently.
+0.0031%. A separate expected failure tracks the printed disagreement independently.
 
 For this diagnostic only, `canola/NOTH1401/first_flower_nstres.txt` contains the daily
 `YRDOY` and `NSTRES` values of a separate instrumented Fortran run. To reproduce it,
@@ -112,8 +112,11 @@ python tests/reference/benchmark_soybean.py --repeat 3
 `REFERENCE` holds one directory per experiment with the files from an unmodified
 DSSAT-CSM 4.8.6.4 mode A run. The validator uses one session per experiment in
 FileX order. It compares all columns in 25 numeric reports and records missing
-dates and fields. Python keeps every simulated day. Days between DSSAT print
-intervals are listed as extra rows. The tests below separately compare the other nine output types
+dates and fields. The validator also rejects extra rows. The crop still grows every day.
+PlantGro, PlantN and PlantC follow the FileX print interval plus planting and maturity.
+Pest prints only on the interval. ETPhot includes the first and last days. These rules
+remove 22,078 extra rows across the 189 soybean treatments without changing the number
+of compared cells. The tests below separately compare the other nine output types
 and the file list, including the text and the numbers in the seasonal reports.
 
 `seasonal.csv` lists all end-of-season fields. `large.csv` lists daily discrepancies
@@ -171,7 +174,10 @@ The inventory is read only by tests. It is never an input to a simulation.
 Compared with `b0caab8`, 218 of 1,162 discrepancies returned to tolerance and
 134 others crossed the threshold. Of the 944 still outside, 327 improved,
 326 increased and 291 stayed the same. The current 1,078 cells span 25 groups.
-Separate strict expected failures retain earlier targets for 483 cells in
+For water balance reports the initial storage follows WBSUM and WBAL in REAL when
+the conversion exceeds half the last printed unit of CUMWBAL. This reduces the absolute
+errors of 28 SWBalSum cells and two detailed SoilWatBal residuals. Fourteen cells
+regain their earlier accuracy. Separate strict expected failures retain targets for 469 cells in
 21 groups, including regressions from the earlier CENTURY integration.
 No yield, biomass or Summary.OUT error may be added to the exception list.
 Remove corrected entries and tighten improved limits after a fresh comparison.

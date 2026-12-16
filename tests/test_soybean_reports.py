@@ -44,6 +44,7 @@ def comparison(tmp_path_factory):
     assert set(totals) == set(DAILY) | set(SEASONAL)
     for report, counts in totals.items():
         assert not counts["missing_rows"] and not counts["unavailable"], (report, counts)
+        assert not counts["extra_rows"], (report, counts)
     assert sum(counts["compared"] for counts in totals.values()) == 7_943_655
     # Independent of the inventory of individual outstanding differences. In
     # particular, never trade a better soil residual for a regression in yield.

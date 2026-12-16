@@ -110,7 +110,7 @@ class PlantSetup:
     latitude: float = 0.0
     path_t: Path | None = None  # FileT pest observations
     treatment_number: int = 1
-    frop: int = 1  # Output interval for mean stress factors
+    frop: int = 1  # CROPGRO output interval and averaging period for stress factors
     # The run, which the outputs of CSCER name
     excode: str = ""  # Experiment code and crop, e.g. "KSAS8101WH"
     ename: str = ""  # Experiment description
@@ -634,10 +634,9 @@ class Plant:
     ) -> tuple[dict[str, float] | None, dict[str, float] | None]:
         """Return today's values of ``PlantGro.OUT`` and ``PlantN.OUT`` (``OUTPUT`` phase).
 
-        Call it every day that the crop model writes its outputs. ``frop`` is the frequency of
-        the daily outputs (``FROPT``); on the days the crop model does not write them (see
-        `cropsimpy.crops.cscer.output.prints_today` and `cropsimpy.crops.mzcer.model.Mzcer.output`)
-        the values are ``None``.
+        Call every day from planting so CROPGRO can accumulate stress between reports.
+        The records are ``None`` on days the crop model skips. CROPGRO takes ``FROPT``
+        from its season setup, CSCER and CERES-Maize from ``frop``.
         """
         if self.cscer is not None:
             if frop > 1 and not self.cscer.prints_today(frop):

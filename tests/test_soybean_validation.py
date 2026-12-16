@@ -1,9 +1,12 @@
 """Checks for the independent saved-output comparison, without any model run."""
 
 import csv
+import sys
+from collections import Counter
 from contextlib import ExitStack
 
 import pytest
+from reference import validate_soybean
 from reference.validate_soybean import compare_daily, difference, open_reports, read_reference
 
 
@@ -68,6 +71,17 @@ def test_compare_only_printed_dates_and_preserve_repeated_rows(tmp_path):
     assert not stats["missing_rows"]
     with (tmp_path / "rows.csv").open() as rows:
         assert [r["yrdoy"] for r in csv.DictReader(rows)] == ["1986001", "1986002"]
+
+
+@pytest.mark.parametrize("flag", ["--strict", "--check-tolerance"])
+def test_extra_dates_alone_fail_coverage(tmp_path, monkeypatch, flag):
+    """Matching values on common dates cannot hide an incorrect print interval."""
+    totals = {"PlantGro": Counter(compared=3, extra_rows=1)}
+    monkeypatch.setattr(validate_soybean, "validate", lambda args, writers: ([], totals))
+    folder = str(tmp_path)
+    args = ["validator", "--reference", folder, "--data", folder, "--out", folder, flag]
+    monkeypatch.setattr(sys, "argv", args)
+    assert validate_soybean.main() == 1
 
 
 def test_calendar_dates_are_not_percentages():

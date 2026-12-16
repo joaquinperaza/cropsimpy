@@ -247,8 +247,8 @@ class Crgro:
         self.phenology.stages.mdate = s.mdate
         self.phenology.stages.cropstatus = s.cropstatus
 
-    def output(self, day: "PlantDay") -> tuple[dict[str, float], dict[str, float]]:
-        """Report daily dry matter, carbon and nitrogen from Opgrow.for."""
+    def output(self, day: "PlantDay") -> tuple[dict[str, float] | None, dict[str, float] | None]:
+        """Accumulate daily stresses and emit OPGROW records on its reporting dates."""
         from cropsimpy.core.dates import timdif
         from cropsimpy.core.fortran import nint
 
@@ -256,8 +256,10 @@ class Crgro:
         s.yrend = day.yrend
         if s.yrdoy == s.yrend:
             s.stgdoy[16] = s.yrend
-        if s.pest is not None:
-            self.pest_output = s.pest.output(s)
+        interval = s.das % self.setup.frop == 0
+        # OPPEST only writes on the regular interval. OPGROW also writes
+        # on planting and maturity, even if they fall between intervals.
+        self.pest_output = s.pest.output(s) if s.pest is not None and interval else {}
         active = s.yrplt <= s.yrdoy <= s.stgdoy[16]
         ps = self.plantstres
         if ps is not None:
@@ -302,6 +304,9 @@ class Crgro:
         self.count += 1
         for i, v in enumerate(stress):
             self.stresses[i] += v
+        if not interval and s.yrdoy not in (s.yrplt, s.mdate):
+            self.plant_c = {}
+            return None, None
         means = dict(
             zip(
                 ("WSPD", "WSGD", "NSTD", "PST1A", "PST2A", "KSTD", "EWSD"),
@@ -309,9 +314,8 @@ class Crgro:
                 strict=True,
             )
         )
-        if s.das % self.setup.frop == 0 or s.yrdoy in (s.yrplt, s.mdate):
-            self.stresses = [0.0] * 7
-            self.count = 0
+        self.stresses = [0.0] * 7
+        self.count = 0
         growth = {
             **date,
             "L#SD": s.vstage,

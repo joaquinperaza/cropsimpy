@@ -173,6 +173,18 @@ def comparison(tmp_path_factory):
     return pending, regressions
 
 
+def test_recorded_soil_model_matches_each_filex():
+    """Keep a soil residual with the model actually selected for that treatment."""
+    models = {}
+    for name in CASES:
+        experiment = Experiment.from_filex(REFERENCES / name / f"{name}.CNX")
+        for treatment in experiment.treatments:
+            method = experiment.simulation_control(treatment.sm).methods.mesom
+            models[name, str(treatment.n)] = {"G": "Godwin", "P": "CENTURY"}[method]
+    for (name, number, *_), (group, _, _) in KNOWN.items():
+        assert group.split("-")[1] == models[name, number], (name, number, group)
+
+
 def test_canola_no_new_or_larger_differences(comparison):
     _, regressions = comparison
     assert not regressions, "\n".join(regressions[:20])

@@ -223,6 +223,25 @@ class Watbal:
         self.dlayr_yest = list(s.dlayr)
         return record
 
+    def initial_water_for_balance(self) -> float:
+        """Return the starting profile water (cm) for the balance reports only.
+
+        Called at SEASINIT, after the water table sets the initial contents. WBSUM
+        accumulates the layers in REAL, and WBAL converts that sum to mm in REAL.
+        Keep the double-precision stock unless this conversion alone differs by
+        more than half a unit of SWBalSum.OUT's most precise field (CUMWBAL,
+        F12.4 in mm). Neither the layer contents nor the simulated flows change.
+        """
+        s = self.soilprop
+        stock = 0.0
+        for layer in range(1, s.nlayr + 1):
+            water = single(single(self.sw[layer]) * single(s.dlayr[layer]))
+            stock = single(stock + water)
+        stock_mm = single(stock * 10.0)
+        if abs(stock_mm - self.tswini * 10.0) > 0.5 * 10.0**-4:
+            return stock_mm / 10.0
+        return self.tswini
+
     def rate(
         self,
         rain: float,

@@ -128,9 +128,10 @@ def test_soybean_season(case):
     assert result.daily and result.plant_c and result.plant_n
     assert result.daily[-1]["CWAD"] == int(result.summary["CWAM"] + 0.5)
     assert result.daily[-1]["GWAD"] == int(result.summary["HWAM"] + 0.5)
-    days = {(r["YEAR"], r["DOY"], r["DAS"]): r for r in result.daily}
-    for year, doy, das, cwad, gwad in GROWTH[filex.stem, trt.n]:
-        record = days[year, doy, das]
+    for record, (year, doy, das, cwad, gwad) in zip(
+        result.daily, GROWTH[filex.stem, trt.n], strict=True
+    ):
+        assert (record["YEAR"], record["DOY"], record["DAS"]) == (year, doy, das)
         for key, expected in (("CWAD", cwad), ("GWAD", gwad)):
             assert abs(record[key] - expected) <= 0.05 * abs(expected), (
                 key,
@@ -140,3 +141,45 @@ def test_soybean_season(case):
                 expected,
             )
     assert bool(result.pest) == (controls.options.dises == "Y")
+
+
+def test_soybean_report_intervals_preserve_daily_growth_and_stress():
+    """OPGROW and OPETPHOT print the end points of this season, OPPEST skips both."""
+    experiment = Experiment.from_filex(REFERENCES / "UFGA7802" / "UFGA7802.SBX")
+    treatment = experiment.treatment(1)
+    field = experiment.field(treatment.fl)
+    control = experiment.simulation_control(treatment.sm)
+    cultivar, ecotype, species = genotype(experiment.cultivar(treatment.cu).ingeno)
+
+    def run():
+        return simulate(
+            experiment,
+            treatment.n,
+            soil=soil(field.id_soil),
+            weather=weather(field.wsta, control.general.sdate.year),
+            cultivar=cultivar,
+            ecotype=ecotype,
+            species=species,
+        )
+
+    assert control.outputs.fropt == 3
+    interval = run()
+    control.outputs.fropt = 1
+    daily = run()
+    assert len(daily.daily) == 127
+    assert len(interval.daily) == 44
+    assert len(interval.pest) == 42
+    for name in ("plant_n", "plant_c", "etphot", "pest"):
+        assert getattr(interval, name) == [
+            row
+            for row in getattr(daily, name)
+            if row["DAS"] % 3 == 0 or (name != "pest" and row["DAS"] in (1, 127))
+        ]
+    previous = 0
+    for row in interval.daily:
+        days = daily.daily[previous : row["DAS"]]
+        for key in ("WSPD", "WSGD", "NSTD", "EWSD"):
+            assert row[key] == pytest.approx(sum(day[key] for day in days) / len(days))
+        previous = row["DAS"]
+    for key in ("CWAM", "HWAM", "MDAT", "NFXM"):
+        assert interval.summary[key] == daily.summary[key]
