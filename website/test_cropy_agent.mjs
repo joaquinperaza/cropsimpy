@@ -253,3 +253,16 @@ test("editing this example without an active file never guesses a target", async
   await assert.rejects(run(), /Open the file/);
   assert.equal(requests.length, 1);
 });
+
+test("the same screenshot remains visible through tool calls without consuming the text budget", async t => {
+  const photo = { mimeType: "image/jpeg", data: "/9j/" + "A".repeat(120000) };
+  const { run, requests } = harness(t, {
+    list_files() { return { files: ["field.py"] }; },
+  }, n => n === 1 ? answer(call("list", "list_files", { intent: "inspect" }))
+    : answer({ text: "The screenshot shows an error." }));
+  await run({ payload: { ...payload, images: [photo] }, activePath: "field.py" });
+  assert.equal(requests.length, 2);
+  for (const { contents } of requests) {
+    assert.deepEqual(contents.flatMap(c => c.parts).filter(p => p.inlineData), [{ inlineData: photo }]);
+  }
+});

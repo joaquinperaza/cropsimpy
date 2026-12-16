@@ -104,6 +104,10 @@ module.exports = async (contents) => {
       if (!String(url).startsWith("https://generativelanguage.googleapis.com/")) return original(url, options);
       const body = JSON.parse(options.body);
       if (options.headers["x-goog-api-key"] !== "smoke-test-value" || !body.tools) throw new Error("Invalid request.");
+      const images = body.contents.flatMap(turn => turn.parts).filter(part => part.inlineData);
+      if (images.length !== 1 || !images[0].inlineData.data.startsWith("iVBORw0KGgo")) {
+        throw new Error("Expected one pasted PNG throughout the tool loop.");
+      }
       const last = body.contents.at(-1).parts[0].functionResponse;
       const path = "main.py";
       const content = 'import sys\nprint("agent", sys.implementation.name, 13 * 17)\n';
@@ -121,7 +125,14 @@ module.exports = async (contents) => {
     };
     document.querySelector("#assistant-toggle").click();
     document.querySelector("#cropy-agent").click();
-    document.querySelector("#assistant textarea").value = "Replace this example with the calculation and run it.";
+    const prompt = document.querySelector("#assistant textarea");
+    const canvas = document.createElement("canvas");
+    canvas.getContext("2d").fillText("13 × 17", 5, 20);
+    const png = await new Promise(resolve => canvas.toBlob(resolve));
+    const data = new DataTransfer();
+    data.items.add(new File([png], "example.png", { type: "image/png" }));
+    prompt.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, cancelable: true }));
+    prompt.value = "Replace this example with the calculation in the image and run it.";
     document.querySelector(".chat-compose .input-primary").click();
   });
   await waitFor(() => !document.querySelector(".chat-setup").hidden);

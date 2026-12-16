@@ -102,7 +102,8 @@ export async function runAgent({ keys, mcp, payload, signal, onTool, onSaved, ac
   let remaining = 36;
   for (let round = 0; round < 18; round++) {
     signal?.throwIfAborted();
-    if (JSON.stringify(contents).length > 96000) break;
+    // Image bytes have their own size limit. Count only the conversation and tool data.
+    if (JSON.stringify(contents, (key, value) => key === "inlineData" ? undefined : value).length > 96000) break;
     const declarations = tools.filter(tool => allowed(tool.name)).map(t => declaration(t, !intent));
     const { parts } = await keys.generate({
       contents, systemInstruction: instructions(agent),

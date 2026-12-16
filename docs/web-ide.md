@@ -124,6 +124,16 @@ Open **Cropy** on the right and choose how you want help.
   edit scripts and run Python. It can check the result and correct an error without
   asking you to approve each step.
 
+**Paste an image.** Click the message box and press ++ctrl+v++ (Mac ++cmd+v++) to
+attach a screenshot, plot or photo. You can add up to three images. Check the
+thumbnails and use **×** to remove an image before sending. For example, paste
+a chart and ask “What do these axes mean?” or ask **Agent** to fix an error
+shown in a screenshot. Sending an image by itself asks for an explanation.
+
+The IDE resizes large images on your device and sends them to Gemini when you
+press **Send**. Images stay out of the workspace and its ZIP. Paste an image
+again if you want Cropy to inspect it in a later message.
+
 To change an example, open its script and ask **Agent** to edit this file.
 Cropy saves the change before running the script. Click a filename under
 **Saved in workspace** to open it. If the task stops before saving anything,
@@ -138,7 +148,7 @@ the task. Changes already made remain in the workspace.
 change files, and desktop scripts run with your computer account’s permissions.
 Check inputs, units and results before using them for field decisions.
 
-**What Google receives.** Cropy sends your request, recent chat and selected
+**What Google receives.** Cropy sends your request, pasted images, recent chat and selected
 excerpts directly to Google Gemini. Agent includes the active filename when
 available and can also send other file names, excerpts it
 reads and short run outputs or errors. On the free tier, Google uses inputs and

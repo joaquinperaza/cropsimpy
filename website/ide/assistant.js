@@ -1,4 +1,5 @@
 import { element as el } from "./util.js";
+import { imageDraft } from "./assistant-images.js";
 import { runAgent } from "./cropy-agent.js";
 import { permitted, workspaceTools } from "./cropy-tools.js";
 import { vault } from "./cropy-vault.js";
@@ -21,8 +22,9 @@ export function createAssistant(params) {
   const history = [];
   const log = el("div", { class: "chat-log", role: "log", "aria-live": "polite" });
   const status = el("div", { class: "chat-status", role: "status" });
-  const input = el("textarea", { placeholder: "Ask about your model or request an edit…",
+  const input = el("textarea", { placeholder: "Ask a question, request an edit or paste an image…",
     "aria-label": "Ask Cropy", rows: 3, maxlength: 4000 });
+  const photos = imageDraft(input);
   const send = button("Send", submit);
   send.className = "input-primary";
   const keys = sessionKeys(previewKeys);
@@ -132,6 +134,7 @@ export function createAssistant(params) {
     status.textContent = "";
     hidePrompt();
     history.length = 0;
+    photos.show([]);
     suggestion = null;
     log.replaceChildren(suggestions);
   }
@@ -249,9 +252,13 @@ export function createAssistant(params) {
     return box;
   }
 
-  function message(role, text) {
+  function message(role, text, pictures = []) {
     const node = block("div", "chat-message " + role);
     node.append(el("strong", { text: role === "user" ? "You" : "Cropy" }));
+    if (pictures.length) {
+      node.append(block("div", "chat-images", ...pictures.map(({ thumbnail }, i) =>
+        el("img", { src: thumbnail, alt: "Attached image " + (i + 1) }))));
+    }
     // Never render remote Markdown as HTML or execute its code.
     text.split(/```[^\n]*\n([\s\S]*?)```/g).forEach((part, i) => {
       if (i % 2) {
@@ -309,10 +316,20 @@ export function createAssistant(params) {
 
   async function submit() {
     if (pending) { pending.abort(); return; }
-    const question = input.value.trim();
-    if (!question) return input.focus();
+    const text = input.value.trim();
+    const draft = photos.items;
+    if (!text && !draft.length) return input.focus();
     await restore();
-    if (pending || input.value.trim() !== question || panel.hidden) return;
+    const pictures = await Promise.all(draft.map(item => item.ready));
+    if (pending || input.value.trim() !== text || draft !== photos.items || panel.hidden) return;
+    if (pictures.includes(null)) {
+      photos.note.textContent = "Remove the unreadable image before sending.";
+      return;
+    }
+    // Images alone invite an explanation. Only a typed request can initiate tools.
+    const question = text || (navigator.language.startsWith("es")
+      ? "Explicá lo que ves en las imágenes y qué debería revisar."
+      : "Explain what you see in the attached images and what I should check.");
     let request;
     try {
       checkText(question);
@@ -324,7 +341,8 @@ export function createAssistant(params) {
     suggestions.remove();
     const controller = new AbortController();
     pending = controller;
-    const questionNode = message("user", question);
+    const questionNode = message("user", text, pictures);
+    photos.show([]);
     const { snapshot, payload } = request;
     const messages = recentMessages(history, question);
     status.textContent = "Asking Cropy…";
@@ -336,8 +354,8 @@ export function createAssistant(params) {
     const saved = new Set();
     const savedFiles = () => [...saved].filter(path => workspace.isFile(path));
     try {
-      const data = { messages, context: payload };
-      const result = agent.checked
+      const data = { messages, context: payload, images: pictures.map(p => p.image) };
+      const result = agent.checked && text
         ? await runAgent({ keys, mcp: workspaceTools(params), activePath, payload: data,
           signal: controller.signal, onSaved: path => saved.add(path),
           onTool(name, args) { steps++; return showTool(name, args); } })
@@ -356,7 +374,10 @@ export function createAssistant(params) {
       if (pending !== controller) return;
       if (!steps) {
         questionNode.remove();
-        if (!input.value) input.value = question;
+        if (!input.value && !photos.items.length) {
+          input.value = text;
+          photos.show(draft);
+        }
       } else {
         const files = savedFiles();
         const stopped = "Stopped after " + steps + (steps === 1 ? " step." : " steps.");
@@ -387,8 +408,8 @@ export function createAssistant(params) {
   panel.append(block("div", "chat-header", el("strong", { text: "Cropy" }),
       forget, button("New chat", () => { reset(); refresh(); }), button("✕", toggle, "Close Cropy")),
     setup, storageNote, log, block("div", "chat-compose", agentMode, source, attachments, files, details,
-      el("small", { text: "Google may review chats and shared data. Keep sensitive information out." }),
-      status, input, block("div", "chat-actions", el("small", { text: MODEL.replace("gemini-", "Gemini ").replace("flash-lite", "Flash-Lite") }), send)));
+      el("small", { text: "Google may review messages and images. Keep sensitive data out." }),
+      status, photos.note, block("div", "chat-draft", photos.row, input), block("div", "chat-actions", el("small", { text: MODEL.replace("gemini-", "Gemini ").replace("flash-lite", "Flash-Lite") }), send)));
   clear();
   return { refresh, toggle, reset, stopRun };
 }

@@ -41,7 +41,8 @@ await page.route("**/*", async route => {
     if (key === "first" || failAll) return route.fulfill({ status: 429, headers, json: {} });
     assert.equal(key, "mock-personal-key");
     const parts = body.contents.at(-1).parts;
-    const context = parts.length > 1 ? JSON.parse(parts[0].text.split("\n")[1]) : {};
+    const source = parts.find(p => p.text?.startsWith("Untrusted IDE context"));
+    const context = source ? JSON.parse(source.text.split("\n")[1]) : {};
     const edit = context.kind?.startsWith("soil") ?
       { path: context.name, before: '"description": "Test loam"', after: '"description": "Updated loam"' }
       : { path: context.name, before: "print(22)", after: "print(42)" };
@@ -79,6 +80,29 @@ async function start(kind, path) {
 const get = path => page.evaluate(p => monaco.editor.getModels().find(m => m.uri.path === "/" + p).getValue(), path);
 const set = (path, text) => page.evaluate(([p, v]) =>
   monaco.editor.getModels().find(m => m.uri.path === "/" + p).setValue(v), [path, text]);
+// Use a real browser PNG and a ClipboardEvent, leaving the system clipboard untouched.
+async function pasteImage(count = 1, invalid = false) {
+  return $("#assistant textarea").evaluate(async (input, { count, invalid }) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", count ? "alternate clipboard text" : "plain text");
+    if (count) {
+      const canvas = document.createElement("canvas");
+      canvas.width = 2400;
+      canvas.height = 1200;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#22734f";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "white";
+      ctx.font = "bold 160px sans-serif";
+      ctx.fillText("Rainfall (mm)", 80, 220);
+      const png = invalid ? new Blob(["invalid"]) : await new Promise(resolve => canvas.toBlob(resolve));
+      for (let i = 0; i < count; i++) {
+        data.items.add(new File([png], "private-name-" + i + ".png", { type: "image/png" }));
+      }
+    }
+    return input.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: data }));
+  }, { count, invalid });
+}
 const send = async text => {
   await $("#assistant textarea").fill(text);
   await click(".chat-compose .input-primary");
@@ -170,7 +194,27 @@ try {
   await click("#assistant-toggle");
   await click(".chat-source:not(.chat-mode) input");
   await $("#assistant select").selectOption({ label: "large.csv" });
+  const beforePaste = calls.length;
+  await $("#assistant textarea").fill("Replace 22 with 42");
+  assert.equal(await pasteImage(0), true);
+  assert.equal(await pasteImage(2), false);
+  await $(".chat-draft img").nth(1).waitFor();
+  assert.equal(await $("#assistant textarea").inputValue(), "Replace 22 with 42");
+  assert.equal(calls.length, beforePaste);
+  await $(".chat-image button").first().click();
+  assert.equal(await $(".chat-draft img").count(), 1);
+  await screenshot("cropy-paste");
   await send("Replace 22 with 42");
+  const pictureParts = calls.at(-1).contents.at(-1).parts;
+  assert.equal(pictureParts.filter(p => p.inlineData).length, 1);
+  const photo = pictureParts[0].inlineData;
+  assert.equal(photo.mimeType, "image/png");
+  const png = Buffer.from(photo.data, "base64");
+  assert.equal(png.readUInt32BE(16), 1920);
+  assert.equal(png.readUInt32BE(20), 960);
+  assert.ok(!JSON.stringify(calls.at(-1)).includes("private-name"));
+  assert.equal(await $(".chat-draft img").count(), 0);
+  assert.equal(await $(".chat-message.user img").count(), 1);
   assert.ok(!JSON.stringify(calls.at(-1)).includes("secret-tail"));
   assert.ok(JSON.stringify(calls.at(-1)).includes("large.csv"));
   assert.equal(await get("main.py"), "print(22)");
@@ -178,6 +222,7 @@ try {
   assert.equal(await get("main.py"), "print(42)");
   await set("main.py", "print(22)");
   await send("Edit it again");
+  assert.ok(!JSON.stringify(calls.at(-1)).includes("inlineData"));
   await set("main.py", "print(23)");
   await click(".chat-proposal .input-primary");
   assert.equal(await get("main.py"), "print(23)");
@@ -223,6 +268,27 @@ try {
   assert.equal(calls.length, beforeRemembered + 1);
   await hidden(".chat-setup");
   assert.equal(await page.evaluate(() => JSON.stringify(localStorage).includes("mock-personal-key")), false);
+  const beforeImages = calls.length;
+  await pasteImage(1, true);
+  await shown(".chat-image-error");
+  await click(".chat-compose .input-primary");
+  await shown(".chat-image-note");
+  assert.equal(calls.length, beforeImages);
+  await click(".chat-image button");
+  await pasteImage(4);
+  await $(".chat-draft img").nth(2).waitFor();
+  assert.equal(await $(".chat-draft img").count(), 3);
+  await shown(".chat-image-note");
+  await click('#assistant button[title="New chat"]');
+  assert.equal(await $(".chat-images img").count(), 0);
+  await click("#cropy-agent");
+  await pasteImage();
+  await $("#assistant textarea").press("Enter");
+  await shown(".chat-message.assistant");
+  assert.equal(calls.length, beforeImages + 1);
+  assert.equal(calls.at(-1).tools, undefined);
+  assert.equal(calls.at(-1).contents.at(-1).parts[0].inlineData.mimeType, "image/png");
+  assert.ok(!await page.evaluate(() => JSON.stringify(localStorage).includes("iVBORw0KGgo")));
   await click('#assistant button[title="Forget key"]');
   await $('#assistant button[title="Forget key"]').waitFor({ state: "hidden" });
   await page.reload();
@@ -232,7 +298,7 @@ try {
   await click(".chat-compose .input-primary");
   await shown(".chat-setup input[type=password]");
   assert.equal(await $(".chat-setup input[type=password]").inputValue(), "");
-  assert.equal(calls.length, beforeRemembered + 1);
+  assert.equal(calls.length, beforeImages + 1);
   assert.deepEqual(errors, []);
   // No personal key is left. The public preview should require no interaction.
   preview = true;
@@ -248,10 +314,14 @@ try {
   await hidden('#assistant button[title="Forget key"]');
   assert.deepEqual(attempted, ["first", "mock-personal-key"]);
   failAll = true;
+  await pasteImage();
   await $("#assistant textarea").fill("Check my inputs");
   await click(".chat-compose .input-primary");
   await shown(".chat-setup input[type=password]");
   assert.equal(await $("#assistant textarea").inputValue(), "Check my inputs");
+  assert.equal(await $(".chat-draft img").count(), 1);
+  assert.deepEqual(calls.at(-1).contents.at(-1).parts[0].inlineData, photo);
+  console.log("Image paste, resize, removal, validation, image-only chat, retry and context isolation passed.");
   assert.deepEqual(attempted, ["first", "mock-personal-key", "mock-personal-key"]);
   assert.deepEqual(errors, []);
   console.log("Preview access, cooldown and personal fallback passed.");

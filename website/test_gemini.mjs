@@ -167,3 +167,34 @@ test("validation and service errors do not consume other credentials", async t =
   await assert.rejects(pool.ask(question), { status: 502 });
   assert.equal(net.mock.callCount(), 1);
 });
+
+const pixel = {
+  mimeType: "image/png",
+  data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=",
+};
+
+test("send image parts alongside the current question and selected context only", async t => {
+  const network = t.mock.method(globalThis, "fetch", async () => answer());
+  const context = { name: "weather.WTH", kind: "text", text: "SITE", references: [] };
+  const messages = [{ role: "user", text: "Help", images: [pixel] },
+    { role: "assistant", text: "Show me." }, { role: "user", text: "Compare these." }];
+  await askGemini("test", { messages, context, images: [{ ...pixel, fileUri: "https://invalid.example" }, pixel] });
+  await askGemini("test", { messages });
+  const [first, second] = network.mock.calls.map(c => JSON.parse(c.arguments[1].body));
+  assert.deepEqual(first.contents[0].parts, [{ text: "Help" }]);
+  const parts = first.contents.at(-1).parts;
+  assert.deepEqual(parts.slice(0, 2), [{ inlineData: pixel }, { inlineData: pixel }]);
+  assert.equal(JSON.parse(parts[2].text.split("\n")[1]).name, context.name);
+  assert.equal(parts[3].text, "Compare these.");
+  assert.doesNotMatch(JSON.stringify(second), /inlineData/);
+});
+
+test("reject invalid or oversized inline images before contacting Gemini", async t => {
+  const network = t.mock.method(globalThis, "fetch", async () => answer());
+  for (const images of [
+    pixel, [null], [pixel, pixel, pixel, pixel], [{ ...pixel, mimeType: "image/svg+xml" }],
+    [{ ...pixel, data: "https://invalid.example/" }], [{ ...pixel, data: pixel.data + "    " }],
+    [{ ...pixel, data: "iVBORw0KGgoA" + "A".repeat(2 * 1024 * 1024) }],
+  ]) await assert.rejects(askGemini("test", { ...question, images }), { status: 422 });
+  assert.equal(network.mock.callCount(), 0);
+});

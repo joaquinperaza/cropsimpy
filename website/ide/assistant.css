@@ -17,8 +17,21 @@
 .chat-intro small { display: block; color: var(--fg-muted); font-size: 12px; }
 .chat-compose { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; border-top: 1px solid var(--border); padding: 12px; }
 .chat-compose small, .chat-preview summary { font-size: 12px; color: var(--fg-muted); }
-.chat-compose textarea { width: 100%; resize: vertical; min-height: 66px; max-height: 32vh; }
-.chat-compose textarea:focus { outline: 1px solid var(--accent); }
+.chat-draft { background: var(--bg); border: 1px solid var(--border); border-radius: 7px; }
+.chat-draft:focus-within { outline: 1px solid var(--accent); }
+#assistant .chat-draft textarea { display: block; width: 100%; border: 0; outline: none; resize: vertical;
+  min-height: 66px; max-height: 32vh; }
+.chat-images { display: flex; flex-wrap: wrap; gap: 10px; margin-block: 6px; }
+.chat-draft .chat-images { margin: 12px 10px 4px; }
+.chat-images:empty, .chat-image-note:empty { display: none; }
+.chat-images img { display: block; width: 72px; height: 54px; object-fit: contain; background: var(--bg-alt);
+  border-radius: 5px; border: 1px solid var(--border); }
+.chat-image { position: relative; min-width: 72px; font-size: 12px; color: var(--fg-muted); }
+.chat-image span { display: block; padding: 6px 18px 6px 4px; }
+#assistant .chat-image button { position: absolute; right: -6px; top: -7px; border-radius: 50%;
+  padding: 0; width: 21px; height: 21px; font-size: 16px; line-height: 18px; color: var(--fg-strong);
+  box-shadow: 0 1px 3px #0002; }
+.chat-image-error { max-width: 100%; color: var(--error); }
 .chat-source { display: flex; gap: 5px; align-items: center; cursor: pointer; overflow-wrap: anywhere; }
 .chat-source input { accent-color: var(--accent-strong); }
 .chat-preview summary { cursor: pointer; }
