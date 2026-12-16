@@ -1,4 +1,4 @@
-"""cropsimpy: a pure-Python implementation of the DSSAT Cropping System Model (DSSAT-CSM).
+"""cropsimpy: a Python implementation of the DSSAT Cropping System Model (DSSAT-CSM).
 
 Where to start:
 

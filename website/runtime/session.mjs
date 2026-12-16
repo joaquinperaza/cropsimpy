@@ -53,7 +53,28 @@ export class Session {
     this.#status("Installing cropsimpy…");
     // Into site-packages: by default the archive is unpacked in the working folder.
     const sitePackages = pyodide.runPython("import sysconfig; sysconfig.get_paths()['purelib']");
-    pyodide.unpackArchive(await this.load(this.runtime.wheel), "wheel", { extractDir: sitePackages });
+    // CPython in the worker loads the self-contained Emscripten side module on import.
+    // Older sites and desktop bundles can still provide just the portable wheel.
+    const install = async (wheel) => {
+      pyodide.unpackArchive(await this.load(wheel), "wheel", { extractDir: sitePackages });
+    };
+    if (this.runtime.wasmWheel) {
+      try {
+        await install(this.runtime.wasmWheel);
+        // Unpacking alone does not check that the browser can link the side module.
+        pyodide.runPython('__import__("cropsimpy.core._cast") is not None');
+      } catch (error) {
+        console.warn("Could not install the accelerated cropsimpy wheel. Using Python.", error);
+        this.#status("Using portable cropsimpy…");
+        // A broken side module would still shadow the fallback after unpacking it.
+        const suffix = pyodide.runPython("sysconfig.get_config_var('EXT_SUFFIX')");
+        const binary = `${sitePackages}/cropsimpy/core/_cast${suffix}`;
+        if (pyodide.FS.analyzePath(binary).exists) pyodide.FS.unlink(binary);
+        await install(this.runtime.wheel);
+      }
+    } else {
+      await install(this.runtime.wheel);
+    }
     pyodide.FS.mkdirTree(SUPPORT);
     for (const name of ["webrun.py", "webrun_backend.py", "webrun_inputs.py"]) {
       pyodide.FS.writeFile(`${SUPPORT}/${name}`, await this.load(name));

@@ -9,8 +9,9 @@ current task, including nested and interleaved simulations.
 
 import math
 from contextvars import ContextVar
-from functools import wraps
+from functools import partial, wraps
 
+from .acceleration import native as _accelerator
 from .fortran import single
 
 _use_real = ContextVar("cropsimpy_real", default=False)
@@ -73,6 +74,8 @@ def total(values, start=0):
 def exp(x):
     if not crop_real():
         return math.exp(x)
+    if _accelerator is not None:
+        return _accelerator.exp_real(x)
     from cropsimpy.crops.crgro._power import exp_real
 
     return exp_real(x)
@@ -131,8 +134,8 @@ def log10(value: float) -> float:
     return f(correction + f(exponent * f(3.0102920532e-1)))
 
 
-def _native_kernel(method):
-    """Compile a soil routine once, eliding conditional rounding for CERES.
+def _native_kernel(method, *, real=False):
+    """Specialize soil arithmetic once per kernel and precision.
 
     Read the package's own function, never a simulation input. Extract its code
     object without evaluating decorators, annotations or default expressions.
@@ -143,6 +146,8 @@ def _native_kernel(method):
     import textwrap
     from types import FunctionType
 
+    if real and _accelerator is None:
+        return method
     if method.__closure__ or method.__globals__.get("r32") is not rounded:
         return method
     try:
@@ -173,28 +178,37 @@ def _native_kernel(method):
     if not isinstance(function, ast.FunctionDef) or function.name != method.__name__:
         return method
     function.decorator_list = []
-    Native().visit(function)
+    if real:
+        # Bind the REAL conversion locally, leaving every call in place. This
+        # avoids a context lookup per operand without mutating module globals.
+        if "r32" in method.__code__.co_varnames:
+            return method
+        function.args.posonlyargs.insert(0, ast.copy_location(ast.arg(arg="r32"), function))
+    else:
+        Native().visit(function)
     ast.increment_lineno(tree, first - 1)
     module = compile(tree, method.__code__.co_filename, "exec")
     code = next(c for c in module.co_consts if getattr(c, "co_name", None) == method.__name__)
     native = FunctionType(code, method.__globals__, method.__name__, method.__defaults__)
     native.__kwdefaults__ = method.__kwdefaults__
-    return native
+    return partial(native, _accelerator.rounded) if real else native
 
 
 def soil_kernel(method):
     """Select precision once per soil calculation instead of once per operand.
 
     Keep a single translation of each routine. Explicit single() calls required
-    by both crops are preserved. The REAL path always runs the original code.
+    by both crops are preserved. Both paths can run without source or a compiler.
     """
-    native = None
+    native = real = None
 
     @wraps(method)
     def dispatch(*args, **kwargs):
-        nonlocal native
+        nonlocal native, real
         if crop_real():
-            return method(*args, **kwargs)
+            if real is None:
+                real = _native_kernel(method, real=True)
+            return real(*args, **kwargs)
         if native is None:
             native = _native_kernel(method)
         return native(*args, **kwargs)

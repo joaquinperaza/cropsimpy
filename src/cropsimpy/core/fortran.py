@@ -8,6 +8,8 @@ a formatted ``WRITE`` leaves of it. These helpers reproduce those cases.
 from array import array
 from math import isinf, isnan
 
+from .acceleration import native
+
 NL = 20  # Maximum number of soil layers (``NL`` of ``ModuleDefs.for``)
 
 
@@ -36,6 +38,11 @@ def single(value: float) -> float:
     """
     _SINGLE[0] = value
     return _SINGLE[0]
+
+
+_single_python = single
+if native is not None:
+    single = native.single
 
 
 def as_written(value: float, decimals: int) -> float:

@@ -1,7 +1,7 @@
 <!-- --8<-- [start:intro] -->
 # cropsimpy
 
-A pure-Python implementation of the DSSAT Cropping System Model (DSSAT-CSM).
+A Python implementation of the DSSAT Cropping System Model (DSSAT-CSM).
 
 cropsimpy is a **port, not a wrapper**. It translates
 [DSSAT-CSM](https://github.com/DSSAT/dssat-csm-os) into Python and never calls the DSSAT
@@ -116,7 +116,8 @@ current checkout with `python -m pip install .`. These features are newer than 0
   and organic P. The [validation notes](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#maize-phosphorus)
   describe how the tests treat rounding in differences of large stocks.
 
-- **Soybean** (`CRGRO`) uses hourly leaf photosynthesis (`PHOTO=L`), phenology, root
+- **Soybean** (`CRGRO`) uses hourly leaf (`PHOTO=L`) or daily canopy (`PHOTO=C`)
+  photosynthesis, phenology, root
   growth, nodulation, nitrogen uptake and fixation, vegetative and reproductive growth,
   senescence and harvest. Six treatments use pest damage observations from FileT.
   Soybean also supports plant and soil P in single-season runs. Four [additional
@@ -318,6 +319,34 @@ pip install -e ".[dev]"
 pytest
 ruff check
 ```
+
+### Optional numerical extension
+
+Platform wheels include a small CPython extension for REAL arithmetic, interpolation and
+the exponential function. The crop equations, precision choices and input files are the
+same in the portable wheel. Check the installed wheel with
+`from cropsimpy.core.acceleration import ENABLED`. For a controlled comparison set
+`CROPSIMPY_DISABLE_NATIVE=1` before starting Python. A missing extension is supported.
+A broken binary in a platform wheel raises an import error.
+
+Build both wheels from the repository root with a C11 compiler and Python headers
+available for the second command. Test installed wheels from outside the source tree.
+
+```bash
+python -m build --wheel
+CROPSIMPY_BUILD_NATIVE=1 python -m build --wheel
+```
+
+Build the browser wheel and its portable fallback with the same interpreter and
+Emscripten versions as the IDE.
+
+```bash
+docker build -f website/Dockerfile --target web-wheels --output type=local,dest=dist .
+```
+
+Cross builds pass the path to the compiled `_cast` module as `CROPSIMPY_NATIVE_FILE`
+and its full interpreter, ABI and platform tag as `CROPSIMPY_NATIVE_TAG`. Keep fast
+math and fused multiply-add disabled to preserve individual REAL assignments.
 
 <!-- --8<-- [end:details] -->
 GitHub Pages hosts the documentation and Web IDE as a static site. The Pages workflow

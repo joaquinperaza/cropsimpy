@@ -17,7 +17,39 @@ ARG MONACO_VERSION=0.58.0
 # downloaded only when the code imports it.
 ARG PYTHON_PACKAGES="numpy pandas matplotlib scipy jedi micropip"
 
-# 1. The wheel and the documentation pages. The API reference is generated from the docstrings.
+# 1. Match the runtime's CPython headers, Emscripten release and wheel ABI. Update
+#    these pins together with PYODIDE_VERSION. No target Python runs during compilation.
+FROM emscripten/emsdk:5.0.3 AS wasm
+ARG PYODIDE_VERSION
+WORKDIR /src
+RUN curl --fail --location --silent --show-error --retry 3 \
+        "https://github.com/pyodide/pyodide/releases/download/${PYODIDE_VERSION}/xbuildenv-${PYODIDE_VERSION}.tar.gz" \
+        -o xbuildenv.tar.gz \
+ && echo "ba3ca1187b13dbb5d1210aa8c0ce10720ace512d64b174ef6432ce12983f9c37  xbuildenv.tar.gz" | sha256sum -c - \
+ && tar -xzf xbuildenv.tar.gz xbuildenv/pyodide-root/cpython/installs/python-3.14.2/include
+COPY native/ ./native/
+RUN emcc -O3 -fno-fast-math -ffp-contract=off -fPIC -sSIDE_MODULE=2 \
+        -sEXPORTED_FUNCTIONS=_PyInit__cast \
+        -I xbuildenv/pyodide-root/cpython/installs/python-3.14.2/include/python3.14 \
+        native/_cast.c -o _cast.cpython-314-wasm32-emscripten.so
+
+FROM python:${PYTHON_VERSION}-slim AS package
+WORKDIR /src
+COPY pyproject.toml hatch_build.py README.md LICENSE NOTICE ./
+COPY native ./native
+COPY src ./src
+COPY --from=wasm /src/_cast.cpython-314-wasm32-emscripten.so /tmp/
+RUN CROPSIMPY_BUILD_NATIVE=0 pip wheel --no-cache-dir --disable-pip-version-check --no-deps --wheel-dir /wheel . \
+ && CROPSIMPY_NATIVE_FILE=/tmp/_cast.cpython-314-wasm32-emscripten.so \
+    CROPSIMPY_NATIVE_TAG=cp314-cp314-pyemscripten_2026_0_wasm32 \
+    pip wheel --no-cache-dir --disable-pip-version-check --no-deps --wheel-dir /wheel .
+
+# Export both wheels without building the documentation or fetching browser dependencies:
+#   docker build -f website/Dockerfile --target web-wheels --output type=local,dest=dist .
+FROM scratch AS web-wheels
+COPY --from=package /wheel/ /
+
+# The API reference is generated from the docstrings.
 FROM python:${PYTHON_VERSION}-slim AS site
 RUN pip install --no-cache-dir --disable-pip-version-check \
         zensical==0.1.6 mkdocstrings-python==2.0.11 mkdocs-api-autonav==0.4.0
@@ -32,8 +64,8 @@ COPY tests/data/inputs/KSAS8101.WHX tests/data/inputs/IEBR8201.BAX tests/data/in
 COPY tests/data/soybean/CLMO8501/CLMO8501.SBX ./tests/data/soybean/CLMO8501/
 COPY tests/data/canola/NOTH1201/NOTH1201.CNX ./tests/data/canola/NOTH1201/
 COPY website/overrides ./website/overrides
-RUN pip wheel --no-cache-dir --disable-pip-version-check --no-deps --wheel-dir /wheel . \
- && python website/build_reference.py /wheel \
+RUN mkdir -p /reference \
+ && python website/build_reference.py /reference \
  && zensical build --clean --strict
 
 # 2. What runs in the browser: Python and its packages, the editors, the wheel, the session code
@@ -60,7 +92,8 @@ RUN npm pack --silent pyodide@${PYODIDE_VERSION} codemirror@${CODEMIRROR_VERSION
  && rm ./*.tgz
 COPY website/fetch_packages.mjs /build/
 RUN node /build/fetch_packages.mjs pyodide ${PYODIDE_VERSION} ${PYTHON_PACKAGES}
-COPY --from=site /wheel/ ./
+COPY --from=web-wheels / ./
+COPY --from=site /reference/ ./
 COPY website/runtime/ ./
 COPY tests/data/inputs/KSAS8101.WHX tests/data/inputs/KSAS8101.WTH tests/data/inputs/KSAS8201.WTH \
      tests/data/inputs/KSAS8101.WHA tests/data/inputs/KSAS8101.WHT \
@@ -87,7 +120,8 @@ RUN node -e 'const fs = require("fs"); fs.writeFileSync("runtime.json", JSON.str
         ideVersion: require("/build/ide-package.json").version, \
         reference: fs.readdirSync(".").find((name) => name.startsWith("cropy-reference-")), \
         pyodide: process.argv[1], \
-        wheel: fs.readdirSync(".").find((name) => name.endsWith(".whl")), \
+        wheel: fs.readdirSync(".").find((name) => name.endsWith("-py3-none-any.whl")), \
+        wasmWheel: fs.readdirSync(".").find((name) => name.endsWith("_wasm32.whl")), \
         packages: process.argv[2].split(" "), \
         files: fs.readdirSync("files").sort() }, null, 2) + "\n")' \
         ${PYODIDE_VERSION} "${PYTHON_PACKAGES}"

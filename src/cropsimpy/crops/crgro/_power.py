@@ -37,6 +37,7 @@ https://android.googlesource.com/platform/external/arm-optimized-routines/+/89ca
 from math import isfinite, isnan, ldexp
 from struct import Struct
 
+from cropsimpy.core.acceleration import native
 from cropsimpy.core.fortran import single
 
 _FLOAT = Struct("<f")
@@ -144,16 +145,26 @@ def pow_real(value: float, power: float) -> float:
     return _exp2_real((upper + lower) * single(power))
 
 
+_EXP_MAX = float.fromhex("0x1.62e42ep6")
+_EXP_MIN = float.fromhex("0x1.9fe368p6")
+_LOG2_E = float.fromhex("0x1.71547652b82fep+0")
+
+
 def exp_real(value: float) -> float:
     """Evaluate expf for the REAL exponential responses in DEMAND and NUPTAK."""
     value = single(value)
     if isnan(value):
         return value
-    if value > float.fromhex("0x1.62e42ep6"):
+    if value > _EXP_MAX:
         return float("inf")
-    if value < -float.fromhex("0x1.9fe368p6"):
+    if value < -_EXP_MIN:
         return 0.0
-    return _exp2_real(value * float.fromhex("0x1.71547652b82fep+0"))
+    return _exp2_real(value * _LOG2_E)
+
+
+_exp_python = exp_real
+if native is not None:
+    exp_real = native.exp_real
 
 
 def _exp2_real(logarithm: float) -> float:

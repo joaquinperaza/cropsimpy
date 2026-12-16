@@ -6,6 +6,7 @@ Fortran source: ``Utilities/UTILS.for`` (``TABEX``, ``CURV``).
 from collections.abc import Sequence
 from math import cos, exp
 
+from cropsimpy.core.acceleration import native
 from cropsimpy.core.fortran import single
 
 
@@ -205,6 +206,11 @@ def tabex_real(val: Sequence[float], arg: Sequence[float], dummy: float, k: int)
     dy = single(single(val[j]) - y0)
     increment = single(single(single(dummy - x0) * dy) / dx)
     return single(increment + y0)
+
+
+_tabex_python = tabex_real
+if native is not None:
+    tabex_real = native.tabex_real
 
 
 def _curv_power(base: float, exponent: float) -> float:

@@ -10,6 +10,7 @@
  * Usage: node test_examples.mjs <runtime folder> <docs folder> <IDE examples folder>
  */
 
+import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -26,6 +27,22 @@ const session = new Session({
   post: (message) => outputs.push(message),
 });
 await session.start();
+const { wheel, wasmWheel } = session.runtime;
+assert.match(wheel, /-py3-none-any\.whl$/);
+assert.match(wasmWheel, /-pyemscripten_\d+_\d+_wasm32\.whl$/);
+assert.equal(
+  session.pyodide.runPython(`
+from cropsimpy.core import acceleration, fortran
+from cropsimpy.crops import utils
+from cropsimpy.crops.crgro import _power
+acceleration.ENABLED and fortran.single is acceleration.native.single and (
+    utils.tabex_real is acceleration.native.tabex_real and _power.exp_real is acceleration.native.exp_real
+)
+`),
+  true,
+  "The Web IDE must load and use the Pyodide extension",
+);
+console.log(`PASS Pyodide accelerator: ${wasmWheel}`);
 
 /* The examples in the docstrings, read from the installed package. */
 const fromDocstrings = JSON.parse(
