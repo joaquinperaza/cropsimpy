@@ -31,6 +31,12 @@ COPY website/ide/examples/ ./website/ide/examples/
 COPY tests/data/inputs/KSAS8101.WHX tests/data/inputs/IEBR8201.BAX tests/data/inputs/UFGA8201.MZX ./tests/data/inputs/
 COPY tests/data/soybean/CLMO8501/CLMO8501.SBX ./tests/data/soybean/CLMO8501/
 COPY tests/data/canola/NOTH1201/NOTH1201.CNX ./tests/data/canola/NOTH1201/
+# The catalog uses the exact genotype files distributed below.
+COPY tests/data/inputs/WHCER048.CUL tests/data/inputs/WHCER048.ECO \
+     tests/data/inputs/BACER048.CUL tests/data/inputs/BACER048.ECO \
+     tests/data/inputs/MZCER048.CUL tests/data/inputs/MZCER048.ECO \
+     tests/data/inputs/SBGRO048.CUL tests/data/inputs/SBGRO048.ECO \
+     tests/data/inputs/CNGRO048.CUL tests/data/inputs/CNGRO048.ECO ./tests/data/inputs/
 COPY website/overrides ./website/overrides
 RUN pip wheel --no-cache-dir --disable-pip-version-check --no-deps --wheel-dir /wheel . \
  && python website/build_reference.py /wheel \

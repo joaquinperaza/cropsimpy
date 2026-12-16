@@ -166,3 +166,89 @@ test("exported Qwen profiles preserve legacy MCP schemas and keep SDK edit revis
     }
   }
 });
+
+test("weeks after sowing use independent weather windows, while a preceding crop still uses a sequence", async t => {
+  mockFetch(t);
+  const { files } = workspace(t);
+  const guide = question => sdkContext({ question, agent: true }, runtime, files);
+  for (const question of [
+    "Compare 50% shade in weeks after sowing until harvest on wheat / miaze and canola. Mark anthesis.",
+    "Compará el sombreo en trigo, maíz y colza cada semana después de la siembra.",
+  ]) {
+    const sdk = await guide(question);
+    assert.ok(sdk.length <= 4000);
+    assert.doesNotMatch(sdk, /crop_sequence|Session\("Q"\)/);
+    for (const item of ["KSAS8101.WHX", "UFGA8201.MZX", "NOTH1201.CNX", "srad", "from_yrdoy",
+      "PDAT", "ADAT", "HDAT", "deepcopy", "range(0,D,7)", "plt.subplots", "(a-p).days/7"]) assert.ok(sdk.includes(item), item);
+  }
+  for (const question of ["Compare wheat after maize and soybean", "Soja y maíz, comparar el trigo siguiente",
+    "Compará trigo tras la soja", "Maize followed by wheat"]) {
+    assert.match(await guide(question), /Session\("Q"\)/);
+  }
+});
+
+test("weather follow-ups inherit the previous crops and date logic without copying previous replies", async t => {
+  mockFetch(t);
+  const history = [
+    { text: "Rendimiento del trigo con reducciones de radiación en cada tercio" }, { text: "private previous result" },
+    { text: "Ahora lo mismo para maíz y canola en el mismo panel" }, { text: "private previous result" },
+  ];
+  const { files } = workspace(t);
+  const sdk = await sdkContext({ question: "Ahora usaste el largo del clima como largo del ciclo", history, agent: true }, runtime, files);
+  assert.doesNotMatch(sdk, /private previous|crop_sequence|Available new Python path/);
+  assert.match(sdk, /edit_active/);
+  assert.match(sdk, /radiation reduction/);
+  assert.doesNotMatch(sdk, /\(a-p\).days\/7/);
+  for (const item of ["KSAS8101.WHX", "UFGA8201.MZX", "NOTH1201.CNX", "(h-p).days+1", "i*D//k", "day.date-p"]) {
+    assert.ok(sdk.includes(item), item);
+  }
+  const fresh = await sdkContext({ question: "Simulá cebada", history, agent: true }, runtime, files);
+  assert.match(fresh, /IEBR8201.BAX/);
+  assert.match(fresh, /Available new Python path/);
+  assert.doesNotMatch(fresh, /KSAS8101|NOTH1201|UFGA8201/);
+});
+
+test("open cultivar comparisons select a usable crop and expose SDK-verified IDs with their ecotypes", async t => {
+  mockFetch(t);
+  const { files } = workspace(t);
+  const guide = question => sdkContext({ question, agent: true }, runtime, files);
+  const sdk = await guide("Compare the response to N for 3 cultivars of whatever crop you have");
+  const example = index.entries.find(e => e.crop === "maize" && e.setup);
+  assert.ok(sdk.includes(example.setup));
+  for (const {id, name, eco} of example.cultivars.slice(0, 3)) {
+    for (const field of [id, name, eco]) assert.ok(sdk.includes(field), field);
+  }
+  assert.ok(sdk.length <= 4000);
+  assert.match(sdk, /famn/);
+  assert.match(sdk, /University of Florida/);
+  assert.match(sdk, /Recorded irrigation 13 mm/);
+  assert.match(sdk, /app.famn = target - applied/);
+  assert.match(sdk, /NICM/);
+  assert.match(sdk, /sum\(original\[:i\+1\]\)\/total/);
+  assert.match(sdk, /assert abs\(s\["NICM"\] - rate\)/);
+  assert.doesNotMatch(sdk, /control.general.sdate = min/);
+  const explicit = await guide("Simulá la respuesta al N de cualquier variedad de colza");
+  assert.match(explicit, /NOTH1201.CNX/);
+  assert.doesNotMatch(explicit, /UFGA8201/);
+});
+
+test("new tasks, weekly planting dates and flowering-time fertilizer stay independent of shade and rotations", async t => {
+  mockFetch(t);
+  const { files } = workspace(t);
+  const guide = (question, history = []) => sdkContext({ question, history, agent: true }, runtime, files);
+  const history = [{ text: "Rotación de soja y trigo" }, { text: "OK" }];
+  const maize = await guide("Ahora simulá solo maíz con distintas dosis de N", history);
+  assert.match(maize, /UFGA8201.MZX/);
+  assert.doesNotMatch(maize, /Session\("Q"\)|CLMO8501|KSAS8101/);
+  for (const prompt of ["Soja y luego trigo", "Primero maíz y después trigo"]) {
+    assert.match(await guide(prompt), /Session\("Q"\)/);
+  }
+  const dates = await guide("Compará una fecha de siembra por semana en maíz");
+  assert.match(dates, /control.general.sdate = min/);
+  assert.doesNotMatch(dates, /day.srad/);
+  const flowers = await guide("Tres dosis de N en la semana de la floración del maíz");
+  assert.match(flowers, /sum\(original\[:i\+1\]\)\/total/);
+  assert.doesNotMatch(flowers, /day.srad/);
+  assert.doesNotMatch(await guide("Tres cultivares de arroz, elegí cualquier variedad, con distintas dosis de N"), /UFGA8201/);
+  assert.match(await guide("Tres cultivares de soja con distintas dosis de N"), /no fertilizer level/);
+});

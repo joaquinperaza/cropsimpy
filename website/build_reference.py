@@ -135,6 +135,37 @@ def example_setup(source):
     return "\n".join(setup)
 
 
+def example_cultivars(cul, eco):
+    """Offer up to six distinct named cultivars in the order of this example's CUL."""
+    from cropsimpy.crops.genotype import Cultivar, Ecotype
+
+    # The SDK loads one VAR# at a time. Discover just those IDs in the bundled
+    # file and let the same SDK as the IDE read the records and coefficients.
+    ids = re.findall(r"^([A-Za-z0-9]{6})[ \t]", cul.read_text(encoding="latin-1"), re.M)
+    generic = re.compile(r"\b(?:DEFAULT|DFAULT|MINIMA|MAXIMA|GENERIC|GROUP|GDD|SEASON)\b", re.I)
+    result = []
+    names = set()
+    for identifier in dict.fromkeys(ids):
+        variety = Cultivar.from_cul(cul, identifier)
+        name = variety.name.casefold()
+        if not name or name in names or generic.search(name) or not variety.coefficients:
+            continue
+        if not variety.eco or variety.eco == "DFAULT":
+            continue
+        try:
+            ecotype = Ecotype.from_eco(eco, variety.eco)
+        except KeyError:
+            continue
+        # CROPGRO may return DFAULT when the requested ecotype is missing.
+        if ecotype.id != variety.eco or not ecotype.coefficients:
+            continue
+        result.append({"id": variety.id, "name": variety.name, "eco": ecotype.id})
+        names.add(name)
+        if len(result) == 6:
+            break
+    return result
+
+
 def example_baselines():
     """Summarize the bundled FileX records before any script modifies them."""
     from cropsimpy.core.dates import from_yrdoy
@@ -153,6 +184,8 @@ def example_baselines():
         general = exp.simulation_control(t.sm).general
         start = from_yrdoy(simulation_start(exp, t))
         initial = exp.initial_condition(t.ic)
+        irrigation = exp.irrigation(t.mi) if t.mi else None
+        recorded_mm = sum(event.irval or 0 for event in irrigation.events) if irrigation else 0
         fertilizer = exp.fertilizer(t.mf)
         applications = fertilizer.applications if fertilizer else []
         # A recorded zero dose and an absent fertilizer level are different inputs.
@@ -162,9 +195,9 @@ def example_baselines():
             doses.append(f"{app.famn:g} on {when}")
         total = sum(app.famn for app in applications)
         text = (
-            f"Unmodified {path.name}, treatment n={t.n} "
+            f"Unmodified {path.name} at {exp.general.site.strip()}, treatment n={t.n} "
             f"(SM={t.sm}, IC={t.ic}, MP={t.mp}, MF={t.mf}, MI={t.mi}, CU={t.cu}). "
-            f"START={general.start}, SDATE={general.sdate}, simulation starts {start}. "
+            f"Recorded irrigation {recorded_mm:g} mm. START={general.start}, SDATE={general.sdate}, simulation starts {start}. "
             f"Soil ICDAT={initial.icdat if initial else 'absent'}, planting PDATE={exp.planting(t.mp).pdate}. "
             f"Recorded fertilizer total {total:g} kg N/ha. Applications (kg N/ha): {', '.join(doses) or 'none'}."
         )
@@ -184,6 +217,8 @@ def build(folder):
         if not name.split(".")[-1].startswith("_"):
             entries.extend(docs(importlib.import_module(name)))
     baselines = example_baselines()
+    inputs = ROOT / "tests/data/inputs"
+    catalog = {}
     for sample in json.loads((EXAMPLES / "examples.json").read_text(encoding="utf-8"))["examples"]:
         filename = sample["file"]
         summary = " ".join(sample[k] for k in ("crop", "topic", "title", "description"))
@@ -195,6 +230,11 @@ def build(folder):
         example["crop"] = sample["crop"]
         if setup := example_setup(source):
             example["setup"] = setup
+            genotypes = {Path(a).suffix: a for a in assets if repr("data/" + a) in setup}
+            pair = (inputs / genotypes[".CUL"], inputs / genotypes[".ECO"])
+            if pair not in catalog:
+                catalog[pair] = example_cultivars(*pair)
+            example["cultivars"] = catalog[pair]
             for path, baseline in baselines.items():
                 if f"Experiment.from_filex({path!r})" in setup:
                     example["baseline"] = baseline

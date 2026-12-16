@@ -256,3 +256,35 @@ test("rewrite only a fully read, still current script and keep one undo step", a
   await assert.rejects(write(current.revision), /revision/);
   await assert.rejects(call("replace_text", { path, before: "sqrt(81)", after: "sqrt(81)" }), /would not change/);
 });
+
+test("Qwen can replace only an unchanged new draft, even if the draft exceeds the read limit", async () => {
+  const { call, runtime, openFile } = fixture();
+  runtime.cropyEndpoint = "http://127.0.0.1:18766/v1/chat";
+  const script = "print(1)\n".repeat(900);
+  const path = "new.py";
+  const { revision } = await call("write_file", { path, content: script });
+  assert.ok(revision);
+  await call("write_file", { path, content: "print(2)", revision });
+  assert.equal(openFile(path).source, "print(2)");
+  await assert.rejects(call("write_file", { path, content: "print(3)", revision }));
+  const other = await call("write_file", { path: "another.py", content: script });
+  openFile(other.path).source = "user change";
+  await assert.rejects(call("write_file", { path: other.path, content: "print(4)", revision: other.revision }),
+    /changed since/);
+  assert.equal(openFile(other.path).source, "user change");
+});
+
+test("a compact Python script can be read in full without relaxing explicit ranges or the size cap", async () => {
+  const path = "analysis.py", script = "# example\n".repeat(180);
+  const { call } = fixture({ [path]: script, "long.py": script.repeat(4) });
+  const whole = await call("read_file", { path });
+  assert.equal(whole.content, script);
+  assert.ok(whole.revision);
+  const part = await call("read_file", { path, max_lines: 120 });
+  assert.equal(part.next_line, 121);
+  assert.equal(part.revision, undefined);
+  const large = await call("read_file", { path: "long.py" });
+  assert.equal(large.truncated, true);
+  assert.ok(large.content.length <= 5000);
+  assert.equal(large.revision, undefined);
+});

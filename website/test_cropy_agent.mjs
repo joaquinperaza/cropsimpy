@@ -406,3 +406,22 @@ test("Qwen cannot preplan a rewrite in the same batch as the read", async () => 
   assert.match(responses(requests[1])[1].response.error, /read_file/);
   assert.deepEqual(writes, [{ path, content: "updated", revision: "local" }]);
 });
+
+test("Cropy can finish its own draft on the next round without sending a revision to Qwen", async () => {
+  const path = "draft.py", revision = crypto.randomUUID(), written = [];
+  const requests = await qwenSteps({
+    write_file(args) {
+      written.push(args);
+      return written.length === 1 ? { path, revision } : { path };
+    },
+  }, [
+    [call("new", "write_file", { intent: "create_script", path, content: "pass" }),
+      call("batch", "write_file", { path, content: "print(0)" })],
+    call("complete", "write_file", { path, content: "print(1)" }),
+    call("duplicate", "write_file", { path, content: "print(2)" }),
+  ]);
+  assert.deepEqual(written, [{ path, content: "pass" }, { path, content: "print(1)", revision }]);
+  assert.ok(!JSON.stringify(requests).includes(revision));
+  assert.match(responses(requests[1])[1].response.error, /read_file/);
+  assert.match(responses(requests[3])[0].response.error, /read_file/);
+});

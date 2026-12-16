@@ -146,6 +146,13 @@ export async function runAgent({ keys, mcp, payload, signal, onTool, onSaved, ac
     }
     if (result.ok !== false && edits.has(name) && result.path) {
       revisions.delete(result.path);
+      if (keys.qwen && name === "write_file") {
+        const { revision, ...publicResult } = result;
+        result = publicResult;
+        if (creating && result.path === path && typeof revision === "string") {
+          revisions.set(path, { revision, round });
+        }
+      }
       // copy_example may choose a free name with a suffix. Only its returned path is editable.
       if (keys.qwen && (intent === "create_script" || intent === "create") && /\.py$/i.test(result.path) &&
           (name === "copy_example" || name === "write_file")) newScripts.add(result.path);
@@ -160,7 +167,12 @@ export async function runAgent({ keys, mcp, payload, signal, onTool, onSaved, ac
         onSaved?.(changed);
       }
     }
-    if (writePending() && reads >= (keys.qwen ? 3 : 4)) result.next = savePrompt();
+    if (keys.qwen && intent === "edit_active" && !saved && name === "read_file" &&
+        path === activePath && script && result.ok !== false) {
+      result.next = revisions.has(path)
+        ? "Complete script. Edit this exact path with write_file or replace_text, then run_file."
+        : "Excerpt only. Use replace_text with a unique match on this path. Do not rewrite the whole file.";
+    } else if (writePending() && reads >= (keys.qwen ? 3 : 4)) result.next = savePrompt();
     return result;
   }
 

@@ -70,11 +70,14 @@ export function workspaceTools({ workspace, tabs, active, openFile, inputs, pyth
     return bytes;
   }
 
-  // Issue a revision only for a whole script that the model actually read this turn.
+  // Only a full read or a newly created, exact draft can bind a revision.
   // A partial excerpt or a changed buffer must never authorize a whole-file rewrite.
   const reads = new Map();
   function readScript(path, source, args) {
-    const page = excerpt(path, source, args);
+    // Compact scripts often exceed 120 lines. Let the existing 5000-character
+    // cap bound a default script read, while honoring explicit excerpts.
+    const page = excerpt(path, source, /\.py$/i.test(path) && !args.max_lines
+      ? { ...args, max_lines: 5000 } : args);
     if (/\.py$/i.test(path) && page.start_line === 1 && !page.truncated) {
       page.revision = crypto.randomUUID();
       reads.set(path, { revision: page.revision, content: page.content });
@@ -242,7 +245,14 @@ export function workspaceTools({ workspace, tabs, active, openFile, inputs, pyth
         }
       }
       const result = await create(path, content, signal);
-      openFile(path);
+      const tab = openFile(path);
+      // Cropy already knows the complete text it just created. Bind only this
+      // draft, never a copied example, pre-existing file or changed editor.
+      if (runtime.cropyEndpoint && /\.py$/i.test(path) && tab?.model?.getValue() === content &&
+          workspace.readText(path) === content) {
+        result.revision = crypto.randomUUID();
+        reads.set(path, { revision: result.revision, content });
+      }
       return result;
     },
 
