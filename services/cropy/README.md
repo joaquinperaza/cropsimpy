@@ -76,8 +76,8 @@ validates the proof with Cloudflare and issues an IP-bound, signed 30-minute
 bearer kept only in page memory. A renewal requires another valid proof.
 
 Before publishing the IDE, set the GitHub Actions **variable**
-`CROPY_TURNSTILE_SITEKEY` to the public sitekey only. Leave it unset to
-preserve the previous build. Never publish the private Turnstile key, session
+`CROPY_TURNSTILE_SITEKEY` to the public sitekey only. The official web build
+fails if the sitekey is missing or malformed. Never publish the private Turnstile key, session
 signing key or tunnel token. The public adapter is web-only. Validate the live
 widget from the authorized IDE hostname during a controlled rollout.
 The web agent shows the exact code and checks for concurrent edits on each

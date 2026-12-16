@@ -79,8 +79,11 @@ unavailable, the key lasts only for the session. Chat history and keys stay out 
 
 ### Preview builds
 
-The official 0.x preview workflows on main include the shared keys from
-`GEMINI_APIKEYS` in the public site and desktop downloads. Anyone can read and
+For a web-only deployment, include `[web-only]` in the head commit message
+on main to skip the desktop workflow. The public Web IDE uses Qwen with Turnstile.
+
+Official 0.x desktop previews built on main include the shared keys from
+`GEMINI_APIKEYS` in the installers. Anyone can read and
 reuse them, including from previous downloads. Only use credentials intended
 for public distribution. Removing a key from a later build does not revoke it.
 Source builds and pull requests start without shared credentials.

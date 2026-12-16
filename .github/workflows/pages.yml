@@ -51,7 +51,6 @@ jobs:
           (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         env:
           CROPY_TURNSTILE_SITEKEY: ${{ vars.CROPY_TURNSTILE_SITEKEY }}
-          GEMINI_APIKEYS: ${{ !vars.CROPY_TURNSTILE_SITEKEY && secrets.GEMINI_APIKEYS || '' }}
         run: python3 website/configure_cropy_preview.py web
       - uses: actions/upload-pages-artifact@v3
         with:

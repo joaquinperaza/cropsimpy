@@ -29,6 +29,8 @@ permissions:
 
 jobs:
   build:
+    # A web-only rollout must leave the current installer downloads intact.
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[web-only]')
     name: CPython · ${{ matrix.name }}
     strategy:
       fail-fast: false

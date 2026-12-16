@@ -8,7 +8,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 TARGETS = {
-    "web": ROOT / "public/ide/cropy-access.js",
     "desktop": ROOT / "desktop/build/site/ide/cropy-access.js",
 }
 
@@ -66,7 +65,7 @@ def configure_qwen(public, sitekey):
 
 if __name__ == "__main__":
     sitekey = os.environ.get("CROPY_TURNSTILE_SITEKEY", "").strip()
-    if sys.argv[1] == "web" and sitekey:
+    if sys.argv[1] == "web":
         configure_qwen(ROOT / "public", sitekey)
     else:
         configure(TARGETS[sys.argv[1]], os.environ.get("GEMINI_APIKEYS", ""))

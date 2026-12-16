@@ -119,12 +119,12 @@ Open **Cropy** on the right and choose how you want help.
 - **Chat** answers questions without running Python or changing files on its own.
   Use **Include** to share selected text or a form record. Check **Preview context**
   before sending. For a large table, select the rows you want to discuss.
-- **Agent** can carry out several steps from one request. Its 13 local MCP tools
-  let it find and read files, search and copy examples, create inputs, open forms,
-  search this build’s Python API, sample CSV files, edit scripts and run Python. It can check the result and correct an error without
-  asking you to approve each step.
+- **Agent** can read and edit workspace files, copy examples, create inputs and
+  run Python. In the Web IDE, it can also look up the installed cropsimpy API
+  and sample a large CSV. Review the proposed script before each run and choose
+  **Run once** or **Cancel**. Cancelling leaves any edits already saved in place.
 
-**Paste an image.** Click the message box and press ++ctrl+v++ (Mac ++cmd+v++) to
+**Paste an image in the Web IDE.** Click the message box and press ++ctrl+v++ (Mac ++cmd+v++) to
 attach a screenshot, plot or photo. You can add up to three images. Check the
 thumbnails and use **×** to remove an image before sending. For example, paste
 a chart and ask “What do these axes mean?” or ask **Agent** to fix an error
@@ -148,49 +148,44 @@ the task. Changes already made remain in the workspace.
 change files, and desktop scripts run with your computer account’s permissions.
 Check inputs, units and results before using them for field decisions.
 
-### Private Qwen preview
+### Web IDE with Qwen
 
-When the panel shows **Qwen 3.6 · 27B**, Cropy uses the configured private server.
-You can send a question without a Google key. The server receives your message,
-images and selected excerpts. Agent can also share file names, data samples,
-tool results and errors. Python runs on your device. In this preview, a busy GPU
-can delay a task. Try again once it is available.
+The [Web IDE](https://cropsimpy.agronomia.uy/ide/) uses **Qwen 3.6 · 27B**.
+You can ask a question without an account or API key. Complete the Cloudflare Turnstile check if prompted.
+A verified session lasts 30 minutes. The browser may ask you to verify again.
 
-The server keeps active tool conversations in memory for up to 20 minutes between
-steps. A successful correction can enable a shared troubleshooting tip for that
-build. The tips come from a reviewed list. They contain no user code or file names.
-The preview limits new requests to 20 per minute and 120 per hour per address.
-More than ten unrelated questions from an IP address in a rolling hour pause
-access from that address for an hour. Tool calls do not count. Everyone using
-the same SSH tunnel shares these limits.
+The Cropy server receives your question, recent chat, pasted images and selected
+excerpts. Agent may also send file names, data samples, tool results and errors.
+Python runs in your browser and can use the network. Keep sensitive data out of
+the chat and workspace.
 
-### Gemini previews
+The server keeps an active task in memory for up to 20 minutes between steps.
+A successful correction can enable a shared tip from a reviewed list. Tips
+contain no user code or file names.
 
-**What Google receives.** In builds marked **Gemini**, Cropy sends your request, pasted images, recent chat and selected
-excerpts directly to Google Gemini. Agent includes the active filename when
-available and can also send other file names, excerpts it
-reads and short run outputs or errors. On the free tier, Google uses inputs and
-replies to improve its products, and human reviewers may read them. Keep private
-farm data, personal details and credentials out of the chat and Agent workspace.
+Each IP address can send **5 new questions per minute and 40 per hour**.
+Tool calls within a task do not count as new questions. An eleventh unrelated
+question within an hour pauses access for one hour for everyone sharing that
+IP address. If the server is busy, wait a moment and try again.
 
-**Getting started.** In the public 0.x previews, open Cropy and send a question.
-The IDE tries the shared access included in the preview. If it asks for a key, you
-can try again later or [get a Gemini API key](https://aistudio.google.com/apikey).
-Paste your key and select **Use key & send**. The IDE remembers it on this device
-and uses it for future requests until you select **Forget key**.
+### Desktop previews with Gemini
 
-Each browser profile and the desktop app keep separate copies. **Forget key** removes
-the local copy. The key and chat history stay out of workspace ZIPs and Drive shares.
+On desktop, Agent can run Python without a separate prompt for each script.
+If the panel shows **Gemini**, Cropy sends questions, recent chat and excerpts
+directly to Google. Agent may also send file names, tool results and errors.
+Google may use free-tier requests and replies to improve its products, and
+human reviewers may read them.
 
-The Web IDE encrypts the key in the browser’s IndexedDB. Code running on the same
-site can still use it. The desktop IDE uses the operating system’s key store through
-Electron’s `safeStorage`. If protected storage is unavailable, the key lasts only
-for the current session.
+Send a question to try the shared access included in the desktop preview. If
+the IDE asks for a key, try again later or [get a Gemini API key](https://aistudio.google.com/apikey).
+Paste it and select **Use key & send**. The app uses your operating system’s
+key store when available. Otherwise, the key lasts for the current session.
+Select **Forget key** to remove a saved key. The IDE keeps this key and chat
+history out of workspace ZIPs.
 
-When you use a personal key, your Google project’s quota applies. Under
-[Google’s terms](https://ai.google.dev/gemini-api/terms), the assistant is for
-professional or business use by adults (18+) in [supported regions](https://ai.google.dev/gemini-api/docs/available-regions).
-The free service excludes the European Economic Area, Switzerland and the UK.
+A personal key uses your Google project’s quota. Check [Google’s terms](https://ai.google.dev/gemini-api/terms)
+and [regional availability](https://ai.google.dev/gemini-api/docs/available-regions)
+before using Gemini.
 
 ## Examples
 
@@ -238,18 +233,18 @@ dialog to keep the current workspace. To add files to it, use **Upload**.
 
 ### Convert a large weather CSV
 
-Use **File › Upload** or drop a CSV or TSV into the explorer. The IDE links files of
-8 MiB or more under `linked/` for the current session. Python can read the complete
+In the Web IDE, use **Upload** or drop a CSV or TSV into the explorer. The
+IDE links files of 8 MiB or more under `linked/` for the current session. Python can read the complete
 file with `open("linked/observations.csv")`. The preview shows a short sample.
 Select the original file again after a reload. Linked inputs stay out of ZIP backups
-and Drive shares. Generated files and scripts are included. On desktop, allow space
-for a temporary copy of each linked input.
+and Drive shares. Saved scripts and generated outputs are included.
 
-In the Qwen preview, enable **Agent** and ask “Convert the linked file to WTH and
-cropsimpy JSON. Save and run a script. Tell me how many stations and days it contains.”
+Enable **Agent** and ask “Convert the linked file to WTH and cropsimpy JSON.
+Save and run a script. Tell me how many stations and days it contains.”
 Specify the units, time zone and whether rainfall is cumulative or per interval.
-Check that the script maps your columns correctly. Cropy can inspect a few rows
-from the start and end without sending the whole file to the model.
+Cropy can inspect samples from the start and end of the file. Before selecting
+**Run once**, check the column mapping, unit conversions and any network calls.
+Python reads the full file locally. Samples and script output may reach Cropy.
 
 The bundled `weather_stream.py` helper supports daily records and fixed local days
 with 24 complete hourly intervals. Sort by station, date and hour. It checks for
