@@ -24,6 +24,7 @@ HOST = "cropy.agronomia.uy"
 TTL = 1800
 CHAT = "/v1/chat"
 SESSION = "/v1/session"
+QUEUE = "/v1/queue"
 KEYS = Path("/run/keys")
 CORS = [(b"access-control-allow-origin", ORIGIN.encode()),
         (b"access-control-allow-methods", b"POST, OPTIONS"),
@@ -164,7 +165,7 @@ class App:
 
     async def handle(self, scope, receive):
         path = scope["path"]
-        if path not in (CHAT, SESSION) or scope.get("query_string"):
+        if path not in (CHAT, SESSION, QUEUE) or scope.get("query_string"):
             raise Rejected(404, "Not found.")
         ip, headers = await asyncio.to_thread(address, scope)
         if scope["method"] == "OPTIONS":
@@ -187,6 +188,12 @@ class App:
             return 200, session
 
         sid = self.sessions.validate(ip, auth)
+        if path == QUEUE:
+            # Never accept a caller-selected task or session. Polling skips
+            # SQLite, Turnstile, model inference and question counters.
+            if await read_json(receive, 64):
+                raise Rejected(400, "Queue requests require an empty JSON object.")
+            return 200, {"position": self.gateway.position(ip, sid)}
         self.gateway.policy.check("session:" + sid)
         body = await read_json(receive, 7*1024*1024)
         abort = threading.Event()

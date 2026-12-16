@@ -71,7 +71,7 @@ Create a remotely managed Cloudflare Tunnel with the published application
 header and Cloudflare client IP header. Use a managed Turnstile widget for
 `cropsimpy.agronomia.uy`. The API enforces this hostname, the action `cropy`,
 the HTTPS origin and the tunnel peer. Only POST and OPTIONS are served on
-`/v1/session` and `/v1/chat`. A browser first completes Turnstile. The API
+`/v1/session`, `/v1/chat` and `/v1/queue`. A browser first completes Turnstile. The API
 validates the proof with Cloudflare and issues an IP-bound, signed 30-minute
 bearer kept only in page memory. A renewal requires another valid proof.
 
@@ -88,8 +88,11 @@ Each verified session can start five questions per minute and 40 per hour.
 The service also limits new questions and verification attempts to 60 each
 per minute globally. The GPU serves one request at a time. Up to ten requests
 from different sessions wait in arrival order for at most 60 seconds. A task
-has 180 seconds of cumulative
-GPU time across all model rounds and each HTTP call has a 105-second deadline.
+has 180 seconds of cumulative GPU time across all model rounds and each HTTP
+call has a 105-second deadline. During a chat request the IDE can POST `{}` to
+`/v1/queue` with the same bearer to check its position. A positive integer
+is the place in line, zero means processing and null means no pending request.
+The check does not load Qwen or count against the question limit.
 Tool continuations require the same session and IP. They do not consume new
 question credits. The eleventh unrelated question in a rolling hour pauses
 only that session for one hour. The IP address binds the bearer and tool

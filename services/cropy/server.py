@@ -36,6 +36,15 @@ class Slot:
         with self.condition:
             return self.current is not None
 
+    def position(self, owner):
+        """Return only this session's place. Zero owns the GPU slot, one waits next."""
+        with self.condition:
+            if self.current == owner:
+                return 0
+            if owner in self.waiting:
+                return self.waiting.index(owner) + 1
+            return None
+
     @contextmanager
     def hold(self, owner, connection):
         with self.condition:
@@ -151,11 +160,17 @@ class Gateway:
             now = time.monotonic()
             self.turns = {k: v for k, v in self.turns.items() if v[0] > now}
 
-    def request(self, ip, data, connection=None, *, session=None):
+    def owner(self, ip, session):
         # The HTTP adapter authenticates this identity. Never use a session from the JSON body.
         if self.public and (not isinstance(session, str) or not 1 <= len(session) <= 4096):
             raise Rejected(401, "A valid Cropy session is required.")
-        owner = (ip, hashlib.sha256(session.encode()).digest() if self.public else None)
+        return ip, hashlib.sha256(session.encode()).digest() if self.public else None
+
+    def position(self, ip, session):
+        return self.slot.position(self.owner(ip, session))
+
+    def request(self, ip, data, connection=None, *, session=None):
+        owner = self.owner(ip, session)
         require(isinstance(data, dict))
         # Addresses can be shared by a classroom or carrier. Only the signed
         # session owns public quotas. The address still binds continuation tokens.

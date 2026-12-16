@@ -184,6 +184,11 @@ class PublicLimits(unittest.TestCase):
                     tasks.append(pool.submit(self.request, dict(ASK, question=f"Question {i}"),
                                              IP, f"s-{i}"))
                     self.wait_for_count(i)
+                    self.assertEqual(self.gateway.position(IP, "session"), 0)
+                    self.assertEqual(self.gateway.position(IP, f"s-{i}"), i)
+                    self.assertEqual(self.gateway.position(IP, "s-1"), 1)
+                    self.assertIsNone(self.gateway.position(IP, "not-queued"))
+                    self.assertIsNone(self.gateway.position("192.0.2.99", "s-1"))
                     if i == 1:
                         self.rejected(429, session="s-1", ip="192.0.2.20")
                         self.rejected(429, session="s-1")
@@ -194,6 +199,39 @@ class PublicLimits(unittest.TestCase):
                 task.result(timeout=2)
         self.assertEqual(order, [str(i) for i in range(11)])
         self.assertFalse(self.gateway.slot.waiting)
+        self.assertIsNone(self.gateway.position(IP, "session"))
+        self.assertIsNone(self.gateway.position(IP, "s-10"))
+
+    def test_positions_advance_on_cancellation_and_dispatch(self):
+        slot = self.gateway.slot
+        cancelled, active, release = threading.Event(), threading.Event(), threading.Event()
+
+        def hold_second():
+            with slot.hold(self.gateway.owner(IP, "second"), None):
+                active.set()
+                release.wait(2)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            with slot.hold(self.gateway.owner(IP, "first"), None):
+                skipped = pool.submit(self.request, session="cancelled", connection=cancelled)
+                self.wait_for_count(1)
+                second = pool.submit(hold_second)
+                self.wait_for_count(2)
+                self.assertEqual(self.gateway.position(IP, "second"), 2)
+                cancelled.set()
+                with self.assertRaises(ConnectionAbortedError):
+                    skipped.result(timeout=1)
+                self.assertIsNone(self.gateway.position(IP, "cancelled"))
+                self.assertEqual(self.gateway.position(IP, "second"), 1)
+            try:
+                self.assertTrue(active.wait(1))
+                self.assertEqual(self.gateway.position(IP, "second"), 0)
+            finally:
+                release.set()
+            second.result(timeout=1)
+        self.assertIsNone(self.gateway.position(IP, "second"))
+        self.gpu.chat.assert_not_called()
+        self.gpu.cancel.assert_not_called()
 
     def test_queue_timeout_and_disconnect_leave_current_owner_alone(self):
         stopped = threading.Event()

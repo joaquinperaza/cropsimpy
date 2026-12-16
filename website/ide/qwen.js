@@ -30,24 +30,74 @@ function start(request, runtime, agent) {
   return { question, history, context, images, build, agent };
 }
 
-export function qwenSession(endpoint, runtime, slot) {
+// Each HTTP attempt owns its own poller. Queue checks share the existing bearer
+// and never renew it, resend a question or advance an Agent task.
+function watchQueue(headers, signal, status) {
+  const previous = status.textContent;
+  let shown = previous;
+  const active = new AbortController();
+  function display(text) {
+    if (status.textContent !== shown || shown === text) return;
+    status.textContent = shown = text;
+  }
+  function stop() {
+    if (active.signal.aborted) return;
+    clearTimeout(timer);
+    signal.removeEventListener("abort", stop);
+    active.abort();
+    display(previous);
+  }
+  async function poll() {
+    if (active.signal.aborted) return;
+    try {
+      const response = await fetch("https://cropy.agronomia.uy/v1/queue", {
+        method: "POST", credentials: "omit", redirect: "error", cache: "no-store",
+        headers, body: "{}", signal: AbortSignal.any([active.signal, AbortSignal.timeout(5000)]),
+      });
+      if (!response.ok) return stop();
+      const { position } = await response.json();
+      if (active.signal.aborted) return;
+      if (position === 0) {
+        display("Processing…");
+        return; // This inference already owns the GPU.
+      }
+      if (position === null) display(previous);
+      else if (Number.isSafeInteger(position) && position > 0 && position <= 10) {
+        display("In queue · #" + position + (position === 1 ? " (next)" : ""));
+      } else return stop();
+    } catch {
+      // An unavailable status endpoint must never interrupt a working chat.
+      return stop();
+    }
+    timer = setTimeout(poll, 2500);
+  }
+  let timer = setTimeout(poll, 1000);
+  signal.addEventListener("abort", stop, { once: true });
+  return stop;
+}
+
+export function qwenSession(endpoint, runtime, slot, status) {
   const authorize = endpoint === publicChat ? webSession(runtime.cropySitekey, slot) : null;
   const sessions = new WeakMap();
   async function send(body, signal, retries = 2, renewed = false) {
     signal?.throwIfAborted();
     const headers = { "Content-Type": "application/json" };
     if (authorize) headers.Authorization = "Bearer " + await authorize(signal);
-    let response;
+    signal?.throwIfAborted();
+    const timeout = AbortSignal.timeout(320000);
+    const request = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    const stopQueue = authorize && status ? watchQueue(headers, request, status) : null;
+    let response, result;
     try {
-      const timeout = AbortSignal.timeout(320000);
       response = await fetch(endpoint, { method: "POST", credentials: "omit", redirect: "error",
-        headers, body: JSON.stringify(body),
-        signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
+        headers, body: JSON.stringify(body), signal: request });
+      result = await response.json().catch(() => null);
     } catch {
       signal?.throwIfAborted();
       throw new Error("Could not reach Cropy on the Qwen server. Check the connection and retry.");
+    } finally {
+      stopQueue?.();
     }
-    const result = await response.json().catch(() => null);
     signal?.throwIfAborted();
     if (authorize && response.status === 401) {
       if (renewed) throw new Error("Cropy could not verify this session. Please retry.");

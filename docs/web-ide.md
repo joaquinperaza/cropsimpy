@@ -169,7 +169,9 @@ within a task do not count as new questions. An eleventh unrelated question
 within an hour pauses only that session for one hour.
 
 Qwen processes one request at a time. Up to 10 more requests can wait in
-arrival order for up to 60 seconds. If the queue is full or the wait expires,
+arrival order for up to 60 seconds. The chat shows your place in line.
+**#1** means you are next. **Processing** means Qwen has started your turn.
+Use **Stop** to leave the queue. If the queue is full or the wait expires,
 try again in a moment.
 
 ### Desktop previews with Gemini

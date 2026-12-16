@@ -33,7 +33,7 @@ export function createAssistant(params) {
   const send = button("Send", submit);
   send.className = "input-primary";
   const verification = el("div", { class: "chat-verification", "aria-label": "Verify your browser" });
-  const keys = endpoint ? qwenSession(endpoint, params.runtime, verification) : sessionKeys(previewKeys);
+  const keys = endpoint ? qwenSession(endpoint, params.runtime, verification, status) : sessionKeys(previewKeys);
   const keyInput = el("input", { type: "password", autocomplete: "off", spellcheck: "false",
     "aria-label": "Gemini API key", placeholder: "Paste your Gemini API key" });
   // Password fields collapse newlines. Retain separate pasted lines only until submit.

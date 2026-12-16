@@ -114,7 +114,7 @@ test("public Qwen requires the exact IDE origin, gateway and widget sitekey", ()
   assert.throws(() => qwenEndpoint({ ...hosted, cropySitekey: "" }, site));
 });
 
-function browser(t, solve = options => options.callback("verified")) {
+function browser(t, solve = options => options.callback("verified"), status) {
   const slot = { append() {}, ownerDocument: { createElement: () => ({ remove() {} }) } };
   const turnstile = { render(_node, options) {
     assert.equal(options.sitekey, hosted.cropySitekey);
@@ -125,7 +125,7 @@ function browser(t, solve = options => options.callback("verified")) {
   globalThis.window = { turnstile };
   t.after(() => { delete globalThis.window; });
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
-  return qwenSession(publicEndpoint, hosted, slot);
+  return qwenSession(publicEndpoint, hosted, slot, status);
 }
 
 test("anonymous sessions refresh a continuation once, keeping its owner and tool results", async t => {
@@ -268,4 +268,110 @@ test("session errors identify network, HTTP and response stages without disclosi
   status = 200;
   await assert.rejects(keys.ask(payload), { message: "Cropy returned an invalid session. Reload the IDE and try again." });
   assert.equal(request.mock.callCount(), 4);
+});
+
+const queueURL = "https://cropy.agronomia.uy/v1/queue";
+const flushQueue = () => new Promise(resolve => setImmediate(resolve));
+
+function queueBrowser(t, poll, chat, status = { textContent: "Asking Cropy…" }) {
+  const keys = browser(t, undefined, status);
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    requests.push({ url, options });
+    if (url === publicEndpoint) return chat(options);
+    if (url === queueURL) return poll(options);
+    return Response.json({ token: "signed", expires_in: 1800 });
+  });
+  const tick = async ms => { t.mock.timers.tick(ms); await flushQueue(); };
+  return { keys, status, requests, tick };
+}
+
+test("a public chat shows queue position, next and processing without sending user data again", async t => {
+  const done = Promise.withResolvers();
+  const positions = [null, 3, 1, 0];
+  const { keys, status, requests, tick } = queueBrowser(t, () =>
+    Response.json({ position: positions.shift() }), () => done.promise);
+  const answer = keys.ask(payload);
+  await flushQueue();
+  await tick(999);
+  assert.equal(requests.length, 2);
+  await tick(1);
+  assert.equal(status.textContent, "Asking Cropy…");
+  await tick(2500);
+  assert.equal(status.textContent, "In queue · #3");
+  await tick(2500);
+  assert.equal(status.textContent, "In queue · #1 (next)");
+  await tick(2500);
+  assert.equal(status.textContent, "Processing…");
+  await tick(10000);
+  assert.equal(requests.length, 6);
+  for (const { url, options } of requests.slice(2)) {
+    assert.equal(url, queueURL);
+    assert.equal(options.method, "POST");
+    assert.equal(options.body, "{}");
+    assert.equal(options.headers.Authorization, "Bearer signed");
+    assert.equal(options.redirect, "error");
+    assert.equal(options.credentials, "omit");
+    assert.equal(options.cache, "no-store");
+  }
+  done.resolve(Response.json({ text: "Done" }));
+  assert.equal((await answer).text, "Done");
+  assert.equal(status.textContent, "Asking Cropy…");
+  await tick(10000);
+  assert.equal(requests.length, 6);
+});
+
+test("only one poll runs at once and Stop cancels it without overwriting the next task", async t => {
+  const controller = new AbortController();
+  const slow = Promise.withResolvers();
+  const { keys, status, requests, tick } = queueBrowser(t, () => slow.promise, ({ signal }) =>
+    new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason))));
+  const answer = keys.ask(payload, controller.signal);
+  await flushQueue();
+  await tick(1000);
+  await tick(3500);
+  assert.equal(requests.length, 3);
+  controller.abort();
+  assert.ok(requests[2].options.signal.aborted);
+  await assert.rejects(answer, { name: "AbortError" });
+  status.textContent = "A new task";
+  slow.resolve(Response.json({ position: 4 }));
+  await flushQueue();
+  await tick(10000);
+  assert.equal(status.textContent, "A new task");
+  assert.equal(requests.length, 3);
+});
+
+test("a failed queue check never challenges the browser or retries the chat", async t => {
+  const done = Promise.withResolvers();
+  const { keys, status, requests, tick } = queueBrowser(t, () => Response.json({}, { status: 401 }), () => done.promise);
+  const answer = keys.ask(payload);
+  await flushQueue();
+  await tick(1000);
+  await tick(5000);
+  assert.equal(status.textContent, "Asking Cropy…");
+  assert.equal(requests.length, 3);
+  done.resolve(Response.json({ text: "OK" }));
+  assert.equal((await answer).text, "OK");
+});
+
+test("each Agent attempt restores the previous status on retry and error", async t => {
+  const attempts = [Promise.withResolvers(), Promise.withResolvers()];
+  let n = 0;
+  const { keys, status, requests, tick } = queueBrowser(t, () => Response.json({ position: 2 }),
+    () => attempts[n++].promise, { textContent: "Checking the script" });
+  const task = keys.generate({ contents: [{ role: "user", parts: [{ text: "Read the file." }] }] });
+  await flushQueue();
+  await tick(1000);
+  assert.equal(status.textContent, "In queue · #2");
+  attempts[0].resolve(Response.json({}, { status: 401 }));
+  await flushQueue();
+  assert.equal(status.textContent, "Checking the script");
+  await tick(1000);
+  assert.equal(status.textContent, "In queue · #2");
+  attempts[1].reject(new Error("offline"));
+  await assert.rejects(task, /Could not reach Cropy/);
+  assert.equal(status.textContent, "Checking the script");
+  await tick(10000);
+  assert.equal(requests.filter(r => r.url === queueURL).length, 2);
 });

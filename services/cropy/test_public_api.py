@@ -3,7 +3,7 @@ import asyncio
 import json
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import Mock, patch
-from public_api import App, CHAT, HOST, IDE, ORIGIN, SESSION, Sessions, TTL, verify
+from public_api import App, CHAT, HOST, IDE, ORIGIN, QUEUE, SESSION, Sessions, TTL, verify
 from policy import Rejected
 
 IP = "192.0.2.12"
@@ -68,6 +68,23 @@ class PublicAPI(IsolatedAsyncioTestCase):
         self.assertEqual(headers[b"cache-control"], b"no-store")
         self.now += 1200
         self.assertNotEqual(self.sessions.validate(IP, "Bearer "+self.sessions.issue(IP, self.auth)["token"]), sid)
+
+    async def test_queue_only_reports_current_verified_session_without_using_quota(self):
+        headers = {"authorization": self.auth}
+        self.assertEqual((await self.call(QUEUE, method="OPTIONS"))[0], 204)
+        self.assertEqual((await self.call(QUEUE))[0], 401)
+        self.assertEqual((await self.call(QUEUE, {"session": "other"}, headers=headers))[0], 400)
+        self.assertEqual((await self.call(QUEUE, headers={**headers, "cf-connecting-ip":"192.0.2.3"}))[0], 401)
+        self.gateway.position.assert_not_called()
+        for place in (None, 10, 1, 0, None):
+            self.gateway.position.return_value = place
+            code, result, hdrs = await self.call(QUEUE, headers=headers)
+            self.assertEqual((code, result), (200, {"position": place}))
+            self.assertEqual(hdrs[b"cache-control"], b"no-store")
+            self.gateway.position.assert_called_with(IP, self.sessions.validate(IP, self.auth))
+        self.gateway.policy.check.assert_not_called()
+        self.gateway.request.assert_not_called()
+        self.assertFalse(self.sessions.attempts)
 
     async def test_no_session_without_valid_challenge(self):
         with patch("public_api.verify", side_effect=Rejected(403, "verification failed")) as check:
