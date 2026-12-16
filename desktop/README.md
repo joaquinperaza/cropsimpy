@@ -64,9 +64,18 @@ Cropy sends your request, recent chat and selected excerpts directly to Google
 Gemini. Agent can also send file names, excerpts, output and errors. Keep
 credentials and confidential data out of the chat and Agent workspace.
 
-The IDE automatically remembers your Gemini key on this device. Desktop uses
-Electron’s `safeStorage` with the operating system’s key store where available.
+The official desktop preview starts with shared access. If Cropy prompts you for a
+personal Gemini key, you can wait or enter one. The IDE automatically remembers
+your personal key on this device. **Forget key** restores the preview defaults.
+Desktop uses Electron’s `safeStorage` with the operating system’s key store where available.
 The Web IDE separately encrypts the key in IndexedDB for each browser profile.
 Code running on the same site can still use it. If protected storage is
-unavailable, the key lasts only for the session. **Forget key** removes the local
-copy. Chat history and keys stay out of workspace ZIPs and Drive shares.
+unavailable, the key lasts only for the session. Chat history and keys stay out of workspace ZIPs and Drive shares.
+
+### Preview builds
+
+The official 0.x preview workflows on main include the shared keys from
+`GEMINI_APIKEYS` in the public site and desktop downloads. Anyone can read and
+reuse them, including from previous downloads. Only use credentials intended
+for public distribution. Removing a key from a later build does not revoke it.
+Source builds and pull requests start without shared credentials.

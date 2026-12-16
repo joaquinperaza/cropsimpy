@@ -16,6 +16,7 @@ on:
     paths:
       - 'desktop/**'
       - 'website/ide/**'
+      - 'website/configure_cropy_preview.py'
       - 'website/runtime/webrun*.py'
       - 'src/cropsimpy/**'
       - '.github/workflows/desktop.yml'
@@ -81,6 +82,14 @@ jobs:
           else
             npm start -- --smoke-test
           fi
+      # These preview credentials will be publicly readable in the distributed app.
+      - name: Include shared Gemini keys in the public 0.x preview
+        if: >-
+          github.repository == 'joaquinperaza/cropsimpy' && github.ref == 'refs/heads/main' &&
+          (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish))
+        env:
+          GEMINI_APIKEYS: ${{ secrets.GEMINI_APIKEYS }}
+        run: python ../website/configure_cropy_preview.py desktop
       - name: Package desktop installer
         run: npm run dist
       - name: Check packaged CPython and installer

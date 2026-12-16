@@ -38,7 +38,7 @@ test("validate message, reference and combined excerpt limits before contacting 
     { ...question, context: { references: [{}, {}, {}] } },
     { ...question, context: { name: "a", text: "x".repeat(24000), references: [{ name: "file", text: "1" }] } },
   ]) {
-    await assert.rejects(askGemini("fake-key", payload), { status: 400 });
+    await assert.rejects(askGemini("fake-key", payload), { status: 422 });
   }
   await assert.rejects(askGemini("key", question, AbortSignal.abort()), { name: "AbortError" });
   assert.equal(network.mock.callCount(), 0);
@@ -118,4 +118,52 @@ test("form edits keep the field name and one scalar property", async t => {
     edit.after = value;
     assert.equal((await ask()).edit, undefined);
   }
+});
+
+test("preview mode needs no setup, prefers a saved personal key and reverts on forget", async t => {
+  const used = [];
+  t.mock.method(globalThis, "fetch", async (_, options) => {
+    used.push(options.headers["x-goog-api-key"]);
+    return answer();
+  });
+  const pool = sessionKeys([" shared ", "", "shared"]);
+  assert.ok(pool.available);
+  await pool.ask(question);
+  pool.set("personal");
+  await pool.ask(question);
+  pool.set("");
+  await pool.ask(question);
+  assert.deepEqual(used, ["shared", "personal", "shared"]);
+});
+
+test("try each distinct preview credential once, including rejected keys and unavailable projects", async t => {
+  const used = [];
+  t.mock.method(globalThis, "fetch", async (_, options) => {
+    const key = options.headers["x-goog-api-key"];
+    used.push(key);
+    if (key === "disabled") return Response.json({ error: "invalid API key" }, { status: 400 });
+    if (key === "denied") return Response.json({}, { status: 403 });
+    if (key === "daily") return Response.json({ error: { message: "daily quota" } }, { status: 429 });
+    if (key === "busy") return Response.json({}, { status: 429 });
+    return answer();
+  });
+  const defaults = ["disabled", "denied", "daily", "busy"];
+  const pool = sessionKeys([...defaults, "busy", "working"]);
+  await pool.ask(question);
+  await pool.ask(question);
+  assert.deepEqual(used, [...defaults, "working", "working"]);
+  used.length = 0;
+  const none = sessionKeys(defaults);
+  await assert.rejects(none.ask(question), { status: 429 });
+  await assert.rejects(none.ask(question), { status: 429 });
+  assert.deepEqual(used, defaults);
+});
+
+test("validation and service errors do not consume other credentials", async t => {
+  const net = t.mock.method(globalThis, "fetch", async () => new Response("", { status: 503 }));
+  const pool = sessionKeys(["a", "b"]);
+  await assert.rejects(pool.ask({ messages: [] }), { status: 422 });
+  assert.equal(net.mock.callCount(), 0);
+  await assert.rejects(pool.ask(question), { status: 502 });
+  assert.equal(net.mock.callCount(), 1);
 });

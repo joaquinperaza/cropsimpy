@@ -2,6 +2,7 @@ import { element as el } from "./util.js";
 import { runAgent } from "./cropy-agent.js";
 import { workspaceTools } from "./cropy-tools.js";
 import { vault } from "./cropy-vault.js";
+import { previewKeys } from "./cropy-access.js";
 import { MODEL, sessionKeys } from "./gemini.js";
 import { capture, checkText, excerpt, recentMessages, sensitive } from "./assistant-context.js";
 
@@ -25,7 +26,7 @@ export function createAssistant(params) {
     "aria-label": "Ask Cropy", rows: 3, maxlength: 4000 });
   const send = button("Send", submit);
   send.className = "input-primary";
-  const keys = sessionKeys();
+  const keys = sessionKeys(previewKeys);
   const keyInput = el("input", { type: "password", autocomplete: "off", spellcheck: "false",
     "aria-label": "Gemini API key", placeholder: "Paste your Gemini API key" });
   // Password fields collapse newlines. Retain separate pasted lines only until submit.

@@ -51,7 +51,7 @@ function failure(status, message, retryAfter, exhausted = false) {
 }
 
 function invalid() {
-  throw failure(400, "Check the conversation and shorten the attached text.");
+  throw failure(422, "Check the conversation and shorten the attached text.");
 }
 
 function string(value, max, allowEmpty = false) {
@@ -186,14 +186,18 @@ export async function askGemini(key, payload, signal) {
 
 // Rotate credentials for a single HTTP request. Retrying an entire agent turn
 // would run the same Python and duplicate file changes after a transient 429.
-export function sessionKeys() {
-  let keys = [];
+export function sessionKeys(preview = []) {
+  // Keep a personal key separate from the app defaults. Never save defaults to the vault.
+  const entries = values => [...new Set(values.map(k => k.trim()).filter(Boolean))]
+    .map(key => ({ key, ready: 0 }));
+  const defaults = entries(preview);
+  let keys = defaults;
   let index = 0;
   return {
     get available() { return keys.length > 0; },
     set(value) {
-      keys = [...new Set(value.split("\n").map(k => k.trim()).filter(Boolean))]
-        .map(key => ({ key, ready: 0 }));
+      const personal = entries(value.split("\n"));
+      keys = personal.length ? personal : defaults;
       index = 0;
     },
     ask(payload, signal) {
@@ -212,8 +216,12 @@ export function sessionKeys() {
           try {
             return await send(entry.key);
           } catch (error) {
-            if (pool !== keys || error.status !== 429 || error.exhausted) throw error;
-            entry.ready = Date.now() + 1000 * error.retryAfter;
+            // Only move to another key for a credential or quota failure.
+            // A malformed request, an interruption or a network error must not
+            // cause a second submission or make Cropy ask for an unrelated key.
+            if (pool !== keys || ![400, 401, 403, 429].includes(error.status)) throw error;
+            entry.ready = error.status === 429 && !error.exhausted
+              ? Date.now() + 1000 * error.retryAfter : Infinity;
           }
         }
         index = (index + 1) % pool.length;

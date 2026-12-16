@@ -139,9 +139,12 @@ reads and short run outputs or errors. On the free tier, Google uses inputs and
 replies to improve its products, and human reviewers may read them. Keep private
 farm data, personal details and credentials out of the chat and Agent workspace.
 
-**Your API key.** If prompted, [get a Gemini API key](https://aistudio.google.com/apikey)
-and paste it in the key field. Select **Use key & send**. The IDE automatically
-remembers it on this device.
+**Getting started.** In the public 0.x previews, open Cropy and send a question.
+The IDE tries the shared access included in the preview. If it asks for a key, you
+can try again later or [get a Gemini API key](https://aistudio.google.com/apikey).
+Paste your key and select **Use key & send**. The IDE remembers it on this device
+and uses it for future requests until you select **Forget key**.
+
 Each browser profile and the desktop app keep separate copies. **Forget key** removes
 the local copy. The key and chat history stay out of workspace ZIPs and Drive shares.
 
@@ -150,7 +153,7 @@ site can still use it. The desktop IDE uses the operating system’s key store t
 Electron’s `safeStorage`. If protected storage is unavailable, the key lasts only
 for the current session.
 
-Your Google project’s quota applies. If it runs out, try again later. Under
+When you use a personal key, your Google project’s quota applies. Under
 [Google’s terms](https://ai.google.dev/gemini-api/terms), the assistant is for
 professional or business use by adults (18+) in [supported regions](https://ai.google.dev/gemini-api/docs/available-regions).
 The free service excludes the European Economic Area, Switzerland and the UK.

@@ -44,6 +44,14 @@ jobs:
           else:
               print('::warning::Drive links require the CROPSIMPY_DRIVE_API_KEY browser key.')
           PY
+      # These preview credentials will be publicly readable in the distributed app.
+      - name: Include shared Gemini keys in the public 0.x preview
+        if: >-
+          github.repository == 'joaquinperaza/cropsimpy' && github.ref == 'refs/heads/main' &&
+          (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        env:
+          GEMINI_APIKEYS: ${{ secrets.GEMINI_APIKEYS }}
+        run: python3 website/configure_cropy_preview.py web
       - uses: actions/upload-pages-artifact@v3
         with:
           path: public

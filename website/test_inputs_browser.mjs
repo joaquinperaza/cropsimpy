@@ -12,6 +12,8 @@ const origin = "https://ide.test";
 const errors = [];
 const calls = [];
 let failAll = false;
+let preview = false;
+const attempted = [];
 const types = {
   ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json",
   ".wasm": "application/wasm", ".css": "text/css", ".svg": "image/svg+xml", ".html": "text/html",
@@ -34,6 +36,7 @@ await page.route("**/*", async route => {
     const body = req.postDataJSON();
     calls.push(body);
     const key = req.headers()["x-goog-api-key"];
+    attempted.push(key);
     assert.ok(!JSON.stringify(body).includes("mock-personal-key"));
     if (key === "first" || failAll) return route.fulfill({ status: 429, headers, json: {} });
     assert.equal(key, "mock-personal-key");
@@ -51,6 +54,10 @@ await page.route("**/*", async route => {
   const folder = match[1] === "ide" ? join(site, "ide") : runtime;
   const name = resolve(folder, decodeURIComponent(match[2]) || "index.html");
   assert.ok(name.startsWith(folder + "/"));
+  if (preview && match[2] === "cropy-access.js") {
+    return route.fulfill({ contentType: "text/javascript",
+      body: 'export const previewKeys = ["first", "mock-personal-key"];' });
+  }
   const body = await readFile(name).catch(() => null);
   if (!body) return route.fulfill({ status: 404 });
   return route.fulfill({ body, contentType: types[extname(name)] ?? "application/octet-stream" });
@@ -227,6 +234,27 @@ try {
   assert.equal(await $(".chat-setup input[type=password]").inputValue(), "");
   assert.equal(calls.length, beforeRemembered + 1);
   assert.deepEqual(errors, []);
+  // No personal key is left. The public preview should require no interaction.
+  preview = true;
+  failAll = false;
+  await page.reload();
+  await shown("#app:not(.loading)");
+  await click("#assistant-toggle");
+  attempted.length = 0;
+  await $("#assistant textarea").fill("Check the weather");
+  await click(".chat-compose .input-primary");
+  await shown(".chat-message.assistant");
+  await hidden(".chat-setup");
+  await hidden('#assistant button[title="Forget key"]');
+  assert.deepEqual(attempted, ["first", "mock-personal-key"]);
+  failAll = true;
+  await $("#assistant textarea").fill("Check my inputs");
+  await click(".chat-compose .input-primary");
+  await shown(".chat-setup input[type=password]");
+  assert.equal(await $("#assistant textarea").inputValue(), "Check my inputs");
+  assert.deepEqual(attempted, ["first", "mock-personal-key", "mock-personal-key"]);
+  assert.deepEqual(errors, []);
+  console.log("Preview access, cooldown and personal fallback passed.");
   console.log("Visual inputs, panel preferences, direct Cropy, key retention and removal, 429 rotation, edit previews, stale edits and bounded CSV passed.");
 } catch (error) {
   console.error((await page.locator("body").innerText()).slice(-1100));
