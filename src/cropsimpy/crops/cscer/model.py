@@ -60,6 +60,7 @@ class SoilLayers:
     sat: Sequence[float]  # Saturation, cm3/cm3
     bd: Sequence[float]  # Bulk density, g/cm3
     shf: Sequence[float]  # Root growth (soil hospitality) factor, 0-1
+    depmax: float | None = None  # Depth of the bottom of the profile, DS(NLAYR), cm
 
 
 class Cscer:
@@ -97,7 +98,7 @@ class Cscer:
         s.sat = one_based(soil.sat)
         s.bd = one_based(soil.bd)
         s.shf = one_based(soil.shf)
-        s.depmax = sum(soil.dlayr)
+        s.depmax = sum(soil.dlayr) if soil.depmax is None else soil.depmax
 
     def rate(self, env: Environment) -> None:
         """Compute today's rates (the ``RATE`` phase)."""

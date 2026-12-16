@@ -1577,9 +1577,10 @@ class Land:
         )
         # The potential evaporation of the flood water, which the flood management may lower
         floodwat.ef = spam.ef
-        if self.iswwat == "Y" and spam.mesev == "S":
-            # With the Suleiman-Ritchie method the upward flow comes from the evaporation of
-            # each layer: the soil sees it tomorrow.
+        if self.iswwat == "Y":
+            # SPAM resets UPFLOW and only Suleiman-Ritchie supplies a new flux.
+            # Under standing water WATBAL skips UP_FLOW, so tomorrow's NFLUX
+            # must see SPAM's value instead of reusing the last dry day's flow.
             watbal.upflow = spam.upflow
 
         # SPAM calls ETPHOT for leaf-level photosynthesis after computing the potential

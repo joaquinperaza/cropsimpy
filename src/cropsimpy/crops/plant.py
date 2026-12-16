@@ -406,6 +406,7 @@ class Plant:
             sat=soilprop.layers("sat"),
             bd=soilprop.layers("bd"),
             shf=soilprop.layers("wr"),
+            depmax=soilprop.ds[soilprop.nlayr],
         )
 
     def _mzcer_layers(self) -> mzcer.SoilLayers:
