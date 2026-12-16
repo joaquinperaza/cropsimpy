@@ -79,11 +79,11 @@ test("busy inference accepts the same results without rerunning an IDE tool", as
   assert.equal(runs, 1);
 });
 
-test("a ban never rotates a key or falls back to another provider", async t => {
-  const f = t.mock.method(globalThis, "fetch", async () => Response.json({ error: "IP blocked" },
+test("a session pause never rotates a key or falls back to another provider", async t => {
+  const f = t.mock.method(globalThis, "fetch", async () => Response.json({ error: "Session paused" },
     { status: 429, headers: { "Retry-After": "3600" } }));
   await assert.rejects(qwenSession(endpoint, runtime).ask(payload, signal),
-    { status: 429, retryAfter: 3600, message: "IP blocked" });
+    { status: 429, retryAfter: 3600, message: "Session paused" });
   assert.equal(f.mock.callCount(), 1);
 });
 
@@ -216,9 +216,9 @@ test("one-run approval checks the script, open editor revisions and imported inp
   await assert.rejects(reviewPython("main.py", source, AbortSignal.abort()), { name: "AbortError" });
 });
 
-test("session verification reports the IP timeout before sending a user question", async t => {
+test("session verification reports the session timeout before sending a user question", async t => {
   const keys = browser(t);
-  const message = "More than 10 unrelated questions. Access from this IP is paused for 60 min.";
+  const message = "More than 10 unrelated questions. This session is paused for 60 min.";
   const request = t.mock.method(globalThis, "fetch", async () => Response.json({ error: message },
     { status: 429, headers: { "Retry-After": "3600" } }));
   await assert.rejects(keys.ask(payload), { status: 429, retryAfter: 3600, message });
@@ -230,7 +230,11 @@ test("Turnstile reports only numeric diagnostics, before any network request", a
   let error = "110200";
   const keys = browser(t, options => { assert.equal(options["error-callback"](error), true); });
   const request = t.mock.method(globalThis, "fetch", async () => { throw Error("unexpected request"); });
-  await assert.rejects(keys.ask(payload), /Turnstile verification failed \(110200\)/);
+  await assert.rejects(keys.ask(payload), {
+    message: "Turnstile (110200). Please ask the site owner to authorize cropsimpy.agronomia.uy in the Turnstile widget settings.",
+  });
+  error = 300010;
+  await assert.rejects(keys.ask(payload), /Turnstile verification failed \(300010\)/);
   error = "110200-do-not-display";
   await assert.rejects(keys.ask(payload), { message: "Turnstile verification failed. Reload the IDE and try again." });
   assert.equal(request.mock.callCount(), 0);

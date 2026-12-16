@@ -60,13 +60,13 @@ class Sessions:
                 return sid
         raise Rejected(401, "Please verify your Cropy session.")
 
-    def limit(self, ip):
+    def limit(self):
         # Called on the single event loop, before contacting Siteverify.
         now = self.clock()
-        self.attempts = [(t, addr) for t, addr in self.attempts if t > now - 60]
-        if len(self.attempts) >= 60 or sum(addr == ip for _, addr in self.attempts) >= 5:
+        self.attempts = [t for t in self.attempts if t > now - 60]
+        if len(self.attempts) >= 60:
             raise Rejected(429, "Too many verification attempts. Retry in a minute.", 60)
-        self.attempts.append((now, ip))
+        self.attempts.append(now)
 
 
 def verification_result(result):
@@ -175,17 +175,19 @@ class App:
             raise Rejected(415, "Expected JSON.")
         auth = headers.get("authorization", "")
         if path == SESSION:
-            self.sessions.limit(ip)
-            self.gateway.policy.check(ip)
             data = await read_json(receive, 8192)
             token = data.get("token")
             if set(data) != {"token"} or not isinstance(token, str) or not 1 <= len(token) <= 2048:
                 raise Rejected(400, "Expected a verification token.")
+            self.sessions.limit()
             await asyncio.to_thread(verify, token, ip)
-            return 200, self.sessions.issue(ip, auth)
+            session = self.sessions.issue(ip, auth)
+            sid = self.sessions.validate(ip, "Bearer " + session["token"])
+            self.gateway.policy.check("session:" + sid)
+            return 200, session
 
         sid = self.sessions.validate(ip, auth)
-        self.gateway.policy.check(ip)
+        self.gateway.policy.check("session:" + sid)
         body = await read_json(receive, 7*1024*1024)
         abort = threading.Event()
         # Cancelling the browser request closes only its own model connection.

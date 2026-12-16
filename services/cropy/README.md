@@ -84,13 +84,18 @@ The web agent shows the exact code and checks for concurrent edits on each
 Python approval. Code can still access web storage and the network through
 Pyodide. Run only trusted scripts and input files.
 
-The public service permits five new questions per minute and 40 per hour per
-address, with 60 per minute globally. One task can run at a time, with up to
-ten waiting for at most twelve seconds. A task has 180 seconds of cumulative
+Each verified session can start five questions per minute and 40 per hour.
+The service also limits new questions and verification attempts to 60 each
+per minute globally. The GPU serves one request at a time. Up to ten requests
+from different sessions wait in arrival order for at most 60 seconds. A task
+has 180 seconds of cumulative
 GPU time across all model rounds and each HTTP call has a 105-second deadline.
 Tool continuations require the same session and IP. They do not consume new
-question credits. These controls reduce abuse but do not identify individuals
-sharing a network or prevent distributed traffic.
+question credits. The eleventh unrelated question in a rolling hour pauses
+only that session for one hour. The IP address binds the bearer and tool
+continuations, without grouping classmates behind a shared router. The session
+identity survives normal token renewal. Creating a new anonymous session can
+reset the individual limits. The global limits still apply.
 
 ## Start a private session
 

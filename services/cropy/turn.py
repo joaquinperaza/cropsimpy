@@ -108,14 +108,14 @@ class Turn:
         self.saved = []
         self.task = None
 
-    def classify(self, gpu, ip):
+    def classify(self, gpu, subject):
         previous = self.history[-2]["content"][:450] if self.history else ""
         raw = gpu.chat(dict(messages=[{"role": "system", "content": TOPIC},
             {"role": "user", "content": compact({"previous": previous, "latest": self.question})}],
             temperature=0, max_tokens=6))
         verdict = (raw["choices"][0]["message"].get("content") or "").strip().upper()
         if verdict.rstrip(".") == "OUT":
-            self.policy.check(ip, off_topic=True)
+            self.policy.check(subject, off_topic=True)
 
     def accept(self, results):
         require(isinstance(results, list) and self.pending and len(results) == len(self.pending))

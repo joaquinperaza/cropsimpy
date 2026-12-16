@@ -163,10 +163,14 @@ The server keeps an active task in memory for up to 20 minutes between steps.
 A successful correction can enable a shared tip from a reviewed list. Tips
 contain no user code or file names.
 
-Each IP address can send **5 new questions per minute and 40 per hour**.
-Tool calls within a task do not count as new questions. An eleventh unrelated
-question within an hour pauses access for one hour for everyone sharing that
-IP address. If the server is busy, wait a moment and try again.
+Each verified session can send **5 new questions per minute and 40 per hour**.
+Across all sessions, Cropy accepts 60 new questions per minute. Tool calls
+within a task do not count as new questions. An eleventh unrelated question
+within an hour pauses only that session for one hour.
+
+Qwen processes one request at a time. Up to 10 more requests can wait in
+arrival order for up to 60 seconds. If the queue is full or the wait expires,
+try again in a moment.
 
 ### Desktop previews with Gemini
 

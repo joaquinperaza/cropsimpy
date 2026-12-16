@@ -75,13 +75,14 @@ class Policy:
             self.db.execute("INSERT OR IGNORE INTO salt VALUES(1, ?)", (os.urandom(32),))
             self.salt = self.db.execute("SELECT key FROM salt WHERE id=1").fetchone()[0]
 
-    def identity(self, ip):
-        return hashlib.blake2s(ip.encode(), key=self.salt, digest_size=16).digest()
+    def identity(self, subject):
+        # The existing SQLite column named ip stores only a keyed digest.
+        return hashlib.blake2s(subject.encode(), key=self.salt, digest_size=16).digest()
 
-    def admit(self, ip, *, public=False):
+    def admit(self, subject, *, public=False):
         """Cap new turns ahead of inference, including the topic classifier."""
         now = self.clock()
-        digest = self.identity(ip)
+        digest = self.identity(subject)
         with self.lock, self.db:
             self.db.execute("DELETE FROM admissions WHERE ts <= ?", (now-HOUR,))
             minute, hour = (5, 40) if public else (20, 120)
@@ -95,9 +96,9 @@ class Policy:
                     raise Rejected(429, f"Too many new requests. Retry in {wait} seconds.", wait)
             self.db.execute("INSERT INTO admissions VALUES (?,?)", (digest, now))
 
-    def check(self, ip, off_topic=False):
+    def check(self, subject, off_topic=False):
         now = self.clock()
-        digest = self.identity(ip)
+        digest = self.identity(subject)
         with self.lock, self.db:
             self.db.execute("DELETE FROM strikes WHERE ts <= ?", (now-HOUR,))
             self.db.execute("DELETE FROM blocked WHERE expires <= ?", (now,))
@@ -111,11 +112,11 @@ class Policy:
                     self.db.execute("DELETE FROM strikes WHERE ip=?", (digest,))
                     retry = HOUR
         if retry:
-            raise Rejected(429, "More than 10 unrelated questions. Access from this IP is paused "
+            raise Rejected(429, "More than 10 unrelated questions. This session is paused "
                            f"for {math.ceil(retry/60)} min.", retry)
         if off_topic:
             raise Rejected(422, f"Cropy can help with crops, DSSAT and the IDE. Unrelated questions: {count}/10 "
-                           "in the last hour. The next one after 10 pauses this IP for one hour.")
+                           "in the last hour. The next one after 10 pauses this session for one hour.")
 
     def learn(self, build, key):
         if key not in HINTS:

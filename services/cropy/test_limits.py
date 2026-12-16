@@ -35,14 +35,15 @@ class PublicLimits(unittest.TestCase):
         self.rejected(400, dict(ASK, session="forged"))
         self.gpu.chat.assert_not_called()
 
-    def test_5_per_minute_40_per_hour_regardless_of_session(self):
+    def test_5_per_minute_40_per_hour_per_verified_session(self):
         for i in range(8):
             for j in range(5):
-                self.request(session=f"{i}-{j}")
+                self.request()
             self.assertEqual(self.rejected(429), 60)
             self.now += 60
         self.assertEqual(self.rejected(429), 3600 - 8*60)
         self.assertEqual(self.gpu.chat.call_count, 80)
+        self.request(session="classmate")
         self.now += 3600 - 8*60
         self.request()
 
@@ -52,15 +53,18 @@ class PublicLimits(unittest.TestCase):
         self.assertEqual(self.rejected(429, ip="192.0.2.200"), 60)
         self.assertEqual(self.gpu.chat.call_count, 120)
 
-    def test_ban_survives_session_changes(self):
+    def test_ban_is_scoped_to_one_session_even_on_the_same_nat(self):
         self.gpu.chat.return_value = answer("OUT")
         for i in range(10):
-            self.rejected(422, session=f"s-{i}")
+            self.rejected(422)
             self.now += 15
         self.assertEqual(self.rejected(429), 3600)
+        self.gpu.chat.return_value = answer("IN")
+        self.assertEqual(self.request(session="classmate"), {"text": "IN"})
         self.now += 3599
-        self.assertEqual(self.rejected(429, session="new"), 1)
-        self.assertEqual(self.gpu.chat.call_count, 11)
+        self.assertEqual(self.rejected(429), 1)
+        self.assertEqual(self.gpu.chat.call_count, 13)
+        self.gpu.chat.return_value = answer("OUT")
         self.now += 1
         self.rejected(422)
 
@@ -158,7 +162,7 @@ class PublicLimits(unittest.TestCase):
             time.sleep(0.005)
         self.fail(f"Expected {count} queued requests")
 
-    def test_fifo_ten_waiters_and_one_per_address_or_session(self):
+    def test_fifo_ten_waiters_on_one_nat_and_one_request_per_session(self):
         entered, release = threading.Event(), threading.Event()
         order = []
         def generate(body):
@@ -174,15 +178,15 @@ class PublicLimits(unittest.TestCase):
             tasks = [pool.submit(self.request, dict(ASK, question="Question 0"))]
             try:
                 self.assertTrue(entered.wait(2))
-                self.rejected(429, session="new")
+                self.rejected(429)
                 self.rejected(429, ip="192.0.2.2")
                 for i in range(1, 11):
                     tasks.append(pool.submit(self.request, dict(ASK, question=f"Question {i}"),
-                                             f"192.0.2.{i+1}", f"s-{i}"))
+                                             IP, f"s-{i}"))
                     self.wait_for_count(i)
                     if i == 1:
                         self.rejected(429, session="s-1", ip="192.0.2.20")
-                        self.rejected(429, session="new", ip="192.0.2.2")
+                        self.rejected(429, session="s-1")
                 self.assertEqual(self.rejected(503, ip="192.0.2.100", session="beyond"), 5)
             finally:
                 release.set()

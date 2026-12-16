@@ -19,7 +19,7 @@ from turn import Turn, require, validate_tools
 
 
 TASK_SECONDS = 180
-QUEUE_SECONDS = 12
+QUEUE_SECONDS = 60
 MAX_WAITING = 10
 
 
@@ -43,8 +43,8 @@ class Slot:
                 if not self.public or len(self.waiting) >= MAX_WAITING:
                     raise Rejected(503, "Cropy is busy. Please retry shortly.", 5)
                 for queued in [self.current, *self.waiting]:
-                    if queued and (queued[0] == owner[0] or queued[1] == owner[1]):
-                        raise Rejected(429, "A Cropy request is already in progress.", 5)
+                    if queued and queued[1] == owner[1]:
+                        raise Rejected(429, "This session already has a request running or waiting.", 5)
             deadline = time.monotonic() + QUEUE_SECONDS
             self.waiting.append(owner)
             try:
@@ -157,7 +157,10 @@ class Gateway:
             raise Rejected(401, "A valid Cropy session is required.")
         owner = (ip, hashlib.sha256(session.encode()).digest() if self.public else None)
         require(isinstance(data, dict))
-        self.policy.check(ip)
+        # Addresses can be shared by a classroom or carrier. Only the signed
+        # session owns public quotas. The address still binds continuation tokens.
+        subject = "session:" + session if self.public else ip
+        self.policy.check(subject)
         validate_tools(data.get("tools", []), self.profile)
         with self.slot.hold(owner, connection):
             self.expire()
@@ -179,7 +182,7 @@ class Gateway:
                     require(turn.accepted == fingerprint)
             else:
                 turn = Turn(data, self.policy, self.profile)
-                self.policy.admit(ip, public=self.public)
+                self.policy.admit(subject, public=self.public)
                 turn.remaining = TASK_SECONDS if self.public else None
 
             # Queueing and local tool execution are free. Classification, warmup,
@@ -188,7 +191,7 @@ class Gateway:
             reply = None
             try:
                 if token is None:
-                    turn.classify(inference, ip)
+                    turn.classify(inference, subject)
                 reply = turn.reply(inference, data.get("tools", []))
             finally:
                 inference.close()

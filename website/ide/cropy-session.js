@@ -8,6 +8,9 @@ const invalidSession = "Cropy returned an invalid session. Reload the IDE and tr
 // Only a numeric diagnostic may leave the widget. Never display provider payloads.
 function widgetError(stage, code) {
   const number = typeof code === "string" || typeof code === "number" ? String(code) : "";
+  if (number === "110200") {
+    return new Error("Turnstile (110200). Please ask the site owner to authorize cropsimpy.agronomia.uy in the Turnstile widget settings.");
+  }
   const suffix = /^\d{3,6}$/.test(number) ? " (" + number + ")" : "";
   return new Error("Turnstile " + stage + suffix + ". Reload the IDE and try again.");
 }
@@ -96,7 +99,7 @@ export function webSession(sitekey, slot) {
       const wait = seconds > 0 ? " in " + Math.ceil(seconds / 60) + " min" : " later";
       const reason = await response.json().catch(() => null);
       const message = reason?.error?.startsWith?.("More than 10 unrelated questions.") && seconds > 0
-        ? "More than 10 unrelated questions. Access from this IP is paused for " + Math.ceil(seconds / 60) + " min."
+        ? "More than 10 unrelated questions. This session is paused for " + Math.ceil(seconds / 60) + " min."
         : "Too many requests. Try again" + wait + ".";
       throw Object.assign(new Error(message), { status: 429, retryAfter: seconds });
     }

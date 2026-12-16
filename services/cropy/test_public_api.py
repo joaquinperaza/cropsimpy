@@ -71,14 +71,35 @@ class PublicAPI(IsolatedAsyncioTestCase):
 
     async def test_no_session_without_valid_challenge(self):
         with patch("public_api.verify", side_effect=Rejected(403, "verification failed")) as check:
-            for _ in range(5):
+            for _ in range(60):
                 self.assertEqual((await self.call(SESSION, {"token": "bad"}))[0], 403)
             code, body, headers = await self.call(SESSION, {"token": "bad"})
             self.assertNotIn("token", body)
             self.assertEqual(code, 429)
             self.assertEqual(headers[b"retry-after"], b"60")
-            self.assertEqual(check.call_count, 5)
+            self.assertEqual(check.call_count, 60)
         self.gateway.request.assert_not_called()
+
+    async def test_classroom_verification_and_refresh_share_no_ip_quota(self):
+        with patch("public_api.verify"):
+            identities = set()
+            for _ in range(20):
+                status, reply, _ = await self.call(SESSION, {"token": "proof"})
+                self.assertEqual(status, 200)
+                sid = self.sessions.validate(IP, "Bearer "+reply["token"])
+                self.gateway.policy.check.assert_called_with("session:" + sid)
+                identities.add(sid)
+            self.assertEqual(len(identities), 20)
+            self.now += TTL + 1
+            owner = self.sessions.validate(IP, self.auth, grace=1200)
+            def blocked(subject):
+                if subject == "session:" + owner:
+                    raise Rejected(429, "This session is paused.", 1337)
+            self.gateway.policy.check.side_effect = blocked
+            status, _, headers = await self.call(SESSION, {"token": "proof"},
+                                                headers={"authorization": self.auth})
+            self.assertEqual((status, headers[b"retry-after"]), (429, b"1337"))
+            self.assertEqual((await self.call(SESSION, {"token": "proof"}))[0], 200)
 
     async def test_siteverify_hostname_and_action_are_mandatory(self):
         with patch("public_api.KEYS") as keys, patch("public_api.http.client.HTTPConnection") as client:
