@@ -52,8 +52,7 @@ uses an ad hoc signature for Apple silicon.
 
 ## Cropy
 
-The IDE runs locally without a chat connection. Cropy uses the optional
-[shared service](../assistant/README.md) when the public service URL is configured.
-Shared keys stay on the server. Otherwise a user can supply a personal Gemini API
-key for the current window. Personal keys go directly to Google on submission.
-Neither credentials nor chat history are written to the workspace.
+Cropy calls Google Gemini directly. After the user chooses Send, a personal API key
+can be entered for this window. The key is sent only to Google. The IDE keeps it
+in memory until the user forgets it or reloads or closes the window. Chat history
+and credentials are excluded from the workspace, ZIP exports and Drive shares.

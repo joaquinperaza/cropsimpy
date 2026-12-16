@@ -44,10 +44,6 @@ jobs:
           else:
               print('::warning::Drive links require the CROPSIMPY_DRIVE_API_KEY browser key.')
           PY
-      - name: Set the public Cropy service URL
-        env:
-          GEMINI_PROXY_URL: ${{ vars.GEMINI_PROXY_URL }}
-        run: python3 website/configure_preview.py public/ide
       - uses: actions/upload-pages-artifact@v3
         with:
           path: public

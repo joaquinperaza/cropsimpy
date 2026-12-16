@@ -11,7 +11,7 @@ const runtime = resolve(process.argv[2]);
 const origin = "https://ide.test";
 const errors = [];
 const calls = [];
-let personal = false;
+let failAll = false;
 const types = {
   ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json",
   ".wasm": "application/wasm", ".css": "text/css", ".svg": "image/svg+xml", ".html": "text/html",
@@ -28,28 +28,24 @@ const screenshot = async name => {
 await page.route("**/*", async route => {
   const req = route.request();
   const url = new URL(req.url());
-  if (url.hostname === "cropsimpy-assistant.demo.workers.dev" || url.hostname === "generativelanguage.googleapis.com") {
+  if (url.hostname === "generativelanguage.googleapis.com") {
     const headers = { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Headers": "x-goog-api-key, content-type" };
     if (req.method() === "OPTIONS") return route.fulfill({ headers });
     const body = req.postDataJSON();
     calls.push(body);
-    if (url.hostname === "generativelanguage.googleapis.com") {
-      assert.equal(req.headers()["x-goog-api-key"], "session-only");
-      assert.ok(!JSON.stringify(body).includes("session-only"));
-      const text = JSON.stringify({ text: "Cropy here." });
-      return route.fulfill({ headers, json: { candidates: [{ content: { parts: [{ text }] } }] } });
-    }
-    assert.equal(req.headers()["x-goog-api-key"], undefined);
-    const context = body.context || {};
+    const key = req.headers()["x-goog-api-key"];
+    assert.ok(!JSON.stringify(body).includes("session-only"));
+    if (key === "first" || failAll) return route.fulfill({ status: 429, headers, json: {} });
+    assert.equal(key, "session-only");
+    const parts = body.contents.at(-1).parts;
+    const context = parts.length > 1 ? JSON.parse(parts[0].text.split("\n")[1]) : {};
     const edit = context.kind?.startsWith("soil") ?
       { path: context.name, before: '"description": "Test loam"', after: '"description": "Updated loam"' }
       : { path: context.name, before: "print(22)", after: "print(42)" };
-    return route.fulfill({ headers, json: { text: "Review this change.", edit } });
+    const text = JSON.stringify({ text: "Review this change.", edit });
+    return route.fulfill({ headers, json: { candidates: [{ content: { parts: [{ text }] } }] } });
   }
   if (url.origin !== origin) return route.abort();
-  if (url.pathname === "/ide/assistant-config.json") {
-    return route.fulfill({ json: { endpoint: personal ? "" : "https://cropsimpy-assistant.demo.workers.dev/chat" } });
-  }
   const match = url.pathname.match(/^\/(ide|_runtime)\/(.*)$/);
   if (!match) return route.fulfill({ status: 404 });
   const folder = match[1] === "ide" ? join(site, "ide") : runtime;
@@ -78,7 +74,7 @@ const set = (path, text) => page.evaluate(([p, v]) =>
   monaco.editor.getModels().find(m => m.uri.path === "/" + p).setValue(v), [path, text]);
 const send = async text => {
   await $("#assistant textarea").fill(text);
-  await click(".chat-actions .input-primary");
+  await click(".chat-compose .input-primary");
   await shown(".chat-proposal .input-primary");
 };
 try {
@@ -104,8 +100,21 @@ try {
   await shown(".chat-intro strong");
   assert.match(await $(".chat-intro strong").innerText(), /Cropy, the cropsimpy assistant/);
   await click(".chat-source input");
-  await send("Update the description");
-  assert.equal(calls.length, 1);
+  await hidden(".chat-setup");
+  await $("#assistant textarea").fill("Update the description");
+  await click(".chat-compose .input-primary");
+  await shown(".chat-setup input");
+  assert.equal(await $("#assistant textarea").inputValue(), "Update the description");
+  assert.equal(calls.length, 0);
+  await $(".chat-setup input").evaluate(node => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", "first\nsession-only");
+    node.dispatchEvent(new ClipboardEvent("paste", { clipboardData, cancelable: true }));
+  });
+  await click(".chat-setup .input-primary");
+  await shown(".chat-proposal .input-primary");
+  assert.equal(calls.length, 2);
+  await hidden(".chat-setup");
   assert.ok((await get("Test.SOL")).includes("Test loam"));
   await screenshot("soil-chat");
   await click(".chat-proposal .input-primary");
@@ -170,25 +179,27 @@ try {
   await page.setViewportSize({ width: 390, height: 775 });
   await home();
   await screenshot("inputs-mobile");
-  personal = true;
   await page.setViewportSize({ width: 1260, height: 810 });
-  await page.reload();
-  await shown("#app:not(.loading)");
   await click("#assistant-toggle");
-  await $(".chat-setup input").fill("session-only");
-  await click(".chat-setup button");
+  await hidden(".chat-setup");
+  failAll = true;
   await $("#assistant textarea").fill("Who are you?");
   await click(".chat-compose .input-primary");
-  await page.getByText("Cropy here.").waitFor();
+  await shown(".chat-setup input");
+  assert.equal(await $("#assistant textarea").inputValue(), "Who are you?");
   assert.equal(await page.evaluate(() => JSON.stringify(localStorage).includes("session-only")), false);
   await page.reload();
   await shown("#app:not(.loading)");
   await click("#assistant-toggle");
+  await hidden(".chat-setup");
+  await screenshot("cropy-direct");
+  await $("#assistant textarea").fill("Who are you?");
+  await click(".chat-compose .input-primary");
   await shown(".chat-setup input");
   assert.equal(await $(".chat-setup input").inputValue(), "");
-  await screenshot("cropy-personal");
+  await screenshot("cropy-prompt");
   assert.deepEqual(errors, []);
-  console.log("Visual inputs, panel preferences, shared Cropy and session-only key, edit previews, stale edits and bounded CSV passed.");
+  console.log("Visual inputs, panel preferences, direct Cropy and 429 rotation, edit previews, stale edits and bounded CSV passed.");
 } catch (error) {
   console.error((await page.locator("body").innerText()).slice(-1100));
   await screenshot("inputs-failure");

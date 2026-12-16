@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { askGemini, askRelay, MODEL } from "./ide/gemini.js";
+import { askGemini, sessionKeys, MODEL } from "./ide/gemini.js";
 
 const question = { messages: [{ role: "user", text: "Describe this file." }] };
 
@@ -44,25 +44,35 @@ test("validate message, reference and combined excerpt limits before contacting 
   assert.equal(network.mock.callCount(), 0);
 });
 
-test("only the approved service receives a relay request, with no client credential", async t => {
-  const network = t.mock.method(globalThis, "fetch", async () => Response.json({
-    text: "Proposed change", edit: { path: "other", before: "", after: "wrong" },
-  }));
-  await assert.rejects(askRelay("https://example.org/chat", question), /Invalid Cropy/);
-  const result = await askRelay("https://cropsimpy-assistant.demo.workers.dev/chat", question);
-  assert.equal(result.edit, undefined);
-  assert.equal(network.mock.callCount(), 1);
-  const [, options] = network.mock.calls[0].arguments;
-  assert.equal(options.headers["x-goog-api-key"], undefined);
-  assert.equal(options.credentials, "omit");
-  assert.equal(options.redirect, "error");
-  assert.deepEqual(JSON.parse(options.body), question);
+test("try every distinct personal key on transient 429 and retain the working key", async t => {
+  const used = [];
+  t.mock.method(globalThis, "fetch", async (_, options) => {
+    used.push(options.headers["x-goog-api-key"]);
+    return used.length > 3 ? answer() : Response.json({}, { status: 429 });
+  });
+  const pool = sessionKeys();
+  assert.equal(pool.available, false);
+  pool.set("first\r\nsecond\nsecond\nthird\n fourth ");
+  await pool.ask(question);
+  await pool.ask(question);
+  assert.deepEqual(used, ["first", "second", "third", "fourth", "fourth"]);
+  pool.set("");
+  assert.equal(pool.available, false);
+});
+
+test("stop after one pass when all keys have a cooldown", async t => {
+  const calls = t.mock.method(globalThis, "fetch", async () => Response.json({}, { status: 429 }));
+  const pool = sessionKeys();
+  pool.set("a\nb");
+  await assert.rejects(pool.ask(question), { status: 429 });
+  await assert.rejects(pool.ask(question), { status: 429 });
+  assert.equal(calls.mock.callCount(), 2);
 });
 
 test("stop on daily quotas and other errors without exposing upstream details", async t => {
   const responses = [
     [Response.json({ error: { details: [{ quotaId: "PerDayPerProject-key1" }] } }, { status: 429 }), 429],
-    [Response.json({ error: "key1" }, { status: 403 }), 502], [new Response("key1", { status: 500 }), 502],
+    [Response.json({ error: "key1" }, { status: 403 }), 403], [new Response("key1", { status: 500 }), 502],
     [Response.json({ promptFeedback: { blockReason: "SAFETY" } }), 422], [null, 503],
   ];
   let i = 0;

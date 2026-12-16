@@ -1,4 +1,4 @@
-/** Shared Gemini protocol for the Worker and users with their own session key. */
+/** Cropy calls Google directly using only credentials entered in this window. */
 export const MODEL = "gemini-3.5-flash-lite";
 const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
 
@@ -140,7 +140,8 @@ export async function askGemini(key, payload, signal) {
       : "Gemini is busy. Please try again later.";
     throw failure(429, message, retryDelay(response, result?.error), exhausted);
   }
-  if (!response.ok) throw failure(502, "Gemini could not answer this request. Check the API key and model access.");
+  if ([400, 401, 403].includes(response.status)) throw failure(response.status, "Check your API key.");
+  if (!response.ok) throw failure(502, "Cropy could not answer. Please try again.");
   const parts = result?.candidates?.[0]?.content?.parts;
   let output;
   try {
@@ -157,18 +158,34 @@ export async function askGemini(key, payload, signal) {
   return edit ? { text, edit } : { text };
 }
 
-// Only a configured Worker can receive workspace excerpts. Personal keys never use this route.
-export async function askRelay(url, payload, signal) {
-  if (!/^https:\/\/cropsimpy-assistant\.[a-z0-9-]+\.workers\.dev\/chat$/.test(url)) {
-    throw new Error("Invalid Cropy service URL.");
-  }
-  const response = await fetch(url, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
-    credentials: "omit", redirect: "error", signal,
-  });
-  const result = await response.json().catch(() => null);
-  if (!response.ok || typeof result?.text !== "string") {
-    throw new Error(result?.error || "Cropy is temporarily unavailable. Try again later.");
-  }
-  return { text: result.text.slice(0, 12000), edit: proposal(payload.context, result.edit) };
+// Each personal key is attempted at most once per question. Never send credentials
+// to a workspace, local storage, log or configuration file.
+export function sessionKeys() {
+  let keys = [];
+  let index = 0;
+  return {
+    get available() { return keys.length > 0; },
+    set(value) {
+      keys = [...new Set(value.split("\n").map(k => k.trim()).filter(Boolean))]
+        .map(key => ({ key, ready: 0 }));
+      index = 0;
+    },
+    async ask(payload, signal) {
+      const pool = keys;
+      for (let count = 0; count < pool.length; count++) {
+        const entry = pool[index];
+        signal?.throwIfAborted();
+        if (entry.ready <= Date.now()) {
+          try {
+            return await askGemini(entry.key, payload, signal);
+          } catch (error) {
+            if (pool !== keys || error.status !== 429 || error.exhausted) throw error;
+            entry.ready = Date.now() + 1000 * error.retryAfter;
+          }
+        }
+        index = (index + 1) % pool.length;
+      }
+      throw failure(429, "Enter a Gemini API key.");
+    },
+  };
 }

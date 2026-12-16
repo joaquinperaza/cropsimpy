@@ -1,5 +1,5 @@
 import { element as el } from "./util.js";
-import { MODEL, askGemini, askRelay } from "./gemini.js";
+import { MODEL, sessionKeys } from "./gemini.js";
 import { capture, checkText, excerpt, recentMessages, sensitive } from "./assistant-context.js";
 
 const button = (text, onclick, title = text) => el("button", { type: "button", text, title, onclick });
@@ -15,47 +15,54 @@ export function createAssistant({ workspace, active, tabs, editor, inputs, isTex
     "aria-label": "Ask Cropy", rows: 3, maxlength: 4000 });
   const send = button("Send", submit);
   send.className = "input-primary";
-  let endpoint = "";
-  let personalKey = "";
+  const keys = sessionKeys();
   const keyInput = el("input", { type: "password", autocomplete: "off", spellcheck: "false",
-    "aria-label": "Personal Gemini API key", placeholder: "Paste your Gemini API key" });
-  const setup = el("details", { class: "chat-setup", hidden: true },
-    el("summary", { text: "Connect Cropy" }),
-    el("p", {}, "Sign in to ", el("a", { href: "https://aistudio.google.com/apikey", target: "_blank",
-      rel: "noopener noreferrer", text: "Google AI Studio" }),
-      ", create an API key and copy it here. The key goes directly to Google and is forgotten when this window reloads."),
-    keyInput);
-  const connect = button("Use for this session", () => {
-    if (personalKey) {
-      personalKey = "";
-      connect.textContent = "Use for this session";
-      keyInput.hidden = false;
-      setup.querySelector("summary").textContent = "Connect Cropy";
-      status.textContent = "";
-      keyInput.focus();
-      return;
-    }
-    if (!keyInput.value.trim()) return keyInput.focus();
-    personalKey = keyInput.value.trim();
-    keyInput.value = "";
-    keyInput.hidden = true;
-    setup.open = false;
-    connect.textContent = "Forget key";
-    setup.querySelector("summary").textContent = "Using your personal Gemini key";
-    status.textContent = "";
+    "aria-label": "Gemini API key", placeholder: "Paste your Gemini API key" });
+  // Password fields collapse newlines. Retain separate pasted lines only until submit.
+  let pasted = "";
+  keyInput.onpaste = event => {
+    const value = event.clipboardData?.getData("text/plain")?.trim();
+    if (!value?.includes("\n")) return;
+    event.preventDefault();
+    pasted = value;
+    keyInput.value = "••••••••";
+  };
+  keyInput.oninput = () => { pasted = ""; };
+  const forget = button("Forget key", () => {
+    pending?.abort();
+    keys.set("");
+    forget.hidden = true;
+    hidePrompt();
     input.focus();
   });
+  forget.hidden = true;
+  const setup = el("section", { class: "chat-setup", hidden: true },
+    el("a", { href: "https://aistudio.google.com/apikey", target: "_blank",
+      rel: "noopener noreferrer", text: "Get a Gemini API key ↗" }),
+    keyInput, el("small", { text: "Used only for this session." }));
+  function hidePrompt() {
+    setup.hidden = true;
+    pasted = "";
+    keyInput.value = "";
+  }
+  function promptKey() {
+    status.textContent = "";
+    setup.hidden = false;
+    keyInput.focus();
+  }
+  const connect = button("Use key & send", () => {
+    if (pending) return;
+    if (!keyInput.value.trim()) return keyInput.focus();
+    keys.set(pasted || keyInput.value);
+    hidePrompt();
+    forget.hidden = false;
+    submit();
+  });
+  connect.className = "input-primary";
   keyInput.onkeydown = e => {
     if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); connect.click(); }
   };
-  setup.append(connect);
-  const config = fetch(new URL("./assistant-config.json", import.meta.url))
-    .then(response => response.ok ? response.json() : null).catch(() => null)
-    .then(value => {
-      endpoint = value?.endpoint || "";
-      setup.hidden = !!endpoint;
-      setup.open = !endpoint;
-    });
+  setup.append(block("div", "chat-actions", button("Cancel", () => { hidePrompt(); input.focus(); }), connect));
   const include = el("input", { type: "checkbox" });
   const label = el("span");
   const source = block("label", "chat-source", include, label);
@@ -73,7 +80,10 @@ export function createAssistant({ workspace, active, tabs, editor, inputs, isTex
     if (!panel.hidden) {
       refresh();
       input.focus();
-    } else toggleButton.focus();
+    } else {
+      hidePrompt();
+      toggleButton.focus();
+    }
   }
 
   function clear() {
@@ -81,6 +91,7 @@ export function createAssistant({ workspace, active, tabs, editor, inputs, isTex
     pending = null;
     send.textContent = "Send";
     status.textContent = "";
+    hidePrompt();
     history.length = 0;
     suggestion = null;
     log.replaceChildren(suggestions);
@@ -218,13 +229,6 @@ export function createAssistant({ workspace, active, tabs, editor, inputs, isTex
 
   async function submit() {
     if (pending) { pending.abort(); return; }
-    await config;
-    if (!personalKey && !endpoint) {
-      setup.open = true;
-      keyInput.focus();
-      status.textContent = "Connect Cropy above before sending.";
-      return;
-    }
     const question = input.value.trim();
     if (!question) return input.focus();
     let request;
@@ -232,6 +236,7 @@ export function createAssistant({ workspace, active, tabs, editor, inputs, isTex
       checkText(question);
       request = context();
     } catch (error) { status.textContent = error.message; return; }
+    if (!keys.available || !setup.hidden) return promptKey();
     suggestion?.remove();
     suggestion = null;
     suggestions.remove();
@@ -246,9 +251,7 @@ export function createAssistant({ workspace, active, tabs, editor, inputs, isTex
     const timer = setTimeout(() => controller.abort(), 60000);
     try {
       const data = { messages, context: payload };
-      const result = personalKey
-        ? await askGemini(personalKey, data, controller.signal)
-        : await askRelay(endpoint, data, controller.signal);
+      const result = await keys.ask(data, controller.signal);
       if (pending !== controller || controller.signal.aborted) return;
       history.push([question, result.text]);
       if (history.length > 3) history.shift();
@@ -263,7 +266,9 @@ export function createAssistant({ workspace, active, tabs, editor, inputs, isTex
       if (pending !== controller) return;
       questionNode.remove();
       if (!input.value) input.value = question;
-      status.textContent = controller.signal.aborted ? "Request stopped." : error.message;
+      if (controller.signal.aborted) status.textContent = "Request stopped.";
+      else if ([400, 401, 403, 429].includes(error.status)) promptKey();
+      else status.textContent = error.message;
     } finally {
       clearTimeout(timer);
       if (pending === controller) {
@@ -281,7 +286,7 @@ export function createAssistant({ workspace, active, tabs, editor, inputs, isTex
   };
   panel.onkeydown = event => { if (event.key === "Escape") toggle(); };
   panel.append(block("div", "chat-header", el("strong", { text: "Cropy" }),
-      button("New chat", () => { reset(); refresh(); }), button("✕", toggle, "Close Cropy")),
+      forget, button("New chat", () => { reset(); refresh(); }), button("✕", toggle, "Close Cropy")),
     setup, log, block("div", "chat-compose", source, attachments, files, details,
       el("small", { text: "Google may review your question, recent chat and chosen excerpts. Large tables are sampled. Keep sensitive data out of chat." }),
       status, input, block("div", "chat-actions", el("small", { text: MODEL.replace("gemini-", "Gemini ").replace("flash-lite", "Flash-Lite") }), send)));

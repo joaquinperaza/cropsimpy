@@ -114,14 +114,13 @@ DSSAT columns have fixed widths, so some values may need fewer digits.
 
 ## Ask Cropy
 
-Choose **Cropy** to open or close the cropsimpy assistant on the right. Cropy uses Google Gemini.
-If you see **Connect Cropy**, get a personal key from [Google AI Studio](https://aistudio.google.com/apikey).
-Paste it into the key field and choose **Use for this session**. The IDE sends your key only to
-Google, keeps it in memory and forgets it on reload. Select **Forget key** to remove it sooner.
-When shared access is configured, you can skip this step.
+Choose **Cropy** to open the cropsimpy assistant on the right. Enter a question
+and choose **Send**. When prompted, [get a Gemini API key](https://aistudio.google.com/apikey),
+paste it in the key field and choose **Use key & send**. Your question stays in place.
+The IDE sends the key directly to Google and forgets it when you reload or close the window.
+Choose **Forget key** to remove it sooner.
 
-Ask a question
-on its own, or check **Include** to share an excerpt of your file, selection or form.
+Ask a question on its own, or check **Include** to share an excerpt of your file, selection or form.
 Click a form field to focus the excerpt on its record. You can attach two read-only references. Check **Preview context** before sending.
 Large tables are sampled, so select specific rows in **Text** if needed.
 
@@ -132,7 +131,7 @@ may read them. **Keep credentials, personal information and confidential data ou
 Review any proposed change, then choose **Apply edit** or **Discard**. A form edit
 changes one draft value. Choose **Save** to write it. Cropy cannot run your code.
 
-Shared access uses a common quota. A personal key uses your own Google project’s quota. If it runs out, try again later. Under
+Your Google project’s quota applies. If it runs out, try again later. Under
 [Google’s terms](https://ai.google.dev/gemini-api/terms), the assistant is for
 professional or business use by adults (18+) in [supported regions](https://ai.google.dev/gemini-api/docs/available-regions).
 The free service excludes the European Economic Area, Switzerland and the UK.
