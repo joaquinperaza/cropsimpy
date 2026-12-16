@@ -682,6 +682,7 @@ class State:
     iswsym: str = ""
     iswwat: str = ""
     kcan: float = 0.0
+    kc_slope: float = 0.0
     kep: float = 0.0
     kg2ppm: list[float] = field(default_factory=lambda: [0.0] * 21)
     ksevap: float = 0.0

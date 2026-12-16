@@ -18,7 +18,7 @@ integrates them in ``INTEGR``; it decides the harvest itself and gives its senes
 its harvest residues as carbon. CERES-Maize computes everything in ``INTEGR``; its season
 ends when the management module says so, from the maturity date it reports; only its roots
 senesce into the soil during the season, and in a single season it leaves no harvest residues
-to the soil. CROPGRO receives hourly photosynthesis and temperature from SPAM, and returns
+to the soil. CROPGRO computes daily canopy photosynthesis or uses hourly leaf fluxes from SPAM. It returns
 the canopy, roots and senesced matter after integration. All three leave water uptake to SPAM
 and give it their extinction coefficients and canopy height. ``PLANT`` passes the height on in
 the units of each model, centimetres for CSCER and metres for CERES-Maize and CROPGRO.
@@ -309,7 +309,14 @@ class Plant:
                     yeardoy=setup.yrsim,
                     ppop=planting.ppop,
                     pldp=planting.pldp,
-                    pdate=setup.yrplt,
+                    # CER_Init reads the original PDATE and HDATE together.
+                    # It shifts the harvest by the change in planting year,
+                    # which can differ from the date advanced by AUTHAR.
+                    pdate=(
+                        to_yrdoy(planting.pdate)
+                        if management.harvs == "R" and planting.pdate is not None
+                        else setup.yrplt
+                    ),
                     plrs=_or_missing(planting.plrs),
                     plwt=_or_missing(planting.plwt),
                     page=_or_missing(planting.page),

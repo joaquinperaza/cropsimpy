@@ -345,7 +345,7 @@ def _read_spe_cropgro(lines: list[str], species_name: str) -> Species:
         for key, start in (("WSENP", 20), ("NSENP", 26), ("PSENP", 32)):
             coefficients.setdefault(key, []).append(real(line[start : start + 5]))
 
-    rows = section("!*CANO", 8)
+    rows = section("!*CANO", 7)
     vector(rows[0], "XVSHT", 10)
     vector(rows[1], "YVSHT", 10)
     vector(rows[2], "YVSWH", 10)
@@ -353,8 +353,19 @@ def _read_spe_cropgro(lines: list[str], species_name: str) -> Species:
     vector(rows[4], "YHWTEM", 5)
     vector(rows[5], "XHWPAR", 8)
     vector(rows[6], "YHWPAR", 8)
-    scalars(rows[7], "NHGT")
-    scalars(section("!*EVAP", 1)[0], "KEP EORATIO")
+    evap = section("!*EVAP", 1)[0]
+    # CANOPY.for:127 reads a further record with IGNORE, then F6.0 for NHGT.
+    # Legacy soybean files omit it. IGNORE skips the commented EVAP header
+    # and reads the first six columns of the next record (also used for KEP).
+    if len(rows) == 7:
+        last = next(i for i, line in enumerate(lines) if line is rows[6])
+        record = next((line for line in lines[last + 1 :] if _is_data(line)), None)
+        if species_name != "SBGRO048" or record is not evap:
+            raise ValueError("missing or incomplete CROPGRO species section !*CANO")
+        scalars(evap, "NHGT")
+    else:
+        scalars(rows[7], "NHGT")
+    scalars(evap, "KEP EORATIO")
     coefficients.update(_read_spe_phosphorus(lines))
     return species
 

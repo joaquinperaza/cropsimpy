@@ -83,3 +83,17 @@ def test_incomplete_species_phase_table_is_an_error(tmp_path):
     path.write_text(text.replace(" 13  6  INL", " 12  6  INL"), encoding="latin-1")
     with pytest.raises(ValueError, match="each phase"):
         Species.from_spe(path)
+
+
+def test_legacy_soybean_canopy_reads_the_next_numeric_record(tmp_path):
+    text = (INPUTS / "SBGRO048.SPE").read_text(encoding="latin-1")
+    path = tmp_path / "legacy.SPE"
+    original = Species.from_spe(INPUTS / "SBGRO048.SPE")
+    assert original.coefficients["NHGT"] == [0.4]
+    path.write_text(
+        "\n".join(line for line in text.splitlines() if "NHGT" not in line),
+        encoding="latin-1",
+    )
+    legacy = Species.from_spe(path)
+    assert legacy.coefficients["NHGT"] == legacy.coefficients["KEP"] == [0.66]
+    assert legacy.coefficients["EORATIO"] == [1.1]

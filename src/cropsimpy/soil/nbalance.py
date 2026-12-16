@@ -34,12 +34,27 @@ from cropsimpy.soil.organic import SoilOrg
 from cropsimpy.soil.soilni import SoilNi
 
 
+def _initial_litter_n(
+    soilorg: SoilOrg, mulch: Mulch, harvres_n: Sequence[float]
+) -> tuple[float, float, float]:
+    """Separate last crop's harvest N from the starting litter, as in SoilNoPoBal."""
+    surface = roots = 0.0
+    if harvres_n:
+        # SoilOrg_init has already incorporated both fractions. HARVRES includes
+        # the previous crop's last day of senescence, also for roots.
+        surface = harvres_n[0]
+        for layer in range(1, soilorg.soilprop.nlayr + 1):
+            roots = r32(roots + harvres_n[layer])
+    return r32(mulch.mulchn - surface), max(0.0, r32(soilorg.tlite - roots)), r32(surface + roots)
+
+
 class SoilNBalSum:
     """The seasonal nitrogen balance: one method per phase."""
 
     def __init__(self) -> None:
         self.state_init: dict[str, float] = {}
-        self.resleftei = 0.0  # N in the surface residues when the season starts, kg/ha
+        self.unreported_surface_n = 0.0
+        self.harvrese = 0.0
 
     @staticmethod
     def _state(soilorg: SoilOrg, soilni: SoilNi, mulch: Mulch) -> dict[str, float]:
@@ -57,12 +72,15 @@ class SoilNBalSum:
     def seasinit(self, soilorg: SoilOrg, soilni: SoilNi, mulch: Mulch) -> None:
         """Remember the nitrogen of the soil when the season starts."""
         self.state_init = self._state(soilorg, soilni, mulch)
-        # SoilNoPoBal balances the organic N with the N of the initial surface residues
-        # (RESLEFTEI), but the value it passes to SoilNBalSum comes from an array that it only
-        # sets in the seasons of a sequence after the first (LITEi): it is zero here, in the
-        # file and in the organic balance of the file, which is then off by that N.
-        self.resleftei = self.state_init["SN0D"]
-        self.state_init["SN0D"] = 0.0
+        surface, litter, self.harvrese = _initial_litter_n(
+            soilorg, mulch, soilorg.harvres_n if soilorg.carry else ()
+        )
+        # In the first season SoilNoPoBal counts surface N in its own balance
+        # but passes an unset LITEi(0,N) to SoilNBalSum. Later in a rotation,
+        # LITEi contains the previous litter, excluding the new harvest input.
+        self.state_init["SN0D"] = surface if soilorg.carry else 0.0
+        self.state_init["LNTD"] = litter
+        self.unreported_surface_n = 0.0 if soilorg.carry else surface
 
     def seasend(
         self,
@@ -90,7 +108,7 @@ class SoilNBalSum:
             state["NIAD"] = state["NIAD"] + chem.totfloodn + chem.algfix
         n2o = soilni.n2o
         add = {
-            "HRNH": 0.0,  # Harvest residues of a previous crop: single seasons have none
+            "HRNH": self.harvrese,  # Harvest residues from the previous crop
             "RESNC": cumresn,  # Organic matter applied
             "NICM": amtfer,  # Fertilizer
             "SNNTC": soilorg.cumsenn,  # Senesced by the crop
@@ -129,7 +147,7 @@ class SoilNBalSum:
             # which do count the N of the initial surface residues. SoilNoPoBal takes the N
             # that the crop senesced on the last day out of the additions, though the soil
             # has it: its balance is off by that N, as DSSAT-CSM's is.
-            "SNBAL": (bal_organic - self.resleftei + lastsenes) + bal_inorganic,
+            "SNBAL": (bal_organic - self.unreported_surface_n + lastsenes) + bal_inorganic,
         }
 
 
@@ -448,23 +466,10 @@ class SoilNoPoBal:
         harvest residues of the previous crop: their N, by layer (``harvres_n``, index 0 the
         surface), is then reported apart.
         """
-        nlayr = soilorg.soilprop.nlayr
         mulchn = mulch.mulchn
-        if carries_over:
-            # Harvest residue plus left-over senesced material from previous crop.
-            hresesurf = harvres_n[0]  # Surface, kg[E]/ha
-            hresesoil = 0.0  # Soil, kg[E]/ha
-            for layer in range(1, nlayr + 1):
-                hresesoil = r32(hresesoil + harvres_n[layer])
-            self.harvrese = r32(hresesurf + hresesoil)
-        else:
-            hresesurf = 0.0
-            hresesoil = 0.0
-            self.harvrese = 0.0
-        # Initial value for surface litter.
-        self.resleftei = r32(mulchn - hresesurf)
-        # Initial value for soil litter, without the harvest residue.
-        self.tlitei = max(0.0, r32(soilorg.tlite - hresesoil))
+        self.resleftei, self.tlitei, self.harvrese = _initial_litter_n(
+            soilorg, mulch, harvres_n if carries_over else ()
+        )
         self.tsomei = soilorg.tsome
         # Sum all the surface and soil organic N pools.
         self.torgei = r32(r32(self.tsomei + self.tlitei) + self.resleftei)
