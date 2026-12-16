@@ -33,6 +33,22 @@ class Stemp:
         self.hday = 200.0  # Day of the year of the hottest day
         self.tdl = 0.0
 
+    def continue_from(self, previous: "Stemp") -> None:
+        """Carry STEMP's saved state across a change of crop arithmetic.
+
+        STEMP.for skips initialization after the first component in modes Q and F.
+        Retain the original profile geometry and rolling totals, including the
+        cumulative water term used when the water balance is off.
+        """
+        self.st = previous.st.copy()
+        self.srftemp = previous.srftemp
+        self.tma = previous.tma.copy()
+        self.atot = previous.atot
+        self.cumdpt = previous.cumdpt
+        self.dsmid = previous.dsmid.copy()
+        self.hday = previous.hday
+        self.tdl = previous.tdl
+
     def seasinit(
         self,
         doy: int,

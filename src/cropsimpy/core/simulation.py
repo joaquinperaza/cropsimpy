@@ -73,6 +73,7 @@ from cropsimpy.soil.soilpi_init import HedleyFractions
 from cropsimpy.soil.watbal import Watbal
 from cropsimpy.spam.pet import METHODS as PET_METHODS
 from cropsimpy.spam.spam import Spam
+from cropsimpy.spam.stemp import Stemp
 from cropsimpy.weather.climate import Climate
 from cropsimpy.weather.co2 import Co2Table, Co2Val
 from cropsimpy.weather.weather import Weather
@@ -1168,7 +1169,15 @@ class Land:
         # LAND keeps the soil temperature (ST) of the last day of the run before: SoilNi's
         # initialization, which comes before SPAM's, takes yesterday's temperature factor of
         # the nitrification from it.
-        self.spam.stemp.st = list(previous.spam.stemp.st)
+        old, new = previous.spam.stemp, self.spam.stemp
+        if carry and type(new) is type(old):
+            self.spam.stemp = old
+        elif carry and isinstance(new, Stemp) and isinstance(old, Stemp):
+            # Changing crop can switch the arithmetic of STEMP within one sequence.
+            # Keep the incoming implementation and continue with yesterday's state.
+            new.continue_from(old)
+        else:
+            new.st = list(old.st)
         if self.soilni is not None and previous.soilni is not None and not carry:
             # SOILNI keeps the N2O and the NO of the nitrification of the last day, which the
             # integration at the start of the next season adds to their cumulative totals.
@@ -1176,10 +1185,6 @@ class Land:
             self.soilni.tnofluxd = previous.soilni.tnofluxd
             # Denit_DayCent keeps its results of the last day (see DenitDayCent).
             self.soilni.denit_daycent.keep(previous.soilni.denit_daycent)
-        if carry and type(self.spam.stemp) is type(previous.spam.stemp):
-            # STEMP (and STEMP_EPIC) does not initialize the soil temperature in a run of a
-            # sequence after the first: it goes on from the run before.
-            self.spam.stemp = previous.spam.stemp
         if isinstance(self.soilorg, Century):
             # HARVRES as SOIL sees it when the season starts: the residues that the crop of
             # the run before left at harvest (PLANT sets it to zero after the soil has used it),

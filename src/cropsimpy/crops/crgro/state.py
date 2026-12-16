@@ -956,3 +956,4 @@ class State:
     harvres_reswt: list[float] = field(default_factory=lambda: [0.0] * 21)
     harvres_reslig: list[float] = field(default_factory=lambda: [0.0] * 21)
     harvres_rese: list[float] = field(default_factory=lambda: [0.0] * 21)
+    harvres_resp: list[float] = field(default_factory=lambda: [0.0] * 21)

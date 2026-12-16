@@ -31,6 +31,7 @@ Fortran source: ``Plant/plant.for`` (``PLANT``, ``READ_ASCE_KT``),
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from cropsimpy.core.control import Control
 from cropsimpy.core.dates import to_yrdoy
 from cropsimpy.core.fortran import NL, as_written
 from cropsimpy.core.messages import warning
@@ -193,6 +194,8 @@ def read_asce_kt(species: Species, meevp: str, crop: str = "") -> tuple[float, f
 
 class Plant:
     """The crop: one method per phase. Its attributes are what ``PLANT`` returns."""
+
+    control: Control | None = None
 
     def __init__(self, setup: PlantSetup) -> None:
         """Create the crop model of the run (the ``RUNINIT`` and ``SEASINIT`` phases)."""
@@ -690,6 +693,15 @@ class Plant:
             self.evaluation = evaluate(self.crgro.state, **self.evaluate_inputs)
             summary = self.crgro.summary(yrdoy, totir, cep, cumnit)
             self.bwah_sent = summary["BWAH"] / 10.0
+            if self.control is not None and self.control.sequence:
+                from cropsimpy.crops.crgro.harvest import hres_cgro
+
+                state = self.crgro.state
+                hres_cgro(state, self.crgro.setup.harvfrac, self.crgro.phosphorus)
+                self.harvres = list(state.harvres_reswt)
+                self.harvres_n = list(state.harvres_rese)
+                self.harvres_lig = list(state.harvres_reslig)
+                self.harvres_p = list(state.harvres_resp)
             return summary
         assert self.mzcer is not None
         summary = self.mzcer.summary(yrdoy, totir, cep, cumnit, **self.evaluate_inputs)
