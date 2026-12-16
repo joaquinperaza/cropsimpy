@@ -260,6 +260,13 @@ class SoilCBal:
         cumresc = _carbon(cumreswt)
         # The senescence of the last day is not in the balance: it goes to the harvest residue.
         cumsenc = _carbon(soilorg.cumsenwt)
+        # SOILCBAL prints the final residual to 0.001 kg C/ha. Use SoilOrg's
+        # layer-ordered REAL sum when accumulation changes senesced carbon
+        # by at least one printed unit. CENTURY supplies its own sum.
+        if isinstance(soilorg, SoilOrg):
+            real_carbon = _carbon(soilorg.cumsenwt_real)
+            if abs(real_carbon - cumsenc) >= 0.001:
+                cumsenc = real_carbon
         totaladd = _real_sum(cumresc, cumsenc, self.harvctot)
         totalsub = _real_sum(
             ch4["cumco2emission"],

@@ -127,6 +127,17 @@ class OpMgmt:
         self.istname = ""
         self.date_txt = " " * 12  # The date of the events, "MMM DD, YYYY"
 
+    def keep_stage(self, previous: "OpMgmt") -> None:
+        """Carry the last OPVIEW entry of ModuleDefs' SAVE_data into this report.
+
+        MgmtOps reads it until another stage replaces it. A fallow can therefore
+        report the preceding crop's harvest if the same date is reached again.
+        Only the event is carried over, never the crop's state or harvest date.
+        """
+        self.istage = previous.istage
+        self.istgdoy = previous.istgdoy
+        self.istname = previous.istname
+
     def opview(self, yrdoy: int, stgdoy: Sequence[int], stname: Sequence[str]) -> None:
         """Store the growth stage reached today, as ``OPVIEW`` does for the crop models it serves.
 

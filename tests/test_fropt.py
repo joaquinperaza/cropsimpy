@@ -436,16 +436,8 @@ def sequence() -> list[SimulationResult]:
 
 SEASONS = DATA / "ufga8201_seasons_n3_fropt3"
 SEQUENCE = DATA / "ebaf1101_sequence_fropt5"
-# Values of the seasonal run and of the sequence that do not agree with DSSAT, by file: those
-# of the run with FROPT = 1 (see "Seasonal runs, sequences and sessions" in the README), and the
-# daily change of the carbon of the humus.
-SEASONS_KNOWN: dict[str, list[str]] = {
-    "N2O.OUT": ["1984-175 N2FLD"],
-    "GHG.OUT": humus(
-        "1984-097", "1984-100", "1984-103", "1984-112", "1984-118", "1984-127", "1984-133",
-        "1984-136", "1984-160", "1984-166", "1984-172", "1984-181",
-    ),
-}  # fmt: skip
+# The seasonal run retains one N2O difference. All reported CO2END values now agree.
+SEASONS_KNOWN: dict[str, list[str]] = {"N2O.OUT": ["1984-175 N2FLD"]}
 SEQUENCE_KNOWN: dict[str, list[str]] = {}
 
 

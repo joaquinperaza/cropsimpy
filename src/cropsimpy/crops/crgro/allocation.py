@@ -108,6 +108,8 @@ def demand(s: State, phase: Phase | int) -> None:
                 s.sdvar * c.tmpfac * c.redpun * (1.0 - (1.0 - s.drpp) * c.srmax) * (1.0 + s.turadd)
             )
             s.gdmsd = 0.0
+            c.gdmsd_real = 0.0
+            setting_pods = s.das < s.ndset and s.pods.triggr == 0
             c.cdmsd = 0.0
             c.ndmsd = 0.0
             c.gdmsdr = 0.0
@@ -124,7 +126,12 @@ def demand(s: State, phase: Phase | int) -> None:
                             100.0 - c.thresh
                         ) - s.wtsd[npp]
                         c.sdmax = max(0.0, c.sdmax)
-                        s.gdmsd = s.gdmsd + min(s.sdgr * s.sdno[npp] * c.redpun, c.sdmax)
+                        cohort = min(s.sdgr * s.sdno[npp] * c.redpun, c.sdmax)
+                        s.gdmsd += cohort
+                        # PODCOMP also needs DEMAND's REAL running sum when
+                        # the crop first reaches full pod load.
+                        if setting_pods:
+                            c.gdmsd_real = single(c.gdmsd_real + cohort)
                 sdcomp(s)
                 c.ndmsd = s.fninsd * s.gdmsd
                 if c.ndmsd > s.nminep:

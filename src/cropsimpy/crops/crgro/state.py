@@ -43,6 +43,7 @@ class DemandState:
     fveg: float = 0.0
     gainnw: float = 0.0
     gainwt: float = 0.0
+    gdmsd_real: float = 0.0
     gdmsdo: float = 0.0
     gdmsdr: float = 0.0
     gdmsh: float = 0.0
@@ -348,6 +349,8 @@ class InrootState:
 class NuptakState:
     """Variables local to NUPTAK."""
 
+    front_density: list[float] = field(default_factory=lambda: [0.0] * 21)
+    front_no3: list[float] = field(default_factory=lambda: [0.0] * 21)
     andem: float = 0.0
     fnh4: float = 0.0
     fno3: float = 0.0

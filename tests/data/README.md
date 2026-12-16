@@ -145,7 +145,7 @@ the existing per-experiment `Summary.OUT`. No Docker installation is needed.
 python -m pytest -q -rxXs tests/test_soybean_reports.py
 python -m pytest -q -rxXs tests/test_soybean_supplemental.py tests/test_crgro_messages.py tests/test_crgro_overview.py
 python -m pytest -q --runxfail --tb=short tests/test_soybean_reports.py -k 'no_new_or_worse or soil'
-python -m pytest -q --runxfail --tb=short tests/test_soybean_reports.py -k 'preplant'
+python -m pytest -q tests/test_century_carbon.py tests/test_godwin_carbon.py
 python -m pytest -q --runxfail --tb=short tests/test_soybean_reports.py -k 'recover_prior_accuracy'
 ```
 
@@ -159,11 +159,11 @@ failure. With `--runxfail` the output shows counts, the first discrepancy and
 the largest relative error for each group, including treatment, date and both
 values. Running a subset still simulates the full inventory.
 
-The group names describe which report and soil model were in use. They do
-not assign a cause. In particular, the preplant checks isolate discrepancies
-before the crop starts growing. The integrated run has 52 of these in
-LQBR1905, all in GHG.OUT. Treatment 23 on 2019307 had CO2END of 438 in DSSAT and 406.25 in
-Python. The 74 CH4GED differences in that experiment were after planting.
+The group names identify the report and soil model. LQBR1905 had 52 preplant
+GHG discrepancies in the previous run. All now pass, including the CO2END value
+of 438 g C/ha on 2019307 in treatment 23. CENTURY tracks REAL stocks for the
+balance when SOILDYN estimated organic carbon and rounding changes the initial
+stock. The flux calculation still uses the dynamic soil pools.
 
 `soybean/known_differences.txt` indexes individual numeric discrepancies by report,
 variable, experiment, treatment and day. A dash denotes a seasonal field. Tests
@@ -171,14 +171,22 @@ reject any new cell or larger error. The final column keeps the tightest earlier
 target if stricter than the current error. Zero means a return to tolerance.
 The inventory is read only by tests. It is never an input to a simulation.
 
-Compared with `b0caab8`, 218 of 1,162 discrepancies returned to tolerance and
-134 others crossed the threshold. Of the 944 still outside, 327 improved,
-326 increased and 291 stayed the same. The current 1,078 cells span 25 groups.
-For water balance reports the initial storage follows WBSUM and WBAL in REAL when
-the conversion exceeds half the last printed unit of CUMWBAL. This reduces the absolute
-errors of 28 SWBalSum cells and two detailed SoilWatBal residuals. Fourteen cells
-regain their earlier accuracy. Separate strict expected failures retain targets for 469 cells in
-21 groups, including regressions from the earlier CENTURY integration.
+Compared with `06f77c4`, 305 of the 1,078 discrepancies returned to tolerance.
+No new field crossed the limit. Of the 773 remaining fields, 14 improved, 748
+were unchanged within numerical precision, and 11 water balance residuals
+increased by at most 0.000652 mm. There are 23 groups and 373 tighter prior
+targets in 19 groups. The separate recovery tests retain those targets.
+The detailed balance tests also retain the earlier bounds for two carbon
+residuals and one water residual whose printed errors increased.
+
+The root tip can penetrate a different fraction of a layer after SOILDYN updates
+the layer depths. CROPGRO tracks the resulting difference in root distribution
+and nitrate extraction for NUPTAK's 0.04 cutoff. This is an approximation. It
+keeps the continuous flux calculations on the RATE geometry and applies the
+updated geometry only to nitrate availability. At IUAM9001 treatment 1 on day
+95 this restores the Fortran decision to stop nitrate uptake in layer 9.
+PODS and DEMAND use REAL arithmetic at the transitions where an unsupplied
+cohort aborts or a change in seed composition switches the limiting resource.
 No yield, biomass or Summary.OUT error may be added to the exception list.
 Remove corrected entries and tighten improved limits after a fresh comparison.
 
@@ -209,17 +217,17 @@ of Summary.OUT were compared, including site and management fields.
 
 | Output | Compared | Exact | Outside tolerance |
 | --- | ---: | ---: | ---: |
-| All 25 numeric reports | 7,943,655 | 7,893,351 | 1,078 |
-| Summary.OUT | 18,711 | 18,508 | 0 |
-| CWAM, aboveground biomass | 189 | 168 | 0 |
-| HWAM, grain yield | 189 | 177 | 0 |
-| CWAD, daily aboveground biomass | 18,129 | 17,662 | 0 |
-| GWAD, daily grain weight | 18,129 | 17,861 | 0 |
+| All 25 numeric reports | 7,943,655 | 7,901,605 | 773 |
+| Summary.OUT | 18,711 | 18,564 | 0 |
+| CWAM, aboveground biomass | 189 | 173 | 0 |
+| HWAM, grain yield | 189 | 179 | 0 |
+| CWAD, daily aboveground biomass | 18,129 | 17,763 | 0 |
+| GWAD, daily grain weight | 18,129 | 17,927 | 0 |
 
-Maximum absolute relative errors were 0.933% for CWAM and 0.356% for HWAM,
-and 1.018% and 0.466% respectively for CWAD and GWAD (upper bounds).
+Maximum absolute relative errors were 0.245% for CWAM and 0.356% for HWAM,
+and 0.685% and 0.368% respectively for CWAD and GWAD (upper bounds).
 All emergence, flowering, maturity and harvest dates agreed, including absent dates.
-There were 1,052 other fields over 5% and 26 deviations from a printed zero.
+There were 748 other fields over 5% and 25 deviations from a printed zero.
 These include crop carbon flows, root extension, greenhouse gases and small
 soil and water balance residuals. The all-report tolerance check fails on these
 discrepancies. The validation script retains them in the diagnostics.
@@ -256,21 +264,22 @@ All runs completed. The supplemental checks use the same unmodified Fortran runs
 
 | Output | Compared | Outside tolerance |
 | --- | ---: | ---: |
-| Simulated numeric fields in OVERVIEW.OUT | 40,058 | 5 |
+| Simulated numeric fields in OVERVIEW.OUT | 40,058 | 1 |
 | RunList.OUT | 189 runs | 0 |
 | MgmtEvent.OUT | 539 stages and 218 operations | 0 |
 | WARNING.OUT and INFO.OUT | 780 warnings and 1,486 notes | 0 |
 | OUTPUT.LST | 36 experiments | 0 |
 | SoilWatBal.OUT | 174 final residuals | 154 |
-| SoilCBal.OUT | 178 final residuals | 107 |
+| SoilCBal.OUT | 178 final residuals | 104 |
 | SoilNiBal.OUT | 140 final residuals | 3 |
 | SoilNoBal.OUT | 140 final residuals | 3 |
 
-All 28,750 overview lines match in structure. The five discrepancies concern N
-stress in LUGO9501, NCRM8701 and PARA1801 and stem N in NCRM8701. Among the
+All 28,750 overview lines match in structure. For NCRM8701 treatment 10,
+mean nitrogen stress from first flower to first seed rounds to 0.006 in DSSAT
+and 0.005 in Python. Both means are within 0.00000006 of 0.0055. Among the
 632 detailed balances, the largest absolute differences outside tolerance are
-0.011 mm of water, 0.058 kg C/ha, 0.001 kg inorganic N/ha and 0.003 kg organic N/ha.
-The 267 residual discrepancies include 18 changes from printed zero.
+0.011 mm of water, 0.036 kg C/ha, 0.001 kg inorganic N/ha and 0.003 kg organic N/ha.
+The 264 residual discrepancies include 18 changes from printed zero.
 Report these counts separately from the 25 numeric tables because some fields
 repeat. SoilCBalSum adds daily residuals while SoilCBal recomputes the balance
 from the seasonal totals. Both depend on how REAL additions round large stocks.
@@ -2634,7 +2643,7 @@ every column at the precision DSSAT printed, with the frequency that the output 
 All the differences are of kinds found with `FROPT = 1`, on days that differ in those runs too:
 
 - **The daily change of the carbon of the humus** (`CO2END` of `GHG.OUT`, see "Flooded fields and
-  methane"), on 2 to 12 days of the runs and seasons with the N balance, and `CCEQC`, the same
+  methane"), on individual days of runs with the N balance, and `CCEQC`, the same
   carbon times 3.67, on day 96 of 1983 of `iebr8201_trt3_fropt4` (138 against 138.51).
 - **The water content of a layer rounded to the other side than in DSSAT** (see the runs with
   the nitrogen balance): the denitrification and NO of `N2O.OUT` of `KSAS8101` treatment 3 (the

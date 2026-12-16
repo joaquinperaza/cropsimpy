@@ -11,7 +11,32 @@ from cropsimpy.crops.utils import curv, tabex
 from .state import EMERG, NCOHORTS, State
 
 
-def pods(s: State, phase: Phase | int) -> None:
+def _next_load(previous: float, carbon_ratio: float) -> float:
+    """PODCOMP's moving average of the carbon supply relative to demand."""
+    return 0.8 * previous + 0.2 * carbon_ratio
+
+
+def _reaches_full_load(s: State) -> bool:
+    """PODS latches TRIGGR when the carbon supply first falls below full load."""
+    return s.pods.triggr == 0 and s.pods.cumsig < 0.98
+
+
+def _seed_growth_rate_real(s: State) -> float:
+    """Apply DEMAND's hourly REAL accumulation at the seed-set boundary."""
+    d = s.demand
+    total = 0.0
+    for hour in range(1, 25):
+        temperature = curv(d.typsdt, d.fnsdt[1], d.fnsdt[2], d.fnsdt[3], d.fnsdt[4], s.tgro[hour])
+        total = single(total + single(temperature))
+    rate = single(single(s.sdvar) * single(total / 24))
+    rate = single(rate * single(d.redpun))
+    response = single(1.0 - single(single(1.0 - s.drpp) * single(d.srmax)))
+    return single(single(rate * response) * single(1.0 + s.turadd))
+
+
+def pods(
+    s: State, phase: Phase | int, *, navl_real: float | None = None, pgavl_real: float | None = None
+) -> None:
     """Grow each cohort of flowers, pods, shells and seeds."""
     c = s.pods
     if phase == Phase.RUNINIT:
@@ -89,6 +114,7 @@ def pods(s: State, phase: Phase | int) -> None:
             c.pgavlr = single(s.pgavl * s.xfrt)
             c.cnstres = 0.875 * c.cnstres + 0.125 * s.nstres
             c.cpstres = 0.875 * c.cpstres + 0.125 * s.pstres2
+            pod_rsd = None
             c.redpun = 1.0
             if s.puncsd > 0.0:
                 c.redpun = c.redpun - (s.punctr / s.puncsd) * c.rprpun
@@ -97,6 +123,9 @@ def pods(s: State, phase: Phase | int) -> None:
                 c.redpun = 1.0
             if s.yrdoy > s.yrnr2 and s.yrnr2 > 0:
                 c.nr2tim = max(timdif(s.yrnr2, s.yrdoy), 0)
+                # A cohort reaching LAGSD without any past supply will
+                # abort altogether if SUPDAY is zero today.
+                seed_set_at_risk = False
                 c.wtshmy = c.wtshm
                 c.wtshm = 0.0
                 for npp in range(1, c.nr2tim + 1):
@@ -112,6 +141,13 @@ def pods(s: State, phase: Phase | int) -> None:
                             100.0 - c.thresh
                         ) - s.wtsd[npp]
                         c.sdmax = max(0.0, c.sdmax)
+                        if (
+                            c.page < s.lagsd + s.tdumx
+                            and s.sdno[npp] <= 0.0
+                            and s.sheln[npp] > 0.0
+                            and c.supde[npp] == 0.0
+                        ):
+                            seed_set_at_risk = True
                         if c.sdmax <= 0.0:
                             c.wtshm = c.wtshm + s.wtshe[npp]
                 s.wtshmt = c.wtshm - c.wtshmy
@@ -126,7 +162,55 @@ def pods(s: State, phase: Phase | int) -> None:
                     c.rsd = min(c.crsd, c.nrsd, 1.0)
                 s.agrsd3 = s.agrsd1
                 c.aninsd = s.fninsd
+                # On the first day that seed filling consumes the shell
+                # budget, a small carbon shortfall need not trigger full
+                # load. A REAL remainder can still set the next pod.
+                first_shortfall = (
+                    navl_real is not None
+                    and navl_real != s.navl
+                    and s.gdmsd > 0.0001
+                    and s.demand.gdmsh == 0.0
+                    and s.das < s.ndset
+                    and c.cumsig == 1.0
+                    and c.crsd < 1.0
+                    and _next_load(c.cumsig, c.crsd) >= 0.98
+                    and c.nrsd > 1.0
+                )
+                if first_shortfall:
+                    s.navl = navl_real
                 podcomp(s, phase)
+                # PODCOMP can turn a carbon shortage into an N shortage
+                # by increasing the protein fraction. When seed set depends
+                # on the N remainder, preserve DEMAND and PODS rounding for
+                # the N sink. Keep the continuous mass increments in double.
+                comp = s.podcomp
+                switch_to_n_limit = (
+                    seed_set_at_risk
+                    and comp.nrsd > 1.0
+                    and comp.crsd2 <= 1.0
+                    and comp.dmsdn < s.gdmsd <= comp.dmsdc
+                )
+                sdgr_for_n = (
+                    _seed_growth_rate_real(s) if first_shortfall or switch_to_n_limit else None
+                )
+                # Conversely, the lower protein concentration under N
+                # stress can make carbon limiting. In that case PODCOMP's
+                # initial potential is GDMSD, so only the final carbon
+                # ratio and the running seed mass depend on PGAVLR.
+                if (
+                    pgavl_real is not None
+                    and pgavl_real != s.pgavl
+                    and s.gdmsd > 0.0001
+                    and c.pgavlr > 0.00001
+                    and comp.crsd2 > 1.0
+                    and comp.nrsd <= 1.0
+                    and comp.dmsdc < comp.dmsdn
+                    and (c.triggr == 0 or s.das < s.ndset)
+                ):
+                    pod_carbon = single(pgavl_real * s.xfrt)
+                    growth = min(single(pod_carbon / s.agrsd3), comp.dmsdn)
+                    pod_rsd = min(single(growth / single(s.gdmsd)), 1.0)
+                    seed_mass = 0.0
                 for npp in range(1, c.nr2tim + 1):
                     c.page = s.phtim[c.nr2tim + 1] - s.phtim[npp]
                     if c.page >= s.lagsd:
@@ -143,12 +227,20 @@ def pods(s: State, phase: Phase | int) -> None:
                         # PODS accumulates REAL sinks cohort by cohort. A tiny
                         # positive remainder can set another pod or extend a root.
                         s.wsddtn = single(s.wsddtn + single(c.rsd * seed_growth))
-                        n_growth = single(single(c.aninsd * c.rsd) * seed_growth)
+                        if pod_rsd is not None:
+                            seed_mass = single(seed_mass + single(pod_rsd * seed_growth))
+                        n_sink = seed_growth
+                        if sdgr_for_n is not None:
+                            rate = single(sdgr_for_n * single(s.sdno[npp]))
+                            n_sink = min(single(rate * single(c.redpun)), c.sdmax)
+                        n_growth = single(single(c.aninsd * c.rsd) * n_sink)
                         s.ngrsd = single(s.ngrsd + n_growth)
             c.pgleft = max(0.0, single(c.pgavlr) - single(s.wsddtn * s.agrsd3))
             c.nleft = max(0.0, single(s.navl) - single(s.ngrsd))
             c.pgnpod = c.pgleft
             c.navpod = c.nleft
+            if pod_rsd is not None:
+                c.pgnpod = max(0.0, pod_carbon - single(seed_mass * s.agrsd3))
             # With a soil N budget, canola can exhaust its entire supply
             # in a single cohort. Keep TEMPOD and AVTEM at Fortran REAL
             # precision here. A positive N remainder sets a new shell and
@@ -309,7 +401,7 @@ def pods(s: State, phase: Phase | int) -> None:
                     c.fladd,
                     c.navpod / (c.shmaxg * (s.fninsh * c.cnstres**0.5)),
                 )
-                if c.triggr == 0 and c.cumsig < 0.98:
+                if _reaches_full_load(s):
                     c.triggr = 1
                 if s.das >= s.ndset and c.triggr == 1:
                     s.sheln[c.nr2tim + 1] = 0.0
@@ -388,7 +480,7 @@ def podcomp(s: State, phase: Phase | int) -> None:
             potential = min(single(s.pods.pgavlr / s.agrsd1), s.gdmsd)
             c.nreq = single(s.fninsd * potential)
             c.nrsd = s.navl / c.nreq
-            s.pods.cumsig = 0.8 * s.pods.cumsig + 0.2 * c.crsd
+            s.pods.cumsig = _next_load(s.pods.cumsig, c.crsd)
             c.pninsd = single(s.navl / potential)
             if c.nrsd <= 1.0:
                 theta, promin = single(c.theta), single(c.promin)
@@ -434,5 +526,12 @@ def podcomp(s: State, phase: Phase | int) -> None:
                 s.pods.aninsd = single(s.pods.aninsd)
                 c.dmsdn = single(s.navl / s.pods.aninsd)
                 c.dmsdc = single(s.pods.pgavlr / s.agrsd3)
-                s.pods.rsd = min(single(min(c.dmsdn, c.dmsdc) / single(s.gdmsd)), 1.0)
+                demand = single(s.gdmsd)
+                # With N in excess, the transition to full pod load can still
+                # set a cohort before NDSET. Rounding GDMSD only at the end can
+                # exhaust NAVPOD and change which cohort supplies ADDSHL to
+                # DEMAND on the following days.
+                if c.nrsd > 1.0 and s.das < s.ndset and _reaches_full_load(s):
+                    demand = s.demand.gdmsd_real
+                s.pods.rsd = min(single(min(c.dmsdn, c.dmsdc) / demand), 1.0)
                 s.pods.rsd = max(0.0, s.pods.rsd)

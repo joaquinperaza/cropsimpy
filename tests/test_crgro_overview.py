@@ -37,11 +37,7 @@ def overview_differences(soybean_reference, soybean_supplemental):
 # Each discrepancy here is also checked against its previous error. Never
 # exempt an entire row, variable, or treatment from the comparison.
 KNOWN = {
-    ("LUGO9501", 12, "Phys. Mat", 66): ("0.02", "0.03"),
-    ("NCRM8701", 8, "Stem N at maturity (kg/ha)", 64): ("9", "8"),
     ("NCRM8701", 10, "First Flower-First Seed", 146): ("0.006", "0.005"),
-    ("PARA1801", 12, "Harv. Mat", 66): ("0.17", "0.18"),
-    ("PARA1801", 12, "Planting to Harvest ...", 146): ("0.027", "0.029"),
 }
 
 

@@ -70,3 +70,21 @@ def test_soybean_balance_sections(balance_residuals):
 def test_soybean_balance_residuals(balance_residuals, name):
     errors = {key: pair for key, pair in balance_residuals.items() if key[0] == name}
     assert not errors, errors
+
+
+@pytest.mark.parametrize(
+    "report,experiment,run,limit",
+    [
+        ("SoilCBal.OUT", "IUAM9702", 2, "0.006"),
+        ("SoilCBal.OUT", "NCCL8801", 13, "0.005"),
+        ("SoilWatBal.OUT", "IUAM9001", 1, "0.002"),
+    ],
+)
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason="Recover 06f77c4 balance accuracy")
+def test_recover_previous_final_balance(balance_residuals, report, experiment, run, limit):
+    from decimal import Decimal
+
+    key = (report, experiment, run)
+    if key in balance_residuals:
+        reference, value = balance_residuals[key]
+        assert abs(Decimal(reference) - Decimal(value)) <= Decimal(limit)

@@ -235,6 +235,11 @@ def soilcnpinit_c(c: "Century", mulch) -> None:
                 if depth >= resdepth:
                     break
 
+        # SoilCNPinit_C takes root C out of the measured or estimated carbon
+        # before splitting it into the three pools.
+        real_stocks = {
+            i: f(f(value / kg2ppm[i]) * 1.0e4) for i, value in s.estimated_oc_real.items()
+        }
         if icrt + icnod > 1.0e-4:
             icrtp = f(f(icrt * f(previous.rcp)) / 100.0)
             nodule_p = f(f(f(0.03) / 6.25) * icnod)
@@ -262,6 +267,8 @@ def soilcnpinit_c(c: "Century", mulch) -> None:
                 resc[layer] = f(f(f(icrt + icnod) * _R0_4) * factor)
                 c.ssomc[layer] = f(f(f(oc[layer] / kg2ppm[layer]) * 1.0e4) - resc[layer])  # kg/ha
                 c.ssomc[layer] = max(0.0, c.ssomc[layer])
+                if layer in real_stocks:
+                    real_stocks[layer] = max(0.0, f(real_stocks[layer] - resc[layer]))
                 if resc[layer] > 0.0:
                     rese[layer] = f(f(icrtn + f(_R0_3_6_25 * icnod)) * factor)
                     if n_elems > 0:
@@ -280,7 +287,7 @@ def soilcnpinit_c(c: "Century", mulch) -> None:
                 c.ces2[layer] = c.ces2[SOIL]
                 c.ces3[layer] = c.ces3[SOIL]
 
-        sominit_c(c)
+        sominit_c(c, real_stocks)
 
     else:
         # A run of a sequence after the first: the harvest residues of the crop of the run
@@ -338,7 +345,17 @@ def _somfix_c(c: "Century") -> None:
     c.resdax = fix.resdax
 
 
-def sominit_c(c: "Century") -> None:
+def profile_carbon(pools: tuple[list[float], ...], nlayr: int) -> float:
+    """Sum the three soil pools (kg C/ha), layer by layer as in TSOMLIT_C."""
+    som1, som2, som3 = pools
+    total = 0.0
+    for i in range(1, nlayr + 1):
+        layer_c = f(f(som1[i] + som2[i]) + som3[i])
+        total = f(total + layer_c)
+    return total
+
+
+def sominit_c(c: "Century", real_stocks: dict[int, float] | None = None) -> None:
     """Split the organic matter of the soil between the three pools, with their N (``SOMINIT_C``)."""
     fix = c.fix
     s = c.soilprop
@@ -380,6 +397,22 @@ def sominit_c(c: "Century") -> None:
             ssomn_default[layer] = f(
                 f(som1n_default[layer] + som2n_default[layer]) + som3n_default[layer]
             )
+
+    # OpGHG differences two REAL stocks (kg C/ha) and scales the result to g C/ha.
+    # Keep a separate account only when rounding the estimated OC changes the
+    # starting mass. The nutrient and methane models retain the simulated pools.
+    c.stock_pools = None
+    s.stock_water = None
+    if real_stocks:
+        pools = c.som1c, c.som2c, c.som3c
+        estimated = tuple(pool.copy() for pool in pools)
+        for i, carbon in real_stocks.items():
+            estimated[0][i] = f(carbon * som1frac[i])
+            estimated[1][i] = f(carbon * som2frac[i])
+            estimated[2][i] = f(carbon * som3frac[i])
+        if profile_carbon(estimated, nlayr) != profile_carbon(pools, nlayr):
+            c.stock_pools = estimated
+            s.stock_water = []
 
     if n_elems > 0:
         # UseDefaultN is a local variable that is never initialized: with SAVE, it keeps the

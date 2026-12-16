@@ -271,6 +271,13 @@ class SoilOrg:
         self.fom: list[float] = [0.0] * (NL + 1)  # Fresh organic matter, kg/ha
         self.fon: list[float] = [0.0] * (NL + 1)  # Its nitrogen, kg/ha
         self.ssomc: list[float] = [0.0] * (NL + 1)  # Humus carbon, kg/ha
+        # SOILCBAL and OpGHG difference large REAL stocks. Keep the temperature
+        # dependence of the reported stock separate from the coupled N and water fluxes.
+        self._stock_humus: list[float] | None = None
+        self._stock_fresh: list[list[float]] = []
+        self._stock_rates: dict[int, tuple[float, float, float]] = {}
+        if self.n_elems:
+            soilprop.stock_temperature = {}
         self.ssome: list[float] = [0.0] * (NL + 1)  # Humus nitrogen, kg/ha
         self.cnrat: list[float] = [0.0] * (NL + 1)  # Initial C:N ratio of the humus
         self.litc: list[float] = [0.0] * (NL + 1)  # Carbon of the fresh organic matter, kg/ha
@@ -290,6 +297,7 @@ class SoilOrg:
         self.dltsrf_am = 0.0
         self.dltsrf_extfac = 0.0
         self.dltsrf_watfac = 0.0
+        self.cumsenwt_real = 0.0
         self.cumsenwt = 0.0  # Senesced matter added since the start of the season, kg/ha
         self.cumsenn = 0.0  # Its nitrogen, kg/ha
         self.swef = 0.0
@@ -328,8 +336,13 @@ class SoilOrg:
 
         self.swef = 0.9 - 0.00038 * (s.dlayr[1] - 30.0) ** 2
 
+        self._stock_rates.clear()
+        if not self.carry:
+            self._stock_humus = None
+            self._stock_fresh = []
         self._init(mulch)
 
+        self.cumsenwt_real = 0.0
         self.cumsenwt = 0.0
         self.cumsenn = 0.0
         self.cumsenp = 0.0
@@ -401,6 +414,11 @@ class SoilOrg:
             self.fpool[layer][1] = self.fom[layer] * previous.prcho
             self.fpool[layer][2] = self.fom[layer] * previous.prcel
             self.fpool[layer][3] = self.fom[layer] * previous.prlig
+            if self._stock_fresh:
+                offset = sum(pool[layer] for pool in self._stock_fresh)
+                self._stock_fresh[0][layer] = offset * previous.prcho
+                self._stock_fresh[1][layer] = offset * previous.prcel
+                self._stock_fresh[2][layer] = offset * previous.prlig
         mulchlayer(mulch)
 
     def _init(self, mulch: Mulch) -> None:
@@ -629,6 +647,7 @@ class SoilOrg:
         newco2_hum = [0.0] * (NL + 1)
         self.newco2 = [0.0] * (NL + 1)
 
+        self._stock_rates.clear()
         # Senesced plant matter: shoots to the surface, roots to the soil layers.
         sensum = sum(senwt)
         self.sensum = sensum
@@ -641,6 +660,9 @@ class SoilOrg:
                 self.dltsrfn = self.dltsrfn + sene[0]  # kg[N]/ha
             if n_elems > 1:
                 self.dltsrfp = self.dltsrfp + senp[0]  # kg[P]/ha
+            # SoilOrg accumulates the surface and then each root layer
+            # separately as REAL. Keep that sum for the printed C balance.
+            self.cumsenwt_real = single(self.cumsenwt_real + single(senwt[0]))
             self.cumsenwt = self.cumsenwt + senwt[0]
             if n_elems > 0:
                 self.cumsenn = self.cumsenn + sene[0]
@@ -655,6 +677,7 @@ class SoilOrg:
                 self.dltfpool[layer][1] = self.dltfpool[layer][1] + add * sen.prcho
                 self.dltfpool[layer][2] = self.dltfpool[layer][2] + add * sen.prcel
                 self.dltfpool[layer][3] = self.dltfpool[layer][3] + add * sen.prlig
+                self.cumsenwt_real = single(self.cumsenwt_real + single(add))
                 self.cumsenwt = self.cumsenwt + senwt[layer]
                 if n_elems > 0:
                     self.cumsenn = self.cumsenn + sene[layer]
@@ -742,6 +765,10 @@ class SoilOrg:
 
             # Mixing: today's changes are added to the pools first.
             mixpct = tillvals.tilmix
+            if self._stock_humus is not None:
+                for pool in [self._stock_humus, *self._stock_fresh]:
+                    soilmix(pool, self._zeros.copy(), 1, s.dlayr, mixpct, nlayr, tdep, s.mixing)
+                self._stock_humus = [single(x) for x in self._stock_humus]
             soilmix(self.ssomc, self.dlthumc, 0, s.dlayr, mixpct, nlayr, tdep, s.mixing)
             for layer in range(1, nlayr + 1):
                 self.ssomc[layer] = single(self.ssomc[layer])  # See _integrate.
@@ -895,6 +922,13 @@ class SoilOrg:
             # 20% of the carbon of the decomposed fresh organic matter becomes humus.
             self.dlthumc[layer] = self.dlthumc[layer] + 0.2 * FOMCFRAC * dltfom
 
+            if n_elems and tfsom and (self._stock_humus is not None or s.stock_temperature):
+                # Fresh matter can retain a difference for weeks after a change in TFSOM.
+                # Store the factors now, before SPAM computes tomorrow's temperature.
+                temperature = (s.stock_temperature or {}).get(layer, st[layer])
+                factor = max(0.0, min(1.0, (temperature - 5.0) / 30.0))
+                self._stock_rates[layer] = decfact, humfrac, factor / tfsom
+
             if n_elems > 0:
                 # Humus N: less what decomposes, plus 20% of that of the fresh organic matter.
                 dltni2 = -humfrac * self.ssome[layer] + 0.2 * fomfrac * self.fon[layer]
@@ -931,12 +965,42 @@ class SoilOrg:
                 else:
                     self.imm_p[layer] = -pnom
 
+    def _integrate_stock(self, nlayr: int) -> None:
+        """Integrate Godwin's humus C for the balance using HMET's REAL average.
+
+        The three fresh pools take the same additions, mixing and realized C:N and
+        mineral limitations. Their difference therefore changes only by the extra
+        decomposition at the temperature from the REAL average. As in SoilOrg.for,
+        20% of decomposed C goes to humus and SSOMC is stored as REAL each day.
+        """
+        if self._stock_humus is None:
+            if all(ratio == 1.0 for _, _, ratio in self._stock_rates.values()):
+                return
+            self._stock_humus = self.ssomc.copy()
+            self._stock_fresh = [[0.0] * (NL + 1) for _ in range(3)]
+
+        for layer in range(1, nlayr + 1):
+            change = self.dlthumc[layer]
+            if layer in self._stock_rates:
+                decfact, humfrac, ratio = self._stock_rates[layer]
+                extra = 0.0
+                for j, rate in enumerate((RDCHO, RDCEL, RDLIG)):
+                    pool = self.fpool[layer][j + 1]
+                    delta = self._stock_fresh[j]
+                    decomposed = ((pool + delta[layer]) * ratio - pool) * decfact * rate
+                    delta[layer] -= decomposed
+                    extra += decomposed
+                respired = humfrac * (self._stock_humus[layer] * ratio - self.ssomc[layer])
+                change += 0.2 * FOMCFRAC * extra - respired
+            self._stock_humus[layer] = single(self._stock_humus[layer] + change)
+
     def integr(self, mulch: Mulch) -> None:
         self._integrate(mulch)
 
     def _integrate(self, mulch: Mulch) -> None:
         """Update the pools and the mulch (the phases ``SEASINIT`` and ``INTEGR``)."""
         s = self.soilprop
+        self._integrate_stock(s.nlayr)
         n_elems = self.n_elems
         for layer in range(1, s.nlayr + 1):
             # The humus carbon of a layer is some 10 000 kg/ha and changes by less than 1 kg/ha
@@ -991,6 +1055,8 @@ class SoilOrg:
             for pool in (1, 2, 3):
                 if self.fpool[layer][pool] < 0.00001:
                     self.fpool[layer][pool] = 0.0
+                    if self._stock_fresh:
+                        self._stock_fresh[pool - 1][layer] = 0.0
             if n_elems > 0:
                 if self.fon[layer] < 0.00001:
                     self.fon[layer] = 0.0
@@ -1009,10 +1075,11 @@ class SoilOrg:
         self.tsome = 0.0
         self.tlite_p = 0.0
         self.tsome_p = 0.0
+        humus = self._stock_humus if self._stock_humus is not None else self.ssomc
         for layer in range(1, s.nlayr + 1):
             self.tlite = self.tlite + self.fon[layer]
             self.tlitc = self.tlitc + self.litc[layer]
-            self.tsomc = single(self.tsomc + self.ssomc[layer])  # In single precision too
+            self.tsomc = single(self.tsomc + humus[layer])  # In single precision too
             self.tsome = self.tsome + self.ssome[layer]
         if n_elems > 1:
             for layer in range(1, s.nlayr + 1):

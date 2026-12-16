@@ -29,7 +29,7 @@ from cropsimpy.soil.century.decomposition import (
     litdec_c,
     somdec_c,
 )
-from cropsimpy.soil.century.init import CnpInitSaved, soilcnpinit_c
+from cropsimpy.soil.century.init import CnpInitSaved, profile_carbon, soilcnpinit_c
 from cropsimpy.soil.century.parameters import SomFix, somfix
 from cropsimpy.soil.century.residues import RPlace, SenesAdd, incorpor_c
 from cropsimpy.soil.mulch import Mulch, mulchlayer
@@ -164,6 +164,9 @@ class Century:
         self.tlitc = self.tlite = 0.0
         self.tmetabc = self.tmetabe = 0.0
         self.tstrucc = self.tstruce = 0.0
+        # TSOMC is a reporting stock. If initial organic C was estimated,
+        # integrate the same daily fluxes with SOILDYN's REAL starting values.
+        self.stock_pools: tuple[list[float], ...] | None = None
         self.tsomc = self.tsome = 0.0
         self.tsom1c = self.tsom1e = 0.0
         self.tsom2c = self.tsom2e = 0.0
@@ -276,6 +279,7 @@ class Century:
         if self.n_elems > 1:
             self._zero_p_changes()
 
+        self.stock_factor = [1.0] * (NL + 1)
         soilcnpinit_c(self, mulch)
         self.round_pools()
         self.tsomlit_c(mulch)
@@ -429,6 +433,13 @@ class Century:
             incorpor_c(self, mixdep, mixpct)
 
             memory = s.mixing
+            if self.stock_pools is not None:
+                changes = self.dltsom1c, self.dltsom2c, self.dltsom3c
+                # SoilMix clears its changes. Keep the model's changes for the calls below.
+                for stock, change in zip(self.stock_pools, changes, strict=True):
+                    soilmix(stock, change.copy(), 1, dlayr, mixpct, nlayr, mixdep, memory)
+                    for layer in range(1, nlayr + 1):
+                        stock[layer] = single(stock[layer])
             soilmix(self.som1c, self.dltsom1c, 0, dlayr, mixpct, nlayr, mixdep, memory)
             soilmix(self.som2c, self.dltsom2c, 1, dlayr, mixpct, nlayr, mixdep, memory)
             soilmix(self.som3c, self.dltsom3c, 1, dlayr, mixpct, nlayr, mixdep, memory)
@@ -478,7 +489,6 @@ class Century:
             somdec_c(self, layer)
 
         immoblimit_c(self)
-
         self.ncheck_rate()
 
         newco2 = self.newco2
@@ -541,6 +551,15 @@ class Century:
                 self.accmnr_p[layer] = f(self.accmnr_p[layer] + self.mnr_p[layer])
                 if layer == 1:
                     self.accmnr_p[layer] = f(self.accmnr_p[layer] - self.mnr_p[SRFC])
+
+        if self.stock_pools is not None:
+            # LITDEC_C and SOMDEC_C multiply each layer's transfers by DEFAC.
+            # Use the moisture factor for the reporting stock, keeping today's
+            # realized limitation by mineral nutrients from IMMOBLIMIT_C.
+            changes = self.dltsom1c, self.dltsom2c, self.dltsom3c
+            for stock, delta in zip(self.stock_pools, changes, strict=True):
+                for layer in range(1, nlayr + 1):
+                    stock[layer] = f(stock[layer] + f(delta[layer] * self.stock_factor[layer]))
 
         accmnr, mnr = self.accmnr, self.mnr
         for layer in range(nlayr + 1):
@@ -680,6 +699,8 @@ class Century:
                 somlite[layer] = f[0]
 
         self.tlitc, self.tmetabc, self.tstrucc = tlitc, tmetabc, tstrucc
+        if self.stock_pools is not None:
+            tsomc = profile_carbon(self.stock_pools, nlayr)
         self.tsomc, self.tsom1c, self.tsom2c, self.tsom3c = tsomc, tsom1c, tsom2c, tsom3c
         self.tlite, self.tmetabe, self.tstruce = tlite, tmetabe, tstruce
         self.tsome, self.tsom1e, self.tsom2e, self.tsom3e = tsome, tsom1e, tsom2e, tsom3e

@@ -58,6 +58,13 @@ def roots(s: State, phase: Phase | int) -> None:
             c.trlv_min = c.rtwtmin * c.rfac3 / 1.0e4
         else:
             c.trlv_min = 0.0
+        # ROOTS makes these branch decisions on REAL values. A double-precision
+        # residue must not move the root front into an impenetrable layer or
+        # turn on senescence at the minimum retained root length.
+        front = single(s.rtdep)
+        front_delta = 0.0
+        can_senesce = single(single(s.trlv) + c.rlnew) > single(c.trlv_min)
+        density_limit = single(c.rldsm)
         c.trldf = 0.0
         c.cumdep = 0.0
         c.sumex = 0.0
@@ -80,14 +87,17 @@ def roots(s: State, phase: Phase | int) -> None:
                     c.swdf = (s.sw[l] - s.ll[l]) / (0.25 * c.esw[l])
                     c.swdf = max(c.swdf, 0.0)
             c.rtsurv = min(1.0, (1.0 - c.rtsdf * (1.0 - c.swdf)), (1.0 - c.rtexf * (1.0 - c.swexf)))
-            if s.rlv[l] > c.rldsm and s.trlv + c.rlnew > c.trlv_min:
+            if can_senesce and single(s.rlv[l]) > density_limit:
                 c.rlv_ws[l] = s.rlv[l] * (1.0 - c.rtsurv)
             else:
                 c.rlv_ws[l] = 0.0
             c.rldf[l] = s.wr[l] * s.dlayr[l] * min(c.swdf, c.swexf)
-            if c.cumdep < s.rtdep:
+            boundary = single(c.cumdep)
+            if boundary < front:
                 c.trldf = c.trldf + c.rldf[l]
             else:
+                if boundary == front:
+                    s.rtdep = c.cumdep
                 if s.wr[l] > 0.0 and c.rlnew > 0.0:
                     if l == 1:
                         s.rtdep = s.rtdep + s.dtx * c.rfac2
@@ -96,6 +106,12 @@ def roots(s: State, phase: Phase | int) -> None:
                             1.0 + 0.25 * (1.0 - max(s.swfac, 0.40))
                         )
                     s.rtdep = min(s.rtdep, c.depmax)
+                # SOILDYN updates DS between RATE and INTEGR, but RATE's
+                # thicknesses still define the continuous water and root fluxes.
+                # Track the change of penetrated length at the moving boundary
+                # for the discrete mineral-availability decision in NUPTAK.
+                if s.ds[l] > 0.0 and s.iswnit == "Y":
+                    front_delta = c.rldf[l] * (c.cumdep - s.ds[l]) / s.dlayr[l]
                 c.rldf[l] = c.rldf[l] * (1.0 - (c.cumdep - s.rtdep) / s.dlayr[l])
                 c.trldf = c.trldf + c.rldf[l]
                 break
@@ -118,7 +134,7 @@ def roots(s: State, phase: Phase | int) -> None:
             c.grespr[l] = c.rrlf[l] * (c.cgrrt - s.wrdotn) * 44.0 / 30.0
             c.resps[l] = c.mrespr[l] + c.grespr[l]
             c.rlgrw[l] = c.rrlf[l] * c.rlnew / s.dlayr[l]
-            if s.trlv + c.rlnew > c.trlv_min:
+            if can_senesce:
                 c.rlsen[l] = s.rlv[l] * c.rtsen * s.dtx
             else:
                 c.rlsen[l] = 0.0
@@ -132,6 +148,8 @@ def roots(s: State, phase: Phase | int) -> None:
             c.rlv_ws = [value * c.factor for value in c.rlv_ws]
         s.trlv = 0.0
         for l in range(1, s.nlayr + 1):
+            if s.iswnit == "Y":
+                _front_density(s, l, front_delta)
             s.rlv[l] = s.rlv[l] + c.rlgrw[l] - c.rlsen[l] - c.rlv_ws[l]
             s.trlv = s.trlv + s.rlv[l] * s.dlayr[l]
             s.senrt[l] = (c.rlsen[l] + c.rlv_ws[l]) * s.dlayr[l] / c.rfac3 * 1.0e5
@@ -140,6 +158,28 @@ def roots(s: State, phase: Phase | int) -> None:
         s.srdot = max(s.srdot, 0.0)
         c.totrootmass = s.trlv / c.rfac3 * 1.0e5
         c.cumrootmass = c.cumrootmass + s.wrdotn * 10.0 - s.srdot * 10.0
+
+
+def _front_density(s: State, layer: int, delta: float) -> None:
+    """Change in root density from using today's depth of the last layer.
+
+    The two distributions allocate the same new length. Carry only their
+    difference, applying the realized fractional root loss after ROOTS has
+    enforced the minimum length. This estimate is used for the NUPTAK switch
+    only. No extra roots enter the biomass or water balance.
+    """
+    c = s.roots
+    density = s.nuptak.front_density
+    previous = s.rlv[layer]
+    loss = c.rlsen[layer] + c.rlv_ws[layer]
+    if previous > 0.0:
+        density[layer] *= max(0.0, 1.0 - loss / previous)
+    else:
+        density[layer] = 0.0
+    if delta and min(c.trldf, c.trldf + delta) >= 0.00001:
+        weight = c.rldf[layer] + (delta if layer == c.l1 else 0.0)
+        difference = weight / (c.trldf + delta) - c.rrlf[layer]
+        density[layer] += difference * c.rlnew / s.dlayr[layer]
 
 
 def inroot(s: State) -> None:
@@ -162,6 +202,8 @@ def nuptak(s: State, phase: Phase | int) -> None:
     """Calculate uptake of nitrate and ammonium by soil layer."""
     c = s.nuptak
     if phase == Phase.SEASINIT:
+        c.front_density = [0.0] * 21
+        c.front_no3 = [0.0] * 21
         s.trno3u = 0.0
         s.trnh4u = 0.0
         s.trnu = 0.0
@@ -186,8 +228,16 @@ def nuptak(s: State, phase: Phase | int) -> None:
                 if s.rlv[l] > 1.0e-6:
                     c.fnh4 = 1.0 - exp(-0.08 * s.nh4[l])
                     c.fno3 = 1.0 - exp(-0.08 * s.no3[l])
-                    if c.fno3 < 0.04:
+                    # A small difference in cumulative extraction can decide
+                    # whether the layer contributes at all. Use the moving
+                    # front for that decision, retaining the actual mineral
+                    # stocks for the flux and for both availability limits.
+                    concentration = max(0.0, s.no3[l] + c.front_no3[l] * s.kg2ppm[l])
+                    factor = 1.0 - exp(-0.08 * concentration)
+                    if factor < 0.04:
                         c.fno3 = 0.0
+                    elif c.fno3 < 0.04:
+                        c.fno3 = factor
                     c.fno3 = min(c.fno3, 1.0)
                     if c.fnh4 < 0.04:
                         c.fnh4 = 0.0
@@ -212,6 +262,8 @@ def nuptak(s: State, phase: Phase | int) -> None:
                         c.xmin = 0.25 / s.kg2ppm[l]
                         c.mxno3u = max(0.0, (c.sno3[l] - c.xmin))
                         s.uno3[l] = min(s.uno3[l], c.mxno3u)
+                        if s.uno3[l] > 0.0:
+                            _front_extraction(s, l)
                         c.xmin = 0.5 / s.kg2ppm[l]
                         c.mxnh4u = max(0.0, (c.snh4[l] - c.xmin))
                         s.unh4[l] = min(s.unh4[l], c.mxnh4u)
@@ -220,6 +272,27 @@ def nuptak(s: State, phase: Phase | int) -> None:
                 s.trno3u = s.trno3u / 10.0
                 s.trnh4u = s.trnh4u / 10.0
                 s.trnu = s.trno3u + s.trnh4u
+
+
+def _front_extraction(s: State, layer: int) -> None:
+    """Accumulate the effect of the moving front on available nitrate (kg N/ha).
+
+    Reuse today's demand fraction and water limitation. Adjust only the
+    density and the concentration terms of the uptake equation. The soil
+    receives UNO3 exactly once, irrespective of this diagnostic.
+    """
+    c = s.nuptak
+    delta = c.front_no3[layer]
+    if not delta and not c.front_density[layer]:
+        return
+    available = max(0.0, c.mxno3u + delta)
+    concentration = max(0.0, s.no3[layer] + delta * s.kg2ppm[layer])
+    density = max(0.0, s.rlv[layer] + c.front_density[layer])
+    response = 1.0 - exp(-0.08 * concentration)
+    nominal = 1.0 - exp(-0.08 * s.no3[layer])
+    if nominal > 0.0:
+        uptake = c.rno3u[layer] * c.nuf * density / s.rlv[layer] * response / nominal
+        c.front_no3[layer] += s.uno3[layer] - min(available, uptake)
 
 
 def nfix(s: State, phase: Phase | int) -> None:

@@ -40,6 +40,10 @@ def balance(
             if s.asmdot > 1.0e-4:
                 s.pgavl = s.pgavl - s.asmdot
                 s.pgavl = max(0.0, s.pgavl)
+        # DEMAND receives the carbon balance after maintenance as a REAL.
+        # Preserve this boundary for PODS without changing the amount spent
+        # on mineral uptake, remobilisation and symbiotic fixation.
+        carbon_at_demand = s.pgavl
         demand(s, Phase.INTEGR)
         if s.yrdoy == s.yrend:
             return
@@ -91,12 +95,19 @@ def balance(
             s.pgavl = s.pgavl - s.cnod
         else:
             s.pgavl = 0.0
+        # For the seed-set decision PODS also needs the REAL sum before
+        # and after adding fixed N, as computed in CROPGRO.for.
+        navl_real = None
+        if s.iswnit == "Y" and s.nfixn > 0.0:
+            navl_real = single(single(s.navl) + single(s.nfixn))
         s.navl = s.navl + s.nfixn
         # PODS can consume all the available carbon or nitrogen. Keep the REAL
         # subtraction order here: even a tiny positive WRDOTN deepens the roots.
+        carbon_cost = carbon_at_demand - s.pgavl
+        pgavl_real = single(single(carbon_at_demand) - carbon_cost)
         s.pgavl = single(s.pgavl)
         s.navl = single(s.navl)
-        pods(s, Phase.INTEGR)
+        pods(s, Phase.INTEGR, navl_real=navl_real, pgavl_real=pgavl_real)
         s.cgrsd = single(s.wsddtn * s.agrsd3)
         s.cgrsh = single(s.wshdtn * s.agrsh1)
         if s.pgavl > single(s.cgrsd + s.cgrsh):

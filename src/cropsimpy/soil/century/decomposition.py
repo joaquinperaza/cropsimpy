@@ -46,7 +46,6 @@ def decrat_c(c: "Century", layer: int, st, sw) -> None:
     of the water like that of the soil evaporation.
     """
     s = c.soilprop
-    dlayr, dul, ll, sat = s.dlayr, s.dul, s.ll, s.sat
     lay = layer
     if lay < 2:
         tfsom = 0.32 * exp(5.51 - 308.56 / (st[1] + 46.0))
@@ -56,6 +55,20 @@ def decrat_c(c: "Century", layer: int, st, sw) -> None:
     tfsom = max(tfsom, 0.01)
     tfsom = min(tfsom, 2.0)
 
+    wfsom = _water_factor(c, layer, sw)
+    if c.stock_pools is not None and s.stock_water and layer > 0:
+        # DEFAC is proportional to water for fixed temperature (WFSOM <= 1).
+        c.stock_factor[layer] = _water_factor(c, layer, s.stock_water) / wfsom
+    defac = tfsom * wfsom
+    defac = max(defac, 0.0)
+    defac = min(defac, 2.0)
+    c.defac[lay] = defac
+
+
+def _water_factor(c: "Century", lay: int, sw) -> float:
+    """Water multiplier WFSOM in DECRAT_C, bounded away from zero."""
+    s = c.soilprop
+    dlayr, dul, ll, sat = s.dlayr, s.dul, s.ll, s.sat
     if c.iswwat == "Y":  # Compute water factor
         if lay < 2:  # Surface
             swl = sw[1]
@@ -80,10 +93,7 @@ def decrat_c(c: "Century", layer: int, st, sw) -> None:
     else:  # Water not simulated
         wfsom = 1.0
 
-    defac = tfsom * wfsom
-    defac = max(defac, 0.0)
-    defac = min(defac, 2.0)
-    c.defac[lay] = defac
+    return wfsom
 
 
 def ce_ratio_c(c: "Century", layer: int) -> None:

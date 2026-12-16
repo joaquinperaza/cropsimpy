@@ -154,3 +154,12 @@ def test_only_existing_numeric_differences_are_expected():
     assert classify([old, old], known)[1]
     for status in ("difference", "match"):
         assert classify([old | {"status": status}], known) == ({}, [])
+
+
+@pytest.mark.parametrize("sign", ["", "-"])
+def test_exact_five_percent_boundary_in_printed_balances(sign):
+    from reference.validate_soybean import difference
+
+    assert difference(sign + "0.020", sign + "0.021") == ("difference", pytest.approx(0.001), 5.0)
+    assert difference(sign + "0.020", sign + "0.02100001")[0] == "over_5pct"
+    assert difference(sign + "0.020", sign + "0.02099999")[0] == "difference"

@@ -30,6 +30,7 @@ import traceback
 from collections import Counter, defaultdict, deque
 from contextlib import ExitStack
 from dataclasses import asdict, dataclass
+from decimal import Decimal
 from functools import cache
 from pathlib import Path
 
@@ -262,6 +263,11 @@ def difference(text, value, code=None):
     if ref == 0.0:
         return "from_zero", error, None
     percent = error * 100.0 / abs(ref)
+    # For printed balances, 0.020 to 0.021 is exactly 5%, even though
+    # subtraction in binary64 puts it a few ulps above the boundary.
+    if isinstance(value, str) and math.isclose(percent, 5.0, rel_tol=1e-14):
+        exact = abs(Decimal(value) - Decimal(text)) * 100 / abs(Decimal(text))
+        return ("over_5pct" if exact > 5 else "difference"), error, float(exact)
     return ("over_5pct" if percent > 5.0 else "difference"), error, percent
 
 

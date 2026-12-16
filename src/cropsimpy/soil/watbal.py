@@ -380,6 +380,35 @@ class Watbal:
         nlayr = s.nlayr
         sw = self.sw
 
+        # When CENTURY needs a separate REAL carbon stock, supply the matching
+        # moisture series for DECRAT_C. Both profiles integrate the same fluxes.
+        if s.stock_water is not None:
+            if not s.stock_water:
+                s.stock_water = sw.copy()
+            self._integrate_profile(s.stock_water, es, swdeltx, real=True)
+        self._integrate_profile(sw, es, swdeltx, real=False)
+
+        self.mulchwater.integr(mulch)
+
+        # WBSUM
+        self.tsw = 0.0
+        for layer in range(1, nlayr + 1):
+            self.tsw = self.tsw + sw[layer] * s.dlayr[layer]
+        self.crain = self.crain + rain
+        self.tdrain = self.tdrain + self.drain
+        self.trunof = self.trunof + self.runoff
+
+        if self.actwtd > s.ds[nlayr]:
+            self.wtdep = wtdept(nlayr, s.dlayr, s.ds, s.dul, s.sat, sw, self.wtdep)
+
+        self.dlayr_yest = list(s.dlayr)
+
+    def _integrate_profile(
+        self, sw: list[float], es: float, swdeltx: Sequence[float], *, real: bool
+    ) -> None:
+        """Apply one day's water fluxes to a profile, then round WATBAL's six decimals."""
+        s = self.soilprop
+        nlayr = s.nlayr
         sw1_yest = sw[1]
         # Evaporation is taken from the top layer.
         if self.mesev != "S" or self.meevp == "Z":
@@ -407,7 +436,7 @@ class Watbal:
             # double precision would round it to the other side than DSSAT-CSM every day: for
             # those layers the statements above are repeated in single precision, as the
             # Fortran computes them. Every term of the sum above must be in this one too.
-            in_single = self.tiledrain.swdeltt[layer] != 0.0 or self.swdeltw[layer] != 0.0
+            in_single = real or self.tiledrain.swdeltt[layer] != 0.0 or self.swdeltw[layer] != 0.0
             if in_single:
                 dlayr_yest = single(self.dlayr_yest[layer])
                 sw_yest = single(sw_yest)
@@ -437,21 +466,6 @@ class Watbal:
             if abs(newsw) < 1.0e-4:
                 newsw = 0.0
             sw[layer] = newsw
-
-        self.mulchwater.integr(mulch)
-
-        # WBSUM
-        self.tsw = 0.0
-        for layer in range(1, nlayr + 1):
-            self.tsw = self.tsw + sw[layer] * s.dlayr[layer]
-        self.crain = self.crain + rain
-        self.tdrain = self.tdrain + self.drain
-        self.trunof = self.trunof + self.runoff
-
-        if self.actwtd > s.ds[nlayr]:
-            self.wtdep = wtdept(nlayr, s.dlayr, s.ds, s.dul, s.sat, sw, self.wtdep)
-
-        self.dlayr_yest = list(s.dlayr)
 
     def pesw(self) -> float:
         """Return the plant-extractable water in the profile, cm."""

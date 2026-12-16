@@ -123,9 +123,9 @@ current checkout with `python -m pip install .`. These features are newer than 0
   phosphorus tests](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#soybean-phosphorus)
   use synthetic soil analyses separately from the original 189 treatments.
   The 189 treatments of 36 experiments reproduce all 18,711 fields of `Summary.OUT`
-  within tolerance. The maximum relative errors for yield and biomass are below 0.356% and 0.933%.
+  within tolerance. The maximum relative errors for yield and biomass are below 0.356% and 0.245%.
   All 189 runs also generate `OVERVIEW.OUT`. The [validation results](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#coupled-results)
-  detail 1,078 discrepancies in the numeric tables, five in the overviews and 267
+  detail 773 discrepancies in the numeric tables, one in the overviews and 264
   residuals in detailed soil balances. Some balances appear in both sets of reports.
 - **Canola** (`CN`, `CRGRO`) uses long-day development and disables symbiotic nitrogen
   fixation as DSSAT does. All 14 treatments in five experiments agree within tolerance for
@@ -290,7 +290,7 @@ coefficients before it hands them to the wheat model, and cropsimpy does the sam
 
 For soybean, cropsimpy combines native Python arithmetic with single precision at selected
 steps. Across the 189 treatments, the largest differences in final biomass and seed yield
-were 0.933% and 0.356%, respectively, rounded up. The
+were 0.245% and 0.356%, respectively, rounded up. The
 [validation guide](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#tracking-the-remaining-differences) explains how to
 inspect every exception and check for regressions.
 

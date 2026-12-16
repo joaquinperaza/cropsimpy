@@ -68,6 +68,12 @@ class SoilProp:
         self.kg2ppm: list[float] = [0.0] * (NL + 1)  # Conversion from kg/ha to mg/kg
         self.ll: list[float] = [0.0] * (NL + 1)  # Lower limit, cm3/cm3
         self.oc: list[float] = [0.0] * (NL + 1)  # Organic carbon, %
+        # The estimates as evaluated by SOILDYN in REAL, for the stock accounting.
+        self.estimated_oc_real: dict[int, float] = {}
+        # WATBAL's REAL water contents, only for a separate TSOMC calculation.
+        self.stock_water: list[float] | None = None
+        # Layers where HMET's REAL mean changes SOILT for the Godwin carbon stock.
+        self.stock_temperature: dict[int, float] | None = None
         self.phkcl: list[float] = [0.0] * (NL + 1)  # pH in buffer
         self.ph: list[float] = [0.0] * (NL + 1)
         self.poros: list[float] = [0.0] * (NL + 1)  # Porosity, fraction
@@ -636,6 +642,9 @@ def read_soil(
                         + f_fmt(s.oc[i], 6, 2)
                     )
             s.oc[layer] = (0.15 * (s.clay[layer] + s.silt[layer]) + 0.69) / 10.0
+            texture = single(single(s.clay[layer]) + single(s.silt[layer]))
+            stable_c = single(single(0.15) * texture)
+            s.estimated_oc_real[layer] = single(single(stable_c + single(0.69)) / 10.0)
             msg.append(
                 i_fmt(layer, 5)
                 + i_fmt(nint(s.ds[layer]), 6)
