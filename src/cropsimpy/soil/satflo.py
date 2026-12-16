@@ -9,8 +9,10 @@ from collections.abc import Sequence
 
 from cropsimpy.core.fortran import NL
 from cropsimpy.core.precision import rounded as r32
+from cropsimpy.core.precision import soil_kernel
 
 
+@soil_kernel
 def satflo(
     dlayr: Sequence[float],
     dul: Sequence[float],

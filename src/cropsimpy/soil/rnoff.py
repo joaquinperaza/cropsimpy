@@ -7,11 +7,13 @@ from collections.abc import Sequence
 
 from cropsimpy.core import precision
 from cropsimpy.core.precision import rounded as r32
+from cropsimpy.core.precision import soil_kernel
 from cropsimpy.soil.mulch import Mulch
 
 MAXIABS = 0.6  # Largest initial abstraction ratio, reached under a full mulch cover
 
 
+@soil_kernel
 def rnoff(
     cn: float,
     ll: Sequence[float],

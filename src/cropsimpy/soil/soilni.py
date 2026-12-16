@@ -34,6 +34,7 @@ from cropsimpy.core import precision
 from cropsimpy.core.dates import incyd, yr_doy
 from cropsimpy.core.fortran import NL, nint, single
 from cropsimpy.core.precision import rounded as r32
+from cropsimpy.core.precision import soil_kernel
 from cropsimpy.management.experiment import InitialConditions
 from cropsimpy.management.fertilizer import FertData
 from cropsimpy.management.flood import FloodWat
@@ -255,6 +256,7 @@ class SoilNi:
             record[code] = 0.0
         return {"YEAR": year, "DOY": doy, "DAS": das, **record}
 
+    @soil_kernel
     def rate(
         self,
         yrdoy: int,
@@ -760,6 +762,7 @@ class SoilNi:
                 r32(r32(snh4[layer]) + r32(dltsnh4[layer])) * r32(kg2ppm[layer])
             )
 
+    @soil_kernel
     def integr(
         self, imm: Sequence[float], mnr: Sequence[float], floodwat: FloodWat | None = None
     ) -> None:
@@ -773,6 +776,7 @@ class SoilNi:
         self.oxlayr.integr()
         self._integrate(imm, mnr)
 
+    @soil_kernel
     def _integrate(
         self, imm: Sequence[float] | None = None, mnr: Sequence[float] | None = None
     ) -> None:
@@ -838,6 +842,7 @@ class SoilNi:
         self.no3_plant = list(self.no3)
         self.nh4_plant = list(self.nh4)
 
+    @soil_kernel
     def _ncheck(self) -> None:
         """Set to zero the negative values of the state (``NCHECK_inorg``)."""
         for layer in range(1, self.soilprop.nlayr + 1):

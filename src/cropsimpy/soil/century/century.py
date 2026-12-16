@@ -21,7 +21,7 @@ from cropsimpy.core.control import Control
 from cropsimpy.core.dates import incyd
 from cropsimpy.core.fortran import NL, f_fmt, i_fmt, single, single_buffer
 from cropsimpy.core.messages import warning
-from cropsimpy.core.precision import crop_real
+from cropsimpy.core.precision import crop_real, soil_kernel
 from cropsimpy.core.precision import rounded as r32
 from cropsimpy.management.experiment import InitialConditions
 from cropsimpy.soil.century.decomposition import (
@@ -349,6 +349,7 @@ class Century:
         self.dltsom1e_p = _zeros()
         self.dltsom23e_p = _zeros()
 
+    @soil_kernel
     def rate(
         self,
         senwt: Sequence[float],
@@ -525,6 +526,7 @@ class Century:
                 + r32(self.co2fs3[layer])
             )
 
+    @soil_kernel
     def integr(self, mulch: Mulch) -> None:
         """Integrate today's changes (``INTEGR``, before ``MethaneDynamics``)."""
         if self.iswwat == "N":
@@ -648,6 +650,7 @@ class Century:
             for layer in range(NL + 1):
                 pool[layer] = f(pool[layer])
 
+    @soil_kernel
     def tsomlit_c(self, mulch: Mulch) -> None:
         """Add up the pools: by layer, in the profile, and the mulch (``TSOMLIT_C``)."""
         nlayr = self.soilprop.nlayr
@@ -799,6 +802,7 @@ class Century:
             )
             self.addmetabeflag = False
 
+    @soil_kernel
     def ncheck_integr(self) -> None:
         """The warnings of ``NCHECK_C`` in the integration: negative pools (``NWRITE_C``)."""
         nlayr = self.soilprop.nlayr

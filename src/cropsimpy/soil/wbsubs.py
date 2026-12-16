@@ -11,8 +11,10 @@ from collections.abc import Sequence
 from cropsimpy.core import precision
 from cropsimpy.core.fortran import NL
 from cropsimpy.core.precision import rounded as r32
+from cropsimpy.core.precision import soil_kernel
 
 
+@soil_kernel
 def up_flow(
     nlayr: int,
     dlayr: Sequence[float],

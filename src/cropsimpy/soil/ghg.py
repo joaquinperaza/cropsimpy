@@ -18,6 +18,7 @@ from collections.abc import Sequence
 from cropsimpy.core import precision
 from cropsimpy.core.fortran import NL, single
 from cropsimpy.core.precision import rounded as r32
+from cropsimpy.core.precision import soil_kernel
 from cropsimpy.soil.soildyn import SoilProp
 
 S0_1 = single(0.1)
@@ -89,6 +90,7 @@ class NoxPulse:
         self.pflag = 0
         return 1.0
 
+    @soil_kernel
     def rate(self, rain: float, snow: float) -> float:
         """Return today's multiplier of the NO flux (1 or more, 0 under snow)."""
         sumppt = 0.0
@@ -151,6 +153,7 @@ class NoxPulse:
         return nox_puls
 
 
+@soil_kernel
 def daycent_diffusivity(sw: Sequence[float], soilprop: SoilProp) -> list[float]:
     """Return the normalized diffusivity of gases in each layer, 0 to 1.
 
@@ -224,6 +227,7 @@ class DenitCeres:
         self.ndays_wet = [0] * (NL + 1)
         self.dlag = [0.0] * (NL + 1)
 
+    @soil_kernel
     def rate(
         self,
         soilprop: SoilProp,
@@ -386,6 +390,7 @@ class N2OEmit:
         self.n2_soil = [0.0] * (NL + 1)
         n2o.tngsoil = 0.0
 
+    @soil_kernel
     def rate(self, nlayr: int, dd0: Sequence[float], n2o: N2OData) -> None:
         """Move today's gases towards the surface. ``dd0`` is the diffusivity of each layer.
 

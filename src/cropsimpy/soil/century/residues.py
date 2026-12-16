@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING
 from cropsimpy.core.fortran import NL
 from cropsimpy.core.messages import warning
 from cropsimpy.core.precision import rounded as r32
+from cropsimpy.core.precision import soil_kernel
 from cropsimpy.soil.organic import ipsoil, ipsoil_restype, residue_types
 
 if TYPE_CHECKING:
@@ -35,6 +36,7 @@ SRFC = 0
 N = 1
 
 
+@soil_kernel
 def partit_c(
     c: "Century",
     frlres: Sequence[float],
@@ -191,6 +193,7 @@ class SenesAdd:
         self.sen_watfac = sen.watfac
         self.sen_extfac = sen.extfac
 
+    @soil_kernel
     def rate(
         self,
         c: "Century",
@@ -315,6 +318,7 @@ class RPlace:
     def __init__(self) -> None:
         self.saved = ResidueSaved()
 
+    @soil_kernel
     def rate(self, c: "Century", omadata: "OMAData", mulch: "Mulch") -> None:
         n_elems = c.n_elems
         nlayr = c.soilprop.nlayr
@@ -406,6 +410,7 @@ def _ipsoil_restype(restype: str):
     return ipsoil_restype(restype)
 
 
+@soil_kernel
 def incorpor_c(
     c: "Century",
     mixdep: float,

@@ -36,7 +36,7 @@ from cropsimpy.core import precision
 from cropsimpy.core.control import Control
 from cropsimpy.core.fortran import NL, as_written, f_fmt, fit, i_fmt, nint, one_based, single
 from cropsimpy.core.messages import current_control, info, warning
-from cropsimpy.core.precision import crop_real
+from cropsimpy.core.precision import crop_real, soil_kernel
 from cropsimpy.core.precision import rounded as r32
 from cropsimpy.io.sol import description_field, family_field
 from cropsimpy.management.experiment import InitialConditions, SoilAnalysis
@@ -126,7 +126,13 @@ class SoilProp:
 
     def _update_layer(self, layer: int, *, real: bool) -> None:
         """Derive KG2PPM and porosity from the current layer geometry."""
-        f = single if real else float
+        if not real:
+            density = self.bd[layer]
+            self.kg2ppm[layer] = 10.0 / (density * self.dlayr[layer])
+            porosity = 1.0 - density / 2.65
+            self.poros[layer] = self.sat[layer] if porosity < self.dul[layer] else porosity
+            return
+        f = single
         density = f(self.bd[layer])
         self.kg2ppm[layer] = f(10.0 / f(density * f(self.dlayr[layer])))
         porosity = f(1.0 - f(density / f(2.65)))
@@ -1109,6 +1115,7 @@ def _swcn_decimals(swcn: float) -> int:
     return 0
 
 
+@soil_kernel
 def albedo_avg(
     ktrans: float, meinf: str, mulch: Mulch, soilprop: SoilProp, sw1: float, xhlai: float
 ) -> None:
@@ -1380,6 +1387,8 @@ class Soildyn:
 
         def layer_carbon(layer: int) -> float:
             # OXLAYER uses this concentration before today's changes in density and depth.
+            if not real:
+                return somlitc[layer] * 1.0e-5 / (s.bd[layer] * s.dlayr[layer]) * 100.0
             mass = f(f(s.bd[layer]) * f(s.dlayr[layer]))
             return f(f(f(f(somlitc[layer]) * f(1.0e-5)) / mass) * 100.0)
 

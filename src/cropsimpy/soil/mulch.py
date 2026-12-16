@@ -11,6 +11,7 @@ from dataclasses import dataclass
 
 from cropsimpy.core import precision
 from cropsimpy.core.precision import rounded as r32
+from cropsimpy.core.precision import soil_kernel
 
 
 @dataclass
@@ -33,6 +34,7 @@ class Mulch:
     mul_watfac: float = 0.0  # Water held at saturation per unit dry weight, kg/kg
 
 
+@soil_kernel
 def mulchlayer(mulch: Mulch) -> None:
     """Work out the cover and the thickness of the mulch from its mass."""
     mulchmass = mulch.mulchmass
@@ -102,6 +104,7 @@ class MulchWater:
         mulch.newmulch = 0.0
         mulch.newmulchwat = 0.0
 
+    @soil_kernel
     def rate(self, watavl: float, mulch: Mulch) -> float:
         """Return the water that reaches the soil out of ``watavl`` (rain and snow melt), mm."""
         if self.meinf not in ("R", "S", "M"):
@@ -141,6 +144,7 @@ class MulchWater:
         mulch.mulchsat = mulchsat
         return watavl
 
+    @soil_kernel
     def integr(self, mulch: Mulch) -> None:
         if self.meinf not in ("R", "S", "M"):
             return
@@ -154,6 +158,7 @@ class MulchWater:
         mulch.mulchwat = self.mulchwat
 
 
+@soil_kernel
 def mulch_evap(mulch: Mulch, eos: float) -> tuple[float, float]:
     """Evaporation from the mulch (the ``RATE`` phase of ``MULCH_EVAP``).
 

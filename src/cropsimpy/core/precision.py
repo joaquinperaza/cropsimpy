@@ -32,7 +32,10 @@ def land_precision(method):
             code = (entry.cr or "").upper() if entry else ""
         else:
             code = land.crop_code
-        token = _use_real.set(code in ("SB", "CN"))
+        enabled = code in ("SB", "CN")
+        if enabled == crop_real():
+            return method(land, *args, **kwargs)
+        token = _use_real.set(enabled)
         try:
             return method(land, *args, **kwargs)
         finally:
@@ -126,3 +129,74 @@ def log10(value: float) -> float:
         exponent -= 1
     correction = f(f(exponent * f(7.9034151668e-7)) + f(f(4.3429449201e-1) * logf(fraction)))
     return f(correction + f(exponent * f(3.0102920532e-1)))
+
+
+def _native_kernel(method):
+    """Compile a soil routine once, eliding conditional rounding for CERES.
+
+    Read the package's own function, never a simulation input. Extract its code
+    object without evaluating decorators, annotations or default expressions.
+    Source-free installations can always use the original, equivalent function.
+    """
+    import ast
+    import inspect
+    import textwrap
+    from types import FunctionType
+
+    if method.__closure__ or method.__globals__.get("r32") is not rounded:
+        return method
+    try:
+        lines, first = inspect.getsourcelines(method)
+    except (OSError, TypeError):
+        return method
+
+    class Native(ast.NodeTransformer):
+        def visit_Call(self, node):
+            self.generic_visit(node)
+            match node.func:
+                case ast.Name(id="r32") if len(node.args) == 1 and not node.keywords:
+                    return node.args[0]
+                case ast.Attribute(value=ast.Name(id="precision"), attr="power"):
+                    if len(node.args) == 2 and not node.keywords:
+                        base, exponent = node.args
+                        return ast.copy_location(ast.BinOp(base, ast.Pow(), exponent), node)
+                case ast.Attribute(value=ast.Name(id="precision"), attr=name) as attr:
+                    if name in {"exp", "atan", "log", "sin", "log10"}:
+                        # Call the same math function as the native branch above.
+                        attr.value = ast.copy_location(
+                            ast.Attribute(attr.value, "math", ast.Load()), attr.value
+                        )
+            return node
+
+    tree = ast.parse(textwrap.dedent("".join(lines)))
+    function = tree.body[0]
+    if not isinstance(function, ast.FunctionDef) or function.name != method.__name__:
+        return method
+    function.decorator_list = []
+    Native().visit(function)
+    ast.increment_lineno(tree, first - 1)
+    module = compile(tree, method.__code__.co_filename, "exec")
+    code = next(c for c in module.co_consts if getattr(c, "co_name", None) == method.__name__)
+    native = FunctionType(code, method.__globals__, method.__name__, method.__defaults__)
+    native.__kwdefaults__ = method.__kwdefaults__
+    return native
+
+
+def soil_kernel(method):
+    """Select precision once per soil calculation instead of once per operand.
+
+    Keep a single translation of each routine. Explicit single() calls required
+    by both crops are preserved. The REAL path always runs the original code.
+    """
+    native = None
+
+    @wraps(method)
+    def dispatch(*args, **kwargs):
+        nonlocal native
+        if crop_real():
+            return method(*args, **kwargs)
+        if native is None:
+            native = _native_kernel(method)
+        return native(*args, **kwargs)
+
+    return dispatch

@@ -10,11 +10,13 @@ from math import inf
 
 from cropsimpy.core.fortran import NL
 from cropsimpy.core.precision import rounded as r32
+from cropsimpy.core.precision import soil_kernel
 
 UREA = 1  # Sources of nitrogen that move with the water (``NSOURCE``)
 NITRATE = 2
 
 
+@soil_kernel
 def nflux(
     adcoef: Sequence[float],
     bd: Sequence[float],

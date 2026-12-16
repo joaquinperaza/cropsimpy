@@ -29,7 +29,7 @@ from collections.abc import Sequence
 from datetime import date
 
 from cropsimpy.core.fortran import NL, anint, as_written, single
-from cropsimpy.core.precision import crop_real
+from cropsimpy.core.precision import crop_real, soil_kernel
 from cropsimpy.core.precision import rounded as r32
 from cropsimpy.management.flood import FloodWat
 from cropsimpy.management.tillage import TillVals
@@ -225,9 +225,13 @@ class Watbal:
 
     def _profile_water(self, *, real: bool) -> float:
         """WBSUM accumulates the layer water in cm, from the surface down."""
-        f = single if real else float
         s = self.soilprop
         stock = 0.0
+        if not real:
+            for layer in range(1, s.nlayr + 1):
+                stock += self.sw[layer] * s.dlayr[layer]
+            return stock
+        f = single
         for layer in range(1, s.nlayr + 1):
             water = f(f(self.sw[layer]) * f(s.dlayr[layer]))
             stock = f(stock + water)
@@ -250,6 +254,7 @@ class Watbal:
             return stock_mm / 10.0
         return self.tswini
 
+    @soil_kernel
     def rate(
         self,
         rain: float,
@@ -441,29 +446,44 @@ class Watbal:
         store_real = real and crop_real()
         for layer in range(1, nlayr + 1):
             in_single = real or self.tiledrain.swdeltt[layer] != 0.0 or self.swdeltw[layer] != 0.0
-            f = single if in_single else float
-            thickness = f(self.dlayr_yest[layer])
-            water = f(sw[layer])
-            if layer == 1 and (self.mesev != "S" or self.meevp == "Z"):
-                water = f(water - f(f(f(0.1) * f(es)) / thickness))
-
-            # Convert yesterday's storage and each flux to depth before adding them.
-            # This conserves water when the layer changes thickness during the day.
-            water_mm = f(f(water * thickness) * 10.0)
-            for delta in (
-                self.swdelts[layer],
-                self.swdeltu[layer],
-                self.swdeltl[layer],
-                swdeltx[layer],
-                self.tiledrain.swdeltt[layer],
-                self.swdeltw[layer],
-            ):
-                water_mm = f(water_mm + f(f(f(delta) * thickness) * 10.0))
-            water = f(f(water_mm / f(s.dlayr[layer])) / 10.0)
+            thickness = self.dlayr_yest[layer]
+            water = sw[layer]
+            evaporating = layer == 1 and (self.mesev != "S" or self.meevp == "Z")
+            # Keep the order of WATBAL's fluxes even when layer thickness changes.
+            if not in_single:
+                if evaporating:
+                    water -= 0.1 * es / thickness
+                # Both the tile and capillary fluxes are zero on this path.
+                water_mm = (
+                    water * thickness * 10.0
+                    + self.swdelts[layer] * thickness * 10.0
+                    + self.swdeltu[layer] * thickness * 10.0
+                    + self.swdeltl[layer] * thickness * 10.0
+                    + swdeltx[layer] * thickness * 10.0
+                )
+                water = water_mm / s.dlayr[layer] / 10.0
+                newsw = anint(water * 1.0e6) / 1.0e6
+            else:
+                f = single
+                thickness = f(thickness)
+                water = f(water)
+                if evaporating:
+                    water = f(water - f(f(f(0.1) * f(es)) / thickness))
+                water_mm = f(f(water * thickness) * 10.0)
+                for delta in (
+                    self.swdelts[layer],
+                    self.swdeltu[layer],
+                    self.swdeltl[layer],
+                    swdeltx[layer],
+                    self.tiledrain.swdeltt[layer],
+                    self.swdeltw[layer],
+                ):
+                    water_mm = f(water_mm + f(f(f(delta) * thickness) * 10.0))
+                water = f(f(water_mm / f(s.dlayr[layer])) / 10.0)
+                newsw = anint(f(water * 1.0e6)) / 1.0e6
             if water < 0.0:
                 raise ArithmeticError(f"soil water less than zero in layer {layer}")
 
-            newsw = anint(f(water * 1.0e6)) / 1.0e6
             if abs(newsw) < 1.0e-4:
                 newsw = 0.0
             sw[layer] = single(newsw) if store_real else newsw

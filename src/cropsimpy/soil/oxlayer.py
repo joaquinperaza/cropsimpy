@@ -18,6 +18,7 @@ from math import sqrt
 
 from cropsimpy.core import precision
 from cropsimpy.core.precision import rounded as r32
+from cropsimpy.core.precision import soil_kernel
 from cropsimpy.soil.soildyn import SoilProp
 
 UREA = 1  # Species of N that ``equil2`` moves (``ISI``)
@@ -83,6 +84,7 @@ class OxLayer:
         self.oxph = s.ph[1]
         self.algact = r32(0.1)
 
+    @soil_kernel
     def rate(
         self,
         yrdoy: int,
@@ -391,6 +393,7 @@ class OxLayer:
         self.dltoxh4 = r32(r32(max(0.0, r32(tmpoxh4))) - r32(self.oxh4))
         self.dltoxn3 = r32(r32(max(0.0, r32(tmpoxn3))) - r32(self.oxn3))
 
+    @soil_kernel
     def integr(self) -> None:
         self.oxu = r32(r32(self.oxu) + r32(self.dltoxu))
         self.oxh4 = r32(r32(self.oxh4) + r32(self.dltoxh4))
@@ -401,6 +404,7 @@ class OxLayer:
         self.dltoxn3 = 0.0
 
 
+@soil_kernel
 def equil2(
     bd1: float,
     surcec: float,
@@ -600,6 +604,7 @@ def equil2(
     return fspec, oxspec, sspec
 
 
+@soil_kernel
 def amtherm(
     sppm: float, pbd: float, surcec: float, kflag: int, bpox: float, sminc: float
 ) -> tuple[float, float]:

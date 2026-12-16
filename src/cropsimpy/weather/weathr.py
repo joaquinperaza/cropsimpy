@@ -42,6 +42,7 @@ import os
 import re
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
+from functools import lru_cache
 from math import asin, cos, exp, log, sin, sqrt, tan
 
 from cropsimpy.core.control import Control
@@ -70,6 +71,13 @@ MAXRECORDS = 10000  # Records that IPWTH reads from a weather file at a time (``
 RAD = PI / 180.0
 RAD_WEATHR = 3.14159265 / 180.0  # WEATHR takes RAD from ModuleDefs, where PI = 3.14159265
 TS = 24  # Time steps per day of the hourly curves
+# HANG uses the same hour angles on every simulated day.
+_HOURS = tuple(
+    (h, hs, cos(angle))
+    for h in range(1, TS + 1)
+    for hs in (float(h) * (24.0 / TS),)
+    for angle in ((hs - 12.0) * PI / 12.0,)
+)
 
 
 @dataclass
@@ -244,6 +252,71 @@ def htemp(dayl: float, hs: float, sndn: float, snup: float, tmax: float, tmin: f
         t = hs - sndn
     arg = -b * t / hdecay
     return tmini + (tsndn - tmini) * exp(arg)
+
+
+@lru_cache(maxsize=512)
+def _hourly_weather(
+    dayl: float,
+    dec: float,
+    xlat: float,
+    sndn: float,
+    snup: float,
+    tmax: float,
+    tmin: float,
+    isinb: float,
+    srad: float,
+) -> tuple[tuple[float, ...], tuple[float, ...], float, float]:
+    """HMET, HTEMP and HRAD for one day in the default arithmetic.
+
+    Treatments often share weather. Cache only immutable hourly curves, keyed
+    by every input after weather adjustments. Keep the cache bounded even for
+    long sequences and large parameter sweeps.
+    """
+    ssin = sin(RAD * dec) * sin(RAD * xlat)  # HANG
+    ccos = cos(RAD * dec) * cos(RAD * xlat)
+    a, b, c = 2.0, 2.2, 1.0  # HTEMP
+    min_ = snup + c
+    max_ = min_ + dayl / 2.0 + a
+    t = 0.5 * PI * (sndn - min_) / (max_ - min_)
+    tsndn = tmin + (tmax - tmin) * sin(t)
+    tmini = (tmin - tsndn * exp(-b)) / (1.0 - exp(-b))
+    hdecay = 24.0 + c - dayl
+    tairhrs = [0.0] * (TS + 1)
+    radhrs = [0.0] * (TS + 1)
+    tavg = 0.0
+    tday = 0.0
+    nday = 0
+    for h, hs, cos_hour in _HOURS:
+        # HANG supplies HRAD during daylight.
+        daylight = snup < hs < sndn
+        if daylight:
+            betas = min(max(ssin + ccos * cos_hour, -1.0), 1.0)
+            elevation = asin(betas)
+            beta = elevation / RAD
+            if beta > 1.0e-4:
+                beta = max(beta, 1.0)
+        # HTEMP: the air temperature
+        if hs >= snup + c and hs <= sndn:
+            tairhr = tmin + (tmax - tmin) * sin(0.5 * PI * (hs - min_) / (max_ - min_))
+        else:
+            if hs < snup + c:
+                t = 24.0 + hs - sndn
+            elif hs > sndn:
+                t = hs - sndn
+            tairhr = tmini + (tsndn - tmini) * exp(-b * t / hdecay)
+        tairhrs[h] = tairhr
+        # HRAD: the solar radiation
+        if daylight:
+            sinb = sin(RAD * beta)
+            radhrs[h] = sinb * (1.0 + 0.4 * sinb) * srad * 1.0e6 / isinb
+        else:
+            radhrs[h] = 0.0
+        tavg += tairhr
+        if h >= snup and h <= sndn:
+            tday += tairhr
+            nday += 1
+    # HMET divides by nday without checking it: a day without a daylight hour stops DSSAT.
+    return tuple(tairhrs), tuple(radhrs), tavg / float(TS), tday / float(nday)
 
 
 def vpsat(t: float) -> float:
@@ -1255,66 +1328,20 @@ class Weathr:
         else:
             v.notdew = False
 
-        # HMET: means of the hourly temperatures. The loop is that of HANG (the elevation
-        # and azimuth of the sun), HTEMP and HRAD, with what does not change within
-        # the day worked out once: the same operations, the same values.
-        dec, xlat, dayl, sndn, snup = v.dec, v.xlat, v.dayl, v.sndn, v.snup
-        tmax, tmin, isinb, srad = v.tmax, v.tmin, v.isinb, v.srad
-        ssin = sin(RAD * dec) * sin(RAD * xlat)  # HANG
-        ccos = cos(RAD * dec) * cos(RAD * xlat)
-        a, b, c = 2.0, 2.2, 1.0  # HTEMP
-        min_ = snup + c
-        max_ = min_ + dayl / 2.0 + a
-        t = 0.5 * PI * (sndn - min_) / (max_ - min_)
-        tsndn = tmin + (tmax - tmin) * sin(t)
-        tmini = (tmin - tsndn * exp(-b)) / (1.0 - exp(-b))
-        hdecay = 24.0 + c - dayl
-        # CROPGRO and standalone weather calculations also need hourly light quality.
-        hourly_light = self.control.crop in ("", "SB", "CN")
-        cosdec = cos(RAD * dec)
-        tairhrs, radhrs = v.tairhr, v.radhr
-        tavg = 0.0
-        tday = 0.0
-        nday = 0
-        for h in range(1, TS + 1):
-            hs = float(h) * (24.0 / TS)
-            # HANG: the elevation of the sun, degrees
-            hangl = (hs - 12.0) * PI / 12.0
-            betas = min(max(ssin + ccos * cos(hangl), -1.0), 1.0)
-            elevation = asin(betas)
-            if hourly_light:
-                sinas = cosdec * sin(hangl) / cos(elevation)
-                v.azzon[h] = asin(min(max(sinas, -1.0), 1.0)) / RAD
-            beta = elevation / RAD
-            if beta > 1.0e-4:
-                beta = max(beta, 1.0)
-            # HTEMP: the air temperature
-            if hs >= snup + c and hs <= sndn:
-                tairhr = tmin + (tmax - tmin) * sin(0.5 * PI * (hs - min_) / (max_ - min_))
-            else:
-                if hs < snup + c:
-                    t = 24.0 + hs - sndn
-                elif hs > sndn:
-                    t = hs - sndn
-                tairhr = tmini + (tsndn - tmini) * exp(-b * t / hdecay)
-            tairhrs[h] = tairhr
-            # HRAD: the solar radiation
-            if hs > snup and hs < sndn:
-                sinb = sin(RAD * beta)
-                radhrs[h] = sinb * (1.0 + 0.4 * sinb) * srad * 1.0e6 / isinb
-            else:
-                radhrs[h] = 0.0
-            if hourly_light:
-                v.beta[h] = beta
-                v.frdifp[h], v.frdifr[h] = fracd(beta, v.clouds, hs, radhrs[h], v.s0n, sndn, snup)
-                v.parhr[h] = hpar(hs, v.par, radhrs[h], sndn, snup, srad)
-            tavg += tairhr
-            if h >= snup and h <= sndn:
-                tday += tairhr
-                nday += 1
-        v.tavg = tavg / float(TS)
-        # HMET divides by nday without checking it: a day without a daylight hour stops DSSAT.
-        v.tday = tday / float(nday)
+        tairhr, radhr, v.tavg, v.tday = _hourly_weather(
+            v.dayl, v.dec, v.xlat, v.sndn, v.snup, v.tmax, v.tmin, v.isinb, v.srad
+        )
+        v.tairhr[1:] = tairhr[1:]
+        v.radhr[1:] = radhr[1:]
+        # Standalone weather runs also use hourly light quality. Keep these
+        # independent of the cached temperatures and total solar radiation.
+        if self.control.crop in ("", "SB", "CN"):
+            for h, hs, _ in _HOURS:
+                v.azzon[h], v.beta[h] = hang(v.dec, hs, v.xlat)
+                v.frdifp[h], v.frdifr[h] = fracd(
+                    v.beta[h], v.clouds, hs, radhr[h], v.s0n, v.sndn, v.snup
+                )
+                v.parhr[h] = hpar(hs, v.par, radhr[h], v.sndn, v.snup, v.srad)
         v.tgrody = v.tday
         v.tgroav = v.tavg
 

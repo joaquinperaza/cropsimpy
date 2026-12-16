@@ -26,7 +26,7 @@ from collections.abc import Sequence
 
 from cropsimpy.core.dates import incyd, yr_doy
 from cropsimpy.core.fortran import NL, f_fmt, i_fmt, tab
-from cropsimpy.core.precision import add
+from cropsimpy.core.precision import add, soil_kernel
 from cropsimpy.core.precision import rounded as r32
 from cropsimpy.soil.formats import report_text
 from cropsimpy.soil.mulch import Mulch
@@ -486,6 +486,7 @@ class SoilNoPoBal:
         self.cumminer = 0.0
         self.cumimmob = 0.0
 
+    @soil_kernel
     def output(self, soilorg: SoilOrg, mulch: Mulch, cumrese: float, yrdoy: int, das: int):
         """Add today's mineralization and immobilization and today's line (``OUTPUT``).
 

@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING
 from cropsimpy.core import precision
 from cropsimpy.core.fortran import single
 from cropsimpy.core.precision import rounded as r32
+from cropsimpy.core.precision import soil_kernel
 
 if TYPE_CHECKING:
     from cropsimpy.soil.century.century import Century
@@ -40,6 +41,7 @@ def _ssum(*terms: float) -> float:
     return total
 
 
+@soil_kernel
 def decrat_c(c: "Century", layer: int, st, sw) -> None:
     """The effect of the soil temperature and water on the decomposition (``DECRAT_C``).
 
@@ -70,6 +72,7 @@ def decrat_c(c: "Century", layer: int, st, sw) -> None:
     c.defac[lay] = defac
 
 
+@soil_kernel
 def _water_factor(c: "Century", lay: int, sw) -> float:
     """Water multiplier WFSOM in DECRAT_C, bounded away from zero."""
     s = c.soilprop
@@ -101,6 +104,7 @@ def _water_factor(c: "Century", lay: int, sw) -> float:
     return wfsom
 
 
+@soil_kernel
 def ce_ratio_c(c: "Century", layer: int) -> None:
     """The C:N ratios of the material that flows into each pool in a layer (``CE_RATIO_C``).
 
@@ -242,6 +246,7 @@ def ce_ratio_c(c: "Century", layer: int) -> None:
         ces3[lay] = r32(min(r32(ces3[lay]), r32(ces3x[SOIL][N])))
 
 
+@soil_kernel
 def eflow_c(
     ac: float, ae: float, ceb: float, cfab: float, co2fa: float
 ) -> tuple[float, float, float]:
@@ -286,6 +291,7 @@ def eflow_c(
     return efab, immob, miner
 
 
+@soil_kernel
 def litdec_c(c: "Century", layer: int) -> None:
     """The decomposition of the metabolic and structural litter of a layer (``LITDEC_C``).
 
@@ -422,6 +428,7 @@ def litdec_c(c: "Century", layer: int) -> None:
             )
 
 
+@soil_kernel
 def somdec_c(c: "Century", layer: int) -> None:
     """The decomposition of the soil organic matter pools of a layer (``SOMDEC_C``).
 
@@ -534,6 +541,7 @@ def somdec_c(c: "Century", layer: int) -> None:
                 )
 
 
+@soil_kernel
 def immoblimit_c(c: "Century") -> None:
     """Limit the immobilization to the mineral N available and add up the changes of the pools.
 

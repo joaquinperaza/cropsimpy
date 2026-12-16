@@ -43,6 +43,7 @@ from cropsimpy.core import precision
 from cropsimpy.core.fortran import NL, as_written, nint, single
 from cropsimpy.core.messages import current_control, warning
 from cropsimpy.core.precision import rounded as r32
+from cropsimpy.core.precision import soil_kernel
 from cropsimpy.management.experiment import InitialConditions
 
 if TYPE_CHECKING:
@@ -662,6 +663,7 @@ class SoilOrg:
 
         mulchlayer(mulch)
 
+    @soil_kernel
     def rate(
         self,
         senwt: Sequence[float],
@@ -1088,6 +1090,7 @@ class SoilOrg:
                 else:
                     self.imm_p[layer] = -pnom
 
+    @soil_kernel
     def _integrate_stock(self, nlayr: int) -> None:
         """Integrate Godwin's humus C for the balance using HMET's REAL average.
 
@@ -1132,6 +1135,7 @@ class SoilOrg:
     def integr(self, mulch: Mulch) -> None:
         self._integrate(mulch)
 
+    @soil_kernel
     def _integrate(self, mulch: Mulch) -> None:
         """Update the pools and the mulch (the phases ``SEASINIT`` and ``INTEGR``)."""
         s = self.soilprop
@@ -1391,6 +1395,7 @@ def _nwrite(layer: int, value: float, code: int) -> None:
     )
 
 
+@soil_kernel
 def interpolate(arrvar: Sequence[float], depth: float, ds: Sequence[float]) -> float:
     """Return the mean of a property of the layers down to a depth (``INTERPOLATE``).
 
