@@ -3,6 +3,7 @@
 Fortran sources: Plant/CROPGRO/DEMAND.for, Plant/CROPGRO/SDCOMP.for, Plant/CROPGRO/MOBIL.for, Plant/CROPGRO/RESPIR.for.
 """
 
+from collections.abc import Callable
 from math import exp
 
 from cropsimpy.core.fortran import single
@@ -194,7 +195,12 @@ def demand(s: State, phase: Phase | int) -> None:
         s.ndmrep = c.ndmsd + c.ndmsh
         c.cdmveg = max(0.0, (1.0 - s.xfrt) * s.pgavl)
         s.ndmveg = 0.0
-        c.cdmveg = (s.pgavl * s.xfrt - s.cdmrep) + c.cdmveg
+        # DEMAND uses the same REAL carbon pools in the sum of seed and
+        # shell costs and in the subsequent subtraction. A double residual
+        # between equal REAL pools must not produce a negative N demand or
+        # finance a second N demand for old vegetative tissue.
+        if single(c.cavtot) != single(s.cdmrep):
+            c.cdmveg += c.cavtot - s.cdmrep
         if s.das == s.nr1:
             c.frlfm = tabex(c.yleaf, c.xleaf, s.vstage, 8)
             c.frstmm = tabex(c.ystem, c.xleaf, s.vstage, 8)
@@ -244,7 +250,7 @@ def demand(s: State, phase: Phase | int) -> None:
         s.agrvg2 = s.agrvg + (s.frlf * c.prolfi + s.frrt * c.prorti + s.frstm * c.prosti) * s.rproav
         s.ndmveg = (c.cdmveg / s.agrvg2) * (s.frlf * s.fninl + s.frstm * s.fnins + s.frrt * s.fninr)
         s.ndmnew = s.ndmrep + s.ndmveg
-        c.cnold = max(0.0, s.pgavl - s.cdmrep)
+        c.cnold = s.pgavl - s.cdmrep if single(s.pgavl) > single(s.cdmrep) else 0.0
         s.ndmold = 0.0
         if s.das > s.nveg0 and s.das < s.nr7 and c.cnold > 0.0:
             c.nvstl = s.fninl
@@ -310,39 +316,57 @@ def sdcomp(s: State) -> None:
 
 def mobil(s: State, phase: Phase | int) -> None:
     """Mobilize nitrogen from labile reserves."""
-    c = s.mobil
     if phase == Phase.SEASINIT:
-        c.cnmine = 0.0
-        s.nminea = 0.0
-        s.nruslf = 0.0
-        s.nrusst = 0.0
-        s.nrusrt = 0.0
-        s.nrussh = 0.0
+        _clear_mobilization(s)
     elif phase == Phase.INTEGR:
-        c.cnmine = 0.0
-        s.nminea = 0.0
-        s.nruslf = 0.0
-        s.nrusst = 0.0
-        s.nrusrt = 0.0
-        s.nrussh = 0.0
-        if s.ndmnew - s.trnu > 1.0e-5 and s.nminep > 1.0e-4:
-            s.nminea = s.ndmnew - s.trnu
-            s.nminea = min(s.nminea, s.nminep)
-            c.nminer = s.nminea / s.nminep * s.nmobr
-            s.nruslf = c.nminer * s.wnrlf
-            s.nrusst = c.nminer * s.wnrst
-            s.nrusrt = c.nminer * s.wnrrt
-            s.nrussh = c.nminer * s.wnrsh
-            c.cnmine = s.nminea / 0.16 * s.rpro
+        _mobilization(s, float)
 
 
-def respir(s: State) -> None:
-    """Integrate hourly maintenance respiration."""
+def _clear_mobilization(s: State) -> None:
+    s.mobil.cnmine = 0.0
+    s.nminea = 0.0
+    s.nruslf = 0.0
+    s.nrusst = 0.0
+    s.nrusrt = 0.0
+    s.nrussh = 0.0
+
+
+def _mobilization(s: State, real: Callable[[float], float]) -> None:
+    """Use MOBIL.for's order for demand, storage depletion and protein cost.
+
+    The uptake comparison is between two Fortran REAL operands. Rounding just
+    their difference can change whether mobilization occurs. The coupled
+    model retains doubles for continuous flows. Passing `single` reproduces
+    individual calls from a DSSAT trace, including all intermediate products.
+    """
+    _clear_mobilization(s)
+    deficit = single(single(s.ndmnew) - single(s.trnu))
+    if deficit <= single(1.0e-5) or single(s.nminep) <= single(1.0e-4):
+        return
+    available = real(s.nminep)
+    s.nminea = min(real(real(s.ndmnew) - real(s.trnu)), available)
+    rate = real(real(s.nminea / available) * real(s.nmobr))
+    s.mobil.nminer = rate
+    s.nruslf = real(rate * real(s.wnrlf))
+    s.nrusst = real(rate * real(s.wnrst))
+    s.nrusrt = real(rate * real(s.wnrrt))
+    s.nrussh = real(rate * real(s.wnrsh))
+    s.mobil.cnmine = real(real(s.nminea / real(0.16)) * real(s.rpro))
+
+
+def respir(s: State, real: Callable[[float], float] = float) -> None:
+    """Calculate the two maintenance costs in the storage precision of the balance."""
     c = s.respir
     c.trsfac = 0.0
     c.sclts = 24.0 / 24
-    for h in range(1, 24 + 1):
-        c.trsfac = c.trsfac + (0.044 + 0.0019 * s.tgro[h] + 0.001 * s.tgro[h] ** 2) * c.sclts
-    s.ro = s.res30c * c.trsfac
-    s.rp = s.r30c2 * c.trsfac
-    s.mainr = s.ro * s.wtmain + s.rp * s.pg
+    # RESPIR.for accumulates the three-term response one hour at a time.
+    # The power precedes the multiplication by the quadratic coefficient.
+    base, linear, quadratic = real(0.044), real(0.0019), real(0.001)
+    for h in range(1, 25):
+        t = real(s.tgro[h])
+        hourly = real(base + real(linear * t))
+        hourly = real(hourly + real(quadratic * real(t * t)))
+        c.trsfac = real(c.trsfac + real(hourly * c.sclts))
+    s.ro = real(real(s.res30c) * c.trsfac)
+    s.rp = real(real(s.r30c2) * c.trsfac)
+    s.mainr = real(real(s.ro * real(s.wtmain)) + real(s.rp * real(s.pg)))

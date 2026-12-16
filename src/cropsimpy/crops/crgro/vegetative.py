@@ -3,12 +3,76 @@
 Fortran sources: Plant/CROPGRO/VEGGR.for, Plant/CROPGRO/CANOPY.for.
 """
 
+from collections.abc import Callable
 from math import exp
 
+from cropsimpy.core.fortran import single
 from cropsimpy.core.phases import Phase
 from cropsimpy.crops.utils import tabex
 
 from .state import EMERG, State
+
+
+def _partition_growth(s: State, real: Callable[[float], float]) -> None:
+    """Partition the post-PODS budget among leaves, stems and roots.
+
+    Keep the order of VEGGR.for. In particular, the second allocation cap
+    uses the *updated* leaf fraction, and N scales all three dry weights
+    only when the minimum N requirement exceeds the remaining supply.
+    """
+    c = s.veggr
+    c.suppn = real(real(s.nfixn + s.trnu) + s.nminea)
+    c.nstfac = max(min(c.nstfac, 1.0), real(0.1))
+    c.pnstres = c.xnstres
+    required = real(c.nstfac * s.ndmnew)
+    if c.suppn < required and s.ndmnew > 0.0 and s.yrdoy != s.yremrg:
+        c.xnstres = min(1.0, real(c.suppn / required))
+    else:
+        c.xnstres = 1.0
+    s.nstres = real(real(c.xnstres * 0.5) + real(c.pnstres * 0.5))
+    stress = real(1.0 - min(s.turfac, s.nstres, s.pstres2))
+    shift = real(real(c.atop * stress) * real(1.0 - s.frrt))
+    s.frrt = real(shift + s.frrt)
+    c.cumtur = real(real(real(0.95) * c.cumtur) + real(real(0.05) * s.turfac))
+    if single(c.cumtur) < single(1.0e-7):
+        c.cumtur = 0.0
+    adjustment = real(1.0 + real(real(0.6) * real(1.0 - c.cumtur)))
+    shoot = real(1.0 - s.frrt)
+    leaf = real(real(adjustment * shoot) * s.frlf)
+    s.frlf = min(real(leaf / real(s.frlf + s.frstm)), real(real(0.90) * shoot))
+    s.frstm = real(shoot - s.frlf)
+    total = max(real(0.001), real(s.frlf + s.frstm))
+    s.frlf = min(s.frlf, real(real(s.frlf * real(0.98)) / total))
+    total = max(real(0.001), real(s.frlf + s.frstm))
+    s.frstm = min(s.frstm, real(real(s.frstm * real(0.98)) / total))
+    s.frrt = real(real(1.0 - s.frlf) - s.frstm)
+    s.agrvg = real(real(real(s.agrlf * s.frlf) + real(s.agrrt * s.frrt)) + real(s.agrstm * s.frstm))
+    c.vgrdem = real(s.pgavl / s.agrvg)
+    s.wldotn = real(s.frlf * c.vgrdem)
+    s.wsdotn = real(s.frstm * c.vgrdem)
+    s.wrdotn = real(s.frrt * c.vgrdem)
+    s.ngrlf = real(s.wldotn * s.fninl)
+    s.ngrst = real(s.wsdotn * s.fnins)
+    s.ngrrt = real(s.wrdotn * s.fninr)
+    c.ngrveg = real(real(s.ngrlf + s.ngrst) + s.ngrrt)
+    c.ngrlfg = real(s.wldotn * c.fninlg)
+    c.ngrstg = real(s.wsdotn * c.fninsg)
+    c.ngrrtg = real(s.wrdotn * c.fninrg)
+    c.ngrvgg = real(real(c.ngrlfg + c.ngrstg) + c.ngrrtg)
+    c.nratio = 1.0
+    if s.navl < c.ngrvgg:
+        if c.ngrvgg > 0.0:
+            c.nratio = real(s.navl / c.ngrvgg)
+            s.wldotn = real(s.wldotn * c.nratio)
+            s.wsdotn = real(s.wsdotn * c.nratio)
+            s.wrdotn = real(s.wrdotn * c.nratio)
+            s.ngrlf = real(c.ngrlfg * c.nratio)
+            s.ngrst = real(c.ngrstg * c.nratio)
+            s.ngrrt = real(c.ngrrtg * c.nratio)
+    elif c.ngrveg > 0.0 and s.navl < c.ngrveg:
+        s.ngrlf = min(real(real(s.navl * s.ngrlf) / c.ngrveg), s.ngrlf)
+        s.ngrst = min(real(real(s.navl * s.ngrst) / c.ngrveg), s.ngrst)
+        s.ngrrt = min(real(real(s.navl * s.ngrrt) / c.ngrveg), s.ngrrt)
 
 
 def veggr(s: State, phase: Phase | int) -> None:
@@ -50,58 +114,15 @@ def veggr(s: State, phase: Phase | int) -> None:
         c.cumtur = 1.0
         canopy(s, phase)
     elif phase == Phase.INTEGR:
-        c.suppn = s.nfixn + s.trnu + s.nminea
-        c.nstfac = min(c.nstfac, 1.0)
-        c.nstfac = max(c.nstfac, 0.1)
-        c.pnstres = c.xnstres
-        if c.suppn < c.nstfac * s.ndmnew and s.ndmnew > 0.0 and s.yrdoy != s.yremrg:
-            c.xnstres = min(1.0, c.suppn / (s.ndmnew * c.nstfac))
-        else:
-            c.xnstres = 1.0
-        s.nstres = c.xnstres * 0.5 + c.pnstres * 0.5
-        s.frrt = c.atop * (1.0 - (min(s.turfac, s.nstres, s.pstres2))) * (1.0 - s.frrt) + s.frrt
-        c.cumtur = 0.95 * c.cumtur + 0.05 * s.turfac
-        if c.cumtur < 1.0e-7:
-            c.cumtur = 0.0
-        s.frlf = (1.0 + 0.6 * (1.0 - c.cumtur)) * (1.0 - s.frrt) * s.frlf / (s.frlf + s.frstm)
-        s.frlf = min(s.frlf, 0.90 * (1.0 - s.frrt))
-        s.frstm = 1.0 - s.frrt - s.frlf
-        s.frlf = min(s.frlf, s.frlf * 0.98 / (max(0.001, s.frlf + s.frstm)))
-        s.frstm = min(s.frstm, s.frstm * 0.98 / (max(0.001, s.frlf + s.frstm)))
-        s.frrt = 1.0 - s.frlf - s.frstm
-        s.agrvg = s.agrlf * s.frlf + s.agrrt * s.frrt + s.agrstm * s.frstm
-        c.vgrdem = s.pgavl / s.agrvg
-        s.wldotn = s.frlf * c.vgrdem
-        s.wsdotn = s.frstm * c.vgrdem
-        s.wrdotn = s.frrt * c.vgrdem
-        s.ngrlf = s.wldotn * s.fninl
-        s.ngrst = s.wsdotn * s.fnins
-        s.ngrrt = s.wrdotn * s.fninr
-        c.ngrveg = s.ngrlf + s.ngrst + s.ngrrt
-        c.ngrlfg = s.wldotn * c.fninlg
-        c.ngrstg = s.wsdotn * c.fninsg
-        c.ngrrtg = s.wrdotn * c.fninrg
-        c.ngrvgg = c.ngrlfg + c.ngrstg + c.ngrrtg
-        c.nratio = 1.0
+        _partition_growth(s, float)
         if s.navl < c.ngrvgg:
             if c.ngrvgg > 0.0:
-                c.nratio = s.navl / c.ngrvgg
-                s.wldotn = s.wldotn * c.nratio
-                s.wsdotn = s.wsdotn * c.nratio
-                s.wrdotn = s.wrdotn * c.nratio
-                s.ngrlf = c.ngrlfg * c.nratio
-                s.ngrst = c.ngrstg * c.nratio
-                s.ngrrt = c.ngrrtg * c.nratio
                 s.agrvg = (
                     s.agrlf * s.frlf * (1.0 - (c.prolfg - c.prolfi) / (1.0 - c.prolfi))
                     + s.agrrt * s.frrt * (1.0 - (c.prortg - c.prorti) / (1.0 - c.prorti))
                     + s.agrstm * s.frstm * (1.0 - (c.prostg - c.prosti) / (1.0 - c.prosti))
                 )
         else:
-            if c.ngrveg > 0.0 and s.navl < c.ngrveg:
-                s.ngrlf = min(s.navl * s.ngrlf / c.ngrveg, s.ngrlf)
-                s.ngrst = min(s.navl * s.ngrst / c.ngrveg, s.ngrst)
-                s.ngrrt = min(s.navl * s.ngrrt / c.ngrveg, s.ngrrt)
             if s.wldotn > 0.0:
                 c.prolft = s.ngrlf * (100.0 / 16.0) / s.wldotn
             else:

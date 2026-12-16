@@ -3,17 +3,22 @@
 Fortran sources: Plant/CROPGRO/PODS.for.
 """
 
+from collections.abc import Callable
+
 from cropsimpy.core.dates import timdif
 from cropsimpy.core.fortran import single
 from cropsimpy.core.phases import Phase
 from cropsimpy.crops.utils import curv, tabex
 
+from ._power import pow_half_real
 from .state import EMERG, NCOHORTS, State
 
 
-def _next_load(previous: float, carbon_ratio: float) -> float:
+def _next_load(
+    previous: float, carbon_ratio: float, real: Callable[[float], float] = float
+) -> float:
     """PODCOMP's moving average of the carbon supply relative to demand."""
-    return 0.8 * previous + 0.2 * carbon_ratio
+    return real(real(real(0.8) * previous) + real(real(0.2) * carbon_ratio))
 
 
 def _reaches_full_load(s: State) -> bool:
@@ -32,6 +37,85 @@ def _seed_growth_rate_real(s: State) -> float:
     rate = single(rate * single(d.redpun))
     response = single(1.0 - single(single(1.0 - s.drpp) * single(d.srmax)))
     return single(single(rate * response) * single(1.0 + s.turadd))
+
+
+def _seed_ceiling(s: State, i: int, real: Callable[[float], float]) -> float:
+    """Available seed capacity before TURADD, including damaged seeds."""
+    shell, seed = real(s.wtshe[i]), real(s.wtsd[i])
+    number, lost = real(s.sdno[i]), real(s.sddes[i])
+    c = s.pods
+    c.redshl = real(real(shell * lost) / real(lost + number)) if lost > 0.0 else 0.0
+    threshold = real(c.thresh)
+    limit = real(real(shell - c.redshl) * threshold)
+    return max(0.0, real(real(limit / real(100.0 - threshold)) - seed))
+
+
+def _seed_growth(
+    s: State, i: int, real: Callable[[float], float], sdgr_for_n: float | None = None
+) -> float:
+    """Allocate one cohort and accumulate both seed sinks in PODS order.
+
+    As in NFIX, the same operations can be checked at the storage precision
+    of a Fortran call. The coupled crop retains continuous masses in double
+    precision and accumulates the daily seed debits in REAL.
+    """
+    c = s.pods
+    c.sdmax = real(_seed_ceiling(s, i, real) * real(1.0 + real(s.turadd)))
+    rate = real(real(s.sdgr) * real(s.sdno[i]))
+    demand = min(real(rate * real(c.redpun)), c.sdmax)
+    growth = real(real(c.rsd) * demand)
+    s.wtsd[i] = real(real(s.wtsd[i]) + growth)
+    s.wsddtn = single(s.wsddtn + single(growth))
+    n_sink = demand
+    if sdgr_for_n is not None:
+        rate = single(sdgr_for_n * single(s.sdno[i]))
+        n_sink = min(single(rate * single(c.redpun)), c.sdmax)
+    n_growth = single(single(real(c.aninsd) * real(c.rsd)) * n_sink)
+    s.ngrsd = single(s.ngrsd + n_growth)
+    return demand
+
+
+_MIN_SHELL_GROWTH = single(1.0e-6)
+_MIN_LAG = single(0.001)
+
+
+def _shell_growth(s: State, i: int, real: Callable[[float], float]) -> None:
+    """Calculate ADDSHL and SUPDAY, then charge both resources for this cohort."""
+    c = s.pods
+    stress = real(real(c.cnstres) ** 0.5)
+    n_cost = real(real(s.fninsh) * stress)
+    c.addshl, c.supday = 0.0, 1.0
+    if s.sheln[i] > 0.0 and s.grrat1 > 0.0:
+        potential = real(real(s.grrat1) * real(s.sheln[i]))
+        if c.page < s.lngpeg:
+            if single(c.shlag) < _MIN_LAG:
+                c.shlag = real(0.001)
+            potential = real(potential * real(c.shlag))
+        carbon = real(c.pgleft / real(s.agrsh1))
+        nitrogen = real(c.nleft / n_cost)
+        c.addshl = min(carbon, potential, nitrogen)
+        c.supday = min(real(carbon / potential), real(nitrogen / potential), c.swadd1, 1.0)
+
+    # PODS accumulates before the two minimum checks. NGRSH uses PROSHI
+    # and 0.16 in sequence, while NLEFT uses the stored product FNINSH.
+    # The two are not interchangeable at a nearly exhausted N budget.
+    s.wshdtn = real(s.wshdtn + c.addshl)
+    protein = real(c.addshl * real(c.proshi))
+    s.ngrsh = real(s.ngrsh + real(real(protein * real(0.16)) * stress))
+    if single(c.pgleft) < _MIN_SHELL_GROWTH:
+        c.pgleft = 0.0
+    if single(c.addshl) < _MIN_SHELL_GROWTH:
+        c.addshl = 0.0
+    c.pgleft = max(0.0, single(c.pgleft - single(c.addshl * real(s.agrsh1))))
+    c.nleft = max(0.0, single(c.nleft - single(c.addshl * n_cost)))
+
+
+def _after_seed_growth(s: State, real: Callable[[float], float]) -> None:
+    """Supply for both shell growth and pod set before any shell costs."""
+    c = s.pods
+    c.pgleft = max(0.0, real(single(c.pgavlr) - single(s.wsddtn * s.agrsd3)))
+    c.nleft = max(0.0, real(single(s.navl) - single(s.ngrsd)))
+    c.pgnpod, c.navpod = c.pgleft, c.nleft
 
 
 def pods(
@@ -133,14 +217,7 @@ def pods(
                         raise ValueError("too many CROPGRO pod cohorts")
                     c.page = s.phtim[c.nr2tim + 1] - s.phtim[npp]
                     if c.page >= s.lagsd:
-                        if s.sddes[npp] > 0.0:
-                            c.redshl = s.wtshe[npp] * s.sddes[npp] / (s.sddes[npp] + s.sdno[npp])
-                        else:
-                            c.redshl = 0.0
-                        c.sdmax = (s.wtshe[npp] - c.redshl) * c.thresh / (
-                            100.0 - c.thresh
-                        ) - s.wtsd[npp]
-                        c.sdmax = max(0.0, c.sdmax)
+                        c.sdmax = _seed_ceiling(s, npp, float)
                         if (
                             c.page < s.lagsd + s.tdumx
                             and s.sdno[npp] <= 0.0
@@ -214,31 +291,10 @@ def pods(
                 for npp in range(1, c.nr2tim + 1):
                     c.page = s.phtim[c.nr2tim + 1] - s.phtim[npp]
                     if c.page >= s.lagsd:
-                        if s.sddes[npp] > 0.0:
-                            c.redshl = s.wtshe[npp] * s.sddes[npp] / (s.sddes[npp] + s.sdno[npp])
-                        else:
-                            c.redshl = 0.0
-                        c.sdmax = (s.wtshe[npp] - c.redshl) * c.thresh / (
-                            100.0 - c.thresh
-                        ) - s.wtsd[npp]
-                        c.sdmax = max(0.0, c.sdmax) * (1.0 + s.turadd)
-                        seed_growth = min(s.sdgr * s.sdno[npp] * c.redpun, c.sdmax)
-                        s.wtsd[npp] += c.rsd * seed_growth
-                        # PODS accumulates REAL sinks cohort by cohort. A tiny
-                        # positive remainder can set another pod or extend a root.
-                        s.wsddtn = single(s.wsddtn + single(c.rsd * seed_growth))
+                        seed_growth = _seed_growth(s, npp, float, sdgr_for_n)
                         if pod_rsd is not None:
                             seed_mass = single(seed_mass + single(pod_rsd * seed_growth))
-                        n_sink = seed_growth
-                        if sdgr_for_n is not None:
-                            rate = single(sdgr_for_n * single(s.sdno[npp]))
-                            n_sink = min(single(rate * single(c.redpun)), c.sdmax)
-                        n_growth = single(single(c.aninsd * c.rsd) * n_sink)
-                        s.ngrsd = single(s.ngrsd + n_growth)
-            c.pgleft = max(0.0, single(c.pgavlr) - single(s.wsddtn * s.agrsd3))
-            c.nleft = max(0.0, single(s.navl) - single(s.ngrsd))
-            c.pgnpod = c.pgleft
-            c.navpod = c.nleft
+            _after_seed_growth(s, float)
             if pod_rsd is not None:
                 c.pgnpod = max(0.0, pod_carbon - single(seed_mass * s.agrsd3))
             # With a soil N budget, canola can exhaust its entire supply
@@ -283,34 +339,7 @@ def pods(
                     c.addshl = 0.0
                     c.supday = 1.0
                     if c.page <= c.lngsh:
-                        if s.sheln[npp] > 0.0 and s.grrat1 > 0.0:
-                            if c.page >= s.lngpeg:
-                                c.addshl = min(
-                                    c.pgleft / s.agrsh1,
-                                    s.grrat1 * s.sheln[npp],
-                                    c.nleft / (s.fninsh * c.cnstres**0.5),
-                                )
-                                c.supday = min(
-                                    (c.pgleft / s.agrsh1) / (s.grrat1 * s.sheln[npp]),
-                                    (c.nleft / (s.fninsh * c.cnstres**0.5))
-                                    / (s.grrat1 * s.sheln[npp]),
-                                    c.swadd1,
-                                )
-                                c.supday = min(1.0, c.supday)
-                            else:
-                                c.shlag = max(c.shlag, 0.001)
-                                c.addshl = min(
-                                    c.pgleft / s.agrsh1,
-                                    s.grrat1 * s.sheln[npp] * c.shlag,
-                                    c.nleft / (s.fninsh * c.cnstres**0.5),
-                                )
-                                c.supday = min(
-                                    (c.pgleft / s.agrsh1) / (s.grrat1 * s.sheln[npp] * c.shlag),
-                                    (c.nleft / (s.fninsh * c.cnstres**0.5))
-                                    / (s.grrat1 * s.sheln[npp] * c.shlag),
-                                    c.swadd1,
-                                )
-                                c.supday = min(1.0, c.supday)
+                        _shell_growth(s, npp, float)
                         if c.nage <= 1:
                             c.supde[npp] = c.supday
                             c.avtem[npp] = c.tempod
@@ -319,16 +348,6 @@ def pods(
                             c.avtem[npp] = (c.avtem[npp] * (c.nage - 1) + c.tempod) / c.nage
                             if limit_by_n:
                                 c.avtem[npp] = single(c.avtem[npp])
-                        s.wshdtn = s.wshdtn + c.addshl
-                        s.ngrsh = s.ngrsh + c.addshl * c.proshi * 0.16 * c.cnstres**0.5
-                        if c.pgleft < 1.0e-6:
-                            c.pgleft = 0.0
-                        if c.addshl < 1.0e-6:
-                            c.addshl = 0.0
-                        c.pgleft = max(0.0, single(c.pgleft - single(c.addshl * s.agrsh1)))
-                        c.nleft = max(
-                            0.0, single(c.nleft - single(c.addshl * (s.fninsh * c.cnstres**0.5)))
-                        )
                     c.shmine = 0.0
                     c.chmine = 0.0
                     if s.sddes[npp] > 0.0:
@@ -441,14 +460,19 @@ def pods(
                 s.pctmat = c.podmat * 100.0 / s.podno
 
 
-def _seed_n_response(concentration: float, minimum: float, theta: float) -> float:
+def _seed_n_response(
+    concentration: float, minimum: float, theta: float, real: Callable[[float], float]
+) -> float:
     """PODCOMP's hyperbolic response to seed N concentration, in Fortran REAL."""
     # Keep both terms in the order used by PODS.for. The final subtraction
     # controls whether there is any nitrogen left to set a new pod.
     first = single(single(concentration / minimum) + 1.0)
     term = single(single(4.0 * theta * concentration) / minimum)
     discriminant = single(single(first * first) - term)
-    return single(single(first - single(discriminant**0.5)) / (2.0 * theta))
+    # The Linux reference uses powf for REAL ** REAL. The coupled
+    # calculation takes the power in binary64 before storing its result.
+    root = pow_half_real(discriminant) if real is single else single(discriminant**0.5)
+    return single(single(first - root) / (2.0 * theta))
 
 
 def podcomp(s: State, phase: Phase | int) -> None:
@@ -459,79 +483,75 @@ def podcomp(s: State, phase: Phase | int) -> None:
         c.ration = 1.0
         c.ratioc = 1.0
     elif phase == Phase.INTEGR:
-        c.pninsd = s.fninsd
-        s.pods.aninsd = s.fninsd
-        c.dtlip = 0.0
-        c.dtcar = 0.0
-        s.agrsd3 = s.agrsd1
-        s.pods.rsd = 1.0
-        c.crsd = 1.0
-        c.nrsd = 1.0
-        c.xrsd = 1.0
-        if s.pods.pgavlr <= 0.00001:
-            s.pods.rsd = 0.0
-        elif s.gdmsd <= 0.0001:
-            s.pods.rsd = 1.0
-        else:
-            c.crsd2 = s.pods.pgavlr / (s.gdmsd * s.agrsd1)
-            c.crsd = min(c.crsd2, 1.0)
-            # Reuse the same REAL denominator for the N requirement and
-            # concentration. Its rounding determines how much N reaches pods.
-            potential = min(single(s.pods.pgavlr / s.agrsd1), s.gdmsd)
-            c.nreq = single(s.fninsd * potential)
-            c.nrsd = s.navl / c.nreq
-            s.pods.cumsig = _next_load(s.pods.cumsig, c.crsd)
-            c.pninsd = single(s.navl / potential)
-            if c.nrsd <= 1.0:
-                theta, promin = single(c.theta), single(c.promin)
-                c.xrsd = single(
-                    _seed_n_response(c.pninsd, promin, theta)
-                    / _seed_n_response(single(s.fninsd), promin, theta)
-                )
-                available = single(c.xrsd * single(potential))
-                if available > 1.0e-5:
-                    s.pods.aninsd = single(s.navl / available)
-                else:
-                    s.pods.aninsd = s.fninsd
-                s.pods.aninsd = min(s.pods.aninsd, s.fninsd)
+        _compose_seeds(s, float)
+
+
+def _compose_seeds(s: State, real: Callable[[float], float]) -> None:
+    """PODCOMP in source order, with shared quotients for both budgets."""
+    c = s.podcomp
+    f = real
+    p = s.pods
+    carbon, nitrogen = f(p.pgavlr), f(s.navl)
+    demand, cost, fraction = f(s.gdmsd), f(s.agrsd1), f(s.fninsd)
+    c.pninsd = p.aninsd = fraction
+    c.dtlip = c.dtcar = 0.0
+    s.agrsd3 = cost
+    p.rsd = c.crsd = c.nrsd = c.xrsd = 1.0
+    if single(carbon) <= single(0.00001):
+        p.rsd = 0.0
+        return
+    if single(demand) <= single(0.0001):
+        return
+
+    c.crsd2 = f(carbon / f(demand * cost))
+    c.crsd = min(c.crsd2, 1.0)
+    carbon_limit = f(carbon / cost)
+    potential = min(single(carbon_limit), demand)
+    c.nreq = single(fraction * potential)
+    c.nrsd = f(nitrogen / c.nreq)
+    p.cumsig = _next_load(p.cumsig, c.crsd, real)
+    c.pninsd = single(nitrogen / potential)
+    if c.nrsd <= 1.0:
+        theta, minimum = single(c.theta), single(c.promin)
+        c.xrsd = single(
+            _seed_n_response(c.pninsd, minimum, theta, real)
+            / _seed_n_response(single(fraction), minimum, theta, real)
+        )
+        available = single(c.xrsd * single(potential))
+        if available > single(1.0e-5):
+            p.aninsd = min(single(nitrogen / available), fraction)
+    elif c.crsd2 <= 1.0:
+        p.aninsd = min(c.pninsd, f(c.promax))
+    elif p.cumsig < f(0.98):
+        if nitrogen > 0.0:
+            c.ration = f(f(nitrogen / carbon_limit) / fraction)
+            c.ratioc = f(1.0 / c.ration)
+            if c.ration >= 1.0:
+                scale = f(1.0 + f(f(c.ration - 1.0) / 3.0))
+                p.aninsd = min(f(fraction * scale), f(c.promax))
             else:
-                if c.crsd2 <= 1.0:
-                    s.pods.aninsd = min(c.pninsd, c.promax)
-                elif c.crsd2 > 1.0 and s.pods.cumsig < 0.98:
-                    s.pods.aninsd = s.fninsd
-                    if s.navl > 0.0:
-                        c.ration = (s.navl / (s.pods.pgavlr / s.agrsd1)) / s.fninsd
-                        c.ratioc = 1.0 / c.ration
-                        if c.ration >= 1.0:
-                            s.pods.aninsd = min(s.fninsd * (1.0 + (c.ration - 1.0) / 3.0), c.promax)
-                        else:
-                            s.pods.aninsd = max(s.fninsd * (1.0 - (c.ratioc - 1.0) / 3.0), c.promin)
-                elif c.crsd2 > 1.0 and s.pods.cumsig >= 0.98:
-                    s.pods.aninsd = s.fninsd
-            if c.nrsd <= 1.0 or c.crsd2 <= 1.0 or s.pods.cumsig < 0.98:
-                c.dtlip = 0.33 * (s.fninsd - s.pods.aninsd) * 6.25
-                c.dtcar = (s.fninsd - s.pods.aninsd) * 6.25 - c.dtlip
-                s.potlip = s.potlip + c.dtlip
-                s.potcar = s.potcar + c.dtcar
-                c.total = s.potlip + s.pods.aninsd * 6.25 + s.potcar + c.pminsd + c.poasd + c.pligsd
-                s.agrsd3 = single(
-                    c.pminsd * c.rmin
-                    + c.pligsd * c.rlig
-                    + c.poasd * c.roa
-                    + s.potlip * c.rlip
-                    + s.potcar * c.rch2o
-                )
-                # The same rounded costs are reused for seed growth and
-                # for the remaining resources in PODS and CROPGRO.
-                s.pods.aninsd = single(s.pods.aninsd)
-                c.dmsdn = single(s.navl / s.pods.aninsd)
-                c.dmsdc = single(s.pods.pgavlr / s.agrsd3)
-                demand = single(s.gdmsd)
-                # With N in excess, the transition to full pod load can still
-                # set a cohort before NDSET. Rounding GDMSD only at the end can
-                # exhaust NAVPOD and change which cohort supplies ADDSHL to
-                # DEMAND on the following days.
-                if c.nrsd > 1.0 and s.das < s.ndset and _reaches_full_load(s):
-                    demand = s.demand.gdmsd_real
-                s.pods.rsd = min(single(min(c.dmsdn, c.dmsdc) / demand), 1.0)
-                s.pods.rsd = max(0.0, s.pods.rsd)
+                scale = f(1.0 - f(f(c.ratioc - 1.0) / 3.0))
+                p.aninsd = max(f(fraction * scale), f(c.promin))
+    else:
+        return
+
+    delta = f(fraction - p.aninsd)
+    c.dtlip = f(f(f(0.33) * delta) * 6.25)
+    c.dtcar = f(f(delta * 6.25) - c.dtlip)
+    s.potlip = f(f(s.potlip) + c.dtlip)
+    s.potcar = f(f(s.potcar) + c.dtcar)
+    total = f(f(s.potlip + f(p.aninsd * 6.25)) + s.potcar)
+    c.total = f(f(f(total + f(c.pminsd)) + f(c.poasd)) + f(c.pligsd))
+    # The construction cost is a left-to-right sum of five products.
+    price = f(f(c.pminsd) * f(c.rmin))
+    price = f(price + f(f(c.pligsd) * f(c.rlig)))
+    price = f(price + f(f(c.poasd) * f(c.roa)))
+    price = f(price + f(s.potlip * f(c.rlip)))
+    s.agrsd3 = single(price + f(s.potcar * f(c.rch2o)))
+    p.aninsd = single(p.aninsd)
+    c.dmsdn = single(nitrogen / p.aninsd)
+    c.dmsdc = single(carbon / s.agrsd3)
+    # DEMAND accumulates in REAL at the transition to full pod load.
+    if c.nrsd > 1.0 and s.das < s.ndset and _reaches_full_load(s):
+        demand = s.demand.gdmsd_real
+    p.rsd = max(0.0, min(single(min(c.dmsdn, c.dmsdc) / single(demand)), 1.0))

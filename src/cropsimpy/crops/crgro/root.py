@@ -13,6 +13,23 @@ from cropsimpy.crops.utils import curv, curv_real, tabex
 from .state import EMERG, State
 
 
+def _advance_front(s: State, layer: int, real: Callable[[float], float]) -> None:
+    """Apply ROOTS.for at the first layer containing the root tip.
+
+    Any positive new length permits extension. Its magnitude never scales
+    the depth increment. The surface layer bypasses both stress factors.
+    """
+    c = s.roots
+    if s.wr[layer] <= 0.0 or c.rlnew <= 0.0:
+        return
+    advance = real(s.dtx * c.rfac2)
+    if layer > 1:
+        stress = real(1.0 - max(s.swfac, real(0.40)))
+        factor = real(1.0 + real(0.25 * stress))
+        advance = real(real(advance * min(c.swdf, c.swexf)) * factor)
+    s.rtdep = min(real(s.rtdep + advance), c.depmax)
+
+
 def roots(s: State, phase: Phase | int) -> None:
     """Allocate root growth and senescence over the penetrated soil layers."""
     c = s.roots
@@ -101,14 +118,7 @@ def roots(s: State, phase: Phase | int) -> None:
             else:
                 if boundary == front:
                     s.rtdep = c.cumdep = boundary
-                if s.wr[l] > 0.0 and c.rlnew > 0.0:
-                    if l == 1:
-                        s.rtdep = s.rtdep + s.dtx * c.rfac2
-                    else:
-                        s.rtdep = s.rtdep + s.dtx * c.rfac2 * min(c.swdf, c.swexf) * (
-                            1.0 + 0.25 * (1.0 - max(s.swfac, 0.40))
-                        )
-                    s.rtdep = min(s.rtdep, c.depmax)
+                _advance_front(s, l, float)
                 # SOILDYN updates DS between RATE and INTEGR, but RATE's
                 # thicknesses still define the continuous water and root fluxes.
                 # Track the change of penetrated length at the moving boundary

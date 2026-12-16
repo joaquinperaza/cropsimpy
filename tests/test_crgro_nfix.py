@@ -1,30 +1,16 @@
 """Daily soybean NFIX calls traced in DSSAT-CSM 4.8.6.4."""
 
 import pytest
+from reference.soybean_nodules import soybean_nodules
 
 from cropsimpy.core.fortran import single
 from cropsimpy.core.phases import Phase
 from cropsimpy.crops.crgro.root import _fixation, nfix
-from cropsimpy.crops.crgro.state import State
 
 
 @pytest.fixture
 def soybean():
-    """Shared soybean coefficients and preceding eight days without drought."""
-    s = State(nr7=10000, agrnod=single(0.952589989))
-    c = s.nfix
-    c.sdwnod = 1
-    c.swmem[1:9] = [1.0] * 8
-    c.cnodcr, c.snactm, c.efnfix = 0.05, 0.045, 1.0
-    c.ndthmx, c.rfixn, c.nodrgm, c.efinoc = 0.07, 2.83, 0.17, 1.0
-    c.typfxt = c.typngt = c.typfxw = c.typfxd = "LIN"
-    c.typfxa = "INL"
-    c.fnfxt[1:] = [4.0, 20.0, 35.0, 44.0]
-    c.fnngt[1:] = [6.0, 22.0, 35.0, 44.0]
-    c.fnfxw[1:] = [-0.02, 0.001, 1.0, 2.0]
-    c.fnfxd[1:] = [0.0, 0.85, 1.0, 10.0]
-    c.fnfxa[1:] = [0.0, 0.1, 1.0, 0.0]
-    return s
+    return soybean_nodules()
 
 
 def test_nfix_water_stress_and_partial_layer(soybean):

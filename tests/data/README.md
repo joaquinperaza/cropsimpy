@@ -276,6 +276,40 @@ in single precision to distinguish local arithmetic from earlier differences
 in the soil, carbon and N inputs. The continuous coupled pools retain double
 precision. Agreement in an isolated call does not establish daily parity.
 
+### Reproductive carbon and nitrogen transfers
+
+Run the following tests with the same source tree as the full-season checks.
+
+```sh
+python -m pytest -q tests/test_crgro_{carbon_supply,mobil,nodule_budget,seed_balance,reproductive_budget,nfix,pod_load}.py
+```
+
+The numeric inputs in these tests come from extra list-directed writes in a
+disposable build of DSSAT-CSM 4.8.6.4. Run each original FileX in mode A. Index
+the records by experiment, run, DAS and YRDOY. To reproduce the daily transfer
+test, use UFGA7902 run 3, DAS 62, YRDOY 1979135. Record the following values
+before any rounding for printed reports.
+
+| Location | Record |
+| --- | --- |
+| CROPGRO.for before DEMAND | maintenance, mobilizable carbohydrate and assimilate supply |
+| Before MOBIL and after mineral uptake | labile reserves, N demand, uptake and available C and N |
+| Before and after NFIX | nodule state, eight water stress values, soil conditions, C cost and fixed N |
+| PODS.for before PODCOMP and loop 1300 | seed composition, seed demand and the 12 cohorts in physiological age order |
+| After PODS and before VEGGR | growth of seeds and shells, N allocated to each, carbon costs and remaining pools |
+| VEGGR.for at SUPPN and CROPGRO.for before ROOTS | tissue composition, stress, partition fractions and growth by organ |
+| ROOTS.for at the first layer containing RTDEP | layer, water factors, RFAC1, RFAC2, new root length and depth before and after extension |
+
+The linked test starts after mineral uptake. It computes each succeeding
+carbon and nitrogen transfer, including the 2⁻²⁵ g N/m² remainder that permits
+extension. The independent single-day check at LUGO9301 run 1, DAS 108
+covers the Linux reference library's single-precision power in PODCOMP.
+These arithmetic checks use the same functions as the simulation with
+`single` for REAL operations. The coupled simulation uses `float` for
+continuous pools and powers, with selected REAL storage boundaries.
+Only the full-season comparison above tests how those differences propagate
+through successive days, the soil and the survival of pod cohorts.
+
 ### Soybean phosphorus
 
 `ufga7901_phosphorus.zip` stores two controlled variants of the Florida soybean experiment

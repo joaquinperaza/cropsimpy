@@ -3,6 +3,7 @@
 Fortran sources: Plant/CROPGRO/CROPGRO.for.
 """
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from cropsimpy.core.fortran import single
@@ -19,6 +20,104 @@ if TYPE_CHECKING:
     from .phosphorus import PCgro
 
 
+def _carbon_supply(s: State, real: Callable[[float], float]) -> None:
+    """CROPGRO carbon supply before DEMAND, in source order.
+
+    The coupled pools are double precision. The same operations can be
+    verified with `single` on the hourly inputs stored by Fortran.
+    """
+    reserves = real(real(s.wcrst) + real(s.wcrrt))
+    reserves = real(reserves + real(s.wcrsh))
+    reserves = real(reserves + real(s.wcrlf))
+    rate = real(real(s.cmobmx) * real(real(s.dtx) + real(s.dxr57)))
+    s.cminep = real(rate * reserves)
+    s.pgavl = real(real(s.pg) + s.cminep)
+    respir(s, real)
+    s.pgavl = max(0.0, real(s.pgavl - s.mainr))
+    if s.iswdis == "Y":
+        s.pest.integrate(s)
+        if single(s.asmdot) > single(1.0e-4):
+            s.pgavl = max(0.0, real(s.pgavl - real(s.asmdot)))
+
+
+def _reserve_nodule_carbon(s: State, real: Callable[[float], float]) -> None:
+    """Charge the cost of mobilized N and allocate carbon before NFIX.
+
+    CROPGRO first adds mobilized N to the available pool. Reassociating
+    (NDMREP - NAVL) - NMINEA can hide a real deficit at the last bit.
+    The coupled model keeps continuous pools in double precision. Passing
+    `single` replays a DSSAT call at REAL storage precision.
+    """
+    carbon, nitrogen = real(s.pgavl), real(s.navl)
+    mined, fraction = real(s.nminea), real(0.16)
+    cost = real(real(mined / fraction) * real(s.rpro))
+    s.pgavl = real(carbon - cost) if carbon > cost else 0.0
+    s.navl = real(nitrogen + mined)
+
+    # Both uses of the demand difference have the same zero in REAL.
+    demand = real(s.ndmrep)
+    deficit = real(demand - s.navl)
+    if single(demand) == single(s.navl):
+        deficit = 0.0
+    fix = real(s.rfixn)
+    reproductive = real(real(deficit * fix) / fraction)
+    s.ctonodr = min(max(0.0, reproductive), s.pgavl)
+    s.cavveg = max(0.0, real(s.pgavl - real(s.cdmrep)))
+    s.navlv = max(0.0, -deficit)
+    shortfall = real(real(s.ndmveg) - s.navlv)
+    s.cndfx = max(0.0, real(real(fix / fraction) * shortfall))
+    s.ctonod = 0.0
+    if single(s.cavveg) > single(1.0e-4) and single(s.cndfx) > single(1.0e-4):
+        leaf = real(real(s.prolfi) * real(s.frlf))
+        root = real(real(s.prorti) * real(s.frrt))
+        stem = real(real(s.prosti) * real(s.frstm))
+        s.proveg = real(real(leaf + root) + stem)
+        credit = real(real(s.navlv * fix) / fraction)
+        price = real(s.agrvg)
+        demand_c = real(real(s.cavveg + credit) * price)
+        total = real(price + real(s.proveg * fix))
+        s.ctonod = real(s.cavveg - real(demand_c / total))
+
+    s.cnodmn = 0.0
+    if s.das < s.nr2:
+        s.cnodmn = real(real(s.cavveg * real(s.frrt)) * real(s.frcnod))
+    reserve = real(s.cnodmn + max(0.0, s.ctonod))
+    s.ctonod = real(min(reserve, s.cavveg) + s.ctonodr)
+
+
+def _pod_supply(s: State, real: Callable[[float], float]) -> float | None:
+    """Charge the nodule carbon cost and credit fixed N once, before PODS."""
+    if s.iswnit != "Y" or s.iswsym == "U":
+        need = real(s.ndmrep + s.ndmveg)
+        s.nfixn = max(0.0, real(need - s.navl))
+        s.cnod = real(real(s.rfixn * s.nfixn) / real(0.16))
+    s.pgavl = max(0.0, real(s.pgavl - s.cnod))
+    # The seed-set decision can depend on rounding each addend to REAL.
+    navl_real = None
+    if s.iswnit == "Y" and s.nfixn > 0.0:
+        navl_real = single(single(s.navl) + single(s.nfixn))
+    s.navl = real(s.navl + s.nfixn)
+    return navl_real
+
+
+def _vegetative_supply(s: State, real: Callable[[float], float]) -> None:
+    """Pass the remaining carbon and N from PODS to VEGGR.
+
+    CROPGRO compares with the sum of the two costs but subtracts the costs
+    one at a time for carbon. Nitrogen uses one subtraction of the sum.
+    Even a one-ULP remainder can permit extension of the root front.
+    """
+    s.cgrsd = single(real(s.wsddtn) * real(s.agrsd3))
+    s.cgrsh = single(real(s.wshdtn) * real(s.agrsh1))
+    if s.pgavl > single(s.cgrsd + s.cgrsh):
+        s.pgavl = max(0.0, single(single(s.pgavl - s.cgrsd) - s.cgrsh))
+    else:
+        s.pgavl = 0.0
+    s.navl = max(0.0, single(s.navl - single(real(s.ngrsd) + real(s.ngrsh))))
+    s.csavev = real(real(real(s.cadpr1) * s.pgavl) * real(s.fracdn))
+    s.pgavl = real(s.pgavl - s.csavev)
+
+
 def balance(
     s: State,
     phosphorus: "PCgro | None" = None,
@@ -27,19 +126,7 @@ def balance(
     """Integrate the daily carbon and nitrogen budgets in CROPGRO order."""
     if s.das >= s.nveg0:
         s.navl = 0.0
-        s.pgavl = 0.0
-        s.cminep = s.cmobmx * (s.dtx + s.dxr57) * (s.wcrst + s.wcrrt + s.wcrsh + s.wcrlf)
-        s.pgavl = s.pg + s.cminep
-        respir(s)
-        if s.mainr > s.pgavl:
-            s.pgavl = 0.0
-        else:
-            s.pgavl = s.pgavl - s.mainr
-        if s.iswdis == "Y":
-            s.pest.integrate(s)
-            if s.asmdot > 1.0e-4:
-                s.pgavl = s.pgavl - s.asmdot
-                s.pgavl = max(0.0, s.pgavl)
+        _carbon_supply(s, float)
         # DEMAND receives the carbon balance after maintenance as a REAL.
         # Preserve this boundary for PODS without changing the amount spent
         # on mineral uptake, remobilisation and symbiotic fixation.
@@ -65,49 +152,10 @@ def balance(
         mobil(s, Phase.INTEGR)
         if phosphorus is not None:
             phosphorus.integr(s, spi_avail)
-        if s.pgavl > s.nminea / 0.16 * s.rpro:
-            s.pgavl = s.pgavl - s.nminea / 0.16 * s.rpro
-        else:
-            s.pgavl = 0.0
-        s.navl = s.navl + s.nminea
-        # CROPGRO.for compares the same two REAL pools for both sinks.
-        # If they are equal, the plant has neither a reproductive N deficit
-        # nor excess N for vegetative growth. A double residue would give
-        # NFIX a positive carbon budget even at exact satisfaction.
-        deficit = s.ndmrep - s.navl
-        if single(s.ndmrep) == single(s.navl):
-            deficit = 0.0
-        s.ctonodr = max(0.0, deficit * s.rfixn / 0.16)
-        s.ctonodr = min(s.ctonodr, s.pgavl)
-        s.ctonod = 0.0
-        s.cavveg = max(0.0, (s.pgavl - s.cdmrep))
-        s.navlv = max(0.0, -deficit)
-        s.cndfx = max(0.0, (s.rfixn / 0.16) * (s.ndmveg - s.navlv))
-        if s.cavveg > 1.0e-4 and s.cndfx > 1.0e-4:
-            s.proveg = s.prolfi * s.frlf + s.prorti * s.frrt + s.prosti * s.frstm
-            s.ctonod = s.cavveg - (s.cavveg + (s.navlv * s.rfixn / 0.16)) * s.agrvg / (
-                s.agrvg + s.proveg * s.rfixn
-            )
-        if s.das < s.nr2:
-            s.cnodmn = s.cavveg * s.frrt * s.frcnod
-        else:
-            s.cnodmn = 0.0
-        s.ctonod = min(s.cnodmn + max(0.0, s.ctonod), s.cavveg) + s.ctonodr
+        _reserve_nodule_carbon(s, float)
         if s.iswnit == "Y" and s.iswsym == "Y" and single(s.vstage) > single(s.ttfix):
             nfix(s, Phase.INTEGR)
-        if (s.iswnit == "Y") and (s.iswsym == "U") or (s.iswnit != "Y"):
-            s.nfixn = max(0.0, s.ndmrep + s.ndmveg - s.navl)
-            s.cnod = s.rfixn * s.nfixn / 0.16
-        if s.pgavl > s.cnod:
-            s.pgavl = s.pgavl - s.cnod
-        else:
-            s.pgavl = 0.0
-        # For the seed-set decision PODS also needs the REAL sum before
-        # and after adding fixed N, as computed in CROPGRO.for.
-        navl_real = None
-        if s.iswnit == "Y" and s.nfixn > 0.0:
-            navl_real = single(single(s.navl) + single(s.nfixn))
-        s.navl = s.navl + s.nfixn
+        navl_real = _pod_supply(s, float)
         # PODS can consume all the available carbon or nitrogen. Keep the REAL
         # subtraction order here: even a tiny positive WRDOTN deepens the roots.
         carbon_cost = carbon_at_demand - s.pgavl
@@ -115,17 +163,7 @@ def balance(
         s.pgavl = single(s.pgavl)
         s.navl = single(s.navl)
         pods(s, Phase.INTEGR, navl_real=navl_real, pgavl_real=pgavl_real)
-        s.cgrsd = single(s.wsddtn * s.agrsd3)
-        s.cgrsh = single(s.wshdtn * s.agrsh1)
-        if s.pgavl > single(s.cgrsd + s.cgrsh):
-            s.pgavl = single(single(s.pgavl - s.cgrsd) - s.cgrsh)
-        else:
-            s.pgavl = 0.0
-        s.navl = single(s.navl - single(s.ngrsd + s.ngrsh))
-        s.pgavl = max(0.0, s.pgavl)
-        s.navl = max(0.0, s.navl)
-        s.csavev = s.cadpr1 * s.pgavl * s.fracdn
-        s.pgavl = s.pgavl - s.csavev
+        _vegetative_supply(s, float)
         veggr(s, Phase.INTEGR)
         s.pgavl = s.pgavl - s.agrvg * (s.wldotn + s.wsdotn + s.wrdotn)
         s.navl = s.navl - (s.ngrlf + s.ngrst + s.ngrrt)
