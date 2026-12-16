@@ -7,7 +7,7 @@ const encoder = new TextEncoder();
 const table = /\.(?:csv|tsv|wth|wtg|out)$/i;
 const validAsset = name => /^[\w-][\w.-]*$/.test(name);
 
-function permitted(path) {
+export function permitted(path) {
   if (!path || !validTool("read_file", { path }) || path.split("/").some(part =>
     sensitive(part) || /^(?:\.ssh|\.aws|\.git|\.gnupg|\.config)$/i.test(part))) return false;
   try { checkText(path); return true; } catch { return false; }
@@ -67,6 +67,38 @@ export function workspaceTools({ workspace, tabs, active, openFile, inputs, pyth
     if (!bytes) throw new Error("File not found. Check list_files for the exact path.");
     if (!isText(path, bytes)) throw new Error("Choose a text file.");
     return bytes;
+  }
+
+  // Issue a revision only for a whole script that the model actually read this turn.
+  // A partial excerpt or a changed buffer must never authorize a whole-file rewrite.
+  const reads = new Map();
+  function readScript(path, source, args) {
+    const page = excerpt(path, source, args);
+    if (/\.py$/i.test(path) && page.start_line === 1 && !page.truncated) {
+      page.revision = crypto.randomUUID();
+      reads.set(path, { revision: page.revision, content: page.content });
+    }
+    return page;
+  }
+
+  async function applyEdit(tab, index, length, text, signal) {
+    idle(signal);
+    const { path, model } = tab;
+    const start = model.getPositionAt(index);
+    const end = model.getPositionAt(index + length);
+    const range = { startLineNumber: start.lineNumber, startColumn: start.column,
+      endLineNumber: end.lineNumber, endColumn: end.column };
+    reads.delete(path);
+    model.pushStackElement();
+    model.pushEditOperations([], [{ range, text }], () => null);
+    model.pushStackElement();
+    const edited = model.getValue();
+    await saveTab(tab);
+    signal.throwIfAborted();
+    if (tabFor(path) !== tab || model.getValue() !== edited || workspace.readText(path) !== edited) {
+      throw new Error("The editor changed during save. Read the latest file before continuing.");
+    }
+    return { path, line: start.lineNumber, replacements: 1 };
   }
 
   function available(path) {
@@ -166,7 +198,7 @@ export function workspaceTools({ workspace, tabs, active, openFile, inputs, pyth
       const bytes = sourceFor(path);
       const tab = tabFor(path);
       const draft = tab?.form;
-      if (!draft?.dirty) return excerpt(path, tab?.model.getValue() ?? bytes, args);
+      if (!draft?.dirty) return readScript(path, tab?.model.getValue() ?? bytes, args);
       // Read the current draft without committing, discarding or leaving the form.
       idle(signal);
       const { kind, format, data, version } = draft;
@@ -176,7 +208,26 @@ export function workspaceTools({ workspace, tabs, active, openFile, inputs, pyth
       return { ...excerpt(path, result.text, args), draft: true };
     },
 
-    async write_file({ path, content }, signal) {
+    async write_file({ path, content, revision }, signal) {
+      if (revision !== undefined) {
+        idle(signal);
+        requirePath(path);
+        checkText(content);
+        const prior = reads.get(path);
+        if (!prior || prior.revision !== revision || !/\.py$/i.test(path)) {
+          throw new Error("Use the revision from a complete read_file of this script, or use replace_text.");
+        }
+        if (!content.trim() || content === prior.content) throw new Error("Provide a changed, nonempty script.");
+        const tab = await open(path, "text", signal);
+        if (tab.model.getValue() !== prior.content) throw new Error("Script changed since read_file. Read it again.");
+        return applyEdit(tab, 0, prior.content.length, content, signal);
+      }
+      if (/\.py$/i.test(path)) {
+        if (!content.trim()) throw new Error("Provide a nonempty Python script.");
+        if (workspace.isFile(path)) {
+          throw new Error("To edit this script use its revision from read_file, or use replace_text.");
+        }
+      }
       const result = await create(path, content, signal);
       openFile(path);
       return result;
@@ -194,16 +245,8 @@ export function workspaceTools({ workspace, tabs, active, openFile, inputs, pyth
       if (index < 0 || index !== source.lastIndexOf(before)) {
         throw new Error("Expected one exact match. Read the current file and include surrounding text.");
       }
-      const start = model.getPositionAt(index);
-      const end = model.getPositionAt(index + before.length);
-      const range = { startLineNumber: start.lineNumber, startColumn: start.column,
-        endLineNumber: end.lineNumber, endColumn: end.column };
-      model.pushStackElement();
-      model.pushEditOperations([], [{ range, text: after }], () => null);
-      model.pushStackElement();
-      await saveTab(tab);
-      signal.throwIfAborted();
-      return { path, line: start.lineNumber, replacements: 1 };
+      if (before === after) throw new Error("The replacement would not change the file.");
+      return applyEdit(tab, index, before.length, after, signal);
     },
 
     run_python: ({ code }, signal) => execute(undefined, code, signal),

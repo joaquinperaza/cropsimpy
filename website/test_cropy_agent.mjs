@@ -50,15 +50,19 @@ test("discovers function declarations from MCP and returns only visible model te
   assert.doesNotMatch(options.body, /test-key-one|test-key-two/);
   const [request] = requests;
   assert.deepEqual(request.contents.map(c => c.role), ["user", "model", "user"]);
-  assert.deepEqual(request.tools.flatMap(t => t.functionDeclarations), [
-    { name: tool.name, description: tool.description, parametersJsonSchema: tool.inputSchema },
-  ]);
+  const [fn] = request.tools.flatMap(t => t.functionDeclarations);
+  assert.equal(fn.name, tool.name);
+  assert.equal(fn.description, tool.description);
+  assert.deepEqual(fn.parametersJsonSchema.required, ["intent", ...tool.inputSchema.required]);
+  assert.equal(fn.parametersJsonSchema.properties.intent.type, "string");
+  assert.deepEqual(fn.parametersJsonSchema.properties.prefix, tool.inputSchema.properties.prefix);
+  assert.equal(tool.inputSchema.properties.intent, undefined);
 });
 
 test("parallel calls execute in order, preserving signatures, IDs and response roles", async t => {
   const events = [];
   const parts = [
-    { ...call("read-a", "read_file", { path: "a.txt" }), thoughtSignature: "AAECAwQ=" },
+    { ...call("read-a", "read_file", { intent: "inspect", path: "a.txt" }), thoughtSignature: "AAECAwQ=" },
     call("read-b", "read_file", { path: "b.txt" }),
   ];
   const { run, requests } = harness(t, {
@@ -94,7 +98,7 @@ test("a 429 after a file write retries only the failed request", async t => {
   const { run, requests, used } = harness(t, {
     write_file(file) { written.push(file); return { path: file.path }; },
   }, n => {
-    if (n === 1) return answer(call("save", "write_file", args));
+    if (n === 1) return answer(call("save", "write_file", { intent: "create", ...args }));
     if (n === 2) return Response.json({}, { status: 429, headers: { "Retry-After": "30" } });
     return answer({ text: "Saved." });
   });
@@ -115,7 +119,7 @@ test("cancellation interrupts an active tool and skips the rest of its batch", {
       return new Promise(() => {});
     },
     write_file() { writes++; return {}; },
-  }, () => answer(call("start", "run_file", { path: "main.py" }),
+  }, () => answer(call("start", "run_file", { intent: "run", path: "main.py" }),
     call("later", "write_file", { path: "untouched.txt", content: "skip" })));
   const work = run({ signal: abort.signal });
   const running = await started.promise;
@@ -131,7 +135,7 @@ test("cancellation interrupts an active tool and skips the rest of its batch", {
 test("sensitive tool results are withheld from all subsequent model requests", async t => {
   const { run, requests } = harness(t, {
     read_file: () => ({ content: "API_KEY=credential-must-remain-local" }),
-  }, n => n === 1 ? answer(call("read", "read_file", { path: "notes.txt" })) : answer({ text: "Omitted." }));
+  }, n => n === 1 ? answer(call("read", "read_file", { intent: "inspect", path: "notes.txt" })) : answer({ text: "Omitted." }));
   assert.equal((await run()).text, "Omitted.");
   assert.doesNotMatch(JSON.stringify(requests), /credential-must-remain-local/);
   const [{ response }] = responses(requests[1]);
@@ -145,10 +149,107 @@ for (const [batch, limit] of [[1, "model rounds"], [4, "tools"]]) {
     const { run, requests } = harness(t, {
       list_files() { count++; return { files: [] }; },
     }, n => answer(...Array.from({ length: batch }, (_, i) =>
-      call("next-" + n + "-" + i, "list_files", { offset: n * batch + i }))));
+      call("next-" + n + "-" + i, "list_files", { intent: "inspect", offset: n * batch + i }))));
     await assert.rejects(run(), /limit/i);
     assert.ok(requests.length <= 18);
     assert.ok(count <= 36);
     assert.ok(count >= (batch === 1 ? 17 : 32));
   });
 }
+
+test("a request to edit the open script must save there before executing it", async t => {
+  const path = "workspace/a.py";
+  const events = [];
+  const names = request => request.tools[0].functionDeclarations.map(tool => tool.name);
+  const { run, requests } = harness(t, {
+    list_files() { return { files: [path, "b.py"], active: path }; },
+    read_file(args) { return { ...args, content: "old", revision: "v1" }; },
+    write_file(file) { events.push(["written", file]); return { path: file.path }; },
+    run_python() { assert.fail("A console cell cannot replace a requested edit."); },
+    run_file(args) { events.push(["ran", args.path]); return { ok: true, changed: ["output.csv"] }; },
+  }, n => {
+    switch (n) {
+      case 1: return answer(call("list", "list_files", { intent: "edit_active" }));
+      case 2: return answer(call("cell", "run_python", { code: "print(55)" }));
+      case 3: return answer(call("wrong", "write_file", { path: "new.py", content: "pass" }));
+      case 4: return answer(call("read", "read_file", { path }));
+      case 5: return answer({ text: "Done" }); // A premature claim must be challenged.
+      case 6: return answer(call("edit", "write_file", { path, content: "print(55)", revision: "v1" }));
+      case 7: return answer(call("run", "run_file", { path }));
+      default: return answer({ text: "Saved and ran the script." });
+    }
+  });
+  const saved = [];
+  const reply = await run({ activePath: path, onSaved: file => saved.push(file) });
+  assert.match(reply.text, /Saved and ran/);
+  assert.deepEqual(events, [["written", { path, content: "print(55)", revision: "v1" }], ["ran", path]]);
+  assert.deepEqual(saved, [path, "output.csv"]);
+  assert.ok(requests[0].contents.at(-1).parts[0].text.includes(path));
+  assert.equal(names(requests[1]).includes("run_python"), false);
+  assert.equal(names(requests[1]).includes("run_file"), false);
+  assert.equal(names(requests[6]).includes("run_file"), true);
+  assert.match(responses(requests[2])[0].response.error, /Save/);
+  assert.match(responses(requests[3])[0].response.error, /original/);
+  assert.match(requests[5].contents.at(-1).parts[0].text, /no requested file was saved/i);
+});
+
+test("a create request cannot consume its entire budget on temporary cells or report a fake save", async t => {
+  let executions = 0;
+  const { run, requests } = harness(t, {
+    run_python() { executions++; return { ok: true, changed: [] }; },
+  }, n => answer(call("cell-" + n, "run_python", { intent: n === 1 ? "create_script" : "inspect", code: "print(1)" })));
+  await assert.rejects(run(), /repeated an unavailable action/);
+  assert.equal(executions, 0);
+  assert.equal(requests.length, 3);
+});
+
+test("an edit task stops offering more inspections when it is time to save", async t => {
+  const { run, requests } = harness(t, {
+    list_files: () => ({ files: ["example.py"] }),
+  }, n => n <= 6 ? answer(call("read-" + n, "list_files", { intent: "edit" }))
+    : answer({ text: "Claimed a change without a tool" }));
+  await assert.rejects(run(), /could not save/);
+  const names = requests[6].tools[0].functionDeclarations.map(t => t.name);
+  assert.ok(names.includes("write_file") && names.includes("replace_text"));
+  assert.ok(!names.includes("run_file") && !names.includes("list_files"));
+});
+
+test("simple questions can inspect Python without touching an editor or accumulating console cells", async t => {
+  let count = 0;
+  const { run, requests } = harness(t, {
+    run_python: () => ({ output: String(++count), ok: true, changed: [] }),
+  }, n => n < 4 ? answer(call(String(n), "run_python", { intent: "inspect", code: "print(1)" }))
+    : answer({ text: "Only inspected." }));
+  const saved = [];
+  const answerText = await run({ onSaved: file => saved.push(file) });
+  assert.equal(answerText.text, "Only inspected.");
+  assert.equal(count, 2);
+  assert.deepEqual(saved, []);
+  assert.equal(requests[2].tools[0].functionDeclarations.some(t => t.name === "run_python"), false);
+});
+
+test("a copied input cannot stand in for a requested simulation script", async t => {
+  const data = "data/site.WTH";
+  const path = "simulation.py";
+  const saved = [];
+  const { run, requests } = harness(t, {
+    copy_example(args) { return { path: args.path }; },
+    write_file(args) { return { path: args.path }; },
+  }, n => {
+    if (n === 1) return answer(call("copy", "copy_example", { intent: "create_script", path: data }));
+    if (n === 2) return answer({ text: "Ready" });
+    if (n === 3) return answer(call("write", "write_file", { path, content: "print(5)" }));
+    return answer({ text: "Saved the script." });
+  });
+  await run({ onSaved: file => saved.push(file) });
+  assert.deepEqual(saved, [data, path]);
+  assert.ok(!requests[1].tools[0].functionDeclarations.some(t => t.name === "run_file"));
+  assert.match(requests[2].contents.at(-1).parts[0].text, /Python script/);
+});
+
+test("editing this example without an active file never guesses a target", async t => {
+  const { run, requests } = harness(t, {}, () =>
+    answer(call("edit", "read_file", { path: "main.py", intent: "edit_active" })));
+  await assert.rejects(run(), /Open the file/);
+  assert.equal(requests.length, 1);
+});

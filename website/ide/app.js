@@ -1309,7 +1309,7 @@ function renderAbout() {
   const facts = element("table", { class: "shortcuts" });
   for (const [name, value] of [
     ["cropsimpy package", version],
-    ...(DESKTOP ? [["Desktop IDE", runtime.ideVersion]] : []),
+    ...(runtime.ideVersion ? [[DESKTOP ? "Desktop IDE" : "Web IDE", runtime.ideVersion]] : []),
     ["Authors", "Joaquín Peraza and Gonzalo Rizzo"],
     ["License", "BSD 3-Clause"],
     DESKTOP

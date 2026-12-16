@@ -108,6 +108,7 @@ test("new writes cannot overwrite and exact replacements create one Monaco undo 
   const { workspace, call, active } = fixture();
   const path = "work/study.py";
   const content = "same\nsame\nprint('old')\n";
+  await assert.rejects(call("write_file", { path, content: "  " }), /nonempty/);
   await call("write_file", { path, content });
   assert.equal(active().path, path);
   for (const name of [path, "work", path + "/x", "../bad", ".env"]) {
@@ -212,4 +213,35 @@ test("run tools use saved drafts and current scripts, block overlapping jobs and
     throw new Error('Invalid row: password = "sensitive-value"');
   } });
   await assert.rejects(rejected.call("run_python", { code: "print(8)" }), /Sensitive output omitted/);
+});
+
+test("rewrite only a fully read, still current script and keep one undo step", async () => {
+  const original = "print('first')\n";
+  const text = "from math import sqrt\nprint(sqrt(81))\n";
+  const path = "examples/experiment.py";
+  const { call, workspace, active, openFile } = fixture({
+    [path]: original, "other.py": original, "big.py": "print(1)\n".repeat(1000), "data.csv": original,
+  });
+  const initial = await call("read_file", { path });
+  assert.ok(initial.revision);
+  assert.equal((await call("read_file", { path: "big.py" })).revision, undefined);
+  assert.equal((await call("read_file", { path: "data.csv" })).revision, undefined);
+  const write = (revision, target = path, content = text) =>
+    call("write_file", { path: target, content, revision });
+  await assert.rejects(write(initial.revision, "other.py"), /revision/);
+  await assert.rejects(write(initial.revision, "data.csv"), /revision/);
+  await assert.rejects(write(initial.revision, path, ""), /nonempty/);
+  const tab = openFile(path);
+  tab.source += "print('manual edit')\n";
+  await assert.rejects(write(initial.revision), /changed since/);
+  assert.equal(workspace.readText(path), original);
+  const current = await call("read_file", { path });
+  assert.equal(current.content, tab.source);
+  await write(current.revision);
+  assert.equal(workspace.readText(path), text);
+  assert.equal(workspace.readText("other.py"), original);
+  assert.equal(active(), tab);
+  assert.deepEqual(tab.undo, [current.content]);
+  await assert.rejects(write(current.revision), /revision/);
+  await assert.rejects(call("replace_text", { path, before: "sqrt(81)", after: "sqrt(81)" }), /would not change/);
 });

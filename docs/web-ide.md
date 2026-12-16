@@ -124,6 +124,11 @@ Open **Cropy** on the right and choose how you want help.
   edit scripts and run Python. It can check the result and correct an error without
   asking you to approve each step.
 
+To change an example, open its script and ask **Agent** to edit this file.
+Cropy saves the change before running the script. Click a filename under
+**Saved in workspace** to open it. If the task stops before saving anything,
+the chat shows **No workspace files changed**.
+
 For example, open a wheat experiment with two treatments and ask **Agent** to
 “Run treatments 1 and 2, plot grain yield in kg/ha and save the results as a CSV.”
 Check **Console**, **Plots** and **Tables** for the results. **Stop** interrupts
@@ -134,7 +139,8 @@ change files, and desktop scripts run with your computer account’s permissions
 Check inputs, units and results before using them for field decisions.
 
 **What Google receives.** Cropy sends your request, recent chat and selected
-excerpts directly to Google Gemini. Agent can also send file names, excerpts it
+excerpts directly to Google Gemini. Agent includes the active filename when
+available and can also send other file names, excerpts it
 reads and short run outputs or errors. On the free tier, Google uses inputs and
 replies to improve its products, and human reviewers may read them. Keep private
 farm data, personal details and credentials out of the chat and Agent workspace.

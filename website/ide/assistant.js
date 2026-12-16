@@ -1,6 +1,6 @@
 import { element as el } from "./util.js";
 import { runAgent } from "./cropy-agent.js";
-import { workspaceTools } from "./cropy-tools.js";
+import { permitted, workspaceTools } from "./cropy-tools.js";
 import { vault } from "./cropy-vault.js";
 import { previewKeys } from "./cropy-access.js";
 import { MODEL, sessionKeys } from "./gemini.js";
@@ -11,7 +11,6 @@ const block = (tag, cls, ...children) => el(tag, { class: cls }, ...children);
 
 export function createAssistant(params) {
   const { workspace, active, tabs, editor, inputs, isText } = params;
-  const mcp = workspaceTools(params);
   const agent = el("input", { id: "cropy-agent", type: "checkbox" });
   const permission = el("small", { text: "Allow file edits, Python runs and sharing excerpts and results with Google." +
     (window.cropsimpyDesktop ? " Native Python can access this computer. Only use trusted workspaces." : "") });
@@ -268,6 +267,24 @@ export function createAssistant(params) {
     return node;
   }
 
+  function remember(question, answer) {
+    history.push([question, answer]);
+    if (history.length > 3) history.shift();
+  }
+
+  function fileReport(node, files) {
+    const report = block("div", "chat-saved");
+    report.append(el("strong", { text: files.length ? "Saved in workspace" : "No workspace files changed." }));
+    for (const path of files) {
+      report.append(button(path, () => {
+        if (workspace.isFile(path)) params.openFile(path);
+        else status.textContent = "This file has been moved or removed.";
+      }, "Open " + path));
+    }
+    node.append(report);
+    log.scrollTop = log.scrollHeight;
+  }
+
   function showTool(name, args) {
     const title = name.charAt(0).toUpperCase() + name.slice(1).replaceAll("_", " ") +
       (args?.path ? " · " + args.path : "");
@@ -314,16 +331,21 @@ export function createAssistant(params) {
     input.value = "";
     send.textContent = "Stop";
     let steps = 0;
+    const original = active()?.path;
+    const activePath = permitted(original) ? original : null;
+    const saved = new Set();
+    const savedFiles = () => [...saved].filter(path => workspace.isFile(path));
     try {
       const data = { messages, context: payload };
       const result = agent.checked
-        ? await runAgent({ keys, mcp, payload: data, signal: controller.signal,
+        ? await runAgent({ keys, mcp: workspaceTools(params), activePath, payload: data,
+          signal: controller.signal, onSaved: path => saved.add(path),
           onTool(name, args) { steps++; return showTool(name, args); } })
         : await keys.ask(data, controller.signal);
       if (pending !== controller || controller.signal.aborted) return;
-      history.push([question, result.text]);
-      if (history.length > 3) history.shift();
+      remember(question, result.text);
       const node = message("assistant", result.text);
+      if (steps) fileReport(node, savedFiles());
       if (snapshot && result.edit) {
         suggestion = review(snapshot, result.edit);
         node.append(suggestion);
@@ -336,8 +358,13 @@ export function createAssistant(params) {
         questionNode.remove();
         if (!input.value) input.value = question;
       } else {
-        message("assistant", "Stopped after " + steps + (steps === 1 ? " step." : " steps.") +
-          " Completed changes are still in your workspace.");
+        const files = savedFiles();
+        const stopped = "Stopped after " + steps + (steps === 1 ? " step." : " steps.");
+        fileReport(message("assistant", stopped), files);
+        // Preserve the request across a failed turn so a follow-up can resume it.
+        const note = files.length ? "Saved files " + JSON.stringify(files).slice(0, 1100) : "No workspace files changed.";
+        remember(question, [stopped, note, activePath ? "Original file " + JSON.stringify(activePath) : "",
+          controller.signal.aborted ? "Cancelled by the user." : "Task incomplete. Check the workspace before continuing."].join(" "));
       }
       if (controller.signal.aborted || error.name === "AbortError") status.textContent = "Request stopped.";
       else if ([400, 401, 403, 429].includes(error.status)) promptKey();

@@ -57,3 +57,9 @@
 #assistant .chat-tool pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-storage { padding: 6px 12px; }
 .chat-storage:empty { display: none; }
+
+.chat-saved { margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--border);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--fg-muted); font-size: 12px; }
+.chat-saved strong { flex-basis: 100%; font-weight: 500; }
+#assistant .chat-saved button { white-space: normal; text-align: left; overflow-wrap: anywhere;
+  color: var(--fg-strong); border: 1px solid var(--border); max-width: 100%; }

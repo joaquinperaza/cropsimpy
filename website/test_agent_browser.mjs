@@ -42,7 +42,7 @@ plt.show()
 `;
 const expected = "Plot 3 produced 4847 kg/ha"; // Independently checked with native cropsimpy.
 const calls = [
-  ["list_files", {}],
+  ["list_files", { intent: "create_script" }],
   ["write_file", { path, content: source }],
   ["run_file", { path }],
   ["replace_text", { path, before, after }],
@@ -75,6 +75,10 @@ let step = 0;
 let lastModel;
 let chatRequests = 0;
 let cancelledRequests = 0;
+let rejected = 0, editStep = 0;
+const editQuestion = "Change this example and run the saved file.";
+const newExample = 'from math import sqrt\nprint("edited", int(sqrt(289)))\n';
+const editOutput = "edited 17";
 
 function assertToolResult(body) {
   // Gemini requires the complete signed model turn, then the matching tool result.
@@ -131,7 +135,43 @@ async function provider(route) {
     assert.ok(!names.includes("write_file"));
     return reply(unexpectedWrite); // A malicious reply must not opt the user in.
   }
-  assert.ok(calls.every(([name]) => names.includes(name)), "Missing function declarations");
+  const call = (name, args) => reply({ role: "model", parts: [{ functionCall: { name, args } }] });
+  if (phase === "stuck") {
+    assert.ok(++rejected <= 3);
+    return call("run_python", { intent: "edit_active", code: "print(1234)" });
+  }
+  if (phase === "edit") {
+    const last = body.contents.at(-1).parts[0].functionResponse?.response;
+    const path = "main.py";
+    switch (editStep++) {
+      case 0:
+        assert.ok(body.contents.at(-1).parts.some(p => p.text?.includes(path)));
+        assert.ok(body.contents.some(c => c.parts.some(p => p.text?.includes(editQuestion))));
+        assert.ok(body.contents.some(c => c.parts.some(p => p.text?.includes("No workspace files changed."))));
+        return call("list_files", { intent: "edit_active" });
+      case 1:
+        assert.equal(last.active, path);
+        assert.ok(!names.includes("run_python") && !names.includes("run_file"));
+        return call("read_file", { path });
+      case 2:
+        assert.equal(last.content, await read(path));
+        assert.ok(last.revision);
+        assert.ok(!names.includes("run_file"));
+        return call("write_file", { path, revision: last.revision, content: newExample });
+      case 3:
+        assert.equal(last.path, path);
+        assert.equal(await read(path), newExample);
+        assert.ok(names.includes("run_file"));
+        return call("run_file", { path });
+      case 4:
+        assert.equal(last.ok, true, last.error);
+        assert.ok(last.output.includes(editOutput), last.output);
+        return reply({ role: "model", parts: [{ text: "Edited main.py" }] });
+      default:
+        assert.fail("Unexpected request after editing main.py");
+    }
+  }
+  if (step < calls.length) assert.ok(names.includes(calls[step][0]), "Missing expected tool");
   if (phase === "cancel") {
     assert.equal(++cancelledRequests, 1);
     paused.resolve();
@@ -206,6 +246,32 @@ async function check() {
   assert.ok(!(await $("#assistant").textContent()).includes(key));
   if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "cropy-agent.png") });
 
+  // Reproduce a model that tries to solve an edit with temporary Python cells.
+  await $('#tree [data-path="main.py"]').click();
+  const original = await read("main.py");
+  assert.ok(original && original !== newExample);
+  phase = "stuck";
+  await prompt.fill(editQuestion);
+  await send.click();
+  await $(".chat-saved").filter({ hasText: "No workspace files changed." }).waitFor();
+  assert.equal(rejected, 3);
+  assert.equal(await read("main.py"), original);
+  assert.ok(!(await $("#console").textContent()).includes("cropy-cell.py"));
+
+  // A one-character follow-up still has the original task and target.
+  phase = "edit";
+  await prompt.fill("?");
+  await send.click();
+  await $(".chat-message.assistant").filter({ hasText: "Edited main.py" }).waitFor({ timeout: 90000 });
+  assert.equal(editStep, 5);
+  await $('.chat-saved button[title="Open research/summary.txt"]').click();
+  await $('.chat-saved button[title="Open main.py"]').click();
+  assert.equal(await page.evaluate(() => monaco.editor.getModels()
+    .find(m => m.uri.path === "/main.py").getValue()), newExample);
+  assert.ok((await $("#console").textContent()).includes(editOutput));
+  assert.equal(await read("main.py"), newExample);
+  if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, "cropy-edit.png") });
+
   phase = "cancel";
   await prompt.fill("One more iteration, please.");
   await send.click();
@@ -222,7 +288,8 @@ async function check() {
   assert.equal(await agent.isChecked(), false);
   assert.equal(await read(path), source.replace(before, after));
   assert.equal(await read("unexpected.py"), null);
-  console.log("PASS Chat isolation, signed tool calls, workspace writes, real Pyodide error, correction, wheat yield, chart, table and cancellation.");
+  assert.equal(await read("main.py"), newExample);
+  console.log("PASS Chat isolation, signed tools, Pyodide error correction, wheat yield, chart, table, blocked cells, follow-up, saved edit, reload and cancellation.");
 }
 const timeout = setTimeout(() => errors.reject(new Error("Agent browser test timed out")), 160000);
 try {

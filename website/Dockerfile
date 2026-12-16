@@ -76,7 +76,9 @@ COPY tests/data/inputs/KSAS8101.WHX tests/data/inputs/KSAS8101.WTH tests/data/in
      ./files/
 COPY tests/data/inputs/soybean/Soil/SOIL.SOL ./files/SB.SOL
 COPY website/data/ ./files/
+COPY desktop/package.json /build/ide-package.json
 RUN node -e 'const fs = require("fs"); fs.writeFileSync("runtime.json", JSON.stringify({ \
+        ideVersion: require("/build/ide-package.json").version, \
         pyodide: process.argv[1], \
         wheel: fs.readdirSync(".").find((name) => name.endsWith(".whl")), \
         packages: process.argv[2].split(" "), \

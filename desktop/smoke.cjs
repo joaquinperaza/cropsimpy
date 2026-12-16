@@ -105,14 +105,23 @@ module.exports = async (contents) => {
       const body = JSON.parse(options.body);
       if (options.headers["x-goog-api-key"] !== "smoke-test-value" || !body.tools) throw new Error("Invalid request.");
       const last = body.contents.at(-1).parts[0].functionResponse;
-      const part = last
-        ? { text: last.response.ok ? last.response.output : "Python failed" }
-        : { functionCall: { name: "run_python", args: { code: 'import sys\nprint("agent", sys.implementation.name, 13 * 17)' } } };
+      const path = "main.py";
+      const content = 'import sys\nprint("agent", sys.implementation.name, 13 * 17)\n';
+      let part;
+      if (!last) {
+        part = { functionCall: { name: "read_file", args: { intent: "edit_active", path } } };
+      } else if (last.name === "read_file" && last.response.revision) {
+        part = { functionCall: { name: "write_file", args: { path, content, revision: last.response.revision } } };
+      } else if (last.name === "write_file" && last.response.path === path) {
+        part = { functionCall: { name: "run_file", args: { path } } };
+      } else {
+        part = { text: last.response.ok ? last.response.output : "Python failed" };
+      }
       return Response.json({ candidates: [{ content: { role: "model", parts: [part] } }] });
     };
     document.querySelector("#assistant-toggle").click();
     document.querySelector("#cropy-agent").click();
-    document.querySelector("#assistant textarea").value = "Check this calculation in Python.";
+    document.querySelector("#assistant textarea").value = "Replace this example with the calculation and run it.";
     document.querySelector(".chat-compose .input-primary").click();
   });
   await waitFor(() => !document.querySelector(".chat-setup").hidden);
@@ -124,6 +133,9 @@ module.exports = async (contents) => {
     document.querySelector(".chat-compose .input-primary").textContent === "Send" &&
     document.querySelector(".chat-status").textContent !== "");
   assert.match(await evaluate(() => document.querySelector(".chat-log").textContent), /agent cpython 221/);
+  assert.ok(await evaluate(() => !!document.querySelector('.chat-saved button[title="Open main.py"]')));
+  assert.match(await evaluate(() => monaco.editor.getModels()
+    .find(model => model.uri.path === "/main.py").getValue()), /13 \* 17/);
   const remembered = await evaluate(() => window.cropsimpyDesktop.credentials.load());
   if (remembered) {
     assert.equal(remembered, "smoke-test-value");
