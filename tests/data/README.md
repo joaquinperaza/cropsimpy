@@ -50,25 +50,12 @@ python tests/reference/validate_soybean.py --crop CN --reference "$REFERENCE" \
     --data tests/data/inputs/canola --out "$REFERENCE/comparison" --check-tolerance
 ```
 
-Of 706,517 fields across 24 numeric reports, 703,036 agree at printed precision.
-All 1,386 fields of `Summary.OUT` and all 1,687 daily records for each of `PlantGro.OUT`,
-`PlantC.OUT` and `PlantN.OUT` agree at printed precision or within 5% relative error.
-Dates, stage codes and missing values must match exactly. Maximum absolute relative errors
-against printed values are below 0.138% for HWAM and 0.0045% for CWAM.
-
-The last command exits with status 1 while any field exceeds tolerance. The 50 remaining
-differences are in `GHG.OUT` (14), `N2O.OUT` (12), `SoilNi.OUT` (1), `SoilCBalSum.OUT` (12)
-and `SWBalSum.OUT` (11). The balance differences are in the final residuals. The regression
-test fails for new or larger errors, missing rows or missing fields. Each cell in
-`canola/known_differences.txt` has its own reference and absolute limit. To see the nine groups
-of differences by model and report as ordinary failures, run
-`python -m pytest tests/test_canola.py --runxfail -k soil_parity`.
-
-The supplemental tests compare `RunList.OUT`, `OUTPUT.LST` and the complete `OVERVIEW.OUT`,
-including 210 stage records. One additional printed value is outside tolerance. At first
-flower in NOTH1401 treatment 1, nitrogen stress prints as 0.17 in DSSAT and 0.16 in
-Python. The underlying means are 0.16500020 and 0.16499507, a relative difference of
-0.0031%. A separate expected failure tracks the printed disagreement independently.
+The 14 runs cover 706,517 numeric fields. All 1,386 fields of `Summary.OUT` and the
+1,687 records in each daily plant report agree at printed precision. The 21 fields
+that differ at printed precision are in `SoilOrg.OUT`, `SoilNi.OUT` and
+`SoilNBalSum.OUT`. All are within 5%. The comparison also verifies the run list,
+output list, complete overview and 210 stage records, including first flower N
+stress in NOTH1401 treatment 1.
 
 For this diagnostic only, `canola/NOTH1401/first_flower_nstres.txt` contains the daily
 `YRDOY` and `NSTRES` values of a separate instrumented Fortran run. To reproduce it,
@@ -77,13 +64,9 @@ run 1, days 2014165 to 2014191 inclusive. The test compares all 27 daily values 
 `1 - NSTD` and recomputes the OPVIEW mean using single precision. The archives contain
 only reports from the unmodified Docker image.
 
-All 120 management events, 114 informational messages and eight warnings agree. The four
-detailed balance files contribute 48 sections. Of these, 12 carbon and nine water balance
-sections repeat residual discrepancies already counted in the numeric summaries, at a
-different print precision. Each has a separate limit in `canola/balance_differences.txt`.
-Two further expected failures flag the affected detailed reports. To expose all eight
-expected failures, run
-`python -m pytest tests/test_canola*.py --runxfail`.
+All 120 management events, 114 informational messages and eight warnings agree.
+The four detailed balance files contribute 48 sections. The tests treat a new
+out-of-tolerance residual as a failure.
 
 ## Soybean seasons
 
@@ -130,76 +113,21 @@ errors by variable, and `validation.json` gives counts by report and treatment.
 Agreement on `Summary.OUT` does not imply agreement on every daily flux. In particular,
 small remaining amounts of carbon or nitrogen can change pod set and root extension.
 
-The timing experiment compares the regular Python implementation with a temporary
-copy that inserts explicit binary32 rounding in six crop kernels. It times complete
-seasons with the same driver, report selection, input files and warm-up. The
-comparison measures the cost of emulating REAL arithmetic in Python.
+The benchmark times the coupled simulation after one warm-up. To compare two
+checkouts, add `--baseline-src /path/to/previous/src` to alternate their order.
 
 ### Tracking the remaining differences
 
-Run these tests with `PYTHONPATH=src` or with the package installed.
 The tests read the original numeric output files in `soybean/reports.zip` and
-the existing per-experiment `Summary.OUT`. No Docker installation is needed.
+the per-experiment `Summary.OUT`. The supplemental runs also check operations,
+stage dates, warnings, informational messages and the seasonal balance reports.
+The simulations need only the package and its inputs. All reference comparisons
+take place after computing the respective Python values.
 
-```bash
-python -m pytest -q -rxXs tests/test_soybean_reports.py
-python -m pytest -q -rxXs tests/test_soybean_supplemental.py tests/test_crgro_messages.py tests/test_crgro_overview.py
-python -m pytest -q --runxfail --tb=short tests/test_soybean_reports.py -k 'no_new_or_worse or soil'
-python -m pytest -q tests/test_century_carbon.py tests/test_godwin_carbon.py
-python -m pytest -q --runxfail --tb=short tests/test_soybean_reports.py -k 'recover_prior_accuracy'
+```sh
+PYTHONPATH=src python -m pytest -q tests/test_soybean_reports.py tests/test_canola.py
+PYTHONPATH=src python -m pytest -q tests/test_{soybean,canola}_supplemental.py tests/test_crgro_{messages,overview,interface}.py
 ```
-
-The first command checks all 189 treatments in FileX order, once per session
-for each experiment. An unexpected discrepancy, larger absolute error at a
-recorded location, missing day, missing field or failed simulation fails the
-suite. The 5% limit and the printed-zero rule are unchanged. A separate check
-classifies known differences by report, soil model and timing. Only the
-exception raised for a known numerical discrepancy is marked as an expected
-failure. With `--runxfail` the output shows counts, the first discrepancy and
-the largest relative error for each group, including treatment, date and both
-values. Running a subset still simulates the full inventory.
-
-The group names identify the report and soil model. LQBR1905 had 52 preplant
-GHG discrepancies in the previous run. All now pass, including the CO2END value
-of 438 g C/ha on 2019307 in treatment 23. CENTURY tracks REAL stocks for the
-balance when SOILDYN estimated organic carbon and rounding changes the initial
-stock. The flux calculation still uses the dynamic soil pools.
-
-`soybean/known_differences.txt` indexes individual numeric discrepancies by report,
-variable, experiment, treatment and day. A dash denotes a seasonal field. Tests
-reject any new cell or larger error. The final column keeps the tightest earlier
-target if stricter than the current error. Zero means a return to tolerance.
-The inventory is read only by tests. It is never an input to a simulation.
-
-Compared with `06f77c4`, 305 of the 1,078 discrepancies returned to tolerance.
-No new field crossed the limit. Of the 773 remaining fields, 14 improved, 748
-were unchanged within numerical precision, and 11 water balance residuals
-increased by at most 0.000652 mm. There are 23 groups and 373 tighter prior
-targets in 19 groups. The separate recovery tests retain those targets.
-The detailed balance tests also retain the earlier bounds for two carbon
-residuals and one water residual whose printed errors increased.
-
-The root tip can penetrate a different fraction of a layer after SOILDYN updates
-the layer depths. CROPGRO tracks the resulting difference in root distribution
-and nitrate extraction for NUPTAK's 0.04 cutoff. This is an approximation. It
-keeps the continuous flux calculations on the RATE geometry and applies the
-updated geometry only to nitrate availability. At IUAM9001 treatment 1 on day
-95 this restores the Fortran decision to stop nitrate uptake in layer 9.
-PODS and DEMAND use REAL arithmetic at the transitions where an unsupplied
-cohort aborts or a change in seed composition switches the limiting resource.
-No yield, biomass or Summary.OUT error may be added to the exception list.
-Remove corrected entries and tighten improved limits after a fresh comparison.
-
-`soybean/supplemental.zip` contains 257 original reports and 36 output lists.
-The same 189 runs are shared by the supplemental tests. They check event dates
-and labels, stage numbers, run numbers, operations, warning and information
-messages in order, and every section of each detailed balance and overview.
-The message comparison ignores machine-specific directories and trailing
-padding. The overview comparison ignores the run timestamp. Observations,
-labels and dates remain exact. Harvest quantities use the same 5% limit
-as the summary. Run with `--runxfail` to expose all outstanding discrepancies.
-The detailed balance test tracks only each report's final residual in
-`balance_differences.txt`. A new discrepancy in an individual flux or stock fails.
 
 To reproduce the compressed fixtures, run the following against the saved
 unmodified mode-A Docker results and compare the files before replacing them.
@@ -211,26 +139,14 @@ python tests/reference/soybean_reports.py "$REFERENCE" /tmp/soybean-supplemental
 
 ### Coupled results
 
-With the integrated driver, the unmodified Docker runs gave
-the following results. Exact means agreement at printed precision. All columns
-of Summary.OUT were compared, including site and management fields.
-
-| Output | Compared | Exact | Outside tolerance |
-| --- | ---: | ---: | ---: |
-| All 25 numeric reports | 7,943,655 | 7,901,605 | 773 |
-| Summary.OUT | 18,711 | 18,564 | 0 |
-| CWAM, aboveground biomass | 189 | 173 | 0 |
-| HWAM, grain yield | 189 | 179 | 0 |
-| CWAD, daily aboveground biomass | 18,129 | 17,763 | 0 |
-| GWAD, daily grain weight | 18,129 | 17,927 | 0 |
-
-Maximum absolute relative errors were 0.245% for CWAM and 0.356% for HWAM,
-and 0.685% and 0.368% respectively for CWAD and GWAD (upper bounds).
-All emergence, flowering, maturity and harvest dates agreed, including absent dates.
-There were 748 other fields over 5% and 25 deviations from a printed zero.
-These include crop carbon flows, root extension, greenhouse gases and small
-soil and water balance residuals. The all-report tolerance check fails on these
-discrepancies. The validation script retains them in the diagnostics.
+The 189 soybean treatments compare 7,943,655 fields across 25 numeric reports.
+All fields agree at printed precision in `PlantGro.OUT`, `PlantC.OUT` and
+`PlantN.OUT`, as do biomass and seed yield at harvest. The 510 differences at
+printed precision are within 5%. The daily reports account for 479 of these
+(`SoilOrg` 446, `GHG` 19, `SoilWat` 12 and `N2O` 2). The remaining 31 are
+soil stock or balance fields in `Summary`, `SoilCBalSum` and `SoilNBalSum`.
+The tests require matching row counts, dates, missing values and all three
+daily plant reports. No per-cell exemptions are used.
 
 ### Daily root and fixation processes
 
@@ -248,33 +164,45 @@ docker run --rm -i --network none -v "$DSSAT_DATA:/data:ro" \
   < tests/reference/soybean_processes.py > tests/data/soybean/processes.txt.gz
 ```
 
-The normal mode-A test records the Python states during integration and reads
-the Fortran trace only after simulation. The comparison uses unformatted
-values at matching dates. Any nonzero prediction against a zero reference is
-tracked separately from relative errors.
+The normal mode-A test observes the end of each integration day. It requires
+exact agreement in REAL precision, including at zero. A mismatch identifies
+the treatment, date, day after sowing and process. No reference value enters
+the simulation.
 
-| Process | Days over 5% | Nonzero against zero |
-| --- | ---: | ---: |
-| RTDEP | 63 | 0 |
-| NFIXN | 36 | 2 |
-| WRDOTN | 734 | 528 |
-| WTNFX | 0 | 0 |
+The larger audit also compares leaf, stem, root and shell C and N reserves,
+seed N, organ N, grain and pod numbers, flower production, cohort ages, wall
+and seed masses, and their resource supplies. It includes 24,760 dates for
+203 treatments, of which 15,202 dates have reproductive records. The
+5,022,501 comparisons include every active cohort. A compact subset of eight
+treatments in `crgro_interface/` runs in the ordinary test suite.
 
-`process_limits.txt.gz` records each outstanding absolute error by experiment,
-treatment, date and field. A new or larger error fails the regression test.
-Three strict expected failures track unresolved process parity. Run
-`pytest tests/test_soybean_reports.py -k daily_process --runxfail` to show
-the unresolved comparisons. The largest treatment error in the sum of daily
-NFIXN is 0.190%. WTNFX includes nodule N and differs from that sum.
+To regenerate the full trace with the same Docker image, use an empty directory.
+The recorder adds list-directed writes in a disposable container. Compare
+`Summary.OUT`, `PlantGro.OUT` and `PlantN.OUT` with the plain runs to check
+that instrumentation preserved the results.
 
-At UFGA7902 treatment 3 on day 62, Fortran leaves enough N after pod growth
-for a root increment of 1.56234e-6 g/m²/day. Python has zero available.
-ROOTS requires positive new length to advance the front. This produces a
-2.26 cm difference on that day and later reaches 14.79 cm. The maximum
-relative depth error is 11.21%. The isolated nodule tests also replay NFIX
-in single precision to distinguish local arithmetic from earlier differences
-in the soil, carbon and N inputs. The continuous coupled pools retain double
-precision. Agreement in an isolated call does not establish daily parity.
+```sh
+mkdir traces
+docker run --rm -i --network none -v "$DSSAT_DATA:/data:ro" \
+  --entrypoint python3 dssat-csm-ref:4.8.6.4 - \
+  < tests/reference/crgro_trace.py | tar -xz -C traces
+PYTHONPATH=src python tests/reference/crgro_interface.py traces
+PYTHONPATH=src python tests/reference/crgro_interface.py traces --isolated
+```
+
+The first comparison uses the original FileX and simulates weather, soil,
+canopy and crop together. The second supplies the external drivers at RATE
+and INTEGR to isolate the crop calculations. Both preserve internal plant
+state from day to day and respect the mode-A run order. The crop reads the
+current layer arrays again after SOILDYN replaces them. CROPGRO also retains
+POTCAR and POTLIP between runs until SDCOMP updates the seed growth cost.
+
+In UFGA7902 treatment 3, the former arithmetic first changed WCRST and WNRST
+on day 9, FLWN on day 40 and SHELN on day 51. On day 62 a positive remainder
+of 2⁻²⁵ g N/m² allows root extension. In UFGA7801 treatment 2, the allocation
+on day 81 keeps cohort 16 alive through seed set. In UFGW8801 treatment 1,
+seed growth exhausts carbon on day 94 and prevents an extra cohort. The
+tests run each case from planting with its own soil and weather.
 
 ### Reproductive carbon and nitrogen transfers
 
@@ -304,11 +232,8 @@ The linked test starts after mineral uptake. It computes each succeeding
 carbon and nitrogen transfer, including the 2⁻²⁵ g N/m² remainder that permits
 extension. The independent single-day check at LUGO9301 run 1, DAS 108
 covers the Linux reference library's single-precision power in PODCOMP.
-These arithmetic checks use the same functions as the simulation with
-`single` for REAL operations. The coupled simulation uses `float` for
-continuous pools and powers, with selected REAL storage boundaries.
-Only the full-season comparison above tests how those differences propagate
-through successive days, the soil and the survival of pod cohorts.
+The coupled model uses the same REAL arithmetic through consecutive days,
+including the comparison and subtraction order in CROPGRO and PODS.
 
 ### Soybean phosphorus
 
@@ -328,13 +253,10 @@ checks all 396 summary fields, the plant and soil P balances, and 91,344 fields 
 six daily tables. The yields in kg/ha for irrigated and rainfed soybean were 351 and
 348 at 1 mg/kg, and 2,859 and 2,787 at 12 mg/kg. The corresponding aboveground biomass
 values were 623 and 617, and 5,989 and 5,726. Each pair agrees at printed precision.
-At 12 mg/kg, four daily cells on day 280 of 1979 exceed tolerance for the irrigated
-treatment. Plant P uptake is 0.0040 kg/ha in DSSAT and 0.00643 in Python. The same
-difference appears in demand (PTDD) and the shares of layers 4 and 5 (PUP4D, PUP5D).
-The tests enforce separate absolute error limits at these four coordinates and
-report the discrepancy as a strict expected failure. All 45,672 daily fields at 1 mg/kg
-agree to printed precision or within 5%. These additional cases are separate from the
-189 standard treatments.
+The 91,344 daily fields include 91,316 matches at printed precision. The other
+28 differ by less than 0.016%. The daily test checks plant P uptake, demand
+and uptake from layers 4 and 5 throughout the 12 mg/kg irrigated treatment.
+These four additional runs are separate from the 189 standard treatments.
 
 ### Additional soybean reports
 
@@ -342,25 +264,20 @@ All runs completed. The supplemental checks use the same unmodified Fortran runs
 
 | Output | Compared | Outside tolerance |
 | --- | ---: | ---: |
-| Simulated numeric fields in OVERVIEW.OUT | 40,058 | 1 |
+| Simulated numeric fields in OVERVIEW.OUT | 40,058 | 0 |
 | RunList.OUT | 189 runs | 0 |
 | MgmtEvent.OUT | 539 stages and 218 operations | 0 |
 | WARNING.OUT and INFO.OUT | 780 warnings and 1,486 notes | 0 |
 | OUTPUT.LST | 36 experiments | 0 |
-| SoilWatBal.OUT | 174 final residuals | 154 |
-| SoilCBal.OUT | 178 final residuals | 104 |
-| SoilNiBal.OUT | 140 final residuals | 3 |
-| SoilNoBal.OUT | 140 final residuals | 3 |
+| SoilWatBal.OUT | 174 final residuals | 0 |
+| SoilCBal.OUT | 178 final residuals | 0 |
+| SoilNiBal.OUT | 140 final residuals | 0 |
+| SoilNoBal.OUT | 140 final residuals | 0 |
 
-All 28,750 overview lines match in structure. For NCRM8701 treatment 10,
-mean nitrogen stress from first flower to first seed rounds to 0.006 in DSSAT
-and 0.005 in Python. Both means are within 0.00000006 of 0.0055. Among the
-632 detailed balances, the largest absolute differences outside tolerance are
-0.011 mm of water, 0.036 kg C/ha, 0.001 kg inorganic N/ha and 0.003 kg organic N/ha.
-The 264 residual discrepancies include 18 changes from printed zero.
-Report these counts separately from the 25 numeric tables because some fields
-repeat. SoilCBalSum adds daily residuals while SoilCBal recomputes the balance
-from the seasonal totals. Both depend on how REAL additions round large stocks.
+All 28,750 overview lines match in structure. The 632 detailed balances are
+reported separately because some fields repeat in the numeric tables.
+SoilCBalSum adds daily residuals while SoilCBal recomputes the balance from
+the seasonal totals. Both depend on how REAL additions round large stocks.
 
 ## Soybean phenology
 

@@ -1,7 +1,6 @@
 """Shared DSSAT comparisons for messages and detailed CROPGRO balance reports."""
 
 from collections import Counter
-from decimal import Decimal
 from pathlib import Path
 
 from reference.validate_soybean import difference
@@ -57,19 +56,3 @@ def compare_balances(reference, runs, inventory):
                 counts[name] += 1
     assert counts == inventory
     return outside
-
-
-def check_residuals(balance_residuals, limits):
-    """Any new or larger residual discrepancy is a hard failure, including from zero."""
-    records = limits.read_text("ascii").splitlines()
-    known = {}
-    for record in records[1:]:
-        name, experiment, run, printed, limit = record.split()
-        key = (name, experiment, int(run))
-        assert key not in known
-        known[key] = printed, Decimal(limit)
-    for key, (ref, value) in balance_residuals.items():
-        assert key in known, (key, ref, value)
-        reference, limit = known[key]
-        assert reference == ref
-        assert abs(Decimal(value) - Decimal(ref)) <= limit, (key, ref, value)

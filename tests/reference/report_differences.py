@@ -4,28 +4,6 @@ import math
 from collections import defaultdict
 
 
-class PendingDifference(AssertionError):
-    """A recorded disagreement with the Docker reference that is still present."""
-
-
-def known_differences(cases):
-    """Index individual cells, never a blanket exclusion for a variable or a run."""
-    result = {}
-    tighter = {}
-    lines = (cases / "known_differences.txt").read_text(encoding="ascii").splitlines()
-    for line in lines[1:]:
-        group, variable, exp, trt, day, reference, error, prior = line.split()
-        key = (exp, trt, group.split("-")[-1] + ".OUT", day, variable)
-        if key in result:
-            raise ValueError(f"Duplicate exception for {key}")
-        result[key] = (group, reference, float(error))
-        if prior != "-":
-            if not 0 <= float(prior) < float(error):
-                raise ValueError(f"Invalid prior limit for {key}")
-            tighter[key] = float(prior)
-    return result, tighter
-
-
 def diagnostics(row):
     """Report relative and absolute errors, including differences from a printed zero."""
     day = row.get("yrdoy") or "season"
@@ -53,7 +31,7 @@ def exceeds(error, limit):
 
 
 def classify(rows, known):
-    """Reject new, duplicated or larger errors before considering any xfail mark."""
+    """Compare two audit inventories without allowing a new or larger error."""
     pending = defaultdict(list)
     regressions = []
     seen = set()

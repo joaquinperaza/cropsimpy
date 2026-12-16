@@ -10,7 +10,7 @@ Fortran source: ``Soil/SoilUtilities/LMATCH.for`` (``LYRSET``, ``LYRSET2``, ``LY
 
 from collections.abc import Sequence
 
-from cropsimpy.core.fortran import NL, nint
+from cropsimpy.core.fortran import NL, nint, single
 
 MISSING = -99.0
 
@@ -81,13 +81,16 @@ def _fixed_depths(profile: Sequence[float]) -> list[float]:
 
 
 def lmatch(
-    source: Sequence[float], values: Sequence[float], target: Sequence[float]
+    source: Sequence[float], values: Sequence[float], target: Sequence[float], *, real: bool = False
 ) -> list[float]:
     """Move a property from one set of layers to another (``LMATCH``).
 
     ``source`` and ``target`` are the depths of the bases of the layers. Each target layer gets
     the depth-weighted mean of the source layers it overlaps, or -99 if one of them has no value.
     """
+    # TillEvent passes REAL depth profiles. Keep its weighted sums in the same
+    # precision, including the division for layers with a single contributor.
+    f = single if real else float
     result = [MISSING] * len(target)
     last = len(source) - 1
     k = 0
@@ -101,8 +104,9 @@ def lmatch(
         while True:
             top = max(zol, zil)
             bottom = min(base, source[k])
-            sumz += bottom - top
-            sumv += values[k] * (bottom - top)
+            thickness = f(bottom - top)
+            sumz = f(sumz + thickness)
+            sumv = f(sumv + f(f(values[k]) * thickness))
             if abs(values[k] - MISSING) < 0.001 and bottom > top:
                 missing = True
             if base < source[k]:
@@ -115,8 +119,8 @@ def lmatch(
         if exhausted:
             # The source profile ends here: deeper target layers keep -99.
             if abs(sumv - MISSING) > 0.001:
-                result[index] = sumv / sumz if sumz > 0.0 else values[k]
+                result[index] = f(sumv / sumz) if sumz > 0.0 else f(values[k])
             return result
-        result[index] = MISSING if missing else (sumv / sumz if sumz > 0.0 else values[k])
+        result[index] = MISSING if missing else (f(sumv / sumz) if sumz > 0.0 else f(values[k]))
         zol = base
     return result

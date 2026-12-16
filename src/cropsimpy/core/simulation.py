@@ -34,6 +34,7 @@ from cropsimpy.core.outputs import (
     wants_csv,
 )
 from cropsimpy.core.phases import Phase
+from cropsimpy.core.precision import crop_real, land_precision
 from cropsimpy.core.reports import Reports, input_messages
 from cropsimpy.crops.crgro.stages import STNAME as SB_STNAME
 from cropsimpy.crops.crgro.stages import TRANSPLANT_STNAME
@@ -537,6 +538,7 @@ class Land:
     calling the modules in the order of DSSAT-CSM.
     """
 
+    @land_precision
     def __init__(
         self,
         experiment: Experiment,
@@ -777,12 +779,13 @@ class Land:
             # The weather module keeps what it has read from one run to the next (IPWTH, the
             # weather generator, CO2VAL), and its RUNINIT decides what a new run changes.
             self.weathr = previous.weathr
+            self.weathr._real = crop_real()
             self.weathr.runinit(
                 weather, climate, self.iswitch["mewth"], rseed1, wthmod, co2val, generated
             )
         else:
             self.weathr = Weathr(
-                weather, wthmod, co2val,
+                weather, wthmod, co2val, real=crop_real(),
                 climate=climate, mewth=self.iswitch["mewth"], rseed1=rseed1, control=control,
                 generated=generated,
             )  # fmt: skip
@@ -896,7 +899,10 @@ class Land:
         self.iswdis = iswdis
         self.path_t = path_t
         self.latitude = weather.lat if weather is not None else 0.0
-        self.spam = Spam(
+        from cropsimpy.spam._et_real import Spam as RealSpam
+
+        spam_class = RealSpam if crop_real() else Spam
+        self.spam = spam_class(
             self.soilprop, crop_code, iswwat, meevp, meinf, mesev, metmp,
             control=control,
             # What SOILT_EPIC (METMP = E) keeps from one run of the session to the next
@@ -1249,6 +1255,7 @@ class Land:
         self.control.yrdoy = self.yrdoy
         self.control.das = self.das
 
+    @land_precision
     def run(self, phase: Phase, result: SimulationResult) -> None:
         """Carry out a phase of the simulation."""
         if phase == Phase.SEASINIT:
@@ -1411,7 +1418,7 @@ class Land:
         self.fertdata = self.fert.rate(
             yrdoy, nlayr, self.soilprop.dlayr, self.yrplt, self.soilprop.ds, floodwat.flood
         )
-        omadata = self.omplace.rate(yrdoy, self.yrplt, nlayr, self.soilprop.dlayr)
+        omadata = self.omplace.rate(yrdoy, self.yrplt, nlayr, self.soilprop.dlayr, real=crop_real())
         tillvals = self.till.rate(yrdoy)
         s = self.soilprop
         # The irrigation as ModuleData holds it (MGMT DEPIR), which the EPIC soil temperature

@@ -7,9 +7,15 @@ The radiation at sunlit leaves has three values for Gaussian integration.
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from math import atan, cos, exp, log, sin, sqrt, tan
+from math import sqrt
 
 from cropsimpy.core.fortran import single as f32
+from cropsimpy.crops.crgro._power import exp_real as exp
+from cropsimpy.spam._optics import atanf as atan
+from cropsimpy.spam._optics import logf as log
+from cropsimpy.weather._real import cosf as cos
+from cropsimpy.weather._real import sinf as sin
+from cropsimpy.weather._real import tanf as tan
 
 PI = f32(3.14159)
 RAD = f32(PI / 180.0)
@@ -61,15 +67,15 @@ def shadow(
     shlen = f32(along * f32(sqrt(f32(f32(1.0 + c2) / f32(1.0 + c1)))))
     shlen = max(0.0, shlen)
 
-    b = f32(f32(shlen / canwh) ** 2)
-    tana = f32(tan(azimd))
-    c3 = f32(b * f32(tana**2))
-    c4 = f32(f32(b * tana) ** 2)
-    stouch = f32(shlen / f32(f32(cos(azimd)) * f32(sqrt(f32(1.0 + c3)))))
     if azimd <= ZERO:
         shlen = min(shlen, betn)
         shade = f32(f32(0.25 * PI * shlen) * canwh)
     else:
+        b = f32(f32(shlen / canwh) ** 2)
+        tana = f32(tan(azimd))
+        c3 = f32(b * f32(tana**2))
+        c4 = f32(f32(b * tana) ** 2)
+        stouch = f32(shlen / f32(f32(cos(azimd)) * f32(sqrt(f32(1.0 + c3)))))
         eta = f32(atan(f32(1.0 / f32(b * tana))))
         across = f32(canwh * f32(sin(f32(azimd + eta))))
         shperp = f32(across * f32(sqrt(f32(f32(1.0 + c4) / f32(1.0 + c3)))))

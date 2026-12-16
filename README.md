@@ -122,21 +122,15 @@ current checkout with `python -m pip install .`. These features are newer than 0
   Soybean also supports plant and soil P in single-season runs. Four [additional
   phosphorus tests](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#soybean-phosphorus)
   use synthetic soil analyses separately from the original 189 treatments.
-  The 189 treatments of 36 experiments reproduce all 18,711 fields of `Summary.OUT`
-  within tolerance. The maximum relative errors for yield and biomass are below 0.356% and 0.245%.
-  All 189 runs also generate `OVERVIEW.OUT`. The [validation results](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#coupled-results)
-  detail 773 discrepancies in the numeric tables, one in the overviews and 264
-  residuals in detailed soil balances. Some balances appear in both sets of reports.
-  [Daily process checks](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#daily-root-and-fixation-processes)
-  cover 23,073 integration days. Root depth exceeds 5% error on 63 days and
-  daily N fixation on 36 days, with two additional nonzero predictions against
-  zero. These processes still differ from DSSAT despite close seasonal totals.
+  All 189 treatments in 36 experiments agree with DSSAT at printed precision for
+  biomass, yield and the three daily plant reports. The [coupled validation](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#coupled-results)
+  compares 7,943,655 fields. [Daily checks](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#daily-root-and-fixation-processes)
+  require the same REAL values for root depth, root growth and daily and cumulative N
+  fixation on all 23,073 integration days.
 - **Canola** (`CN`, `CRGRO`) uses long-day development and disables symbiotic nitrogen
-  fixation as DSSAT does. All 14 treatments in five experiments agree within tolerance for
-  every field in `Summary.OUT`, `Evaluate.OUT`, `PlantGro.OUT`, `PlantN.OUT` and `PlantC.OUT`.
-  The [canola tests](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#canola-seasons) track 50 discrepancies in soil
-  and gas reports and in water and carbon balance residuals. One more nitrogen stress
-  value differs in the printed `OVERVIEW.OUT` after rounding to two decimals.
+  fixation as DSSAT does. All 14 treatments in five experiments agree at printed precision
+  in `Summary.OUT`, `PlantGro.OUT`, `PlantN.OUT` and `PlantC.OUT`. The [canola tests](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#canola-seasons)
+  cover 706,517 fields and the printed overview, including 210 stage records.
 
 Other CROPGRO crops, CERES-Rice, CROPSIM-CSCRP, IXIM, sweet corn, NWheat,
 canola phosphorus, potassium and the hourly energy balance (`EVAPO = Z`) are still unsupported. Pest and
@@ -280,7 +274,7 @@ The first crops are wheat, barley, maize, soybean and canola.
 For soybean, pass the experiment, treatment, soil, weather, cultivar, ecotype and species
 to `simulate`. The [season tests](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/test_crgro_seasons.py) provide a runnable example.
 The [validation guide](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#soybean-seasons) separates coupled runs from
-the independent PHENOL replay. Some daily records differ from DSSAT by more than 5%.
+the independent PHENOL replay.
 
 ## Validation
 
@@ -292,11 +286,12 @@ outputs were produced.
 Where DSSAT-CSM has a quirk, cropsimpy reproduces it. For example, DSSAT rounds the cultivar
 coefficients before it hands them to the wheat model, and cropsimpy does the same.
 
-For soybean, cropsimpy combines native Python arithmetic with single precision at selected
-steps. Across the 189 treatments, the largest differences in final biomass and seed yield
-were 0.245% and 0.356%, respectively, rounded up. The
-[validation guide](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#tracking-the-remaining-differences) explains how to
-inspect every exception and check for regressions.
+For soybean and canola, the coupled model reproduces DSSAT REAL operations along the
+path from weather, light and soil through root uptake and reproductive growth. The
+[validation guide](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#daily-root-and-fixation-processes)
+explains how to compare each reserve and flower and pod cohort, including on days
+between printed reports. Small differences remain in soil stocks, gases and seasonal
+balances. All are within 5% of the printed reference for these 203 treatments.
 
 For the CERES crops, differences between single and double precision are usually invisible at the
 printed precision except, rarely, when a value sits on a rounding boundary: DSSAT rounds the

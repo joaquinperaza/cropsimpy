@@ -14,9 +14,10 @@ Fortran source: ``Soil/GHG/Denit_Ceres.for`` (``Denit_Ceres``), ``Soil/GHG/GHG_m
 """
 
 from collections.abc import Sequence
-from math import exp
 
+from cropsimpy.core import precision
 from cropsimpy.core.fortran import NL, single
+from cropsimpy.core.precision import rounded as r32
 from cropsimpy.soil.soildyn import SoilProp
 
 S0_1 = single(0.1)
@@ -94,32 +95,44 @@ class NoxPulse:
         self.cumppt[self.nppt] = rain
         for ii in range(1, self.PPTDAYS):
             indx = (self.nppt + ii) % self.PPTDAYS
-            sumppt = sumppt + self.cumppt[indx]
+            sumppt = r32(r32(sumppt) + r32(self.cumppt[indx]))
 
-        if snow > 0.0:
+        if r32(snow) > 0.0:
             self.mtplr[self.mptr] = 0.0
-        elif sumppt <= 1.0 and single(rain) > S0_1:  # REALs: generated rain may be 0.1 exactly
+        elif r32(sumppt) <= 1.0 and single(rain) > r32(
+            S0_1
+        ):  # REALs: generated rain may be 0.1 exactly
             # A new pulse starts.
-            if rain < 0.5:
+            if r32(rain) < 0.5:
                 for ii in range(self.PLDAYS):
                     indx = (self.npl + ii) % self.PLDAYS
-                    self.pl[indx] = 2.8 * exp(-0.805 * (ii + 1))
+                    self.pl[indx] = r32(
+                        r32(2.8) * precision.exp(r32(r32(-r32(0.805)) * r32(r32(ii) + 1)))
+                    )
                 self.pflag = 2
-            elif 0.5 <= rain <= 1.5:
+            elif 0.5 <= r32(rain) <= 1.5:
                 for ii in range(self.PMDAYS):
                     indx = (self.npm + ii) % self.PMDAYS
-                    self.pm[indx] = 3.67 * exp(-0.384 * (ii + 1))
+                    self.pm[indx] = r32(
+                        r32(3.67) * precision.exp(r32(r32(-r32(0.384)) * r32(r32(ii) + 1)))
+                    )
                 self.pflag = 6
             else:
                 for ii in range(self.PHDAYS):
                     indx = (self.nph + ii) % self.PHDAYS
-                    self.ph[indx] = 4.615 * exp(-0.208 * (ii + 1))
+                    self.ph[indx] = r32(
+                        r32(4.615) * precision.exp(r32(r32(-r32(0.208)) * r32(r32(ii) + 1)))
+                    )
                 self.pflag = 13
-            self.mtplr[self.mptr] = max(self.pl[self.npl], self.pm[self.npm], self.ph[self.nph])
-            self.pflag = self.pflag - 1
-        elif self.pflag > 0:
-            self.mtplr[self.mptr] = max(self.pl[self.npl], self.pm[self.npm], self.ph[self.nph])
-            self.pflag = self.pflag - 1
+            self.mtplr[self.mptr] = r32(
+                max(r32(self.pl[self.npl]), r32(self.pm[self.npm]), r32(self.ph[self.nph]))
+            )
+            self.pflag = r32(r32(self.pflag) - 1)
+        elif r32(self.pflag) > 0:
+            self.mtplr[self.mptr] = r32(
+                max(r32(self.pl[self.npl]), r32(self.pm[self.npm]), r32(self.ph[self.nph]))
+            )
+            self.pflag = r32(r32(self.pflag) - 1)
         else:
             self.mtplr[self.mptr] = 1.0
 
@@ -148,33 +161,52 @@ def daycent_diffusivity(sw: Sequence[float], soilprop: SoilProp) -> list[float]:
     dd0 = [0.0] * (NL + 1)
     for layer in range(1, soilprop.nlayr + 1):
         # Inter-aggregate porosity
-        poroser = poros[layer] - dul[layer]
-        pfc = sw[layer] / dul[layer] * 100.0  # Water content as a percentage of DUL
-        if pfc >= 100.0:
-            vfrac = (sw[layer] - dul[layer]) / poroser
-            theta_v = dul[layer] + min(vfrac, 1.0) * (poros[layer] - dul[layer])
+        poroser = r32(r32(poros[layer]) - r32(dul[layer]))
+        pfc = r32(
+            r32(r32(sw[layer]) / r32(dul[layer])) * 100.0
+        )  # Water content as a percentage of DUL
+        if r32(pfc) >= 100.0:
+            vfrac = r32(r32(r32(sw[layer]) - r32(dul[layer])) / r32(poroser))
+            theta_v = r32(
+                r32(dul[layer])
+                + r32(r32(min(r32(vfrac), 1.0)) * r32(r32(poros[layer]) - r32(dul[layer])))
+            )
         else:
             theta_v = sw[layer]
 
-        theta_p = max(0.0, theta_v - dul[layer])
-        theta_a = min(dul[layer], theta_v)
+        theta_p = r32(max(0.0, r32(r32(theta_v) - r32(dul[layer]))))
+        theta_a = r32(min(r32(dul[layer]), r32(theta_v)))
 
-        s_wat = min(1.0, sw[layer] / dul[layer])
-        sw_p = min(1.0, theta_p / poroser)
+        s_wat = r32(min(1.0, r32(r32(sw[layer]) / r32(dul[layer]))))
+        sw_p = r32(min(1.0, r32(r32(theta_p) / r32(poroser))))
 
-        tp1 = (1.0 - s_wat) ** 2.0
-        tp2 = (dul[layer] - theta_a) / (1.0 - poroser)
-        tp3 = tp2 ** (0.5 * tp2 + 1.16)
-        tp4 = 1.0 - poroser ** (0.5 * poroser + 1.16)
-        tp5 = poroser - theta_p
-        tp6 = max(0.0, tp5 ** (0.5 * tp5 + 1.16))
-        tp7 = (1.0 - sw_p) ** 2.0
-        tp8 = max(
-            0.0,
-            (tp1 * tp3 * tp4 * (tp5 - tp6)) / (1.0e-6 + (tp1 * tp3 * tp4) + tp5 - tp6) * 1.0e7,
+        tp1 = precision.power(r32(1.0 - r32(s_wat)), 2.0)
+        tp2 = r32(r32(r32(dul[layer]) - r32(theta_a)) / r32(1.0 - r32(poroser)))
+        tp3 = precision.power(tp2, r32(r32(0.5 * r32(tp2)) + r32(1.16)))
+        tp4 = r32(1.0 - precision.power(poroser, r32(r32(0.5 * r32(poroser)) + r32(1.16))))
+        tp5 = r32(r32(poroser) - r32(theta_p))
+        tp6 = r32(max(0.0, precision.power(tp5, r32(r32(0.5 * r32(tp5)) + r32(1.16)))))
+        tp7 = precision.power(r32(1.0 - r32(sw_p)), 2.0)
+        tp8 = r32(
+            max(
+                0.0,
+                r32(
+                    r32(
+                        r32(r32(r32(r32(tp1) * r32(tp3)) * r32(tp4)) * r32(r32(tp5) - r32(tp6)))
+                        / r32(
+                            r32(
+                                r32(r32(1e-06) + r32(r32(r32(tp1) * r32(tp3)) * r32(tp4)))
+                                + r32(tp5)
+                            )
+                            - r32(tp6)
+                        )
+                    )
+                    * 10000000.0
+                ),
+            )
         )
 
-        dd0[layer] = max(0.0, tp8 / 1.0e7 + tp7 * tp6)
+        dd0[layer] = r32(max(0.0, r32(r32(r32(tp8) / 10000000.0) + r32(r32(tp7) * r32(tp6)))))
     return dd0
 
 
@@ -227,66 +259,94 @@ class DenitCeres:
         for layer in range(1, soilprop.nlayr + 1):
             # Denitrification needs nitrate, water above the drained upper limit and a soil
             # warmer than 5 degrees.
-            if no3[layer] > 0.01 and sw[layer] > dul[layer] and st[layer] >= 5.0:
+            if (
+                r32(no3[layer]) > r32(0.01)
+                and r32(sw[layer]) > r32(dul[layer])
+                and (r32(st[layer]) >= 5.0)
+            ):
                 # Water-extractable carbon of the soil, mg/kg
-                cw = 24.5 + 0.0031 * (ssomc[layer] + 0.2 * litc[layer]) * kg2ppm[layer]
+                cw = r32(
+                    24.5
+                    + r32(
+                        r32(r32(0.0031) * r32(r32(ssomc[layer]) + r32(r32(0.2) * r32(litc[layer]))))
+                        * r32(kg2ppm[layer])
+                    )
+                )
 
                 # Temperature factor
-                tfdenit = 0.1 * exp(0.046 * st[layer])
-                tfdenit = max(min(tfdenit, 1.0), 0.0)
+                tfdenit = r32(r32(0.1) * precision.exp(r32(r32(0.046) * r32(st[layer]))))
+                tfdenit = r32(max(r32(min(r32(tfdenit), 1.0)), 0.0))
 
                 # Water factor
-                wfdenit = 1.0 - (sat[layer] - sw[layer]) / (sat[layer] - dul[layer])
-                wfdenit = max(min(wfdenit, 1.0), 0.0)
+                wfdenit = r32(
+                    1.0
+                    - r32(
+                        r32(r32(sat[layer]) - r32(sw[layer]))
+                        / r32(r32(sat[layer]) - r32(dul[layer]))
+                    )
+                )
+                wfdenit = r32(max(r32(min(r32(wfdenit), 1.0)), 0.0))
 
-                if wfdenit > 0.0:
-                    self.dlag[layer] = self.dlag[layer] + 1
+                if r32(wfdenit) > 0.0:
+                    self.dlag[layer] = r32(r32(self.dlag[layer]) + 1)
                 else:
                     self.dlag[layer] = 0
 
                 # Denitrification starts after four days of wet soil.
-                if self.dlag[layer] < 5:
+                if r32(self.dlag[layer]) < 5:
                     wfdenit = 0.0
 
                 # Denitrification rate, kg/ha
-                denitrif[layer] = (
-                    6.0 * 1.0e-04 * cw * no3[layer] * wfdenit * tfdenit / kg2ppm[layer]
+                denitrif[layer] = r32(
+                    r32(
+                        r32(
+                            r32(r32(r32(6.0 * r32(0.0001)) * r32(cw)) * r32(no3[layer]))
+                            * r32(wfdenit)
+                        )
+                        * r32(tfdenit)
+                    )
+                    / r32(kg2ppm[layer])
                 )
-                denitrif[layer] = max(denitrif[layer], 0.0)
+                denitrif[layer] = r32(max(r32(denitrif[layer]), 0.0))
 
                 # No more than the nitrate that is left after the other processes.
                 xmin = 0.0
-                sno3_avail = sno3[layer] + min(dltsno3[layer], 0.0) - xmin
-                denitrif[layer] = min(denitrif[layer], sno3_avail)
-                denitrif[layer] = max(denitrif[layer], 0.0)
+                sno3_avail = r32(
+                    r32(r32(sno3[layer]) + r32(min(r32(dltsno3[layer]), 0.0))) - r32(xmin)
+                )
+                denitrif[layer] = r32(min(r32(denitrif[layer]), r32(sno3_avail)))
+                denitrif[layer] = r32(max(r32(denitrif[layer]), 0.0))
 
                 # Ratio of N2 to N2O: from the nitrate, and from the days of wet soil.
-                rn2odenit = no3[layer] / (no3[layer] + 30.0)
-                ratio1 = 1.0 / rn2odenit - 1.0
+                rn2odenit = r32(r32(no3[layer]) / r32(r32(no3[layer]) + 30.0))
+                ratio1 = r32(r32(1.0 / r32(rn2odenit)) - 1.0)
 
-                if wfps[layer] >= 0.80:
-                    self.ndays_wet[layer] = min(7, self.ndays_wet[layer] + 1)
+                if r32(wfps[layer]) >= r32(0.8):
+                    self.ndays_wet[layer] = r32(min(7, r32(r32(self.ndays_wet[layer]) + 1)))
                 else:
                     self.ndays_wet[layer] = 0
 
-                if self.ndays_wet[layer] > 0:
-                    ratio2 = -330.0 + 334 * wfps[layer] + 18.4 * self.ndays_wet[layer]
-                    ratio2 = max(ratio2, 0.0)
+                if r32(self.ndays_wet[layer]) > 0:
+                    ratio2 = r32(
+                        r32(r32(-330.0) + r32(334 * r32(wfps[layer])))
+                        + r32(r32(18.4) * r32(self.ndays_wet[layer]))
+                    )
+                    ratio2 = r32(max(r32(ratio2), 0.0))
                 else:
                     ratio2 = 0.0
 
-                rn2n2o = max(ratio1, ratio2)
-                n2odenit[layer] = denitrif[layer] / (rn2n2o + 1.0)
-                n2flux[layer] = denitrif[layer] - n2odenit[layer]
+                rn2n2o = r32(max(r32(ratio1), r32(ratio2)))
+                n2odenit[layer] = r32(r32(denitrif[layer]) / r32(r32(rn2n2o) + 1.0))
+                n2flux[layer] = r32(r32(denitrif[layer]) - r32(n2odenit[layer]))
 
                 # The nitrate denitrified goes to the gases.
-                dltsno3[layer] = dltsno3[layer] - denitrif[layer]
-                cnox = cnox + denitrif[layer]
-                tnoxd = tnoxd + denitrif[layer]
-                cn2odenit = cn2odenit + n2odenit[layer]
-                tn2odenitd = tn2odenitd + n2odenit[layer]
-                cn2 = cn2 + n2flux[layer]
-                tn2d = tn2d + n2flux[layer]
+                dltsno3[layer] = r32(r32(dltsno3[layer]) - r32(denitrif[layer]))
+                cnox = r32(r32(cnox) + r32(denitrif[layer]))
+                tnoxd = r32(r32(tnoxd) + r32(denitrif[layer]))
+                cn2odenit = r32(r32(cn2odenit) + r32(n2odenit[layer]))
+                tn2odenitd = r32(r32(tn2odenitd) + r32(n2odenit[layer]))
+                cn2 = r32(r32(cn2) + r32(n2flux[layer]))
+                tn2d = r32(r32(tn2d) + r32(n2flux[layer]))
             else:
                 # Too dry, too cold or without nitrate: the lag starts again.
                 self.dlag[layer] = 0
@@ -343,36 +403,45 @@ class N2OEmit:
             ratediffus = dd0[layer]
 
             # Gases produced today
-            n2oflux[layer] = max(0.0, n2onitrif[layer] + n2odenit[layer])
-            n2flux[layer] = max(0.0, n2flux[layer])
-            noflux[layer] = max(0.0, noflux[layer])
+            n2oflux[layer] = r32(max(0.0, r32(r32(n2onitrif[layer]) + r32(n2odenit[layer]))))
+            n2flux[layer] = r32(max(0.0, r32(n2flux[layer])))
+            noflux[layer] = r32(max(0.0, r32(noflux[layer])))
 
-            self.n2o_soil[layer] = self.n2o_soil[layer] + n2oflux[layer]
-            self.n2_soil[layer] = self.n2_soil[layer] + n2flux[layer]
-            self.no_soil[layer] = self.no_soil[layer] + noflux[layer]
+            self.n2o_soil[layer] = r32(r32(self.n2o_soil[layer]) + r32(n2oflux[layer]))
+            self.n2_soil[layer] = r32(r32(self.n2_soil[layer]) + r32(n2flux[layer]))
+            self.no_soil[layer] = r32(r32(self.no_soil[layer]) + r32(noflux[layer]))
 
-            n2o_diffused = self.n2o_soil[layer] * ratediffus
-            n2_diffused = self.n2_soil[layer] * ratediffus
-            no_diffused = self.no_soil[layer] * ratediffus
+            n2o_diffused = r32(r32(self.n2o_soil[layer]) * r32(ratediffus))
+            n2_diffused = r32(r32(self.n2_soil[layer]) * r32(ratediffus))
+            no_diffused = r32(r32(self.no_soil[layer]) * r32(ratediffus))
 
-            if layer == 1:
+            if r32(layer) == 1:
                 n2o.n2o_emitted = n2o_diffused
                 n2o.n2_emitted = n2_diffused
                 n2o.no_emitted = no_diffused
             else:
-                self.n2o_soil[layer - 1] = self.n2o_soil[layer - 1] + n2o_diffused
-                self.n2_soil[layer - 1] = self.n2_soil[layer - 1] + n2_diffused
-                self.no_soil[layer - 1] = self.no_soil[layer - 1] + no_diffused
+                self.n2o_soil[r32(r32(layer) - 1)] = r32(
+                    r32(self.n2o_soil[layer - 1]) + r32(n2o_diffused)
+                )
+                self.n2_soil[r32(r32(layer) - 1)] = r32(
+                    r32(self.n2_soil[layer - 1]) + r32(n2_diffused)
+                )
+                self.no_soil[r32(r32(layer) - 1)] = r32(
+                    r32(self.no_soil[layer - 1]) + r32(no_diffused)
+                )
 
-            self.n2o_soil[layer] = self.n2o_soil[layer] - n2o_diffused
-            self.n2_soil[layer] = self.n2_soil[layer] - n2_diffused
-            self.no_soil[layer] = self.no_soil[layer] - no_diffused
+            self.n2o_soil[layer] = r32(r32(self.n2o_soil[layer]) - r32(n2o_diffused))
+            self.n2_soil[layer] = r32(r32(self.n2_soil[layer]) - r32(n2_diffused))
+            self.no_soil[layer] = r32(r32(self.no_soil[layer]) - r32(no_diffused))
 
-            tngsoil = tngsoil + self.n2o_soil[layer] + self.n2_soil[layer] + self.no_soil[layer]
+            tngsoil = r32(
+                r32(r32(r32(tngsoil) + r32(self.n2o_soil[layer])) + r32(self.n2_soil[layer]))
+                + r32(self.no_soil[layer])
+            )
 
-        n2o.cn2o_emitted = n2o.cn2o_emitted + n2o.n2o_emitted
-        n2o.cn2_emitted = n2o.cn2_emitted + n2o.n2_emitted
-        n2o.cno_emitted = n2o.cno_emitted + n2o.no_emitted
+        n2o.cn2o_emitted = r32(r32(n2o.cn2o_emitted) + r32(n2o.n2o_emitted))
+        n2o.cn2_emitted = r32(r32(n2o.cn2_emitted) + r32(n2o.n2_emitted))
+        n2o.cno_emitted = r32(r32(n2o.cno_emitted) + r32(n2o.no_emitted))
 
         n2o.n2oflux = n2oflux
         n2o.n2flux = n2flux

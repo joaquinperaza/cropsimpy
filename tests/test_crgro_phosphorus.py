@@ -6,7 +6,6 @@ from zipfile import ZipFile
 import pytest
 from conftest import DATA, INPUTS
 from reference.phosphorus import BALANCES, check_balance, check_session
-from reference.report_differences import PendingDifference, exceeds
 from reference.validate_soybean import Inputs, difference
 
 from cropsimpy.core.session import Session
@@ -81,20 +80,9 @@ def test_summary_and_p_stress(case):
         assert max(row["PST1A"] for row in result.plant_p) > 0
 
 
-# One uptake on 1979-280 in the irrigated, 12 mg/kg variant. The plant prints
-# the total twice, at different resolutions, and SoilPi prints its distribution.
-# Keep individual limits separate from the original 189-treatment inventory.
-PENDING = {
-    ("PlantP.OUT", "PUPD"): ("0.0040", 0.002431134166384134),
-    ("PlantP.OUT", "PTDD"): ("0.00", 0.006431134166384134),
-    ("SoilPi.OUT", "PUP4D"): ("0.000", 0.0006660765009313509),
-    ("SoilPi.OUT", "PUP5D"): ("0.000", 0.0006829830896067601),
-}
-
-
-def compare_daily(case):
+def test_daily_phosphorus_parity(case):
+    """All daily plant and soil fields, including uptake in each rooted layer."""
     ref, results = case
-    pending = {}
     compared = 0
     for name, attr in DAILY.items():
         tables = read_out_text(ref / name)
@@ -105,34 +93,38 @@ def compare_daily(case):
                 day = int(expected["YEAR"]) * 1000 + int(expected["DOY"])
                 for key, text in expected.items():
                     compared += 1
-                    status, error, _ = difference(text, actual[key], key)
-                    if status in ("match", "difference"):
-                        continue
-                    where = (ref.name, n, day, name, key, text, actual[key], status)
-                    assert status in ("over_5pct", "from_zero"), where
-                    assert (ref.name, n, day) == ("12", 1, 1979280), where
-                    assert (name, key) in PENDING and (name, key) not in pending, where
-                    printed, limit = PENDING[name, key]
-                    assert text == printed and not exceeds(error, limit), where
-                    pending[name, key] = where
+                    status, _, _ = difference(text, actual[key], key)
+                    assert status in ("match", "difference"), (
+                        ref.name,
+                        n,
+                        day,
+                        name,
+                        key,
+                        text,
+                        actual[key],
+                        status,
+                    )
     assert compared == 45_672
-    return pending
 
 
-@pytest.fixture(scope="module")
-def daily_differences(cases):
-    return {ppm: compare_daily(case) for ppm, case in cases.items()}
-
-
-def test_no_new_or_larger_daily_differences(daily_differences):
-    assert daily_differences[1] == {}
-    assert daily_differences[12].keys() <= PENDING.keys()
-
-
-@pytest.mark.xfail(strict=True, raises=PendingDifference, reason="UFGA7901 P uptake at 12 ppm")
-def test_phosphorus_uptake_parity(daily_differences):
-    if daily_differences[12]:
-        raise PendingDifference(list(daily_differences[12].values()))
+def test_phosphorus_uptake_parity(cases):
+    """Irrigated 12 mg/kg treatment, including the small uptake on 1979-280."""
+    ref, results = cases[12]
+    for name, fields in (
+        ("PlantP.OUT", ("PUPD", "PTDD")),
+        ("SoilPi.OUT", ("PUP4D", "PUP5D")),
+    ):
+        expected = read_out_text(ref / name)[0][-1]
+        simulated = getattr(results[0], DAILY[name])
+        for row, actual in zip(expected, simulated, strict=True):
+            for field in fields:
+                assert difference(row[field], actual[field], field)[0] == "match", (
+                    name,
+                    row["DOY"],
+                    field,
+                    row[field],
+                    actual[field],
+                )
 
 
 @pytest.mark.parametrize("name", BALANCES)

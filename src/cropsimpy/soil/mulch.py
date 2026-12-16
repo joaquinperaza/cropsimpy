@@ -8,7 +8,9 @@ Fortran source: ``Soil/Mulch/MULCHLAYER.for`` (``MULCHLAYER``), ``Soil/Mulch/MUL
 """
 
 from dataclasses import dataclass
-from math import exp
+
+from cropsimpy.core import precision
+from cropsimpy.core.precision import rounded as r32
 
 
 @dataclass
@@ -37,19 +39,24 @@ def mulchlayer(mulch: Mulch) -> None:
     am = mulch.mulch_am
 
     # Fraction of the surface covered by the mulch.
-    mulchcover = 1.0 - exp(-am * 1.0e-5 * mulchmass)
+    mulchcover = r32(1.0 - precision.exp(r32(r32(r32(-am) * r32(1e-05)) * r32(mulchmass))))
 
     # Thickness: the residue is stacked in layers, each as thick as a single residue piece.
     mulchthick = 0.0
     athick = 1.5
     xmass = mulchmass
     surf = mulchcover
-    while surf > 0.01:
-        xmass = xmass - surf / (am * 1.0e-5)
-        surf = surf * (1.0 - exp(-am * 1.0e-5 * xmass / surf))
-        mulchthick = mulchthick + surf * athick
+    while r32(surf) > r32(0.01):
+        xmass = r32(r32(xmass) - r32(r32(surf) / r32(r32(am) * r32(1e-05))))
+        surf = r32(
+            r32(surf)
+            * r32(
+                1.0 - precision.exp(r32(r32(r32(r32(-am) * r32(1e-05)) * r32(xmass)) / r32(surf)))
+            )
+        )
+        mulchthick = r32(r32(mulchthick) + r32(r32(surf) * r32(athick)))
 
-    mulch.mulchalb = 0.45
+    mulch.mulchalb = r32(0.45)
     mulch.mulchcover = mulchcover
     mulch.mulchthick = mulchthick
 
@@ -83,10 +90,10 @@ class MulchWater:
             return
         if carry:
             mulchsat = mulch.mulchsat
-        elif mulch.mulchmass > 0.0:
+        elif r32(mulch.mulchmass) > 0.0:
             # The initial mulch is half saturated.
-            mulchsat = mulch.mul_watfac * 1.0e-4 * mulch.mulchmass
-            self.mulchwat = mulchsat / 2.0
+            mulchsat = r32(r32(r32(mulch.mul_watfac) * r32(0.0001)) * r32(mulch.mulchmass))
+            self.mulchwat = r32(r32(mulchsat) / 2.0)
         else:
             self.mulchwat = 0.0
             mulchsat = 0.0
@@ -104,11 +111,11 @@ class MulchWater:
         mulchevap = mulch.mulchevap
         watfac = mulch.mul_watfac
 
-        mulchsat = watfac * 1.0e-4 * mulchmass  # mm H2O
+        mulchsat = r32(r32(r32(watfac) * r32(0.0001)) * r32(mulchmass))  # mm H2O
 
         # New residues are assumed to come half saturated.
-        if mulch.newmulch > 1.0e-6:
-            self.reswatadd = 0.5 * watfac * 1.0e-4 * mulch.newmulch
+        if r32(mulch.newmulch) > r32(1e-06):
+            self.reswatadd = r32(r32(r32(0.5 * r32(watfac)) * r32(0.0001)) * r32(mulch.newmulch))
             mulch.newmulch = 0.0
             mulch.newmulchwat = self.reswatadd
         else:
@@ -116,15 +123,16 @@ class MulchWater:
             mulch.newmulch = 0.0
             mulch.newmulchwat = 0.0
 
-        if mulchmass > 0.01 and watavl > 0.0:
+        if r32(mulchmass) > r32(0.01) and r32(watavl) > 0.0:
             # What the mulch can still take, allowing for yesterday's evaporation.
-            deficit = (
-                mulchsat - (self.mulchwat + self.reswatadd) + min(self.mulchwat * 0.85, mulchevap)
+            deficit = r32(
+                r32(r32(mulchsat) - r32(r32(self.mulchwat) + r32(self.reswatadd)))
+                + r32(min(r32(r32(self.mulchwat) * r32(0.85)), r32(mulchevap)))
             )
             # Only the rain that falls on the covered part of the surface can be intercepted.
-            mulwatavl = watavl * mulchcover
-            self.mulwatadd = max(min(deficit, mulwatavl), 0.0)
-            self.nrain = max(watavl - self.mulwatadd, 0.0)
+            mulwatavl = r32(r32(watavl) * r32(mulchcover))
+            self.mulwatadd = r32(max(r32(min(r32(deficit), r32(mulwatavl))), 0.0))
+            self.nrain = r32(max(r32(r32(watavl) - r32(self.mulwatadd)), 0.0))
             watavl = self.nrain
         else:
             self.mulwatadd = 0.0
@@ -136,10 +144,13 @@ class MulchWater:
     def integr(self, mulch: Mulch) -> None:
         if self.meinf not in ("R", "S", "M"):
             return
-        self.mulchwat = self.mulchwat + self.mulwatadd + self.reswatadd - mulch.mulchevap
-        if self.mulchwat < 1.0e-4:
+        self.mulchwat = r32(
+            r32(r32(r32(self.mulchwat) + r32(self.mulwatadd)) + r32(self.reswatadd))
+            - r32(mulch.mulchevap)
+        )
+        if r32(self.mulchwat) < r32(0.0001):
             self.mulchwat = 0.0
-        self.cnrain = self.cnrain + self.nrain
+        self.cnrain = r32(r32(self.cnrain) + r32(self.nrain))
         mulch.mulchwat = self.mulchwat
 
 
@@ -150,25 +161,32 @@ def mulch_evap(mulch: Mulch, eos: float) -> tuple[float, float]:
     the potential evaporation that is left for the soil under it, both in mm/d.
     """
     mulchmass = mulch.mulchmass
-    if mulchmass > 0.1:
+    if r32(mulchmass) > r32(0.1):
         mulchcover = mulch.mulchcover
         mulchwat = mulch.mulchwat
         am = mulch.mulch_am
         extfac = mulch.mul_extfac
 
         # Mulch area index: area of residue per unit of covered ground.
-        mai = am * 1.0e-5 * mulchmass / mulchcover if mulchcover > 1.0e-6 else 0.0
+        mai = (
+            r32(r32(r32(r32(am) * r32(1e-05)) * r32(mulchmass)) / r32(mulchcover))
+            if r32(mulchcover) > r32(1e-06)
+            else 0.0
+        )
 
         # Potential evaporation from the mulch, limited by the water it holds.
-        eom = eos * (1.0 - exp(-extfac * mai))
-        em2 = min(eom, mulchwat * 0.85)
-        em2 = max(em2, 0.0) * mulchcover
+        eom = r32(r32(eos) * r32(1.0 - precision.exp(r32(r32(-extfac) * r32(mai)))))
+        em2 = r32(min(r32(eom), r32(r32(mulchwat) * r32(0.85))))
+        em2 = r32(r32(max(r32(em2), 0.0)) * r32(mulchcover))
 
         # Potential soil evaporation: what the mulch did not use, but not more than what
         # reaches the soil through the mulch and beside it.
-        eos2 = eos - em2
-        eos3 = eos * exp(-extfac * mai) * mulchcover + eos * (1.0 - mulchcover)
-        eos3 = min(eos2, eos3)
+        eos2 = r32(r32(eos) - r32(em2))
+        eos3 = r32(
+            r32(r32(r32(eos) * precision.exp(r32(r32(-extfac) * r32(mai)))) * r32(mulchcover))
+            + r32(r32(eos) * r32(1.0 - r32(mulchcover)))
+        )
+        eos3 = r32(min(r32(eos2), r32(eos3)))
 
         em = em2
         eos = eos3

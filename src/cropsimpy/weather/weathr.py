@@ -366,6 +366,7 @@ class Weathr:
         rseed1: int = 2150,
         control: Control | None = None,
         generated: Weather | None = None,
+        real: bool = False,
     ) -> None:
         """Set up the module (the ``RUNINIT`` phase of the first run).
 
@@ -381,6 +382,7 @@ class Weathr:
         of the ensemble, for ``G``.
         """
         self.control = control if control is not None else Control()
+        self._real = real
         # The variables of WEATHR that a method does not set keep the value of a program that
         # starts: zero, as the static memory of the Fortran. With generated weather the dew
         # point, the wind, the vapor pressure, the ozone and the elevation are never set.
@@ -561,7 +563,7 @@ class Weathr:
 
         doy = yrsim % 1000
         v.yrdoy = yrsim
-        v.dayl, v.dec, v.sndn, v.snup = daylen(doy, v.xlat)
+        v.dayl, v.dec, v.sndn, v.snup = self._daylen(doy, v.xlat)
         v.co2 = self.co2val.seasinit(yrsim, self.cco2)
         if self.wthmod is not None:
             # Read again, with the dates of a seasonal run moved to the season; no change today.
@@ -800,12 +802,12 @@ class Weathr:
             self._generate(yrdoy, yrsim, self._climate_name())
         v.yrdoy = yrdoy
         doy = v.yrdoy % 1000
-        v.dayl, v.dec, v.sndn, v.snup = daylen(doy, v.xlat)
+        v.dayl, v.dec, v.sndn, v.snup = self._daylen(doy, v.xlat)
         v.twilen = twilight(doy, v.xlat)
         v.co2 = self.co2val.rate(v.yrdoy, v.dco2)
         # Adjust the daily weather data, if weather modification is requested.
         if self.wthmod is not None:
-            yrend = self.wthmod.rate(v.yrdoy, v, self.fileww, control)
+            yrend = self.wthmod.rate(v.yrdoy, v, self.fileww, control, real=self._real)
             if yrend > 0:
                 self.yrend = yrend
         v.cpred += v.rain
@@ -1165,8 +1167,76 @@ class Weathr:
     # ------------------------------------------------------------------------------------------
     # The variables derived from the daily values
 
+    def _daylen(self, doy: int, xlat: float) -> tuple[float, float, float, float]:
+        """Use the active crop's arithmetic when a sequence reuses the weather module."""
+        if self._real:
+            from cropsimpy.weather._real import daylen_real
+
+            return daylen_real(doy, xlat)
+        return daylen(doy, xlat)
+
     def _derive(self, doy: int) -> None:
         """Compute the variables derived from the daily record (the end of ``WEATHR``)."""
+        v = self.vars
+        if self._real:
+            self._derive_real()
+        else:
+            self._derive_standard()
+        if v.par <= 0.0:
+            v.par = 2.0 * v.srad
+
+        if self._real:
+            from cropsimpy.core.fortran import single
+
+            v.srad = single(v.srad)
+        sign = 1.0 if v.xlat >= 0.0 else -1.0
+        v.ta = v.tav - sign * (v.tamp / 2) * cos((doy - 20.0) * RAD_WEATHR)
+        # What the modules see if a later day has no weather (WEATHR returns before it sets
+        # WEATHER).
+        self._saved = (v.srad, v.tmax, v.tmin, v.rain, v.tdew, v.windsp, v.par, v.rhum, v.vapr,
+                       v.dco2, v.ozon7)  # fmt: skip
+
+    def _derive_real(self) -> None:
+        """Use DSSAT REAL in the hourly inputs of the CROPGRO energy balance."""
+        from cropsimpy.core.fortran import single
+        from cropsimpy.weather._real import (
+            S0N,
+            calc_tdew_real,
+            hourly_real,
+            radiation_real,
+            wind_real,
+        )
+
+        v = self.vars
+        v.windrun = v.windsp
+        v.nowind = v.windrun <= 0.0
+        v.windsp = wind_real(v.windrun, v.windht)
+        v.notdew = v.tdew <= -90.0
+        if v.notdew:
+            v.tdew = calc_tdew_real(v.tmin, v.rhum) if v.rhum > 0.01 else v.tmin
+        v.tairhr[:], v.tavg, v.tday = hourly_real(v.dayl, v.sndn, v.snup, v.tmax, v.tmin)
+        v.tgroav, v.tgrody = v.tavg, v.tday
+        v.s0n = S0N
+        (
+            v.azzon[:],
+            v.beta[:],
+            v.parhr[:],
+            v.frdifp[:],
+            v.radhr[:],
+            v.frdifr[:],
+            v.clouds,
+            v.isinb,
+        ) = radiation_real(v.dayl, v.dec, v.xlat, v.srad, v.par, v.sndn, v.snup)
+        v.co2 = single(v.co2)
+        v.tmax = single(v.tmax)
+        v.tmin = single(v.tmin)
+        v.tdew = single(v.tdew)
+        v.windht = single(v.windht)
+        v.vapr = single(v.vapr)
+        v.rhum = single(v.rhum)
+
+    def _derive_standard(self) -> None:
+        """Daily variables and hourly light in the default arithmetic."""
         v = self.vars
         v.clouds, v.isinb, v.s0n = solar(v.dayl, v.dec, v.srad, v.xlat)
 
@@ -1247,15 +1317,6 @@ class Weathr:
         v.tday = tday / float(nday)
         v.tgrody = v.tday
         v.tgroav = v.tavg
-        if v.par <= 0.0:
-            v.par = 2.0 * v.srad
-
-        sign = 1.0 if v.xlat >= 0.0 else -1.0
-        v.ta = v.tav - sign * (v.tamp / 2) * cos((doy - 20.0) * RAD_WEATHR)
-        # What the modules see if a later day has no weather (WEATHR returns before it sets
-        # WEATHER).
-        self._saved = (v.srad, v.tmax, v.tmin, v.rain, v.tdew, v.windsp, v.par, v.rhum, v.vapr,
-                       v.dco2, v.ozon7)  # fmt: skip
 
     def daily_output(self, yrdoy: int, das: int) -> dict[str, float]:
         """Return the values of the variables DSSAT writes to ``Weather.OUT`` for a day.

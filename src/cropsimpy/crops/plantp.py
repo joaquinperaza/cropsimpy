@@ -49,6 +49,7 @@ from typing import Any
 from cropsimpy.core.dates import timdif, yr_doy
 from cropsimpy.core.fortran import NL, f_fmt, single
 from cropsimpy.core.messages import info, warning
+from cropsimpy.core.precision import crop_real
 from cropsimpy.crops.genotype import Species
 
 # The codes under which the reader of the species file keeps the rows of its *PHOSPHORUS
@@ -117,8 +118,12 @@ def p_ipplnt(species: Species) -> PlantPParameters:
             "phosphorus of this crop and stops"
         )
 
+    # P_IPPLNT reads the species table as REAL. Keep the original precision
+    # when PValue takes the difference between consecutive stage targets.
+    f = single if crop_real() else float
+
     def row(code: str, size: int = 3) -> list[float]:
-        values = list(coefficients.get(code, []))[:size]
+        values = [f(value) for value in coefficients.get(code, [])[:size]]
         return [0.0, *values, *([0.0] * (size - len(values)))]
 
     p = PlantPParameters(*(row(code) for code in PHOSPHORUS_ROWS))
@@ -736,11 +741,13 @@ class PPlant:
         p_uptake(self, self.n2p_min, pcnveg, rlv, spi_avail, soilprop)
         p_partition(self)
 
-        # P of the plant components, kg/ha
-        self.pshut_kg = single(self.pshut_kg + self.deltpshut)
-        self.proot_kg = single(self.proot_kg + self.deltproot)
-        self.pshel_kg = single(self.pshel_kg + self.deltpshel)
-        self.pseed_kg = single(self.pseed_kg + self.deltpseed)
+        # P_Partition returns REAL increments. Store them at that precision
+        # before adding to the existing pools to avoid a fused rounding step.
+        f = single if crop_real() else float
+        self.pshut_kg = single(self.pshut_kg + f(self.deltpshut))
+        self.proot_kg = single(self.proot_kg + f(self.deltproot))
+        self.pshel_kg = single(self.pshel_kg + f(self.deltpshel))
+        self.pseed_kg = single(self.pseed_kg + f(self.deltpseed))
         self.pplant_kg += self.puptakeprof
 
         # P concentrations, fractions
@@ -751,35 +758,36 @@ class PPlant:
         self.pconc_plant = single(self.pplant_kg / plant_kg) if plant_kg > 0.0 else 0.0
 
         # Vegetative P concentration, for the N:P ratio
-        if self.shut_kg + self.root_kg > 1.0e-6:
-            self.pconc_veg = (
-                (self.pconc_shut * self.shut_kg + self.pconc_root * self.root_kg)
-                / (self.shut_kg + self.root_kg)
-                * 100.0
-            )
+        veg_mass = f(self.shut_kg + self.root_kg)
+        if veg_mass > 1.0e-6:
+            shoot_p = f(self.pconc_shut * self.shut_kg)
+            root_p = f(self.pconc_root * self.root_kg)
+            self.pconc_veg = f(f(f(shoot_p + root_p) / veg_mass) * 100.0)
 
         # The P stress ratio. DSSAT-CSM, compiled to trap them, stops at a division by zero
         # (an optimum concentration equal to the minimum) and at an invalid operation.
-        span = self.pconc_shut_opt - self.pconc_shut_min
+        # Near the threshold, both subtractions affect the next day's photosynthesis.
+        span = f(self.pconc_shut_opt - self.pconc_shut_min)
         if span == 0.0:
             raise FloatingPointError(
                 "P_Plant: the optimum P concentration of the shoot equals its minimum "
                 f"({self.pconc_shut_opt}): DSSAT-CSM stops with a floating point exception"
             )
-        self.pstress_ratio = min(1.0, (self.pconc_shut - self.pconc_shut_min) / span)
+        above_minimum = f(self.pconc_shut - self.pconc_shut_min)
+        self.pstress_ratio = min(1.0, f(above_minimum / span))
 
         # Photosynthesis
         if self.pstress_ratio >= p.sratphoto:
             self.pstres1 = 1.0
         elif p.sratphoto > self.pstress_ratio > 1.0e-6:
-            self.pstres1 = self.pstress_ratio / p.sratphoto
+            self.pstres1 = f(self.pstress_ratio / p.sratphoto)
         else:
             self.pstres1 = 0.0
         # Partitioning
         if self.pstress_ratio >= p.sratpart:
             self.pstres2 = 1.0
         elif p.sratpart > self.pstress_ratio > 1.0e-6:
-            self.pstres2 = self.pstress_ratio / p.sratpart
+            self.pstres2 = f(self.pstress_ratio / p.sratpart)
         else:
             self.pstres2 = 0.0
 

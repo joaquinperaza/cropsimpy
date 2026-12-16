@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any
 
 from cropsimpy.core.dates import incyd, yr_doy
 from cropsimpy.core.fortran import NL, a_fmt, f_fmt, i_fmt, nint, single, tab
+from cropsimpy.core.precision import crop_real
 from cropsimpy.soil.formats import report_text
 from cropsimpy.soil.nbalance import SoilNBalSum
 
@@ -579,13 +580,15 @@ class SoilNoBalC:
         """
         nlayr = c.soilprop.nlayr
         mnr, imm = c.mnr, c.imm
-        tminer = mnr[0]
-        timmob = imm[0]
+        # SoilNoBal_C retains the surface term and sums layers before days.
+        f = single if crop_real() else float
+        tminer = f(mnr[0])
+        timmob = f(imm[0])
         for layer in range(1, nlayr + 1):
-            tminer = tminer + mnr[layer]
-            timmob = timmob + imm[layer]
-        self.cumminer = self.cumminer + tminer
-        self.cumimmob = self.cumimmob + timmob
+            tminer = f(tminer + f(mnr[layer]))
+            timmob = f(timmob + f(imm[layer]))
+        self.cumminer = f(self.cumminer + tminer)
+        self.cumimmob = f(self.cumimmob + timmob)
 
         if self.daily_table:
             cumsenn = c.cumsenn
@@ -722,26 +725,27 @@ class CenturyNBalSum(SoilNBalSum):
         add = {"HRNH": nobal.harvresn, "RESNC": cumresn, "NICM": amtfer, "SNNTC": soilorg.cumsenn}
         sub = {code: base[code] for code in ("NLCM", "TDFC", "NUCM", "NGasC", "RNRO")}
         miner = {"NMNC": nobal.cumminer, "NIMC": nobal.cumimmob}
-        total_sub = 0.0
-        for value in sub.values():
-            total_sub = total_sub + value
-        total_state = 0.0
-        for value in state.values():
-            total_state = total_state + value
-        total_state_init = 0.0
-        for value in state_init.values():
-            total_state_init = total_state_init + value
-        bal_inorganic = (
-            state["NIAD"]
-            - state_init["NIAD"]
-            - (add["NICM"] + miner["NMNC"])
-            + (total_sub + miner["NIMC"])
+        f = single if crop_real() else float
+
+        def total(*values: float) -> float:
+            amount = 0.0
+            for value in values:
+                amount = f(amount + f(value))
+            return amount
+
+        # SoilNBalSum sums all six pools before subtracting inorganic N.
+        # Changing this order loses REAL rounding at the scale of the passive pool.
+        bal_inorganic = total(
+            state["NIAD"],
+            -state_init["NIAD"],
+            -total(add["NICM"], miner["NMNC"]),
+            total(*sub.values(), miner["NIMC"]),
         )
-        bal_organic = (
-            (total_state - state["NIAD"])
-            - (total_state_init - state_init["NIAD"])
-            - (add["HRNH"] + add["RESNC"] + add["SNNTC"] + miner["NIMC"])
-            + miner["NMNC"]
+        bal_organic = total(
+            total(*state.values(), -state["NIAD"]),
+            -total(*state_init.values(), -state_init["NIAD"]),
+            -total(add["HRNH"], add["RESNC"], add["SNNTC"], miner["NIMC"]),
+            miner["NMNC"],
         )
         # The balance of SoilNiBal, the inorganic part of SNBAL (see SoilNBalSum)
         inorganic_balance = base["InNBal"]

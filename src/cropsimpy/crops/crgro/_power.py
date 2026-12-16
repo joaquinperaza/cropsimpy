@@ -1,11 +1,12 @@
-"""Single-precision x**0.5 for CROPGRO's nonnegative PODCOMP discriminant.
+"""REAL powers and exponentials for CROPGRO on the DSSAT reference image.
 
-This reproduces the positive-input path of the Arm scalar powf algorithm.
+This reproduces the positive-input path of the Arm scalar powf and expf algorithms.
 DSSAT-CSM 4.8.6.4 on the reference Linux image uses powf here. Rounding
 the binary64 square root to REAL can give a different final bit.
 The coefficients are hexadecimal binary64 numbers, independent of model data.
 
 Arm optimized-routines, MIT license
+https://github.com/ARM-software/optimized-routines/blob/master/math/expf.c
 https://android.googlesource.com/platform/external/arm-optimized-routines/+/refs/tags/android-cts-13.0_r13/math/powf.c
 https://android.googlesource.com/platform/external/arm-optimized-routines/+/89ca9c3629eb6a62c28918db929a6fe80b141825/math/powf_log2_data.c
 https://android.googlesource.com/platform/external/arm-optimized-routines/+/89ca9c3629eb6a62c28918db929a6fe80b141825/math/exp2f_data.c
@@ -33,7 +34,7 @@ https://android.googlesource.com/platform/external/arm-optimized-routines/+/89ca
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
-from math import isfinite, ldexp
+from math import isfinite, isnan, ldexp
 from struct import Struct
 
 from cropsimpy.core.fortran import single
@@ -113,6 +114,11 @@ _EXP_BITS = (
 
 def pow_half_real(value: float) -> float:
     """Evaluate powf(value, 0.5) for nonnegative REAL, as in PODS.for."""
+    return pow_real(value, 0.5)
+
+
+def pow_real(value: float, power: float) -> float:
+    """PODS.for raises nonnegative stress factors to 0.5 and 1.3."""
     value = single(value)
     if value < 0.0:
         raise ValueError("negative PODCOMP discriminant")
@@ -135,12 +141,26 @@ def pow_half_real(value: float) -> float:
     a, b, c, d, e = _LOG_POLY
     upper = (a * residual + b) * (square * square)
     lower = (c * residual + d) * square + (e * residual + (logarithm + (exponent + offset)))
-    half_log = (upper + lower) * 0.5
+    return _exp2_real((upper + lower) * single(power))
 
+
+def exp_real(value: float) -> float:
+    """Evaluate expf for the REAL exponential responses in DEMAND and NUPTAK."""
+    value = single(value)
+    if isnan(value):
+        return value
+    if value > float.fromhex("0x1.62e42ep6"):
+        return float("inf")
+    if value < -float.fromhex("0x1.9fe368p6"):
+        return 0.0
+    return _exp2_real(value * float.fromhex("0x1.71547652b82fep+0"))
+
+
+def _exp2_real(logarithm: float) -> float:
     # Use nearest-even range reduction. All polynomial operations use
     # binary64, with a separate rounding at each multiplication and addition.
-    index = round(half_log * 32)
-    z = half_log - index / 32
+    index = round(logarithm * 32)
+    z = logarithm - index / 32
     scale = _DOUBLE.unpack(_WORD.pack(_EXP_BITS[index % 32] + (index << 47)))[0]
     a, b, c = _EXP_POLY
     correction = (a * z + b) * (z * z) + (c * z + 1.0)

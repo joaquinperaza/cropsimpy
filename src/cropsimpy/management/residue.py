@@ -23,7 +23,7 @@ from collections.abc import Sequence
 
 from cropsimpy.core.control import Control
 from cropsimpy.core.dates import add_years, timdif, to_yrdoy
-from cropsimpy.core.fortran import NL, as_written
+from cropsimpy.core.fortran import NL, as_written, single
 from cropsimpy.core.messages import warning
 from cropsimpy.management.experiment import AutomaticResidues, Residue
 from cropsimpy.soil.organic import ipsoil_restype
@@ -236,11 +236,17 @@ class OmPlace:
                     self.p_msg = True
         self.n_msg = n_msg
 
-    def rate(self, yrdoy: int, yrplt: int, nlayr: int, dlayr: Sequence[float]) -> OMAData:
+    def rate(
+        self, yrdoy: int, yrplt: int, nlayr: int, dlayr: Sequence[float], *, real: bool = False
+    ) -> OMAData:
         """Apply today's residues. Returns what is added to the soil today.
 
         ``yrplt`` is the planting date, -99 while it is not known.
         """
+        # OM_Place evaluates concentration, mass and incorporation in separate
+        # REAL operations. Rounding only at the end changes the N supply to
+        # SoilOrg even for a single application on the planting date.
+        f = single if real else float
         omadata = self.omadata
         iresi = self.iresi
         # Days after planting: zero before it. Without a planting date (-99) TIMDIF returns the
@@ -287,26 +293,28 @@ class OmPlace:
                     self.rip[i] = 0.0
 
                 # Divide the residue over soil and surface.
-                ressol = ressol + self.residue[i] * self.rip[i] / 100.0
-                ressrf = ressrf + self.residue[i] * (1.0 - self.rip[i] / 100.0)
+                amount = f(self.residue[i])
+                percent = f(self.rip[i])
+                surface = f(1.0 - f(percent / 100.0))
+                ressol = f(ressol + f(f(amount * percent) / 100.0))
+                ressrf = f(ressrf + f(amount * surface))
 
-                # Additional N added:
-                resnit = self.resn[i] / 100.0 * self.residue[i]  # kg[N]/ha
-                ressoln = ressoln + resnit * self.rip[i] / 100.0
-                ressrfn = ressrfn + resnit * (1.0 - self.rip[i] / 100.0)
+                # The percentage is converted before multiplication for N and P.
+                resnit = f(f(f(self.resn[i]) / 100.0) * amount)
+                ressoln = f(ressoln + f(f(resnit * percent) / 100.0))
+                ressrfn = f(ressrfn + f(resnit * surface))
 
-                respho = self.resp[i] / 100.0 * self.residue[i]  # kg[P]/ha
-                ressolp = ressolp + respho * self.rip[i] / 100.0
-                ressrfp = ressrfp + respho * (1.0 - self.rip[i] / 100.0)
+                respho = f(f(f(self.resp[i]) / 100.0) * amount)
+                ressolp = f(ressolp + f(f(respho * percent) / 100.0))
+                ressrfp = f(ressrfp + f(respho * surface))
 
-                # Additional lignin added:
-                reslign = self.reslignin[i] * self.residue[i]
-                ressollig = ressollig + reslign * self.rip[i] / 100.0
-                ressrflig = ressrflig + reslign * (1.0 - self.rip[i] / 100.0)
+                reslign = f(f(self.reslignin[i]) * amount)
+                ressollig = f(ressollig + f(f(reslign * percent) / 100.0))
+                ressrflig = f(ressrflig + f(reslign * surface))
 
                 # The incorporation depth and the type of residue: those of the last
                 # application of the day.
-                self.resdepth = self.resdep[i]
+                self.resdepth = f(self.resdep[i])
                 self.restype = self.restyp[i]
 
             # If it is not yet a residue application day, jump out of the loop.
@@ -325,17 +333,18 @@ class OmPlace:
             depth = 0.0
             for layer in range(1, nlayr + 1):
                 hold = depth  # Depth to top of layer
-                depth = depth + dlayr[layer]  # Depth to bottom of layer
+                thickness = f(dlayr[layer])
+                depth = f(depth + thickness)  # Depth to bottom of layer
                 if resdepth <= depth:
                     # Fraction of the residue added to this layer
-                    fr = (resdepth - hold) / resdepth
+                    fr = f(f(resdepth - hold) / resdepth)
                 else:
-                    fr = dlayr[layer] / resdepth
+                    fr = f(thickness / resdepth)
 
-                reswt[layer] = ressol * fr
-                rese[layer] = rese[layer] + ressoln * fr  # kg[N]/ha
-                resp[layer] = resp[layer] + ressolp * fr  # kg[P]/ha
-                reslig[layer] = reslig[layer] + ressollig * fr  # lignin
+                reswt[layer] = f(ressol * fr)
+                rese[layer] = f(rese[layer] + f(ressoln * fr))  # kg[N]/ha
+                resp[layer] = f(resp[layer] + f(ressolp * fr))  # kg[P]/ha
+                reslig[layer] = f(reslig[layer] + f(ressollig * fr))  # lignin
 
                 # If there are no more soil layers over which to distribute the residue,
                 # jump out of the loop.
@@ -345,9 +354,9 @@ class OmPlace:
             self.resdepth = 0.0
             self.resmixperc = 0.0
 
-        omadata.cumreswt = omadata.cumreswt + ressol + ressrf
-        omadata.cumresn = omadata.cumresn + ressoln + ressrfn
-        omadata.cumresp = omadata.cumresp + ressolp + ressrfp
+        omadata.cumreswt = f(f(omadata.cumreswt + ressol) + ressrf)
+        omadata.cumresn = f(f(omadata.cumresn + ressoln) + ressrfn)
+        omadata.cumresp = f(f(omadata.cumresp + ressolp) + ressrfp)
 
         omadata.resdepth = self.resdepth
         omadata.restype = self.restype

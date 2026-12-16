@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 from conftest import DATA, INPUTS
-from reference.report_differences import PendingDifference, classify, diagnostics, known_differences
+from reference.report_differences import diagnostics
 from reference.validate_soybean import Inputs, difference, open_reports, read_reference, validate
 
 from cropsimpy.core.fortran import single
@@ -142,9 +142,6 @@ def test_canola_cross_year_measurements(name, provided):
     assert {k: result.evaluate[k] for k in measured} == measured
 
 
-KNOWN, _ = known_differences(REFERENCES)
-
-
 @pytest.fixture(scope="module")
 def comparison(tmp_path_factory):
     """Run the full numeric comparison, including the soil and gas reports."""
@@ -165,35 +162,14 @@ def comparison(tmp_path_factory):
     for report, counts in totals.items():
         assert not counts["missing_rows"] and not counts["extra_rows"], (report, counts)
         assert not counts["unavailable"], (report, counts)
+    for report in ("PlantGro", "PlantN", "PlantC"):
+        assert totals[report]["mismatches"] == 0, (report, totals[report])
     with (out / "large.csv").open() as daily, (out / "seasonal.csv").open() as seasonal:
-        pending, regressions = classify([*csv.DictReader(daily), *csv.DictReader(seasonal)], KNOWN)
-    assert sum(map(len, pending.values())) + len(regressions) == sum(
-        counts["large"] for counts in totals.values()
-    )
-    return pending, regressions
+        rows = [*csv.DictReader(daily), *csv.DictReader(seasonal)]
+    violations = [row for row in rows if row["status"] not in {"match", "difference"}]
+    assert len(violations) == sum(counts["large"] for counts in totals.values())
+    return violations
 
 
-def test_recorded_soil_model_matches_each_filex():
-    """Keep a soil residual with the model actually selected for that treatment."""
-    models = {}
-    for name in CASES:
-        experiment = Experiment.from_filex(REFERENCES / name / f"{name}.CNX")
-        for treatment in experiment.treatments:
-            method = experiment.simulation_control(treatment.sm).methods.mesom
-            models[name, str(treatment.n)] = {"G": "Godwin", "P": "CENTURY"}[method]
-    for (name, number, *_), (group, _, _) in KNOWN.items():
-        assert group.split("-")[1] == models[name, number], (name, number, group)
-
-
-def test_canola_no_new_or_larger_differences(comparison):
-    _, regressions = comparison
-    assert not regressions, "\n".join(regressions[:20])
-
-
-@pytest.mark.parametrize("group", sorted({value[0] for value in KNOWN.values()}))
-@pytest.mark.xfail(strict=True, raises=PendingDifference, reason="Remaining DSSAT soil differences")
-def test_canola_soil_parity(comparison, group):
-    """Only recorded and bounded cells may reach this expected failure."""
-    pending, _ = comparison
-    if pending[group]:
-        raise PendingDifference("\n".join(diagnostics(row) for row in pending[group]))
+def test_canola_every_numeric_report_meets_tolerance(comparison):
+    assert not comparison, "\n".join(diagnostics(row) for row in comparison[:20])

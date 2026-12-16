@@ -23,8 +23,7 @@ if TYPE_CHECKING:
 def _carbon_supply(s: State, real: Callable[[float], float]) -> None:
     """CROPGRO carbon supply before DEMAND, in source order.
 
-    The coupled pools are double precision. The same operations can be
-    verified with `single` on the hourly inputs stored by Fortran.
+    Round each intermediate before subtracting respiration or pest losses.
     """
     reserves = real(real(s.wcrst) + real(s.wcrrt))
     reserves = real(reserves + real(s.wcrsh))
@@ -45,8 +44,7 @@ def _reserve_nodule_carbon(s: State, real: Callable[[float], float]) -> None:
 
     CROPGRO first adds mobilized N to the available pool. Reassociating
     (NDMREP - NAVL) - NMINEA can hide a real deficit at the last bit.
-    The coupled model keeps continuous pools in double precision. Passing
-    `single` replays a DSSAT call at REAL storage precision.
+    In particular, the sum entering the comparison is stored as REAL.
     """
     carbon, nitrogen = real(s.pgavl), real(s.navl)
     mined, fraction = real(s.nminea), real(0.16)
@@ -85,19 +83,14 @@ def _reserve_nodule_carbon(s: State, real: Callable[[float], float]) -> None:
     s.ctonod = real(min(reserve, s.cavveg) + s.ctonodr)
 
 
-def _pod_supply(s: State, real: Callable[[float], float]) -> float | None:
+def _pod_supply(s: State, real: Callable[[float], float]) -> None:
     """Charge the nodule carbon cost and credit fixed N once, before PODS."""
     if s.iswnit != "Y" or s.iswsym == "U":
         need = real(s.ndmrep + s.ndmveg)
         s.nfixn = max(0.0, real(need - s.navl))
         s.cnod = real(real(s.rfixn * s.nfixn) / real(0.16))
     s.pgavl = max(0.0, real(s.pgavl - s.cnod))
-    # The seed-set decision can depend on rounding each addend to REAL.
-    navl_real = None
-    if s.iswnit == "Y" and s.nfixn > 0.0:
-        navl_real = single(single(s.navl) + single(s.nfixn))
     s.navl = real(s.navl + s.nfixn)
-    return navl_real
 
 
 def _vegetative_supply(s: State, real: Callable[[float], float]) -> None:
@@ -126,80 +119,98 @@ def balance(
     """Integrate the daily carbon and nitrogen budgets in CROPGRO order."""
     if s.das >= s.nveg0:
         s.navl = 0.0
-        _carbon_supply(s, float)
-        # DEMAND receives the carbon balance after maintenance as a REAL.
-        # Preserve this boundary for PODS without changing the amount spent
-        # on mineral uptake, remobilisation and symbiotic fixation.
-        carbon_at_demand = s.pgavl
+        _carbon_supply(s, single)
         demand(s, Phase.INTEGR)
         if s.yrdoy == s.yrend:
             return
-        if s.sdnpl > 0.0001:
-            s.navl = max(s.sdnpl * s.dtx / 7.0, 0.0)
-            s.sdnpl = s.sdnpl - s.navl
+        if s.sdnpl > single(0.0001):
+            s.navl = max(single(single(s.sdnpl * s.dtx) / 7.0), 0.0)
+            s.sdnpl = single(s.sdnpl - s.navl)
         else:
             s.sdnpl = 0.0
             s.navl = 0.0
         if s.iswnit == "Y":
             nuptak(s, Phase.INTEGR)
-            s.rspno3 = s.trno3u / 0.16 * s.rno3c
-            s.rspnh4 = s.trnh4u / 0.16 * s.rnh4c
-            if s.pgavl < (s.rspno3 + s.rspnh4):
+            s.rspno3 = single(single(s.trno3u / single(0.16)) * s.rno3c)
+            s.rspnh4 = single(single(s.trnh4u / single(0.16)) * s.rnh4c)
+            if s.pgavl < single(s.rspno3 + s.rspnh4):
                 s.pgavl = 0.0
             else:
-                s.pgavl = s.pgavl - (s.rspno3 + s.rspnh4)
-            s.navl = s.navl + s.trnu
+                s.pgavl = single(s.pgavl - single(s.rspno3 + s.rspnh4))
+            s.navl = single(s.navl + s.trnu)
         mobil(s, Phase.INTEGR)
         if phosphorus is not None:
             phosphorus.integr(s, spi_avail)
-        _reserve_nodule_carbon(s, float)
+        _reserve_nodule_carbon(s, single)
         if s.iswnit == "Y" and s.iswsym == "Y" and single(s.vstage) > single(s.ttfix):
             nfix(s, Phase.INTEGR)
-        navl_real = _pod_supply(s, float)
-        # PODS can consume all the available carbon or nitrogen. Keep the REAL
-        # subtraction order here: even a tiny positive WRDOTN deepens the roots.
-        carbon_cost = carbon_at_demand - s.pgavl
-        pgavl_real = single(single(carbon_at_demand) - carbon_cost)
-        s.pgavl = single(s.pgavl)
-        s.navl = single(s.navl)
-        pods(s, Phase.INTEGR, navl_real=navl_real, pgavl_real=pgavl_real)
-        _vegetative_supply(s, float)
+        _pod_supply(s, single)
+        pods(s, Phase.INTEGR)
+        _vegetative_supply(s, single)
         veggr(s, Phase.INTEGR)
-        s.pgavl = s.pgavl - s.agrvg * (s.wldotn + s.wsdotn + s.wrdotn)
-        s.navl = s.navl - (s.ngrlf + s.ngrst + s.ngrrt)
-        s.navl = s.navl - (s.nadlf + s.nadst + s.nadrt)
-        s.pgavl = s.pgavl - (s.cadst + s.cadlf) * s.pch2o
+        s.pgavl = single(s.pgavl - single(s.agrvg * single(single(s.wldotn + s.wsdotn) + s.wrdotn)))
+        s.navl = single(s.navl - single(single(s.ngrlf + s.ngrst) + s.ngrrt))
+        s.navl = single(s.navl - single(single(s.nadlf + s.nadst) + s.nadrt))
+        s.pgavl = single(s.pgavl - single(single(s.cadst + s.cadlf) * s.pch2o))
         senes(s, Phase.INTEGR)
         if s.tmin < s.freez1:
             freeze(s)
         else:
             s.wlfdot = 0.0
         roots(s, Phase.INTEGR)
-        if (s.trnu + s.nfixn + s.nminea) > 1.0e-4:
-            s.rproav = ((s.rspno3 + s.rspnh4) * 0.16 + s.nfixn * s.rfixn + s.nminea * s.rpro) / (
-                s.trnu + s.nfixn + s.nminea
+        if single(single(s.trnu + s.nfixn) + s.nminea) > single(0.0001):
+            s.rproav = single(
+                single(
+                    single(
+                        single(single(s.rspno3 + s.rspnh4) * single(0.16))
+                        + single(s.nfixn * s.rfixn)
+                    )
+                    + single(s.nminea * s.rpro)
+                )
+                / single(single(s.trnu + s.nfixn) + s.nminea)
             )
         else:
-            s.rproav = (s.rno3c + s.rnh4c) / 2.0
-        s.agrsd2 = (
-            s.fninsd * 6.25 * s.rproav
-            + s.pminsd * s.rmin
-            + s.pligsd * s.rlig
-            + s.poasd * s.roa
-            + s.potlip * s.rlip
-            + s.potcar * s.rch2o
+            s.rproav = single(single(s.rno3c + s.rnh4c) / 2.0)
+        s.agrsd2 = single(
+            single(
+                single(
+                    single(
+                        single(
+                            single(single(s.fninsd * 6.25) * s.rproav) + single(s.pminsd * s.rmin)
+                        )
+                        + single(s.pligsd * s.rlig)
+                    )
+                    + single(s.poasd * s.roa)
+                )
+                + single(s.potlip * s.rlip)
+            )
+            + single(s.potcar * s.rch2o)
         )
-        s.agrsh2 = (
-            s.proshi * s.rproav
-            + s.plipsh * s.rlip
-            + s.pligsh * s.rlig
-            + s.poash * s.roa
-            + s.pminsh * s.rmin
-            + s.pcarsh * s.rch2o
+        s.agrsh2 = single(
+            single(
+                single(
+                    single(
+                        single(single(s.proshi * s.rproav) + single(s.plipsh * s.rlip))
+                        + single(s.pligsh * s.rlig)
+                    )
+                    + single(s.poash * s.roa)
+                )
+                + single(s.pminsh * s.rmin)
+            )
+            + single(s.pcarsh * s.rch2o)
         )
-        s.agrvg2 = s.agrvg + (s.frlf * s.prolfi + s.frrt * s.prorti + s.frstm * s.prosti) * s.rproav
+        s.agrvg2 = single(
+            s.agrvg
+            + single(
+                single(
+                    single(single(s.frlf * s.prolfi) + single(s.frrt * s.prorti))
+                    + single(s.frstm * s.prosti)
+                )
+                * s.rproav
+            )
+        )
         grow(s, Phase.INTEGR)
-        if (s.wtlf + s.stmwt) > 0.0001:
-            s.pcnveg = (s.wtnlf + s.wtnst) / (s.wtlf + s.stmwt) * 100.0
+        if single(s.wtlf + s.stmwt) > single(0.0001):
+            s.pcnveg = single(single(single(s.wtnlf + s.wtnst) / single(s.wtlf + s.stmwt)) * 100.0)
         else:
             s.pcnveg = 0.0

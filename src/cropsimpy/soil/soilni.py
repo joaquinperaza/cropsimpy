@@ -29,10 +29,11 @@ module does with the initial conditions is in `cropsimpy.soil.soildyn.initial_ni
 """
 
 from collections.abc import Sequence
-from math import atan, exp
 
+from cropsimpy.core import precision
 from cropsimpy.core.dates import incyd, yr_doy
 from cropsimpy.core.fortran import NL, nint, single
+from cropsimpy.core.precision import rounded as r32
 from cropsimpy.management.experiment import InitialConditions
 from cropsimpy.management.fertilizer import FertData
 from cropsimpy.management.flood import FloodWat
@@ -73,7 +74,7 @@ class SoilNi:
         is the nitrogen switch of the simulation controls and ``yrsim`` the start of the
         simulation.
         """
-        if nswitch <= 0:
+        if r32(nswitch) <= 0:
             nswitch = 1
         self.soilprop = soilprop
         self.nswitch = nswitch
@@ -197,28 +198,34 @@ class SoilNi:
             self.dltsno3[layer] = 0.0
             self.dltsnh4[layer] = 0.0
             self.dlturea[layer] = 0.0
-            n2o.wfps[layer] = min(1.0, sw[layer] / s.poros[layer])
+            n2o.wfps[layer] = r32(min(1.0, r32(r32(sw[layer]) / r32(s.poros[layer]))))
 
         # SoilNi_init: yesterday's temperature factor of the nitrification, and the initial
         # ammonium and nitrate of each layer.
         for layer in range(1, nlayr + 1):
-            temperature = st[layer] if layer < len(st) and not carry else 0.0
-            self.tfnity[layer] = 0.0 if temperature < 5.0 else 0.0009766 * temperature**2
+            temperature = st[layer] if r32(layer) < len(st) and (not carry) else 0.0
+            self.tfnity[layer] = (
+                0.0
+                if r32(temperature) < 5.0
+                else r32(r32(0.0009766) * precision.power(temperature, 2))
+            )
         for layer in range(1, nlayr + 1):
             if carry:
                 break
             self.nh4[layer] = self.nh4_init[layer]
             self.no3[layer] = self.no3_init[layer]
-            self.no3[layer] = max(self.no3[layer], 1.0e-6)
-            self.nh4[layer] = max(self.nh4[layer], 1.0e-6)
+            self.no3[layer] = r32(max(r32(self.no3[layer]), r32(1e-06)))
+            self.nh4[layer] = r32(max(r32(self.nh4[layer]), r32(1e-06)))
             # Concentrations to kg N/ha
-            self.sno3[layer] = self.no3[layer] / s.kg2ppm[layer]
-            self.snh4[layer] = self.nh4[layer] / s.kg2ppm[layer]
+            self.sno3[layer] = r32(r32(self.no3[layer]) / r32(s.kg2ppm[layer]))
+            self.snh4[layer] = r32(r32(self.nh4[layer]) / r32(s.kg2ppm[layer]))
             self.urea[layer] = 0.0
 
         self._ncheck()
 
-        self.swef = 0.9 - 0.00038 * (s.dlayr[1] - 30.0) ** 2
+        self.swef = r32(
+            r32(0.9) - r32(r32(0.00038) * precision.power(r32(r32(s.dlayr[1]) - 30.0), 2))
+        )
 
         # The flood N (and the ammonia lost), then the oxidized layer
         self.nbund = nbund
@@ -312,37 +319,40 @@ class SoilNi:
 
         for layer in range(1, nlayr + 1):
             # Yesterday's uptake by the crop
-            sno3[layer] = sno3[layer] - uno3[layer]
-            snh4[layer] = snh4[layer] - unh4[layer]
-            no3[layer] = sno3[layer] * kg2ppm[layer]
-            nh4[layer] = snh4[layer] * kg2ppm[layer]
-            self.wtnup = self.wtnup + (uno3[layer] + unh4[layer]) / 10.0  # g[N]/m2
+            sno3[layer] = r32(r32(sno3[layer]) - r32(uno3[layer]))
+            snh4[layer] = r32(r32(snh4[layer]) - r32(unh4[layer]))
+            no3[layer] = r32(r32(sno3[layer]) * r32(kg2ppm[layer]))
+            nh4[layer] = r32(r32(snh4[layer]) * r32(kg2ppm[layer]))
+            self.wtnup = r32(
+                r32(self.wtnup) + r32(r32(r32(uno3[layer]) + r32(unh4[layer])) / 10.0)
+            )  # g[N]/m2
 
         # Fertilizer applied today
-        if fertdata.fertday == yrdoy or fertdata.nactivesr > 0:
+        if r32(fertdata.fertday) == r32(yrdoy) or r32(fertdata.nactivesr) > 0:
             sumfert = 0.0
             for layer in range(1, nlayr + 1):
-                dltsno3[layer] = dltsno3[layer] + fertdata.addsno3[layer]
-                dltsnh4[layer] = dltsnh4[layer] + fertdata.addsnh4[layer]
-                dlturea[layer] = dlturea[layer] + fertdata.addurea[layer]
-                if fertdata.addurea[layer] > 1.0e-4:
+                dltsno3[layer] = r32(r32(dltsno3[layer]) + r32(fertdata.addsno3[layer]))
+                dltsnh4[layer] = r32(r32(dltsnh4[layer]) + r32(fertdata.addsnh4[layer]))
+                dlturea[layer] = r32(r32(dlturea[layer]) + r32(fertdata.addurea[layer]))
+                if r32(fertdata.addurea[layer]) > r32(0.0001):
                     # All the urea is taken to have hydrolysed 21 days from now.
                     self.iuon = True
                     self.iuof = yr_doy(incyd(yrdoy, 21))[1]
-                sumfert = (
-                    sumfert
-                    + fertdata.addsno3[layer]
-                    + fertdata.addsnh4[layer]
-                    + fertdata.addurea[layer]
+                sumfert = r32(
+                    r32(
+                        r32(r32(sumfert) + r32(fertdata.addsno3[layer]))
+                        + r32(fertdata.addsnh4[layer])
+                    )
+                    + r32(fertdata.addurea[layer])
                 )
-            self.cumsumfert = self.cumsumfert + sumfert
+            self.cumsumfert = r32(r32(self.cumsumfert) + r32(sumfert))
 
             # Fertilizer added directly to the flood water
-            if flood > 1.0e-4:
-                floodn.dltfnh4 = floodn.dltfnh4 + fertdata.addfnh4
-                floodn.dltfno3 = floodn.dltfno3 + fertdata.addfno3
-                floodn.dltfurea = floodn.dltfurea + fertdata.addfurea
-                if fertdata.addfurea > 1.0e-4:
+            if r32(flood) > r32(0.0001):
+                floodn.dltfnh4 = r32(r32(floodn.dltfnh4) + r32(fertdata.addfnh4))
+                floodn.dltfno3 = r32(r32(floodn.dltfno3) + r32(fertdata.addfno3))
+                floodn.dltfurea = r32(r32(floodn.dltfurea) + r32(fertdata.addfurea))
+                if r32(fertdata.addfurea) > r32(0.0001):
                     self.iuon = True
                     self.iuof = yr_doy(incyd(yrdoy, 21))[1]
 
@@ -351,7 +361,11 @@ class SoilNi:
 
         # Tillage today: the inorganic N of the layers, with what was added to it today, is
         # mixed down to the tillage depth.
-        if tillvals is not None and tillvals.ntil > 0 and yrdoy == tillvals.tildate:
+        if (
+            tillvals is not None
+            and r32(tillvals.ntil) > 0
+            and (r32(yrdoy) == r32(tillvals.tildate))
+        ):
             mixpct = tillvals.tilmix
             tdep = tillvals.tildep
             soilmix(sno3, dltsno3, 1, s.dlayr, mixpct, nlayr, tdep, s.mixing)
@@ -359,7 +373,7 @@ class SoilNi:
             soilmix(urea, dlturea, 1, s.dlayr, mixpct, nlayr, tdep, s.mixing)
 
         # The flood N and its exchange with the top layer
-        if self.nbund > 0:
+        if r32(self.nbund) > 0:
             self.floodchem.rate(
                 floodwat,
                 FloodSoil(
@@ -381,7 +395,7 @@ class SoilNi:
             )
 
         # Oxidized layer at the surface of a soil that is not flooded
-        if flood <= 0.0:
+        if r32(flood) <= 0.0:
             self.oxlayr.rate(
                 yrdoy,
                 es,
@@ -409,13 +423,13 @@ class SoilNi:
 
         # On the day set at the application, all the urea left hydrolyses.
         doy = yr_doy(yrdoy)[1]
-        if doy == self.iuof:
+        if r32(doy) == r32(self.iuof):
             for layer in range(1, nlayr + 1):
-                dltsnh4[layer] = dltsnh4[layer] + urea[layer]
-                dlturea[layer] = dlturea[layer] - urea[layer]
-            if flood > 1.0e-4:
-                floodn.dltfnh4 = floodn.dltfnh4 + floodn.fldu
-                floodn.dltfurea = floodn.dltfurea - floodn.fldu
+                dltsnh4[layer] = r32(r32(dltsnh4[layer]) + r32(urea[layer]))
+                dlturea[layer] = r32(r32(dlturea[layer]) - r32(urea[layer]))
+            if r32(flood) > r32(0.0001):
+                floodn.dltfnh4 = r32(r32(floodn.dltfnh4) + r32(floodn.fldu))
+                floodn.dltfurea = r32(r32(floodn.dltfurea) - r32(floodn.fldu))
             self.iuon = False
 
         # Multiplier of the NO flux after rain, and diffusivity of the gases (DayCent)
@@ -433,163 +447,210 @@ class SoilNi:
 
         for layer in range(1, nlayr + 1):
             # Water factor
-            if sw[layer] <= dul[layer]:
+            if r32(sw[layer]) <= r32(dul[layer]):
                 # The top layer can dry below the lower limit, to air-dry.
-                ad = ll[layer] * self.swef if layer == 1 else ll[layer]
-                wfsom = (sw[layer] - ad) / (dul[layer] - ad)
+                ad = r32(r32(ll[layer]) * r32(self.swef)) if r32(layer) == 1 else ll[layer]
+                wfsom = r32(r32(r32(sw[layer]) - r32(ad)) / r32(r32(dul[layer]) - r32(ad)))
             else:
                 # Excess water as a fraction of the maximum excess (at saturation).
-                xl = (sw[layer] - dul[layer]) / (sat[layer] - dul[layer])
-                wfsom = 1.0 - 0.5 * xl
+                xl = r32(
+                    r32(r32(sw[layer]) - r32(dul[layer])) / r32(r32(sat[layer]) - r32(dul[layer]))
+                )
+                wfsom = r32(1.0 - r32(0.5 * r32(xl)))
             # Under flood water (from the rice model)
-            if flood > 0.0:
+            if r32(flood) > 0.0:
                 wfsom = 0.75
-            wfsom = max(min(wfsom, 1.0), 0.0)
+            wfsom = r32(max(r32(min(r32(wfsom), 1.0)), 0.0))
 
             # Temperature factor of the hydrolysis of urea
-            tfurea = (st[layer] / 40.0) + 0.20
-            tfurea = max(min(tfurea, 1.0), 0.0)
+            tfurea = r32(r32(r32(st[layer]) / 40.0) + r32(0.2))
+            tfurea = r32(max(r32(min(r32(tfurea), 1.0)), 0.0))
 
             # Water-filled pore space
-            n2o.wfps[layer] = min(1.0, sw[layer] / s.poros[layer])
+            n2o.wfps[layer] = r32(min(1.0, r32(r32(sw[layer]) / r32(s.poros[layer]))))
 
             # ------------------------------------------------------------------------------
             # Hydrolysis of urea
             if self.iuon:
                 # Maximum rate, from the organic carbon and the pH of the layer.
-                ak = (
-                    -1.12
-                    + 1.31 * ssomc[layer] * 1.0e-4 * kg2ppm[layer]
-                    + 0.203 * ph[layer]
-                    - 0.155 * ssomc[layer] * 1.0e-4 * kg2ppm[layer] * ph[layer]
+                ak = r32(
+                    r32(
+                        r32(
+                            r32(-r32(1.12))
+                            + r32(
+                                r32(r32(r32(1.31) * r32(ssomc[layer])) * r32(0.0001))
+                                * r32(kg2ppm[layer])
+                            )
+                        )
+                        + r32(r32(0.203) * r32(ph[layer]))
+                    )
+                    - r32(
+                        r32(
+                            r32(r32(r32(0.155) * r32(ssomc[layer])) * r32(0.0001))
+                            * r32(kg2ppm[layer])
+                        )
+                        * r32(ph[layer])
+                    )
                 )
-                ak = max(ak, 0.25)
+                ak = r32(max(r32(ak), 0.25))
 
                 # If a urease inhibitor is active, the hydrolysis is slower.
-                if yrdoy < fertdata.uiend and layer <= fertdata.uilyr:
-                    ak = ak * (1.0 - fertdata.uieff / 100.0)
+                if r32(yrdoy) < r32(fertdata.uiend) and r32(layer) <= r32(fertdata.uilyr):
+                    ak = r32(r32(ak) * r32(1.0 - r32(r32(fertdata.uieff) / 100.0)))
 
-                if flood > 0.0:
+                if r32(flood) > 0.0:
                     wfurea = 1.0
                 else:
-                    wfurea = wfsom + 0.20
-                    wfurea = max(min(wfurea, 1.0), 0.0)
+                    wfurea = r32(r32(wfsom) + r32(0.2))
+                    wfurea = r32(max(r32(min(r32(wfurea), 1.0)), 0.0))
 
-                uhydr = ak * min(wfurea, tfurea) * (urea[layer] + dlturea[layer])
-                uhydr = min(uhydr, urea[layer] + dlturea[layer])
+                uhydr = r32(
+                    r32(r32(ak) * r32(min(r32(wfurea), r32(tfurea))))
+                    * r32(r32(urea[layer]) + r32(dlturea[layer]))
+                )
+                uhydr = r32(min(r32(uhydr), r32(r32(urea[layer]) + r32(dlturea[layer]))))
 
-                dlturea[layer] = dlturea[layer] - uhydr
-                dltsnh4[layer] = dltsnh4[layer] + uhydr
+                dlturea[layer] = r32(r32(dlturea[layer]) - r32(uhydr))
+                dltsnh4[layer] = r32(r32(dltsnh4[layer]) + r32(uhydr))
 
             # ------------------------------------------------------------------------------
             # Net mineralization. The top layer takes that of the surface too; what a layer
             # could not immobilize is carried to the next one.
-            if layer == 1:
-                nnom = mnr[0] + mnr[1] - imm[0] - imm[1]
+            if r32(layer) == 1:
+                nnom = r32(r32(r32(r32(mnr[0]) + r32(mnr[1])) - r32(imm[0])) - r32(imm[1]))
             else:
-                nnom = nnom + mnr[layer] - imm[layer]
+                nnom = r32(r32(r32(nnom) + r32(mnr[layer])) - r32(imm[layer]))
 
-            if nnom >= 0.0:
+            if r32(nnom) >= 0.0:
                 # Mineralization: the N released goes to the ammonium.
-                dltsnh4[layer] = dltsnh4[layer] + nnom
+                dltsnh4[layer] = r32(r32(dltsnh4[layer]) + r32(nnom))
                 nnom = 0.0
-            elif abs(nnom) > (snh4[layer] + dltsnh4[layer] - self.xmin):
+            elif r32(abs(r32(nnom))) > r32(
+                r32(r32(snh4[layer]) + r32(dltsnh4[layer])) - r32(self.xmin)
+            ):
                 # Immobilization of more than the ammonium there is: all of it is taken, and
                 # the rest comes from the nitrate.
-                nnom_a = -(snh4[layer] - self.xmin + dltsnh4[layer])
-                nnom_b = nnom - nnom_a
+                nnom_a = -r32(r32(r32(snh4[layer]) - r32(self.xmin)) + r32(dltsnh4[layer]))
+                nnom_b = r32(r32(nnom) - r32(nnom_a))
 
-                dltsnh4[layer] = -(snh4[layer] - self.xmin)
+                dltsnh4[layer] = -r32(r32(snh4[layer]) - r32(self.xmin))
                 nnom = nnom_b
 
-                sno3_avail = sno3[layer] + dltsno3[layer]
-                if abs(nnom) > (sno3_avail + dltsno3[layer] - self.xmin):
+                sno3_avail = r32(r32(sno3[layer]) + r32(dltsno3[layer]))
+                if r32(abs(r32(nnom))) > r32(
+                    r32(r32(sno3_avail) + r32(dltsno3[layer])) - r32(self.xmin)
+                ):
                     # Not enough nitrate either: what is missing is left for the next layer.
-                    dltsno3[layer] = dltsno3[layer] + self.xmin - sno3_avail
-                    nnom = nnom + sno3_avail - self.xmin
+                    dltsno3[layer] = r32(
+                        r32(r32(dltsno3[layer]) + r32(self.xmin)) - r32(sno3_avail)
+                    )
+                    nnom = r32(r32(r32(nnom) + r32(sno3_avail)) - r32(self.xmin))
                 else:
-                    dltsno3[layer] = dltsno3[layer] + nnom
+                    dltsno3[layer] = r32(r32(dltsno3[layer]) + r32(nnom))
                     nnom = 0.0
             else:
                 # Immobilization: the N comes from the ammonium (NNOM is negative).
-                dltsnh4[layer] = dltsnh4[layer] + nnom
+                dltsnh4[layer] = r32(r32(dltsnh4[layer]) + r32(nnom))
                 nnom = 0.0
 
             # ------------------------------------------------------------------------------
             # Nitrification (Gilmour)
-            tkelvin = st[layer] + 273.0
-            tfactor = exp(-6572 / tkelvin + 21.4)
-            wfpl = sw[layer] / sat[layer]
-            if sw[layer] > dul[layer]:
-                wf2 = -2.5 * wfpl + 2.55
-            elif wfpl > 0.4:
+            tkelvin = r32(r32(st[layer]) + 273.0)
+            tfactor = precision.exp(r32(r32(r32(-6572) / r32(tkelvin)) + r32(21.4)))
+            wfpl = r32(r32(sw[layer]) / r32(sat[layer]))
+            if r32(sw[layer]) > r32(dul[layer]):
+                wf2 = r32(r32(r32(-2.5) * r32(wfpl)) + r32(2.55))
+            elif r32(wfpl) > r32(0.4):
                 wf2 = 1.0
             else:
-                wf2 = 3.15 * wfpl - 0.1
-            wf2 = max(wf2, 0.0)
-            wf2 = min(1.0, wf2)
+                wf2 = r32(r32(r32(3.15) * r32(wfpl)) - r32(0.1))
+            wf2 = r32(max(r32(wf2), 0.0))
+            wf2 = r32(min(1.0, r32(wf2)))
 
-            phfact = min(1.0, 0.33 * ph[layer] - 1.36)
+            phfact = r32(min(1.0, r32(r32(r32(0.33) * r32(ph[layer])) - r32(1.36))))
 
             # Under flood water the soil does not nitrify, and the lag starts again.
-            if flood > 0.0:
+            if r32(flood) > 0.0:
                 phfact = 1.0
                 wf2 = 0.0
                 self.tfnity[layer] = 0.0
 
             # The lag of the nitrification, in a field with bunds only
-            t2 = max(0.0, self.tfnity[layer] - 1.0)
-            tlag = 0.075 * t2**2
-            tlag = min(tlag, 1.0)
-            if self.nbund <= 0.0:
+            t2 = r32(max(0.0, r32(r32(self.tfnity[layer]) - 1.0)))
+            tlag = r32(r32(0.075) * precision.power(t2, 2))
+            tlag = r32(min(r32(tlag), 1.0))
+            if r32(self.nbund) <= 0.0:
                 tlag = 1.0
-            nfac = max(0.0, min(1.0, tfactor * wf2 * phfact * tlag))
+            nfac = r32(
+                max(
+                    0.0,
+                    r32(min(1.0, r32(r32(r32(r32(tfactor) * r32(wf2)) * r32(phfact)) * r32(tlag)))),
+                )
+            )
 
             # If a nitrification inhibitor is active, the rate is lower.
-            if yrdoy < fertdata.niend and layer <= fertdata.nilyr:
-                nfac = nfac * (1.0 - fertdata.nieff / 100.0)
+            if r32(yrdoy) < r32(fertdata.niend) and r32(layer) <= r32(fertdata.nilyr):
+                nfac = r32(r32(nfac) * r32(1.0 - r32(r32(fertdata.nieff) / 100.0)))
 
-            nitrifppm = nfac * nh4[layer]
-            if self.nswitch == 5:
+            nitrifppm = r32(r32(nfac) * r32(nh4[layer]))
+            if r32(self.nswitch) == 5:
                 nitrif[layer] = 0.0  # Nitrification switched off
             else:
-                nitrif[layer] = nitrifppm / kg2ppm[layer]  # kg/ha
+                nitrif[layer] = r32(r32(nitrifppm) / r32(kg2ppm[layer]))  # kg/ha
 
-            if nh4[layer] <= 0.01:
+            if r32(nh4[layer]) <= r32(0.01):
                 self.tfnity[layer] = 0.0
-            elif sw[layer] < sat[layer]:
-                self.tfnity[layer] = self.tfnity[layer] + 1.0
+            elif r32(sw[layer]) < r32(sat[layer]):
+                self.tfnity[layer] = r32(r32(self.tfnity[layer]) + 1.0)
 
             self.xmin = 0.0
-            snh4_avail = max(0.0, snh4[layer] + dltsnh4[layer] - self.xmin)
-            nitrif[layer] = min(nitrif[layer], snh4_avail)
-            dltsnh4[layer] = dltsnh4[layer] - nitrif[layer]
+            snh4_avail = r32(
+                max(0.0, r32(r32(r32(snh4[layer]) + r32(dltsnh4[layer])) - r32(self.xmin)))
+            )
+            nitrif[layer] = r32(min(r32(nitrif[layer]), r32(snh4_avail)))
+            dltsnh4[layer] = r32(r32(dltsnh4[layer]) - r32(nitrif[layer]))
 
             # N2O and NO from nitrification
-            if nitrif[layer] > 1.0e-6:
+            if r32(nitrif[layer]) > r32(1e-06):
                 # N2O is a proportion of the nitrification (original DayCent).
-                n2onitrif[layer] = PN2ONITRIF * nitrif[layer]
-                nitrif_remaining = nitrif[layer] - n2onitrif[layer]
+                n2onitrif[layer] = r32(r32(PN2ONITRIF) * r32(nitrif[layer]))
+                nitrif_remaining = r32(r32(nitrif[layer]) - r32(n2onitrif[layer]))
 
                 # NO flux; the ratio is halved for agricultural systems.
-                self.no_n2o_ratio[layer] = (
-                    8.0 + (18.0 * atan(0.75 * PI * (10 * dd0[layer] - 1.86))) / PI
+                self.no_n2o_ratio[layer] = r32(
+                    8.0
+                    + r32(
+                        r32(
+                            18.0
+                            * r32(
+                                precision.atan(
+                                    r32(
+                                        r32(0.75 * r32(PI))
+                                        * r32(r32(10 * r32(dd0[layer])) - r32(1.86))
+                                    )
+                                )
+                            )
+                        )
+                        / r32(PI)
+                    )
                 )
-                self.no_n2o_ratio[layer] = self.no_n2o_ratio[layer] * 0.5
-                potential_noflux = self.no_n2o_ratio[layer] * krainno * n2onitrif[layer]
+                self.no_n2o_ratio[layer] = r32(r32(self.no_n2o_ratio[layer]) * 0.5)
+                potential_noflux = r32(
+                    r32(r32(self.no_n2o_ratio[layer]) * r32(krainno)) * r32(n2onitrif[layer])
+                )
 
-                if potential_noflux <= nitrif_remaining:
+                if r32(potential_noflux) <= r32(nitrif_remaining):
                     nitrif_to_no = potential_noflux
                     nh4_to_no = 0.0
-                    nitrif_remaining = nitrif_remaining - nitrif_to_no
+                    nitrif_remaining = r32(r32(nitrif_remaining) - r32(nitrif_to_no))
                 else:
                     # All that is left of the nitrification; none is taken from the ammonium.
                     nitrif_to_no = nitrif_remaining
                     nh4_to_no = 0.0
                     nitrif_remaining = 0.0
 
-                nnoflux[layer] = max(nitrif_to_no + nh4_to_no, 0.0)
-                nitrif[layer] = nitrif[layer] + nh4_to_no
+                nnoflux[layer] = r32(max(r32(r32(nitrif_to_no) + r32(nh4_to_no)), 0.0))
+                nitrif[layer] = r32(r32(nitrif[layer]) + r32(nh4_to_no))
             else:
                 # Too little to work out gases: it leaves the ammonium and is not added to
                 # the nitrate, as in DSSAT-CSM.
@@ -599,9 +660,9 @@ class SoilNi:
                 nh4_to_no = 0.0
                 nitrif_remaining = 0.0
 
-            dltsno3[layer] = dltsno3[layer] + nitrif_remaining
-            dltsnh4[layer] = dltsnh4[layer] - nh4_to_no
-            self.tnitrify = self.tnitrify + nitrif[layer]
+            dltsno3[layer] = r32(r32(dltsno3[layer]) + r32(nitrif_remaining))
+            dltsnh4[layer] = r32(r32(dltsnh4[layer]) - r32(nh4_to_no))
+            self.tnitrify = r32(r32(self.tnitrify) + r32(nitrif[layer]))
 
         n2o.nitrif = nitrif
         n2o.n2onitrif = n2onitrif
@@ -612,7 +673,7 @@ class SoilNi:
         # With the denitrification switched off DSSAT-CSM does not call the routine: its
         # results stay as the start of the season left them (zero with the CERES method, and
         # what the DayCent routine kept from the last day it ran with the other).
-        if self.nswitch != 6:
+        if r32(self.nswitch) != 6:
             if self.meghg in ("1", "2"):
                 if newco2 is None:
                     newco2 = [0.0] * (NL + 1)
@@ -623,20 +684,25 @@ class SoilNi:
 
         # NO from denitrification: it is taken from the ammonium that is left.
         for layer in range(1, nlayr + 1):
-            potential_noflux = self.no_n2o_ratio[layer] * n2odenit[layer] * min(1.0, krainno)
-            snh4_avail = max(0.0, snh4[layer] + dltsnh4[layer] - self.xmin)
+            potential_noflux = r32(
+                r32(r32(self.no_n2o_ratio[layer]) * r32(n2odenit[layer]))
+                * r32(min(1.0, r32(krainno)))
+            )
+            snh4_avail = r32(
+                max(0.0, r32(r32(r32(snh4[layer]) + r32(dltsnh4[layer])) - r32(self.xmin)))
+            )
 
-            if potential_noflux <= snh4_avail:
+            if r32(potential_noflux) <= r32(snh4_avail):
                 dnoflux[layer] = potential_noflux
-                dltsnh4[layer] = dltsnh4[layer] - potential_noflux
+                dltsnh4[layer] = r32(r32(dltsnh4[layer]) - r32(potential_noflux))
             else:
                 dnoflux[layer] = snh4_avail
-                dltsnh4[layer] = dltsnh4[layer] - snh4_avail
+                dltsnh4[layer] = r32(r32(dltsnh4[layer]) - r32(snh4_avail))
 
         # Total NO of the day
         for layer in range(1, nlayr + 1):
-            noflux[layer] = nnoflux[layer] + dnoflux[layer]
-            self.tnofluxd = self.tnofluxd + noflux[layer]
+            noflux[layer] = r32(r32(nnoflux[layer]) + r32(dnoflux[layer]))
+            self.tnofluxd = r32(r32(self.tnofluxd) + r32(noflux[layer]))
 
         n2o.noflux = noflux
 
@@ -662,9 +728,9 @@ class SoilNi:
                 tdfc,
                 tdlno,
             )
-            self.cleach = self.cleach + leached
-            self.tleachd = self.tleachd + leached
-            self.cntiledr = self.cntiledr + ntiledr
+            self.cleach = r32(r32(self.cleach) + r32(leached))
+            self.tleachd = r32(r32(self.tleachd) + r32(leached))
+            self.cntiledr = r32(r32(self.cntiledr) + r32(ntiledr))
 
         leached, ntiledr = nflux(
             s.adcoef,
@@ -681,14 +747,18 @@ class SoilNi:
             tdfc,
             tdlno,
         )
-        self.cleach = self.cleach + leached
-        self.tleachd = self.tleachd + leached
-        self.cntiledr = self.cntiledr + ntiledr
+        self.cleach = r32(r32(self.cleach) + r32(leached))
+        self.tleachd = r32(r32(self.tleachd) + r32(leached))
+        self.cntiledr = r32(r32(self.cntiledr) + r32(ntiledr))
 
         # What the crop finds: today's state with today's changes.
         for layer in range(1, nlayr + 1):
-            self.no3_plant[layer] = (sno3[layer] + dltsno3[layer]) * kg2ppm[layer]
-            self.nh4_plant[layer] = (snh4[layer] + dltsnh4[layer]) * kg2ppm[layer]
+            self.no3_plant[layer] = r32(
+                r32(r32(sno3[layer]) + r32(dltsno3[layer])) * r32(kg2ppm[layer])
+            )
+            self.nh4_plant[layer] = r32(
+                r32(r32(snh4[layer]) + r32(dltsnh4[layer])) * r32(kg2ppm[layer])
+            )
 
     def integr(
         self, imm: Sequence[float], mnr: Sequence[float], floodwat: FloodWat | None = None
@@ -698,7 +768,7 @@ class SoilNi:
         ``imm`` and ``mnr`` are today's immobilization and mineralization, for the totals, and
         ``floodwat`` holds the flood water of a field with bunds.
         """
-        if self.nbund > 0:
+        if r32(self.nbund) > 0:
             self.floodchem.integr(floodwat if floodwat is not None else FloodWat())
         self.oxlayr.integr()
         self._integrate(imm, mnr)
@@ -711,12 +781,12 @@ class SoilNi:
         nlayr = s.nlayr
         n2o = self.n2o
         for layer in range(1, nlayr + 1):
-            self.sno3[layer] = self.sno3[layer] + self.dltsno3[layer]
-            self.snh4[layer] = self.snh4[layer] + self.dltsnh4[layer]
-            self.urea[layer] = self.urea[layer] + self.dlturea[layer]
+            self.sno3[layer] = r32(r32(self.sno3[layer]) + r32(self.dltsno3[layer]))
+            self.snh4[layer] = r32(r32(self.snh4[layer]) + r32(self.dltsnh4[layer]))
+            self.urea[layer] = r32(r32(self.urea[layer]) + r32(self.dlturea[layer]))
 
-            self.no3[layer] = self.sno3[layer] * s.kg2ppm[layer]
-            self.nh4[layer] = self.snh4[layer] * s.kg2ppm[layer]
+            self.no3[layer] = r32(r32(self.sno3[layer]) * r32(s.kg2ppm[layer]))
+            self.nh4[layer] = r32(r32(self.snh4[layer]) * r32(s.kg2ppm[layer]))
 
         self._ncheck()
 
@@ -728,30 +798,30 @@ class SoilNi:
         self.tminern = 0.0
         self.timmobn = 0.0
         for layer in range(1, nlayr + 1):
-            self.tnh4 = self.tnh4 + self.snh4[layer]
-            self.tno3 = self.tno3 + self.sno3[layer]
-            self.turea = self.turea + self.urea[layer]
-            self.tn2onitrifd = self.tn2onitrifd + self.n2onitrif[layer]
+            self.tnh4 = r32(r32(self.tnh4) + r32(self.snh4[layer]))
+            self.tno3 = r32(r32(self.tno3) + r32(self.sno3[layer]))
+            self.turea = r32(r32(self.turea) + r32(self.urea[layer]))
+            self.tn2onitrifd = r32(r32(self.tn2onitrifd) + r32(self.n2onitrif[layer]))
             if mnr is not None and imm is not None:
-                if layer == 1:
-                    self.tminern = mnr[0] + mnr[1]
-                    self.timmobn = imm[0] + imm[1]
+                if r32(layer) == 1:
+                    self.tminern = r32(r32(mnr[0]) + r32(mnr[1]))
+                    self.timmobn = r32(r32(imm[0]) + r32(imm[1]))
                 else:
-                    self.tminern = self.tminern + mnr[layer]
-                    self.timmobn = self.timmobn + imm[layer]
+                    self.tminern = r32(r32(self.tminern) + r32(mnr[layer]))
+                    self.timmobn = r32(r32(self.timmobn) + r32(imm[layer]))
 
-        self.tnh4no3 = self.tnh4 + self.tno3
+        self.tnh4no3 = r32(r32(self.tnh4) + r32(self.tno3))
 
         # Totals of the season
-        self.cminern = self.cminern + self.tminern
-        self.cimmobn = self.cimmobn + self.timmobn
-        self.cnetminrn = self.cminern - self.cimmobn
+        self.cminern = r32(r32(self.cminern) + r32(self.tminern))
+        self.cimmobn = r32(r32(self.cimmobn) + r32(self.timmobn))
+        self.cnetminrn = r32(r32(self.cminern) - r32(self.cimmobn))
 
-        self.cnitrify = self.cnitrify + self.tnitrify
-        self.cn2onitrif = self.cn2onitrif + self.tn2onitrifd
-        self.cnoflux = self.cnoflux + self.tnofluxd
+        self.cnitrify = r32(r32(self.cnitrify) + r32(self.tnitrify))
+        self.cn2onitrif = r32(r32(self.cn2onitrif) + r32(self.tn2onitrifd))
+        self.cnoflux = r32(r32(self.cnoflux) + r32(self.tnofluxd))
 
-        self.cnuptake = self.wtnup * 10.0
+        self.cnuptake = r32(r32(self.wtnup) * 10.0)
 
         n2o.nitrif = self.nitrif
         n2o.tnitrify = self.tnitrify
@@ -771,13 +841,13 @@ class SoilNi:
     def _ncheck(self) -> None:
         """Set to zero the negative values of the state (``NCHECK_inorg``)."""
         for layer in range(1, self.soilprop.nlayr + 1):
-            if self.sno3[layer] < 0.0:
+            if r32(self.sno3[layer]) < 0.0:
                 self.sno3[layer] = 0.0
                 self.no3[layer] = 0.0
-            if self.snh4[layer] < 0.0:
+            if r32(self.snh4[layer]) < 0.0:
                 self.snh4[layer] = 0.0
                 self.nh4[layer] = 0.0
-            self.urea[layer] = max(self.urea[layer], 0.0)
+            self.urea[layer] = r32(max(r32(self.urea[layer]), 0.0))
 
     def daily_output(self, yrdoy: int, das: int, fertdata: FertData) -> dict[str, float]:
         """Return today's values of the variables DSSAT writes to ``SoilNi.OUT``."""

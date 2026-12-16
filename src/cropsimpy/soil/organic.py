@@ -37,11 +37,12 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cache
 from importlib import resources
-from math import exp
 from typing import TYPE_CHECKING
 
+from cropsimpy.core import precision
 from cropsimpy.core.fortran import NL, as_written, nint, single
 from cropsimpy.core.messages import current_control, warning
+from cropsimpy.core.precision import rounded as r32
 from cropsimpy.management.experiment import InitialConditions
 
 if TYPE_CHECKING:
@@ -147,22 +148,22 @@ def ipsoil_restype(restype: str) -> ResidueParameters:
 
 def _parameters(chosen: ResidueType) -> ResidueParameters:
     prlig = chosen.prlig
-    if prlig < 0:
+    if r32(prlig) < 0:
         prlig = chosen.pslig
     # The three proportions must sum to one.
-    reduce_frac = (1.0 - prlig) / (APRCHO + APRCEL)
+    reduce_frac = r32(r32(1.0 - r32(prlig)) / r32(r32(APRCHO) + r32(APRCEL)))
     rcn = chosen.rcn
-    if rcn < 0:
+    if r32(rcn) < 0:
         rcn = chosen.scn
     rcp = chosen.rcp
-    if rcp < 0:
+    if r32(rcp) < 0:
         rcp = chosen.scp
     return ResidueParameters(
         am=chosen.am,
         extfac=chosen.extfac,
         watfac=chosen.watfac,
-        prcho=APRCHO * reduce_frac,
-        prcel=APRCEL * reduce_frac,
+        prcho=r32(r32(APRCHO) * r32(reduce_frac)),
+        prcel=r32(r32(APRCEL) * r32(reduce_frac)),
         prlig=prlig,
         scn=chosen.scn,
         rcn=rcn,
@@ -194,17 +195,17 @@ def initial_residues(
         icrip = -99.0 if ic.icrip is None else ic.icrip
         icrid = -99.0 if ic.icrid is None else ic.icrid
         if iswnit == "Y":
-            icrt = max(icrt, 0.0)
-            icnod = max(icnod, 0.0)
-            icres = max(icres, 0.0)
-            icren = max(icren, 0.0)
-            icrid = max(icrid, 0.0)
-            if icrip < 0.0:
+            icrt = r32(max(r32(icrt), 0.0))
+            icnod = r32(max(r32(icnod), 0.0))
+            icres = r32(max(r32(icres), 0.0))
+            icren = r32(max(r32(icren), 0.0))
+            icrid = r32(max(r32(icrid), 0.0))
+            if r32(icrip) < 0.0:
                 icrip = 100.0
         icrt = float(nint(icrt))
         icnod = float(nint(icnod))
         icres = float(int(icres))
-        icren = as_written(max(icren, -9.0), 2)
+        icren = as_written(r32(max(r32(icren), r32(-9.0))), 2)
         icrip = as_written(icrip, 0)
         icrid = as_written(icrid, 0)
     return prev_crop, icrt, icnod, icres, icren, icrip, icrid
@@ -220,8 +221,8 @@ def initial_residue_p(ic: InitialConditions | None, iswnit: str) -> float:
         return 0.0
     icrep = -99.0 if ic.icrep is None else ic.icrep
     if iswnit == "Y":
-        icrep = max(icrep, 0.0)
-    return as_written(max(icrep, -9.0), 2)
+        icrep = r32(max(r32(icrep), 0.0))
+    return as_written(r32(max(r32(icrep), r32(-9.0))), 2)
 
 
 class SoilOrg:
@@ -242,7 +243,7 @@ class SoilOrg:
         self.iswpho = iswpho
         # Elements simulated (N_ELEMS): none, nitrogen, or nitrogen and phosphorus
         self.n_elems = 1 if iswnit == "Y" else 0
-        if self.n_elems == 1 and iswpho in ("Y", "H"):
+        if r32(self.n_elems) == 1 and iswpho in ("Y", "H"):
             self.n_elems = 2
         # The phosphorus of the pools, kg/ha: of the fresh organic matter (FOP), of the humus
         # (SSOME(L,P)), of both (SomLitE(L,P), index 0 the surface)
@@ -334,7 +335,9 @@ class SoilOrg:
         mulch.mul_extfac = sen.extfac
         mulch.newmulch = 0.0
 
-        self.swef = 0.9 - 0.00038 * (s.dlayr[1] - 30.0) ** 2
+        self.swef = r32(
+            r32(0.9) - r32(r32(0.00038) * precision.power(r32(r32(s.dlayr[1]) - 30.0), 2))
+        )
 
         self._stock_rates.clear()
         if not self.carry:
@@ -387,38 +390,52 @@ class SoilOrg:
         ressrf = self.harvres[0]
         ressrfn = 0.0
         ressrfp = 0.0
-        if ressrf > 0.0:
-            if n_elems > 0:
+        if r32(ressrf) > 0.0:
+            if r32(n_elems) > 0:
                 ressrfn = self.harvres_n[0]
-            if n_elems > 1:
+            if r32(n_elems) > 1:
                 ressrfp = self.harvres_p[0]
         for layer in range(1, nlayr + 1):
-            self.fom[layer] = self.fom[layer] + self.harvres[layer]
-            if n_elems > 0:
-                self.fon[layer] = self.fon[layer] + self.harvres_n[layer]
-            if n_elems > 1:
-                self.fop[layer] = self.fop[layer] + self.harvres_p[layer]
-        if ressrf > 1.0e-6:
-            total = mulch.mulchmass + ressrf
-            mulch.mulch_am = (mulch.mulch_am * mulch.mulchmass + previous.am * ressrf) / total
-            mulch.mul_extfac = (
-                mulch.mul_extfac * mulch.mulchmass + previous.extfac * ressrf
-            ) / total
-            mulch.mul_watfac = (
-                mulch.mul_watfac * mulch.mulchmass + previous.watfac * ressrf
-            ) / total
-        mulch.mulchmass = mulch.mulchmass + ressrf
-        mulch.mulchn = mulch.mulchn + ressrfn
-        mulch.mulchp = mulch.mulchp + ressrfp
+            self.fom[layer] = r32(r32(self.fom[layer]) + r32(self.harvres[layer]))
+            if r32(n_elems) > 0:
+                self.fon[layer] = r32(r32(self.fon[layer]) + r32(self.harvres_n[layer]))
+            if r32(n_elems) > 1:
+                self.fop[layer] = r32(r32(self.fop[layer]) + r32(self.harvres_p[layer]))
+        if r32(ressrf) > r32(1e-06):
+            total = r32(r32(mulch.mulchmass) + r32(ressrf))
+            mulch.mulch_am = r32(
+                r32(
+                    r32(r32(mulch.mulch_am) * r32(mulch.mulchmass))
+                    + r32(r32(previous.am) * r32(ressrf))
+                )
+                / r32(total)
+            )
+            mulch.mul_extfac = r32(
+                r32(
+                    r32(r32(mulch.mul_extfac) * r32(mulch.mulchmass))
+                    + r32(r32(previous.extfac) * r32(ressrf))
+                )
+                / r32(total)
+            )
+            mulch.mul_watfac = r32(
+                r32(
+                    r32(r32(mulch.mul_watfac) * r32(mulch.mulchmass))
+                    + r32(r32(previous.watfac) * r32(ressrf))
+                )
+                / r32(total)
+            )
+        mulch.mulchmass = r32(r32(mulch.mulchmass) + r32(ressrf))
+        mulch.mulchn = r32(r32(mulch.mulchn) + r32(ressrfn))
+        mulch.mulchp = r32(r32(mulch.mulchp) + r32(ressrfp))
         for layer in range(1, nlayr + 1):
-            self.fpool[layer][1] = self.fom[layer] * previous.prcho
-            self.fpool[layer][2] = self.fom[layer] * previous.prcel
-            self.fpool[layer][3] = self.fom[layer] * previous.prlig
+            self.fpool[layer][1] = r32(r32(self.fom[layer]) * r32(previous.prcho))
+            self.fpool[layer][2] = r32(r32(self.fom[layer]) * r32(previous.prcel))
+            self.fpool[layer][3] = r32(r32(self.fom[layer]) * r32(previous.prlig))
             if self._stock_fresh:
-                offset = sum(pool[layer] for pool in self._stock_fresh)
-                self._stock_fresh[0][layer] = offset * previous.prcho
-                self._stock_fresh[1][layer] = offset * previous.prcel
-                self._stock_fresh[2][layer] = offset * previous.prlig
+                offset = precision.total(pool[layer] for pool in self._stock_fresh)
+                self._stock_fresh[0][layer] = r32(r32(offset) * r32(previous.prcho))
+                self._stock_fresh[1][layer] = r32(r32(offset) * r32(previous.prcel))
+                self._stock_fresh[2][layer] = r32(r32(offset) * r32(previous.prlig))
         mulchlayer(mulch)
 
     def _init(self, mulch: Mulch) -> None:
@@ -441,25 +458,25 @@ class SoilOrg:
             self.initial, self.iswnit
         )
         icrep = initial_residue_p(self.initial, self.iswnit)
-        icrt = max(icrt, 0.0)
-        icnod = max(icnod, 0.0)
-        if icrip < 0.01:
+        icrt = r32(max(r32(icrt), 0.0))
+        icnod = r32(max(r32(icnod), 0.0))
+        if r32(icrip) < r32(0.01):
             icrip = 0.0
-        if icrid < 0.01:
+        if r32(icrid) < r32(0.01):
             icrid = 0.0
-        if icrid < 0.01:
+        if r32(icrid) < r32(0.01):
             icrip = 0.0
 
         # Residues of the previous crop.
         previous = ipsoil(prev_crop)
 
-        if icres > 1.0e-3:
-            ressol = icres * icrip / 100.0  # Incorporated in the soil
-            ressoln = icren / 100.0 * ressol
-            ressolp = icrep / 100.0 * ressol
-            ressrf = icres - ressol  # Left on the surface
-            ressrfn = icren / 100.0 * ressrf  # kg[N]/ha
-            ressrfp = icrep / 100.0 * ressrf  # kg[P]/ha
+        if r32(icres) > r32(0.001):
+            ressol = r32(r32(r32(icres) * r32(icrip)) / 100.0)  # Incorporated in the soil
+            ressoln = r32(r32(r32(icren) / 100.0) * r32(ressol))
+            ressolp = r32(r32(r32(icrep) / 100.0) * r32(ressol))
+            ressrf = r32(r32(icres) - r32(ressol))  # Left on the surface
+            ressrfn = r32(r32(r32(icren) / 100.0) * r32(ressrf))  # kg[N]/ha
+            ressrfp = r32(r32(r32(icrep) / 100.0) * r32(ressrf))  # kg[P]/ha
         else:
             ressrf = 0.0
             ressol = 0.0
@@ -475,63 +492,85 @@ class SoilOrg:
         mulch.mul_extfac = previous.extfac
         mulch.mul_watfac = previous.watfac
 
-        if ressol > 0.001:
+        if r32(ressol) > r32(0.001):
             # Distribute the incorporated residue evenly over the incorporation depth.
-            resdepth = max(icrid, s.ds[1])
+            resdepth = r32(max(r32(icrid), r32(s.ds[1])))
             depth = 0.0
             for layer in range(1, nlayr + 1):
                 hold = depth  # Depth to the top of the layer
-                depth = depth + s.dlayr[layer]  # Depth to the bottom of the layer
-                if resdepth <= depth:
-                    factor = (resdepth - hold) / resdepth
+                depth = r32(r32(depth) + r32(s.dlayr[layer]))  # Depth to the bottom of the layer
+                if r32(resdepth) <= r32(depth):
+                    factor = r32(r32(r32(resdepth) - r32(hold)) / r32(resdepth))
                 else:
-                    factor = s.dlayr[layer] / resdepth
-                fom[layer] = fom[layer] + ressol * factor
-                if n_elems > 0:
-                    self.fon[layer] = self.fon[layer] + ressoln * factor  # kg/ha
-                if n_elems > 1:
-                    self.fop[layer] = self.fop[layer] + ressolp * factor  # kg/ha
-                if depth >= resdepth:
+                    factor = r32(r32(s.dlayr[layer]) / r32(resdepth))
+                fom[layer] = r32(r32(fom[layer]) + r32(r32(ressol) * r32(factor)))
+                if r32(n_elems) > 0:
+                    self.fon[layer] = r32(
+                        r32(self.fon[layer]) + r32(r32(ressoln) * r32(factor))
+                    )  # kg/ha
+                if r32(n_elems) > 1:
+                    self.fop[layer] = r32(
+                        r32(self.fop[layer]) + r32(r32(ressolp) * r32(factor))
+                    )  # kg/ha
+                if r32(depth) >= r32(resdepth):
                     break
 
-        if icrt + icnod > 1.0e-4:
+        if r32(r32(icrt) + r32(icnod)) > r32(0.0001):
             # N and P of the root residues.
-            icrtn = icrt * previous.rcn / 100.0 if n_elems > 0 else 0.0
-            icrtp = icrt * previous.rcp / 100.0 if n_elems > 1 else 0.0
+            icrtn = r32(r32(r32(icrt) * r32(previous.rcn)) / 100.0) if r32(n_elems) > 0 else 0.0
+            icrtp = r32(r32(r32(icrt) * r32(previous.rcp)) / 100.0) if r32(n_elems) > 1 else 0.0
 
             # Root residues decrease exponentially with depth.
             wrn = [0.0] * (NL + 1)
             wsum = 0.0
             for layer in range(1, nlayr + 1):
-                if layer > 1:
-                    depth = s.ds[layer - 1] + s.dlayr[layer] / 2.0
+                if r32(layer) > 1:
+                    depth = r32(r32(s.ds[layer - 1]) + r32(r32(s.dlayr[layer]) / 2.0))
                 else:
-                    depth = s.dlayr[layer] / 2.0
-                wrn[layer] = exp(-3.0 * depth / depmax) * s.bd[layer] * s.dlayr[layer]
-                wsum = wsum + wrn[layer]
+                    depth = r32(r32(s.dlayr[layer]) / 2.0)
+                wrn[layer] = r32(
+                    r32(
+                        precision.exp(r32(r32(r32(-3.0) * r32(depth)) / r32(depmax)))
+                        * r32(s.bd[layer])
+                    )
+                    * r32(s.dlayr[layer])
+                )
+                wsum = r32(r32(wsum) + r32(wrn[layer]))
             for layer in range(1, nlayr + 1):
-                factor = wrn[layer] / wsum if wsum > 0.0 else 0.0
-                fom[layer] = fom[layer] + (icrt + icnod) * factor
-                if n_elems > 0:
-                    self.fon[layer] = self.fon[layer] + (icrtn + 0.30 / 6.25 * icnod) * factor
-                if n_elems > 1:
+                factor = r32(r32(wrn[layer]) / r32(wsum)) if r32(wsum) > 0.0 else 0.0
+                fom[layer] = r32(r32(fom[layer]) + r32(r32(r32(icrt) + r32(icnod)) * r32(factor)))
+                if r32(n_elems) > 0:
+                    self.fon[layer] = r32(
+                        r32(self.fon[layer])
+                        + r32(
+                            r32(r32(icrtn) + r32(r32(r32(0.3) / 6.25) * r32(icnod))) * r32(factor)
+                        )
+                    )
+                if r32(n_elems) > 1:
                     # N:P = 10
-                    self.fop[layer] = self.fop[layer] + (icrtp + 0.03 / 6.25 * icnod) * factor
+                    self.fop[layer] = r32(
+                        r32(self.fop[layer])
+                        + r32(
+                            r32(r32(icrtp) + r32(r32(r32(0.03) / 6.25) * r32(icnod))) * r32(factor)
+                        )
+                    )
 
         for layer in range(1, nlayr + 1):
             # Humus carbon from the organic carbon of the soil. It is kept in single
             # precision, as in DSSAT-CSM: see _integrate.
-            self.ssomc[layer] = single(s.oc[layer] * 1000.0 * s.bd[layer] * s.dlayr[layer])
+            self.ssomc[layer] = single(
+                r32(r32(r32(r32(s.oc[layer]) * 1000.0) * r32(s.bd[layer])) * r32(s.dlayr[layer]))
+            )
 
-            if n_elems > 0:
-                if s.totorgn[layer] > 0.001:
+            if r32(n_elems) > 0:
+                if r32(s.totorgn[layer]) > r32(0.001):
                     # The organic N of the soil is known.
                     self.ssome[layer] = s.totorgn[layer]  # kg/ha
-                    self.cnrat[layer] = self.ssomc[layer] / self.ssome[layer]
+                    self.cnrat[layer] = r32(r32(self.ssomc[layer]) / r32(self.ssome[layer]))
                     # The C:N ratio of the humus is not allowed to be less than 10.
-                    if self.cnrat[layer] < 10.0:
+                    if r32(self.cnrat[layer]) < 10.0:
                         control = current_control()
-                        if control is None or control.multi < 2:
+                        if control is None or r32(control.multi) < 2:
                             ratio = f_fmt(self.cnrat[layer], 8, 1)
                             used = "A C:N ratio of 10.0 will be used to calculate initial"
                             warning(
@@ -544,46 +583,82 @@ class SoilOrg:
                                 ],
                             )
                         self.cnrat[layer] = 10.0
-                        self.ssome[layer] = self.ssomc[layer] / self.cnrat[layer]
+                        self.ssome[layer] = r32(r32(self.ssomc[layer]) / r32(self.cnrat[layer]))
                 else:
                     # Not known: a C:N ratio of 10 is assumed.
                     self.cnrat[layer] = 10.0
-                    self.ssome[layer] = self.ssomc[layer] / self.cnrat[layer]
-                self.ssome[layer] = max(self.ssome[layer], 0.01)
+                    self.ssome[layer] = r32(r32(self.ssomc[layer]) / r32(self.cnrat[layer]))
+                self.ssome[layer] = r32(max(r32(self.ssome[layer]), r32(0.01)))
 
-            if n_elems > 1:
+            if r32(n_elems) > 1:
                 # The stable organic P: from the soil file, or estimated from the type of the
                 # layer, its pH and its organic carbon
                 orgp = s.orgp[layer]
-                if orgp > -1.0e-5:
-                    orgp = max(0.0, orgp)
+                if r32(orgp) > r32(-r32(1e-05)):
+                    orgp = r32(max(0.0, r32(orgp)))
                 else:
                     ph, oc = s.ph[layer], s.oc[layer]
                     kind = s.soillayertype[layer]
                     if kind == "CALCAREOUS       ":
-                        orgp = (200.0 * exp(-1.8 * ((ph - 3.0) / 6.0) ** 2.0)) * (
-                            1.0 - exp(-0.55 * oc)
+                        orgp = r32(
+                            r32(
+                                200.0
+                                * precision.exp(
+                                    r32(
+                                        r32(-r32(1.8))
+                                        * precision.power(r32(r32(r32(ph) - 3.0) / 6.0), 2.0)
+                                    )
+                                )
+                            )
+                            * r32(1.0 - precision.exp(r32(r32(-r32(0.55)) * r32(oc))))
                         )
                     elif kind == "SLIGHTLYWEATHERED":
-                        orgp = (900.0 * exp(-1.5 * ((ph - 10.0) / 12.0) ** 2.0)) * (
-                            1.0 - exp(-0.1 * oc)
+                        orgp = r32(
+                            r32(
+                                900.0
+                                * precision.exp(
+                                    r32(
+                                        r32(-1.5)
+                                        * precision.power(r32(r32(r32(ph) - 10.0) / 12.0), 2.0)
+                                    )
+                                )
+                            )
+                            * r32(1.0 - precision.exp(r32(r32(-r32(0.1)) * r32(oc))))
                         )
                     elif kind == "HIGHLYWEATHERED  ":
-                        orgp = (200.0 * exp(-1.85 * ((ph - 3.0) / 6.0) ** 2.0)) * (
-                            1.0 - exp(-0.35 * oc)
+                        orgp = r32(
+                            r32(
+                                200.0
+                                * precision.exp(
+                                    r32(
+                                        r32(-r32(1.85))
+                                        * precision.power(r32(r32(r32(ph) - 3.0) / 6.0), 2.0)
+                                    )
+                                )
+                            )
+                            * r32(1.0 - precision.exp(r32(r32(-r32(0.35)) * r32(oc))))
                         )
                     else:
-                        orgp = (520.0 * exp(-1.5 * ((ph - 7.0) / 8.0) ** 2.0)) * (
-                            1.0 - exp(-0.135 * oc)
+                        orgp = r32(
+                            r32(
+                                520.0
+                                * precision.exp(
+                                    r32(
+                                        r32(-1.5)
+                                        * precision.power(r32(r32(r32(ph) - 7.0) / 8.0), 2.0)
+                                    )
+                                )
+                            )
+                            * r32(1.0 - precision.exp(r32(r32(-r32(0.135)) * r32(oc))))
                         )
-                self.ssome_p[layer] = orgp / s.kg2ppm[layer]
+                self.ssome_p[layer] = r32(r32(orgp) / r32(s.kg2ppm[layer]))
             else:
                 self.ssome_p[layer] = 0.0
 
         for layer in range(1, nlayr + 1):
-            self.fpool[layer][1] = fom[layer] * previous.prcho
-            self.fpool[layer][2] = fom[layer] * previous.prcel
-            self.fpool[layer][3] = fom[layer] * previous.prlig
+            self.fpool[layer][1] = r32(r32(fom[layer]) * r32(previous.prcho))
+            self.fpool[layer][2] = r32(r32(fom[layer]) * r32(previous.prcel))
+            self.fpool[layer][3] = r32(r32(fom[layer]) * r32(previous.prlig))
 
         mulchlayer(mulch)
 
@@ -633,7 +708,7 @@ class SoilOrg:
         self.dltsrfn = 0.0
         self.dlthumc = [0.0] * (NL + 1)
         self.dlthume = [0.0] * (NL + 1)
-        if n_elems > 1:
+        if r32(n_elems) > 1:
             self.dltfop = [0.0] * (NL + 1)
             self.dltsrfp = 0.0
             self.dlthume_p = [0.0] * (NL + 1)
@@ -649,118 +724,142 @@ class SoilOrg:
 
         self._stock_rates.clear()
         # Senesced plant matter: shoots to the surface, roots to the soil layers.
-        sensum = sum(senwt)
+        sensum = precision.total(senwt)
         self.sensum = sensum
-        if sensum > 0.0:
-            self.dltsrf = self.dltsrf + senwt[0]
+        if r32(sensum) > 0.0:
+            self.dltsrf = r32(r32(self.dltsrf) + r32(senwt[0]))
             self.dltsrf_am = sen.am
             self.dltsrf_extfac = sen.extfac
             self.dltsrf_watfac = sen.watfac
-            if n_elems > 0:
-                self.dltsrfn = self.dltsrfn + sene[0]  # kg[N]/ha
-            if n_elems > 1:
-                self.dltsrfp = self.dltsrfp + senp[0]  # kg[P]/ha
+            if r32(n_elems) > 0:
+                self.dltsrfn = r32(r32(self.dltsrfn) + r32(sene[0]))  # kg[N]/ha
+            if r32(n_elems) > 1:
+                self.dltsrfp = r32(r32(self.dltsrfp) + r32(senp[0]))  # kg[P]/ha
             # SoilOrg accumulates the surface and then each root layer
             # separately as REAL. Keep that sum for the printed C balance.
-            self.cumsenwt_real = single(self.cumsenwt_real + single(senwt[0]))
-            self.cumsenwt = self.cumsenwt + senwt[0]
-            if n_elems > 0:
-                self.cumsenn = self.cumsenn + sene[0]
-            if n_elems > 1:
-                self.cumsenp = self.cumsenp + senp[0]
+            self.cumsenwt_real = single(r32(r32(self.cumsenwt_real) + single(senwt[0])))
+            self.cumsenwt = r32(r32(self.cumsenwt) + r32(senwt[0]))
+            if r32(n_elems) > 0:
+                self.cumsenn = r32(r32(self.cumsenn) + r32(sene[0]))
+            if r32(n_elems) > 1:
+                self.cumsenp = r32(r32(self.cumsenp) + r32(senp[0]))
             for layer in range(1, nlayr + 1):
-                if n_elems > 0:
-                    self.dltfon[layer] = self.dltfon[layer] + sene[layer]
-                if n_elems > 1:
-                    self.dltfop[layer] = self.dltfop[layer] + senp[layer]
+                if r32(n_elems) > 0:
+                    self.dltfon[layer] = r32(r32(self.dltfon[layer]) + r32(sene[layer]))
+                if r32(n_elems) > 1:
+                    self.dltfop[layer] = r32(r32(self.dltfop[layer]) + r32(senp[layer]))
                 add = senwt[layer]
-                self.dltfpool[layer][1] = self.dltfpool[layer][1] + add * sen.prcho
-                self.dltfpool[layer][2] = self.dltfpool[layer][2] + add * sen.prcel
-                self.dltfpool[layer][3] = self.dltfpool[layer][3] + add * sen.prlig
-                self.cumsenwt_real = single(self.cumsenwt_real + single(add))
-                self.cumsenwt = self.cumsenwt + senwt[layer]
-                if n_elems > 0:
-                    self.cumsenn = self.cumsenn + sene[layer]
-                if n_elems > 1:
-                    self.cumsenp = self.cumsenp + senp[layer]
+                self.dltfpool[layer][1] = r32(
+                    r32(self.dltfpool[layer][1]) + r32(r32(add) * r32(sen.prcho))
+                )
+                self.dltfpool[layer][2] = r32(
+                    r32(self.dltfpool[layer][2]) + r32(r32(add) * r32(sen.prcel))
+                )
+                self.dltfpool[layer][3] = r32(
+                    r32(self.dltfpool[layer][3]) + r32(r32(add) * r32(sen.prlig))
+                )
+                self.cumsenwt_real = single(r32(r32(self.cumsenwt_real) + single(add)))
+                self.cumsenwt = r32(r32(self.cumsenwt) + r32(senwt[layer]))
+                if r32(n_elems) > 0:
+                    self.cumsenn = r32(r32(self.cumsenn) + r32(sene[layer]))
+                if r32(n_elems) > 1:
+                    self.cumsenp = r32(r32(self.cumsenp) + r32(senp[layer]))
 
         # Organic matter applied today
-        if omadata is not None and yrdoy == omadata.resdat:
+        if omadata is not None and r32(yrdoy) == r32(omadata.resdat):
             applied = ipsoil_restype(omadata.restype)
             self.prcho = applied.prcho
             self.prcel = applied.prcel
             self.prlig = applied.prlig
-            if self.prlig < 0:
-                self.prlig = 0.10
+            if r32(self.prlig) < 0:
+                self.prlig = r32(0.1)
 
             # Applied organic matter on the surface, kg[dry weight]/ha
-            self.dltsrf = self.dltsrf + omadata.reswt[0]
+            self.dltsrf = r32(r32(self.dltsrf) + r32(omadata.reswt[0]))
             self.dltsrf_am = applied.am
             self.dltsrf_watfac = applied.watfac
             self.dltsrf_extfac = applied.extfac
-            if n_elems > 0:
-                self.dltsrfn = self.dltsrfn + omadata.rese[0]
-            if n_elems > 1:
-                self.dltsrfp = self.dltsrfp + omadata.resp[0]
+            if r32(n_elems) > 0:
+                self.dltsrfn = r32(r32(self.dltsrfn) + r32(omadata.rese[0]))
+            if r32(n_elems) > 1:
+                self.dltsrfp = r32(r32(self.dltsrfp) + r32(omadata.resp[0]))
 
             # ... and in the soil layers
             for layer in range(1, nlayr + 1):
-                if n_elems > 0:
-                    self.dltfon[layer] = self.dltfon[layer] + omadata.rese[layer]
-                if n_elems > 1:
-                    self.dltfop[layer] = self.dltfop[layer] + omadata.resp[layer]
+                if r32(n_elems) > 0:
+                    self.dltfon[layer] = r32(r32(self.dltfon[layer]) + r32(omadata.rese[layer]))
+                if r32(n_elems) > 1:
+                    self.dltfop[layer] = r32(r32(self.dltfop[layer]) + r32(omadata.resp[layer]))
                 add = omadata.reswt[layer]  # kg[dry matter]/ha
-                self.dltfpool[layer][1] = self.dltfpool[layer][1] + add * self.prcho
-                self.dltfpool[layer][2] = self.dltfpool[layer][2] + add * self.prcel
-                self.dltfpool[layer][3] = self.dltfpool[layer][3] + add * self.prlig
+                self.dltfpool[layer][1] = r32(
+                    r32(self.dltfpool[layer][1]) + r32(r32(add) * r32(self.prcho))
+                )
+                self.dltfpool[layer][2] = r32(
+                    r32(self.dltfpool[layer][2]) + r32(r32(add) * r32(self.prcel))
+                )
+                self.dltfpool[layer][3] = r32(
+                    r32(self.dltfpool[layer][3]) + r32(r32(add) * r32(self.prlig))
+                )
 
         # Organic matter from the algae that die or dry up with the flood water
-        if n_elems > 0:
-            self.dltfon[1] = self.dltfon[1] + algfon
+        if r32(n_elems) > 0:
+            self.dltfon[1] = r32(r32(self.dltfon[1]) + r32(algfon))
 
         # Tillage today: the surface residue is incorporated and the organic matter of the
         # layers is mixed down to the tillage depth.
         if (
             tillvals is not None
             and mulch is not None
-            and tillvals.ntil > 0
-            and yrdoy == tillvals.tildate
+            and (r32(tillvals.ntil) > 0)
+            and (r32(yrdoy) == r32(tillvals.tildate))
         ):
             tdep = tillvals.tildep
             tilresinc = tillvals.tilresinc
 
             # Surface mulch to be incorporated
-            resinc = mulch.mulchmass * tilresinc / 100.0
-            resincn = mulch.mulchn * tilresinc / 100.0
-            resincp = mulch.mulchp * tilresinc / 100.0
+            resinc = r32(r32(r32(mulch.mulchmass) * r32(tilresinc)) / 100.0)
+            resincn = r32(r32(r32(mulch.mulchn) * r32(tilresinc)) / 100.0)
+            resincp = r32(r32(r32(mulch.mulchp) * r32(tilresinc)) / 100.0)
 
-            if resinc > 0.001 and tdep > 0.001:
-                self.dltsrf = self.dltsrf - resinc
-                self.dltsrfn = self.dltsrfn - resincn
-                self.dltsrfp = self.dltsrfp - resincp
+            if r32(resinc) > r32(0.001) and r32(tdep) > r32(0.001):
+                self.dltsrf = r32(r32(self.dltsrf) - r32(resinc))
+                self.dltsrfn = r32(r32(self.dltsrfn) - r32(resincn))
+                self.dltsrfp = r32(r32(self.dltsrfp) - r32(resincp))
 
                 # It is distributed through the tillage depth.
                 depth = 0.0
                 for layer in range(1, nlayr + 1):
                     hold = depth  # Depth to the top of the layer
-                    depth = depth + s.dlayr[layer]  # Depth to the bottom of the layer
-                    if tdep <= depth:
-                        fr = (tdep - hold) / tdep
+                    depth = r32(
+                        r32(depth) + r32(s.dlayr[layer])
+                    )  # Depth to the bottom of the layer
+                    if r32(tdep) <= r32(depth):
+                        fr = r32(r32(r32(tdep) - r32(hold)) / r32(tdep))
                     else:
-                        fr = s.dlayr[layer] / tdep
+                        fr = r32(r32(s.dlayr[layer]) / r32(tdep))
 
                     # The residue is added to the carbohydrate, cellulose and lignin
                     # pools of the layer, in the proportions of the last residue that
                     # IPSOIL was asked about: the crop that is simulated or, after an
                     # application of organic matter, the residue applied.
-                    add = resinc * fr
-                    self.dltfpool[layer][1] = self.dltfpool[layer][1] + add * self.prcho
-                    self.dltfpool[layer][2] = self.dltfpool[layer][2] + add * self.prcel
-                    self.dltfpool[layer][3] = self.dltfpool[layer][3] + add * self.prlig
-                    self.dltfon[layer] = self.dltfon[layer] + resincn * fr  # kg[N]/ha
-                    self.dltfop[layer] = self.dltfop[layer] + resincp * fr  # kg[P]/ha
+                    add = r32(r32(resinc) * r32(fr))
+                    self.dltfpool[layer][1] = r32(
+                        r32(self.dltfpool[layer][1]) + r32(r32(add) * r32(self.prcho))
+                    )
+                    self.dltfpool[layer][2] = r32(
+                        r32(self.dltfpool[layer][2]) + r32(r32(add) * r32(self.prcel))
+                    )
+                    self.dltfpool[layer][3] = r32(
+                        r32(self.dltfpool[layer][3]) + r32(r32(add) * r32(self.prlig))
+                    )
+                    self.dltfon[layer] = r32(
+                        r32(self.dltfon[layer]) + r32(r32(resincn) * r32(fr))
+                    )  # kg[N]/ha
+                    self.dltfop[layer] = r32(
+                        r32(self.dltfop[layer]) + r32(r32(resincp) * r32(fr))
+                    )  # kg[P]/ha
 
-                    if depth >= tdep:
+                    if r32(depth) >= r32(tdep):
                         break
 
             # Mixing: today's changes are added to the pools first.
@@ -774,9 +873,9 @@ class SoilOrg:
                 self.ssomc[layer] = single(self.ssomc[layer])  # See _integrate.
             soilmix(self.fon, self.dltfon, 1, s.dlayr, mixpct, nlayr, tdep, s.mixing)
             soilmix(self.fop, self.dltfop, 1, s.dlayr, mixpct, nlayr, tdep, s.mixing)
-            if n_elems > 0:
+            if r32(n_elems) > 0:
                 soilmix(self.ssome, self.dlthume, 0, s.dlayr, mixpct, nlayr, tdep, s.mixing)
-            if n_elems > 1:
+            if r32(n_elems) > 1:
                 soilmix(self.ssome_p, self.dlthume_p, 0, s.dlayr, mixpct, nlayr, tdep, s.mixing)
             for pool in (1, 2, 3):
                 fpool = [row[pool] for row in self.fpool]
@@ -796,114 +895,130 @@ class SoilOrg:
 
         for layer in range(1, nlayr + 1):
             # Water factor
-            if sw[layer] <= s.dul[layer]:
+            if r32(sw[layer]) <= r32(s.dul[layer]):
                 # The top layer can dry below the lower limit, to air-dry.
-                ad = s.ll[layer] * self.swef if layer == 1 else s.ll[layer]
-                wfsom = (sw[layer] - ad) / (s.dul[layer] - ad)
+                ad = r32(r32(s.ll[layer]) * r32(self.swef)) if r32(layer) == 1 else s.ll[layer]
+                wfsom = r32(r32(r32(sw[layer]) - r32(ad)) / r32(r32(s.dul[layer]) - r32(ad)))
             else:
                 # Excess water as a fraction of the maximum excess (at saturation).
-                xl = (sw[layer] - s.dul[layer]) / (s.sat[layer] - s.dul[layer])
-                wfsom = 1.0 - 0.5 * xl
+                xl = r32(
+                    r32(r32(sw[layer]) - r32(s.dul[layer]))
+                    / r32(r32(s.sat[layer]) - r32(s.dul[layer]))
+                )
+                wfsom = r32(1.0 - r32(0.5 * r32(xl)))
 
             # Under flood water (from the rice model)
-            if flood > 0.0:
+            if r32(flood) > 0.0:
                 wfsom = 0.75
                 phmin = 1.00
             else:
-                phmin = s.ph[layer] / 3.0 - 1.1
-            wfsom = max(min(wfsom, 1.0), 0.0)
-            phmin = max(min(phmin, 1.0), 0.0)
+                phmin = r32(r32(r32(s.ph[layer]) / 3.0) - r32(1.1))
+            wfsom = r32(max(r32(min(r32(wfsom), 1.0)), 0.0))
+            phmin = r32(max(r32(min(r32(phmin), 1.0)), 0.0))
 
             # Temperature factor
-            tfsom = (st[layer] - 5.0) / 30.0
-            tfsom = max(min(tfsom, 1.0), 0.0)
-            if st[layer] < 5.0:
+            tfsom = r32(r32(r32(st[layer]) - 5.0) / 30.0)
+            tfsom = r32(max(r32(min(r32(tfsom), 1.0)), 0.0))
+            if r32(st[layer]) < 5.0:
                 tfsom = 0.0
 
-            if n_elems > 0:
-                sno3 = no3[layer] / s.kg2ppm[layer]
-                snh4 = nh4[layer] / s.kg2ppm[layer]
-                snh4no3 = sno3 + snh4
-                snh4no3 = max(snh4no3, 0.0)
+            if r32(n_elems) > 0:
+                sno3 = r32(r32(no3[layer]) / r32(s.kg2ppm[layer]))
+                snh4 = r32(r32(nh4[layer]) / r32(s.kg2ppm[layer]))
+                snh4no3 = r32(r32(sno3) + r32(snh4))
+                snh4no3 = r32(max(r32(snh4no3), 0.0))
 
             # Fresh organic matter decomposes only if there is some.
-            self.fom[layer] = self.fpool[layer][1] + self.fpool[layer][2] + self.fpool[layer][3]
-            if self.fom[layer] >= 1.0e-3:
-                cmf = wfsom + 0.25  # From the rice model
-                cmf = max(min(cmf, 1.0), 0.0)
+            self.fom[layer] = r32(
+                r32(r32(self.fpool[layer][1]) + r32(self.fpool[layer][2]))
+                + r32(self.fpool[layer][3])
+            )
+            if r32(self.fom[layer]) >= r32(0.001):
+                cmf = r32(r32(wfsom) + 0.25)  # From the rice model
+                cmf = r32(max(r32(min(r32(cmf), 1.0)), 0.0))
 
-                if n_elems > 0:
+                if r32(n_elems) > 0:
                     # C:N ratio of the fresh organic matter, with the mineral N of the soil.
-                    if self.fon[layer] + snh4no3 > 1.0e-6:
-                        cnr = (FOMCFRAC * self.fom[layer]) / (self.fon[layer] + snh4no3)
+                    if r32(r32(self.fon[layer]) + r32(snh4no3)) > r32(1e-06):
+                        cnr = r32(
+                            r32(r32(FOMCFRAC) * r32(self.fom[layer]))
+                            / r32(r32(self.fon[layer]) + r32(snh4no3))
+                        )
                     else:
                         cnr = 25.0
                     # C:N ratio factor, with a critical ratio of 25.
-                    cnrf = exp(-0.693 * (cnr - 25.0) / 25.0)
-                    cnrf = min(cnrf, 1.0)
+                    cnrf = precision.exp(r32(r32(r32(-r32(0.693)) * r32(r32(cnr) - 25.0)) / 25.0))
+                    cnrf = r32(min(r32(cnrf), 1.0))
                 else:
                     cnrf = 1.0
 
                 # Decomposition factor from temperature, water and C:N ratio.
-                if self.fom[layer] < 5.0:
+                if r32(self.fom[layer]) < 5.0:
                     decfact = 0.0
                 else:
-                    decfact = tfsom * wfsom * cnrf
+                    decfact = r32(r32(r32(tfsom) * r32(wfsom)) * r32(cnrf))
 
                 # Fraction that decomposes, over the three pools.
-                fomfrac = (
-                    decfact
-                    * (
-                        self.fpool[layer][1] * RDCHO
-                        + self.fpool[layer][2] * RDCEL
-                        + self.fpool[layer][3] * RDLIG
+                fomfrac = r32(
+                    r32(
+                        r32(decfact)
+                        * r32(
+                            r32(
+                                r32(r32(self.fpool[layer][1]) * r32(RDCHO))
+                                + r32(r32(self.fpool[layer][2]) * r32(RDCEL))
+                            )
+                            + r32(r32(self.fpool[layer][3]) * r32(RDLIG))
+                        )
                     )
-                    / self.fom[layer]
+                    / r32(self.fom[layer])
                 )
 
                 # N needed to decompose a unit of fresh organic matter: less under flood
                 # water.
-                reqn = 0.01 if flood > 0.0 else 0.02
+                reqn = r32(0.01) if r32(flood) > 0.0 else r32(0.02)
 
-                if n_elems > 0:
+                if r32(n_elems) > 0:
                     # The residue immobilizes N only if it has less than 2% of it.
-                    immobn = fomfrac * self.fom[layer] * (reqn - self.fon[layer] / self.fom[layer])
-                    immobn = max(immobn, 0.0)
+                    immobn = r32(
+                        r32(r32(fomfrac) * r32(self.fom[layer]))
+                        * r32(r32(reqn) - r32(r32(self.fon[layer]) / r32(self.fom[layer])))
+                    )
+                    immobn = r32(max(r32(immobn), 0.0))
 
                     # The decomposition is limited by the mineral N available.
-                    ni_avail = max(0.0, snh4no3)
-                    if immobn > ni_avail:
-                        redfact = ni_avail / immobn
+                    ni_avail = r32(max(0.0, r32(snh4no3)))
+                    if r32(immobn) > r32(ni_avail):
+                        redfact = r32(r32(ni_avail) / r32(immobn))
                         immobn = ni_avail
-                        fomfrac = fomfrac * redfact
-                        decfact = decfact * redfact
+                        fomfrac = r32(r32(fomfrac) * r32(redfact))
+                        decfact = r32(r32(decfact) * r32(redfact))
 
-                    decomp1 = self.fpool[layer][1] * decfact * RDCHO
-                    decomp2 = self.fpool[layer][2] * decfact * RDCEL
-                    decomp3 = self.fpool[layer][3] * decfact * RDLIG
+                    decomp1 = r32(r32(r32(self.fpool[layer][1]) * r32(decfact)) * r32(RDCHO))
+                    decomp2 = r32(r32(r32(self.fpool[layer][2]) * r32(decfact)) * r32(RDCEL))
+                    decomp3 = r32(r32(r32(self.fpool[layer][3]) * r32(decfact)) * r32(RDLIG))
 
-                    self.dltfpool[layer][1] = self.dltfpool[layer][1] - decomp1
-                    self.dltfpool[layer][2] = self.dltfpool[layer][2] - decomp2
-                    self.dltfpool[layer][3] = self.dltfpool[layer][3] - decomp3
-                    dltfom = decomp1 + decomp2 + decomp3
+                    self.dltfpool[layer][1] = r32(r32(self.dltfpool[layer][1]) - r32(decomp1))
+                    self.dltfpool[layer][2] = r32(r32(self.dltfpool[layer][2]) - r32(decomp2))
+                    self.dltfpool[layer][3] = r32(r32(self.dltfpool[layer][3]) - r32(decomp3))
+                    dltfom = r32(r32(r32(decomp1) + r32(decomp2)) + r32(decomp3))
 
                     # 80% of what decomposes goes to CO2, the rest to the humus.
-                    newco2_fom[layer] = 0.8 * FOMCFRAC * dltfom
+                    newco2_fom[layer] = r32(r32(r32(0.8) * r32(FOMCFRAC)) * r32(dltfom))
 
                     # Change of the N of the fresh organic matter (and of the inorganic N).
-                    dltni1 = immobn - fomfrac * self.fon[layer]
-                    self.dltfon[layer] = self.dltfon[layer] + dltni1
-                    if dltni1 < 0.0:
-                        self.tominfom = self.tominfom + (-dltni1)
+                    dltni1 = r32(r32(immobn) - r32(r32(fomfrac) * r32(self.fon[layer])))
+                    self.dltfon[layer] = r32(r32(self.dltfon[layer]) + r32(dltni1))
+                    if r32(dltni1) < 0.0:
+                        self.tominfom = r32(r32(self.tominfom) + r32(-dltni1))
                     else:
-                        self.tnimbsom = self.tnimbsom + dltni1
+                        self.tnimbsom = r32(r32(self.tnimbsom) + r32(dltni1))
 
-                if n_elems > 1:
+                if r32(n_elems) > 1:
                     # The P immobilized at an N:P ratio of 10:1, if the soil has it
-                    immobp = 0.10 * immobn
-                    immobp = min(immobp, spi_labile[layer])
-                    self.dltpi1 = immobp - fomfrac * self.fop[layer]
-                    self.dltfop[layer] = self.dltfop[layer] + self.dltpi1
+                    immobp = r32(r32(0.1) * r32(immobn))
+                    immobp = r32(min(r32(immobp), r32(spi_labile[layer])))
+                    self.dltpi1 = r32(r32(immobp) - r32(r32(fomfrac) * r32(self.fop[layer])))
+                    self.dltfop[layer] = r32(r32(self.dltfop[layer]) + r32(self.dltpi1))
             else:
                 decfact = 0.0
                 fomfrac = 0.0
@@ -913,54 +1028,62 @@ class SoilOrg:
                 dltfom = 0.0
 
             # Decomposition of the humus: it depends on the environment, not on the C:N ratio.
-            humfrac = DMINR * tfsom * cmf * dmod1 * phmin
-            self.dlthumc[layer] = self.dlthumc[layer] - humfrac * self.ssomc[layer]
+            humfrac = r32(
+                r32(r32(r32(r32(DMINR) * r32(tfsom)) * r32(cmf)) * r32(dmod1)) * r32(phmin)
+            )
+            self.dlthumc[layer] = r32(
+                r32(self.dlthumc[layer]) - r32(r32(humfrac) * r32(self.ssomc[layer]))
+            )
 
-            newco2_hum[layer] = humfrac * self.ssomc[layer]
-            self.newco2[layer] = newco2_hum[layer] + newco2_fom[layer]
+            newco2_hum[layer] = r32(r32(humfrac) * r32(self.ssomc[layer]))
+            self.newco2[layer] = r32(r32(newco2_hum[layer]) + r32(newco2_fom[layer]))
 
             # 20% of the carbon of the decomposed fresh organic matter becomes humus.
-            self.dlthumc[layer] = self.dlthumc[layer] + 0.2 * FOMCFRAC * dltfom
+            self.dlthumc[layer] = r32(
+                r32(self.dlthumc[layer]) + r32(r32(r32(0.2) * r32(FOMCFRAC)) * r32(dltfom))
+            )
 
             if n_elems and tfsom and (self._stock_humus is not None or s.stock_temperature):
                 # Fresh matter can retain a difference for weeks after a change in TFSOM.
                 # Store the factors now, before SPAM computes tomorrow's temperature.
                 temperature = (s.stock_temperature or {}).get(layer, st[layer])
-                factor = max(0.0, min(1.0, (temperature - 5.0) / 30.0))
-                self._stock_rates[layer] = decfact, humfrac, factor / tfsom
+                factor = r32(max(0.0, r32(min(1.0, r32(r32(r32(temperature) - 5.0) / 30.0)))))
+                self._stock_rates[layer] = (decfact, humfrac, r32(r32(factor) / r32(tfsom)))
 
-            if n_elems > 0:
+            if r32(n_elems) > 0:
                 # Humus N: less what decomposes, plus 20% of that of the fresh organic matter.
-                dltni2 = -humfrac * self.ssome[layer] + 0.2 * fomfrac * self.fon[layer]
-                self.dlthume[layer] = self.dlthume[layer] + dltni2
-                if dltni2 < 0.0:
-                    self.tominsom = self.tominsom + (-dltni2)
+                dltni2 = r32(
+                    r32(r32(-humfrac) * r32(self.ssome[layer]))
+                    + r32(r32(r32(0.2) * r32(fomfrac)) * r32(self.fon[layer]))
+                )
+                self.dlthume[layer] = r32(r32(self.dlthume[layer]) + r32(dltni2))
+                if r32(dltni2) < 0.0:
+                    self.tominsom = r32(r32(self.tominsom) + r32(-dltni2))
                 else:
-                    self.tnimbsom = self.tnimbsom + dltni2
+                    self.tnimbsom = r32(r32(self.tnimbsom) + r32(dltni2))
 
-            if n_elems > 1:
+            if r32(n_elems) > 1:
                 # Phosphorus: an N:P ratio of 10 for the new humus
                 dltpi2 = (
-                    -humfrac * self.ssome_p[layer]
-                    + 0.2 * fomfrac * self.fon[layer] / HUMUSCNRATIO
+                    r32(r32(r32(-humfrac) * r32(self.ssome_p[layer])) + r32(r32(r32(r32(0.2) * r32(fomfrac)) * r32(self.fon[layer])) / r32(HUMUSCNRATIO)))
                 )  # fmt: skip
-                if dltpi2 + self.ssome_p[layer] < 1.0e-5:
+                if r32(r32(dltpi2) + r32(self.ssome_p[layer])) < r32(1e-05):
                     dltpi2 = -self.ssome_p[layer]
-                self.dlthume_p[layer] = self.dlthume_p[layer] + dltpi2
+                self.dlthume_p[layer] = r32(r32(self.dlthume_p[layer]) + r32(dltpi2))
 
-            if n_elems > 0:
+            if r32(n_elems) > 0:
                 # Net N release from humus and fresh organic matter.
-                nnom = -dltni1 - dltni2
-                if nnom >= 0.0:
+                nnom = r32(r32(-dltni1) - r32(dltni2))
+                if r32(nnom) >= 0.0:
                     self.mnr[layer] = nnom
                 else:
                     self.imm[layer] = -nnom
 
-            if n_elems > 1:
+            if r32(n_elems) > 1:
                 # Net P release from humus and fresh organic matter. The change of the P of
                 # the fresh organic matter of a layer without it is that of the layer before.
-                pnom = -self.dltpi1 - dltpi2
-                if pnom >= 0.0:
+                pnom = r32(r32(-self.dltpi1) - r32(dltpi2))
+                if r32(pnom) >= 0.0:
                     self.mnr_p[layer] = pnom
                 else:
                     self.imm_p[layer] = -pnom
@@ -974,25 +1097,37 @@ class SoilOrg:
         20% of decomposed C goes to humus and SSOMC is stored as REAL each day.
         """
         if self._stock_humus is None:
-            if all(ratio == 1.0 for _, _, ratio in self._stock_rates.values()):
+            if all((r32(ratio) == 1.0 for _, _, ratio in self._stock_rates.values())):
                 return
             self._stock_humus = self.ssomc.copy()
             self._stock_fresh = [[0.0] * (NL + 1) for _ in range(3)]
 
         for layer in range(1, nlayr + 1):
             change = self.dlthumc[layer]
-            if layer in self._stock_rates:
+            if r32(layer) in r32(self._stock_rates):
                 decfact, humfrac, ratio = self._stock_rates[layer]
                 extra = 0.0
                 for j, rate in enumerate((RDCHO, RDCEL, RDLIG)):
                     pool = self.fpool[layer][j + 1]
                     delta = self._stock_fresh[j]
-                    decomposed = ((pool + delta[layer]) * ratio - pool) * decfact * rate
-                    delta[layer] -= decomposed
-                    extra += decomposed
-                respired = humfrac * (self._stock_humus[layer] * ratio - self.ssomc[layer])
-                change += 0.2 * FOMCFRAC * extra - respired
-            self._stock_humus[layer] = single(self._stock_humus[layer] + change)
+                    decomposed = r32(
+                        r32(
+                            r32(r32(r32(r32(pool) + r32(delta[layer])) * r32(ratio)) - r32(pool))
+                            * r32(decfact)
+                        )
+                        * r32(rate)
+                    )
+                    delta[layer] = r32(r32(delta[layer]) - r32(decomposed))
+                    extra = r32(r32(extra) + r32(decomposed))
+                respired = r32(
+                    r32(humfrac)
+                    * r32(r32(r32(self._stock_humus[layer]) * r32(ratio)) - r32(self.ssomc[layer]))
+                )
+                change = r32(
+                    r32(change)
+                    + r32(r32(r32(r32(0.2) * r32(FOMCFRAC)) * r32(extra)) - r32(respired))
+                )
+            self._stock_humus[layer] = single(r32(r32(self._stock_humus[layer]) + r32(change)))
 
     def integr(self, mulch: Mulch) -> None:
         self._integrate(mulch)
@@ -1008,64 +1143,69 @@ class SoilOrg:
             # the same side while the daily change stays alike: over a season DSSAT-CSM's
             # value drifts by several hundredths of kg/ha, which shows in the CO2 emission
             # that is worked out from it (CO2EM). The sum is rounded here in the same way.
-            self.ssomc[layer] = single(self.ssomc[layer] + self.dlthumc[layer])
-            self.fpool[layer][1] = self.fpool[layer][1] + self.dltfpool[layer][1]
-            self.fpool[layer][2] = self.fpool[layer][2] + self.dltfpool[layer][2]
-            self.fpool[layer][3] = self.fpool[layer][3] + self.dltfpool[layer][3]
-            self.fom[layer] = self.fpool[layer][1] + self.fpool[layer][2] + self.fpool[layer][3]
-            self.somlit[layer] = self.ssomc[layer] / HUMUSCFRAC + self.fom[layer]  # kg[OM]/ha
+            self.ssomc[layer] = single(r32(r32(self.ssomc[layer]) + r32(self.dlthumc[layer])))
+            self.fpool[layer][1] = r32(r32(self.fpool[layer][1]) + r32(self.dltfpool[layer][1]))
+            self.fpool[layer][2] = r32(r32(self.fpool[layer][2]) + r32(self.dltfpool[layer][2]))
+            self.fpool[layer][3] = r32(r32(self.fpool[layer][3]) + r32(self.dltfpool[layer][3]))
+            self.fom[layer] = r32(
+                r32(r32(self.fpool[layer][1]) + r32(self.fpool[layer][2]))
+                + r32(self.fpool[layer][3])
+            )
+            self.somlit[layer] = r32(
+                r32(r32(self.ssomc[layer]) / r32(HUMUSCFRAC)) + r32(self.fom[layer])
+            )  # kg[OM]/ha
 
-            self.litc[layer] = self.fom[layer] * FOMCFRAC
-            self.somlitc[layer] = self.ssomc[layer] + self.litc[layer]
+            self.litc[layer] = r32(r32(self.fom[layer]) * r32(FOMCFRAC))
+            self.somlitc[layer] = r32(r32(self.ssomc[layer]) + r32(self.litc[layer]))
 
-            if n_elems > 0:
-                self.ssome[layer] = self.ssome[layer] + self.dlthume[layer]
-                self.fon[layer] = self.fon[layer] + self.dltfon[layer]
-                self.somlite[layer] = self.ssome[layer] + self.fon[layer]
+            if r32(n_elems) > 0:
+                self.ssome[layer] = r32(r32(self.ssome[layer]) + r32(self.dlthume[layer]))
+                self.fon[layer] = r32(r32(self.fon[layer]) + r32(self.dltfon[layer]))
+                self.somlite[layer] = r32(r32(self.ssome[layer]) + r32(self.fon[layer]))
 
-            if n_elems > 1:
-                self.ssome_p[layer] = self.ssome_p[layer] + self.dlthume_p[layer]
-                self.fop[layer] = self.fop[layer] + self.dltfop[layer]
-                self.somlite_p[layer] = self.ssome_p[layer] + self.fop[layer]
+            if r32(n_elems) > 1:
+                self.ssome_p[layer] = r32(r32(self.ssome_p[layer]) + r32(self.dlthume_p[layer]))
+                self.fop[layer] = r32(r32(self.fop[layer]) + r32(self.dltfop[layer]))
+                self.somlite_p[layer] = r32(r32(self.ssome_p[layer]) + r32(self.fop[layer]))
 
         # NCHECK_organic: negative values are reported (NWRITE), and values that are almost
         # nothing are set to zero.
         for layer in range(1, s.nlayr + 1):
-            if self.fom[layer] < -0.001:
+            if r32(self.fom[layer]) < r32(-r32(0.001)):
                 _nwrite(layer, self.fom[layer], 4)
-            if self.ssomc[layer] < -0.001:
+            if r32(self.ssomc[layer]) < r32(-r32(0.001)):
                 _nwrite(layer, self.ssomc[layer], 6)
             for pool in (1, 2, 3):
-                if self.fpool[layer][pool] < -0.001:
-                    _nwrite(layer, self.fpool[layer][pool], 7 + pool)
-            if n_elems > 0:
-                if self.fon[layer] < -0.001:
+                if r32(self.fpool[layer][pool]) < r32(-r32(0.001)):
+                    _nwrite(layer, self.fpool[layer][pool], r32(7 + r32(pool)))
+            if r32(n_elems) > 0:
+                if r32(self.fon[layer]) < r32(-r32(0.001)):
                     _nwrite(layer, self.fon[layer], 5)
-                if self.ssome[layer] < -0.001:
+                if r32(self.ssome[layer]) < r32(-r32(0.001)):
                     _nwrite(layer, self.ssome[layer], 7)
-            if n_elems > 1:
-                if self.fop[layer] < -0.001:
+            if r32(n_elems) > 1:
+                if r32(self.fop[layer]) < r32(-r32(0.001)):
                     _nwrite(layer, self.fop[layer], 12)
-                if self.ssome_p[layer] < -0.001:
+                if r32(self.ssome_p[layer]) < r32(-r32(0.001)):
                     _nwrite(layer, self.ssome_p[layer], 11)
-            if self.fom[layer] < 0.00001:
+            if r32(self.fom[layer]) < r32(1e-05):
                 self.fom[layer] = 0.0
-            if self.ssomc[layer] < 0.00001:
+            if r32(self.ssomc[layer]) < r32(1e-05):
                 self.ssomc[layer] = 0.0
             for pool in (1, 2, 3):
-                if self.fpool[layer][pool] < 0.00001:
+                if r32(self.fpool[layer][pool]) < r32(1e-05):
                     self.fpool[layer][pool] = 0.0
                     if self._stock_fresh:
                         self._stock_fresh[pool - 1][layer] = 0.0
-            if n_elems > 0:
-                if self.fon[layer] < 0.00001:
+            if r32(n_elems) > 0:
+                if r32(self.fon[layer]) < r32(1e-05):
                     self.fon[layer] = 0.0
-                if self.ssome[layer] < 0.00001:
+                if r32(self.ssome[layer]) < r32(1e-05):
                     self.ssome[layer] = 0.0
-            if n_elems > 1:
-                if self.fop[layer] < 0.00001:
+            if r32(n_elems) > 1:
+                if r32(self.fop[layer]) < r32(1e-05):
                     self.fop[layer] = 0.0
-                if self.ssome_p[layer] < 0.00001:
+                if r32(self.ssome_p[layer]) < r32(1e-05):
                     self.ssome_p[layer] = 0.0
 
         # Totals of the profile
@@ -1077,34 +1217,48 @@ class SoilOrg:
         self.tsome_p = 0.0
         humus = self._stock_humus if self._stock_humus is not None else self.ssomc
         for layer in range(1, s.nlayr + 1):
-            self.tlite = self.tlite + self.fon[layer]
-            self.tlitc = self.tlitc + self.litc[layer]
-            self.tsomc = single(self.tsomc + humus[layer])  # In single precision too
-            self.tsome = self.tsome + self.ssome[layer]
-        if n_elems > 1:
+            self.tlite = r32(r32(self.tlite) + r32(self.fon[layer]))
+            self.tlitc = r32(r32(self.tlitc) + r32(self.litc[layer]))
+            self.tsomc = single(r32(r32(self.tsomc) + r32(humus[layer])))  # In single precision too
+            self.tsome = r32(r32(self.tsome) + r32(self.ssome[layer]))
+        if r32(n_elems) > 1:
             for layer in range(1, s.nlayr + 1):
-                self.tlite_p = self.tlite_p + self.fop[layer]
-                self.tsome_p = self.tsome_p + self.ssome_p[layer]
+                self.tlite_p = r32(r32(self.tlite_p) + r32(self.fop[layer]))
+                self.tsome_p = r32(r32(self.tsome_p) + r32(self.ssome_p[layer]))
 
         # Surface residue: the properties of the mulch are the mass-weighted means.
         dltsrf = self.dltsrf
-        if dltsrf > 1.0e-6:
-            total = mulch.mulchmass + dltsrf
-            mulch.mulch_am = (mulch.mulch_am * mulch.mulchmass + self.dltsrf_am * dltsrf) / total
-            mulch.mul_extfac = (
-                mulch.mul_extfac * mulch.mulchmass + self.dltsrf_extfac * dltsrf
-            ) / total
-            mulch.mul_watfac = (
-                mulch.mul_watfac * mulch.mulchmass + self.dltsrf_watfac * dltsrf
-            ) / total
+        if r32(dltsrf) > r32(1e-06):
+            total = r32(r32(mulch.mulchmass) + r32(dltsrf))
+            mulch.mulch_am = r32(
+                r32(
+                    r32(r32(mulch.mulch_am) * r32(mulch.mulchmass))
+                    + r32(r32(self.dltsrf_am) * r32(dltsrf))
+                )
+                / r32(total)
+            )
+            mulch.mul_extfac = r32(
+                r32(
+                    r32(r32(mulch.mul_extfac) * r32(mulch.mulchmass))
+                    + r32(r32(self.dltsrf_extfac) * r32(dltsrf))
+                )
+                / r32(total)
+            )
+            mulch.mul_watfac = r32(
+                r32(
+                    r32(r32(mulch.mul_watfac) * r32(mulch.mulchmass))
+                    + r32(r32(self.dltsrf_watfac) * r32(dltsrf))
+                )
+                / r32(total)
+            )
             mulch.newmulch = dltsrf
-        mulch.mulchmass = mulch.mulchmass + dltsrf
-        if n_elems > 0:
-            mulch.mulchn = mulch.mulchn + self.dltsrfn  # kg/ha
-        if n_elems > 1:
-            mulch.mulchp = mulch.mulchp + self.dltsrfp  # kg/ha
-        self.somlitc[0] = mulch.mulchmass * FOMCFRAC
-        self.litc[0] = mulch.mulchmass * FOMCFRAC
+        mulch.mulchmass = r32(r32(mulch.mulchmass) + r32(dltsrf))
+        if r32(n_elems) > 0:
+            mulch.mulchn = r32(r32(mulch.mulchn) + r32(self.dltsrfn))  # kg/ha
+        if r32(n_elems) > 1:
+            mulch.mulchp = r32(r32(mulch.mulchp) + r32(self.dltsrfp))  # kg/ha
+        self.somlitc[0] = r32(r32(mulch.mulchmass) * r32(FOMCFRAC))
+        self.litc[0] = r32(r32(mulch.mulchmass) * r32(FOMCFRAC))
         self.somlite[0] = mulch.mulchn
         self.somlite_p[0] = mulch.mulchp
 
@@ -1244,25 +1398,25 @@ def interpolate(arrvar: Sequence[float], depth: float, ds: Sequence[float]) -> f
     and looks at the first ten layers only; the translation does the same.
     """
     x = ds
-    if depth <= x[1]:
+    if r32(depth) <= r32(x[1]):
         # Depth is <= that of the first layer
         return arrvar[1]
     totdepth = 0.0
     totalval = 0.0
     value = 0.0
     for i in range(1, 11):
-        if totdepth + x[i] <= depth:
+        if r32(r32(totdepth) + r32(x[i])) <= r32(depth):
             # We have not yet reached the queried depth
-            totdepth = totdepth + x[i]
-            totalval = totalval + arrvar[i] * x[i]
-            if abs(totdepth - depth) < 0.0005:
-                value = totalval / totdepth
+            totdepth = r32(r32(totdepth) + r32(x[i]))
+            totalval = r32(r32(totalval) + r32(r32(arrvar[i]) * r32(x[i])))
+            if r32(abs(r32(r32(totdepth) - r32(depth)))) < r32(0.0005):
+                value = r32(r32(totalval) / r32(totdepth))
                 break
         else:
             # Ended up in the middle of a layer: mix it
-            diff = depth - totdepth
+            diff = r32(r32(depth) - r32(totdepth))
             totdepth = depth
-            totalval = totalval + arrvar[i] * diff
-            value = totalval / totdepth
+            totalval = r32(r32(totalval) + r32(r32(arrvar[i]) * r32(diff)))
+            value = r32(r32(totalval) / r32(totdepth))
             break
     return value

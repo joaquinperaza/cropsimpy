@@ -26,6 +26,8 @@ from collections.abc import Sequence
 
 from cropsimpy.core.dates import incyd, yr_doy
 from cropsimpy.core.fortran import NL, f_fmt, i_fmt, tab
+from cropsimpy.core.precision import add
+from cropsimpy.core.precision import rounded as r32
 from cropsimpy.soil.formats import report_text
 from cropsimpy.soil.mulch import Mulch
 from cropsimpy.soil.organic import SoilOrg
@@ -174,7 +176,7 @@ class SoilNiBal:
         tngsoil = soilni.n2o.tngsoil
         self.tngsoili = tngsoil
         # Sum the initial value of all abiotic N pools (soil, air)
-        self.tallni = self.tno3i + self.tnh4i + turea + self.tngsoili
+        self.tallni = add(self.tno3i, self.tnh4i, turea, self.tngsoili)
         self.totfloodni = totfloodn
         self.algfixi = algfix
         self.daily = []
@@ -315,22 +317,22 @@ class SoilNiBal:
         yri, doyi = yr_doy(yrsim)
         yr, doy = yr_doy(yrdoy)
         # Add the fertilizer N and the N mineralized to the initial N pool.
-        tallni = self.tallni + amtfer + soilni.cminern  # Initial + add
+        tallni = add(self.tallni, amtfer, soilni.cminern)  # Initial + add
         tngsoil = n2o.tngsoil
         # Sum state N at end of season
-        staten = soilni.tno3 + soilni.tnh4 + soilni.turea + tngsoil + unreleasedn
+        staten = add(soilni.tno3, soilni.tnh4, soilni.turea, tngsoil, unreleasedn)
         cn2o_emitted = n2o.cn2o_emitted
         cn2_emitted = n2o.cn2_emitted
         cno_emitted = n2o.cno_emitted
-        totnemitted = cn2o_emitted + cn2_emitted + cno_emitted
-        talln = (
-            staten  # State end of day
-            + soilni.cimmobn
-            + soilni.cleach
-            + soilni.cntiledr
-            + soilni.cnuptake
-            + totaml
-            + totnemitted
+        totnemitted = add(cn2o_emitted, cn2_emitted, cno_emitted)
+        talln = add(
+            staten,
+            soilni.cimmobn,
+            soilni.cleach,
+            soilni.cntiledr,
+            soilni.cnuptake,
+            totaml,
+            totnemitted,
         )
 
         def both(label: str, initial: float, final: float) -> str:
@@ -364,8 +366,8 @@ class SoilNiBal:
                 both("Flood water N", self.totfloodni, chem.totfloodn),
                 both("Algae N", self.algfixi, chem.algfix),
             ]
-            talln = talln + chem.totfloodn + chem.algfix
-            staten = staten + chem.totfloodn + chem.algfix
+            talln = add(talln, chem.totfloodn, chem.algfix)
+            staten = add(staten, chem.totfloodn, chem.algfix)
         lines += [
             "",
             "! N additions:",
@@ -383,10 +385,10 @@ class SoilNiBal:
             final_only("NO loss", cno_emitted),
         ]
         if soilni.nbund > 0:
-            talln = talln + chem.cumfnro  # Factor in runoff over bund
+            talln = add(talln, chem.cumfnro)  # Factor in runoff over bund
             lines.append(final_only("N in runoff over bund", chem.cumfnro))
         lines += ["", both("Total N balance", tallni, talln)]
-        balance = talln - tallni
+        balance = add(talln, -tallni)
         lines.append(final_only("Balance", balance, 3))
         return report_text(lines)
 
@@ -453,19 +455,19 @@ class SoilNoPoBal:
             hresesurf = harvres_n[0]  # Surface, kg[E]/ha
             hresesoil = 0.0  # Soil, kg[E]/ha
             for layer in range(1, nlayr + 1):
-                hresesoil = hresesoil + harvres_n[layer]
-            self.harvrese = hresesurf + hresesoil
+                hresesoil = r32(hresesoil + harvres_n[layer])
+            self.harvrese = r32(hresesurf + hresesoil)
         else:
             hresesurf = 0.0
             hresesoil = 0.0
             self.harvrese = 0.0
         # Initial value for surface litter.
-        self.resleftei = mulchn - hresesurf
+        self.resleftei = r32(mulchn - hresesurf)
         # Initial value for soil litter, without the harvest residue.
-        self.tlitei = max(0.0, soilorg.tlite - hresesoil)
+        self.tlitei = max(0.0, r32(soilorg.tlite - hresesoil))
         self.tsomei = soilorg.tsome
         # Sum all the surface and soil organic N pools.
-        self.torgei = self.tsomei + self.tlitei + self.resleftei
+        self.torgei = r32(r32(self.tsomei + self.tlitei) + self.resleftei)
         self.daily = []
         if self.daily_table:
             self.cumresey = 0.0
@@ -480,7 +482,7 @@ class SoilNoPoBal:
             for code in ("ARESN", "ASENN", "AIMMOBN", "RMINERP", "DBAL", "CBAL"):
                 record[code] = 0.0
             self.daily.append(record)
-        self.torgey = self.torgei + self.harvrese
+        self.torgey = r32(self.torgei + self.harvrese)
         self.cumminer = 0.0
         self.cumimmob = 0.0
 
@@ -496,24 +498,24 @@ class SoilNoPoBal:
         timmob = imm[0]
         # The profile sum includes the surface value.
         for layer in range(1, nlayr + 1):
-            tminer = tminer + mnr[layer]
-            timmob = timmob + imm[layer]
+            tminer = r32(tminer + mnr[layer])
+            timmob = r32(timmob + imm[layer])
         # Accumulate immobilization and mineralization over time.
-        self.cumminer = self.cumminer + tminer
-        self.cumimmob = self.cumimmob + timmob
+        self.cumminer = r32(self.cumminer + tminer)
+        self.cumimmob = r32(self.cumimmob + timmob)
 
         if self.daily_table:
             cumsene = soilorg.cumsenn
             # Compute daily rates from cumulative values
-            resetoday = cumrese - self.cumresey
-            senetoday = cumsene - self.cumseney
+            resetoday = r32(cumrese - self.cumresey)
+            senetoday = r32(cumsene - self.cumseney)
             # Total surface and soil organic N
-            torge = soilorg.tsome + soilorg.tlite + mulch.mulchn
+            torge = r32(r32(soilorg.tsome + soilorg.tlite) + mulch.mulchn)
             # Additions to and removals from the field.
-            addtoday = resetoday + self.seneyest + timmob
+            addtoday = r32(r32(resetoday + self.seneyest) + timmob)
             subtoday = tminer
-            self.daybal = torge - self.torgey - addtoday + subtoday
-            self.cumbal = self.cumbal + self.daybal
+            self.daybal = r32(r32(r32(torge - self.torgey) - addtoday) + subtoday)
+            self.cumbal = r32(self.cumbal + self.daybal)
             year, doy = yr_doy(yrdoy)
             self.daily.append(
                 {
@@ -555,16 +557,18 @@ class SoilNoPoBal:
         mulchn = mulch.mulchn
         cumsene = soilorg.cumsenn
         # Sum all the surface and soil organic N pools.
-        torge = soilorg.tsome + soilorg.tlite + mulchn
+        torge = r32(r32(soilorg.tsome + soilorg.tlite) + mulchn)
         # Add the N of the organic residues applied, of the senesced matter and of the
         # immobilization to the initial organic N.
-        tallei = self.torgei + cumrese + cumsene + self.cumimmob + self.harvrese
+        # SoilNoPoBal accumulates each side in REAL before subtracting the two totals.
+        tallei = r32(r32(self.torgei + cumrese) + cumsene)
+        tallei = r32(r32(tallei + self.cumimmob) + self.harvrese)
         # The N senesced on the last day is not in the soil yet.
         totlastsenes = 0.0
         for layer in range(NL + 1):
-            totlastsenes = totlastsenes + senesce_n[layer]
-        tallei = tallei - totlastsenes
-        talle = torge + self.cumminer
+            totlastsenes = r32(totlastsenes + senesce_n[layer])
+        tallei = r32(tallei - totlastsenes)
+        talle = r32(torge + self.cumminer)
 
         yr1, doy1 = yr_doy(yrsim)
         yr2, doy2 = yr_doy(yrdoy)
@@ -578,7 +582,7 @@ class SoilNoPoBal:
         def final_only(label: str, value: float, decimals: int = 2) -> str:
             return tab("!   " + label, 68) + f_fmt(value, 10, decimals)
 
-        balancen = talle - tallei
+        balancen = r32(talle - tallei)
         lines = [
             "",
             "",

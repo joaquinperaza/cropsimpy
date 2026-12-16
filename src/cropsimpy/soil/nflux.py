@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from math import inf
 
 from cropsimpy.core.fortran import NL
+from cropsimpy.core.precision import rounded as r32
 
 UREA = 1  # Sources of nitrogen that move with the water (``NSOURCE``)
 NITRATE = 2
@@ -48,79 +49,97 @@ def nflux(
     for layer in range(1, nlayr + 1):
         # Fraction of the N of the layer that is in solution and moves with the water: the
         # anion adsorption coefficient retards nitrate.
-        if nsource == UREA:
+        if r32(nsource) == r32(UREA):
             frac_soln[layer] = 1.0
         else:
-            frac_soln[layer] = 1.0 / (1.0 + bd[layer] * adcoef[layer] / dul[layer])
+            frac_soln[layer] = r32(
+                1.0 / r32(1.0 + r32(r32(r32(bd[layer]) * r32(adcoef[layer])) / r32(dul[layer])))
+            )
 
         # Flow with the saturated flow of water. What comes from above is added first, so
         # that N can cross several layers in a day after a big rain.
-        if layer == 1:
+        if r32(layer) == 1:
             ntemp = norig[layer]
         else:
-            ntemp = norig[layer] + ndown_sat[layer - 1]
+            ntemp = r32(r32(norig[layer]) + r32(ndown_sat[layer - 1]))
 
-        if (sw[layer] * dlayr[layer] + drn[layer]) > 0.001:
-            ndown_sat[layer] = (
-                max(ntemp * frac_soln[layer], 0.0)
-                * drn[layer]
-                / (sw[layer] * dlayr[layer] + drn[layer])
+        if r32(r32(r32(sw[layer]) * r32(dlayr[layer])) + r32(drn[layer])) > r32(0.001):
+            ndown_sat[layer] = r32(
+                r32(r32(max(r32(r32(ntemp) * r32(frac_soln[layer])), 0.0)) * r32(drn[layer]))
+                / r32(r32(r32(sw[layer]) * r32(dlayr[layer])) + r32(drn[layer]))
             )
         else:
             ndown_sat[layer] = 0.0
 
         # Flow with the unsaturated flow of water, downward or upward.
-        if upflow[layer] < 0.0:
-            ndown_unsat[layer] = (
-                max(norig[layer] * frac_soln[layer], 0.0)
-                * abs(upflow[layer])
-                / (sw[layer] * dlayr[layer] + abs(upflow[layer]))
+        if r32(upflow[layer]) < 0.0:
+            ndown_unsat[layer] = r32(
+                r32(
+                    r32(max(r32(r32(norig[layer]) * r32(frac_soln[layer])), 0.0))
+                    * r32(abs(r32(upflow[layer])))
+                )
+                / r32(r32(r32(sw[layer]) * r32(dlayr[layer])) + r32(abs(r32(upflow[layer]))))
             )
-        elif upflow[layer] > 0 and layer > 1:
-            nup[layer] = (
-                max(norig[layer] * frac_soln[layer], 0.0)
-                * upflow[layer]
-                / (sw[layer] * dlayr[layer] + upflow[layer])
+        elif r32(upflow[layer]) > 0 and r32(layer) > 1:
+            nup[layer] = r32(
+                r32(
+                    r32(max(r32(r32(norig[layer]) * r32(frac_soln[layer])), 0.0))
+                    * r32(upflow[layer])
+                )
+                / r32(r32(r32(sw[layer]) * r32(dlayr[layer])) + r32(upflow[layer]))
             )
 
-        ndown[layer] = ndown_sat[layer] + ndown_unsat[layer]
+        ndown[layer] = r32(r32(ndown_sat[layer]) + r32(ndown_unsat[layer]))
 
         # The flow out of the layer is limited to what is there, less what other processes
         # already removed.
-        norig_avail = norig[layer] + min(dltn[layer], 0.0)
-        if layer == tdlno:
+        norig_avail = r32(r32(norig[layer]) + r32(min(r32(dltn[layer]), 0.0)))
+        if r32(layer) == r32(tdlno):
             # The layer of the tile drains also loses N to them.
-            ntiledr = (
-                max(norig[layer] * frac_soln[layer], 0.0) * tdfc / (sw[layer] * dlayr[layer] + tdfc)
+            ntiledr = r32(
+                r32(r32(max(r32(r32(norig[layer]) * r32(frac_soln[layer])), 0.0)) * r32(tdfc))
+                / r32(r32(r32(sw[layer]) * r32(dlayr[layer])) + r32(tdfc))
             )
-            if ndown[layer] + nup[layer] + ntiledr > norig_avail:
+            if r32(r32(r32(ndown[layer]) + r32(nup[layer])) + r32(ntiledr)) > r32(norig_avail):
                 # Unlike for the other layers, DSSAT-CSM does not check that something flows
                 # before it divides. If nothing does and the layer has less than no nitrogen
                 # (rounding), Fortran divides by zero and goes on with numbers that are not
                 # numbers: so does this.
-                if ndown[layer] + nup[layer] + ntiledr == 0.0:
+                if r32(r32(r32(ndown[layer]) + r32(nup[layer])) + r32(ntiledr)) == 0.0:
                     redfact = -inf
                 else:
-                    redfact = norig_avail / (ndown[layer] + nup[layer] + ntiledr)
-                ndown[layer] = ndown[layer] * redfact
-                nup[layer] = nup[layer] * redfact
-                ntiledr = ntiledr * redfact
-        elif ndown[layer] + nup[layer] > norig_avail and ndown[layer] + nup[layer] > 1.0e-6:
-            redfact = norig_avail / (ndown[layer] + nup[layer])
-            ndown[layer] = ndown[layer] * redfact
-            nup[layer] = nup[layer] * redfact
+                    redfact = r32(
+                        r32(norig_avail)
+                        / r32(r32(r32(ndown[layer]) + r32(nup[layer])) + r32(ntiledr))
+                    )
+                ndown[layer] = r32(r32(ndown[layer]) * r32(redfact))
+                nup[layer] = r32(r32(nup[layer]) * r32(redfact))
+                ntiledr = r32(r32(ntiledr) * r32(redfact))
+        elif r32(r32(ndown[layer]) + r32(nup[layer])) > r32(norig_avail) and r32(
+            r32(ndown[layer]) + r32(nup[layer])
+        ) > r32(1e-06):
+            redfact = r32(r32(norig_avail) / r32(r32(ndown[layer]) + r32(nup[layer])))
+            ndown[layer] = r32(r32(ndown[layer]) * r32(redfact))
+            nup[layer] = r32(r32(nup[layer]) * r32(redfact))
 
     for layer in range(1, nlayr + 1):
-        if layer == 1:  # There is no flow up out of the top layer.
-            dltn[layer] = dltn[layer] - ndown[layer] + nup[layer + 1]
-        elif layer == nlayr:
-            dltn[layer] = dltn[layer] - ndown[layer] - nup[layer] + ndown[layer - 1]
-        else:
-            dltn[layer] = (
-                dltn[layer] - ndown[layer] - nup[layer] + ndown[layer - 1] + nup[layer + 1]
+        if r32(layer) == 1:  # There is no flow up out of the top layer.
+            dltn[layer] = r32(r32(r32(dltn[layer]) - r32(ndown[layer])) + r32(nup[layer + 1]))
+        elif r32(layer) == r32(nlayr):
+            dltn[layer] = r32(
+                r32(r32(r32(dltn[layer]) - r32(ndown[layer])) - r32(nup[layer]))
+                + r32(ndown[layer - 1])
             )
-        if layer == tdlno:
-            dltn[layer] = dltn[layer] - ntiledr
+        else:
+            dltn[layer] = r32(
+                r32(
+                    r32(r32(r32(dltn[layer]) - r32(ndown[layer])) - r32(nup[layer]))
+                    + r32(ndown[layer - 1])
+                )
+                + r32(nup[layer + 1])
+            )
+        if r32(layer) == r32(tdlno):
+            dltn[layer] = r32(r32(dltn[layer]) - r32(ntiledr))
 
     # N leached below the profile, and N lost to the tile drains
     return ndown[nlayr], ntiledr

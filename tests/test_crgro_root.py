@@ -140,9 +140,9 @@ def test_moving_front_and_nitrate_discontinuity_at_iuam():
     # availability response just above 0.04 and fixation at 2.898 kg N/ha.
     s = land.crop.state
     ppm = s.no3[9]
-    assert ppm == pytest.approx(0.510253131, abs=1.0e-5)
+    assert ppm == single(0.510253131)
     assert s.uno3[9] == 0.0
-    assert s.nfixn * 10.0 == pytest.approx(3.051, abs=0.0005)
+    assert s.nfixn == single(0.305094600)
     assert s.trno3u * 10 == pytest.approx(sum(s.uno3))
 
 

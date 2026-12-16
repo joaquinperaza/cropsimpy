@@ -4,12 +4,12 @@ Fortran sources: Plant/CROPGRO/VEGGR.for, Plant/CROPGRO/CANOPY.for.
 """
 
 from collections.abc import Callable
-from math import exp
 
 from cropsimpy.core.fortran import single
 from cropsimpy.core.phases import Phase
-from cropsimpy.crops.utils import tabex
+from cropsimpy.crops.utils import tabex_real as tabex
 
+from ._power import exp_real as exp
 from .state import EMERG, State
 
 
@@ -108,43 +108,73 @@ def veggr(s: State, phase: Phase | int) -> None:
         c.xnstres = 1.0
         canopy(s, phase)
     elif phase == EMERG:
-        c.fninlg = c.prolfg * 0.16
-        c.fninrg = c.prortg * 0.16
-        c.fninsg = c.prostg * 0.16
+        c.fninlg = single(c.prolfg * single(0.16))
+        c.fninrg = single(c.prortg * single(0.16))
+        c.fninsg = single(c.prostg * single(0.16))
         c.cumtur = 1.0
         canopy(s, phase)
     elif phase == Phase.INTEGR:
-        _partition_growth(s, float)
+        _partition_growth(s, single)
         if s.navl < c.ngrvgg:
             if c.ngrvgg > 0.0:
-                s.agrvg = (
-                    s.agrlf * s.frlf * (1.0 - (c.prolfg - c.prolfi) / (1.0 - c.prolfi))
-                    + s.agrrt * s.frrt * (1.0 - (c.prortg - c.prorti) / (1.0 - c.prorti))
-                    + s.agrstm * s.frstm * (1.0 - (c.prostg - c.prosti) / (1.0 - c.prosti))
+                s.agrvg = single(
+                    single(
+                        single(
+                            single(s.agrlf * s.frlf)
+                            * single(
+                                1.0 - single(single(c.prolfg - c.prolfi) / single(1.0 - c.prolfi))
+                            )
+                        )
+                        + single(
+                            single(s.agrrt * s.frrt)
+                            * single(
+                                1.0 - single(single(c.prortg - c.prorti) / single(1.0 - c.prorti))
+                            )
+                        )
+                    )
+                    + single(
+                        single(s.agrstm * s.frstm)
+                        * single(1.0 - single(single(c.prostg - c.prosti) / single(1.0 - c.prosti)))
+                    )
                 )
         else:
             if s.wldotn > 0.0:
-                c.prolft = s.ngrlf * (100.0 / 16.0) / s.wldotn
+                c.prolft = single(single(s.ngrlf * single(100.0 / 16.0)) / s.wldotn)
             else:
                 c.prolft = 0.0
             if s.wsdotn > 0.0:
-                c.prostt = s.ngrst * (100.0 / 16.0) / s.wsdotn
+                c.prostt = single(single(s.ngrst * single(100.0 / 16.0)) / s.wsdotn)
             else:
                 c.prostt = 0.0
             if s.wrdotn > 0.0:
-                c.prortt = s.ngrrt * (100.0 / 16.0) / s.wrdotn
+                c.prortt = single(single(s.ngrrt * single(100.0 / 16.0)) / s.wrdotn)
             else:
                 c.prortt = 0.0
-            s.agrvg = (
-                s.agrlf * s.frlf * (1.0 - (c.prolft - c.prolfi) / (1.0 - c.prolfi))
-                + s.agrrt * s.frrt * (1.0 - (c.prortt - c.prorti) / (1.0 - c.prorti))
-                + s.agrstm * s.frstm * (1.0 - (c.prostt - c.prosti) / (1.0 - c.prosti))
+            s.agrvg = single(
+                single(
+                    single(
+                        single(s.agrlf * s.frlf)
+                        * single(1.0 - single(single(c.prolft - c.prolfi) / single(1.0 - c.prolfi)))
+                    )
+                    + single(
+                        single(s.agrrt * s.frrt)
+                        * single(1.0 - single(single(c.prortt - c.prorti) / single(1.0 - c.prorti)))
+                    )
+                )
+                + single(
+                    single(s.agrstm * s.frstm)
+                    * single(1.0 - single(single(c.prostt - c.prosti) / single(1.0 - c.prosti)))
+                )
             )
-        c.pgleft = max(0.0, s.pgavl - ((s.wldotn + s.wsdotn + s.wrdotn) * s.agrvg))
-        if c.pgleft < 1.0e-5:
+        c.pgleft = max(
+            0.0, single(s.pgavl - single(single(single(s.wldotn + s.wsdotn) + s.wrdotn) * s.agrvg))
+        )
+        if c.pgleft < single(1e-05):
             c.pgleft = 0.0
-        if s.pg > 0.0001 and c.pgleft > 0.00001:
-            s.excess = (1.20 - min(1.0, max(c.pgleft / s.pg, 0.20))) ** 0.5
+        if s.pg > single(0.0001) and c.pgleft > single(1e-05):
+            s.excess = single(
+                single(single(1.2) - min(1.0, max(single(c.pgleft / s.pg), single(0.2)))) ** 0.5
+            )
         else:
             s.excess = 1.00
         s.cadst = 0.0
@@ -155,35 +185,55 @@ def veggr(s: State, phase: Phase | int) -> None:
         s.crusrt = 0.0
         s.crussh = 0.0
         if s.das < s.nr1:
-            c.lstr = (1.0 - 0.6 * c.cadstf) / (0.6 * c.cadstf)
+            c.lstr = single(
+                single(1.0 - single(single(0.6) * c.cadstf)) / single(single(0.6) * c.cadstf)
+            )
         else:
-            c.lstr = (1.0 - c.cadstf) / c.cadstf
-        if s.stmwt + s.wtlf > 0.0:
-            c.lstr = c.lstr * s.wtlf / (s.stmwt + s.wtlf * c.lstr)
+            c.lstr = single(single(1.0 - c.cadstf) / c.cadstf)
+        if single(s.stmwt + s.wtlf) > 0.0:
+            c.lstr = single(single(c.lstr * s.wtlf) / single(s.stmwt + single(s.wtlf * c.lstr)))
         if c.pgleft >= s.cminep:
-            s.cadlf = (c.pgleft - s.cminep) / s.pch2o * c.lstr
-            s.cadst = (c.pgleft - s.cminep) * (1.0 - c.lstr) / s.pch2o
+            s.cadlf = single(single(single(c.pgleft - s.cminep) / s.pch2o) * c.lstr)
+            s.cadst = single(single(single(c.pgleft - s.cminep) * single(1.0 - c.lstr)) / s.pch2o)
         else:
             if s.cminep > 0:
-                s.cminea = s.cminep - c.pgleft
-                s.cruslf = s.cminea / s.cminep * c.cmobmx * s.wcrlf * (s.dtx + s.dxr57)
-                s.crusst = s.cminea / s.cminep * c.cmobmx * s.wcrst * (s.dtx + s.dxr57)
-                s.crusrt = s.cminea / s.cminep * c.cmobmx * s.wcrrt * (s.dtx + s.dxr57)
-                s.crussh = s.cminea / s.cminep * c.cmobmx * s.wcrsh * (s.dtx + s.dxr57)
-        s.cadlf = s.cadlf + s.csavev / s.pch2o * c.lstr
-        s.cadst = s.cadst + s.csavev * (1.0 - c.lstr) / s.pch2o
-        c.nleft = max(0.0, s.navl - (s.ngrlf + s.ngrst + s.ngrrt))
+                s.cminea = single(s.cminep - c.pgleft)
+                s.cruslf = single(
+                    single(single(single(s.cminea / s.cminep) * c.cmobmx) * s.wcrlf)
+                    * single(s.dtx + s.dxr57)
+                )
+                s.crusst = single(
+                    single(single(single(s.cminea / s.cminep) * c.cmobmx) * s.wcrst)
+                    * single(s.dtx + s.dxr57)
+                )
+                s.crusrt = single(
+                    single(single(single(s.cminea / s.cminep) * c.cmobmx) * s.wcrrt)
+                    * single(s.dtx + s.dxr57)
+                )
+                s.crussh = single(
+                    single(single(single(s.cminea / s.cminep) * c.cmobmx) * s.wcrsh)
+                    * single(s.dtx + s.dxr57)
+                )
+        s.cadlf = single(s.cadlf + single(single(s.csavev / s.pch2o) * c.lstr))
+        s.cadst = single(s.cadst + single(single(s.csavev * single(1.0 - c.lstr)) / s.pch2o))
+        c.nleft = max(0.0, single(s.navl - single(single(s.ngrlf + s.ngrst) + s.ngrrt)))
         if c.nleft > 0.0:
             if c.nleft > s.ndmold:
-                c.nleak = c.nleft - s.ndmold
-                s.tnleak = s.tnleak + c.nleak
-                c.nleft = c.nleft - c.nleak
+                c.nleak = single(c.nleft - s.ndmold)
+                s.tnleak = single(s.tnleak + c.nleak)
+                c.nleft = single(c.nleft - c.nleak)
             else:
                 c.nleak = 0.0
-            c.nadrat = c.nleft / (s.frlf * s.fninl + s.frstm * s.fnins + s.frrt * s.fninr)
-            s.nadlf = c.nadrat * s.frlf * s.fninl
-            s.nadst = c.nadrat * s.frstm * s.fnins
-            s.nadrt = c.nadrat * s.frrt * s.fninr
+            c.nadrat = single(
+                c.nleft
+                / single(
+                    single(single(s.frlf * s.fninl) + single(s.frstm * s.fnins))
+                    + single(s.frrt * s.fninr)
+                )
+            )
+            s.nadlf = single(single(c.nadrat * s.frlf) * s.fninl)
+            s.nadst = single(single(c.nadrat * s.frstm) * s.fnins)
+            s.nadrt = single(single(c.nadrat * s.frrt) * s.fninr)
         else:
             c.nadrat = 0.0
             s.nadst = 0.0
@@ -201,39 +251,55 @@ def canopy(s: State, phase: Phase | int) -> None:
         c.hnhgt = 1.0
         c.cumnht = 1.0
     elif phase == EMERG:
-        s.canht = tabex(c.yvsht, c.xvsht, s.vstage, 10)
-        s.canwh = tabex(c.yvswh, c.xvsht, s.vstage, 10)
+        s.canht = single(tabex(c.yvsht, c.xvsht, s.vstage, 10))
+        s.canwh = single(tabex(c.yvswh, c.xvsht, s.vstage, 10))
     elif phase == Phase.INTEGR:
         c.hwtem = 0.0
         for i in range(1, 24 + 1):
-            c.hwtem = c.hwtem + tabex(c.yhwtem, c.xhwtem, s.tgro[i], 5)
-        c.hwtem = c.hwtem / 24
-        c.parnod = s.par * exp(-s.kcan * (0.3 * s.xlai))
-        c.hpar = tabex(c.yhwpar, c.xhwpar, c.parnod, 8)
-        c.wpar = tabex(c.yhwpar, c.xhwpar, s.par, 8)
-        c.nhgt = min(c.nhgt, 1.4)
-        c.hnhgt = max(0.1, (1.0 - (1.0 - s.nstres) * c.nhgt))
-        c.cumnht = 0.75 * c.cumnht + 0.25 * c.hnhgt
-        c.rcanht = (
-            s.rvstge
-            * tabex(c.yvsht, c.xvsht, s.vstage, 10)
-            * c.hwtem
-            * s.turfac
-            * c.hpar
-            * c.rhght
+            c.hwtem = single(c.hwtem + single(tabex(c.yhwtem, c.xhwtem, s.tgro[i], 5)))
+        c.hwtem = single(c.hwtem / 24)
+        c.parnod = single(s.par * single(exp(single(-s.kcan * single(single(0.3) * s.xlai)))))
+        c.hpar = single(tabex(c.yhwpar, c.xhwpar, c.parnod, 8))
+        c.wpar = single(tabex(c.yhwpar, c.xhwpar, s.par, 8))
+        c.nhgt = min(c.nhgt, single(1.4))
+        c.hnhgt = max(single(0.1), single(1.0 - single(single(1.0 - s.nstres) * c.nhgt)))
+        c.cumnht = single(single(0.75 * c.cumnht) + single(0.25 * c.hnhgt))
+        c.rcanht = single(
+            single(
+                single(
+                    single(
+                        single(
+                            single(s.rvstge * single(tabex(c.yvsht, c.xvsht, s.vstage, 10)))
+                            * c.hwtem
+                        )
+                        * s.turfac
+                    )
+                    * c.hpar
+                )
+                * c.rhght
+            )
             * c.cumnht
         )
-        s.canht = s.canht + c.rcanht
-        s.canht = max(s.canht, tabex(c.yvsht, c.xvsht, 0.0, 10))
-        c.rcanwh = (
-            max(0.0, s.rvstge)
-            * tabex(c.yvswh, c.xvsht, s.vstage, 10)
-            * c.hwtem
-            * s.turfac
-            * c.wpar
-            * c.rwidth
+        s.canht = single(s.canht + c.rcanht)
+        s.canht = max(s.canht, single(tabex(c.yvsht, c.xvsht, 0.0, 10)))
+        c.rcanwh = single(
+            single(
+                single(
+                    single(
+                        single(
+                            single(
+                                max(0.0, s.rvstge) * single(tabex(c.yvswh, c.xvsht, s.vstage, 10))
+                            )
+                            * c.hwtem
+                        )
+                        * s.turfac
+                    )
+                    * c.wpar
+                )
+                * c.rwidth
+            )
             * c.cumnht
         )
-        s.canwh = s.canwh + c.rcanwh
-        s.canwh = max(s.canwh, tabex(c.yvswh, c.xvsht, 0.0, 10))
+        s.canwh = single(s.canwh + c.rcanwh)
+        s.canwh = max(s.canwh, single(tabex(c.yvswh, c.xvsht, 0.0, 10)))
         s.canwh = min(s.canwh, s.rowspc)

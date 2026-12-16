@@ -1,35 +1,20 @@
-"""Check DSSAT numeric reports on the coupled, mode-A soybean driver.
-
-Run with -rxX to see pending groups, or --runxfail for the underlying failures.
-The strict regression check is separate from the known discrepancies.
-"""
+"""Check every numeric report and daily root and fixation state against DSSAT."""
 
 import csv
 import zipfile
-from collections import Counter
 from contextlib import ExitStack
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 from conftest import DATA, INPUTS
-from reference.report_differences import (
-    PendingDifference,
-    cell,
-    classify,
-    diagnostics,
-    exceeds,
-    known_differences,
-)
+from reference.report_differences import classify, diagnostics
 from reference.soybean_daily import capture, compare_daily
 from reference.validate_soybean import DAILY, SEASONAL, open_reports, validate
 
 from cropsimpy.crops.crgro.model import Crgro
 
 CASES = DATA / "soybean"
-
-
-KNOWN, TIGHTER = known_differences(CASES)
 
 
 @pytest.fixture(scope="module")
@@ -56,69 +41,19 @@ def comparison(tmp_path_factory, daily_states):
         assert not counts["missing_rows"] and not counts["unavailable"], (report, counts)
         assert not counts["extra_rows"], (report, counts)
     assert sum(counts["compared"] for counts in totals.values()) == 7_943_655
-    # Independent of the inventory of individual outstanding differences. In
-    # particular, never trade a better soil residual for a regression in yield.
     assert not totals["Summary"]["large"]
+    for report in ("PlantGro", "PlantN", "PlantC"):
+        assert totals[report]["mismatches"] == 0, (report, totals[report])
     with (out / "large.csv").open() as daily, (out / "seasonal.csv").open() as seasonal:
         rows = [*csv.DictReader(daily), *csv.DictReader(seasonal)]
-    assert not any(
-        row["variable"] in {"CWAD", "GWAD"} for row in rows if row["file"] == "PlantGro.OUT"
-    )
-    pending, regressions = classify(rows, KNOWN)
-    assert sum(map(len, pending.values())) + len(regressions) == sum(
-        counts["large"] for counts in totals.values()
-    )
-    return pending, regressions, runs
+    violations = [row for row in rows if row["status"] not in {"match", "difference"}]
+    assert len(violations) == sum(counts["large"] for counts in totals.values())
+    return violations, runs
 
 
-def test_no_new_or_worse_differences(comparison):
-    _, regressions, _ = comparison
-    assert not regressions, "\n".join(regressions[:20])
-
-
-@pytest.mark.parametrize(
-    "group",
-    [
-        pytest.param(
-            group,
-            id=group,
-            marks=pytest.mark.xfail(
-                raises=PendingDifference, strict=True, reason=f"{group} vs DSSAT 4.8.6.4"
-            ),
-        )
-        for group in sorted({value[0] for value in KNOWN.values()})
-    ],
-)
-def test_remaining_differences(comparison, group):
-    pending, _, _ = comparison
-    rows = pending[group]
-    if rows:
-        counts = Counter(row["variable"] for row in rows)
-        worst = max(rows, key=lambda row: float(row["percent_error"] or 0))
-        details = ", ".join(f"{variable}={n}" for variable, n in counts.most_common())
-        raise PendingDifference(
-            f"{group}: {len(rows)} remaining ({details})\n"
-            f"First: {diagnostics(rows[0])}\nLargest relative error: {diagnostics(worst)}"
-        )
-
-
-@pytest.mark.parametrize("group", sorted({KNOWN[key][0] for key in TIGHTER}))
-@pytest.mark.xfail(
-    raises=PendingDifference, strict=True, reason="Recover earlier per-cell accuracy against DSSAT"
-)
-def test_recover_prior_accuracy(comparison, group):
-    """Keep earlier, tighter limits visible independently of the current regression guard."""
-    pending, _, _ = comparison
-    remaining = []
-    for row in pending[group]:
-        limit = TIGHTER.get(cell(row))
-        if limit is not None and exceeds(float(row["absolute_error"]), limit):
-            target = f"abs <= {limit}" if limit else "within DSSAT tolerance"
-            remaining.append(f"{diagnostics(row)} (prior target: {target})")
-    if remaining:
-        raise PendingDifference(
-            f"{group}: {len(remaining)} above prior limits\n" + "\n".join(remaining)
-        )
+def test_every_numeric_report_meets_tolerance(comparison):
+    violations, _ = comparison
+    assert not violations, "\n".join(diagnostics(row) for row in violations[:20])
 
 
 def test_reference_inventory():
@@ -175,23 +110,7 @@ def test_exact_five_percent_boundary_in_printed_balances(sign):
     assert difference(sign + "0.020", sign + "0.02099999")[0] == "difference"
 
 
-@pytest.fixture(scope="module")
-def processes(comparison, daily_states):
-    _, _, runs = comparison
+def test_daily_process_parity(comparison, daily_states):
+    _, runs = comparison
     assert len(daily_states) == 23073
-    return compare_daily(CASES, daily_states, runs)
-
-
-def test_no_new_or_larger_daily_process_errors(processes):
-    _, regressions = processes
-    assert not regressions, "\n".join(regressions[:20])
-
-
-@pytest.mark.parametrize("variable", ["rtdep", "nfixn", "wrdotn"])
-@pytest.mark.xfail(
-    strict=True, raises=PendingDifference, reason="Unrounded CROPGRO process vs DSSAT"
-)
-def test_daily_process_parity(processes, variable):
-    pending, _ = processes
-    if rows := pending[variable]:
-        raise PendingDifference(f"{variable}: {len(rows)} days outside 5%\n" + "\n".join(rows[:5]))
+    compare_daily(CASES, daily_states, runs)

@@ -4,7 +4,7 @@ from zipfile import ZipFile
 
 import pytest
 from conftest import DATA, event_differences
-from reference.supplemental_reports import check_residuals, compare_balances
+from reference.supplemental_reports import compare_balances
 
 from cropsimpy.io.out import read_mgmtevent
 
@@ -59,32 +59,7 @@ def balance_residuals(soybean_reference, soybean_supplemental):
     return compare_balances(soybean_reference, soybean_supplemental, BALANCES)
 
 
-def test_soybean_balance_sections(balance_residuals):
-    check_residuals(balance_residuals, DATA / "soybean/balance_differences.txt")
-
-
 @pytest.mark.parametrize("name", sorted(BALANCES))
-@pytest.mark.xfail(
-    strict=True, raises=AssertionError, reason="Soil balance residual vs DSSAT 4.8.6.4"
-)
 def test_soybean_balance_residuals(balance_residuals, name):
     errors = {key: pair for key, pair in balance_residuals.items() if key[0] == name}
     assert not errors, errors
-
-
-@pytest.mark.parametrize(
-    "report,experiment,run,limit",
-    [
-        ("SoilCBal.OUT", "IUAM9702", 2, "0.006"),
-        ("SoilCBal.OUT", "NCCL8801", 13, "0.005"),
-        ("SoilWatBal.OUT", "IUAM9001", 1, "0.002"),
-    ],
-)
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="Recover 06f77c4 balance accuracy")
-def test_recover_previous_final_balance(balance_residuals, report, experiment, run, limit):
-    from decimal import Decimal
-
-    key = (report, experiment, run)
-    if key in balance_residuals:
-        reference, value = balance_residuals[key]
-        assert abs(Decimal(reference) - Decimal(value)) <= Decimal(limit)

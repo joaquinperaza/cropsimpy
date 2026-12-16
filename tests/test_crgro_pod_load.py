@@ -126,3 +126,30 @@ def test_carbon_exhaustion_after_seed_composition_changes():
         land.run(Phase.OUTPUT, result)
     assert s.demand.gdmsh == pytest.approx(2.3018165, rel=1e-5)
     assert s.nfixn == pytest.approx(0.2035520, abs=5.0e-7)
+
+
+def test_pod_set_when_carbon_and_nitrogen_limit_growth_together():
+    """UFGW8801 mode A. A false pod on DAS 94 lowers N fixation on DAS 96."""
+    land = Land(
+        **arguments(
+            DATA / "soybean/UFGW8801/UFGW8801.SBX",
+            1,
+            ["soybean/Weather/UFGW8801.WTH"],
+            "soybean/Soil/SOIL.SOL",
+            "SBGRO048",
+        )
+    )
+    result = SimulationResult()
+    land.run(Phase.SEASINIT, result)
+    for das in range(1, 97):
+        land.next_day()
+        land.run(Phase.RATE, result)
+        land.run(Phase.INTEGR, result)
+        s = land.crop.state
+        if das == 94:
+            assert s.pods.nr2tim + 1 == 29
+            assert s.pods.crsd < 1.0 and s.pods.nrsd <= 1.0
+            assert s.pods.pgnpod == s.sheln[29] == 0.0
+        land.run(Phase.OUTPUT, result)
+    assert s.ndmrep == pytest.approx(0.9089769721, abs=5e-6)
+    assert s.nfixn * 10.0 == pytest.approx(5.1207602024, abs=2e-5)

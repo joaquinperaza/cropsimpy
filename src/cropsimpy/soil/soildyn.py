@@ -30,11 +30,14 @@ initial soil water are those of ``IPWBAL`` in ``Soil/SoilWater/WBSUBS.for``.
 """
 
 from collections.abc import Sequence
-from math import exp, nan
+from math import nan
 
+from cropsimpy.core import precision
 from cropsimpy.core.control import Control
 from cropsimpy.core.fortran import NL, as_written, f_fmt, fit, i_fmt, nint, one_based, single
 from cropsimpy.core.messages import current_control, info, warning
+from cropsimpy.core.precision import crop_real
+from cropsimpy.core.precision import rounded as r32
 from cropsimpy.io.sol import description_field, family_field
 from cropsimpy.management.experiment import InitialConditions, SoilAnalysis
 from cropsimpy.management.tillage import TillVals, tillevent
@@ -120,6 +123,14 @@ class SoilProp:
         self.slpf = 1.0  # Soil fertility (photosynthesis) factor
         self.swcon = MISSING  # Drainage rate, fraction per day
         self.u = MISSING  # Stage 1 evaporation limit, mm
+
+    def _update_layer(self, layer: int, *, real: bool) -> None:
+        """Derive KG2PPM and porosity from the current layer geometry."""
+        f = single if real else float
+        density = f(self.bd[layer])
+        self.kg2ppm[layer] = f(10.0 / f(density * f(self.dlayr[layer])))
+        porosity = f(1.0 - f(density / f(2.65)))
+        self.poros[layer] = f(self.sat[layer]) if porosity < f(self.dul[layer]) else porosity
 
     def layers(self, name: str) -> list[float]:
         """Return a property of the layers as a plain list, top layer first."""
@@ -592,7 +603,9 @@ def read_soil(
                 ],
             )
 
-    # Texture
+    # Texture also sets the active-pool turnover rate and respiration in CENTURY.
+    real = crop_real()
+    f = single if real else float
     notexture = False
     for layer in range(1, nlayr + 1):
         if s.clay[layer] + s.silt[layer] + s.sand[layer] > 100.001:
@@ -608,7 +621,7 @@ def read_soil(
             if s.clay[layer] + s.silt[layer] > 100.0:
                 s.silt[layer] = 100.0 - s.clay[layer]
             notexture = True
-        s.sand[layer] = 100.0 - s.clay[layer] - s.silt[layer]
+        s.sand[layer] = f(f(100.0 - f(s.clay[layer])) - f(s.silt[layer]))
         s.sand[layer] = max(s.sand[layer], 0.0)
         # Calcium carbonate, from g/kg to %: the Fortran assigns the whole array in the loop
         # on the layers, so the last layer decides it for all of them.
@@ -696,15 +709,13 @@ def read_soil(
     # work out the organic N of the layers whose total N is known.
     nh4, no3 = initial_nitrogen(initial, depths, iswwat, iswnit)
     for layer in range(1, nlayr + 1):
-        s.kg2ppm[layer] = 10.0 / (s.bd[layer] * s.dlayr[layer])
-        s.poros[layer] = 1.0 - s.bd[layer] / 2.65
-        if s.poros[layer] < s.dul[layer]:
-            s.poros[layer] = s.sat[layer]
-        if s.totn[layer] > 1.0e-5:
-            no3[layer] = max(no3[layer], 0.01)  # ppm
-            nh4[layer] = max(nh4[layer], 0.01)
-            # Total N is a percentage.
-            s.totorgn[layer] = (s.totn[layer] * 1.0e4 - no3[layer] - nh4[layer]) / s.kg2ppm[layer]
+        s._update_layer(layer, real=real)
+        if f(s.totn[layer]) > f(1.0e-5):
+            no3[layer] = max(f(no3[layer]), f(0.01))  # ppm
+            nh4[layer] = max(f(nh4[layer]), f(0.01))
+            # Total N is a percentage. Subtract each inorganic pool in input order.
+            available = f(f(f(s.totn[layer]) * 1.0e4) - no3[layer])
+            s.totorgn[layer] = f(f(available - nh4[layer]) / s.kg2ppm[layer])
             s.totorgn[layer] = max(0.0, s.totorgn[layer])
         else:
             s.totorgn[layer] = -99.0
@@ -1103,19 +1114,21 @@ def albedo_avg(
 ) -> None:
     """Set the albedo of the surface from the wetness of the soil, the mulch and the canopy."""
     # Soil water effect: wet soil reflects less.
-    ff = (sw1 - 0.03) / (soilprop.dul[1] - 0.03)
-    ff = max(0.0, min(2.0, ff))
-    swalb = soilprop.salb * (1.0 - 0.45 * ff)
+    ff = r32(r32(r32(sw1) - r32(0.03)) / r32(r32(soilprop.dul[1]) - r32(0.03)))
+    ff = r32(max(0.0, r32(min(2.0, r32(ff)))))
+    swalb = r32(r32(soilprop.salb) * r32(1.0 - r32(r32(0.45) * r32(ff))))
 
     if meinf in ("R", "S", "M"):
         mulchcover = mulch.mulchcover
         mulchalb = mulch.mulchalb
-        msalb = mulchcover * mulchalb + (1.0 - mulchcover) * swalb
+        msalb = r32(
+            r32(r32(mulchcover) * r32(mulchalb)) + r32(r32(1.0 - r32(mulchcover)) * r32(swalb))
+        )
     else:
         msalb = swalb
 
-    cancov = 1.0 - exp(-ktrans * xhlai)
-    cmsalb = cancov * 0.23 + (1.0 - cancov) * msalb
+    cancov = r32(1.0 - precision.exp(r32(r32(-ktrans) * r32(xhlai))))
+    cmsalb = r32(r32(r32(cancov) * r32(0.23)) + r32(r32(1.0 - r32(cancov)) * r32(msalb)))
 
     soilprop.cmsalb = cmsalb
     soilprop.msalb = msalb
@@ -1207,11 +1220,9 @@ class Soildyn:
         self.ds_som = list(s.ds)
         self.ll_som = list(s.ll)
         self.dlayr_som = list(s.dlayr)
+        real = crop_real()
         for layer in range(1, s.nlayr + 1):
-            s.kg2ppm[layer] = 10.0 / (s.bd[layer] * s.dlayr[layer])
-            s.poros[layer] = 1.0 - s.bd[layer] / 2.65
-            if s.poros[layer] < s.dul[layer]:
-                s.poros[layer] = s.sat[layer]
+            s._update_layer(layer, real=real)
 
     def rate(
         self,
@@ -1238,11 +1249,15 @@ class Soildyn:
         # dry layer are compared with its water content: their last bit decides whether roots
         # take water from it.
         f = single
+        # The unchanged density can still be the double-precision input value.
+        as_input = single if crop_real() else float
         if self.first:
             # The initial organic matter is not known until the end of the initialization.
             self.somlit_init = list(somlit)
             for layer in range(1, s.nlayr + 1):
-                self.som_pct[layer] = _som_pct(somlit[layer], f(s.bd[layer]), f(s.dlayr[layer]))
+                self.som_pct[layer] = _som_pct(
+                    as_input(somlit[layer]), f(s.bd[layer]), f(s.dlayr[layer])
+                )
                 # A bulk density computed from the organic matter: its change scales the bulk
                 # density that the user gave.
                 self.bd_calc[layer] = _bd_calc(self.som_pct[layer])
@@ -1275,7 +1290,7 @@ class Soildyn:
 
                     # Organic matter as a percentage, with yesterday's bulk density.
                     self.som_pct[layer] = _som_pct(
-                        somlit[layer], self.bd_som[layer], self.dlayr_som[layer]
+                        as_input(somlit[layer]), as_input(self.bd_som[layer]), self.dlayr_som[layer]
                     )
                     self.bd_calc[layer] = _bd_calc(self.som_pct[layer])
                     self.bd_som[layer] = f(
@@ -1292,7 +1307,7 @@ class Soildyn:
                         self.ds_som[layer] = f(f(s.ds[layer - 1]) + self.dlayr_som[layer])
 
                     self.som_pct[layer] = _som_pct(
-                        somlit[layer], self.bd_som[layer], self.dlayr_som[layer]
+                        as_input(somlit[layer]), as_input(self.bd_som[layer]), self.dlayr_som[layer]
                     )
                     doc = f(self.som_pct[layer] - self.som_pct_init[layer])
 
@@ -1341,7 +1356,7 @@ class Soildyn:
                 self.sc_tilled,
             ) = tillevent(
                 s.bd, bd_base, s.cn, cn_base, dl_base, ds_base,
-                s.sat, sat_base, s.swcn, sc_base, s.nlayr, tillvals, s.dlayr,
+                s.sat, sat_base, s.swcn, sc_base, s.nlayr, tillvals, s.dlayr, real=crop_real(),
             )  # fmt: skip
 
     def integr(
@@ -1360,8 +1375,16 @@ class Soildyn:
             return
         s = self.soilprop
         nlayr = s.nlayr
+        real = crop_real()
+        f = single if real else float
+
+        def layer_carbon(layer: int) -> float:
+            # OXLAYER uses this concentration before today's changes in density and depth.
+            mass = f(f(s.bd[layer]) * f(s.dlayr[layer]))
+            return f(f(f(f(somlitc[layer]) * f(1.0e-5)) / mass) * 100.0)
+
         for layer in range(1, s.nlayr + 1):
-            s.oc[layer] = somlitc[layer] * 1.0e-5 / (s.bd[layer] * s.dlayr[layer]) * 100.0
+            s.oc[layer] = layer_carbon(layer)
 
         # Fraction of the soil that is covered: by the mulch.
         self.soilcov = soilcov = self.mulchcover
@@ -1369,7 +1392,12 @@ class Soildyn:
         if tillvals is not None and ((self.iswtil in ("Y", "R") and self.ntil > 0) or self.tilled):
             tildate = tillvals.tildate
             til_irr = tillvals.til_irr
-            self.crain = self.crain + rain + til_irr
+            self.crain = f(f(self.crain + f(rain)) + f(til_irr))
+
+            def tilled_thickness(layer: int) -> float:
+                # SOILDYN preserves layer mass when tillage or rainfall changes BD.
+                mass = f(f(self.dlayr_som[layer]) * f(self.bd_som[layer]))
+                return f(mass / f(s.bd[layer]))
 
             if yrdoy == tildate:
                 # The properties of the tilled soil
@@ -1404,8 +1432,8 @@ class Soildyn:
 
                 # Thickness of the layers that goes with the bulk density of the tilled soil
                 for layer in range(1, nlayr + 1):
-                    if abs(s.bd[layer] - self.bd_som[layer]) >= 0.01:
-                        s.dlayr[layer] = self.dlayr_som[layer] * self.bd_som[layer] / s.bd[layer]
+                    if abs(f(f(s.bd[layer]) - f(self.bd_som[layer]))) >= f(0.01):
+                        s.dlayr[layer] = tilled_thickness(layer)
                     else:
                         s.dlayr[layer] = self.dlayr_som[layer]
 
@@ -1416,7 +1444,7 @@ class Soildyn:
                     s.silt[layer] = silt_mix[layer] * 100.0 / total
 
                     # Organic C, %
-                    s.oc[layer] = somlitc[layer] * 1.0e-5 / (s.bd[layer] * s.dlayr[layer]) * 100.0
+                    s.oc[layer] = layer_carbon(layer)
 
             # The kinetic energy of the rain settles the soil: bulk density and hydraulic
             # conductivity go back towards their values before tillage.
@@ -1425,48 +1453,46 @@ class Soildyn:
                 self.tilled = False  # Set back to true in the loop on the layers
 
                 # Only the soil cover of each day reduces the energy of that day's rain.
-                if abs(self.crain - self.lcrain) > 1.0e-3:
-                    self.sumke = self.sumke + 0.00217 * (self.crain - self.lcrain) * (1 - soilcov)
-                else:
+                water = f(self.crain - self.lcrain)
+                if abs(water) <= f(1.0e-3):
                     # Rain or irrigation on the day of tillage
-                    self.sumke = self.sumke + 0.00217 * (rain + til_irr) * (1 - soilcov)
+                    water = f(f(rain) + f(til_irr))
+                energy = f(f(f(0.00217) * water) * f(1.0 - f(soilcov)))
+                self.sumke = f(self.sumke + energy)
                 self.lcrain = self.crain
 
                 # Runoff curve number: the roughness of the surface decreases.
-                a_s = 0.205 * s.oc[1]
+                a_s = f(f(0.205) * s.oc[1])
                 srate = 30.0
-                rstl = srate * (1.0 - a_s)
+                rstl = f(srate * f(1.0 - a_s))
                 rstl = max(0.0, rstl)
-                self.kechge[0] = exp(-rstl * self.sumke)
-                s.cn = self.cn_init + (self.cn_tilled - self.cn_init) * self.kechge[0]
+                self.kechge[0] = precision.exp(f(-rstl * self.sumke))
+
+                def settled(initial: float, tilled: float, fraction: float) -> float:
+                    initial = f(initial)
+                    return f(initial + f(f(f(tilled) - initial) * fraction))
+
+                s.cn = settled(self.cn_init, self.cn_tilled, self.kechge[0])
 
                 for layer in range(1, nlayr + 1):
-                    mcumdep = cumdep + s.dlayr[layer] / 2.0
-                    cumdep = cumdep + s.dlayr[layer]
+                    mcumdep = f(cumdep + f(f(s.dlayr[layer]) / 2.0))
+                    cumdep = f(cumdep + f(s.dlayr[layer]))
 
-                    a_s = 0.205 * s.oc[layer]
-                    rstl = srate * (1.0 - a_s)
+                    a_s = f(f(0.205) * s.oc[layer])
+                    rstl = f(srate * f(1.0 - a_s))
                     rstl = max(0.0, rstl)
-                    sumkel = self.sumke * exp(-0.05 * mcumdep)
-                    self.kechge[layer] = kechge = exp(-rstl * sumkel)
+                    sumkel = f(self.sumke * precision.exp(f(f(-0.05) * mcumdep)))
+                    self.kechge[layer] = kechge = precision.exp(f(-rstl * sumkel))
 
-                    s.bd[layer] = (
-                        self.bd_som[layer] + (self.bd_tilled[layer] - self.bd_som[layer]) * kechge
-                    )
-                    s.swcn[layer] = (
-                        self.swcn_init[layer]
-                        + (self.sc_tilled[layer] - self.swcn_init[layer]) * kechge
-                    )
-                    s.sat[layer] = (
-                        self.sat_init[layer]
-                        + (self.sat_tilled[layer] - self.sat_init[layer]) * kechge
-                    )
+                    s.bd[layer] = settled(self.bd_som[layer], self.bd_tilled[layer], kechge)
+                    s.swcn[layer] = settled(self.swcn_init[layer], self.sc_tilled[layer], kechge)
+                    s.sat[layer] = settled(self.sat_init[layer], self.sat_tilled[layer], kechge)
 
                     # While the bulk density of a layer is not back to its value before
                     # tillage, the soil is still tilled.
-                    if abs(s.bd[layer] - self.bd_som[layer]) >= 0.01:
+                    if abs(f(f(s.bd[layer]) - f(self.bd_som[layer]))) >= f(0.01):
                         self.tilled = True
-                        s.dlayr[layer] = self.dlayr_som[layer] * self.bd_som[layer] / s.bd[layer]
+                        s.dlayr[layer] = tilled_thickness(layer)
                     else:
                         s.bd[layer] = self.bd_som[layer]
                         s.dlayr[layer] = self.dlayr_som[layer]
@@ -1494,16 +1520,13 @@ class Soildyn:
 
         self.totaw = 0.0
         for layer in range(1, s.nlayr + 1):
-            s.kg2ppm[layer] = 10.0 / (s.bd[layer] * s.dlayr[layer])
+            s._update_layer(layer, real=real)
             if layer == 1:
-                s.ds[1] = s.dlayr[1]
+                s.ds[1] = f(s.dlayr[1])
             else:
-                s.ds[layer] = s.ds[layer - 1] + s.dlayr[layer]
+                s.ds[layer] = f(s.ds[layer - 1] + f(s.dlayr[layer]))
             # Available water capacity, mm
             self.totaw = self.totaw + (s.dul[layer] - s.ll[layer]) * s.dlayr[layer] * 10.0
-            s.poros[layer] = 1.0 - s.bd[layer] / 2.65
-            if s.poros[layer] < s.dul[layer]:
-                s.poros[layer] = s.sat[layer]
             if s.dul[layer] - s.sat[layer] > 0.0:
                 s.sat[layer] = s.dul[layer] + 0.01
                 text = i_fmt(layer, 1)

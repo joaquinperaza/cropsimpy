@@ -43,7 +43,6 @@ class DemandState:
     fveg: float = 0.0
     gainnw: float = 0.0
     gainwt: float = 0.0
-    gdmsd_real: float = 0.0
     gdmsdo: float = 0.0
     gdmsdr: float = 0.0
     gdmsh: float = 0.0
