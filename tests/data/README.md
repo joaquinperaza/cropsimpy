@@ -232,6 +232,50 @@ These include crop carbon flows, root extension, greenhouse gases and small
 soil and water balance residuals. The all-report tolerance check fails on these
 discrepancies. The validation script retains them in the diagnostics.
 
+### Daily root and fixation processes
+
+`soybean/processes.txt.gz` contains the internal DSSAT-CSM 4.8.6.4 values for
+all 23,073 integration days of 189 soybean treatments. It includes days skipped by
+the output interval. A single extra Fortran WRITE records root depth (RTDEP, cm),
+daily symbiotic fixation (NFIXN, g N/m²/day), daily root growth (WRDOTN,
+g dry matter/m²/day) and the plant's accumulated fixation pool (WTNFX, g N/m²).
+To regenerate the trace in a disposable container from the repository root, set
+`DSSAT_DATA` to the absolute path of the DSSAT data distribution and run
+
+```sh
+docker run --rm -i --network none -v "$DSSAT_DATA:/data:ro" \
+  --entrypoint python3 dssat-csm-ref:4.8.6.4 - \
+  < tests/reference/soybean_processes.py > tests/data/soybean/processes.txt.gz
+```
+
+The normal mode-A test records the Python states during integration and reads
+the Fortran trace only after simulation. The comparison uses unformatted
+values at matching dates. Any nonzero prediction against a zero reference is
+tracked separately from relative errors.
+
+| Process | Days over 5% | Nonzero against zero |
+| --- | ---: | ---: |
+| RTDEP | 63 | 0 |
+| NFIXN | 36 | 2 |
+| WRDOTN | 734 | 528 |
+| WTNFX | 0 | 0 |
+
+`process_limits.txt.gz` records each outstanding absolute error by experiment,
+treatment, date and field. A new or larger error fails the regression test.
+Three strict expected failures track unresolved process parity. Run
+`pytest tests/test_soybean_reports.py -k daily_process --runxfail` to show
+the unresolved comparisons. The largest treatment error in the sum of daily
+NFIXN is 0.190%. WTNFX includes nodule N and differs from that sum.
+
+At UFGA7902 treatment 3 on day 62, Fortran leaves enough N after pod growth
+for a root increment of 1.56234e-6 g/m²/day. Python has zero available.
+ROOTS requires positive new length to advance the front. This produces a
+2.26 cm difference on that day and later reaches 14.79 cm. The maximum
+relative depth error is 11.21%. The isolated nodule tests also replay NFIX
+in single precision to distinguish local arithmetic from earlier differences
+in the soil, carbon and N inputs. The continuous coupled pools retain double
+precision. Agreement in an isolated call does not establish daily parity.
+
 ### Soybean phosphorus
 
 `ufga7901_phosphorus.zip` stores two controlled variants of the Florida soybean experiment

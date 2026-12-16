@@ -127,6 +127,10 @@ current checkout with `python -m pip install .`. These features are newer than 0
   All 189 runs also generate `OVERVIEW.OUT`. The [validation results](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#coupled-results)
   detail 773 discrepancies in the numeric tables, one in the overviews and 264
   residuals in detailed soil balances. Some balances appear in both sets of reports.
+  [Daily process checks](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#daily-root-and-fixation-processes)
+  cover 23,073 integration days. Root depth exceeds 5% error on 63 days and
+  daily N fixation on 36 days, with two additional nonzero predictions against
+  zero. These processes still differ from DSSAT despite close seasonal totals.
 - **Canola** (`CN`, `CRGRO`) uses long-day development and disables symbiotic nitrogen
   fixation as DSSAT does. All 14 treatments in five experiments agree within tolerance for
   every field in `Summary.OUT`, `Evaluate.OUT`, `PlantGro.OUT`, `PlantN.OUT` and `PlantC.OUT`.

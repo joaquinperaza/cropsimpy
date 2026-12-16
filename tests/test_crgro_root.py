@@ -155,3 +155,25 @@ def test_front_correction_redistributes_root_length_without_creating_it():
     density = s.nuptak.front_density
     assert density[2] > 0.0
     assert sum(x * width for x, width in zip(density, s.dlayr, strict=True)) == pytest.approx(0.0)
+
+
+@pytest.mark.parametrize(
+    "depth,expected",
+    [(35.01000213623047, 37.51000213623047), (35.010005950927734, 35.010005950927734)],
+)
+def test_front_after_multiple_noninteger_layer_widths(depth, expected):
+    # Isolated ROOTS.for, 4.8.6.4. Sequential REAL additions place the
+    # third boundary at 35.010002 cm. Rounding only the final sum places
+    # it one float below the front, inside the impenetrable fourth layer.
+    state = _root_profile(depth, 0.125)
+    state.nlayr = 4
+    state.swfac = 1.0
+    state.roots.depmax = 45.01
+    state.dlayr[1:5] = map(single, [4.98, 10.03, 20.0, 10.0])
+    state.wr[1:5] = [1.0, 1.0, 1.0, 0.0]
+
+    roots(state, Phase.INTEGR)
+
+    assert single(state.rtdep) == expected
+    assert state.rlv[4] == 0.0
+    assert state.trlv == pytest.approx(0.125)

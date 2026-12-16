@@ -3,11 +3,12 @@
 Fortran sources: Plant/CROPGRO/ROOTS.for, Plant/CROPGRO/NUPTAK.for, Plant/CROPGRO/NFIX.for.
 """
 
+from collections.abc import Callable
 from math import exp, sqrt
 
 from cropsimpy.core.fortran import single
 from cropsimpy.core.phases import Phase
-from cropsimpy.crops.utils import curv, tabex
+from cropsimpy.crops.utils import curv, curv_real, tabex
 
 from .state import EMERG, State
 
@@ -62,6 +63,7 @@ def roots(s: State, phase: Phase | int) -> None:
         # residue must not move the root front into an impenetrable layer or
         # turn on senescence at the minimum retained root length.
         front = single(s.rtdep)
+        boundary = 0.0
         front_delta = 0.0
         can_senesce = single(single(s.trlv) + c.rlnew) > single(c.trlv_min)
         density_limit = single(c.rldsm)
@@ -92,12 +94,13 @@ def roots(s: State, phase: Phase | int) -> None:
             else:
                 c.rlv_ws[l] = 0.0
             c.rldf[l] = s.wr[l] * s.dlayr[l] * min(c.swdf, c.swexf)
-            boundary = single(c.cumdep)
+            # CUMDEP accumulates the layer widths in REAL before each comparison.
+            boundary = single(boundary + single(s.dlayr[l]))
             if boundary < front:
                 c.trldf = c.trldf + c.rldf[l]
             else:
                 if boundary == front:
-                    s.rtdep = c.cumdep
+                    s.rtdep = c.cumdep = boundary
                 if s.wr[l] > 0.0 and c.rlnew > 0.0:
                     if l == 1:
                         s.rtdep = s.rtdep + s.dtx * c.rfac2
@@ -198,6 +201,16 @@ def inroot(s: State) -> None:
             break
 
 
+_MINERAL_EXPONENT = single(-0.08)
+_MINERAL_THRESHOLD = single(0.04)
+
+
+def _mineral_available(ppm: float) -> bool:
+    """Evaluate the NUPTAK availability switch in Fortran REAL precision."""
+    argument = single(_MINERAL_EXPONENT * single(ppm))
+    return single(1.0 - single(exp(argument))) >= _MINERAL_THRESHOLD
+
+
 def nuptak(s: State, phase: Phase | int) -> None:
     """Calculate uptake of nitrate and ammonium by soil layer."""
     c = s.nuptak
@@ -233,13 +246,12 @@ def nuptak(s: State, phase: Phase | int) -> None:
                     # front for that decision, retaining the actual mineral
                     # stocks for the flux and for both availability limits.
                     concentration = max(0.0, s.no3[l] + c.front_no3[l] * s.kg2ppm[l])
-                    factor = 1.0 - exp(-0.08 * concentration)
-                    if factor < 0.04:
+                    if not _mineral_available(concentration):
                         c.fno3 = 0.0
-                    elif c.fno3 < 0.04:
-                        c.fno3 = factor
+                    elif concentration != s.no3[l] and not _mineral_available(s.no3[l]):
+                        c.fno3 = 1.0 - exp(-0.08 * concentration)
                     c.fno3 = min(c.fno3, 1.0)
-                    if c.fnh4 < 0.04:
+                    if not _mineral_available(s.nh4[l]):
                         c.fnh4 = 0.0
                     c.fnh4 = min(c.fnh4, 1.0)
                     c.smdfr = (s.sw[l] - s.ll[l]) / (s.dul[l] - s.ll[l])
@@ -310,86 +322,98 @@ def nfix(s: State, phase: Phase | int) -> None:
         s.sennod = [0.0] * 21
         c.dnod = 30.0
     elif phase == Phase.INTEGR:
-        if c.sdwnod < 1:
-            s.dwnod = c.dwnodi * s.pltpop
-            c.sdwnod = 1
-            s.dwnoda = c.dwnodi * s.pltpop
-            s.wtnfx = s.dwnoda * 0.16 * c.pronod
-            for j in range(1, 8 + 1):
-                c.swmem[j] = 1.0
-        c.swfact = 1.0
-        c.fldact = 1.0
-        c.acstf = 0.0
-        c.acstg = 0.0
-        c.dsw = 0.0
-        c.fldsum = 0.0
-        c.cnfact = 1.0
-        if s.dwnod > 1.0e-4:
-            c.frcnm = s.ctonod / s.dwnod
-            if c.frcnm < c.cnodcr:
-                c.cnfact = c.frcnm / c.cnodcr
-        c.layerfrac = [0.0] * 21
-        c.dswp = 0.0
-        c.dnod = 50.0
-        for i in range(1, s.nlayr + 1):
-            c.flayr = 1.0
-            c.dsw = c.dsw + s.dlayr[i]
-            if c.dsw > c.dnod:
-                c.flayr = (c.dnod - (c.dsw - s.dlayr[i])) / s.dlayr[i]
-            c.acstf = c.acstf + s.dlayr[i] * c.flayr * curv(
-                c.typfxt, c.fnfxt[1], c.fnfxt[2], c.fnfxt[3], c.fnfxt[4], s.st[i]
-            )
-            c.acstg = c.acstg + s.dlayr[i] * c.flayr * curv(
-                c.typngt, c.fnngt[1], c.fnngt[2], c.fnngt[3], c.fnngt[4], s.st[i]
-            )
-            c.epors = max(s.sat[i] - s.sw[i], 0.0)
-            c.fldsum = c.fldsum + s.dlayr[i] * c.flayr * curv(
-                c.typfxw, c.fnfxw[1], c.fnfxw[2], c.fnfxw[3], c.fnfxw[4], c.epors
-            )
-            if i == 1:
-                c.layerfrac[1] = c.dsw / c.dnod
-            else:
-                c.layerfrac[i] = (c.dsw - c.dswp) * c.flayr / c.dnod
-            c.dswp = c.dsw
-            if c.flayr < 1.0:
-                break
-        c.tnfix = c.acstf / c.dnod
-        c.tngro = c.acstg / c.dnod
-        c.fldact = c.fldsum / c.dnod
-        c.swfact = curv(c.typfxd, c.fnfxd[1], c.fnfxd[2], c.fnfxd[3], c.fnfxd[4], s.turfac)
-        c.nfxage = curv(c.typfxa, c.fnfxa[1], c.fnfxa[2], c.fnfxa[3], c.fnfxa[4], s.dxr57)
-        for j in range(8, 2 - 1, -1):
-            c.swmem[j] = c.swmem[j - 1]
-        c.swmem[1] = c.swfact
-        c.swmem8 = 0.0
-        for j in range(1, 8 + 1):
-            c.swmem8 = c.swmem8 + c.swmem[j]
-        c.swmem8 = c.swmem8 / 8
-        c.cleft = s.ctonod - s.cnodmn
-        c.snact = c.snactm * c.efnfix
-        c.rndth = c.ndthmx * max((1.0 - c.fldact), (1.0 - c.swfact), (1.0 - c.cnfact))
-        s.ndth = min(1.0, c.rndth) * s.dwnod
-        for i in range(1, s.nlayr + 1):
-            s.sennod[i] = s.ndth * c.layerfrac[i] * 10.0
-        if s.das < s.nr7:
-            c.pnfixn = min((c.cleft * 0.16 / c.rfixn), (s.dwnod * c.snact)) * c.tnfix
-            s.nfixn = c.pnfixn * min(c.swfact, c.swmem8, c.fldact)
+        _fixation(s, float)
+
+
+def _fixation(s: State, real: Callable[[float], float]) -> None:
+    """NFIX.for daily budget in source order.
+
+    The coupled model carries continuous pools in double precision. Passing
+    `single` replays one call at the precision of a DSSAT REAL trace, including
+    intermediate products. Both use REAL at the nodule mass and carbon
+    stress thresholds.
+    """
+    c = s.nfix
+    response = curv_real if real is single else curv
+    n_fraction = real(0.16)
+    ctonod, cnodmn, agrnod = real(s.ctonod), real(s.cnodmn), real(s.agrnod)
+    if c.sdwnod < 1:
+        s.dwnod = real(real(c.dwnodi) * real(s.pltpop))
+        c.sdwnod = 1
+        s.dwnoda = s.dwnod
+        s.wtnfx = real(real(s.dwnoda * n_fraction) * real(c.pronod))
+        for j in range(1, 9):
+            c.swmem[j] = 1.0
+    dwnod = real(s.dwnod)
+    c.acstf = c.acstg = c.dsw = c.fldsum = 0.0
+    c.cnfact = 1.0
+    if single(dwnod) > single(1.0e-4):
+        c.frcnm = real(ctonod / dwnod)
+        if single(single(ctonod) / single(dwnod)) < single(c.cnodcr):
+            c.cnfact = real(c.frcnm / real(c.cnodcr))
+    c.layerfrac = [0.0] * 21
+    c.dswp = 0.0
+    c.dnod = 50.0
+    for i in range(1, s.nlayr + 1):
+        thickness = real(s.dlayr[i])
+        c.flayr = 1.0
+        c.dsw = real(c.dsw + thickness)
+        if c.dsw > c.dnod:
+            c.flayr = real(real(c.dnod - real(c.dsw - thickness)) / thickness)
+        depth = real(thickness * c.flayr)
+        fix = response(c.typfxt, *c.fnfxt[1:5], s.st[i])
+        grow = response(c.typngt, *c.fnngt[1:5], s.st[i])
+        c.acstf = real(c.acstf + real(depth * fix))
+        c.acstg = real(c.acstg + real(depth * grow))
+        c.epors = max(real(real(s.sat[i]) - real(s.sw[i])), 0.0)
+        flood = response(c.typfxw, *c.fnfxw[1:5], c.epors)
+        c.fldsum = real(c.fldsum + real(depth * flood))
+        if i == 1:
+            c.layerfrac[1] = real(c.dsw / c.dnod)
         else:
-            c.pnfixn = 0.0
-            s.nfixn = 0.0
-        c.pcsfix = (c.pnfixn / 0.16) * c.rfixn
-        c.cusfix = (s.nfixn / 0.16) * c.rfixn
-        c.cnofix = c.pcsfix - c.cusfix
-        c.cleft = max(0.0, c.cleft - c.cusfix - 0.9 * c.cnofix) + s.cnodmn
-        if s.das < s.nr7:
-            c.nodrgr = c.nodrgm * c.efnfix * c.efinoc
-        else:
-            c.nodrgr = 0.0
-        s.nodgr = (
-            min(c.cleft / s.agrnod, s.dwnod * c.nodrgr)
-            * c.tngro
-            * min(c.swfact, c.fldact)
-            * c.nfxage
-        )
-        c.cnodgr = s.nodgr * s.agrnod
-        s.cnod = c.cusfix + c.cnodgr
+            c.layerfrac[i] = real(real(real(c.dsw - c.dswp) * c.flayr) / c.dnod)
+        c.dswp = c.dsw
+        if c.flayr < 1.0:
+            break
+    c.tnfix = real(c.acstf / c.dnod)
+    c.tngro = real(c.acstg / c.dnod)
+    c.fldact = real(c.fldsum / c.dnod)
+    c.swfact = response(c.typfxd, *c.fnfxd[1:5], s.turfac)
+    c.nfxage = response(c.typfxa, *c.fnfxa[1:5], s.dxr57)
+    for j in range(8, 1, -1):
+        c.swmem[j] = c.swmem[j - 1]
+    c.swmem[1] = c.swfact
+    c.swmem8 = 0.0
+    for j in range(1, 9):
+        c.swmem8 = real(c.swmem8 + c.swmem[j])
+    c.swmem8 = real(c.swmem8 / 8)
+    c.cleft = real(ctonod - cnodmn)
+    c.snact = real(real(c.snactm) * real(c.efnfix))
+    stress = real(max(1.0 - c.fldact, 1.0 - c.swfact, 1.0 - c.cnfact))
+    c.rndth = real(real(c.ndthmx) * stress)
+    s.ndth = real(min(1.0, c.rndth) * dwnod)
+    for i in range(1, s.nlayr + 1):
+        s.sennod[i] = real(real(s.ndth * c.layerfrac[i]) * 10.0)
+
+    rfixn = real(c.rfixn)
+    if s.das < s.nr7:
+        carbon_limit = real(real(c.cleft * n_fraction) / rfixn)
+        c.pnfixn = real(min(carbon_limit, real(dwnod * c.snact)) * c.tnfix)
+        s.nfixn = real(c.pnfixn * min(c.swfact, c.swmem8, c.fldact))
+    else:
+        c.pnfixn = 0.0
+        s.nfixn = 0.0
+    c.pcsfix = real(real(c.pnfixn / n_fraction) * rfixn)
+    c.cusfix = real(real(s.nfixn / n_fraction) * rfixn)
+    c.cnofix = real(c.pcsfix - c.cusfix)
+    leftover = real(real(c.cleft - c.cusfix) - real(real(0.9) * c.cnofix))
+    c.cleft = real(max(0.0, leftover) + cnodmn)
+    if s.das < s.nr7:
+        c.nodrgr = real(real(real(c.nodrgm) * real(c.efnfix)) * real(c.efinoc))
+    else:
+        c.nodrgr = 0.0
+    growth = min(real(c.cleft / agrnod), real(dwnod * c.nodrgr))
+    growth = real(real(growth * c.tngro) * min(c.swfact, c.fldact))
+    s.nodgr = real(growth * c.nfxage)
+    c.cnodgr = real(s.nodgr * agrnod)
+    s.cnod = real(c.cusfix + c.cnodgr)

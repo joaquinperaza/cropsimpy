@@ -70,11 +70,18 @@ def balance(
         else:
             s.pgavl = 0.0
         s.navl = s.navl + s.nminea
-        s.ctonodr = max(0.0, (s.ndmrep - s.navl) * s.rfixn / 0.16)
+        # CROPGRO.for compares the same two REAL pools for both sinks.
+        # If they are equal, the plant has neither a reproductive N deficit
+        # nor excess N for vegetative growth. A double residue would give
+        # NFIX a positive carbon budget even at exact satisfaction.
+        deficit = s.ndmrep - s.navl
+        if single(s.ndmrep) == single(s.navl):
+            deficit = 0.0
+        s.ctonodr = max(0.0, deficit * s.rfixn / 0.16)
         s.ctonodr = min(s.ctonodr, s.pgavl)
         s.ctonod = 0.0
         s.cavveg = max(0.0, (s.pgavl - s.cdmrep))
-        s.navlv = max(0.0, (s.navl - s.ndmrep))
+        s.navlv = max(0.0, -deficit)
         s.cndfx = max(0.0, (s.rfixn / 0.16) * (s.ndmveg - s.navlv))
         if s.cavveg > 1.0e-4 and s.cndfx > 1.0e-4:
             s.proveg = s.prolfi * s.frlf + s.prorti * s.frrt + s.prosti * s.frstm
@@ -86,7 +93,7 @@ def balance(
         else:
             s.cnodmn = 0.0
         s.ctonod = min(s.cnodmn + max(0.0, s.ctonod), s.cavveg) + s.ctonodr
-        if s.iswnit == "Y" and s.iswsym == "Y" and s.vstage > s.ttfix:
+        if s.iswnit == "Y" and s.iswsym == "Y" and single(s.vstage) > single(s.ttfix):
             nfix(s, Phase.INTEGR)
         if (s.iswnit == "Y") and (s.iswsym == "U") or (s.iswnit != "Y"):
             s.nfixn = max(0.0, s.ndmrep + s.ndmveg - s.navl)
