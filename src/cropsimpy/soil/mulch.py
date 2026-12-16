@@ -17,6 +17,7 @@ class Mulch:
 
     mulchmass: float = 0.0  # Dry matter, kg/ha
     mulchn: float = 0.0  # Nitrogen in it, kg/ha
+    mulchp: float = 0.0  # Phosphorus in it, kg/ha
     mulchalb: float = 0.0  # Albedo
     mulchcover: float = 0.0  # Fraction of the surface that is covered
     mulchthick: float = 0.0  # Thickness, mm

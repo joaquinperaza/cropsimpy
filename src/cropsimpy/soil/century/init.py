@@ -9,8 +9,7 @@ intermediate; ``SOM3``, passive) in the fractions of ``SOMFRAC_INIT`` (measured 
 a field history, or a regression on the texture) and gives each pool its nitrogen. In a run of a
 sequence after the first, it adds instead the harvest residues of the crop of the run before.
 
-Phosphorus is not simulated yet: the branches of the Fortran that run with phosphorus are left
-out (``N_ELEMS`` is 0 without the nitrogen balance and 1 with it).
+With phosphorus enabled, SOM2 and SOM3 share one pool of stable organic P.
 
 Fortran source: ``Soil/CENTURY_OrganicMatter/SoilCNPinit_C.for`` (``SoilCNPinit_C``),
 ``Soil/CENTURY_OrganicMatter/SOMINIT_c.for`` (``SOMINIT_C``, ``SOMFRAC_INIT``).
@@ -25,7 +24,7 @@ from cropsimpy.core.fortran import NL, f_fmt, fit, i_fmt, nint, single
 from cropsimpy.core.messages import info, warning
 from cropsimpy.soil.century.parameters import SOMFR_FILE, field_histories, somfix
 from cropsimpy.soil.century.residues import partit_c
-from cropsimpy.soil.organic import initial_residues, ipsoil
+from cropsimpy.soil.organic import initial_residue_p, initial_residues, ipsoil
 
 if TYPE_CHECKING:
     from cropsimpy.soil.century.century import Century
@@ -129,6 +128,9 @@ def soilcnpinit_c(c: "Century", mulch) -> None:
             if n_elems >= 1:
                 c.metabe[layer] = 0.0
                 c.struce[layer] = 0.0
+            if n_elems > 1:
+                c.metabe_p[layer] = c.struce_p[layer] = 0.0
+                c.som1e_p[layer] = c.som23e_p[layer] = c.accmnr_p[layer] = 0.0
         c.tlite = 0.0
 
         if icres > 1.0e-3:
@@ -155,6 +157,28 @@ def soilcnpinit_c(c: "Century", mulch) -> None:
                             "  in RESCH048.SDA file.",
                         ],
                     )  # fmt: skip
+            icrep = 0.0
+            if n_elems > 1:
+                icrep = f(initial_residue_p(c.initial, c.iswnit))
+                scp = f(previous.scp)
+                original = icrep
+                icrep = min(f(_R1_2 * scp), max(f(_R0_8 * scp), icrep)) if icrep > 1.0e-6 else scp
+                if abs(icrep - original) > 1.0e-3 and multi < 2:
+                    warning(
+                        "SOILNI",
+                        [
+                            "P content of residue was changed from value in initial conditions",
+                            "  section of experiment file to maintain allowable C:P ratio.",
+                            "  - Previous crop code                 :    " + prev_crop,
+                            "  - Recommended P content for surface residue (%):" + f_fmt(scp, 6, 1),
+                            "  - Value read from file               :"
+                            + f_fmt(original, 6, 3)
+                            + "%",
+                            "  - Value changed to                   :" + f_fmt(icrep, 6, 3) + "%",
+                            "To change allowable P content, modify SCP parameter ",
+                            "  in RESCH048.SDA file.",
+                        ],
+                    )
             ressol = f(f(icres * icrip) / 100.0)
             ressoln = f(f(icren / 100.0) * ressol)
             ressrf = f(icres - ressol)
@@ -171,6 +195,9 @@ def soilcnpinit_c(c: "Century", mulch) -> None:
             mulch.mul_watfac = watfac
             mulch.mulchmass = ressrf
             mulch.mulchn = ressrfn
+            ressrfp = f(f(icrep / 100.0) * ressrf)
+            if n_elems > 1:
+                mulch.mulchp = ressrfp
 
             resc[SRFC] = f(ressrf * _R0_4)
             rese[SRFC] = ressrfn
@@ -178,9 +205,10 @@ def soilcnpinit_c(c: "Century", mulch) -> None:
                 resce[SRFC] = f(resc[SRFC] / ressrfn)
 
             partit_c(c, frlres, SRFC, resc, rese, resce, c.ligc, c.metabc, c.metabe, c.strucc,
-                     c.struce, saved.immob)  # fmt: skip
+                     c.struce, saved.immob, ressrfp, initial=True)  # fmt: skip
 
         if ressol > 0.001:
+            ressolp = f(f(icrep / 100.0) * ressol)
             resdepth = max(icrid, ds[1])
             # A disturbance of the soil that the next lines of CENTURY's SEASINIT forget again
             c.disturbnum = c.disturbnum + 1
@@ -202,12 +230,14 @@ def soilcnpinit_c(c: "Century", mulch) -> None:
 
                 if resc[layer] > 0.0:
                     partit_c(c, frlres, layer, resc, rese, resce, c.ligc, c.metabc, c.metabe,
-                             c.strucc, c.struce, saved.immob)  # fmt: skip
+                             c.strucc, c.struce, saved.immob, f(ressolp * factor), initial=True)  # fmt: skip
 
                 if depth >= resdepth:
                     break
 
         if icrt + icnod > 1.0e-4:
+            icrtp = f(f(icrt * f(previous.rcp)) / 100.0)
+            nodule_p = f(f(f(0.03) / 6.25) * icnod)
             icrtn = 0.0
             if n_elems > 0:
                 icrtn = f(f(icrt * rcn) / 100.0)
@@ -237,7 +267,7 @@ def soilcnpinit_c(c: "Century", mulch) -> None:
                     if n_elems > 0:
                         resce[layer] = f(resc[layer] / rese[layer])
                     partit_c(c, frlres, layer, resc, rese, resce, c.ligc, c.metabc, c.metabe,
-                             c.strucc, c.struce, saved.immob)  # fmt: skip
+                             c.strucc, c.struce, saved.immob, f(f(icrtp + nodule_p) * factor), initial=True)  # fmt: skip
         else:
             for layer in range(1, nlayr + 1):
                 c.ssomc[layer] = f(f(oc[layer] / kg2ppm[layer]) * 1.0e4)
@@ -271,8 +301,11 @@ def soilcnpinit_c(c: "Century", mulch) -> None:
 
         for layer in range(nlayr + 1):
             if resc[layer] > 0.001:
+                added_p = harvres.resp[layer] if n_elems > 1 else 0.0
+                if n_elems > 1 and added_p <= 0.0:
+                    added_p = f(resc[layer] / 100.0)  # Default C:P ratio for harvest residues
                 partit_c(c, frlres, layer, resc, rese, resce, c.ligc, c.metabc, c.metabe,
-                         c.strucc, c.struce, saved.immob)  # fmt: skip
+                         c.strucc, c.struce, saved.immob, added_p, initial=True)  # fmt: skip
 
 
 def _set_disturbance(c: "Century", number: int, end: int, depth: float) -> None:
@@ -445,7 +478,10 @@ def sominit_c(c: "Century") -> None:
                         "between SLOC and SLNI in the SOIL.SOL file.",
                     ],
                 )
-    # Phosphorus (N_ELEMS > 1): not simulated yet.
+    if n_elems > 1:
+        from cropsimpy.soil.century.phosphorus import sominit_p
+
+        sominit_p(c, kg2ppm_single(s))
 
 
 def somfrac_init(c: "Century") -> tuple[list[float], list[float], list[float]]:

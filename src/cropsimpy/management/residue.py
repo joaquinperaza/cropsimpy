@@ -41,6 +41,7 @@ class OMAData:
         # Applied today, on the surface (index 0) and in each layer, kg/ha
         self.reswt: list[float] = [0.0] * (NL + 1)  # Dry matter
         self.rese: list[float] = [0.0] * (NL + 1)  # Nitrogen
+        self.resp: list[float] = [0.0] * (NL + 1)  # Phosphorus (ResE(L,P))
         self.reslig: list[float] = [0.0] * (NL + 1)  # Lignin
         self.cumreswt = 0.0  # Dry matter applied since the start of the season, kg/ha
         self.cumresn = 0.0  # Nitrogen applied since the start of the season, kg/ha
@@ -58,6 +59,8 @@ class OmPlace:
         yrsim: int,
         iswnit: str = "N",
         n_msg: bool = False,
+        iswpho: str = "N",
+        p_msg: bool = False,
     ) -> None:
         """Read the residue applications of the experiment (the ``SEASINIT`` phase).
 
@@ -66,11 +69,14 @@ class OmPlace:
         simulation controls and ``yrsim`` the start of the simulation. ``iswnit``, the
         nitrogen switch, decides the note on default N concentrations, and ``n_msg`` tells
         that a run before it in the session has written it: ``OM_Place`` writes it once a
-        session (``N_msg``, set by a ``DATA`` statement and kept).
+        session (``N_msg``, set by a ``DATA`` statement and kept). ``iswpho`` and ``p_msg`` do
+        the same for the note on default P concentrations.
         """
         self.iresi = iresi
         self.iswnit = iswnit
         self.n_msg = n_msg
+        self.iswpho = iswpho
+        self.p_msg = p_msg
         self.resday: list[int] = []  # Dates of the applications, YRDOY, or days after planting
         self.restyp: list[str] = []  # Residue materials, codes
         self.residue: list[float] = []  # Amounts, kg/ha
@@ -168,6 +174,22 @@ class OmPlace:
                 ],
             )
 
+    def keep(self, prior: "OmPlace") -> None:
+        """Take what ``OM_Place`` keeps from the season or the run before.
+
+        Its ``SEASINIT`` does not set again the date, the incorporation depth, the material and
+        the mixing of the last application: a season without applications goes on with those
+        of the last one, and reports it on its date (``MgmtEvent.OUT``, with no matter).
+        """
+        self.resdepth = prior.resdepth
+        self.restype = prior.restype
+        self.resmixperc = prior.resmixperc
+        omadata = self.omadata
+        omadata.resdat = prior.omadata.resdat
+        omadata.resdepth = prior.omadata.resdepth
+        omadata.restype = prior.omadata.restype
+        omadata.resmixperc = prior.omadata.resmixperc
+
     def move_dates(self, control: Control) -> None:
         """Move the application dates to a run of a sequence or to the season of a seasonal run.
 
@@ -206,6 +228,12 @@ class OmPlace:
             # ... and if P is not specified.
             if self.resp[i] < 1.0e-3:
                 self.resp[i] = properties.scp  # %
+                if not self.p_msg and self.iswpho != "N":
+                    warning(
+                        "RPLACE",
+                        ["Default P concentration used for one or more residue applications"],
+                    )
+                    self.p_msg = True
         self.n_msg = n_msg
 
     def rate(self, yrdoy: int, yrplt: int, nlayr: int, dlayr: Sequence[float]) -> OMAData:
@@ -221,6 +249,7 @@ class OmPlace:
         # Set back to zero every time the rate section is entered.
         reswt = omadata.reswt = [0.0] * (NL + 1)
         rese = omadata.rese = [0.0] * (NL + 1)
+        resp = omadata.resp = [0.0] * (NL + 1)
         reslig = omadata.reslig = [0.0] * (NL + 1)
 
         ressol = 0.0
@@ -287,6 +316,7 @@ class OmPlace:
         # Surface residues
         reswt[0] = ressrf
         rese[0] = ressrfn
+        resp[0] = ressrfp
         reslig[0] = ressrflig
 
         # Soil-deposited residues
@@ -304,6 +334,7 @@ class OmPlace:
 
                 reswt[layer] = ressol * fr
                 rese[layer] = rese[layer] + ressoln * fr  # kg[N]/ha
+                resp[layer] = resp[layer] + ressolp * fr  # kg[P]/ha
                 reslig[layer] = reslig[layer] + ressollig * fr  # lignin
 
                 # If there are no more soil layers over which to distribute the residue,

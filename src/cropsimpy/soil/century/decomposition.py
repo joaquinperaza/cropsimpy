@@ -9,7 +9,7 @@ and taken from the mineral N (immobilized) where it is less (``EFLOW_C``). ``IMM
 limits the immobilization to the mineral N available, slowing down the flows that immobilize,
 and adds up the changes of every pool and the mineralization and immobilization of each layer.
 
-The element arrays hold nitrogen only: phosphorus is not simulated yet.
+With P enabled, the most limiting element constrains the decomposition of C, N and P.
 
 Fortran source: ``Soil/CENTURY_OrganicMatter/DECRAT_C.for``, ``CE_RATIO_C.for``,
 ``EFLOW_C.for``, ``LITDEC_C.for``, ``SOMDEC_C.for`` and ``IMMOBLIMIT_C.for``.
@@ -550,19 +550,46 @@ def immoblimit_c(c: "Century") -> None:
             reducfact = max(reducfact, 0.0)
             reducfact = min(reducfact, 1.0)
         reducfactmin[lay] = reducfact
-    # LIM_EL is nitrogen: phosphorus is not simulated.
+    limit_p = False
+    pflows = []
+    if n_elems > 1:
+        from cropsimpy.soil.century.phosphorus import PFlows
+
+        pflows = [PFlows(c, layer) for layer in range(nlayr + 1)]
+        available_p = max(0.0, c.aminrl_p[1])
+        for lay in range(1, nlayr + 1):
+            demand = pflows[lay].demand
+            if lay == 1:
+                demand += pflows[SRFC].demand
+            fraction = available_p / demand if demand > max(1.0e-7, available_p) else 1.0
+            # LIM_EL is scalar in DSSAT: the last layer chooses the element for all.
+            limit_p = fraction < reducfactmin[lay]
+            if limit_p:
+                reducfactmin[lay] = fraction
 
     for lay in range(nlayr + 1):
+        if pflows:
+            pf = pflows[lay]
         if lay == SRFC and reducfactmin[1] < 1.0:
             factor = reducfactmin[1]
-            if immmets1[SRFC] - mnrmets1[SRFC] > 0.0:
+            net = pf.met.net if limit_p else (immmets1[SRFC] - mnrmets1[SRFC])
+            if net > 0.0:
+                if pflows:
+                    pf.met.reduce(factor)
                 cfmets1[SRFC] = cfmets1[SRFC] * factor
                 co2fmet[SRFC] = co2fmet[SRFC] * factor
                 efmets1[SRFC] = efmets1[SRFC] * factor
                 immmets1[SRFC] = immmets1[SRFC] * factor
                 mnrmets1[SRFC] = mnrmets1[SRFC] * factor
 
-            if immstrs1[SRFC] - mnrstrs1[SRFC] + immstrs2[SRFC] - mnrstrs2[SRFC] > 0.0:
+            net = (
+                pf.struct.net + pf.lignin.net
+                if limit_p
+                else (immstrs1[SRFC] - mnrstrs1[SRFC] + immstrs2[SRFC] - mnrstrs2[SRFC])
+            )
+            if net > 0.0:
+                if pflows:
+                    pf.reduce_structural(factor, lay)
                 cfstrs1[SRFC] = cfstrs1[SRFC] * factor
                 cfstrs2[SRFC] = cfstrs2[SRFC] * factor
                 co2fstr[SRFC][NONLIG] = co2fstr[SRFC][NONLIG] * factor
@@ -574,7 +601,10 @@ def immoblimit_c(c: "Century") -> None:
                 mnrstrs1[SRFC] = mnrstrs1[SRFC] * factor
                 mnrstrs2[SRFC] = mnrstrs2[SRFC] * factor
 
-            if imms1s2[SRFC] - mnrs1s2[SRFC] > 0.0:
+            net = pf.to_stable.net if limit_p else (imms1s2[SRFC] - mnrs1s2[SRFC])
+            if net > 0.0:
+                if pflows:
+                    pf.to_stable.reduce(factor)
                 cfs1s2[SRFC] = cfs1s2[SRFC] * factor
                 co2fs1[SRFC] = co2fs1[SRFC] * factor
                 efs1s2[SRFC] = efs1s2[SRFC] * factor
@@ -583,14 +613,24 @@ def immoblimit_c(c: "Century") -> None:
 
         elif lay != SRFC and reducfactmin[lay] < 1.0:
             factor = reducfactmin[lay]
-            if immmets1[lay] - mnrmets1[lay] > 0.0:
+            net = pf.met.net if limit_p else (immmets1[lay] - mnrmets1[lay])
+            if net > 0.0:
+                if pflows:
+                    pf.met.reduce(factor)
                 cfmets1[lay] = cfmets1[lay] * factor
                 co2fmet[lay] = co2fmet[lay] * factor
                 efmets1[lay] = efmets1[lay] * factor
                 immmets1[lay] = immmets1[lay] * factor
                 mnrmets1[lay] = mnrmets1[lay] * factor
 
-            if immstrs1[lay] - mnrstrs1[lay] + immstrs2[lay] - mnrstrs2[lay] > 0.0:
+            net = (
+                pf.struct.net + pf.lignin.net
+                if limit_p
+                else (immstrs1[lay] - mnrstrs1[lay] + immstrs2[lay] - mnrstrs2[lay])
+            )
+            if net > 0.0:
+                if pflows:
+                    pf.reduce_structural(factor, lay)
                 cfstrs1[lay] = cfstrs1[lay] * factor
                 cfstrs2[lay] = cfstrs2[lay] * factor
                 co2fstr[lay][NONLIG] = co2fstr[lay][NONLIG] * factor
@@ -602,7 +642,14 @@ def immoblimit_c(c: "Century") -> None:
                 immstrs2[lay] = immstrs2[lay] * factor
                 mnrstrs2[lay] = mnrstrs2[lay] * factor
 
-            if imms1s2[lay] - mnrs1s2[lay] + imms1s3[lay] - mnrs1s3[lay] > 0.0:
+            net = (
+                pf.to_stable.net
+                if limit_p
+                else (imms1s2[lay] - mnrs1s2[lay] + imms1s3[lay] - mnrs1s3[lay])
+            )
+            if net > 0.0:
+                if pflows:
+                    pf.to_stable.reduce(factor)
                 cfs1s2[lay] = cfs1s2[lay] * factor
                 cfs1s3[lay] = cfs1s3[lay] * factor
                 co2fs1[lay] = co2fs1[lay] * factor
@@ -613,7 +660,14 @@ def immoblimit_c(c: "Century") -> None:
                 imms1s3[lay] = imms1s3[lay] * factor
                 mnrs1s3[lay] = mnrs1s3[lay] * factor
 
-            if imms2s1[lay] - mnrs2s1[lay] + imms2s3[lay] - mnrs2s3[lay] > 0.0:
+            net = (
+                pf.to_microbes.net
+                if limit_p
+                else (imms2s1[lay] - mnrs2s1[lay] + imms2s3[lay] - mnrs2s3[lay])
+            )
+            if net > 0.0:
+                if pflows:
+                    pf.to_microbes.reduce(factor)
                 cfs2s1[lay] = cfs2s1[lay] * factor
                 cfs2s3[lay] = cfs2s3[lay] * factor
                 co2fs2[lay] = co2fs2[lay] * factor
@@ -624,13 +678,15 @@ def immoblimit_c(c: "Century") -> None:
                 imms2s3[lay] = imms2s3[lay] * factor
                 mnrs2s3[lay] = mnrs2s3[lay] * factor
 
-            if imms3s1[lay] - mnrs3s1[lay] > 0.0:
+            if not limit_p and imms3s1[lay] - mnrs3s1[lay] > 0.0:
                 cfs3s1[lay] = cfs3s1[lay] * factor
                 co2fs3[lay] = co2fs3[lay] * factor
                 efs3s1[lay] = efs3s1[lay] * factor
                 imms3s1[lay] = imms3s1[lay] * factor
                 mnrs3s1[lay] = mnrs3s1[lay] * factor
 
+        if pflows:
+            pf.changes(c, lay, pflows[SRFC])
         dltmetabc[lay] = _ssum(dltmetabc[lay], -cfmets1[lay], -co2fmet[lay])
         dltstrucc[lay] = _ssum(
             dltstrucc[lay],

@@ -102,11 +102,18 @@ What works today:
   itself (a fallow with the leaf photosynthesis takes the species file of the wheat before
   it). See `cropsimpy.core.session` for what each run mode of DSSAT does.
 - The wheat and barley experiments distributed with DSSAT (41 treatments) run unmodified, and
-  so do 53 of the 76 treatments of the maize experiments. Their end-of-season results agree
-  with DSSAT-CSM v4.8.6.4 at the precision DSSAT prints. The other 23 maize treatments ask for
-  pests and diseases (14) or for phosphorus (9), and are refused. For a subset, and for
-  variants of the experiments made to run every option, the daily outputs are compared too,
-  value by value (see [Validation](#validation)).
+  so do all **76 maize treatments**. For each maize treatment, 83 numerical fields in
+  `Summary.OUT` agree with DSSAT-CSM v4.8.6.4 at the printed precision used by the tests.
+  This includes the nine Ghana nitrogen × phosphorus treatments and 14 Iowa treatments
+  with pest, disease or hail damage. Maize reads the daily damage from FileT (`.MZT`).
+  The two undamaged controls share the 11 known daily root N concentration differences
+  (`RN%D`) of the corresponding control in IUAF9901.
+- **Phosphorus in maize** couples root uptake, plant demand and partitioning, fertilizer,
+  mineral pools, and the exchange with organic matter in CENTURY or Godwin. `PHOSP = H`
+  reads Hedley fractions from the experiment's companion file. Daily results include
+  `PlantP.OUT`, `SoilPi.OUT`, `SOMLITP.OUT` (CENTURY) and the balances of plant, mineral
+  and organic P. The [validation notes](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#maize-phosphorus)
+  describe how the tests treat rounding in differences of large stocks.
 
 - **Soybean** (`CRGRO`) uses hourly leaf photosynthesis (`PHOTO=L`), phenology, root
   growth, nodulation, nitrogen uptake and fixation, vegetative and reproductive growth,
@@ -123,9 +130,9 @@ What works today:
   and gas reports and in water and carbon balance residuals. One more nitrogen stress
   value differs in the printed `OVERVIEW.OUT` after rounding to two decimals.
 
-Other CROPGRO crops, CERES-Rice, CROPSIM-CSCRP, IXIM, sweet corn, NWheat, phosphorus,
-potassium and the hourly energy balance (`EVAPO = Z`) are still unsupported. Pest and
-disease options outside the soybean implementation raise `NotImplementedError`.
+Other CROPGRO crops, CERES-Rice, CROPSIM-CSCRP, IXIM, sweet corn, NWheat,
+CROPGRO phosphorus, potassium and the hourly energy balance (`EVAPO = Z`) are still unsupported. Pest and
+disease options outside soybean and maize raise `NotImplementedError`.
 
 <!-- --8<-- [end:status] -->
 ## Example

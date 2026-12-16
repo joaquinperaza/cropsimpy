@@ -281,13 +281,17 @@ def ufga(**changes: str) -> dict:
     ("option", "value"),
     [
         ("smodel", "MZIXM048"),  # The other maize model of DSSAT
-        ("dises", "Y"),  # Pests and diseases
         ("evapo", "Z"),  # The hourly energy balance (ETPHOT), with leaf photosynthesis
     ],
 )
 def test_an_option_that_is_not_ported_is_refused(option, value):
     with pytest.raises(NotImplementedError):
         simulate(**ufga(**{option: value}))
+
+
+def test_missing_pest_observations_are_reported_even_without_nitrogen():
+    with pytest.raises(ValueError, match="FileT"):
+        simulate(**ufga(dises="Y"))
 
 
 def test_a_planting_without_population_or_depth_is_refused():

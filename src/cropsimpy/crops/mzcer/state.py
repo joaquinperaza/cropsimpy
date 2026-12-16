@@ -112,7 +112,6 @@ class State:
         self.senesce_reslig: list[float] = [0.0] * (NL + 1)
         self.senesce_rese: list[float] = [0.0] * (NL + 1)  # Its nitrogen
         self.senesce_resp: list[float] = [0.0] * (NL + 1)  # Its phosphorus
-        self.cumresp_senesce = 0.0  # SENESCE % CumResE(P), kg/ha
         # Residues left at harvest
         self.harvres_reswt: list[float] = [0.0] * (NL + 1)
         self.harvres_reslig: list[float] = [0.0] * (NL + 1)

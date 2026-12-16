@@ -552,18 +552,16 @@ def ksas3(**changes) -> dict:
     return values
 
 
-@pytest.mark.parametrize(
-    ("option", "value"),
-    [
-        ("phosp", "Y"),  # Phosphorus
-        ("potas", "Y"),  # Potassium
-        ("evapo", "Z"),  # The hourly energy balance (ETPHOT), with leaf photosynthesis
-    ],
-)
-def test_an_option_that_is_not_ported_is_refused(option, value):
-    values = ksas3(**{option: value})
-    with pytest.raises(NotImplementedError):
-        simulate(**values)
+@pytest.mark.parametrize(("option", "name"), [("phosp", "phosphorus"), ("potas", "potassium")])
+def test_ipsim_rejects_mineral_options_not_linked_to_cscer(option, name):
+    # IPSIM stops before reading the soil. This is a model restriction in DSSAT 4.8.6.4.
+    with pytest.raises(ValueError, match=rf"{name} model .*CSCER"):
+        simulate(**ksas3(**{option: "Y"}))
+
+
+def test_hourly_energy_balance_not_ported_for_cscer():
+    with pytest.raises(NotImplementedError, match="EVAPO = Z"):
+        simulate(**ksas3(evapo="Z"))
 
 
 def test_a_soil_analysis_that_the_experiment_lacks_is_an_error():

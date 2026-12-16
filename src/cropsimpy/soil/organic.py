@@ -16,7 +16,12 @@ On the day of an application of residues or organic fertilizer (see
 `cropsimpy.management.residue`), what stays on the surface is added to the mulch and what is
 incorporated to the fresh organic matter of the layers.
 
-Phosphorus is not translated.
+With the phosphorus model (simulation option ``PHOSP``) the fresh organic matter, the humus
+and the mulch have their P too: the stable organic P of the soil comes from the soil file or
+is estimated from the type of each layer, its pH and its organic carbon; the decomposition
+immobilizes P at an N:P ratio of 10, as far as the labile P of the soil allows, and the new
+humus takes P at the same ratio; what the organic matter mineralizes and immobilizes goes to
+the inorganic P module (`cropsimpy.soil.soilpi`).
 
 Arrays keep their Fortran indices: index 0 is the soil surface and layer 1 is the top layer.
 
@@ -205,6 +210,20 @@ def initial_residues(
     return prev_crop, icrt, icnod, icres, icren, icrip, icrid
 
 
+def initial_residue_p(ic: InitialConditions | None, iswnit: str) -> float:
+    """Return the P content of the surface residue of the initial conditions (``ICREP``), %.
+
+    As the input module passes it: zero without initial conditions, not negative with the N
+    balance (``IPSLIN``), at least -9 and with two decimals (the temporary file).
+    """
+    if ic is None:
+        return 0.0
+    icrep = -99.0 if ic.icrep is None else ic.icrep
+    if iswnit == "Y":
+        icrep = max(icrep, 0.0)
+    return as_written(max(icrep, -9.0), 2)
+
+
 class SoilOrg:
     """The organic matter module: one method per phase."""
 
@@ -214,12 +233,38 @@ class SoilOrg:
         crop: str,
         initial: InitialConditions | None,
         iswnit: str = "N",
+        iswpho: str = "N",
     ) -> None:
         self.soilprop = soilprop
         self.crop = crop
         self.initial = initial
         self.iswnit = iswnit
-        self.n_elems = 1 if iswnit == "Y" else 0  # Elements simulated: nitrogen, or none
+        self.iswpho = iswpho
+        # Elements simulated (N_ELEMS): none, nitrogen, or nitrogen and phosphorus
+        self.n_elems = 1 if iswnit == "Y" else 0
+        if self.n_elems == 1 and iswpho in ("Y", "H"):
+            self.n_elems = 2
+        # The phosphorus of the pools, kg/ha: of the fresh organic matter (FOP), of the humus
+        # (SSOME(L,P)), of both (SomLitE(L,P), index 0 the surface)
+        self.fop: list[float] = [0.0] * (NL + 1)
+        self.ssome_p: list[float] = [0.0] * (NL + 1)
+        self.somlite_p: list[float] = [0.0] * (NL + 1)
+        self.dltfop: list[float] = [0.0] * (NL + 1)
+        self.dlthume_p: list[float] = [0.0] * (NL + 1)
+        # Phosphorus that the decomposition takes from the soil and releases to it, kg/ha/d
+        self.imm_p: list[float] = [0.0] * (NL + 1)
+        self.mnr_p: list[float] = [0.0] * (NL + 1)
+        self.dltsrfp = 0.0  # P of the residue added to the surface today, kg/ha
+        self.cumsenp = 0.0  # P of the senesced matter added since the start of the season
+        self.tlite_p = 0.0  # P of the fresh organic matter of the profile, kg/ha
+        self.tsome_p = 0.0  # P of the humus of the profile, kg/ha
+        # The change of the P of the fresh organic matter of a layer (DLTPI1): it is not set
+        # in a layer without fresh organic matter, which takes that of the layer before.
+        self.dltpi1 = 0.0
+        self.spi_labile: Sequence[float] = [0.0] * (NL + 1)  # Labile P of the soil, kg/ha
+        self.harvres_p: list[float] = [0.0] * (NL + 1)  # P of the harvest residues (HARVRES)
+        self.sensum = 0.0  # The senesced matter added today, kg/ha
+        self._zeros = [0.0] * (NL + 1)
         self.fpool: list[list[float]] = [
             [0.0] * 4 for _ in range(NL + 1)
         ]  # CH2O, cellulose, lignin
@@ -287,14 +332,20 @@ class SoilOrg:
 
         self.cumsenwt = 0.0
         self.cumsenn = 0.0
+        self.cumsenp = 0.0
         self.dltfon = [0.0] * (NL + 1)
+        self.dltfop = [0.0] * (NL + 1)
         self.dltfpool = [[0.0] * 4 for _ in range(NL + 1)]
         self.dltsrf = 0.0
         self.dltsrfn = 0.0
+        self.dltsrfp = 0.0
         self.dlthumc = [0.0] * (NL + 1)
         self.dlthume = [0.0] * (NL + 1)
+        self.dlthume_p = [0.0] * (NL + 1)
         self.imm = [0.0] * (NL + 1)
         self.mnr = [0.0] * (NL + 1)
+        self.imm_p = [0.0] * (NL + 1)
+        self.mnr_p = [0.0] * (NL + 1)
         self.newco2 = [0.0] * (NL + 1)
         self._integrate(mulch)
 
@@ -322,12 +373,18 @@ class SoilOrg:
         previous = ipsoil(self.prev_crop)
         ressrf = self.harvres[0]
         ressrfn = 0.0
-        if ressrf > 0.0 and n_elems > 0:
-            ressrfn = self.harvres_n[0]
+        ressrfp = 0.0
+        if ressrf > 0.0:
+            if n_elems > 0:
+                ressrfn = self.harvres_n[0]
+            if n_elems > 1:
+                ressrfp = self.harvres_p[0]
         for layer in range(1, nlayr + 1):
             self.fom[layer] = self.fom[layer] + self.harvres[layer]
             if n_elems > 0:
                 self.fon[layer] = self.fon[layer] + self.harvres_n[layer]
+            if n_elems > 1:
+                self.fop[layer] = self.fop[layer] + self.harvres_p[layer]
         if ressrf > 1.0e-6:
             total = mulch.mulchmass + ressrf
             mulch.mulch_am = (mulch.mulch_am * mulch.mulchmass + previous.am * ressrf) / total
@@ -339,6 +396,7 @@ class SoilOrg:
             ) / total
         mulch.mulchmass = mulch.mulchmass + ressrf
         mulch.mulchn = mulch.mulchn + ressrfn
+        mulch.mulchp = mulch.mulchp + ressrfp
         for layer in range(1, nlayr + 1):
             self.fpool[layer][1] = self.fom[layer] * previous.prcho
             self.fpool[layer][2] = self.fom[layer] * previous.prcel
@@ -356,12 +414,15 @@ class SoilOrg:
         depmax = s.ds[nlayr]
         fom = [0.0] * (NL + 1)
         self.fon = [0.0] * (NL + 1)
+        self.fop = [0.0] * (NL + 1)
         self.ssomc = [0.0] * (NL + 1)
         self.ssome = [0.0] * (NL + 1)
+        self.ssome_p = [0.0] * (NL + 1)
 
         prev_crop, icrt, icnod, icres, icren, icrip, icrid = initial_residues(
             self.initial, self.iswnit
         )
+        icrep = initial_residue_p(self.initial, self.iswnit)
         icrt = max(icrt, 0.0)
         icnod = max(icnod, 0.0)
         if icrip < 0.01:
@@ -377,16 +438,21 @@ class SoilOrg:
         if icres > 1.0e-3:
             ressol = icres * icrip / 100.0  # Incorporated in the soil
             ressoln = icren / 100.0 * ressol
+            ressolp = icrep / 100.0 * ressol
             ressrf = icres - ressol  # Left on the surface
             ressrfn = icren / 100.0 * ressrf  # kg[N]/ha
+            ressrfp = icrep / 100.0 * ressrf  # kg[P]/ha
         else:
             ressrf = 0.0
             ressol = 0.0
             ressoln = 0.0
+            ressolp = 0.0
             ressrfn = 0.0
+            ressrfp = 0.0
 
         mulch.mulchmass = ressrf
         mulch.mulchn = ressrfn
+        mulch.mulchp = ressrfp
         mulch.mulch_am = previous.am
         mulch.mul_extfac = previous.extfac
         mulch.mul_watfac = previous.watfac
@@ -405,12 +471,15 @@ class SoilOrg:
                 fom[layer] = fom[layer] + ressol * factor
                 if n_elems > 0:
                     self.fon[layer] = self.fon[layer] + ressoln * factor  # kg/ha
+                if n_elems > 1:
+                    self.fop[layer] = self.fop[layer] + ressolp * factor  # kg/ha
                 if depth >= resdepth:
                     break
 
         if icrt + icnod > 1.0e-4:
-            # N of the root residues.
+            # N and P of the root residues.
             icrtn = icrt * previous.rcn / 100.0 if n_elems > 0 else 0.0
+            icrtp = icrt * previous.rcp / 100.0 if n_elems > 1 else 0.0
 
             # Root residues decrease exponentially with depth.
             wrn = [0.0] * (NL + 1)
@@ -427,6 +496,9 @@ class SoilOrg:
                 fom[layer] = fom[layer] + (icrt + icnod) * factor
                 if n_elems > 0:
                     self.fon[layer] = self.fon[layer] + (icrtn + 0.30 / 6.25 * icnod) * factor
+                if n_elems > 1:
+                    # N:P = 10
+                    self.fop[layer] = self.fop[layer] + (icrtp + 0.03 / 6.25 * icnod) * factor
 
         for layer in range(1, nlayr + 1):
             # Humus carbon from the organic carbon of the soil. It is kept in single
@@ -461,6 +533,35 @@ class SoilOrg:
                     self.ssome[layer] = self.ssomc[layer] / self.cnrat[layer]
                 self.ssome[layer] = max(self.ssome[layer], 0.01)
 
+            if n_elems > 1:
+                # The stable organic P: from the soil file, or estimated from the type of the
+                # layer, its pH and its organic carbon
+                orgp = s.orgp[layer]
+                if orgp > -1.0e-5:
+                    orgp = max(0.0, orgp)
+                else:
+                    ph, oc = s.ph[layer], s.oc[layer]
+                    kind = s.soillayertype[layer]
+                    if kind == "CALCAREOUS       ":
+                        orgp = (200.0 * exp(-1.8 * ((ph - 3.0) / 6.0) ** 2.0)) * (
+                            1.0 - exp(-0.55 * oc)
+                        )
+                    elif kind == "SLIGHTLYWEATHERED":
+                        orgp = (900.0 * exp(-1.5 * ((ph - 10.0) / 12.0) ** 2.0)) * (
+                            1.0 - exp(-0.1 * oc)
+                        )
+                    elif kind == "HIGHLYWEATHERED  ":
+                        orgp = (200.0 * exp(-1.85 * ((ph - 3.0) / 6.0) ** 2.0)) * (
+                            1.0 - exp(-0.35 * oc)
+                        )
+                    else:
+                        orgp = (520.0 * exp(-1.5 * ((ph - 7.0) / 8.0) ** 2.0)) * (
+                            1.0 - exp(-0.135 * oc)
+                        )
+                self.ssome_p[layer] = orgp / s.kg2ppm[layer]
+            else:
+                self.ssome_p[layer] = 0.0
+
         for layer in range(1, nlayr + 1):
             self.fpool[layer][1] = fom[layer] * previous.prcho
             self.fpool[layer][2] = fom[layer] * previous.prcel
@@ -482,6 +583,8 @@ class SoilOrg:
         omadata: "OMAData | None" = None,
         flood: float = 0.0,
         algfon: float = 0.0,
+        senp: Sequence[float] | None = None,
+        spi_labile: Sequence[float] | None = None,
     ) -> None:
         """Compute today's changes of the pools.
 
@@ -493,12 +596,18 @@ class SoilOrg:
         ``omadata`` holds the residues and organic fertilizers applied, today's if its date is
         ``yrdoy``. ``flood`` is the depth of the flood water of a field with bunds (mm), and
         ``algfon`` the N of the algae of the flood water that died or dried up today, which
-        goes to the fresh organic matter of the top layer.
+        goes to the fresh organic matter of the top layer. With phosphorus, ``senp`` is the P
+        of the senesced matter (kg/ha) and ``spi_labile`` the labile P of each layer (kg/ha),
+        which limits the P that the decomposition immobilizes.
         """
         s = self.soilprop
         nlayr = s.nlayr
         n_elems = self.n_elems
         sen = self.sen
+        if senp is None:
+            senp = self._zeros
+        if spi_labile is None:
+            spi_labile = self._zeros
         self.dltfon = [0.0] * (NL + 1)
         dltfom = 0.0
         self.dltfpool = [[0.0] * 4 for _ in range(NL + 1)]
@@ -506,6 +615,12 @@ class SoilOrg:
         self.dltsrfn = 0.0
         self.dlthumc = [0.0] * (NL + 1)
         self.dlthume = [0.0] * (NL + 1)
+        if n_elems > 1:
+            self.dltfop = [0.0] * (NL + 1)
+            self.dltsrfp = 0.0
+            self.dlthume_p = [0.0] * (NL + 1)
+            self.imm_p = [0.0] * (NL + 1)
+            self.mnr_p = [0.0] * (NL + 1)
 
         self.imm = [0.0] * (NL + 1)
         self.mnr = [0.0] * (NL + 1)
@@ -516,6 +631,7 @@ class SoilOrg:
 
         # Senesced plant matter: shoots to the surface, roots to the soil layers.
         sensum = sum(senwt)
+        self.sensum = sensum
         if sensum > 0.0:
             self.dltsrf = self.dltsrf + senwt[0]
             self.dltsrf_am = sen.am
@@ -523,12 +639,18 @@ class SoilOrg:
             self.dltsrf_watfac = sen.watfac
             if n_elems > 0:
                 self.dltsrfn = self.dltsrfn + sene[0]  # kg[N]/ha
+            if n_elems > 1:
+                self.dltsrfp = self.dltsrfp + senp[0]  # kg[P]/ha
             self.cumsenwt = self.cumsenwt + senwt[0]
             if n_elems > 0:
                 self.cumsenn = self.cumsenn + sene[0]
+            if n_elems > 1:
+                self.cumsenp = self.cumsenp + senp[0]
             for layer in range(1, nlayr + 1):
                 if n_elems > 0:
                     self.dltfon[layer] = self.dltfon[layer] + sene[layer]
+                if n_elems > 1:
+                    self.dltfop[layer] = self.dltfop[layer] + senp[layer]
                 add = senwt[layer]
                 self.dltfpool[layer][1] = self.dltfpool[layer][1] + add * sen.prcho
                 self.dltfpool[layer][2] = self.dltfpool[layer][2] + add * sen.prcel
@@ -536,6 +658,8 @@ class SoilOrg:
                 self.cumsenwt = self.cumsenwt + senwt[layer]
                 if n_elems > 0:
                     self.cumsenn = self.cumsenn + sene[layer]
+                if n_elems > 1:
+                    self.cumsenp = self.cumsenp + senp[layer]
 
         # Organic matter applied today
         if omadata is not None and yrdoy == omadata.resdat:
@@ -553,11 +677,15 @@ class SoilOrg:
             self.dltsrf_extfac = applied.extfac
             if n_elems > 0:
                 self.dltsrfn = self.dltsrfn + omadata.rese[0]
+            if n_elems > 1:
+                self.dltsrfp = self.dltsrfp + omadata.resp[0]
 
             # ... and in the soil layers
             for layer in range(1, nlayr + 1):
                 if n_elems > 0:
                     self.dltfon[layer] = self.dltfon[layer] + omadata.rese[layer]
+                if n_elems > 1:
+                    self.dltfop[layer] = self.dltfop[layer] + omadata.resp[layer]
                 add = omadata.reswt[layer]  # kg[dry matter]/ha
                 self.dltfpool[layer][1] = self.dltfpool[layer][1] + add * self.prcho
                 self.dltfpool[layer][2] = self.dltfpool[layer][2] + add * self.prcel
@@ -581,10 +709,12 @@ class SoilOrg:
             # Surface mulch to be incorporated
             resinc = mulch.mulchmass * tilresinc / 100.0
             resincn = mulch.mulchn * tilresinc / 100.0
+            resincp = mulch.mulchp * tilresinc / 100.0
 
             if resinc > 0.001 and tdep > 0.001:
                 self.dltsrf = self.dltsrf - resinc
                 self.dltsrfn = self.dltsrfn - resincn
+                self.dltsrfp = self.dltsrfp - resincp
 
                 # It is distributed through the tillage depth.
                 depth = 0.0
@@ -605,6 +735,7 @@ class SoilOrg:
                     self.dltfpool[layer][2] = self.dltfpool[layer][2] + add * self.prcel
                     self.dltfpool[layer][3] = self.dltfpool[layer][3] + add * self.prlig
                     self.dltfon[layer] = self.dltfon[layer] + resincn * fr  # kg[N]/ha
+                    self.dltfop[layer] = self.dltfop[layer] + resincp * fr  # kg[P]/ha
 
                     if depth >= tdep:
                         break
@@ -615,8 +746,11 @@ class SoilOrg:
             for layer in range(1, nlayr + 1):
                 self.ssomc[layer] = single(self.ssomc[layer])  # See _integrate.
             soilmix(self.fon, self.dltfon, 1, s.dlayr, mixpct, nlayr, tdep, s.mixing)
+            soilmix(self.fop, self.dltfop, 1, s.dlayr, mixpct, nlayr, tdep, s.mixing)
             if n_elems > 0:
                 soilmix(self.ssome, self.dlthume, 0, s.dlayr, mixpct, nlayr, tdep, s.mixing)
+            if n_elems > 1:
+                soilmix(self.ssome_p, self.dlthume_p, 0, s.dlayr, mixpct, nlayr, tdep, s.mixing)
             for pool in (1, 2, 3):
                 fpool = [row[pool] for row in self.fpool]
                 dltfpool = [row[pool] for row in self.dltfpool]
@@ -736,6 +870,13 @@ class SoilOrg:
                         self.tominfom = self.tominfom + (-dltni1)
                     else:
                         self.tnimbsom = self.tnimbsom + dltni1
+
+                if n_elems > 1:
+                    # The P immobilized at an N:P ratio of 10:1, if the soil has it
+                    immobp = 0.10 * immobn
+                    immobp = min(immobp, spi_labile[layer])
+                    self.dltpi1 = immobp - fomfrac * self.fop[layer]
+                    self.dltfop[layer] = self.dltfop[layer] + self.dltpi1
             else:
                 decfact = 0.0
                 fomfrac = 0.0
@@ -763,12 +904,32 @@ class SoilOrg:
                 else:
                     self.tnimbsom = self.tnimbsom + dltni2
 
+            if n_elems > 1:
+                # Phosphorus: an N:P ratio of 10 for the new humus
+                dltpi2 = (
+                    -humfrac * self.ssome_p[layer]
+                    + 0.2 * fomfrac * self.fon[layer] / HUMUSCNRATIO
+                )  # fmt: skip
+                if dltpi2 + self.ssome_p[layer] < 1.0e-5:
+                    dltpi2 = -self.ssome_p[layer]
+                self.dlthume_p[layer] = self.dlthume_p[layer] + dltpi2
+
+            if n_elems > 0:
                 # Net N release from humus and fresh organic matter.
                 nnom = -dltni1 - dltni2
                 if nnom >= 0.0:
                     self.mnr[layer] = nnom
                 else:
                     self.imm[layer] = -nnom
+
+            if n_elems > 1:
+                # Net P release from humus and fresh organic matter. The change of the P of
+                # the fresh organic matter of a layer without it is that of the layer before.
+                pnom = -self.dltpi1 - dltpi2
+                if pnom >= 0.0:
+                    self.mnr_p[layer] = pnom
+                else:
+                    self.imm_p[layer] = -pnom
 
     def integr(self, mulch: Mulch) -> None:
         self._integrate(mulch)
@@ -798,6 +959,11 @@ class SoilOrg:
                 self.fon[layer] = self.fon[layer] + self.dltfon[layer]
                 self.somlite[layer] = self.ssome[layer] + self.fon[layer]
 
+            if n_elems > 1:
+                self.ssome_p[layer] = self.ssome_p[layer] + self.dlthume_p[layer]
+                self.fop[layer] = self.fop[layer] + self.dltfop[layer]
+                self.somlite_p[layer] = self.ssome_p[layer] + self.fop[layer]
+
         # NCHECK_organic: negative values are reported (NWRITE), and values that are almost
         # nothing are set to zero.
         for layer in range(1, s.nlayr + 1):
@@ -813,6 +979,11 @@ class SoilOrg:
                     _nwrite(layer, self.fon[layer], 5)
                 if self.ssome[layer] < -0.001:
                     _nwrite(layer, self.ssome[layer], 7)
+            if n_elems > 1:
+                if self.fop[layer] < -0.001:
+                    _nwrite(layer, self.fop[layer], 12)
+                if self.ssome_p[layer] < -0.001:
+                    _nwrite(layer, self.ssome_p[layer], 11)
             if self.fom[layer] < 0.00001:
                 self.fom[layer] = 0.0
             if self.ssomc[layer] < 0.00001:
@@ -825,17 +996,28 @@ class SoilOrg:
                     self.fon[layer] = 0.0
                 if self.ssome[layer] < 0.00001:
                     self.ssome[layer] = 0.0
+            if n_elems > 1:
+                if self.fop[layer] < 0.00001:
+                    self.fop[layer] = 0.0
+                if self.ssome_p[layer] < 0.00001:
+                    self.ssome_p[layer] = 0.0
 
         # Totals of the profile
         self.tlite = 0.0
         self.tlitc = 0.0
         self.tsomc = 0.0
         self.tsome = 0.0
+        self.tlite_p = 0.0
+        self.tsome_p = 0.0
         for layer in range(1, s.nlayr + 1):
             self.tlite = self.tlite + self.fon[layer]
             self.tlitc = self.tlitc + self.litc[layer]
             self.tsomc = single(self.tsomc + self.ssomc[layer])  # In single precision too
             self.tsome = self.tsome + self.ssome[layer]
+        if n_elems > 1:
+            for layer in range(1, s.nlayr + 1):
+                self.tlite_p = self.tlite_p + self.fop[layer]
+                self.tsome_p = self.tsome_p + self.ssome_p[layer]
 
         # Surface residue: the properties of the mulch are the mass-weighted means.
         dltsrf = self.dltsrf
@@ -852,9 +1034,12 @@ class SoilOrg:
         mulch.mulchmass = mulch.mulchmass + dltsrf
         if n_elems > 0:
             mulch.mulchn = mulch.mulchn + self.dltsrfn  # kg/ha
+        if n_elems > 1:
+            mulch.mulchp = mulch.mulchp + self.dltsrfp  # kg/ha
         self.somlitc[0] = mulch.mulchmass * FOMCFRAC
         self.litc[0] = mulch.mulchmass * FOMCFRAC
         self.somlite[0] = mulch.mulchn
+        self.somlite_p[0] = mulch.mulchp
 
         mulchlayer(mulch)
 
@@ -871,28 +1056,42 @@ class SoilOrg:
         if self.iswnit == "Y":
             values["ONTAM"] = self.somlite[0] + self.tsome + self.tlite
             values["ONAM"] = self.tsome + self.tlite
+        if self.iswpho == "Y":
+            values["OPTAM"] = self.somlite_p[0] + self.tsome_p + self.tlite_p
+            values["OPAM"] = self.tsome_p + self.tlite_p
         return values
 
-    def daily_output(self, cumres: float, cumresn: float, yrdoy: int, das: int) -> dict[str, float]:
+    def daily_output(
+        self, cumres: float, cumresn: float, yrdoy: int, das: int, cumresp: float = 0.0
+    ) -> dict[str, float]:
         """Return the values of a line of ``SoilOrg.OUT`` (``OpSoilOrg``).
 
         ``cumres`` is the organic matter applied since the start of the season and
-        ``cumresn`` its nitrogen, kg/ha; ``yrdoy`` and ``das`` the date of the line. The
-        humus C and N of the top 20 cm (``SCDD``, ``SNDD``) are averages that DSSAT-CSM works
-        out from the depths of the layers as if they were their thicknesses (``INTERPOLATE``).
+        ``cumresn`` and ``cumresp`` its nitrogen and phosphorus, kg/ha; ``yrdoy`` and ``das``
+        the date of the line. The humus C and N of the top 20 cm (``SCDD``, ``SNDD``) are
+        averages that DSSAT-CSM works out from the depths of the layers as if they were their
+        thicknesses (``INTERPOLATE``). With phosphorus the line has its P columns.
         """
-        return soilorg_line(self, DSNC, cumres, cumresn, yrdoy, das)
+        return soilorg_line(self, DSNC, cumres, cumresn, yrdoy, das, cumresp)
 
 
 def soilorg_line(
-    som, dsnc: float, cumres: float, cumresn: float, yrdoy: int, das: int
+    som,
+    dsnc: float,
+    cumres: float,
+    cumresn: float,
+    yrdoy: int,
+    das: int,
+    cumresp: float = 0.0,
 ) -> dict[str, float]:
     """Return a line of ``SoilOrg.OUT`` (``OpSoilOrg``) of an organic matter module.
 
     ``som`` is the module (`SoilOrg`, or the CENTURY module), with its humus carbon and N by
     layer (``ssomc``, ``ssome``), its organic matter and litter of the surface (``somlitc``,
     ``somlite``) and its totals of the profile; ``dsnc`` the depth of the averages of the
-    humus, cm.
+    humus, cm. With phosphorus (``som.n_elems`` 2) the line has the columns of the P, from its
+    P by layer and totals (``ssome_p``, ``somlite_p``, ``tsome_p``, ``tlite_p``) and the P of
+    the organic matter applied (``cumresp``).
     """
     s = som.soilprop
     nlayr = s.nlayr
@@ -905,7 +1104,7 @@ def soilorg_line(
     sndd = interpolate(humn, dsnc, s.ds)
     socd = som.somlitc[0] + som.tsomc + som.tlitc
     sond = som.somlite[0] + som.tsome + som.tlite
-    return {
+    record = {
         "YEAR": yrdoy // 1000,
         "DOY": yrdoy % 1000,
         "DAS": das,
@@ -924,6 +1123,22 @@ def soilorg_line(
         "SOMNT": som.tsome,
         "LNTD": som.tlite,
     }
+    if getattr(som, "n_elems", 0) > 1:
+        hump = [0.0] * (NL + 1)
+        for layer in range(1, nlayr + 1):
+            hump[layer] = som.ssome_p[layer]
+        record.update(
+            {
+                "OPAC": cumresp,
+                "SPDD": interpolate(hump, dsnc, s.ds),
+                "SOPD": som.somlite_p[0] + som.tsome_p + som.tlite_p,
+                "SP0D": som.somlite_p[0],
+                "SPTD": som.tsome_p + som.tlite_p,
+                "SOMPT": som.tsome_p,
+                "LPTD": som.tlite_p,
+            }
+        )
+    return record
 
 
 DSNC = 20.0  # Depth of the summary of the soil organic matter in SoilOrg.OUT, cm
@@ -937,6 +1152,8 @@ _NWRITE = {
     8: ("CCHECK", "C", "Soil carbohydrate = ", "kg[N]/ha"),
     9: ("CCHECK", "C", "Soil cellulose = ", "kg[N]/ha"),
     10: ("CCHECK", "C", "Soil lignin = ", "kg[N]/ha"),
+    11: ("PCHECK", "P", "Soil organic P = ", "kg[N]/ha"),
+    12: ("PCHECK", "P", "P in fresh organic matter = ", "kg[P]/ha"),
 }
 
 

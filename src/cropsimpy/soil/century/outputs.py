@@ -6,6 +6,7 @@ N balance (``SoilNoBal.OUT``) and its part of ``SoilNBalSum.OUT``.
   profile), and in the top 20 and 40 cm, every ``FROPT`` days. DSSAT writes them with a verbosity
   (``VBOSE``) other than ``0`` and ``N``: the carbon file with the carbon outputs (``CAOUT``), the
   N file with the N outputs (``NIOUT``) and the nitrogen balance.
+- ``SOMLITP.OUT`` and ``SoilPoBal.OUT`` report organic phosphorus and its balance when enabled.
 - ``SOMLIT1.OUT`` (``SOMLITPRINT_C``): the pools of every layer at the start of the season and
   on every day, as text, with a verbosity of ``A`` or ``D``.
 - ``SoilNoBal.OUT`` (``SoilNoBal_C``): the organic N balance of the soil and the surface, with a
@@ -27,6 +28,7 @@ from cropsimpy.soil.nbalance import SoilNBalSum
 if TYPE_CHECKING:
     from cropsimpy.soil.century.century import Century
     from cropsimpy.soil.mulch import Mulch
+    from cropsimpy.soil.pbalance import SoilPBalSum
     from cropsimpy.soil.soilni import SoilNi
 
 SRFC = 0
@@ -117,6 +119,8 @@ def _top_layers(c: "Century") -> dict[str, float]:
     soc_20cm = _ssum(som1c[0], som1c[1], som2c[1], som3c[1])
     slc_20cm = f(soc_20cm + litc[1])
     son_20cm = _ssum(som1e[0], som1e[1], som2e[1], som3e[1])
+    sop_20cm = _ssum(c.som1e_p[0], c.som1e_p[1], c.som23e_p[1])
+    sop_40cm = 0.0
     soil_20cm = soil_mass(1)
 
     soc_40cm = 0.0
@@ -133,6 +137,7 @@ def _top_layers(c: "Century") -> dict[str, float]:
             soc_20cm = _ssum(soc_20cm, som1c[layer], som2c[layer], som3c[layer])
             slc_20cm = _ssum(slc_20cm, som1c[layer], som2c[layer], som3c[layer], litc[layer])
             son_20cm = _ssum(son_20cm, som1e[layer], som2e[layer], som3e[layer])
+            sop_20cm = _ssum(sop_20cm, c.som1e_p[layer], c.som23e_p[layer])
             soil_20cm = f(soil_20cm + soil_mass(layer))
         elif ds[layer - 1] < 20.0:
             # A portion (FRAC) of layer is in top 20 cm
@@ -140,6 +145,7 @@ def _top_layers(c: "Century") -> dict[str, float]:
             soc_20cm = f(soc_20cm + f(frac * somc))
             slc_20cm = f(slc_20cm + f(frac * slc))
             son_20cm = f(son_20cm + f(frac * some))
+            sop_20cm = f(sop_20cm + f(frac * c.ssome_p[layer]))
             soil_20cm = f(soil_20cm + soil_mass(layer, frac))
             if ds[layer] < 40.0:
                 # The remaining portion (1 - FRAC) is between 20-40cm
@@ -147,6 +153,7 @@ def _top_layers(c: "Century") -> dict[str, float]:
                 soc_40cm = f(rest * somc)
                 slc_40cm = f(rest * slc)
                 son_40cm = f(rest * some)
+                sop_40cm = f(rest * c.ssome_p[layer])
                 soil_40cm = soil_mass(layer, rest)
             else:
                 # Part of the remaining portion is between 20-40 cm
@@ -154,12 +161,14 @@ def _top_layers(c: "Century") -> dict[str, float]:
                 soc_40cm = f(frac * somc)
                 slc_40cm = f(frac * slc)
                 son_40cm = f(frac * some)
+                sop_40cm = f(frac * c.ssome_p[layer])
                 soil_40cm = soil_mass(layer, frac)
         elif ds[layer] <= 40.0:
             # The entire layer is between 20-40 cm
             soc_40cm = _ssum(soc_40cm, som1c[layer], som2c[layer], som3c[layer])
             slc_40cm = _ssum(slc_40cm, som1c[layer], som2c[layer], som3c[layer], litc[layer])
             son_40cm = _ssum(son_40cm, som1e[layer], som2e[layer], som3e[layer])
+            sop_40cm = _ssum(sop_40cm, c.som1e_p[layer], c.som23e_p[layer])
             soil_40cm = f(soil_40cm + soil_mass(layer))
         elif ds[layer - 1] < 40.0:
             # A portion (FRAC) of layer is between 20-40 cm
@@ -167,6 +176,7 @@ def _top_layers(c: "Century") -> dict[str, float]:
             soc_40cm = f(soc_40cm + f(frac * somc))
             slc_40cm = f(slc_40cm + f(frac * slc))
             son_40cm = f(son_40cm + f(frac * some))
+            sop_40cm = f(sop_40cm + f(frac * c.ssome_p[layer]))
             soil_40cm = f(soil_40cm + soil_mass(layer, frac))
 
     soc_20cm_p = f(f(soc_20cm / soil_20cm) * 100.0)
@@ -193,6 +203,10 @@ def _top_layers(c: "Century") -> dict[str, float]:
         "son_20cm_p": son_20cm_p,
         "son_40cm": son_40cm,
         "son_40cm_p": son_40cm_p,
+        "sop_20cm": sop_20cm,
+        "sop_20cm_p": f(f(sop_20cm / soil_20cm) * 100.0),
+        "sop_40cm": sop_40cm,
+        "sop_40cm_p": f(f(sop_40cm / soil_40cm) * 100.0) if soil_40cm > 0.0 else 0.0,
     }
 
 
@@ -314,6 +328,39 @@ def somlitn_line(c: "Century", cumresn: float, yrdoy: int, das: int) -> dict[str
 
 
 # ----------------------------------------------------------------------------------------------
+def somlitp_line(c: "Century", cumresp: float, yrdoy: int, das: int) -> dict[str, float]:
+    """Organic P in SOM and litter (OPSOMLIT_C, kg/ha except for the two percentages)."""
+    top = _top_layers(c)
+    year, doy = yr_doy(yrdoy)
+    row = {
+        "YEAR": year,
+        "DOY": doy,
+        "DAS": das,
+        "SPS20D": nint(top["sop_20cm"]),
+        "SP%20D": top["sop_20cm_p"],
+        "SPS40D": nint(top["sop_40cm"]),
+        "SP%40D": top["sop_40cm_p"],
+        "SOPD": _ssum(c.somlite_p[0], c.tsome_p, c.tlite_p),
+    }
+    for prefix, pool, total in (
+        ("SP", c.somlite_p, single(c.tsome_p + c.tlite_p)),
+        ("S1P", c.som1e_p, c.tsom1e_p),
+        ("S23P", c.som23e_p, c.tsom23e_p),
+        ("LP", c.lite_p, c.tlite_p),
+        ("MEP", c.metabe_p, c.tmetabe_p),
+        ("STP", c.struce_p, c.tstruce_p),
+    ):
+        if prefix != "S23P":
+            row[prefix + "0D"] = pool[0]
+        row[prefix + "TD"] = total
+        for k, amount in zip(_LAYERS5, _by5(pool, c.soilprop.nlayr)[1:], strict=True):
+            # The stable pool's last heading is S23P+D (eight-character field).
+            key = "S23P+D" if prefix == "S23P" and k == "5+" else prefix + k + "D"
+            row[key] = amount
+    row["RESPC"] = cumresp
+    return row
+
+
 # SOMLIT1.OUT (SOMLITPRINT_C)
 
 _STARS = "*" * 101
@@ -326,13 +373,16 @@ _HEADER_N = [
 def _somlit_block(c: "Century") -> list[str]:
     """The pools of the surface and of every layer (formats 100, 200, 300 and 400)."""
     lines: list[str] = []
-    if c.n_elems != 1:
+    if not c.n_elems:
         return lines  # Without N (N_ELEMS = 0) DSSAT writes no line of the layers.
     s = c.soilprop
     nlayr = s.nlayr
+    header = _HEADER_N
+    if c.n_elems > 1:
+        header = header + ["SSOME(P)", "SOM1E(P)", "SOM23E(P)", "LITE(P)", "STRUCE(P)", "METABE(P)"]
     # FORMAT (A2, 4X, A5, 2X, 14(A9, 2X))
     lines.append(
-        a_fmt("L", 2) + " " * 4 + "DLAYR" + "  " + "".join(a_fmt(h, 9) + "  " for h in _HEADER_N)
+        a_fmt("L", 2) + " " * 4 + "DLAYR" + "  " + "".join(a_fmt(h, 9) + "  " for h in header)
     )
     # FORMAT (I2, 20X, F11.2, 22X, 3F11.2, 11X, F11.2, 22X, 3F11.2)
     lines.append(
@@ -350,12 +400,32 @@ def _somlit_block(c: "Century") -> list[str]:
         + f_fmt(c.struce[SRFC], 11, 2)
         + f_fmt(c.metabe[SRFC], 11, 2)
     )
+    if c.n_elems > 1:
+        lines[-1] += (
+            " " * 11
+            + f_fmt(c.som1e_p[0], 11, 2)
+            + " " * 11
+            + f_fmt(c.lite_p[0], 11, 2)
+            + f_fmt(c.struce_p[0], 11, 2)
+            + f_fmt(c.metabe_p[0], 11, 2)
+        )
     for layer in range(1, nlayr + 1):
         values = [
             c.ssomc[layer], c.som1c[layer], c.som2c[layer], c.som3c[layer], c.litc[layer],
             c.strucc[layer], c.metabc[layer], c.ssome[layer], c.som1e[layer], c.som2e[layer],
             c.som3e[layer], c.lite[layer], c.struce[layer], c.metabe[layer],
         ]  # fmt: skip
+        if c.n_elems > 1:
+            values.extend(
+                (
+                    c.ssome_p[layer],
+                    c.som1e_p[layer],
+                    c.som23e_p[layer],
+                    c.lite_p[layer],
+                    c.struce_p[layer],
+                    c.metabe_p[layer],
+                )
+            )
         # FORMAT (I2, F9.0, 14(F11.2))
         lines.append(
             i_fmt(layer, 2) + f_fmt(s.dlayr[layer], 9, 0) + "".join(f_fmt(v, 11, 2) for v in values)
@@ -364,6 +434,8 @@ def _somlit_block(c: "Century") -> list[str]:
         c.tsomc, c.tsom1c, c.tsom2c, c.tsom3c, c.tlitc, c.tstrucc, c.tmetabc,
         c.tsome, c.tsom1e, c.tsom2e, c.tsom3e, c.tlite, c.tstruce, c.tmetabe,
     ]  # fmt: skip
+    if c.n_elems > 1:
+        totals.extend((c.tsome_p, c.tsom1e_p, c.tsom23e_p, c.tlite_p, c.tstruce_p, c.tmetabe_p))
     # FORMAT ('Soil', 7X, 14(F11.2))
     lines.append("Soil" + " " * 7 + "".join(f_fmt(v, 11, 2) for v in totals))
     return lines
@@ -683,3 +755,160 @@ class CenturyNBalSum(SoilNBalSum):
             "OrgNBal": bal_organic,
             "SNBAL": nobal.balance + inorganic_balance,
         }
+
+
+class SoilPoBalC:
+    """Daily and seasonal organic P balances (SoilPoBal_C) and their SoilPBalSum terms."""
+
+    def __init__(self, daily: bool, pbal: "SoilPBalSum", soilcbal_runs: bool = False) -> None:
+        self.daily_table = daily
+        self.pbal = pbal
+        self.soilcbal_runs = soilcbal_runs
+        self.daily: list[dict[str, float]] = []
+        self.balance = 0.0
+
+    def _summary(self, c: "Century", phase: str, **terms: float) -> None:
+        self.pbal.call(
+            phase,
+            c.control,
+            surface=c.somlite_p[0],
+            tlitp=c.tlite_p,
+            tsom1p=c.tsom1e_p,
+            tsom23p=c.tsom23e_p,
+            **terms,
+        )
+
+    def seasinit(self, c: "Century", yrdoy: int) -> None:
+        """Store initial stocks separately from residues carried from the previous harvest."""
+        surface = soil = 0.0
+        zeroed = self.soilcbal_runs and c.control.rnmode not in ("Q", "F")
+        if c.control.run > 1 and not zeroed:
+            surface = c.harvres_p[0]
+            soil = _ssum(0.0, *c.harvres_p[1 : c.soilprop.nlayr + 1])
+        self.harvresp = single(surface + soil)
+        self.tsom1i = c.tsom1e_p
+        self.tsom23i = c.tsom23e_p
+        self.litei = single(c.lite_p[0] - surface)
+        self.som1i = c.som1e_p[0]
+        self.tlitei = single(c.tlite_p - soil)
+        self.initial = _ssum(c.tsome_p, self.tlitei, self.litei, self.som1i)
+        self.previous = single(self.initial + self.harvresp)
+        self.cumresp = self.cumsenp = self.cumbal = self.senyest = 0.0
+        self.cumminer = self.cumimmob = 0.0
+        self.daily = []
+        self._summary(c, "SEASINIT")
+        self.output(c, 0.0, incyd(yrdoy, -1), 0)
+
+    def output(
+        self,
+        c: "Century",
+        cumresp: float,
+        yrdoy: int,
+        das: int,
+        cumsenp: float | None = None,
+    ) -> None:
+        """Add daily exchanges with labile P. The daily table reports yesterday's senescence."""
+        if cumsenp is None:
+            cumsenp = c.cumsenp
+        end = c.soilprop.nlayr + 1
+        mineralized = _ssum(*c.mnr_p[:end])
+        immobilized = _ssum(*c.imm_p[:end])
+        self.cumminer = single(self.cumminer + mineralized)
+        self.cumimmob = single(self.cumimmob + immobilized)
+        if self.daily_table:
+            residue = single(cumresp - self.cumresp)
+            added = _ssum(residue, self.senyest, immobilized)
+            total = _ssum(c.tsome_p, c.tlite_p, c.lite_p[0], c.som1e_p[0])
+            difference = _ssum(total, -self.previous, -added, mineralized)
+            self.cumbal = single(self.cumbal + difference)
+            year, doy = yr_doy(yrdoy)
+            self.daily.append(
+                {
+                    "YEAR": year,
+                    "DOY": doy,
+                    "DAS": das,
+                    "SRFLIT": c.lite_p[0],
+                    "SRFSOM1": c.som1e_p[0],
+                    "TLITP": c.tlite_p,
+                    "TSOMP": c.tsome_p,
+                    "SRFSOIL": total,
+                    "ResP": residue,
+                    "SENESP": self.senyest,
+                    "IMMOB": immobilized,
+                    "TOTADD": added,
+                    "MINER": mineralized,
+                    "TOTSUB": mineralized,
+                    "DAILY": difference,
+                    "CUMUL.": self.cumbal,
+                }
+            )
+            self.senyest = single(cumsenp - self.cumsenp)
+            self.cumresp, self.cumsenp = cumresp, cumsenp
+            self.previous = total
+
+    def seasend(
+        self,
+        c: "Century",
+        cumresp: float,
+        senesce_p: Sequence[float],
+        yrsim: int,
+        yrdoy: int,
+        cumsenp: float | None = None,
+    ) -> str:
+        """Close the organic P budget, excluding senescence still on the plant at season end."""
+        total = _ssum(c.tsome_p, c.tlite_p, c.lite_p[0], c.som1e_p[0])
+        if cumsenp is None:
+            cumsenp = c.cumsenp
+        initial = _ssum(self.initial, cumresp, cumsenp, self.cumimmob, self.harvresp)
+        initial = single(initial - _ssum(0.0, *senesce_p))
+        final = single(total + self.cumminer)
+        self.balance = single(final - initial)
+        self._summary(
+            c,
+            "SEASEND",
+            balance=self.balance,
+            cumimmob=self.cumimmob,
+            cumminer=self.cumminer,
+            cumresp=cumresp,
+            cumsenp=cumsenp,
+            harvresp=self.harvresp,
+        )
+        yr1, doy1 = yr_doy(yrsim)
+        yr2, doy2 = yr_doy(yrdoy)
+
+        def both(label: str, left: float, right: float, digits: int = 3) -> str:
+            return tab(tab(label, 48) + f_fmt(left, 10, digits), 68) + f_fmt(right, 10, digits)
+
+        def left(label: str, amount: float) -> str:
+            return tab("   " + label, 48) + f_fmt(amount, 10, 3)
+
+        rule = tab(tab("", 48) + "  --------", 68) + "  --------"
+        return report_text(
+            [
+                tab(tab("", 42) + "INITIAL Year/Doy", 64) + "FINAL Year/Doy",
+                tab(tab("", 49) + i_fmt(yr1, 5) + "/" + i_fmt(doy1, 3, 3), 69)
+                + i_fmt(yr2, 5)
+                + "/"
+                + i_fmt(doy2, 3, 3),
+                tab("SOIL ORGANIC P BALANCE", 49) + "-----------kg P/ha-----------",
+                "  SOIL & SURFACE ORGANIC MATTER P",
+                both("   Active (= microbial) SOM P", self.tsom1i, c.tsom1e_p),
+                both("   Intermediate & passive SOM P", self.tsom23i, c.tsom23e_p),
+                both("   Soil Litter P", self.tlitei, c.tlite_p),
+                both("   P in Litter on Top of the Soil", self.litei, c.lite_p[0]),
+                both("   P in Microbes on Top of the Soil", self.som1i, c.som1e_p[0]),
+                rule,
+                both("   Total Organic P in Soil and Surface Layers", self.initial, total, 2),
+                "",
+                "  ADDITIONS AND REMOVALS:",
+                "   P in Harvest Residues from Previous Crop",
+                left("  (sequential runs only)", self.harvresp),
+                left("P from Organic Applications", cumresp),
+                left("P in returned senesced material", cumsenp),
+                left("P immobilized", self.cumimmob),
+                tab("   P mineralized", 68) + f_fmt(self.cumminer, 10, 3),
+                rule,
+                both("  TOTAL P BALANCE", initial, final),
+                tab("   Balance", 68) + f_fmt(self.balance, 10, 3),
+            ]
+        )

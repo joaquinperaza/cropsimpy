@@ -19,6 +19,7 @@ from cropsimpy.core.fortran import NL, one_based, single
 from cropsimpy.crops.mzcer.grosub import grosub, grosub_output, grosub_seasend, grosub_seasinit
 from cropsimpy.crops.mzcer.init import Inputs, init
 from cropsimpy.crops.mzcer.opharv import Evaluation, evaluate, new_plant_stres, plant_stres
+from cropsimpy.crops.mzcer.pest import MaizePest
 from cropsimpy.crops.mzcer.phenol import phenol, phenol_seasinit
 from cropsimpy.crops.mzcer.roots import rootgr, rootgr_seasinit
 from cropsimpy.crops.mzcer.state import State
@@ -103,6 +104,9 @@ class Mzcer:
         init(s, inputs)
         s.nlayr = len(soil.dlayr)
         self.update_soil(soil)
+        self.pest = None
+        if inputs.iswdis == "Y":
+            self.pest = MaizePest(inputs.path_t, inputs.treatment_number, s)
         # The plant phosphorus model (P_Ceres), with the root zone that it shares with the soil
         rootsoilvol = inputs.rootsoilvol if inputs.rootsoilvol is not None else RootSoilVol()
         s.pceres = PCeres(rootsoilvol, inputs.species, inputs.plantp_outputs)
@@ -219,6 +223,10 @@ class Mzcer:
         s = self.state
         self._take(env)
 
+        # Both pest phases operate on yesterday's crop, before phenology and growth.
+        if self.pest is not None:
+            self.pest.damage(s)
+
         if s.yrdoy == s.yrplt or s.istage != 7:
             phenol(s)
 
@@ -233,6 +241,11 @@ class Mzcer:
         if s.iswwat == "Y":
             s.depmax = s.ds[s.nlayr]
             rootgr(s)
+
+    def pest_output(self, yrdoy: int, das: int) -> dict[str, float]:
+        """Return the Pest.OUT row, including the days before planting."""
+        assert self.pest is not None
+        return self.pest.output(self.state, yrdoy, das)
 
     @property
     def mature(self) -> bool:

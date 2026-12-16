@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from math import exp, log10
 from typing import Any
 
-from cropsimpy.core.fortran import NL, f_fmt, i_fmt
+from cropsimpy.core.fortran import NL, f_fmt, i_fmt, single
 from cropsimpy.core.messages import info, warning
 from cropsimpy.io.serialization import JsonMixin
 from cropsimpy.soil.layers import lmatch
@@ -50,6 +50,11 @@ class HedleyLayer(JsonMixin):
     pihch: float | None = None  # PIHCH: hot acid inorganic P
     presi: float | None = None  # PRESI: residual P
     ptotl: float | None = None  # PTOTL: total P
+    pfumi: float | None = None  # PFUMI: microbial P (chloroform fumigation)
+    pobic: float | None = None  # POBIC: bicarbonate organic P
+    ponao: float | None = None  # PONAO: hydroxide (NaOH) organic P
+    ponas: float | None = None  # PONAS: hydroxide organic P after sonication
+    pohch: float | None = None  # POHCH: hot acid organic P
 
 
 @dataclass
@@ -57,10 +62,16 @@ class HedleyFractions(JsonMixin):
     """The Hedley fractionation of the soil P of an experiment (the ``*HEDLEY`` section).
 
     DSSAT-CSM reads it, with the simulation option ``PHOSP = H``, from a file named after the
-    experiment with the last letter of the extension changed to ``H`` (``GHWA0401.MZH``).
+    experiment with the last letter of the extension changed to ``H`` (``GHWA0401.MZH``):
+    `cropsimpy.io.hedley.read_hedley` reads it. The inorganic fractions initialize the
+    inorganic P (``IPHedley_inorg``), the organic ones the organic P of the CENTURY model
+    (``IPHedley_C``).
     """
 
     layers: list[HedleyLayer] = field(default_factory=list)
+    unreadable: list[str] = field(
+        default_factory=list
+    )  # Codes of columns with a value DSSAT cannot read
 
 
 def iphedley_inorg(
@@ -75,6 +86,10 @@ def iphedley_inorg(
     piactive = [0.0] * (NL + 1)
     pistable = [0.0] * (NL + 1)
     ok = hedley is not None and bool(hedley.layers)
+    # A value of a column that this routine reads, which DSSAT cannot read: no Hedley data
+    inorganic = ("pires", "pibic", "pinao", "pinas", "pihcl", "pihch", "presi", "ptotl")
+    if ok and any(code in inorganic for code in hedley.unreadable):
+        ok = False
     if ok:
         assert hedley is not None
         depths = [layer.depth for layer in hedley.layers]
@@ -147,14 +162,28 @@ class PiInit:
 
 
 def _labile(soillayertype: str, method: str, layer: int, pmeasured: float, exk: float) -> float:
-    """The labile P (ppm) from the measured P of a layer, by soil type and method, or -99."""
+    """The labile P (ppm) from the measured P of a layer, by soil type and method, or -99.
+
+    The equations are computed in single precision, operation by operation, as DSSAT-CSM
+    computes them: the labile P that the routine reports to ``INFO.OUT`` with two decimals is
+    then DSSAT's at a print tie (1.37 x 2.5 + 1.55 is 4.97 in single precision).
+    """
+    f = single
     pilabile = -99.0
+    pmeasured = f(pmeasured)
+    exk = f(exk)
+
+    def line(slope: float, intercept: float) -> float:
+        return f(f(f(slope) * pmeasured) + f(intercept))
+
+    def line2(slope: float, kslope: float, intercept: float) -> float:
+        return f(f(f(f(slope) * pmeasured) + f(f(kslope) * exk)) + f(intercept))
 
     def through_zero(pmin: float, slope: float, intercept: float) -> float:
         # Force the function to zero as the measured P approaches zero.
         if pmeasured < pmin:
-            return (slope * pmin + intercept) * pmeasured / pmin
-        return slope * pmeasured + intercept
+            return f(f(f(f(f(slope) * pmin) + f(intercept)) * pmeasured) / pmin)
+        return line(slope, intercept)
 
     if soillayertype == "CALCAREOUS       ":
         if method == "SA001":  # Olsen
@@ -167,53 +196,54 @@ def _labile(soillayertype: str, method: str, layer: int, pmeasured: float, exk: 
         if method == "SA001":  # Olsen
             pilabile = through_zero(2.0, 0.76, 0.53)
             if exk > 1.0e-6:
-                pilabile = min(pilabile, 0.62 * pmeasured + 10.09 * exk + 2.62)
+                pilabile = min(pilabile, line2(0.62, 10.09, 2.62))
         elif method == "SA002":  # Bray No. 1
             pilabile = through_zero(2.0, 1.37, 1.55)
             if exk > 1.0e-6:
-                pilabile = min(pilabile, 1.09 * pmeasured + 10.59 * exk + 2.71)
+                pilabile = min(pilabile, line2(1.09, 10.59, 2.71))
         elif method == "SA004":  # Mehlich I (double acid, 1:5)
             pilabile = through_zero(10.0, 0.13, 11.4)
             if exk > 1.0e-6:
-                pilabile = min(pilabile, 2.16 * pmeasured + 9.58 * exk + 2.42)
+                pilabile = min(pilabile, line2(2.16, 9.58, 2.42))
         elif method == "SA006":  # Truog
             pilabile = through_zero(2.0, 0.34, 1.35)
             if exk > 1.0e-6:
-                pilabile = min(pilabile, 0.30 * pmeasured + 5.85 * exk + 1.48)
+                pilabile = min(pilabile, line2(0.30, 5.85, 1.48))
         elif method == "SA014":  # Morgan's solution
             pilabile = through_zero(0.1, 187.3, 11.87)
     elif soillayertype == "HIGHLYWEATHERED  ":
         if method == "SA001":  # Olsen
-            pilabile = max(0.0, 1.50 * pmeasured - 1.39)
+            pilabile = max(0.0, line(1.50, -1.39))
         elif method == "SA002":  # Bray No. 1
             pmin = 1.0
-            if pmeasured > 6.29:
-                pilabile = max(0.0, 1.34 * pmeasured - 0.30)  # IFDC (2008)
+            if pmeasured > f(6.29):
+                pilabile = max(0.0, line(1.34, -0.30))  # IFDC (2008)
             elif pmeasured > pmin:
-                pilabile = 0.41 * pmeasured + 5.55  # Sharpley et al. (1989)
+                pilabile = line(0.41, 5.55)  # Sharpley et al. (1989)
             else:
-                pilabile = (0.41 * pmin + 5.55) * pmeasured / pmin  # Through the origin
+                # Through the origin
+                pilabile = f(f(f(f(f(0.41) * pmin) + f(5.55)) * pmeasured) / pmin)
         elif method == "SA004":  # Mehlich I (double acid, 1:5)
             pmin = 10.0
             if pmeasured < pmin:
-                pilabile = (0.24 * pmeasured + 2.9) * pmeasured / pmin
+                pilabile = f(f(line(0.24, 2.9) * pmeasured) / pmin)
             else:
-                pilabile = 0.24 * pmeasured + 2.9
+                pilabile = line(0.24, 2.9)
         elif method == "SA006":  # Truog
-            pilabile = 1.07 * pmeasured - 1.49
+            pilabile = line(1.07, -1.49)
         elif method == "SA007":  # Mehlich I (double acid, 1:10)
             pilabile = through_zero(2.0, 0.64, 5.72)
         elif method == "SA008":  # Colwell
             pilabile = through_zero(2.0, 0.43, 4.21)
     elif soillayertype == "ANDISOL          ":
         if method == "SA001":  # Olsen
-            pilabile = max(0.01, 1.41 * pmeasured - 2.56)
+            pilabile = max(f(0.01), line(1.41, -2.56))
         elif method == "SA002":  # Bray No. 1
-            pilabile = max(0.01, 1.88 * pmeasured - 2.11)
+            pilabile = max(f(0.01), line(1.88, -2.11))
         elif method == "SA004":  # Mehlich I (double acid, 1:5)
             pilabile = through_zero(4.0, 4.52, 6.67)
         elif method == "SA006":  # Truog
-            pilabile = max(0.0, 0.27 * pmeasured - 0.73)
+            pilabile = max(0.0, line(0.27, -0.73))
     else:
         # Unknown soil type: a relationship for the top soil and another for the subsoil
         if layer < 3:
@@ -304,23 +334,17 @@ def soilpi_init(
                 hedley_like = True
             if not hedley_like:
                 # Check that the method suits the pH
-                if ph[layer] >= 7.5 or soillayertype[layer] == "CALCAREOUS       ":
-                    if method != "SA001":
-                        msg.append(
-                            "Olsen P extraction method is recommended for calcareous soils"
-                        )
-                        msg.append("  or for pH values above 7.5.")
-                        msg.append(f"  Reported pH = {f_fmt(ph[layer], 7, 2)}")
-                        msg.append("Please double check your data.")
-                        warning(ERRKEY, list(msg))
-                elif ph[layer] <= 4.5:
-                    if method == "SA001":
-                        msg.append(
-                            "Olsen P extraction method is not valid for pH values below 4.5."
-                        )
-                        msg.append(f"  Reported pH = {f_fmt(ph[layer], 7, 2)}")
-                        msg.append("Please double check your data.")
-                        warning(ERRKEY, list(msg))
+                alkaline = ph[layer] >= 7.5 or soillayertype[layer] == "CALCAREOUS       "
+                reported = f"  Reported pH = {f_fmt(ph[layer], 7, 2)}"
+                if alkaline and method != "SA001":
+                    msg.append("Olsen P extraction method is recommended for calcareous soils")
+                    msg.extend(["  or for pH values above 7.5.", reported])
+                    msg.append("Please double check your data.")
+                    warning(ERRKEY, list(msg))
+                elif not alkaline and ph[layer] <= 4.5 and method == "SA001":
+                    msg.append("Olsen P extraction method is not valid for pH values below 4.5.")
+                    msg.extend([reported, "Please double check your data."])
+                    warning(ERRKEY, list(msg))
                 pilabile[layer] = _labile(
                     soillayertype[layer], method, layer, pmeasured[layer], exk[layer]
                 )
@@ -361,9 +385,8 @@ def soilpi_init(
                     0.90,
                     0.0043 * totbas[layer] + 0.0034 * pilabile[layer] + 0.11 * ph[layer] - 0.70,
                 )
-        elif kind == "HIGHLYWEATHERED  ":
-            if clay[layer] > 1.0e-6:  # Protection from LOG(0)
-                p_availindex[layer] = -0.30 * log10(clay[layer]) + 0.68
+        elif kind == "HIGHLYWEATHERED  " and clay[layer] > 1.0e-6:  # Protection from LOG(0)
+            p_availindex[layer] = -0.30 * log10(clay[layer]) + 0.68
         p_availindex[layer] = min(p_availindex[layer], 0.99)
         p_availindex[layer] = max(p_availindex[layer], 0.1)
 

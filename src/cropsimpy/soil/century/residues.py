@@ -12,7 +12,7 @@ updates the properties of the mulch; ``RPLACE_C`` adds the residues and organic 
 applied; ``INCORPOR_C`` buries a part of the surface pools (litter and microbial organic matter)
 in the layers down to a depth, on a day of tillage or of an incorporated application.
 
-The element arrays hold nitrogen only: phosphorus is not simulated yet.
+P follows the same split as N, with its own structural C:P ratio and no direct absorption.
 
 Fortran source: ``Soil/CENTURY_OrganicMatter/PARTIT_C.for``, ``SENESADD_C.for``,
 ``RPLACE_C.for`` and ``INCORPOR_C.for``.
@@ -47,6 +47,8 @@ def partit_c(
     dltstrucc: list[float],
     dltstruce: list[float],
     immob: list[float],
+    added_p: float = 0.0,
+    initial: bool = False,
 ) -> None:
     """Split the residue carbon ``resc[layer]`` between the metabolic and structural litter.
 
@@ -131,9 +133,14 @@ def partit_c(
     addligc = frlres[lay] * resc[lay]
     dltligc[lay] = dltligc[lay] + addligc
 
-    if n_elems >= 1:
-        addstruce = addstrucc / c.cestr[N]
-        addmetabe = rese[lay] - addstruce
+    elements = [(rese[lay], N, dltmetabe, dltstruce)] if n_elems else []
+    if n_elems > 1:
+        metabolic = c.metabe_p if initial else c.dltmetabe_p
+        structural = c.struce_p if initial else c.dltstruce_p
+        elements.append((added_p, 2, metabolic, structural))
+    for amount, element, metabolic, structural in elements:
+        addstruce = addstrucc / c.cestr[element]
+        addmetabe = amount - addstruce
 
         if addmetabe < -1.0e-6:
             # AMFCOUNT keeps its value for the whole session: the warning comes once.
@@ -141,10 +148,10 @@ def partit_c(
                 c.addmetabeflag = True
             c.memory.amfcount = c.memory.amfcount + 1
             addmetabe = 0.0
-            addstruce = rese[lay]
+            addstruce = amount
 
-        dltstruce[lay] = dltstruce[lay] + addstruce
-        dltmetabe[lay] = dltmetabe[lay] + addmetabe
+        structural[lay] += addstruce
+        metabolic[lay] += addmetabe
 
     resc[lay] = 0.0
     if n_elems >= 1:
@@ -189,15 +196,18 @@ class SenesAdd:
         senlig: Sequence[float],
         sene: Sequence[float],
         mulch: "Mulch",
+        senp: Sequence[float] | None = None,
     ) -> bool:
         """Add the matter shed yesterday (``senwt``, kg/ha, index 0 the surface; ``senlig``
         its lignin and ``sene`` its N). Returns false if the routine returned early, without
         updating the cumulative senescence of the crop."""
+        c.sensum = 0.0
         if crop == "FA":
             return False
         sensum = 0.0
         for value in senwt:
             sensum = sensum + value
+        c.sensum = sensum
         if sensum < 1.0e-10:
             return False
 
@@ -205,6 +215,11 @@ class SenesAdd:
         nlayr = c.soilprop.nlayr
         saved = self.saved
         resc, rese, resce, frlres = saved.resc, saved.rese, saved.resce, saved.frlres
+        if senp is None:
+            senp = [0.0] * (NL + 1)
+        if n_elems > 1:
+            for layer in range(nlayr + 1):
+                c.cumsenp += senp[layer]
         # RESE = SENESCE % RESE
         for layer in range(NL + 1):
             rese[layer] = sene[layer]
@@ -241,7 +256,7 @@ class SenesAdd:
             frlres[SRFC] = 0.0
 
         partit_c(c, frlres, SRFC, resc, rese, resce, c.dltligc, c.dltmetabc, c.dltmetabe,
-                 c.dltstrucc, c.dltstruce, c.immob)  # fmt: skip
+                 c.dltstrucc, c.dltstruce, c.immob, senp[0] if senp[0] > 1.e-5 else 0.0)  # fmt: skip
 
         self.senessumc = self.senessumc + addc
         if n_elems > 0:
@@ -268,7 +283,7 @@ class SenesAdd:
                 frlres[layer] = 0.0
 
             partit_c(c, frlres, layer, resc, rese, resce, c.dltligc, c.dltmetabc, c.dltmetabe,
-                     c.dltstrucc, c.dltstruce, c.immob)  # fmt: skip
+                     c.dltstrucc, c.dltstruce, c.immob, senp[layer] if senp[layer] > 1.e-5 else 0.0)  # fmt: skip
 
             self.senessumc = self.senessumc + addc
             if n_elems > 0:
@@ -327,8 +342,9 @@ class RPlace:
 
             frlres[SRFC] = reslig[SRFC] / reswt[SRFC]
 
+            added_p = omadata.resp[0] if n_elems > 1 and omadata.resp[0] > 1.0e-6 else 0.0
             partit_c(c, frlres, SRFC, resc, rese, resce, c.dltligc, c.dltmetabc, c.dltmetabe,
-                     c.dltstrucc, c.dltstruce, c.immob)  # fmt: skip
+                     c.dltstrucc, c.dltstruce, c.immob, added_p)  # fmt: skip
 
         if ressol > 0.001:
             for layer in range(1, nlayr + 1):
@@ -346,7 +362,7 @@ class RPlace:
                     frlres[layer] = 0.0
 
                 partit_c(c, frlres, layer, resc, rese, resce, c.dltligc, c.dltmetabc,
-                         c.dltmetabe, c.dltstrucc, c.dltstruce, c.immob)  # fmt: skip
+                         c.dltmetabe, c.dltstrucc, c.dltstruce, c.immob, omadata.resp[layer] if n_elems > 1 else 0.0)  # fmt: skip
 
 
 def _ipsoil_restype(restype: str):
@@ -375,6 +391,13 @@ def incorpor_c(
     dltmetabc, dltstrucc, dltligc, dltsom1c = c.dltmetabc, c.dltstrucc, c.dltligc, c.dltsom1c
     dltmetabe, dltstruce, dltsom1e = c.dltmetabe, c.dltstruce, c.dltsom1e
 
+    elements = []
+    if n_elems:
+        elements.append((metabe, struce, som1e, dltmetabe, dltstruce, dltsom1e))
+    if n_elems > 1:
+        elements.append(
+            (c.metabe_p, c.struce_p, c.som1e_p, c.dltmetabe_p, c.dltstruce_p, c.dltsom1e_p)
+        )
     erramt = 0.0
 
     if mixdep < 0.001:
@@ -401,7 +424,7 @@ def incorpor_c(
         dltligc[layer] = dltligc[layer] + ligc[SRFC] * fr * mixpct / 100.0
         dltsom1c[layer] = dltsom1c[layer] + som1c[SRFC] * fr * mixpct / 100.0
 
-        if n_elems >= 1:
+        for metabe, struce, som1e, dltmetabe, dltstruce, dltsom1e in elements:
             dltmetabe[layer] = dltmetabe[layer] + metabe[SRFC] * fr * mixpct / 100.0
             # The Fortran tests the surface here, and corrects the layer
             if dltmetabe[SRFC] + metabe[SRFC] < -1.0e-4:
@@ -426,7 +449,7 @@ def incorpor_c(
     dltligc[SRFC] = dltligc[SRFC] - ligc[SRFC] * mixpct / 100.0
     dltsom1c[SRFC] = dltsom1c[SRFC] - som1c[SRFC] * mixpct / 100.0
 
-    if n_elems >= 1:
+    for metabe, struce, som1e, dltmetabe, dltstruce, dltsom1e in elements:
         dltmetabe[SRFC] = dltmetabe[SRFC] - metabe[SRFC] * mixpct / 100.0
         if dltmetabe[SRFC] + metabe[SRFC] < -1.0e-4:
             erramt = erramt + dltmetabe[SRFC] + metabe[SRFC]

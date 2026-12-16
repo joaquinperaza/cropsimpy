@@ -12,6 +12,7 @@ rounding ``InputModule/optempy2k.for`` and ``IPPLNT_Inp`` of ``InputModule/ipexp
 
 from dataclasses import dataclass
 from math import sqrt
+from pathlib import Path
 from typing import Any
 
 from cropsimpy.core.fortran import as_written
@@ -58,6 +59,8 @@ class Inputs:
     rootsoilvol: Any = None
     # The outputs of the plant P model (cropsimpy.crops.plantp.OpPlantP), if they are asked for
     plantp_outputs: Any = None
+    path_t: Path | None = None  # FileT observations of pest damage
+    treatment_number: int = 1
 
 
 def cultivar_as_read(cultivar: Cultivar) -> dict[str, float]:
@@ -71,9 +74,6 @@ def cultivar_as_read(cultivar: Cultivar) -> dict[str, float]:
 
 def init(s: State, inputs: Inputs) -> None:
     """Fill a fresh `State` with the coefficients and the options of a run."""
-    if inputs.iswdis == "Y":
-        raise NotImplementedError("pest and disease damage (PEST) is not simulated yet")
-
     s.crop = inputs.crop.upper()
     s.iswwat = inputs.iswwat
     s.iswnit = inputs.iswnit

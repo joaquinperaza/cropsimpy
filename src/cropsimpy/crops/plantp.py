@@ -143,8 +143,7 @@ def p_ipplnt(species: Species) -> PlantPParameters:
     if missing:
         warning("PPLANT", missing)
         raise ValueError(
-            "the *PHOSPHORUS section of the species file lacks required values: "
-            "DSSAT-CSM stops"
+            "the *PHOSPHORUS section of the species file lacks required values: DSSAT-CSM stops"
         )
     return p
 
@@ -267,14 +266,20 @@ class RootSoilVol:
                     fracrts[layer] = 1.0
 
 
+# Fortran stores the component masses, their target concentrations and the P pools
+# as REAL. Keep that precision at these boundaries. When concentrations approach the
+# optimum the daily demand is a small difference of two much larger amounts, and
+# excess P is remobilized on later days.
 def pvalue(phfrac1: float, phfrac2: float, parray: Sequence[float]) -> float:
-    """Interpolate a value given at the three critical stages (``PValue``)."""
+    """Interpolate at the three critical stages (``PValue``)."""
     if phfrac1 < 1.0e-5:
         value = parray[1]  # Prior to emergence
     elif phfrac1 < 1.0:
-        value = parray[1] - (parray[1] - parray[2]) * phfrac1  # First to second stage
+        change = single(parray[1] - parray[2])
+        value = single(parray[1] - single(change * phfrac1))
     elif phfrac2 < 1.0:
-        value = parray[2] - (parray[2] - parray[3]) * phfrac2  # Second to third stage
+        change = single(parray[2] - parray[3])
+        value = single(parray[2] - single(change * phfrac2))
     else:
         value = parray[3]  # From the third stage to harvest
     return max(0.0, value)
@@ -303,14 +308,14 @@ class PDemand:
 
         Changes the demands and the daily changes of P of ``pp`` (a `PPlant`).
         """
-        shutpmin = pp.shut_kg * pp.pconc_shut_min
-        rootpmin = pp.root_kg * pp.pconc_root_min
-        shelpmin = pp.shel_kg * pp.pconc_shel_min
+        shutpmin = single(pp.shut_kg * pp.pconc_shut_min)
+        rootpmin = single(pp.root_kg * pp.pconc_root_min)
+        shelpmin = single(pp.shel_kg * pp.pconc_shel_min)
 
-        shutpopt = pp.shut_kg * pp.pconc_shut_opt
-        rootpopt = pp.root_kg * pp.pconc_root_opt
-        shelpopt = pp.shel_kg * pp.pconc_shel_opt
-        seedpopt = pp.seed_kg * pp.pconc_seed_opt
+        shutpopt = single(pp.shut_kg * pp.pconc_shut_opt)
+        rootpopt = single(pp.root_kg * pp.pconc_root_opt)
+        shelpopt = single(pp.shel_kg * pp.pconc_shel_opt)
+        seedpopt = single(pp.seed_kg * pp.pconc_seed_opt)
 
         # Shoots
         pshutdem = shutpopt - pp.pshut_kg
@@ -630,18 +635,22 @@ class PPlant:
         self.phfrac1 = 0.0
         self.phfrac2 = 0.0
 
+    def _shoot_target(self, leaf: float, stem: float) -> float:
+        """Weight each target concentration by the mass of its component."""
+        leaf_p = single(leaf * self.leaf_kg)
+        stem_p = single(stem * self.stem_kg)
+        return single(single(leaf_p + stem_p) / self.shut_kg)
+
     def emerg(self) -> None:
         """Set the P of the plant at emergence, at the optimum concentrations (``EMERG``)."""
         p = self.params
         assert p is not None
         self.ptotdem = 0.0
-        self.shut_kg = self.leaf_kg + self.stem_kg
+        self.shut_kg = single(self.leaf_kg + self.stem_kg)
         if p.useshoots:
             self.pconc_shut_opt = p.pcshutopt[1]
         else:
-            self.pconc_shut_opt = (
-                p.pcleafopt[1] * self.leaf_kg + p.pcstemopt[1] * self.stem_kg
-            ) / self.shut_kg
+            self.pconc_shut_opt = self._shoot_target(p.pcleafopt[1], p.pcstemopt[1])
         self.pconc_root_opt = p.pcrootopt[1]
         self.pconc_shel_opt = p.pcshelopt[1]
         self.pconc_seed_opt = p.pcseedopt[1]
@@ -651,10 +660,12 @@ class PPlant:
         self.pconc_shel = self.pconc_shel_opt
         self.pconc_seed = self.pconc_seed_opt
 
-        self.pshut_kg = self.pconc_shut * self.shut_kg
-        self.proot_kg = self.pconc_root * self.root_kg
-        self.pshel_kg = self.pconc_shel * self.shel_kg
-        self.pseed_kg = self.pconc_seed * self.seed_kg
+        self.pshut_kg = single(self.pconc_shut * self.shut_kg)
+        self.proot_kg = single(self.pconc_root * self.root_kg)
+        self.pshel_kg = single(self.pconc_shel * self.shel_kg)
+        self.pseed_kg = single(self.pconc_seed * self.seed_kg)
+        # The whole-plant total tracks the external fluxes independently of the
+        # slightly rounded organ pools. Accumulate in double for balance closure.
         self.pplant_kg = self.pshut_kg + self.proot_kg + self.pshel_kg + self.pseed_kg
 
     def integr(
@@ -676,17 +687,13 @@ class PPlant:
         """
         p = self.params
         assert p is not None
-        self.shut_kg = self.leaf_kg + self.stem_kg
-        plant_kg = self.shut_kg + self.root_kg + self.shel_kg + self.seed_kg
+        self.shut_kg = single(self.leaf_kg + self.stem_kg)
+        plant_kg = single(single(single(self.shut_kg + self.root_kg) + self.shel_kg) + self.seed_kg)
 
         if not p.useshoots and self.shut_kg > 0:
             for i in range(1, 4):
-                p.pcshutopt[i] = (
-                    p.pcleafopt[i] * self.leaf_kg + p.pcstemopt[i] * self.stem_kg
-                ) / self.shut_kg
-                p.pcshutmin[i] = (
-                    p.pcleafmin[i] * self.leaf_kg + p.pcstemmin[i] * self.stem_kg
-                ) / self.shut_kg
+                p.pcshutopt[i] = self._shoot_target(p.pcleafopt[i], p.pcstemopt[i])
+                p.pcshutmin[i] = self._shoot_target(p.pcleafmin[i], p.pcstemmin[i])
 
         self.deltpshut = 0.0
         self.deltproot = 0.0
@@ -694,22 +701,20 @@ class PPlant:
         self.deltpseed = 0.0
 
         # Senesced plant matter: less P
-        self.pshut_kg = self.pshut_kg - self.sensurfp
-        self.proot_kg = self.proot_kg - self.sensoilp
-        self.pplant_kg = self.pplant_kg - (self.sensoilp + self.sensurfp)
+        self.pshut_kg = single(self.pshut_kg - self.sensurfp)
+        self.proot_kg = single(self.proot_kg - self.sensoilp)
+        self.pplant_kg -= self.sensoilp + self.sensurfp
 
         # Pest damage
-        self.pestshutp = pestshut * self.pconc_shut
-        self.pestrootp = pestroot * self.pconc_root
-        self.pestshelp = pestshel * self.pconc_shel
-        self.pestseedp = pestseed * self.pconc_seed
-        self.pshut_kg = self.pshut_kg - self.pestshutp
-        self.proot_kg = self.proot_kg - self.pestrootp
-        self.pshel_kg = self.pshel_kg - self.pestshelp
-        self.pseed_kg = self.pseed_kg - self.pestseedp
-        self.pplant_kg = self.pplant_kg - (
-            self.pestshutp + self.pestrootp + self.pestshelp + self.pestseedp
-        )
+        self.pestshutp = single(pestshut * self.pconc_shut)
+        self.pestrootp = single(pestroot * self.pconc_root)
+        self.pestshelp = single(pestshel * self.pconc_shel)
+        self.pestseedp = single(pestseed * self.pconc_seed)
+        self.pshut_kg = single(self.pshut_kg - self.pestshutp)
+        self.proot_kg = single(self.proot_kg - self.pestrootp)
+        self.pshel_kg = single(self.pshel_kg - self.pestshelp)
+        self.pseed_kg = single(self.pseed_kg - self.pestseedp)
+        self.pplant_kg -= self.pestshutp + self.pestrootp + self.pestshelp + self.pestseedp
 
         # Optimum and minimum P concentrations of the plant tissue
         f1, f2 = self.phfrac1, self.phfrac2
@@ -731,18 +736,18 @@ class PPlant:
         p_partition(self)
 
         # P of the plant components, kg/ha
-        self.pshut_kg = self.pshut_kg + self.deltpshut
-        self.proot_kg = self.proot_kg + self.deltproot
-        self.pshel_kg = self.pshel_kg + self.deltpshel
-        self.pseed_kg = self.pseed_kg + self.deltpseed
-        self.pplant_kg = self.pplant_kg + self.puptakeprof
+        self.pshut_kg = single(self.pshut_kg + self.deltpshut)
+        self.proot_kg = single(self.proot_kg + self.deltproot)
+        self.pshel_kg = single(self.pshel_kg + self.deltpshel)
+        self.pseed_kg = single(self.pseed_kg + self.deltpseed)
+        self.pplant_kg += self.puptakeprof
 
         # P concentrations, fractions
-        self.pconc_seed = self.pseed_kg / self.seed_kg if self.seed_kg > 0.0 else 0.0
-        self.pconc_shel = self.pshel_kg / self.shel_kg if self.shel_kg > 0.0 else 0.0
-        self.pconc_shut = self.pshut_kg / self.shut_kg if self.shut_kg > 0.0 else 0.0
-        self.pconc_root = self.proot_kg / self.root_kg if self.root_kg > 0.0 else 0.0
-        self.pconc_plant = self.pplant_kg / plant_kg if plant_kg > 0.0 else 0.0
+        self.pconc_seed = single(self.pseed_kg / self.seed_kg) if self.seed_kg > 0.0 else 0.0
+        self.pconc_shel = single(self.pshel_kg / self.shel_kg) if self.shel_kg > 0.0 else 0.0
+        self.pconc_shut = single(self.pshut_kg / self.shut_kg) if self.shut_kg > 0.0 else 0.0
+        self.pconc_root = single(self.proot_kg / self.root_kg) if self.root_kg > 0.0 else 0.0
+        self.pconc_plant = single(self.pplant_kg / plant_kg) if plant_kg > 0.0 else 0.0
 
         # Vegetative P concentration, for the N:P ratio
         if self.shut_kg + self.root_kg > 1.0e-6:
@@ -832,9 +837,7 @@ class OpPlantP:
     def emerg(self, pp: PPlant) -> None:
         self.pplantinit = pp.pplant_kg
 
-    def output(
-        self, pp: PPlant, yrdoy: int, das: int, frop: int, yrplt: int, mdate: int
-    ) -> None:
+    def output(self, pp: PPlant, yrdoy: int, das: int, frop: int, yrplt: int, mdate: int) -> None:
         """Add today's lines (the ``OUTPUT`` phase), from the planting day on."""
         if yrdoy < yrplt or yrplt < 0:
             return
@@ -962,9 +965,12 @@ class OpPlantP:
             + values(cumsentot, self.cumsensurfp, self.cumsensoilp),
             "   Pest / disease damage          -"
             + values(
-                cumpesttot, self.pestshutcump, self.pestrootcump, self.pestshelcump,
+                cumpesttot,
+                self.pestshutcump,
+                self.pestrootcump,
+                self.pestshelcump,
                 self.pestseedcump,
-            ),  # fmt: skip
+            ),
             " P in plant tissue at harvest     ="
             + values(finalp, pp.pshut_kg, pp.proot_kg, pp.pshel_kg, pp.pseed_kg),
             "",
@@ -1007,19 +1013,20 @@ class PCeres:
     def _masses(self, s: Any) -> None:
         """The masses of the components, kg/ha, from those of the crop, g/m2."""
         pp = self.pp
-        shelwt = s.podwt - s.sdwt  # g/m2
-        pp.leaf_kg = s.wtlf * 10.0
-        pp.stem_kg = s.stmwto * 10.0
-        pp.shut_kg = pp.leaf_kg + pp.stem_kg
-        pp.root_kg = s.rtwto * 10.0
-        pp.shel_kg = shelwt * 10.0
-        pp.seed_kg = s.sdwt * 10.0
+        shelwt = single(s.podwt - s.sdwt)  # g/m2
+        pp.leaf_kg = single(s.wtlf * 10.0)
+        pp.stem_kg = single(s.stmwto * 10.0)
+        pp.shut_kg = single(pp.leaf_kg + pp.stem_kg)
+        pp.root_kg = single(s.rtwto * 10.0)
+        pp.shel_kg = single(shelwt * 10.0)
+        pp.seed_kg = single(s.sdwt * 10.0)
         if s.stem2ear > 1.0e-6:
             # First growth of ears: the mass transferred from the stem takes its P along.
-            movep = s.stem2ear * 10.0 * pp.pconc_shut  # kg[P]/ha
-            pp.pshut_kg = pp.pshut_kg - movep
-            pp.pshel_kg = pp.pshel_kg + movep * (pp.shel_kg / (s.stem2ear * 10))
-            pp.pseed_kg = pp.pseed_kg + movep * (pp.seed_kg / (s.stem2ear * 10))
+            transfer = single(s.stem2ear * 10.0)
+            movep = single(transfer * pp.pconc_shut)
+            pp.pshut_kg = single(pp.pshut_kg - movep)
+            pp.pshel_kg = single(pp.pshel_kg + single(movep * single(pp.shel_kg / transfer)))
+            pp.pseed_kg = single(pp.pseed_kg + single(movep * single(pp.seed_kg / transfer)))
             s.stem2ear = 0.0
 
     def _phases(self, s: Any) -> None:
@@ -1080,23 +1087,22 @@ class PCeres:
         )
         # The leaves senesced today, which have not dropped from the plant and so are not in
         # the senesced matter given to the soil
-        self.sensurf = s.cumleafsenes - self.cumleafsenesy  # kg[dry matter]/ha
-        pp.sensurfp = (s.cumleafsenes - self.cumleafsenesy) * pp.pconc_shut  # kg[P]/ha
-        self.cumsensurfp = self.cumsensurfp + pp.sensurfp
+        self.sensurf = single(s.cumleafsenes - self.cumleafsenesy)  # kg[dry matter]/ha
+        pp.sensurfp = single(self.sensurf * pp.pconc_shut)
+        self.cumsensurfp = single(self.cumsensurfp + pp.sensurfp)
         self.cumleafsenesy = s.cumleafsenes
         # The senesced roots, already in the senesced matter given to the soil
         self.sensoil = 0.0
         pp.sensoilp = 0.0
         for layer in range(1, soilprop.nlayr + 1):
-            self.sensoil = self.sensoil + s.senesce_reswt[layer]
-            s.senesce_resp[layer] = s.senesce_reswt[layer] * pp.pconc_root
-            pp.sensoilp = pp.sensoilp + s.senesce_resp[layer]  # kg/ha
-        # SENESCE % CumResE(P), which the organic matter module also sets
-        s.cumresp_senesce = s.cumresp_senesce + pp.sensoilp
+            self.sensoil = single(self.sensoil + s.senesce_reswt[layer])
+            s.senesce_resp[layer] = single(s.senesce_reswt[layer] * pp.pconc_root)
+            pp.sensoilp = single(pp.sensoilp + s.senesce_resp[layer])  # kg/ha
+        # (P_Ceres adds it to SENESCE % CumResE(P), which the driver keeps.)
         # Pest damage, kg/ha
-        pestshut = (s.wlidot + s.wsidot) * 10.0
-        pestroot = s.wridot * 10.0
-        pestseed = s.swidot * 10.0
+        pestshut = single(single(s.wlidot + s.wsidot) * 10.0)
+        pestroot = single(s.wridot * 10.0)
+        pestseed = single(s.swidot * 10.0)
         self._phases(s)
         pp.integr(s.rlv, s.spi_avail, s.pcnveg, soilprop, pestshut, pestroot, 0.0, pestseed)
         s.pstres1 = pp.pstres1

@@ -308,7 +308,7 @@ the phenology equations in Python. The Fortran comparison is confined to this te
 | `BACER048.CUL`, `.ECO`, `.SPE`   | `dssat-csm-os/Data/Genotype`                               |
 | `UFGA8201.MZX`, `BRPI0202.MZX`, `FLSC8101.MZX`, `IBWA8301.MZX`, `IUAF9901.MZX`, `SIAZ9501.MZX`, `SIAZ9601.MZX` | `dssat-csm-data/Maize`: the maize experiments that cropsimpy runs |
 | `EBPL8501.MZX`, `GAGR0201.MZX`   | `dssat-csm-data/Maize`: maize after a green manure, and fallow (Planaltina, Brazil, 1984-85); growth chambers (Griffin, Georgia, 2002) |
-| `GHWA0401.MZX`, `IUAF9902.MZX`, `IUAF9903.MZX` | `dssat-csm-data/Maize`: the maize experiments that need something that is not ported |
+| `GHWA0401.MZX`, `IUAF9902.MZX`, `IUAF9903.MZX` | `dssat-csm-data/Maize`: maize with phosphorus in Ghana and examples of pest and hail damage in Iowa |
 | `UFGA8201.WTH`, `BRPI0201.WTH`, `FLSC8101.WTH`, `IBWA8302.WTH`, `IUAF9901.WTH`, `SIAZ9501.WTH`, `SIAZ9601.WTH` | `dssat-csm-data/Weather`                    |
 | `EBCH8401.WTH`, `EBCH8501.WTH`, `GAGR9626.WTH` | `dssat-csm-data/Weather`: the weather of `EBPL8501` and of `GAGR0201` (a file of 1996 to 2021) |
 | `MZ.SOL`                         | Profiles `IBMZ910013`, `IBMZ910014`, `IBMZ910023`, `IBMZ910114` and `ISUV950008` of `dssat-csm-data/Soil/SOIL.SOL`, `BRPI020001` and `BRPI020002` of `BR.SOL`, `SIAZ950001` of `SI.SOL` and `EBMZ850001` of `EB.SOL` |
@@ -641,7 +641,7 @@ moves in the third digit.
 Every treatment of the twelve maize experiments distributed with DSSAT, run by DSSAT-CSM in one
 go (`dscsm048 MZCER048 A UFGA8201.MZX`). Each folder holds the experiment file, which is the
 one of `inputs/`, and the `Summary.OUT` that DSSAT-CSM wrote. `IUAF9902` and `IUAF9903` also
-need their `.MZT` file, with the observed pest damage, next to the experiment file.
+include their `.MZT` file from `dssat-csm-data/Maize`, with the simulated damage observations.
 
 | Folder                 | Experiment                                        | Treatments | Result |
 | ---------------------- | ------------------------------------------------- | ---------- | ------ |
@@ -654,15 +654,27 @@ need their `.MZT` file, with the observed pest damage, next to the experiment fi
 | `siaz9601_experiment/` | Zaragoza, Spain, 1996: the same                    | 9          | agree |
 | `ebpl8501_experiment/` | Planaltina, Brazil, 1984-85: maize after a green manure (residue applications), and fallow | 4 | agree (the fallow plots, 3 and 4, with the CENTURY organic matter) |
 | `gagr0201_experiment/` | Griffin, Georgia, 2002, growth chambers: environmental modifications, automatic irrigation | 6 | agree |
-| `ghwa0401_experiment/` | Wa, Ghana, 2004: nitrogen by phosphorus            | 9          | not ported: phosphorus (with CENTURY and soil analyses); compared without phosphorus in `ghwa0401_century/` |
-| `iuaf9902_experiment/` | Ames, Iowa, 1999: examples of pest damage          | 7          | not ported: pests and diseases |
-| `iuaf9903_experiment/` | Ames, Iowa, 1999: examples of hail damage          | 7          | not ported: pests and diseases |
+| `ghwa0401_experiment/` | Wa, Ghana, 2004: nitrogen by phosphorus            | 9          | agree with phosphorus, CENTURY and soil analyses. Weather and soil from `ghwa0401_century/` |
+| `iuaf9902_experiment/` | Ames, Iowa, 1999: examples of pest damage          | 7          | agree |
+| `iuaf9903_experiment/` | Ames, Iowa, 1999: examples of hail damage          | 7          | agree |
 
-For each of the 53 treatments that run the test compares the 83 values of its line of
+For each of the 76 treatments the test compares all 83 values of its line of
 `Summary.OUT` (see "`Summary.OUT`: every value" below).
-All agree. The other 23 treatments are refused with `NotImplementedError`, and the test checks
-that each one is, and why: the nine of `GHWA0401` need phosphorus, and 14 pests and diseases.
-The weather and soil files of the experiments that do not run are not kept.
+
+For `IUAF9902` and `IUAF9903`, the daily tables of `Pest.OUT`, `PlantGro.OUT` and
+`PlantN.OUT` are also kept, compressed with gzip. `tests/test_mzcer_pest.py` checks
+every day and every column, including the days before planting in `Pest.OUT`. In both
+experiments, the control is the same as treatment 4 of `IUAF9901`: its nitrogen table is
+identical in each model to that control's, including the 11 differences in `RN%D` above.
+
+The subfolders `organs/` and `plants/` of `iuaf9902_experiment/` exercise the seven
+other damage variables of `MZCER048.PST`. The FileX, weather and soil are unchanged.
+For each subfolder, replace the original FileT with the supplied `IUAF9902.MZT` and run
+`dscsm048 MZCER048 A IUAF9902.MZX`. The first six treatments of `organs/` exercise
+`ALMD`, `ALAD`, `PLMD`, `ASMD`, `ARTD` and `ASDD`, respectively. The seventh treatment
+of `plants/` uses `NWPD`. DSSAT-CSM reads up to six damage columns per FileT.
+The tests compare every field of `Pest.OUT` and all 83 numerical values of `Summary.OUT`
+for those seven treatments.
 
 DSSAT-CSM gives each treatment the same results when it runs them in one go as when it runs
 them one at a time, but for the methane emitted (`CH4EM`) in the four irrigated treatments of
@@ -671,7 +683,7 @@ that the first run starts with a little of the soil's buffer of electron accepto
 profile and the runs after it with none. The test runs each treatment with its run number
 (`simulate(..., run=...)`), as DSSAT ran them.
 
-The 43 treatments were also compared day by day, without keeping DSSAT's daily outputs. 109
+In an earlier check, 43 treatments were compared day by day, without keeping DSSAT's daily outputs. 109
 values of the eight daily files differ, in 19 of the treatments: 82 of `N2O.OUT` (none in 28 of
 the treatments), 11 of `PlantN.OUT` (`iuaf9901` treatment 4, above), 9 of `ET.OUT`, 4 of
 `PlantGro.OUT` and 3 of `SoilNi.OUT`. With the water content of the layers set to DSSAT's
@@ -686,6 +698,33 @@ a dry layer.
 The root length density of one layer was truncated to the other side than in DSSAT once in the
 43 treatments (`siaz9601` treatment 1, day 242 of 1996, seventh layer: 2.024 against 2.025),
 with no effect on any printed value.
+
+### Maize phosphorus
+
+Run `python -m pytest -q tests/test_phosphorus.py tests/test_century_phosphorus.py
+tests/test_phosphorus_csv.py` with the package installed. The references are outputs of
+the unmodified DSSAT-CSM 4.8.6.4 executable in the Docker image `dssat-csm-ref:4.8.6.4`.
+For each variant run `dscsm048 MZCER048 A GHWA0401.MZX` in a clean directory with the
+two GHWA weather years, the GH soil profiles and the standard MZCER048 genotype files.
+
+The two folders in `ghwa0401_experiment/phosphorus.zip` contain the exact input FileX
+and outputs. Each variant changes only one option from the distributed experiment.
+`century` requests detailed daily balances (`VBOSE = D`). `godwin` changes `MESOM` from P to G.
+The ordinary mode-A test also runs the original FileX. The CSV archive
+`phosphorus_csv.zip` changes only `FMOPT` to C and stores the original `plantp.csv`,
+`soilpi.csv` and `soilorg.csv`. All checks preserve treatment order and session state.
+Godwin writes five rows of SoilPBalSum for nine treatments. CENTURY writes the initial
+stocks and all nine seasonal rows.
+
+For both soil models the tests compare every numeric seasonal result and each printed
+daily P variable. A daily field must agree to half the printed unit or be within 5%,
+with exact dates. Closure residuals subtract similar stocks and cross zero. For these
+the tests use absolute bounds in kg P/ha, separately from the pools and fluxes. Soil
+stocks exceed 5,700 kg P/ha. The daily inorganic residuals are checked to 0.0011 kg P/ha,
+the seasonal residuals to 0.002 kg P/ha and the daily plant residuals to 0.0000041 kg P/ha
+or less. Plant P on emergence is also checked against the printed value. In SoilPoBal the
+two columns printed as TOTAL are read as TOTADD and TOTSUB so both are verified.
+
 
 #### Ends of the season that no experiment has
 
@@ -1712,8 +1751,8 @@ The 608 runs took four minutes. In 19 of the identical ones DSSAT-CSM stops earl
 with both files: the run folders whose options stop it (`iebr8201_ir011_trt3`,
 `ufga8201_evapo_h_trt4`), or stop it in mode `A` at a treatment that is not theirs (the
 `ksas8101_harvs_*` and `ufga8201_harvs_*` folders: their runs in mode `C` end normally),
-`IUAF9902` and `IUAF9903` of `tests/data`, whose pest damage is in a FileT that is not here
-(they run in full from `dssat-csm-data/Maize`), two runs that end with a Fortran runtime error
+`IUAF9902` and `IUAF9903` of `tests/data`, whose FileT was absent at the time of this
+round-trip test (it is now in each experiment folder), two runs that end with a Fortran runtime error
 (`ksas8101_irrig_p_trt6`, `ksas8101_irrig_w_trt6`) and the three sequences of `QUKY110*.SQX`,
 which end with a floating point exception.
 
@@ -1969,6 +2008,11 @@ in the run (`ls *.OUT`).
   and `VBOSE` other than `0` and `N`. `SoilCBal.OUT` and `SoilCBalSum.OUT` need `CAOUT = Y` and
   `VBOSE` other than `0`, with or without the water balance; `SoilOrg.OUT` needs `CAOUT = Y`
   and the text format.
+- In `WBSUM`, DSSAT adds the initial water of the layers as `REAL` values in cm. `WBAL`
+  converts the sum to mm. When this calculation changes the stock by more than half a
+  unit of the final balance (`CUMWBAL`, F12.4, or 0.00005 mm), the reports use that
+  single-precision stock. This does not change soil water or the daily fluxes.
+  `tests/test_wbsum_precision.py` compares five profiles with the Fortran subroutine.
 - The soil evaporation of `SWBalSum.OUT` (`ESCM`) is that of the soil, the mulch and the flood
   water (`CEVAP`); that of the report of `SoilWatBal.OUT` is the soil's alone (`CES`).
 - **The final date of the carbon report** is the last date its daily part worked out: with

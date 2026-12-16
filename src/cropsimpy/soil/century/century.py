@@ -4,8 +4,8 @@ See `cropsimpy.soil.century` for what the model does. `Century` has the interfac
 module, `cropsimpy.soil.organic.SoilOrg`, so that the driver, the inorganic N, the soil
 dynamics, the methane and the balances use either.
 
-The element arrays hold nitrogen only (``N_ELEMS`` is 0 without the nitrogen balance and 1 with
-it): phosphorus is not simulated yet. Arrays keep their Fortran indices: index 0 is the soil
+The arrays with suffix ``_p`` hold phosphorus, with one stable pool for SOM2 and SOM3.
+Arrays keep their Fortran indices: index 0 is the soil
 surface and layer 1 is the top layer.
 
 Fortran source: ``Soil/CENTURY_OrganicMatter/CENTURY.for`` (``CENTURY``),
@@ -39,6 +39,7 @@ if TYPE_CHECKING:
     from cropsimpy.management.residue import OMAData
     from cropsimpy.management.tillage import TillVals
     from cropsimpy.soil.soildyn import SoilProp
+    from cropsimpy.soil.soilpi_init import HedleyFractions
 
 SRFC = 0
 SOIL = 1
@@ -51,11 +52,12 @@ _SUM = single_buffer()  # TSOMLIT_C's sums, in single precision
 
 @dataclass
 class Residues:
-    """A ``ResidueType`` of DSSAT-CSM: dry matter, lignin and N by layer (index 0 the surface)."""
+    """A ``ResidueType`` of DSSAT-CSM: dry matter, lignin, N and P by layer (index 0 the surface)."""
 
     reswt: list[float] = field(default_factory=lambda: [0.0] * (NL + 1))  # kg/ha
     reslig: list[float] = field(default_factory=lambda: [0.0] * (NL + 1))  # kg/ha
     rese: list[float] = field(default_factory=lambda: [0.0] * (NL + 1))  # kg N/ha
+    resp: list[float] = field(default_factory=lambda: [0.0] * (NL + 1))  # kg P/ha
 
 
 @dataclass
@@ -95,6 +97,8 @@ class Century:
         memory: CenturyMemory | None = None,
         nh4i: Sequence[float] = (),
         no3i: Sequence[float] = (),
+        iswpho: str = "N",
+        hedley: "HedleyFractions | None" = None,
     ) -> None:
         self.soilprop = soilprop
         self.crop = crop
@@ -104,7 +108,17 @@ class Century:
         self.control = control if control is not None else Control()
         self.field_history = field_history
         self.memory = memory if memory is not None else CenturyMemory()
-        self.n_elems = 1 if iswnit == "Y" else 0
+        self.iswpho = iswpho
+        self.hedley = hedley
+        self.n_elems = (2 if iswpho in ("Y", "H") else 1) if iswnit == "Y" else 0
+        self.sensum = self.cumsenp = 0.0
+        self.tlite_p = self.tsome_p = self.tsom1e_p = self.tsom23e_p = 0.0
+        self.tmetabe_p = self.tstruce_p = 0.0
+        for name in (
+            "metabe struce som1e som23e lite ssome somlite accmnr aminrl ces1 ces23 ces23l "
+            "dltmetabe dltstruce dltsom1e dltsom23e imm mnr"
+        ).split():
+            setattr(self, name + "_p", _zeros())
         # The initial ammonium and nitrate of the layers, mg/kg, as the input module wrote them
         self.nh4i = list(nh4i) if nh4i else _zeros()
         self.no3i = list(no3i) if no3i else _zeros()
@@ -228,6 +242,10 @@ class Century:
     def harvres_n(self) -> list[float]:
         return self.harvres.rese
 
+    @property
+    def harvres_p(self) -> list[float]:
+        return self.harvres.resp
+
     def runinit_sequence(self, crop: str, iswnit: str) -> None:
         """Start a run of a sequence after the first (``RUNINIT``, run mode ``Q`` or ``F``).
 
@@ -254,6 +272,9 @@ class Century:
         ).split():
             setattr(self, name, _zeros())
         self.accco2 = [0.0, 0.0]
+        self.sensum = self.cumsenp = 0.0
+        if self.n_elems > 1:
+            self._zero_p_changes()
 
         soilcnpinit_c(self, mulch)
         self.round_pools()
@@ -293,6 +314,9 @@ class Century:
             if self.n_elems >= 1:
                 self.metabe[layer] = self.metabe[layer] + self.dltmetabe[layer]
                 self.struce[layer] = self.struce[layer] + self.dltstruce[layer]
+            if self.n_elems > 1:
+                self.metabe_p[layer] += self.dltmetabe_p[layer]
+                self.struce_p[layer] += self.dltstruce_p[layer]
             if run == 1 or rnmode not in ("Q", "F"):
                 if self.strucc[layer] > 0.001:
                     self.frlstr[layer] = self.ligc[layer] / self.strucc[layer]
@@ -303,6 +327,14 @@ class Century:
 
         if self.idetl in ("A", "D"):
             self.somlit1.append(self.somlitprint_seasinit())
+
+    def _zero_p_changes(self) -> None:
+        self.imm_p = _zeros()
+        self.mnr_p = _zeros()
+        self.dltmetabe_p = _zeros()
+        self.dltstruce_p = _zeros()
+        self.dltsom1e_p = _zeros()
+        self.dltsom23e_p = _zeros()
 
     def rate(
         self,
@@ -319,6 +351,8 @@ class Century:
         flood: float = 0.0,
         algfon: float = 0.0,
         senlig: Sequence[float] = (),
+        senp: Sequence[float] | None = None,
+        spi_labile: Sequence[float] | None = None,
     ) -> None:
         """Compute today's flows and changes of the pools (``RATE``, before ``MethaneDynamics``).
 
@@ -355,6 +389,9 @@ class Century:
         self.dltstruce = _zeros()
 
         self.dltmetabe[1] = algfon
+        if n_elems > 1:
+            self._zero_p_changes()
+            self.aminrl_p = list(spi_labile) if spi_labile is not None else _zeros()
 
         for layer in range(1, nlayr + 1):
             self.aminrl[layer] = (no3[layer] + nh4[layer]) / kg2ppm[layer]
@@ -370,7 +407,7 @@ class Century:
 
         if not senlig:
             senlig = _zeros()
-        self.senesadd.rate(self, self.crop, senwt, senlig, sene, mulch)
+        self.senesadd.rate(self, self.crop, senwt, senlig, sene, mulch, senp)
 
         if tillvals is not None and yrdoy == tillvals.tildate:
             tildep = tillvals.tildep
@@ -404,6 +441,14 @@ class Century:
                 soilmix(self.som3e, self.dltsom3e, 1, dlayr, mixpct, nlayr, mixdep, memory)
                 soilmix(self.metabe, self.dltmetabe, 0, dlayr, mixpct, nlayr, mixdep, memory)
                 soilmix(self.struce, self.dltstruce, 0, dlayr, mixpct, nlayr, mixdep, memory)
+            if n_elems > 1:
+                for pool, delta, start in (
+                    (self.som1e_p, self.dltsom1e_p, 0),
+                    (self.som23e_p, self.dltsom23e_p, 1),
+                    (self.metabe_p, self.dltmetabe_p, 0),
+                    (self.struce_p, self.dltstruce_p, 0),
+                ):
+                    soilmix(pool, delta, start, dlayr, mixpct, nlayr, mixdep, memory)
             self.round_pools()
 
         for i in range(1, self.disturbnum + 1):
@@ -487,6 +532,16 @@ class Century:
                     self.som2e[layer] = f(self.som2e[layer] + self.dltsom2e[layer])
                     self.som3e[layer] = f(self.som3e[layer] + self.dltsom3e[layer])
 
+            if n_elems > 1:
+                self.metabe_p[layer] = f(self.metabe_p[layer] + self.dltmetabe_p[layer])
+                self.struce_p[layer] = f(self.struce_p[layer] + self.dltstruce_p[layer])
+                self.som1e_p[layer] = f(self.som1e_p[layer] + self.dltsom1e_p[layer])
+                if layer:
+                    self.som23e_p[layer] = f(self.som23e_p[layer] + self.dltsom23e_p[layer])
+                self.accmnr_p[layer] = f(self.accmnr_p[layer] + self.mnr_p[layer])
+                if layer == 1:
+                    self.accmnr_p[layer] = f(self.accmnr_p[layer] - self.mnr_p[SRFC])
+
         accmnr, mnr = self.accmnr, self.mnr
         for layer in range(nlayr + 1):
             if n_elems >= 1:
@@ -526,6 +581,7 @@ class Century:
         for pool in (
             self.metabc, self.metabe, self.strucc, self.struce, self.ligc, self.som1c,
             self.som1e, self.som2c, self.som2e, self.som3c, self.som3e,
+            self.metabe_p, self.struce_p, self.som1e_p, self.som23e_p,
         ):  # fmt: skip
             for layer in range(NL + 1):
                 pool[layer] = f(pool[layer])
@@ -630,7 +686,27 @@ class Century:
 
         mulch.mulchmass = ssomc[SRFC] * 1.9 + litc[SRFC] * 2.5
         mulch.mulchn = somlite[SRFC]  # kg[N]/ha
+        if n_elems > 1:
+            self._totals_p(mulch)
         mulchlayer(mulch)
+
+    def _totals_p(self, mulch: Mulch) -> None:
+        """Sum the P pools in single precision (TSOMLIT_C excludes surface from totals)."""
+        f = single
+        self.tlite_p = self.tsome_p = self.tsom1e_p = self.tsom23e_p = 0.0
+        self.tmetabe_p = self.tstruce_p = 0.0
+        for layer in range(self.soilprop.nlayr + 1):
+            self.lite_p[layer] = f(self.metabe_p[layer] + self.struce_p[layer])
+            self.ssome_p[layer] = f(self.som1e_p[layer] + self.som23e_p[layer])
+            self.somlite_p[layer] = f(self.lite_p[layer] + self.ssome_p[layer])
+            if layer:
+                self.tlite_p = f(self.tlite_p + self.lite_p[layer])
+                self.tsome_p = f(self.tsome_p + self.ssome_p[layer])
+                self.tsom1e_p = f(self.tsom1e_p + self.som1e_p[layer])
+                self.tsom23e_p = f(self.tsom23e_p + self.som23e_p[layer])
+                self.tmetabe_p = f(self.tmetabe_p + self.metabe_p[layer])
+                self.tstruce_p = f(self.tstruce_p + self.struce_p[layer])
+        mulch.mulchp = self.somlite_p[SRFC]
 
     def ncheck_rate(self) -> None:
         """The warnings of ``NCHECK_C`` in the rates: residues out of the usual ranges."""
@@ -687,6 +763,15 @@ class Century:
                     _nwrite_c(layer, self.som2e[layer], 10)
                 if self.som3e[layer] < -0.001:
                     _nwrite_c(layer, self.som3e[layer], 11)
+            if self.n_elems > 1:
+                if self.metabe_p[layer] < -0.001:
+                    _nwrite_c(layer, self.metabe_p[layer], 12)
+                if self.struce_p[layer] < -0.001:
+                    _nwrite_c(layer, self.struce_p[layer], 13)
+                if self.som1e_p[layer] < -0.001:
+                    _nwrite_c(layer, self.som1e_p[layer], 14)
+                if layer and self.som23e_p[layer] < -0.001:
+                    _nwrite_c(layer, self.som23e_p[layer], 15)
 
     # ------------------------------------------------------------------------------------------
     # What the other modules ask of the organic matter module
@@ -706,13 +791,18 @@ class Century:
         if self.iswnit == "Y":
             values["ONTAM"] = self.somlite[0] + self.tsome + self.tlite
             values["ONAM"] = self.tsome + self.tlite
+        if self.n_elems > 1:
+            values["OPTAM"] = self.somlite_p[0] + self.tsome_p + self.tlite_p
+            values["OPAM"] = self.tsome_p + self.tlite_p
         return values
 
-    def daily_output(self, cumres: float, cumresn: float, yrdoy: int, das: int) -> dict[str, Any]:
+    def daily_output(
+        self, cumres: float, cumresn: float, yrdoy: int, das: int, cumresp: float = 0.0
+    ) -> dict[str, Any]:
         """Return the values of a line of ``SoilOrg.OUT`` (``OpSoilOrg``), as `SoilOrg` does."""
         from cropsimpy.soil.organic import soilorg_line
 
-        return soilorg_line(self, self.dsnc, cumres, cumresn, yrdoy, das)
+        return soilorg_line(self, self.dsnc, cumres, cumresn, yrdoy, das, cumresp)
 
     def somlitprint_seasinit(self) -> str:
         """The text of ``SOMLIT1.OUT`` at the start of the season (see `outputs`)."""
@@ -734,6 +824,10 @@ _NWRITE = {
     9: ("NCHECK", "SOM1 Nitrogen (SOM1E(N)) = ", "kg[N]/ha"),
     10: ("NCHECK", "SOM2 Nitrogen (SOM2E(N)) = ", "kg[N]/ha"),
     11: ("NCHECK", "SOM3 Nitrogen (SOM3E(N)) = ", "kg[N]/ha"),
+    12: ("PCHECK", "Metabolic Phosphorus (METABE(P)) = ", "kg[P]/ha"),
+    13: ("PCHECK", "Structural Phosphorus (STRUCE(P)) = ", "kg[P]/ha"),
+    14: ("PCHECK", "SOM1 Phosphorus (SOM1E(P)) = ", "kg[P]/ha"),
+    15: ("PCHECK", "SOM2&3 Phosphorus (SOM23E(P)) = ", "kg[P]/ha"),
 }
 
 

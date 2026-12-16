@@ -88,7 +88,9 @@ def read_mgmtevent(path: str | PathLike[str]) -> list[list[dict]]:
     Each run is a list of events, in the order of the file, with the keys of
     `cropsimpy.management.opmgmt.OpMgmt.events`: ``RUN``, ``DATE``, ``DOY``, ``DAS``, ``DAP``,
     ``CR``, ``STAGE`` and ``STNAME`` (a growth stage), ``OPERATION``, ``QUANTITY`` and ``UNIT``
-    (an operation and its amount). The end of a season has under ``HARVESTED`` the share of the
+    (an operation and its amount; a fertilizer application gives its P and K under
+    ``QUANTITY_P`` and ``QUANTITY_K`` when those elements are simulated). The end of a season
+    has under ``HARVESTED`` the share of the
     yield and of the by-product harvested (``PERCENT``, ``TEXT``, ``AMOUNT``). Every value is
     the text of the file, so that the decimals that DSSAT printed are known; the events are
     read in the fixed columns of the ``FORMAT`` statements of ``OpMgmt``.
@@ -127,10 +129,17 @@ def read_mgmtevent(path: str | PathLike[str]) -> list[list[dict]]:
             event["STNAME"] = line[45:55]
         else:
             event["OPERATION"] = line[56:71].strip()
-            quantity, _, unit = line[71:].strip().partition(" ")
-            if quantity:
-                event["QUANTITY"] = quantity
-                event["UNIT"] = unit.strip()
+            for number, part in enumerate(line[71:].split(";")):
+                quantity, _, unit = part.strip().partition(" ")
+                if not quantity:
+                    continue
+                if unit.strip() == "kg[P]/ha" and number:
+                    event["QUANTITY_P"] = quantity  # The P of a fertilizer application
+                elif unit.strip() == "kg[K]/ha" and number:
+                    event["QUANTITY_K"] = quantity  # Its K
+                else:
+                    event["QUANTITY"] = quantity
+                    event["UNIT"] = unit.strip()
         events.append(event)
     return runs
 
@@ -227,7 +236,8 @@ def read_balance_report(path: str | PathLike[str]) -> list[BalanceReport]:
     line per day) and a seasonal report, whose lines begin with ``!``. The seasonal report is
     returned from its first line to its last line that is not blank, without trailing blanks;
     lines that begin with ``!`` before the table (the titles of its columns) are not part of
-    it.
+    it. The organic and plant phosphorus reports also have unprefixed seasonal headings.
+    In SoilPoBal the two TOTAL columns are identified by their roles (TOTADD and TOTSUB).
     """
     blocks: list[tuple[str, list[str]]] = []  # The "*RUN" line and the lines after its header
     header = False  # in the header of a run, which ends at its first blank line
@@ -253,17 +263,23 @@ def read_balance_report(path: str | PathLike[str]) -> list[BalanceReport]:
         # Where the header of each column ends: a value as wide as its field touches the one
         # before it, and the line is cut at those ends, under which the values are aligned.
         ends = [m.end() for m in re.finditer(r"\S+", lines[start])] if start >= 0 else []
+        if start >= 0:
+            report.columns = lines[start][1:].split()
+            if "TSOMP" in report.columns and report.columns.count("TOTAL") == 2:
+                for code in ("TOTADD", "TOTSUB"):
+                    report.columns[report.columns.index("TOTAL")] = code
         for line in lines[start + 1 :]:
-            if line.startswith("!") or report.season:
+            if (
+                line.startswith("!")
+                or report.season
+                or line.lstrip().startswith(("INITIAL Year/Doy", "Seasonal Plant P balance"))
+            ):
                 report.season.append(line)
             elif start >= 0 and line.strip():
-                report.columns = lines[start][1:].split()
                 values = line.split()
                 if len(values) != len(report.columns):
                     values = [line[a:b].strip() for a, b in zip([0, *ends], ends, strict=False)]
                 report.rows.append(dict(zip(report.columns, values, strict=False)))
-        if start >= 0:
-            report.columns = lines[start][1:].split()
         # In mode A the next inorganic or organic N report opens with a rule
         # before its *DSSAT banner. It is not part of this run's balance.
         while report.season and (

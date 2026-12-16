@@ -3,11 +3,12 @@
 Two tiers. In the first, treatments of maize experiments distributed with DSSAT were run by
 DSSAT-CSM one at a time, and every day and every column of the daily output files is compared
 at the precision DSSAT printed. In the second, DSSAT-CSM ran every treatment of every maize
-experiment, and the end-of-season results of each one are compared, or the treatment is shown
-to be refused because it needs something that is not ported. See ``tests/data/README.md``.
+experiment, and the end-of-season results of all 76 treatments are compared.
+See ``tests/data/README.md``.
 """
 
-from dataclasses import dataclass, field
+import gzip
+from dataclasses import dataclass
 
 import pytest
 from conftest import (
@@ -374,10 +375,7 @@ def test_harvest_on_the_reported_date_follows_maturity_in_iuaf9901():
 # ----------------------------------------------------------------------------------------------
 # Second tier: every treatment of the maize experiments distributed with DSSAT, run by
 # DSSAT-CSM with the model MZCER048 in one go (mode A). The end-of-season results of each one
-# are compared. A treatment that needs something that is not ported is refused.
-
-PHOSPHORUS = "phosphorus"
-PESTS = "pests and diseases"
+# are compared with all 83 numerical columns.
 
 
 @dataclass
@@ -385,9 +383,8 @@ class WholeExperiment:
     folder: str  # Under tests/data: the experiment file and DSSAT's Summary.OUT
     filex: str
     treatments: int  # Number of treatments
-    weather: tuple[str, ...] = ()
-    # Treatments that need something that is not ported, with what the error says.
-    not_ported: dict[int, str] = field(default_factory=dict)
+    weather: tuple[str, ...]
+    soil_file: str = "MZ.SOL"
 
 
 EXPERIMENTS = [
@@ -421,15 +418,12 @@ EXPERIMENTS = [
         "ghwa0401_experiment",
         "GHWA0401.MZX",
         9,
-        not_ported=dict.fromkeys(range(1, 10), PHOSPHORUS),
+        ("../ghwa0401_century/GHWA0301.WTH.gz", "../ghwa0401_century/GHWA0401.WTH.gz"),
+        "../ghwa0401_century/GH.SOL",
     ),
     # Ames, Iowa, 1999: examples of pest and hail damage.
-    WholeExperiment(
-        "iuaf9902_experiment", "IUAF9902.MZX", 7, not_ported=dict.fromkeys(range(1, 8), PESTS)
-    ),
-    WholeExperiment(
-        "iuaf9903_experiment", "IUAF9903.MZX", 7, not_ported=dict.fromkeys(range(1, 8), PESTS)
-    ),
+    WholeExperiment("iuaf9902_experiment", "IUAF9902.MZX", 7, ("IUAF9901.WTH",)),
+    WholeExperiment("iuaf9903_experiment", "IUAF9903.MZX", 7, ("IUAF9901.WTH",)),
 ]
 
 TREATMENTS = [
@@ -442,12 +436,6 @@ TREATMENTS = [
 def test_the_treatments_are_all_those_of_the_maize_experiments_of_dssat():
     assert len(EXPERIMENTS) == 12
     assert len(TREATMENTS) == 76
-    not_ported = [reason for experiment in EXPERIMENTS for reason in experiment.not_ported.values()]
-    assert len(not_ported) == 23
-    assert {reason: not_ported.count(reason) for reason in sorted(set(not_ported))} == {
-        PESTS: 14,
-        PHOSPHORUS: 9,
-    }
 
 
 @pytest.mark.parametrize("experiment", EXPERIMENTS, ids=lambda experiment: experiment.folder)
@@ -471,28 +459,24 @@ def test_every_treatment_of_the_experiment_is_compared(experiment):
     TREATMENTS,
     ids=lambda value: value.folder if isinstance(value, WholeExperiment) else str(value),
 )
-def test_season_results_of_every_treatment_match_dssat_summary(experiment, treatment):
+def test_season_results_of_every_treatment_match_dssat_summary(experiment, treatment, tmp_path):
     folder = DATA / experiment.folder
-    if treatment in experiment.not_ported:
-        # The treatment is refused before the weather, the soil and the genotype are looked
-        # at: the files with those of the experiments that do not run are not kept.
-        with pytest.raises(NotImplementedError, match=experiment.not_ported[treatment]):
-            simulate(
-                Experiment.from_filex(folder / experiment.filex),
-                treatment,
-                weather=None,
-                soil=None,
-                cultivar=None,
-                ecotype=None,
-                species=None,
-            )
-        return
+    weather = []
+    for name in experiment.weather:
+        path = INPUTS / name
+        if path.suffix == ".gz":
+            plain = tmp_path / path.stem
+            plain.write_bytes(gzip.decompress(path.read_bytes()))
+            path = plain
+        weather.append(str(path))
 
     # DSSAT-CSM ran the treatments in one go: the run number is that of the treatment,
     # and the methane module starts each run after the first without the buffer of its
     # first call.
     result = simulate(
-        **arguments(folder / experiment.filex, treatment, experiment.weather, "MZ.SOL", "MZCER048"),
+        **arguments(
+            folder / experiment.filex, treatment, weather, experiment.soil_file, "MZCER048"
+        ),
         run=treatment,
     )
     expected = read_summary(folder / "Summary.OUT", treatment - 1)
@@ -597,19 +581,14 @@ def ufga4(**changes) -> dict:
     return values
 
 
-@pytest.mark.parametrize(
-    ("option", "value"),
-    [
-        ("phosp", "Y"),  # Phosphorus
-        ("potas", "Y"),  # Potassium
-        ("dises", "Y"),  # Pests and diseases
-        ("evapo", "Z"),  # The hourly energy balance (ETPHOT), with leaf photosynthesis
-    ],
-)
-def test_an_option_that_is_not_ported_is_refused(option, value):
-    values = ufga4(**{option: value})
+def test_the_hourly_energy_balance_with_leaf_photosynthesis_is_not_ported():
     with pytest.raises(NotImplementedError):
-        simulate(**values)
+        simulate(**ufga4(evapo="Z"))
+
+
+def test_damage_requires_maize_observations():
+    with pytest.raises(ValueError, match="FileT"):
+        simulate(**ufga4(dises="Y"))
 
 
 def test_tillage_without_tillage_operations_changes_nothing():

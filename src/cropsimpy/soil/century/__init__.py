@@ -19,7 +19,9 @@ which tillage buries. The carbon respired feeds the methane module and the DayCe
 denitrification.
 
 Without the soil water balance (``WATER = N``) the module does nothing: there is no organic
-matter. Phosphorus is not simulated yet.
+matter. With the phosphorus balance, the metabolic, structural and microbial pools also carry
+phosphorus, and the intermediate and passive pools share a stable organic phosphorus pool.
+Both mineral N and labile P can limit decomposition.
 
 Examples:
     Run a treatment with the CENTURY model and look at its soil organic carbon pools. Change

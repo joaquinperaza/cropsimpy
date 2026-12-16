@@ -371,6 +371,8 @@ class Plant:
                     harvfrac=setup.harvfrac,
                     rootsoilvol=self.rootsoilvol,
                     plantp_outputs=setup.plantp_outputs,
+                    path_t=setup.path_t,
+                    treatment_number=setup.treatment_number,
                 ),
                 self._mzcer_layers(),
             )

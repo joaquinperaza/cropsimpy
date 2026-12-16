@@ -127,13 +127,20 @@ class FertData:
         self.addfurea = 0.0
         self.addfnh4 = 0.0
         self.addfno3 = 0.0
-        # Phosphorus and potassium added today to each layer, kg/ha (not simulated)
+        # Phosphorus and potassium added today to each layer, kg/ha
         self.addspi: list[float] = [0.0] * (NL + 1)
         self.addski: list[float] = [0.0] * (NL + 1)
         # Alternative electron acceptors added today to each layer, kg[C]/ha
         self.addbuffer: list[float] = [0.0] * (NL + 1)
         self.amtfer = 0.0  # N applied since the start of the season, kg/ha
         self.napfer = 0  # Number of applications
+        self.amtfer_p = 0.0  # P applied since the start of the season, kg/ha (AMTFER(P))
+        self.napfer_p = 0  # Number of applications of a material with P (NAPFER(P))
+        self.amtfer_k = 0.0  # K applied since the start of the season, kg/ha (AMTFER(Kel))
+        self.napfer_k = 0  # Number of applications of a material with K (NAPFER(Kel))
+        # The placement of the last application, for the soil P model: BANDED, POINT or
+        # UNIFORM, in 7 characters (AppType)
+        self.apptype = "UNIFORM"
         self.fertday = 0  # Date of today's application, YRDOY (0: none today)
         self.fertype = 0  # Number of the code of the last fertilizer applied
         self.uninco = False  # A fertilizer was applied without being fully incorporated
@@ -182,14 +189,26 @@ def idlayr(nlayr: int, dlayr: Sequence[float], fdepth: float) -> int:
 class FertPlace:
     """The fertilizer module: one method per phase."""
 
-    def __init__(self, level: Fertilizer | None, iferi: str, yrsim: int, iswnit: str = "N") -> None:
+    def __init__(
+        self,
+        level: Fertilizer | None,
+        iferi: str,
+        yrsim: int,
+        iswnit: str = "N",
+        iswpho: str = "N",
+        iswpot: str = "N",
+    ) -> None:
         """Read the fertilizer applications of the experiment (the ``SEASINIT`` phase).
 
         ``level`` is the fertilizer level of the treatment, if it has one, ``iferi`` the
         fertilizer option of the simulation controls and ``yrsim`` the start of the simulation.
-        ``iswnit``, the nitrogen switch, decides the warning on a material without N.
+        ``iswnit``, ``iswpho`` and ``iswpot``, the switches of nitrogen, phosphorus and
+        potassium, decide the warnings on a material without the element and how a missing
+        amount of P or K is read.
         """
         self.iswnit = iswnit
+        self.iswpho = iswpho
+        self.iswpot = iswpot
         # An option that is not one of DSSAT-CSM's adds no fertilizer.
         if iferi not in ("A", "F", "R", "D", "N"):
             warning(
@@ -236,8 +255,14 @@ class FertPlace:
             # The input module writes the depth and the amounts without decimals.
             dfert = as_written(0.0 if application.fdep is None else application.fdep, 0)
             anfer = as_written(0.0 if application.famn is None else application.famn, 0)
-            apfer = as_written(0.0 if application.famp is None else application.famp, 0)
-            akfer = as_written(0.0 if application.famk is None else application.famk, 0)
+            # IPFERT: a missing or invalid amount of P or K becomes zero only when its element
+            # is simulated; otherwise it reaches Fert_Place as it is (-99).
+            apfer = as_written(-99.0 if application.famp is None else application.famp, 0)
+            akfer = as_written(-99.0 if application.famk is None else application.famk, 0)
+            if iswpho in ("Y", "H") and (apfer < 0.0 or apfer > 99999.0):
+                apfer = 0.0
+            if iswpot == "Y" and (akfer < 0.0 or akfer > 99999.0):
+                akfer = 0.0
             if dfert < 0:
                 raise ValueError("the depth of a fertilizer application is negative or missing")
             if anfer < 0:
@@ -380,6 +405,21 @@ class FertPlace:
                         "No N applied on this date.",
                     ],
                 )
+            for has, amount, switch, element in (
+                (hasp, self.apfer[i], self.iswpho, "P"),
+                (hask, self.akfer[i], self.iswpot, "K"),
+            ):
+                if not has and amount > 1.0e-6 and switch == "Y":
+                    warning(
+                        "FPLACE",
+                        [
+                            "Invalid fertilizer data in experiment file.",
+                            f"Fertilizer type: {properties.code:5s} {properties.name[:35]:35s}",
+                            f"Amount {element} specified: {f_fmt(amount, 8, 1)} kg/ha",
+                            "Check DETAIL.CDE file for valid fertilizer types.",
+                            f"No {element} applied on this date.",
+                        ],
+                    )
             # Controlled or slow release, with the K of its curve
             hascr = properties.nrl50 > 1.0e-6
             if hascr:
@@ -405,9 +445,20 @@ class FertPlace:
                 fernh4 = 0.0
                 ferurea = 0.0
 
-            # P and K are not simulated, but an application that has them is placed too.
-            ferphos = ferphos + self.apfer[i] if hasp else 0.0
-            ferpot = ferpot + self.akfer[i] if hask else 0.0
+            # P and K are not slow release. An application of a material that has P or K
+            # counts, whatever its amount.
+            if hasp:
+                ferphos = ferphos + self.apfer[i]
+                fertdata.amtfer_p = fertdata.amtfer_p + self.apfer[i]
+                fertdata.napfer_p = fertdata.napfer_p + 1
+            else:
+                ferphos = 0.0
+            if hask:
+                ferpot = ferpot + self.akfer[i]
+                fertdata.amtfer_k = fertdata.amtfer_k + self.akfer[i]
+                fertdata.napfer_k = fertdata.napfer_k + 1
+            else:
+                ferpot = 0.0
 
             if hascr:
                 if len(self.slowreln) >= NSLOWRELN:
@@ -601,6 +652,14 @@ class FertPlace:
                     prof[i - 1] = prof[i - 1] - prof[i]
                 else:
                     prof[i] = 0.0
+
+        # The placement, for the soil P model: in bands, at points (hills) or uniform
+        if metfer in (3, 4, 18):
+            self.fertdata.apptype = "BANDED "
+        elif metfer in (7, 8, 9, 19, 20):
+            self.fertdata.apptype = "POINT  "
+        else:
+            self.fertdata.apptype = "UNIFORM"
 
     def _fertapply(
         self,

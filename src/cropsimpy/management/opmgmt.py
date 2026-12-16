@@ -164,13 +164,18 @@ class OpMgmt:
         napres: int,
         cumresn: float,
         cumresp: float,
+        napfer_p: int = 0,
+        amtfer_p: float = 0.0,
+        napfer_k: int = 0,
+        amtfer_k: float = 0.0,
     ) -> dict[str, float] | None:
         """Return the values that DSSAT writes to ``MgmtOps.OUT`` today, ``None`` if it writes none.
 
         The columns are those of the options that are on: the irrigations (number and amount
         to date), the tillage (number of operations, depth of today's, the depth of the top
         three layers and their mean bulk density), the fertilizer (number and N to date, when
-        N is simulated) and the residues (number, and their N and P to date).
+        N is simulated; P and K the same when they are) and the residues (number, and their N
+        and P to date).
         """
         if not self.dprint:
             return None
@@ -196,6 +201,12 @@ class OpMgmt:
         if self.fertilizer and self.iswnit == "Y":
             record["NAPC"] = napfer
             record["NICM"] = nint(amtfer)
+        if self.fertilizer and self.iswpho != "N":
+            record["PAPC"] = napfer_p
+            record["PICM"] = nint(amtfer_p)
+        if self.fertilizer and self.iswpot == "Y":
+            record["KAPC"] = napfer_k
+            record["KICM"] = nint(amtfer_k)
         if self.residues:
             record["R#AC"] = napres
             record["RESNC"] = nint(cumresn)
@@ -215,11 +226,15 @@ class OpMgmt:
         tildep: float,
         irramt: float,
         depir: float,
+        fert_p: float = 0.0,
+        fert_k: float = 0.0,
     ) -> list[dict]:
         """Return the events of a day of ``MgmtEvent.OUT``.
 
-        ``fertday`` is the date of today's fertilizer application, if any, and ``fert_n`` the N
-        it added to the soil (kg/ha); ``resdat`` the date of the last residue application and
+        ``fertday`` is the date of today's fertilizer application, if any, and ``fert_n``,
+        ``fert_p`` and ``fert_k`` the N, P and K it added to the soil (kg/ha); the event gives
+        those of the elements that are simulated. ``resdat`` the date of the last residue
+        application and
         ``reswt`` its dry matter (kg/ha); ``tildate`` and ``tildep`` the date and the depth of
         the last tillage operation; ``irramt`` the irrigation that reached the soil today and
         ``depir`` the water applied (mm).
@@ -231,9 +246,13 @@ class OpMgmt:
         if yrdoy == self.istgdoy:
             found.append(_event(day, "", STAGE=self.istage, STNAME=self.istname))
         if yrdoy == fertday:
-            values = {}
+            values: dict = {}
             if self.iswnit == "Y":
                 values = {"QUANTITY": fert_n, "UNIT": "kg[N]/ha"}
+            if self.iswpho != "N":
+                values["QUANTITY_P"] = fert_p
+            if self.iswpot == "Y":
+                values["QUANTITY_K"] = fert_k
             found.append(_event(day, "Fertilizer", **values))
         if yrdoy == resdat:
             found.append(_event(day, "Organic matter", QUANTITY=reswt, UNIT="kg[DM]/ha"))
@@ -297,6 +316,10 @@ def format_event(event: dict) -> list[str]:
     if operation == "Fertilizer":
         if "QUANTITY" in event:
             text = text + _f(event["QUANTITY"], 7, 0) + " kg[N]/ha"
+        if "QUANTITY_P" in event:
+            text = text + ";" + _f(event["QUANTITY_P"], 7, 0) + " kg[P]/ha"
+        if "QUANTITY_K" in event:
+            text = text + ";" + _f(event["QUANTITY_K"], 7, 0) + " kg[K]/ha"
         return [text + " "]
     if operation == "Organic matter":
         return [f"{text}{nint(event['QUANTITY']):7d} kg[DM]/ha"]

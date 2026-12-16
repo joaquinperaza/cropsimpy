@@ -22,7 +22,7 @@ cropsimpy contains code translated from DSSAT-CSM v4.8.6.4 (each module names
 its Fortran source files in its docstring) and these files copied from it:
 
     src/cropsimpy/data/CO2048.WDA, FERCH048.SDA, RESCH048.SDA, SOMFR048.SDA,
-        SOMFX048.SDA, TILOP048.SDA, SBGRO048.PST
+        SOMFX048.SDA, TILOP048.SDA, SBGRO048.PST, MZCER048.PST
     tests/data/inputs/WHCER048.CUL, WHCER048.ECO, WHCER048.SPE
     tests/data/inputs/BACER048.CUL, BACER048.ECO, BACER048.SPE
     tests/data/inputs/SBGRO048.CUL, SBGRO048.ECO, SBGRO048.SPE
@@ -75,7 +75,8 @@ Test data
 ---------
 
 The experiment, observed-data, weather, climate and soil files in tests/data/inputs
-and website/data, the .SBX, .SBA and .SBT files in tests/data/soybean, and
+and website/data, the .MZX and .MZT files in tests/data/iuaf9902_experiment
+and tests/data/iuaf9903_experiment, the .SBX, .SBA and .SBT files in tests/data/soybean, and
 the .CNX, .CNA and .CNT files in tests/data/canola
 come from the DSSAT data repository
 (https://github.com/DSSAT/dssat-csm-data, v4.8.6.0), which does not state a

@@ -686,7 +686,7 @@ def grosub(s: State) -> None:
         s.mdate = yrdoy
         s.cropstatus = 33  # Water stress
 
-    # Pest damage. Pests are not simulated: the damage rates are zero.
+    # Pest damage. MZ_CERES passes rates per square metre from PEST to MZ_GROSUB.
     # Leaf damage
     s.laidot = 0.0
     if (s.lfwt + s.stmwt) > 0.0:

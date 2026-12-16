@@ -604,3 +604,181 @@ class SoilNoPoBal:
             final_only("Balance", balancen, 3),
         ]
         return report_text(lines)
+
+
+class SoilPoBal:
+    """The report of the organic P balance of the CERES model (``SoilPoBal.OUT``).
+
+    The phosphorus part of ``SoilNoPoBal``, which DSSAT-CSM writes with the phosphorus model
+    (and the N balance, ``N_ELEMS`` 2), the outputs of the minerals (``MIOUT``) and a verbosity
+    that is not ``0`` or ``N``; ``daily`` is true when it writes the daily table (``VBOSE``
+    ``A`` or ``D``). Its terms are those of the N report, for the P of the humus, of the fresh
+    organic matter and of the surface residues.
+    """
+
+    def __init__(self, daily: bool) -> None:
+        self.daily_table = daily
+        self.daily: list[dict[str, float]] = []  # The daily table of SoilPoBal.OUT
+        self.harvrese = 0.0  # P of the harvest residues of the previous crop, kg/ha
+        self.resleftei = 0.0  # P of the surface residues when the season starts
+        self.tlitei = 0.0  # P of the fresh organic matter of the soil, then
+        self.tsomei = 0.0  # P of the humus, then
+        self.torgei = 0.0  # Organic P, then
+        self.torgey = 0.0  # Organic P, yesterday
+        self.cumresey = self.cumseney = self.seneyest = 0.0
+        self.daybal = self.cumbal = 0.0
+        self.cumminer = self.cumimmob = 0.0  # Mineralization and immobilization, kg/ha
+
+    def seasinit(
+        self,
+        soilorg: SoilOrg,
+        mulch: Mulch,
+        yrdoy: int,
+        das: int,
+        carries_over: bool = False,
+        harvres_p: Sequence[float] = (),
+    ) -> None:
+        """Start a season (``SEASINIT``); ``harvres_p`` as ``harvres_n`` of `SoilNoPoBal`."""
+        nlayr = soilorg.soilprop.nlayr
+        mulchp = mulch.mulchp
+        if carries_over:
+            hresesurf = harvres_p[0]
+            hresesoil = 0.0
+            for layer in range(1, nlayr + 1):
+                hresesoil = hresesoil + harvres_p[layer]
+            self.harvrese = hresesurf + hresesoil
+        else:
+            hresesurf = 0.0
+            hresesoil = 0.0
+            self.harvrese = 0.0
+        self.resleftei = mulchp - hresesurf
+        self.tlitei = max(0.0, soilorg.tlite_p - hresesoil)
+        self.tsomei = soilorg.tsome_p
+        self.torgei = self.tsomei + self.tlitei + self.resleftei
+        self.daily = []
+        if self.daily_table:
+            self.cumresey = 0.0
+            self.cumseney = 0.0
+            self.daybal = 0.0
+            self.cumbal = 0.0
+            self.seneyest = 0.0
+            # The initial conditions are dated the day before the season starts.
+            year, doy = yr_doy(incyd(yrdoy, -1))
+            record: dict[str, float] = {"YEAR": year, "DOY": doy, "DAS": das}
+            record.update({"HUMP": soilorg.tsome_p, "FOP": soilorg.tlite_p, "RESP": mulchp})
+            for code in ("ARESP", "ASENP", "AIMMOBP", "RMINERP", "DBAL", "CBAL"):
+                record[code] = 0.0
+            self.daily.append(record)
+        self.torgey = self.torgei + self.harvrese
+        self.cumminer = 0.0
+        self.cumimmob = 0.0
+
+    def output(
+        self, soilorg: SoilOrg, mulch: Mulch, cumrese: float, cumsene: float, yrdoy: int, das: int
+    ) -> None:
+        """Add today's mineralization and immobilization and today's line (``OUTPUT``).
+
+        ``cumrese`` is the P of the residues and organic fertilizers applied since the start
+        of the season and ``cumsene`` that of the senesced matter (``SENESCE % CumResE(P)``),
+        kg/ha.
+        """
+        nlayr = soilorg.soilprop.nlayr
+        mnr, imm = soilorg.mnr_p, soilorg.imm_p
+        tminer = mnr[0]
+        timmob = imm[0]
+        for layer in range(1, nlayr + 1):
+            tminer = tminer + mnr[layer]
+            timmob = timmob + imm[layer]
+        self.cumminer = self.cumminer + tminer
+        self.cumimmob = self.cumimmob + timmob
+        if self.daily_table:
+            resetoday = cumrese - self.cumresey
+            senetoday = cumsene - self.cumseney
+            torge = soilorg.tsome_p + soilorg.tlite_p + mulch.mulchp
+            addtoday = resetoday + self.seneyest + timmob
+            subtoday = tminer
+            self.daybal = torge - self.torgey - addtoday + subtoday
+            self.cumbal = self.cumbal + self.daybal
+            year, doy = yr_doy(yrdoy)
+            self.daily.append(
+                {
+                    "YEAR": year,
+                    "DOY": doy,
+                    "DAS": das,
+                    "HUMP": soilorg.tsome_p,
+                    "FOP": soilorg.tlite_p,
+                    "RESP": mulch.mulchp,
+                    "ARESP": resetoday,
+                    "ASENP": senetoday,
+                    "AIMMOBP": timmob,
+                    "RMINERP": tminer,
+                    "DBAL": self.daybal,
+                    "CBAL": self.cumbal,
+                }
+            )
+            self.cumresey = cumrese
+            self.cumseney = cumsene
+            self.torgey = torge
+            self.seneyest = senetoday
+
+    def seasend(
+        self,
+        soilorg: SoilOrg,
+        mulch: Mulch,
+        cumrese: float,
+        cumsene: float,
+        senesce_p: Sequence[float],
+        yrsim: int,
+        yrdoy: int,
+    ) -> str:
+        """Return the seasonal report of ``SoilPoBal.OUT`` (``SEASEND``).
+
+        ``senesce_p`` is the P that the crop senesced on the last day, by layer (index 0 the
+        surface), which the balance takes out of the additions.
+        """
+        mulchp = mulch.mulchp
+        torge = soilorg.tsome_p + soilorg.tlite_p + mulchp
+        tallei = self.torgei + cumrese + cumsene + self.cumimmob + self.harvrese
+        totlastsenes = 0.0
+        for layer in range(NL + 1):
+            totlastsenes = totlastsenes + senesce_p[layer]
+        tallei = tallei - totlastsenes
+        talle = torge + self.cumminer
+
+        yr1, doy1 = yr_doy(yrsim)
+        yr2, doy2 = yr_doy(yrdoy)
+
+        def both(label: str, initial: float, final: float) -> str:
+            return tab(tab("!   " + label, 48) + f_fmt(initial, 10, 2), 68) + f_fmt(final, 10, 2)
+
+        def initial_only(label: str, value: float) -> str:
+            return tab("!   " + label, 48) + f_fmt(value, 10, 2)
+
+        def final_only(label: str, value: float, decimals: int = 2) -> str:
+            return tab("!   " + label, 68) + f_fmt(value, 10, decimals)
+
+        lines = [
+            "",
+            "",
+            tab(tab("!", 42) + "INITIAL Year/Doy", 64) + "FINAL Year/Doy",
+            tab(tab("!", 49) + i_fmt(yr1, 5) + "/" + i_fmt(doy1, 3, 3), 69)
+            + i_fmt(yr2, 5)
+            + "/"
+            + i_fmt(doy2, 3, 3),
+            tab("!SOIL P BALANCE", 49) + "-----------kg P/ha-----------",
+            "",
+            both("Soil Humus P", self.tsomei, soilorg.tsome_p),
+            both("Soil Litter P", self.tlitei, soilorg.tlite_p),
+            both("P in Surface Residue", self.resleftei, mulchp),
+            "",
+            "!   Added to / Removed from Soil:",
+            initial_only("P in Harvest Residues from Previous Crop", self.harvrese),
+            initial_only("P from Organic Applications", cumrese),
+            initial_only("P from senesced plant matter", cumsene),
+            initial_only("P immobilized", self.cumimmob),
+            final_only("P mineralized", self.cumminer),
+            "",
+            both("Total P balance", tallei, talle),
+            final_only("Balance", talle - tallei, 3),
+        ]
+        return report_text(lines)
