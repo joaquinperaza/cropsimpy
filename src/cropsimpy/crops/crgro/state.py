@@ -349,8 +349,6 @@ class InrootState:
 class NuptakState:
     """Variables local to NUPTAK."""
 
-    front_density: list[float] = field(default_factory=lambda: [0.0] * 21)
-    front_no3: list[float] = field(default_factory=lambda: [0.0] * 21)
     andem: float = 0.0
     fnh4: float = 0.0
     fno3: float = 0.0

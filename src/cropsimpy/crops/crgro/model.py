@@ -152,7 +152,7 @@ class Crgro:
         self.pest_output = {}
 
     def carry_over(self, old: "Crgro", season: bool = False) -> None:
-        """Preserve only the seed respiration coefficient across a DSSAT batch.
+        """Preserve the CROPGRO variables retained between DSSAT runs.
 
         GROW initializes CPFSD1 using the previous SDPROR saved by CROPGRO.
         There is no RUNINIT between seasons of a multi-season treatment.
@@ -160,6 +160,24 @@ class Crgro:
         self.state.grow.cpfsd1 = (
             old.state.grow.cpfsd1 if season else seed_cost(self.state, old.state.sdpror)
         )
+
+        # CROPGRO saves these variables across RUNINIT and SEASINIT.
+        # POTCAR and POTLIP still enter the daily cost of seed growth (AGRSD2)
+        # until DEMAND calls SDCOMP on the day after NR2.
+        for name in (
+            "wtnew",
+            "rnitp",
+            "xfrt",
+            "grrat1",
+            "crussh",
+            "gdmsd",
+            "cdmrep",
+            "sdnpl",
+            "ndmold",
+            "potcar",
+            "potlip",
+        ):
+            setattr(self.state, name, getattr(old.state, name))
 
     def _soil(self) -> None:
         s, soil = self.state, self.setup.soilprop
@@ -242,6 +260,9 @@ class Crgro:
 
     def integr(self, day: "PlantDay") -> None:
         """Integrate phenology, initialize emerging plants and allocate carbon and nitrogen."""
+        # SOILDYN can replace the layer arrays after RATE. CROPGRO reads
+        # SOILPROP on every entry, before emergence and the N and C balances.
+        self._soil()
         s = self.state
         s.yrend = day.yrend
         s.st, s.sw, s.nh4, s.no3 = day.st, day.sw, day.nh4, day.no3

@@ -139,22 +139,24 @@ def test_moving_front_and_nitrate_discontinuity_at_iuam():
     # Fortran has 0.510253131 ppm. Yesterday's layer widths leave the
     # availability response just above 0.04 and fixation at 2.898 kg N/ha.
     s = land.crop.state
-    ppm = s.no3[9] + s.nuptak.front_no3[9] * s.kg2ppm[9]
+    ppm = s.no3[9]
     assert ppm == pytest.approx(0.510253131, abs=1.0e-5)
     assert s.uno3[9] == 0.0
     assert s.nfixn * 10.0 == pytest.approx(3.051, abs=0.0005)
     assert s.trno3u * 10 == pytest.approx(sum(s.uno3))
 
 
-def test_front_correction_redistributes_root_length_without_creating_it():
+def test_layer_boundary_distributes_new_length_without_creating_it():
     s = _root_profile(12.0, 0.125)
     s.iswnit = "Y"
     s.wr[2] = 1.0
-    s.ds[1:3] = [9.9, 19.9]
+    s.dlayr[1:3] = [single(9.9), 10.0]
+    s.ds[1:3] = [single(9.9), single(19.9)]
     roots(s, Phase.INTEGR)
-    density = s.nuptak.front_density
-    assert density[2] > 0.0
-    assert sum(x * width for x, width in zip(density, s.dlayr, strict=True)) == pytest.approx(0.0)
+    assert s.rlv[2] > 0.0
+    length = sum(density * width for density, width in zip(s.rlv, s.dlayr, strict=True))
+    assert length == pytest.approx(s.roots.rlnew)
+    assert s.trlv == pytest.approx(length)
 
 
 @pytest.mark.parametrize(
