@@ -1,4 +1,4 @@
-"""Arithmetic at the interface between CROPGRO and the shared soil processes.
+"""Arithmetic at the interface between crops and the shared soil processes.
 
 FORTRAN REAL stores 24 significant binary digits. A positive remainder after
 seed and shell growth can move the root front, even when that remainder is too
@@ -57,6 +57,10 @@ def power(base, exponent):
         return rounded(rounded(base) ** exponent)
     if exponent == 0:
         return 1.0
+    if _accelerator is not None:
+        result = _accelerator.pow_real(base, exponent)
+        if result is not None:
+            return result
     from cropsimpy.crops.crgro._power import pow_real
 
     return pow_real(base, exponent)
@@ -173,17 +177,66 @@ def _native_kernel(method, *, real=False):
                         )
             return node
 
+    ops = {ast.Add: "real_add", ast.Sub: "real_sub", ast.Mult: "real_mul", ast.Div: "real_div"}
+    bindings = {}
+
+    class Real(ast.NodeTransformer):
+        @staticmethod
+        def cast(node):
+            return (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == "r32"
+                and len(node.args) == 1
+                and not node.keywords
+            )
+
+        def operand(self, node):
+            if self.cast(node):
+                return node.args[0]
+            if (
+                isinstance(node, ast.Constant)
+                and type(node.value) is float
+                and single(node.value) == node.value
+            ):
+                return node
+            return None
+
+        def visit_Call(self, node):
+            if not self.cast(node):
+                return self.generic_visit(node)
+            arg = node.args[0]
+            if isinstance(arg, ast.Constant) and type(arg.value) is float:
+                return ast.copy_location(ast.Constant(single(arg.value)), node)
+            if self.cast(arg):
+                return self.visit(arg)
+            if isinstance(arg, ast.BinOp) and type(arg.op) in ops:
+                left, right = self.operand(arg.left), self.operand(arg.right)
+                if left is not None and right is not None:
+                    name = ops[type(arg.op)]
+                    bindings[name] = getattr(_accelerator, name)
+                    op = ast.copy_location(ast.Name(name, ast.Load()), node.func)
+                    return ast.copy_location(
+                        ast.Call(op, [self.visit(left), self.visit(right)], []), node
+                    )
+            return self.generic_visit(node)
+
     tree = ast.parse(textwrap.dedent("".join(lines)))
     function = tree.body[0]
     if not isinstance(function, ast.FunctionDef) or function.name != method.__name__:
         return method
     function.decorator_list = []
     if real:
-        # Bind the REAL conversion locally, leaving every call in place. This
-        # avoids a context lookup per operand without mutating module globals.
-        if "r32" in method.__code__.co_varnames:
+        # Only fold expressions with explicit REAL operands and assignment.
+        # Bind primitives locally, without modifying the source module.
+        bindings["r32"] = _accelerator.rounded
+        Real().visit(function)
+        variables = set(method.__code__.co_varnames) | (set(method.__code__.co_names) - {"r32"})
+        if variables.intersection(bindings):
             return method
-        function.args.posonlyargs.insert(0, ast.copy_location(ast.arg(arg="r32"), function))
+        function.args.posonlyargs[:0] = [
+            ast.copy_location(ast.arg(arg=name), function) for name in bindings
+        ]
     else:
         Native().visit(function)
     ast.increment_lineno(tree, first - 1)
@@ -191,7 +244,7 @@ def _native_kernel(method, *, real=False):
     code = next(c for c in module.co_consts if getattr(c, "co_name", None) == method.__name__)
     native = FunctionType(code, method.__globals__, method.__name__, method.__defaults__)
     native.__kwdefaults__ = method.__kwdefaults__
-    return partial(native, _accelerator.rounded) if real else native
+    return partial(native, *bindings.values()) if real else native
 
 
 def soil_kernel(method):

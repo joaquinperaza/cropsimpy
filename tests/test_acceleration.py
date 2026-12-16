@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from cropsimpy.core import acceleration, fortran, precision
+from cropsimpy.core.precision import rounded as r32
 from cropsimpy.crops import utils
 from cropsimpy.crops.crgro import _power
 
@@ -127,3 +128,73 @@ def test_real_kernel_retains_integer_fields_and_source_free_fallback(monkeypatch
         assert precision._native_kernel(original, real=True) is original
     finally:
         precision._use_real.reset(token)
+
+
+@precision.soil_kernel
+def _layer_math(a, b):
+    return (
+        r32(r32(a) + r32(b)),
+        r32(r32(a) - r32(b)),
+        r32(r32(a) * r32(b)),
+        r32(r32(a) / r32(b)),
+        r32(r32(r32(a) * r32(b)) - r32(1.00000003)),
+    )
+
+
+def test_real_layer_expressions_round_operands_and_result(monkeypatch):
+    monkeypatch.setattr(precision, "crop_real", lambda: True)
+    pairs = [(1.0 + 2**-25, 1.0 - 2**-26), (7, 3), (True, 2), (1.0, 3), (-0.0, -1.0)]
+    rng = random.Random(48)
+    pairs.extend((rng.random(), rng.random()) for _ in range(2000))
+    for a, b in pairs:
+        expected = _layer_math.__wrapped__(a, b)
+        actual = _layer_math(a, b)
+        assert tuple(map(_bits, actual)) == tuple(map(_bits, expected))
+        assert tuple(map(type, actual)) == tuple(map(type, expected))
+    with pytest.raises(ZeroDivisionError):
+        _layer_math(1.0, 1e-90)
+
+
+def test_soil_power_and_daycent_diffusion_follow_portable_real(monkeypatch):
+    from types import SimpleNamespace
+
+    from cropsimpy.soil import ghg
+
+    rng = random.Random(4864)
+    monkeypatch.setattr(precision, "crop_real", lambda: True)
+    cases = [(2.0**-140, 0.5), (-0.0, 0.5), (0.1, 20.5), (1e10, -5.9)]
+    cases.extend((2 ** rng.uniform(-140, 120), rng.uniform(-4, 4)) for _ in range(5000))
+    for x, exponent in cases:
+        assert _bits(precision.power(x, exponent)) == _bits(_power.pow_real(x, exponent))
+    # Even with positive DUL, REAL porosity minus DUL can round to 1.
+    # Defer to the portable denominator check in a degenerate layer.
+    singular = SimpleNamespace(nlayr=1, dul=[0.0, 1.0e-8], poros=[0.0, 1.0])
+    with pytest.raises(ZeroDivisionError):
+        ghg.daycent_diffusivity([0.0, 0.0], singular)
+    samples = []
+    for _ in range(150):
+        limits = [0.0] + [rng.uniform(0.1, 0.45) for _ in range(20)]
+        poros = [0.0] + [rng.uniform(0.46, 0.7) for _ in range(20)]
+        water = [0.0] + [rng.uniform(0, poros[i]) for i in range(1, 21)]
+        water[1:4] = [0.0, limits[2], poros[3]]
+        soil = SimpleNamespace(nlayr=20, dul=limits, poros=poros)
+        samples.append((soil, water, ghg.daycent_diffusivity(water, soil)))
+    monkeypatch.setattr(ghg, "native", None)
+    monkeypatch.setattr(precision, "_accelerator", None)
+    for soil, water, result in samples:
+        assert result == ghg.daycent_diffusivity.__wrapped__(water, soil)
+
+
+def test_century_transfers_and_cancellation_follow_portable_real(monkeypatch):
+    from cropsimpy.soil.century import decomposition as dec
+
+    monkeypatch.setattr(precision, "crop_real", lambda: True)
+    rng = random.Random(1234)
+    flow = acceleration.native.eflow_real if acceleration.ENABLED else dec.eflow_c
+    for i in range(3000):
+        pool = rng.uniform(0.1, 10000.0)
+        ratio = [1.0e-7, 1.0e-6, 10.0, 50.0][i % 4]
+        args = (pool, pool / 30, ratio, rng.random(), -99.0 if i % 2 else rng.random())
+        assert flow(*args) == dec.eflow_c.__wrapped__(*args)
+        terms = (pool, rng.random(), -pool, 1.0e-6)
+        assert dec._ssum(*terms) == dec._ssum_python(*terms)

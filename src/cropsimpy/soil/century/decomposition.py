@@ -18,6 +18,7 @@ Fortran source: ``Soil/CENTURY_OrganicMatter/DECRAT_C.for``, ``CE_RATIO_C.for``,
 from typing import TYPE_CHECKING
 
 from cropsimpy.core import precision
+from cropsimpy.core.acceleration import native
 from cropsimpy.core.fortran import single
 from cropsimpy.core.precision import rounded as r32
 from cropsimpy.core.precision import soil_kernel
@@ -39,6 +40,11 @@ def _ssum(*terms: float) -> float:
     for term in terms[1:]:
         total = single(total + term)
     return total
+
+
+_ssum_python = _ssum
+if native is not None:
+    _ssum = native.sum_real
 
 
 @soil_kernel
@@ -300,6 +306,7 @@ def litdec_c(c: "Century", layer: int) -> None:
     ``SOM2`` is that of a local array that the Fortran never sets (``CES2L``, zero): no N flows
     with it, and no N is mineralized from it.
     """
+    flow = native.eflow_real if native is not None and precision.crop_real() else eflow_c
     n_elems = c.n_elems
     fix = c.fix
     lay = layer
@@ -343,7 +350,7 @@ def litdec_c(c: "Century", layer: int) -> None:
         c.co2fmet[SRFC] = r32(r32(tcflow) * r32(fix.co2met[SRFC]))
         c.cfmets1[SRFC] = r32(r32(tcflow) - r32(c.co2fmet[SRFC]))
         if r32(n_elems) > 0:
-            c.efmets1[SRFC], c.immmets1[SRFC], c.mnrmets1[SRFC] = eflow_c(
+            c.efmets1[SRFC], c.immmets1[SRFC], c.mnrmets1[SRFC] = flow(
                 metabc[SRFC], metabe[SRFC], c.ces1[SRFC], c.cfmets1[SRFC], c.co2fmet[SRFC]
             )
 
@@ -373,11 +380,11 @@ def litdec_c(c: "Century", layer: int) -> None:
         c.cfstrs1[SRFC] = r32(r32(c.cfstrs1[SRFC]) - r32(c.co2fstr[SRFC][NONLIG]))
 
         if r32(n_elems) > 0:
-            c.efstrs1[SRFC], c.immstrs1[SRFC], c.mnrstrs1[SRFC] = eflow_c(
+            c.efstrs1[SRFC], c.immstrs1[SRFC], c.mnrstrs1[SRFC] = flow(
                 strucc[SRFC], struce[SRFC], c.ces1[SRFC], c.cfstrs1[SRFC],
                 c.co2fstr[SRFC][NONLIG],
             )  # fmt: skip
-            c.efstrs2[SRFC], c.immstrs2[SRFC], c.mnrstrs2[SRFC] = eflow_c(
+            c.efstrs2[SRFC], c.immstrs2[SRFC], c.mnrstrs2[SRFC] = flow(
                 strucc[SRFC], struce[SRFC], ces2l_local, c.cfstrs2[SRFC], c.co2fstr[SRFC][LIG]
             )
 
@@ -389,7 +396,7 @@ def litdec_c(c: "Century", layer: int) -> None:
         c.co2fmet[lay] = r32(r32(tcflow) * r32(fix.co2met[SOIL]))
         c.cfmets1[lay] = r32(r32(tcflow) - r32(c.co2fmet[lay]))
         if r32(n_elems) > 0:
-            c.efmets1[lay], c.immmets1[lay], c.mnrmets1[lay] = eflow_c(
+            c.efmets1[lay], c.immmets1[lay], c.mnrmets1[lay] = flow(
                 metabc[lay], metabe[lay], c.ces1[lay], c.cfmets1[lay], c.co2fmet[lay]
             )
 
@@ -420,10 +427,10 @@ def litdec_c(c: "Century", layer: int) -> None:
         c.cfstrs1[lay] = r32(r32(c.cfstrs1[lay]) - r32(c.co2fstr[lay][NONLIG]))
 
         if r32(n_elems) > 0:
-            c.efstrs1[lay], c.immstrs1[lay], c.mnrstrs1[lay] = eflow_c(
+            c.efstrs1[lay], c.immstrs1[lay], c.mnrstrs1[lay] = flow(
                 strucc[lay], struce[lay], c.ces1[lay], c.cfstrs1[lay], c.co2fstr[lay][NONLIG]
             )
-            c.efstrs2[lay], c.immstrs2[lay], c.mnrstrs2[lay] = eflow_c(
+            c.efstrs2[lay], c.immstrs2[lay], c.mnrstrs2[lay] = flow(
                 strucc[lay], struce[lay], ces2l_local, c.cfstrs2[lay], c.co2fstr[lay][LIG]
             )
 
@@ -437,6 +444,7 @@ def somdec_c(c: "Century", layer: int) -> None:
     ``SOM1``. The surface takes the decomposition factor, the effect of texture and the respired
     fraction of the top layer.
     """
+    flow = native.eflow_real if native is not None and precision.crop_real() else eflow_c
     n_elems = c.n_elems
     fix = c.fix
     lay = layer
@@ -488,7 +496,7 @@ def somdec_c(c: "Century", layer: int) -> None:
         c.co2fs1[SRFC] = r32(r32(tcflow) * r32(c.co2s1[1]))
         c.cfs1s2[SRFC] = r32(r32(tcflow) - r32(c.co2fs1[SRFC]))
         if r32(n_elems) > 0:
-            c.efs1s2[SRFC], c.imms1s2[SRFC], c.mnrs1s2[SRFC] = eflow_c(
+            c.efs1s2[SRFC], c.imms1s2[SRFC], c.mnrs1s2[SRFC] = flow(
                 som1c[SRFC], som1e[SRFC], c.ces21[SRFC], c.cfs1s2[SRFC], c.co2fs1[SRFC]
             )
 
@@ -502,10 +510,10 @@ def somdec_c(c: "Century", layer: int) -> None:
         c.cfs1s3[lay] = r32(r32(tcflow) * r32(c.s1s3[lay]))
         c.cfs1s2[lay] = r32(r32(r32(tcflow) - r32(c.co2fs1[lay])) - r32(c.cfs1s3[lay]))
         if r32(n_elems) > 0:
-            c.efs1s2[lay], c.imms1s2[lay], c.mnrs1s2[lay] = eflow_c(
+            c.efs1s2[lay], c.imms1s2[lay], c.mnrs1s2[lay] = flow(
                 som1c[lay], som1e[lay], c.ces21[lay], c.cfs1s2[lay], c.co2fs1[lay]
             )
-            c.efs1s3[lay], c.imms1s3[lay], c.mnrs1s3[lay] = eflow_c(
+            c.efs1s3[lay], c.imms1s3[lay], c.mnrs1s3[lay] = flow(
                 som1c[lay], som1e[lay], c.ces3[lay], c.cfs1s3[lay], RDUMMY
             )
 
@@ -520,10 +528,10 @@ def somdec_c(c: "Century", layer: int) -> None:
             c.cfs2s3[lay] = r32(r32(tcflow) * r32(c.s2s3[lay]))
             c.cfs2s1[lay] = r32(r32(r32(tcflow) - r32(c.co2fs2[lay])) - r32(c.cfs2s3[lay]))
             if r32(n_elems) > 0:
-                c.efs2s1[lay], c.imms2s1[lay], c.mnrs2s1[lay] = eflow_c(
+                c.efs2s1[lay], c.imms2s1[lay], c.mnrs2s1[lay] = flow(
                     som2c[lay], som2e[lay], c.ces1[lay], c.cfs2s1[lay], c.co2fs2[lay]
                 )
-                c.efs2s3[lay], c.imms2s3[lay], c.mnrs2s3[lay] = eflow_c(
+                c.efs2s3[lay], c.imms2s3[lay], c.mnrs2s3[lay] = flow(
                     som2c[lay], som2e[lay], c.ces3[lay], c.cfs2s3[lay], RDUMMY
                 )
 
@@ -536,7 +544,7 @@ def somdec_c(c: "Century", layer: int) -> None:
             c.co2fs3[lay] = r32(r32(tcflow) * r32(fix.co2s3))
             c.cfs3s1[lay] = r32(r32(tcflow) - r32(c.co2fs3[lay]))
             if r32(n_elems) > 0:
-                c.efs3s1[lay], c.imms3s1[lay], c.mnrs3s1[lay] = eflow_c(
+                c.efs3s1[lay], c.imms3s1[lay], c.mnrs3s1[lay] = flow(
                     som3c[lay], som3e[lay], c.ces1[lay], c.cfs3s1[lay], c.co2fs3[lay]
                 )
 

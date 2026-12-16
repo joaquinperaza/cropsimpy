@@ -16,6 +16,7 @@ Fortran source: ``Soil/GHG/Denit_Ceres.for`` (``Denit_Ceres``), ``Soil/GHG/GHG_m
 from collections.abc import Sequence
 
 from cropsimpy.core import precision
+from cropsimpy.core.acceleration import native
 from cropsimpy.core.fortran import NL, single
 from cropsimpy.core.precision import rounded as r32
 from cropsimpy.core.precision import soil_kernel
@@ -162,7 +163,13 @@ def daycent_diffusivity(sw: Sequence[float], soilprop: SoilProp) -> list[float]:
     dul = soilprop.dul
     poros = soilprop.poros
     dd0 = [0.0] * (NL + 1)
+    fast = native.diffusivity if native is not None and precision.crop_real() else None
     for layer in range(1, soilprop.nlayr + 1):
+        if fast is not None:
+            result = fast(sw[layer], dul[layer], poros[layer])
+            if result is not None:
+                dd0[layer] = result
+                continue
         # Inter-aggregate porosity
         poroser = r32(r32(poros[layer]) - r32(dul[layer]))
         pfc = r32(

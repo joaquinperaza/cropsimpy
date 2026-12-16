@@ -6,6 +6,7 @@ a formatted ``WRITE`` leaves of it. These helpers reproduce those cases.
 """
 
 from array import array
+from functools import lru_cache
 from math import isinf, isnan
 
 from .acceleration import native
@@ -70,6 +71,9 @@ def anint(value: float) -> float:
 # and a value is reproduced only if it is written as gfortran writes it.
 
 
+# Daily balance tables repeat the same values and field widths across
+# layers. Bound the cache and retain only immutable formatted strings.
+@lru_cache(maxsize=2048)
 def f_fmt(value: float, width: int, decimals: int) -> str:
     """Write a number as ``Fw.d`` does: right-justified, ``*`` when it does not fit.
 
