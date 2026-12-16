@@ -1,0 +1,13 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "cropsimpy-assistant",
+  "main": "worker.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "ratelimits": [
+    { "name": "CLIENT_LIMIT", "namespace_id": "664301", "simple": { "limit": 6, "period": 60 } },
+    { "name": "UPSTREAM_LIMIT", "namespace_id": "664302", "simple": { "limit": 15, "period": 60 } }
+  ]
+}

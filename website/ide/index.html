@@ -11,6 +11,9 @@
     <link rel="icon" href="icon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="../_runtime/monaco/vs/editor/editor.main.css" />
     <link rel="stylesheet" href="ide.css" />
+    <link rel="stylesheet" href="inputs.css" />
+    <link rel="stylesheet" href="input-forms.css" />
+    <link rel="stylesheet" href="assistant.css" />
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <script type="module" src="app.js"></script>
   </head>
@@ -56,6 +59,8 @@
             <button type="button" class="menu-button" data-menu="view">View</button>
             <div class="menu-items" data-menu-items="view" hidden>
               <button type="button" data-command="showWelcome">Examples and home</button>
+              <button type="button" data-command="showInputs">Input editors</button>
+              <button type="button" data-command="toggleAssistant">Toggle Cropy</button>
               <button type="button" data-command="showHelp">Help</button>
               <button type="button" data-command="showAbout">About cropsimpy</button>
               <hr />
@@ -78,6 +83,11 @@
           <button type="button" class="stop-button" data-command="stop" title="Stop the run" disabled>
             <span aria-hidden="true">■</span> Stop
           </button>
+          <button type="button" class="title-button" id="assistant-toggle" data-command="toggleAssistant"
+                  aria-label="Toggle Cropy" aria-expanded="false" aria-controls="assistant" title="Cropy, the cropsimpy assistant">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3q1 8 9 9-8 1-9 9-1-8-9-9 8-1 9-9zM19 2v6m-3-3h6" /></svg>
+            <span class="label">Cropy</span>
+          </button>
           <button type="button" class="title-button title-icon-button" data-command="toggleTheme" title="Light or dark theme">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z" /></svg>
           </button>
@@ -97,6 +107,10 @@
           <button type="button" class="activity" data-command="showWelcome" title="Examples and home">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z" /></svg>
             <span>Examples</span>
+          </button>
+          <button type="button" class="activity" data-command="showInputs" title="Input editors">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg>
+            <span>Inputs</span>
           </button>
           <button type="button" class="activity" data-command="showHelp" title="Help">
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -145,7 +159,16 @@
         <div id="sash-sidebar" class="sash sash-vertical" role="separator" aria-orientation="vertical"></div>
 
         <section id="workbench">
-          <div id="tabs" role="tablist"></div>
+          <div id="tab-strip">
+            <div id="tabs" role="tablist"></div>
+            <div id="editor-modes" role="group" aria-label="Editor mode" hidden>
+              <button type="button" class="text-mode" title="View source text">Text</button>
+              <button type="button" class="form-mode" title="Open the visual editor">Form</button>
+            </div>
+            <button type="button" id="show-panel" class="icon-button" data-command="togglePanel" title="Show output panel (Ctrl+J)" aria-label="Show output panel" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 14h18"/></svg>
+            </button>
+          </div>
           <div id="editor-area">
             <div id="editor"></div>
             <div id="page" class="page" hidden></div>
@@ -168,6 +191,7 @@
             <div id="tables" class="panel-body" data-panel-body="tables" hidden></div>
           </section>
         </section>
+        <aside id="assistant" aria-label="Cropy, the cropsimpy assistant" hidden></aside>
       </div>
 
       <footer id="statusbar">

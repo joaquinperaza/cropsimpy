@@ -16,6 +16,7 @@ on:
     paths:
       - 'desktop/**'
       - 'website/ide/**'
+      - 'website/configure_preview.py'
       - 'website/runtime/webrun*.py'
       - 'src/cropsimpy/**'
       - '.github/workflows/desktop.yml'
@@ -63,6 +64,8 @@ jobs:
           node node_modules/electron/install.js
       - name: Stage native Python, installed cropsimpy and offline UI
         run: python prepare.py
+      - name: Test the IDE and assistant without external requests
+        run: node --test ../website/test_gemini.mjs ../website/test_console.mjs ../website/test_workspace_zip.mjs
       - name: Test the bundled interpreter
         shell: python
         run: |
@@ -77,6 +80,10 @@ jobs:
           else
             npm start -- --smoke-test
           fi
+      - name: Set the public Cropy service URL
+        env:
+          GEMINI_PROXY_URL: ${{ vars.GEMINI_PROXY_URL }}
+        run: python ../website/configure_preview.py build/site/ide
       - name: Package desktop installer
         run: npm run dist
       - name: Check packaged CPython and installer

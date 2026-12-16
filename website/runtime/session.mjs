@@ -55,11 +55,12 @@ export class Session {
     const sitePackages = pyodide.runPython("import sysconfig; sysconfig.get_paths()['purelib']");
     pyodide.unpackArchive(await this.load(this.runtime.wheel), "wheel", { extractDir: sitePackages });
     pyodide.FS.mkdirTree(SUPPORT);
-    for (const name of ["webrun.py", "webrun_backend.py"]) {
+    for (const name of ["webrun.py", "webrun_backend.py", "webrun_inputs.py"]) {
       pyodide.FS.writeFile(`${SUPPORT}/${name}`, await this.load(name));
     }
     pyodide.runPython(`import sys; sys.path.insert(0, ${JSON.stringify(SUPPORT)})`);
     this.webrun = pyodide.pyimport("webrun");
+    this.inputs = pyodide.pyimport("webrun_inputs");
     this.findImports = pyodide.pyimport("pyodide.code").find_imports;
     this.webrun.setup((kind, payload) => this.#show(kind, payload), this.interruptBuffer ?? undefined);
 
@@ -219,6 +220,13 @@ export class Session {
     }
     const deleted = Object.keys(files).filter((path) => !(path in after));
     return { seconds, changed, deleted };
+  }
+
+  async input({ request }) {
+    await this.start();
+    const result = JSON.parse(this.inputs.edit_json(JSON.stringify(request)));
+    if (result.error) throw new Error(result.error);
+    return result.value;
   }
 
   async #jedi(method, { code, line, column, filename }) {

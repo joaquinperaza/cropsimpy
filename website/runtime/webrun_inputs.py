@@ -1,0 +1,512 @@
+"""Cropsimpy input editors shared by the web and desktop IDEs.
+
+Only data crosses this interface. The path is a label for format detection, never a path to
+open. DSSAT readers get a private scratch file, regardless of the workspace or current cell.
+"""
+
+import json
+import math
+import re
+from calendar import isleap
+from dataclasses import is_dataclass
+from datetime import date
+from functools import cache
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from typing import get_args, get_origin, get_type_hints
+
+from cropsimpy.core.dates import expand_year
+from cropsimpy.io import filex, sol, wth
+from cropsimpy.management import Experiment
+from cropsimpy.soil import Soil, SoilLayer
+from cropsimpy.weather import Weather, WeatherDay
+
+MODELS = {"soil": Soil, "weather": Weather, "experiment": Experiment}
+LEVELS = {
+    "cu": "cultivars",
+    "fl": "fields",
+    "sa": "soil_analyses",
+    "ic": "initial_conditions",
+    "mp": "plantings",
+    "mi": "irrigations",
+    "mf": "fertilizers",
+    "mr": "residues",
+    "mc": "chemicals",
+    "mt": "tillages",
+    "me": "environments",
+    "mh": "harvests",
+    "sm": "simulation_controls",
+}
+
+
+def _starter(kind, text):
+    if kind == "experiment":
+        # The IDE supplies the chosen FileX from its bundled, offline examples.
+        if not text:
+            raise ValueError("Choose an example to start the experiment.")
+        return _read(kind, text)
+    if kind == "soil":
+        return Soil(
+            id="UYDE260001",
+            source="Example",
+            texture="L",
+            depth=100,
+            description="Sample loam",
+            country="Uruguay",
+            lat=-34,
+            long=-57,
+            salb=0.13,
+            slu1=6,
+            sldr=0.5,
+            slro=73,
+            slnf=1,
+            slpf=1,
+            layers=[
+                SoilLayer(
+                    slb=base,
+                    slll=ll,
+                    sdul=ul,
+                    ssat=sat,
+                    srgf=root,
+                    ssks=ks,
+                    sbdm=density,
+                    sloc=carbon,
+                    slcl=clay,
+                    slsi=40,
+                    slhw=6.5,
+                )
+                for base, ll, ul, sat, root, ks, density, carbon, clay in (
+                    (20, 0.12, 0.27, 0.46, 1.0, 2.5, 1.30, 1.8, 20),
+                    (50, 0.14, 0.29, 0.44, 0.7, 1.8, 1.40, 1.0, 24),
+                    (100, 0.16, 0.30, 0.42, 0.3, 1.2, 1.45, 0.5, 27),
+                )
+            ],
+        )
+    days = [
+        WeatherDay(date(2026, 1, 1), srad=22, tmax=28, tmin=16, rain=0),
+        WeatherDay(date(2026, 1, 2), srad=18, tmax=26, tmin=17, rain=5),
+        WeatherDay(date(2026, 1, 3), srad=24, tmax=29, tmin=16, rain=0),
+    ]
+    return Weather(
+        insi="UYDE",
+        title="Example station",
+        lat=-34,
+        long=-57,
+        elev=50,
+        tav=17,
+        amp=13,
+        refht=2,
+        wndht=2,
+        days=days,
+        ends=[days[-1].date],
+    )
+
+
+def _json_object(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("Duplicate JSON keys would overwrite input data.")
+    return obj
+
+
+@cache
+def _hints(cls):
+    return get_type_hints(cls)
+
+
+def _types(value, hint, path):
+    # JsonMixin converts dates and rejects unknown keys, but accepts wrong scalar types.
+    if get_origin(hint) is list:
+        if not isinstance(value, list):
+            raise ValueError(f"{path} must be a list.")
+        (item,) = get_args(hint)
+        for i, row in enumerate(value, 1):
+            _types(row, item, f"{path} row {i}")
+        return
+    if type(None) in get_args(hint):
+        if value is None:
+            return
+        hint = get_args(hint)[0]
+    if is_dataclass(hint):
+        if not isinstance(value, dict):
+            raise ValueError(f"{path} must be an object.")
+        for key, child in _hints(hint).items():
+            if key in value:
+                _types(value[key], child, f"{path}.{key}")
+    elif hint in (float, int):
+        if type(value) not in (int, float) or not math.isfinite(value):
+            raise ValueError(f"{path} must be a finite number.")
+        if hint is int and type(value) is not int:
+            raise ValueError(f"{path} must be an integer.")
+    elif hint in (str, date) and not isinstance(value, str):
+        raise ValueError(f"{path} must be text.")
+
+
+def _decode(kind, data):
+    if kind == "soil" and isinstance(data, dict) and "profiles" in data:
+        if set(data) != {"profiles"} or not isinstance(data["profiles"], list):
+            raise ValueError("A soil collection must contain only a profiles list.")
+        _types(data["profiles"], list[Soil], "profiles")
+        return [Soil.from_dict(item) for item in data["profiles"]]
+    model = MODELS[kind]
+    _types(data, model, kind)
+    return model.from_dict(data)
+
+
+def _encode(model):
+    if isinstance(model, list):
+        return {"profiles": [profile.to_dict() for profile in model]}
+    return model.to_dict()
+
+
+def _required(value, name):
+    if not value or not value.strip() or value.strip() == "-99":
+        raise ValueError(f"Enter a {name}.")
+
+
+def _validate(model):
+    if isinstance(model, (Soil, list)):
+        profiles = model if isinstance(model, list) else [model]
+        if not profiles or len({p.id for p in profiles}) != len(profiles):
+            raise ValueError("Provide at least one profile and a unique ID for each soil.")
+        for soil in profiles:
+            _required(soil.id, "soil ID")
+            if not soil.layers:
+                raise ValueError(f"Soil {soil.id} needs at least one layer.")
+            top = 0
+            for layer in soil.layers:
+                if layer.slb <= top:
+                    raise ValueError(f"Soil {soil.id} layer depths must increase from zero.")
+                top = layer.slb
+                water = [v for v in (layer.slll, layer.sdul, layer.ssat) if v is not None]
+                if water != sorted(water) or any(v < 0 or v > 1 for v in water):
+                    raise ValueError(
+                        f"Soil {soil.id} at {top:g} cm needs 0 ≤ SLLL ≤ SDUL ≤ SSAT ≤ 1."
+                    )
+    elif isinstance(model, Weather):
+        _required(model.insi, "weather station code")
+        if not (-90 <= model.lat <= 90 and -180 <= model.long <= 180):
+            raise ValueError("Enter valid station coordinates in decimal degrees.")
+        if not model.days:
+            raise ValueError("Enter at least one day of weather.")
+        previous = date.min
+        for day in model.days:
+            if day.date <= previous:
+                raise ValueError("Weather dates must be unique and in increasing order.")
+            previous = day.date
+            if day.tmin is not None and day.tmax is not None and day.tmin > day.tmax:
+                raise ValueError(f"{day.date} minimum temperature exceeds the maximum.")
+            if all(getattr(day, key) is None for key in wth._DAILY_FIELDS):
+                raise ValueError(f"Enter weather measurements for {day.date}.")
+    else:
+        _required(model.name, "name for the experiment")
+        if not model.treatments or not model.fields or not model.cultivars or not model.plantings:
+            raise ValueError(
+                "An experiment needs treatments, fields, cultivars and planting details."
+            )
+        for code, section in LEVELS.items():
+            records = getattr(model, section)
+            levels = {record.level for record in records}
+            if len(levels) != len(records) or any(n < 1 for n in levels):
+                raise ValueError(f"Use unique positive levels in {section.replace('_', ' ')}.")
+            for t in model.treatments:
+                level = getattr(t, code)
+                if t.n < 1 or (level and level not in levels):
+                    raise ValueError(
+                        f"Check treatment {t.n} and its {code.upper()} level ({level})."
+                    )
+
+
+def _unknown(names):
+    if names:
+        raise ValueError(f"Unsupported column {min(names).upper()}. Use the text editor.")
+
+
+def _check_tables(kind, text):
+    """Reject malformed numbers the permissive DSSAT readers would turn into missing values."""
+    daily = False
+    columns = []
+    for number, line in enumerate(text.splitlines(), 1):
+        if not line.strip() or line.startswith("!"):
+            continue
+        if line.startswith(("*", "$")):
+            if daily:
+                raise ValueError("Only one weather station can be edited in a WTH file.")
+            columns = []
+            continue
+        if line.startswith("@"):
+            if kind == "weather":
+                daily = bool(columns)
+                columns = wth._columns(line, wth._DAILY if daily else wth._STATION)
+            else:
+                columns = [] if "SITE" in line.upper() else sol._columns(line)
+            names = [key for key, _, _ in columns]
+            if len(names) != len(set(names)):
+                raise ValueError(f"Duplicate columns on line {number}.")
+            continue
+        if daily:
+            code = line[:7] if line[:7].isdigit() else line[:5]
+            if (
+                not code.isdigit()
+                or len(code) < 5
+                or not 1 <= int(code[-3:]) <= 365 + isleap(expand_year(int(code)) // 1000)
+            ):
+                raise ValueError(f"Invalid weather date on line {number}.")
+        for key, start, end in columns:
+            if not key or key == "insi" or key in sol._TEXT:
+                continue
+            cell = line[start:end].strip()
+            if cell:
+                try:
+                    if not math.isfinite(float(cell)):
+                        raise ValueError
+                except ValueError:
+                    raise ValueError(f"Check {key.upper()} on line {number}.") from None
+
+
+def _check_headers(kind, text):
+    """DSSAT readers deliberately skip some columns. Never silently discard them on save."""
+    headers = [line for line in text.splitlines() if line.startswith("@")]
+    if kind == "weather":
+        if len(headers) != 2:
+            raise ValueError("Expected one station and one daily weather table.")
+        station, days = [h[1:].upper().split("!")[0].split() for h in headers]
+        if not days or days[0].strip(".") != "DATE":
+            raise ValueError("Expected a DATE column in the weather table.")
+        _unknown({key.rstrip(".") for key in station} - wth._STATION.keys())
+        _unknown({key.rstrip(".") for key in days[1:]} - wth._DAILY.keys())
+        if not {"insi", "lat", "long"} <= {wth._STATION.get(key.rstrip(".")) for key in station}:
+            raise ValueError("Weather headers must include station code, latitude and longitude.")
+        if not set(wth._REQUIRED) <= {wth._DAILY.get(key.rstrip(".")) for key in days}:
+            raise ValueError("Weather headers must include SRAD, TMAX, TMIN and RAIN.")
+    elif kind == "soil":
+        for header in headers:
+            columns = [key for key, _, _ in sol._columns(header)]
+            if columns and columns[0] == "site":
+                _unknown(set(columns) - {"site", "country", "lat", "long", "scs", "family"})
+            else:
+                names = sol._TIER1 + sol._TIER2 + sol._TIER3 if "slb" in columns else sol._PROFILE
+                _unknown(set(columns) - set(names))
+    else:
+        section = ""
+        for line in text.splitlines():
+            if line.startswith(("*", "$")):
+                section = line[1:6].upper()
+                if section not in filex._SECTIONS and section not in {
+                    "EXP.D",
+                    "GENER",
+                    "TREAT",
+                    "CHEMI",
+                    "ENVIR",
+                }:
+                    raise ValueError(f"Unsupported section {line[:40]}. Use the text editor.")
+            elif line.startswith("@"):
+                names = [name for name, _ in filex._columns(line)]
+                if section in ("GENER", "EXP.D"):
+                    names[0] = names[0].lstrip("@")
+                    _unknown(set(names) - {""} - _hints(filex.General).keys())
+                elif section == "TREAT":
+                    _unknown(set(names[1:]) - _hints(filex.Treatment).keys())
+                elif section in ("CHEMI", "ENVIR"):
+                    header = (
+                        filex._CHEMICAL_HEADER if section == "CHEMI" else filex._ENVIRONMENT_HEADER
+                    )
+                    _unknown(set(names[1:]) - {name for name, _ in filex._columns(header)})
+                elif section == "SIMUL":
+                    if names == ["@", "automatic", "management"]:
+                        continue
+                    groups = filex._kinds(filex.SimulationControls)
+                    if len(names) < 2 or not is_dataclass(groups.get(names[1])):
+                        raise ValueError(f"Unsupported simulation header {line[:30]}.")
+                    _unknown(set(names[2:]) - _hints(groups[names[1]]).keys())
+                elif section in filex._SECTIONS:
+                    _, cls, *extra = filex._SECTIONS[section]
+                    allowed = set(_hints(cls))
+                    if extra:
+                        allowed.update(_hints(extra[-1]))
+                    _unknown(set(names[1:]) - allowed)
+
+
+def _read(kind, text):
+    text = text.removeprefix("\ufeff").split("\x1a", 1)[0]
+    _check_headers(kind, text)
+    if kind in ("soil", "weather"):
+        _check_tables(kind, text)
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "input"
+        path.write_bytes(text.encode("utf-8"))
+        try:
+            if kind == "soil":
+                # Parse in a single pass, including every profile, even in a large collection.
+                profiles = [sol._parse(block) for block in sol._blocks(path)]
+                return profiles[0] if len(profiles) == 1 else profiles
+            if kind == "weather":
+                weather = Weather.from_wth(path)
+                if weather.sources[0].nonsequential:
+                    raise ValueError("Weather dates must be in increasing order.")
+                return weather
+            return Experiment.from_filex(path)
+        except ValueError as error:
+            raise ValueError(str(error).replace(str(path), "Input")) from None
+
+
+def _write(model):
+    if isinstance(model, list):
+        return "\n".join(profile.to_sol() for profile in model)
+    if isinstance(model, Soil):
+        return model.to_sol()
+    if isinstance(model, Weather):
+        return model.to_wth()
+    return model.to_filex()
+
+
+def _comments(original, replacement):
+    """Keep full-line comments near their original rows when rewriting a changed block."""
+    lines = replacement.splitlines(keepends=True)
+    for i, line in enumerate(original.splitlines(keepends=True)):
+        if line.startswith("!"):
+            lines.insert(i, line if line.endswith("\n") else line + "\n")
+    return "".join(lines)
+
+
+def _preserve(kind, original, before, after):
+    """Keep untouched profile and experiment sections verbatim, including their comments."""
+    if before == after:
+        return original
+    newline = "\r\n" if "\r\n" in original else "\n"
+    content, marker, tail = original.replace("\r\n", "\n").partition("\x1a")
+    bom = "\ufeff" if content.startswith("\ufeff") else ""
+    content = content.removeprefix(bom)
+    if kind == "soil":
+        # The title, provenance and following notes are distinct from the first profile.
+        parts = re.split(r"(?im)(?=^\*(?!soil))", content)
+        profiles = before if isinstance(before, list) else [before]
+        edits = after if isinstance(after, list) else [after]
+        if len(parts) != len(profiles) + 1 or len(edits) != len(profiles):
+            raise ValueError("Keep all soil profiles when editing a collection.")
+        text = parts[0] + "".join(
+            raw if old == new else _comments(raw, new.to_sol() + "\n")
+            for raw, old, new in zip(parts[1:], profiles, edits, strict=True)
+        )
+    elif kind == "experiment":
+
+        def sections(text):
+            return re.split(r"(?m)(?=^[*$])", text)
+
+        raw = sections(content)
+        old = {part[1:6].upper(): part for part in sections(before.to_filex())[1:]}
+        new = {part[1:6].upper(): part for part in sections(after.to_filex())[1:]}
+        # Preserve section order from the source, and append any newly created sections.
+        result = [raw[0]]
+        for block in raw[1:]:
+            name = block[1:6].upper()
+            replacement = new.pop(name, "")
+            result.append(block if old.get(name) == replacement else _comments(block, replacement))
+        text = "".join(result + list(new.values()))
+    else:
+        text = _comments(content, after.to_wth())
+    return (bom + text + marker + tail).replace("\n", newline)
+
+
+def _difference(left, right, path="input"):
+    """Name the field that a fixed-width DSSAT column would truncate or round."""
+    if isinstance(left, dict) and isinstance(right, dict):
+        for key, value in left.items():
+            if value != right.get(key):
+                return _difference(value, right.get(key), f"{path}.{key}")
+    if isinstance(left, list) and isinstance(right, list):
+        for index, (a, b) in enumerate(zip(left, right), 1):
+            if a != b:
+                return _difference(a, b, f"{path} row {index}")
+    return path
+
+
+def edit(request):
+    action = request.get("action")
+    if action not in {"parse", "new", "format"}:
+        raise ValueError("Unknown input editor action.")
+    kind = request.get("kind")
+    path = request.get("path", "").lower()
+    text = request.get("text") or ""
+    fmt = request.get("format") or ("json" if path.endswith(".json") else "dssat")
+    data = request.get("data")
+    json_source = text.lstrip("\ufeff \r\n\t").startswith("{")
+    if action == "parse" and (fmt == "json" or json_source):
+        fmt = "json"
+        data = json.loads(text.removeprefix("\ufeff"), object_pairs_hook=_json_object)
+    if not kind or (kind == "json" and action == "parse"):
+        if isinstance(data, dict):
+            if "layers" in data or "profiles" in data:
+                kind = "soil"
+            elif "days" in data:
+                kind = "weather"
+            elif "treatments" in data:
+                kind = "experiment"
+        elif path.endswith(".sol"):
+            kind = "soil"
+        elif path.endswith((".wth", ".wtg")):
+            kind = "weather"
+        elif re.search(r"\.[a-z]{2}x$", path):
+            kind = "experiment"
+    if kind not in MODELS or fmt not in {"json", "dssat"}:
+        raise ValueError("Expected a cropsimpy soil, weather or experiment input.")
+
+    if action == "new":
+        model = _starter(kind, text)
+    elif action == "parse" and fmt == "dssat":
+        model = _read(kind, text)
+    else:
+        model = _decode(kind, data)
+    _validate(model)
+    if action == "format" and kind == "weather":
+        if len(model.ends) <= 1 and (model.ends or fmt == "dssat"):
+            model.ends = [model.days[-1].date]
+        elif fmt == "dssat":
+            raise ValueError("This series spans several weather files. Keep it as JSON.")
+    value = {"kind": kind, "format": fmt, "data": _encode(model)}
+    if action == "parse":
+        return value
+
+    if fmt == "json":
+        value["text"] = (
+            json.dumps(value["data"], indent=2, ensure_ascii=False, allow_nan=False) + "\n"
+        )
+    else:
+        if kind == "soil":
+            for profile in model if isinstance(model, list) else [model]:
+                if profile.id.upper().startswith("SOIL"):
+                    raise ValueError(
+                        "Use an ID that does not start with SOIL, a reserved DSSAT header."
+                    )
+                if len(profile.id.encode()) > 10:
+                    raise ValueError(
+                        "DSSAT input.id is limited to 10 bytes. Shorten it or use JSON."
+                    )
+        if text and not json_source:
+            original = model if action == "new" else _read(kind, text)
+            value["text"] = _preserve(kind, text, original, model)
+        else:
+            value["text"] = _write(model)
+        reread = _encode(_read(kind, value["text"]))
+        if value["data"] != reread:
+            key = _difference(value["data"], reread)
+            raise ValueError(
+                f"DSSAT cannot represent {key} exactly. Adjust the value or save as JSON."
+            )
+    return value
+
+
+def reply(request):
+    """Return a worker reply. Do not expose a Python traceback for an invalid draft."""
+    try:
+        value = edit(request)
+        # Native stdout is JSON too. Neither runtime can deliver Infinity or NaN to the IDE.
+        json.dumps(value, allow_nan=False)
+        return {"value": value}
+    except Exception as error:  # noqa: BLE001 - the next input request must still be usable
+        return {"error": str(error) or "Invalid input."}
+
+
+def edit_json(request):
+    """Pyodide receives and returns strings, never source code or workspace objects."""
+    return json.dumps(reply(json.loads(request)), ensure_ascii=False)

@@ -55,7 +55,7 @@ def prepare_site():
     shutil.copytree(ROOT / "website/data", files, dirs_exist_ok=True)
     for filename in ["LICENSE", "NOTICE"]:
         shutil.copy2(ROOT / filename, NATIVE / filename)
-    for filename in ["webrun.py", "webrun_backend.py"]:
+    for filename in ["webrun.py", "webrun_backend.py", "webrun_inputs.py"]:
         shutil.copy2(ROOT / "website/runtime" / filename, NATIVE / filename)
     for filename in ["runner.py", "session_packages.py"]:
         shutil.copy2(HERE / filename, NATIVE / filename)

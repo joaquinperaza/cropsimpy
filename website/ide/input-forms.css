@@ -1,0 +1,263 @@
+/* All form widgets inherit the IDE palette. Keep wide data tables inside their
+   own scroller so opening the assistant never pushes the page off screen. */
+.if-form {
+  --if-tint: color-mix(in srgb, var(--accent) 11%, var(--bg));
+  --if-ink: color-mix(in srgb, var(--accent) 65%, var(--fg-strong));
+  --if-line: color-mix(in srgb, var(--fg) 22%, var(--bg));
+  container-type: inline-size;
+  max-width: 1120px;
+  min-width: 0;
+  margin-inline: auto;
+  padding-bottom: 30px;
+  font-size: 13px;
+}
+
+.if-form, .if-content, .if-section, .if-group, .if-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.if-section {
+  gap: 13px;
+  min-width: 0;
+}
+
+.if-section + .if-section {
+  border-top: 1px solid var(--border);
+  padding-top: 19px;
+  margin-top: 4px;
+}
+
+.if-section h3, .if-section h4 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  color: var(--fg-strong);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -.015em;
+}
+
+.if-section h3 svg {
+  width: 19px;
+  height: 19px;
+  color: var(--if-ink);
+}
+
+.if-section h4 { font-size: 14px; }
+.if-group { gap: 8px; }
+.if-note, .if-stats { margin: 0; color: var(--fg-muted); line-height: 1.5; }
+.if-note { font-size: 12.5px; }
+.if-stats { margin-top: -9px; font-variant-numeric: tabular-nums; }
+.if-error { color: var(--error); }
+
+.if-row, .if-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.if-row:has(> label) { align-items: end; }
+.if-grow { flex: 1 1 235px; min-width: 0; }
+.if-editor { gap: 10px; }
+.if-editor > .if-row > .if-row { margin-left: auto; gap: 4px; }
+.if-editor > .if-row > .if-add { margin-left: auto; }
+.if-editor > .if-row:has(> .if-row) > .if-add { margin-left: 0; }
+.if-editor > .if-row > .if-row > select { width: auto; }
+.if-nav { gap: 3px; }
+
+.if-form .if-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 5px 11px;
+  line-height: 1.25;
+  border: 1px solid var(--if-line);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.if-form .if-nav .if-button {
+  min-height: 30px;
+  background: transparent;
+  border-color: transparent;
+  color: var(--fg-muted);
+  padding: 4px 9px;
+}
+
+.if-form .if-button:enabled:hover {
+  background: var(--bg-hover);
+  color: var(--fg-strong);
+}
+
+.if-form .if-button.if-add,
+.if-form .if-nav .if-button[aria-pressed="true"] {
+  background: var(--if-tint);
+  color: var(--if-ink);
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--bg));
+}
+
+.if-form .if-button.if-add:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, var(--bg));
+}
+
+.if-form .if-button:disabled { opacity: .42; cursor: default; }
+.if-form .if-button.if-link {
+  min-height: 24px;
+  padding: 0 4px;
+  color: var(--if-ink);
+  border: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.if-form .if-button.if-delete {
+  width: 28px;
+  min-height: 27px;
+  padding: 0;
+  font-size: 19px;
+  line-height: 1;
+  border-color: transparent;
+  color: var(--fg-muted);
+  background: transparent;
+}
+
+.if-form :is(.if-delete, .if-danger):enabled:hover {
+  color: var(--error);
+  background: color-mix(in srgb, var(--error) 9%, var(--bg));
+}
+
+.if-form label, .if-control, .if-grid { min-width: 0; }
+.if-form label { display: flex; flex-direction: column; gap: 5px; font-weight: 500; }
+.if-control { display: block; }
+.if-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: 11px 16px;
+}
+
+.if-wide { grid-column: span 2; }
+.if-label { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 6px; }
+.if-label small, .if-table small {
+  color: var(--fg-muted);
+  font-size: 11.5px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.if-form :is(input, select, textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: 33px;
+  padding: 5px 8px;
+  border: 1px solid var(--if-line);
+  border-radius: 5px;
+  color: var(--fg-strong);
+  background: var(--bg-input);
+  font: inherit;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.if-form select { text-overflow: ellipsis; }
+.if-form textarea { resize: vertical; margin-block: 8px; }
+.if-form :is(input, select, textarea):hover { border-color: var(--fg-muted); }
+.if-form :is(input, select, textarea, button, summary):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.if-form :is(input, select):invalid {
+  border-color: var(--error);
+  box-shadow: inset 0 -1px var(--error);
+}
+
+.if-more > summary {
+  cursor: pointer;
+  width: fit-content;
+  color: var(--fg-muted);
+  font-weight: 500;
+}
+
+.if-more > summary:hover { color: var(--fg-strong); }
+.if-more[open] > summary { color: var(--fg); margin-bottom: 10px; }
+.if-scroll {
+  position: relative;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  scrollbar-width: thin;
+}
+
+.if-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: left;
+  font-size: 13px;
+}
+
+.if-table :is(td, th) {
+  background: var(--bg);
+  border-right: 1px solid var(--border);
+  padding: 0;
+}
+.if-table td { min-width: 82px; border-top: 1px solid var(--border); }
+.if-table td.if-num { min-width: 70px; }
+.if-table th {
+  background: var(--table-head);
+  color: var(--fg);
+  padding: 8px 9px;
+  font-size: 12px;
+  font-weight: 600;
+  vertical-align: top;
+  line-height: 1.25;
+}
+.if-table th small { display: block; margin-top: 3px; }
+.if-table :is(th, td):first-child { position: sticky; left: 0; z-index: 1; }
+.if-table .if-action {
+  min-width: 34px;
+  width: 34px;
+  text-align: center;
+  border-right: 0;
+}
+
+.if-table td:has([type="date"]) { min-width: 144px; }
+.if-table tbody tr:is(:hover, :focus-within) td { background: var(--if-tint); }
+.if-table .if-control input {
+  background: transparent;
+  border-radius: 0;
+  border-color: transparent;
+  min-height: 34px;
+  padding: 5px 8px;
+}
+.if-table .if-control input:focus { background: var(--bg-input); outline-offset: -2px; }
+.if-table .if-control input:invalid { border-color: var(--error); }
+
+@container (max-width: 630px) {
+  .if-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .if-wide { grid-column: auto; }
+  .if-editor > .if-row > .if-row { margin-left: 0; }
+  .if-form .if-nav .if-button { padding-inline: 7px; }
+}
+
+@container (max-width: 355px) {
+  .if-grid { grid-template-columns: minmax(0, 1fr); }
+  .if-row .if-grow { flex-basis: 100%; }
+  .if-editor > .if-row > .if-add { margin-left: 0; }
+  .if-form .if-button { padding-inline: 7px; }
+}

@@ -20,8 +20,10 @@ const types = {
 };
 const site = path.join(__dirname, "build", "site");
 const resources = path.join(app.isPackaged ? process.resourcesPath : path.join(__dirname, "build"), "native");
+const { endpoint } = JSON.parse(require("node:fs").readFileSync(path.join(site, "ide", "assistant-config.json"), "utf8"));
+const chatOrigin = endpoint ? new URL(endpoint).origin : "";
 const policy = [
-  "default-src 'none'", "script-src 'self'", "worker-src 'self' blob:", "connect-src 'self'",
+  "default-src 'none'", "script-src 'self'", "worker-src 'self' blob:", `connect-src 'self' https://generativelanguage.googleapis.com ${chatOrigin}`,
   "img-src 'self' data: blob:", "style-src 'self' 'unsafe-inline'", "font-src 'self' data:",
   "frame-src 'none'", "object-src 'none'", "base-uri 'none'", "form-action 'none'",
 ].join("; ");

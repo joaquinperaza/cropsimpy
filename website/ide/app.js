@@ -3,6 +3,8 @@
  * the native CPython adapter in python.js. Only the web app handles incoming links.
  */
 
+import { inputTabs } from "./input-tabs.js";
+import { createAssistant } from "./assistant.js";
 import { Python } from "./python.js";
 import { appendOutput } from "./console.js";
 import { icon } from "./icons.js";
@@ -65,6 +67,8 @@ print(f"Grain yield: {result.summary['HWAM']:.0f} kg/ha")
 const app = document.getElementById("app");
 const settings = loadSettings();
 let workspace;
+let inputs;
+let assistant;
 let monaco;
 let editor;
 let runtime = { files: [], packages: [] };
@@ -123,16 +127,28 @@ function applyTheme() {
   monaco?.editor.setTheme(theme === "light" ? "vs" : "vs-dark");
 }
 
+function panelAvailable() {
+  return !!activeTab?.model && !activeTab.form;
+}
+
 function applyLayout() {
   app.classList.toggle("no-sidebar", settings.sidebar === false);
-  app.classList.toggle("no-panel", settings.panel === false);
+  const available = panelAvailable();
+  app.classList.toggle("no-panel", !available || settings.panel === false);
+  document.getElementById("show-panel").hidden = !available || settings.panel !== false;
+  document.querySelectorAll('[data-command="togglePanel"]').forEach(button => button.disabled = !available);
+  document.querySelectorAll('[data-command="runFile"],[data-command="runSelection"]').forEach(button => {
+    button.disabled = !available || python.state === "running" || activeTab.model.getLanguageId() !== "python";
+  });
+  const inInputs = activeTab?.kind === "inputs" || !!activeTab?.form;
+  document.querySelector('.activity[data-command="showInputs"]').classList.toggle("active", inInputs);
   if (settings.sidebarWidth) {
     app.style.setProperty("--sidebar-width", `${settings.sidebarWidth}px`);
   }
   if (settings.panelHeight) {
     app.style.setProperty("--panel-height", `${settings.panelHeight}px`);
   }
-  document.querySelector('[data-view="explorer"]').classList.toggle("active", settings.sidebar !== false);
+  document.querySelector('[data-view="explorer"]').classList.toggle("active", !inInputs && settings.sidebar !== false);
   editor?.layout();
 }
 
@@ -581,11 +597,13 @@ async function renamePath(path) {
 }
 
 async function movePath(from, to) {
+  await saveAll();
   const target = await workspace.rename(from, to);
   for (const tab of tabs) {
     if (tab.path && (tab.path === from || tab.path.startsWith(`${from}/`))) {
       const renamed = target + tab.path.slice(from.length);
       if (tab.model) {
+        tab.form = null;
         const value = tab.model.getValue();
         const view = tab === activeTab ? editor.saveViewState() : tab.view;
         tab.model.dispose();
@@ -666,6 +684,7 @@ async function importWorkspace(file, { shared = false, firstVisit = false, signa
   }
 
   await workspace.replace(files);
+  assistant.reset();
   // A received snapshot is independent of any file this tab previously published.
   if (shared) drive.detachDrive();
   else disconnectWorkspace();
@@ -815,6 +834,8 @@ function createModel(path, value) {
     if (!tab) {
       return;
     }
+    tab.parsing = null;
+    inputs?.refresh(tab, 450);
     if (!tab.dirty) {
       tab.dirty = true;
       renderTabs();
@@ -831,12 +852,16 @@ async function saveTab(tab) {
   if (!tab?.model || !tab.dirty) {
     return;
   }
-  tab.dirty = false;
+  const version = tab.model.getVersionId();
   await workspace.write(tab.path, tab.model.getValue());
+  if (!tab.model.isDisposed() && tab.model.getVersionId() === version) tab.dirty = false;
   renderTabs();
 }
 
 async function saveAll() {
+  for (const tab of tabs) {
+    if (tab.form?.dirty) await inputs.save(tab);
+  }
   await Promise.all(tabs.filter((tab) => tab.dirty).map(saveTab));
 }
 
@@ -878,14 +903,19 @@ function openPage(kind) {
 }
 
 function activate(tab) {
-  if (activeTab?.model && activeTab !== tab) {
+  if (activeTab?.model && !activeTab.form && activeTab !== tab) {
     activeTab.view = editor.saveViewState();
   }
-  activeTab = tab;
   const page = document.getElementById("page");
+  if (activeTab?.form && !page.hidden) activeTab.form.scroll = page.scrollTop;
+  activeTab = tab;
+  applyLayout();
+  inputs.refresh(tab);
+  assistant.refresh();
   const editorNode = document.getElementById("editor");
-  if (tab.model) {
+  if (tab.model && !tab.form) {
     page.hidden = true;
+    page.replaceChildren();
     editorNode.hidden = false;
     editor.setModel(tab.model);
     if (tab.view) {
@@ -897,8 +927,9 @@ function activate(tab) {
   } else {
     editorNode.hidden = true;
     page.hidden = false;
-    page.replaceChildren(renderPage(tab));
-    page.scrollTop = 0;
+    editor.setModel(null);
+    page.replaceChildren(tab.form?.root ?? renderPage(tab));
+    page.scrollTop = tab.form?.scroll ?? 0;
     document.getElementById("language-status").textContent = "";
     document.getElementById("cursor-status").textContent = "";
   }
@@ -915,7 +946,10 @@ function activate(tab) {
   storeSettings();
 }
 
-function closeTab(tab, focusNext = true) {
+async function closeTab(tab, focusNext = true) {
+  if (focusNext && tab.form?.dirty) {
+    if (!await ask(`Discard unsaved form edits to ${tab.path}?`, null, { ok: "Discard" })) return;
+  }
   const index = tabs.indexOf(tab);
   if (index < 0) {
     return;
@@ -945,11 +979,11 @@ function renderTabs() {
   strip.replaceChildren(
     ...tabs.map((tab) => {
       const title =
-        tab.kind === "welcome" ? "Home" : tab.kind === "help" ? "Help" : tab.kind === "about" ? "About" : tab.kind === "preview" ? `▦ ${baseName(tab.path)}` : baseName(tab.path);
+        tab.kind === "welcome" ? "Home" : tab.kind === "inputs" ? "Inputs" : tab.kind === "help" ? "Help" : tab.kind === "about" ? "About" : tab.kind === "preview" ? `▦ ${baseName(tab.path)}` : baseName(tab.path);
       const node = element(
         "div",
         {
-          class: `tab${tab === activeTab ? " active" : ""}${tab.dirty ? " dirty" : ""}`,
+          class: `tab${tab === activeTab ? " active" : ""}${tab.dirty || tab.form?.dirty ? " dirty" : ""}`,
           role: "tab",
           title: tab.path ?? title,
           "aria-selected": String(tab === activeTab),
@@ -983,12 +1017,15 @@ function renderTabs() {
 
 async function reloadChangedFiles(paths) {
   for (const tab of tabs) {
-    if (!tab.model || !paths.includes(tab.path) || tab.dirty) {
+    if (!tab.model || !paths.includes(tab.path) || tab.dirty || tab.form?.dirty) {
       continue;
     }
     const text = workspace.readText(tab.path);
     if (text !== null && text !== tab.model.getValue()) {
+      const wasForm = !!tab.form;
+      tab.form = null;
       tab.model.pushEditOperations([], [{ range: tab.model.getFullModelRange(), text }], () => null);
+      if (wasForm && activeTab === tab) activate(tab);
       tab.dirty = false;
     }
   }
@@ -998,6 +1035,7 @@ async function reloadChangedFiles(paths) {
 /* Pages: home (examples), help, previews --------------------------------------------------- */
 
 function renderPage(tab) {
+  if (tab.kind === "inputs") return inputs.home();
   if (tab.kind === "welcome") {
     return renderWelcome();
   }
@@ -1412,8 +1450,8 @@ function setBadge(panel, count) {
   badge.textContent = count || "";
 }
 
-function showPanel(name) {
-  settings.panel = true;
+function showPanel(name, reveal = true) {
+  if (reveal && panelAvailable()) settings.panel = true;
   settings.panelTab = name;
   applyLayout();
   for (const tab of document.querySelectorAll(".panel-tab")) {
@@ -1510,7 +1548,12 @@ async function runCode(code, filename, fresh) {
     logInfo("A run is in progress: wait for it to end, or stop it.");
     return;
   }
-  await saveAll();
+  try {
+    await saveAll();
+  } catch (error) {
+    await ask(error.message);
+    return;
+  }
   lastRunFile = filename;
   const before = { figures: figureCount };
   let tables = 0;
@@ -1616,9 +1659,8 @@ function setupPython() {
     document.querySelectorAll('[data-command="stop"]').forEach((button) => {
       button.disabled = !running;
     });
-    document.querySelectorAll(".run-button").forEach((button) => {
-      button.disabled = running;
-    });
+    applyLayout();
+    if (detail.state === "ready") inputs?.refresh(activeTab);
     clearInterval(runTimer);
     if (running) {
       runStarted = runStarted || performance.now();
@@ -1827,12 +1869,14 @@ const commands = {
     document.getElementById("upload-input").click();
   },
   async save() {
+    if (activeTab?.form) return attempt(() => inputs.save(activeTab));
     if (activeTab?.model) {
       activeTab.dirty = true;
       await saveTab(activeTab);
     }
   },
-  downloadFile() {
+  async downloadFile() {
+    if (activeTab?.form && await attempt(() => inputs.save(activeTab)) === null) return;
     if (activeTab?.path) {
       if (activeTab.model) {
         download(baseName(activeTab.path), activeTab.model.getValue(), "text/plain");
@@ -1842,8 +1886,7 @@ const commands = {
     }
   },
   async downloadWorkspace() {
-    await saveAll();
-    downloadFolder("");
+    if (await attempt(saveAll) !== null) downloadFolder("");
   },
   shareDrive,
   importWorkspace() {
@@ -1853,6 +1896,7 @@ const commands = {
   async restoreData() {
     const confirmed = await ask("Put back the example files of data/ as they were distributed? Changes you made to them are lost.");
     if (confirmed) {
+      if (await attempt(saveAll) === null) return;
       await seedData();
       await reloadChangedFiles(workspace.files().filter((path) => path.startsWith("data/")));
       renderTree();
@@ -1870,6 +1914,7 @@ const commands = {
         closeTab(tab, false);
       }
     }
+    assistant.reset();
     await workspace.clear();
     disconnectWorkspace();
     await seedData();
@@ -1879,7 +1924,7 @@ const commands = {
     openPage("welcome");
   },
   runFile() {
-    if (!activeTab?.model) {
+    if (!panelAvailable()) {
       logInfo("Open a Python file to run it.");
       return;
     }
@@ -1890,7 +1935,7 @@ const commands = {
     runCode(activeTab.model.getValue(), activeTab.path, true);
   },
   runSelection() {
-    if (!activeTab?.model || activeTab.model.getLanguageId() !== "python") {
+    if (!panelAvailable() || activeTab.model.getLanguageId() !== "python") {
       return;
     }
     const selection = editor.getSelection();
@@ -1914,6 +1959,13 @@ const commands = {
     python.restart();
     logInfo("Python restarted.");
   },
+  showInputs() {
+    if (innerWidth <= 720) settings.sidebar = false;
+    openPage("inputs");
+  },
+  toggleAssistant() {
+    assistant.toggle();
+  },
   showWelcome() {
     openPage("welcome");
   },
@@ -1929,6 +1981,7 @@ const commands = {
     storeSettings();
   },
   togglePanel() {
+    if (!panelAvailable()) return;
     settings.panel = settings.panel === false;
     applyLayout();
     storeSettings();
@@ -2149,9 +2202,18 @@ async function main() {
   applyTheme();
   registerLanguages();
   createEditor();
+  inputs = inputTabs({ workspace, python, tabs, active: () => activeTab, activate, openFile, ask, attempt,
+    renderTabs, saveTab, editor, upload: commands.openFromComputer });
+  assistant = createAssistant({ workspace, tabs, active: () => activeTab, editor, inputs, isText });
+  window.addEventListener("beforeunload", (event) => {
+    if (tabs.some(tab => tab.form?.dirty)) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+  });
 
   for (const item of settings.tabs ?? []) {
-    if (item === "welcome" || item === "help" || item === "about") {
+    if (item === "welcome" || item === "inputs" || item === "help" || item === "about") {
       tabs.push({ id: item, kind: item });
     } else if (workspace.isFile(item)) {
       openFile(item, { activateTab: false });
@@ -2165,7 +2227,7 @@ async function main() {
   if (firstVisit && workspace.isFile("main.py")) {
     openFile("main.py", { activateTab: false });
   }
-  showPanel(settings.panelTab ?? "console");
+  showPanel(settings.panelTab ?? "console", false);
   if (!consoleNode().childElementCount) {
     consoleNode().append(
       element("div", { class: "console-empty", text: "Output of your code appears here. Run a file with Ctrl+Enter." }),
@@ -2173,7 +2235,12 @@ async function main() {
   }
   document.getElementById("plots").append(element("div", { class: "panel-empty", text: "Figures appear here when your code calls plt.show(), or when it ends with figures open." }));
   document.getElementById("tables").append(element("div", { class: "panel-empty", text: "Tables appear here when your code calls display(table)." }));
-  workspace.addEventListener("change", () => renderTree());
+  workspace.addEventListener("change", () => {
+    renderTree();
+    if (activeTab?.kind === "inputs") {
+      document.getElementById("page").replaceChildren(inputs.home());
+    }
+  });
   app.classList.remove("loading");
   app.inert = false;
   editor.layout();

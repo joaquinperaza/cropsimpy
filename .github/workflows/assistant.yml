@@ -1,0 +1,85 @@
+name: Cropy assistant
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'assistant/**'
+      - 'website/ide/gemini.js'
+      - '.github/workflows/assistant.yml'
+  pull_request:
+    paths:
+      - 'assistant/**'
+      - 'website/ide/gemini.js'
+      - '.github/workflows/assistant.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: assistant
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+      WRANGLER_HIDE_BANNER: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm test
+      - run: npm run check
+      - name: Check that a Cloudflare account is configured
+        id: cloudflare
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [[ "$CLOUDFLARE_ACCOUNT_ID" =~ [^[:space:]] && "$CLOUDFLARE_API_TOKEN" =~ [^[:space:]] ]]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Deployment skipped. See assistant/README.md for Cloudflare setup." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Deploy Cropy with a secret binding
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.cloudflare.outputs.configured == 'true'
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          GEMINI_APIKEYS: ${{ secrets.GEMINI_APIKEYS }}
+        shell: python
+        run: |
+          import json, os, re, subprocess, sys, tempfile
+          from pathlib import Path
+
+          summary = Path(os.environ["GITHUB_STEP_SUMMARY"])
+          keys = [s.strip() for s in os.environ.pop("GEMINI_APIKEYS", "").splitlines() if s.strip()]
+          if not keys:
+              summary.write_text("Deployment skipped. Configure GEMINI_APIKEYS in repository secrets.")
+              sys.exit(0)
+
+          # Keep the plaintext binding outside the checkout. Wrangler receives only the path.
+          with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as directory:
+              path = Path(directory, "secrets.json")
+              path.write_text(json.dumps({"GEMINI_APIKEYS": "\n".join(keys)}))
+              process = subprocess.run(
+                  ["./node_modules/.bin/wrangler", "deploy", "--secrets-file", str(path)],
+                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+              )
+          # Never emit provider diagnostics, which can include request details.
+          if process.returncode:
+              sys.exit("Cloudflare deployment failed. Check Workers Scripts edit access and the Workers subdomain.")
+          url = re.search(r"https://cropsimpy-assistant\.[a-z0-9-]+\.workers\.dev(?=[/\s]|$)", process.stdout)
+          if not url:
+              sys.exit("Could not verify the Worker URL. Check the deployment in Cloudflare.")
+          summary.write_text(
+              f"Set the repository variable `GEMINI_PROXY_URL` to `{url[0]}/chat` and rebuild the IDE."
+          )

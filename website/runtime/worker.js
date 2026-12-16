@@ -11,6 +11,7 @@
  *   {type: "init", interruptBuffer}              a SharedArrayBuffer to interrupt a run
  *   {type: "start"}                              load Python now
  *   {type: "examples", id}                       the example files, for a new workspace
+ *   {type: "input", id, request}                 read or write a model input
  *   {type: "complete" | "help" | "signatures", id, code, line, column}
  *
  * Messages it sends: status, output, figure, table, done (with the files a run changed),
@@ -18,7 +19,7 @@
  */
 
 import { loadPyodide } from "./pyodide/pyodide.mjs";
-import { Session } from "./session.mjs";
+import { Session } from "./session.mjs?v=3";
 
 const BASE = new URL("./", self.location.href);
 
@@ -55,7 +56,7 @@ async function handle(message) {
     } else if (type === "examples") {
       const files = await session.exampleFiles();
       self.postMessage({ type: "reply", id, value: files });
-    } else if (type === "complete" || type === "help" || type === "signatures") {
+    } else if (type === "input" || type === "complete" || type === "help" || type === "signatures") {
       self.postMessage({ type: "reply", id, value: await session[type](message) });
     }
   } catch (error) {

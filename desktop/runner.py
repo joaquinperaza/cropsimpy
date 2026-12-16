@@ -33,6 +33,7 @@ sys.path.insert(0, str(SUPPORT))
 if SUPPORT != HERE:
     sys.path.insert(0, str(HERE))
 webrun = importlib.import_module("webrun")
+inputs = importlib.import_module("webrun_inputs")
 packages = importlib.import_module("session_packages")
 
 EDITOR = {
@@ -258,6 +259,8 @@ class Session:
                 )
             else:
                 self.send("done", id=ident, **result)
+        elif kind == "input":
+            self.send("reply", id=ident, **inputs.reply(message.get("request")))
         elif kind in EDITOR:
             try:
                 filename = message.get("filename")

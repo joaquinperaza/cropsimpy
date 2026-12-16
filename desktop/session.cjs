@@ -57,7 +57,7 @@ function startSession(resources, post) {
     }
   }
   function send(message) {
-    if (closed || !["run", "complete", "help", "signatures"].includes(message.type)) return;
+    if (closed || !["run", "input", "complete", "help", "signatures"].includes(message.type)) return;
     try {
       if (message.type === "run") {
         message.files = Object.fromEntries(Object.entries(message.files).map(([key, bytes]) =>

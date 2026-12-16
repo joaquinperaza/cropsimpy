@@ -91,12 +91,51 @@ replace browser-specific imports such as `micropip`, `js` and `pyodide` with loc
 
 ## Using the editor
 
-- **The bar on the left** opens your files (**Files**), the examples (**Examples**), the help
-  (**Help**) and the information about cropsimpy (**About**).
+- **The bar on the left** opens **Files**, **Examples**, **Inputs**, **Help** and **About**.
 - **Run** runs the file open in the editor. **Stop** interrupts it and may restart Python.
 - In the **Web IDE**, **Share** saves a copy on your Google Drive and copies a link to the workspace.
-- **The panel at the bottom** shows what the code prints (**Console**), its figures (**Plots**)
-  and its tables (**Tables**).
+- **The bottom panel** shows **Console**, **Plots** and **Tables**. It hides on Home,
+  Inputs and forms. The IDE remembers whether you had it open in the text editor.
+
+## Edit simulation inputs
+
+Open **Inputs** and select a file under **Workspace inputs**, or start from sample
+data with **New soil**, **New weather** or **New experiment**. For an experiment,
+pick a crop first. Keep the suggested extension or use `.json`.
+
+In a text tab, **Form** appears when the IDE recognizes a valid soil (`.SOL`),
+weather (`.WTH`), experiment (FileX, such as `.WHX`) or cropsimpy JSON file.
+Edit soil layers, paste daily weather or adjust planting, irrigation and fertilizer.
+If treatments share a level, choose **Make a copy** to change it for just one treatment.
+
+**Save** checks the draft and updates the file. **Revert** discards unsaved edits.
+**Text** saves and returns to the source, where you can edit fields the form omits.
+DSSAT columns have fixed widths, so some values may need fewer digits.
+
+## Ask Cropy
+
+Choose **Cropy** to open or close the cropsimpy assistant on the right. Cropy uses Google Gemini.
+If you see **Connect Cropy**, get a personal key from [Google AI Studio](https://aistudio.google.com/apikey).
+Paste it into the key field and choose **Use for this session**. The IDE sends your key only to
+Google, keeps it in memory and forgets it on reload. Select **Forget key** to remove it sooner.
+When shared access is configured, you can skip this step.
+
+Ask a question
+on its own, or check **Include** to share an excerpt of your file, selection or form.
+Click a form field to focus the excerpt on its record. You can attach two read-only references. Check **Preview context** before sending.
+Large tables are sampled, so select specific rows in **Text** if needed.
+
+**Send** shares your question, recent chat and chosen excerpts with Google. On the
+free tier, Google uses inputs and replies to improve its products, and human reviewers
+may read them. **Keep credentials, personal information and confidential data out of chat.**
+
+Review any proposed change, then choose **Apply edit** or **Discard**. A form edit
+changes one draft value. Choose **Save** to write it. Cropy cannot run your code.
+
+Shared access uses a common quota. A personal key uses your own Google project’s quota. If it runs out, try again later. Under
+[Google’s terms](https://ai.google.dev/gemini-api/terms), the assistant is for
+professional or business use by adults (18+) in [supported regions](https://ai.google.dev/gemini-api/docs/available-regions).
+The free service excludes the European Economic Area, Switzerland and the UK.
 
 ## Examples
 
@@ -123,7 +162,7 @@ in the Web IDE, as a file in the `docs` folder, and runs it there.
 
 ## Files and local storage
 
-The desktop app and each browser keep separate workspaces on your computer. Edits are
+The desktop app and each browser keep separate workspaces on your computer. Text edits are
 saved automatically in the current workspace. **File › Download the workspace** saves
 a local ZIP. **File › Import a workspace** replaces the current workspace with the files
 in the ZIP. Opening a Google Drive link in the Web IDE does the same. The IDE adds no starter files when you reopen it.
@@ -254,7 +293,7 @@ The file appears in the `data` folder, and the code can read it like any other.
 | --- | --- |
 | ++ctrl+enter++ (++cmd+enter++ on a Mac) or ++f5++ | Run the file |
 | ++shift+enter++ | Run the selection, or the line, keeping the variables of the last run |
-| ++ctrl+s++ | Save (files are also saved as you type) |
+| ++ctrl+s++ | Save the file or form (text edits also save as you type) |
 | ++ctrl+o++ | Open a file from your computer |
 | ++ctrl+shift+s++ | Download the file |
 | ++alt+n++ | New file |

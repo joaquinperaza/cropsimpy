@@ -49,3 +49,11 @@ releases receive their own installers. The preview release is created by the
 workflow token and does not trigger the separate PyPI workflow. No publisher
 certificates or notarization credentials are configured. The macOS preview
 uses an ad hoc signature for Apple silicon.
+
+## Cropy
+
+The IDE runs locally without a chat connection. Cropy uses the optional
+[shared service](../assistant/README.md) when the public service URL is configured.
+Shared keys stay on the server. Otherwise a user can supply a personal Gemini API
+key for the current window. Personal keys go directly to Google on submission.
+Neither credentials nor chat history are written to the workspace.
