@@ -71,3 +71,38 @@ def test_godwin_harvest_n_is_an_input_not_initial_litter(
     report = wheat.organic_n_balance["season"].splitlines()
     (line,) = [s for s in report if "N in Harvest Residues from Previous Crop" in s]
     assert float(line.split()[-1]) == harvest_n
+
+
+def test_blank_sequence_title_uses_the_filename_in_run_reports(tmp_path):
+    source = TESTS / "data" / "uyle80_sequence" / "UYLE8002.SQX"
+    path = tmp_path / "UYLECM11.SQX"
+    path.write_bytes(b"*EXP.DETAILS: \n" + source.read_bytes().split(b"\n", 1)[1])
+    experiment = Experiment.from_filex(path)
+    original = experiment.to_filex()
+    weather = Weather.from_wth(SITE / "UYLE8001.WTH", SITE / "UYLE8101.WTH")
+    # Monthly temperature means from the 1966-1992 series at this station.
+    weather.tav, weather.amp = 16.4, 12.5
+    maize, wheat = simulate_sequence(
+        experiment,
+        weather=weather,
+        soil=Soil.from_sol(SITE / "UY.SOL", "WI_PHUY047"),
+        genotypes={
+            "MZ": genotype("MZCER048", experiment.cultivar(1).ingeno),
+            "WH": genotype("WHCER048", "IB0488"),
+        },
+        outputs={
+            "Summary.OUT",
+            "SWBalSum.OUT",
+            "SoilNBalSum.OUT",
+            "SoilNoBal.OUT",
+            "SoilCBalSum.OUT",
+            "MgmtEvent.OUT",
+        },
+    )
+    for run in (maize, wheat):
+        assert run.summary["EXNAME"] == path.stem
+        assert run.run_list["FILEX"] == path.name
+        assert run.carbon_balance_summary["FILEX"] == path.name
+        assert run.water_balance_summary["FILEX"] == path.name
+    assert experiment.name == ""
+    assert experiment.to_filex() == original

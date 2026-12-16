@@ -73,6 +73,7 @@ from cropsimpy.core.phases import Phase
 from cropsimpy.core.simulation import (
     Land,
     SimulationResult,
+    _run_experiment,
     _switches,
     end_run,
     simulation_start,
@@ -174,6 +175,7 @@ class Session:
         ``S``) and ``generated`` the weather generated beforehand of the years of the ensemble
         (``G``). See `simulate_forecast`.
         """
+        experiment = _run_experiment(experiment)
         c = self.control
         c.run += 1
         c.yrdoy = 0

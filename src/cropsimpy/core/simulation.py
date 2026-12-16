@@ -15,6 +15,7 @@ output of the operations).
 """
 
 from collections.abc import Collection, Mapping, Sequence
+from copy import copy
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
@@ -228,6 +229,17 @@ class SimulationResult:
     p_balance_summary: list[dict[str, Any]] = field(default_factory=list)  # SoilPBalSum.OUT
 
 
+def _run_experiment(experiment: Experiment) -> Experiment:
+    """IPEXP reads EXPER and CG from FILEX when the experiment title is blank."""
+    if not experiment.name:
+        source = getattr(experiment, "_source_path", None)
+        if source is not None and source.match("????????.??[Xx]"):
+            # Keep the input object and its FileX serialization unchanged.
+            experiment = copy(experiment)
+            experiment.name = source.stem + source.suffix[1:3]
+    return experiment
+
+
 def simulate(
     experiment: Experiment,
     treatment: int,
@@ -367,6 +379,7 @@ def simulate(
             print(f"{factor:6.2f} {result.summary['PRCM']:6.0f} {result.summary['HWAM']:7.0f}")
         ```
     """
+    experiment = _run_experiment(experiment)
     result = SimulationResult(run=run, trtnum=treatment)
     control = Control(run=run, trtnum=treatment)
     switches = _switches(experiment, treatment, control.rnmode)
