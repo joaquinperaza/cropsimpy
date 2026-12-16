@@ -31,7 +31,7 @@
 #assistant .chat-image button { position: absolute; right: -6px; top: -7px; border-radius: 50%;
   padding: 0; width: 21px; height: 21px; font-size: 16px; line-height: 18px; color: var(--fg-strong);
   box-shadow: 0 1px 3px #0002; }
-.chat-image-error { max-width: 100%; color: var(--error); }
+.chat-image-error { max-width: 100%; }
 .chat-source { display: flex; gap: 5px; align-items: center; cursor: pointer; overflow-wrap: anywhere; }
 .chat-source input { accent-color: var(--accent-strong); }
 .chat-preview summary { cursor: pointer; }
@@ -46,6 +46,14 @@
 #assistant .chat-before { background: color-mix(in srgb, var(--error) 11%, var(--bg)); }
 #assistant .chat-after { background: color-mix(in srgb, var(--accent) 14%, var(--bg)); }
 .chat-status { overflow-wrap: anywhere; }
+#assistant { --chat-warning: #e79c76; }
+[data-theme="light"] #assistant { --chat-warning: #964320; }
+#assistant :is(.chat-warning, .chat-image-error, .chat-image-note, .chat-storage) { color: var(--chat-warning); }
+.chat-warning:empty { display: none; }
+.chat-status > .chat-warning {
+  display: block; padding: 6px 9px; border-inline-start: 3px solid currentColor; border-radius: 4px;
+  background: color-mix(in srgb, var(--chat-warning) 8%, var(--bg-alt)); line-height: 1.45;
+}
 .chat-verification:empty, .chat-files:empty, .chat-status:empty { display: none; }
 .chat-files button { overflow-wrap: anywhere; }
 @media (max-width: 1040px) {

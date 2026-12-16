@@ -12,6 +12,11 @@ import { capture, checkText, excerpt, recentMessages, sensitive } from "./assist
 const button = (text, onclick, title = text) => el("button", { type: "button", text, title, onclick });
 const block = (tag, cls, ...children) => el(tag, { class: cls }, ...children);
 
+// Replacing the text for a retry, a queue update or a success also clears the warning style.
+function showWarning(node, text) {
+  node.replaceChildren(el("span", { class: "chat-warning", text }));
+}
+
 export function createAssistant(params) {
   const { workspace, active, tabs, editor, inputs, isText } = params;
   const endpoint = qwenEndpoint(params.runtime, window.location);
@@ -184,7 +189,7 @@ export function createAssistant(params) {
       const { payload } = context();
       preview.textContent = [payload, ...(payload?.references ?? [])].filter(f => f?.name)
         .map(f => f.name + "\n" + f.text).join("\n\n");
-    } catch (error) { preview.textContent = error.message; }
+    } catch (error) { showWarning(preview, error.message); }
   }
 
   function refresh() {
@@ -250,7 +255,7 @@ export function createAssistant(params) {
         note.textContent = active().form ? "Applied to draft. Save to update the file." : "Applied. Undo in the text editor.";
         showPreview();
       } catch (error) {
-        note.textContent = error.message;
+        showWarning(note, error.message);
         apply.disabled = false;
       }
     });
@@ -289,12 +294,14 @@ export function createAssistant(params) {
   function fileReport(node, files) {
     const report = block("div", "chat-saved");
     report.append(el("strong", { text: files.length ? "Saved in workspace" : "No workspace files changed." }));
+    const missing = el("span", { class: "chat-warning", role: "status" });
     for (const path of files) {
       report.append(button(path, () => {
         if (workspace.isFile(path)) params.openFile(path);
-        else status.textContent = "This file has been moved or removed.";
+        else missing.textContent = "This file has been moved or removed.";
       }, "Open " + path));
     }
+    if (files.length) report.append(missing);
     node.append(report);
     log.scrollTop = log.scrollHeight;
   }
@@ -310,6 +317,7 @@ export function createAssistant(params) {
     if (name === "run_file" || name === "run_python") runningTool = owner;
     return result => {
       if (runningTool === owner) runningTool = null;
+      summary.classList.toggle("chat-warning", result.ok === false);
       summary.textContent = (result.ok === false ? "× " : "✓ ") + title;
       step.append(el("pre", { text: JSON.stringify(result, null, 2) }));
     };
@@ -341,7 +349,7 @@ export function createAssistant(params) {
     try {
       checkText(question);
       request = context();
-    } catch (error) { status.textContent = error.message; return; }
+    } catch (error) { showWarning(status, error.message); return; }
     if (!keys.available || !setup.hidden) return promptKey();
     suggestion?.remove();
     suggestion = null;
@@ -379,6 +387,7 @@ export function createAssistant(params) {
       log.scrollTop = log.scrollHeight;
     } catch (error) {
       if (pending !== controller) return;
+      const cancelled = controller.signal.aborted || error.name === "AbortError";
       if (!steps) {
         questionNode.remove();
         if (!input.value && !photos.items.length) {
@@ -388,15 +397,17 @@ export function createAssistant(params) {
       } else {
         const files = savedFiles();
         const stopped = "Stopped after " + steps + (steps === 1 ? " step." : " steps.");
-        fileReport(message("assistant", stopped), files);
+        const notice = message("assistant", stopped);
+        if (!cancelled) notice.classList.add("chat-warning");
+        fileReport(notice, files);
         // Preserve the request across a failed turn so a follow-up can resume it.
         const note = files.length ? "Saved files " + JSON.stringify(files).slice(0, 1100) : "No workspace files changed.";
         remember(question, [stopped, note, activePath ? "Original file " + JSON.stringify(activePath) : "",
-          controller.signal.aborted ? "Cancelled by the user." : "Task incomplete. Check the workspace before continuing."].join(" "));
+          cancelled ? "Cancelled by the user." : "Task incomplete. Check the workspace before continuing."].join(" "));
       }
-      if (controller.signal.aborted || error.name === "AbortError") status.textContent = "Request stopped.";
+      if (cancelled) status.textContent = "Request stopped.";
       else if (!endpoint && [400, 401, 403, 429].includes(error.status)) promptKey();
-      else status.textContent = error.message;
+      else showWarning(status, error.message);
     } finally {
       if (pending === controller) {
         pending = null;
