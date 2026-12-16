@@ -17,7 +17,7 @@ calls in its ``SEASINIT``, ``OUTPUT`` and ``SEASEND`` phases.
 
 from cropsimpy.core.dates import incyd, yr_doy
 from cropsimpy.core.fortran import f_fmt, i_fmt, single, tab
-from cropsimpy.core.precision import crop_real
+from cropsimpy.core.precision import crop_real, rounded
 from cropsimpy.soil.formats import filex_name, report_text
 
 
@@ -92,7 +92,7 @@ class Wbal:
             record: dict[str, float] = {"YEAR": year, "DOY": doy, "DAS": das}
             record.update(
                 {
-                    "SWTD": self.tswini * 10.0,
+                    "SWTD": rounded(self.tswini * 10.0),
                     "FWTD": flood,
                     "SNOWD": snow,
                     "MWTD": mulchwat,
@@ -169,7 +169,7 @@ class Wbal:
                     "YEAR": year,
                     "DOY": doy,
                     "DAS": das,
-                    "SWTD": tsw * 10.0,
+                    "SWTD": rounded(tsw * 10.0),
                     "FWTD": flood,
                     "SNOWD": snow,
                     "MWTD": mulchwat,
@@ -184,7 +184,7 @@ class Wbal:
                     "ESAD": es,
                     "EPAD": ep,
                     "EFAD": ef,
-                    "TDFD": tdfd * 10.0,
+                    "TDFD": rounded(tdfd * 10.0),
                     "WBAL": wbalan,
                     "CUMWBAL": self.cumwbal,
                 }
@@ -245,20 +245,22 @@ class Wbal:
             text = "!     " + label + i_fmt(year, 5) + "/" + i_fmt(doy, 3, 3)
             return tab(text, 44) + f_fmt(value, 10, 2)
 
+        # WBAL evaluates the unit conversions and CES + CEP as REAL before
+        # the F10.2 edit descriptor rounds the result to hundredths of a mm.
         lines += [
-            dated("Soil H20 (start) on Year/day", yr1, dy1, self.tswini * 10),
-            dated("Soil H20 (final) on Year/day", yr2, dy2, tsw * 10),
+            dated("Soil H20 (start) on Year/day", yr1, dy1, rounded(self.tswini * 10)),
+            dated("Soil H20 (final) on Year/day", yr2, dy2, rounded(tsw * 10)),
             labelled("Effective Irrigation", toteffirr),
             labelled("Precipitation", crain),
             labelled("Water added with new mulch", self.cumreswatadd),
             labelled("Net lateral flow", self.cumnetlatflow),
             labelled("Drainage", tdrain),
-            labelled("Tiledrain flow", tdfc * 10.0),
+            labelled("Tiledrain flow", rounded(tdfc * 10.0)),
             labelled("Runoff", trunof),
             labelled("Mulch evaporation", self.cummulevap),
             labelled("Soil Evaporation", ces),
             labelled("Transpiration", cep),
-            labelled("Total evapotranspiration", ces + cep),
+            labelled("Total evapotranspiration", rounded(ces + cep)),
             labelled("Total potential evapotranspiration", ceo),
         ]
 
@@ -337,11 +339,11 @@ class Wbal:
             "FILEX": filex_name(filex),
             "TN": trtnum,
             "CR": crop,
-            "SWTDi": self.tswini * 10,
+            "SWTDi": rounded(self.tswini * 10),
             "MWTDi": self.mwi,
             "FWTDi": self.floodi,
             "SNOWDi": self.snowi,
-            "SWTD": tsw * 10,
+            "SWTD": rounded(tsw * 10),
             "MWTD": mulchwat,
             "FWTD": max(flood, 0.0),
             "SNOWD": snow,
@@ -353,6 +355,6 @@ class Wbal:
             "EPCM": cep,
             "ROCM": trunof,
             "DRCM": tdrain,
-            "TDFC": tdfc * 10.0,
+            "TDFC": rounded(tdfc * 10.0),
             "CUMWBAL": wbalan,
         }

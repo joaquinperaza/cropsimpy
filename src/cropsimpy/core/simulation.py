@@ -35,7 +35,7 @@ from cropsimpy.core.outputs import (
     wants_csv,
 )
 from cropsimpy.core.phases import Phase
-from cropsimpy.core.precision import add, crop_real, land_precision, total
+from cropsimpy.core.precision import add, crop_real, land_precision, rounded, total
 from cropsimpy.core.reports import Reports, input_messages
 from cropsimpy.crops.crgro.stages import STNAME as SB_STNAME
 from cropsimpy.crops.crgro.stages import TRANSPLANT_STNAME
@@ -2116,9 +2116,9 @@ class Land:
                     "EPCM": self.spam.cep,
                     "ESCM": self.spam.cevap,
                     # The runoff, and the water that went over the bunds (OPWBAL)
-                    "ROCM": self.watbal.trunof + self.floodwat.totbundro,
+                    "ROCM": add(self.watbal.trunof, self.floodwat.totbundro),
                     "DRCM": self.watbal.tdrain,
-                    "SWXM": self.watbal.pesw() * 10.0,
+                    "SWXM": rounded(self.watbal.pesw() * 10.0),
                 }
             )
         self.soil_reports.seasend(self, result)

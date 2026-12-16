@@ -1,10 +1,10 @@
-"""Godwin harvest transfers in La Estanzuela, DSSAT-CSM 4.8.6.004 in Q mode.
+"""Godwin and CENTURY harvest transfers in La Estanzuela, DSSAT-CSM 4.8.6.004 in Q mode.
 
 Each SQX uses a batch with TRTNO=RP=1, SQ=1 then 2 and OP=CO=0. The weather
 and WI_PHUY047 soil come from the IDE data (use WI.SOL in DSSAT). Give the
 station its four-letter code UYLE and the TAV/AMP below in both WTH headers.
-The reference numbers are from the second rows of SoilNBalSum.OUT and
-SoilCBalSum.OUT and the second seasonal report of SoilNoBal.OUT.
+For CENTURY, set MESOM=P in both control blocks. The references are from
+Summary.OUT, SoilNBalSum.OUT, SoilCBalSum.OUT, SWBalSum.OUT and SoilNoBal.OUT.
 """
 
 from pathlib import Path
@@ -21,6 +21,29 @@ TESTS = Path(__file__).parent
 SITE = TESTS.parent / "website" / "data"
 
 
+def _run(experiment, crop, model):
+    weather = Weather.from_wth(SITE / "UYLE8001.WTH", SITE / "UYLE8101.WTH")
+    # Monthly temperature means from the 1966-1992 series at this station.
+    weather.tav, weather.amp = 16.4, 12.5
+    return simulate_sequence(
+        experiment,
+        weather=weather,
+        soil=Soil.from_sol(SITE / "UY.SOL", "WI_PHUY047"),
+        genotypes={
+            crop: genotype(model, experiment.cultivar(1).ingeno),
+            "WH": genotype("WHCER048", "IB0488"),
+        },
+        outputs={
+            "Summary.OUT",
+            "SWBalSum.OUT",
+            "SoilNBalSum.OUT",
+            "SoilNoBal.OUT",
+            "SoilCBalSum.OUT",
+            "MgmtEvent.OUT",
+        },
+    )
+
+
 @pytest.mark.parametrize(
     "filex,crop,model,surface,litter,harvest_n,harvest_c,yield_kg",
     [
@@ -32,25 +55,7 @@ def test_godwin_harvest_n_is_an_input_not_initial_litter(
     filex, crop, model, surface, litter, harvest_n, harvest_c, yield_kg
 ):
     experiment = Experiment.from_filex(TESTS / "data" / "uyle80_sequence" / filex)
-    weather = Weather.from_wth(SITE / "UYLE8001.WTH", SITE / "UYLE8101.WTH")
-    # Monthly temperature means from the 1966-1992 series at this station.
-    weather.tav, weather.amp = 16.4, 12.5
-    prior, wheat = simulate_sequence(
-        experiment,
-        weather=weather,
-        soil=Soil.from_sol(SITE / "UY.SOL", "WI_PHUY047"),
-        genotypes={
-            crop: genotype(model, experiment.cultivar(1).ingeno),
-            "WH": genotype("WHCER048", "IB0488"),
-        },
-        outputs={
-            "Summary.OUT",
-            "SoilNBalSum.OUT",
-            "SoilNoBal.OUT",
-            "SoilCBalSum.OUT",
-            "MgmtEvent.OUT",
-        },
-    )
+    prior, wheat = _run(experiment, crop, model)
     assert [
         (event["DOY"], event["QUANTITY"])
         for event in wheat.management_events
@@ -79,26 +84,7 @@ def test_blank_sequence_title_uses_the_filename_in_run_reports(tmp_path):
     path.write_bytes(b"*EXP.DETAILS: \n" + source.read_bytes().split(b"\n", 1)[1])
     experiment = Experiment.from_filex(path)
     original = experiment.to_filex()
-    weather = Weather.from_wth(SITE / "UYLE8001.WTH", SITE / "UYLE8101.WTH")
-    # Monthly temperature means from the 1966-1992 series at this station.
-    weather.tav, weather.amp = 16.4, 12.5
-    maize, wheat = simulate_sequence(
-        experiment,
-        weather=weather,
-        soil=Soil.from_sol(SITE / "UY.SOL", "WI_PHUY047"),
-        genotypes={
-            "MZ": genotype("MZCER048", experiment.cultivar(1).ingeno),
-            "WH": genotype("WHCER048", "IB0488"),
-        },
-        outputs={
-            "Summary.OUT",
-            "SWBalSum.OUT",
-            "SoilNBalSum.OUT",
-            "SoilNoBal.OUT",
-            "SoilCBalSum.OUT",
-            "MgmtEvent.OUT",
-        },
-    )
+    maize, wheat = _run(experiment, "MZ", "MZCER048")
     for run in (maize, wheat):
         assert run.summary["EXNAME"] == path.stem
         assert run.run_list["FILEX"] == path.name
@@ -106,3 +92,91 @@ def test_blank_sequence_title_uses_the_filename_in_run_reports(tmp_path):
         assert run.water_balance_summary["FILEX"] == path.name
     assert experiment.name == ""
     assert experiment.to_filex() == original
+
+
+@pytest.mark.parametrize(
+    "filex,crop,model,prior_yield,prior_balance,harvest_n,harvest_c,uptake,loss,n_bal,c_bal,w_bal,wheat_yield",
+    [
+        (
+            "UYLE8001.SQX",
+            "SB",
+            "SBGRO048",
+            2260,
+            0.27,
+            18.29,
+            593.47,
+            272.45,
+            58.09,
+            0.00,
+            -0.0735,
+            -0.0033,
+            9168,
+        ),
+        (
+            "UYLE8002.SQX",
+            "MZ",
+            "MZCER048",
+            10277,
+            0.00,
+            97.79,
+            6134.15,
+            217.36,
+            25.31,
+            -0.01,
+            -0.0523,
+            -0.0009,
+            7806,
+        ),
+    ],
+)
+def test_century_harvest_and_fertilized_wheat(
+    filex,
+    crop,
+    model,
+    prior_yield,
+    prior_balance,
+    harvest_n,
+    harvest_c,
+    uptake,
+    loss,
+    n_bal,
+    c_bal,
+    w_bal,
+    wheat_yield,
+):
+    experiment = Experiment.from_filex(TESTS / "data" / "uyle80_sequence" / filex)
+    for control in experiment.simulation_controls:
+        control.methods.mesom = "P"
+    prior, wheat = _run(experiment, crop, model)
+    assert round(prior.summary["HWAM"]) == prior_yield
+    # SoilNoBal_C subtracts last-day senescence. HRes_CGRO transfers it at harvest.
+    # Check DSSAT's reported residual instead of assuming a zero balance.
+    assert round(prior.n_balance["SNBAL"], 2) == prior_balance
+    for code, expected in (
+        ("HRNH", harvest_n),
+        ("NICM", 100.0),
+        ("NUCM", uptake),
+        ("NLCM", loss),
+        ("SNBAL", n_bal),
+    ):
+        assert round(wheat.n_balance[code], 2) == expected, code
+    assert round(wheat.carbon_balance_summary["HRCH"], 2) == harvest_c
+    assert round(wheat.carbon_balance_summary["CUMBAL"], 4) == c_bal
+    assert round(wheat.water_balance_summary["CUMWBAL"], 4) == w_bal
+    assert round(wheat.summary["HWAM"]) == wheat_yield
+
+
+@pytest.mark.parametrize(
+    "yield_kg,uptake,printed",
+    [(3414, 120, "28.5"), (5754, 280, "20.5"), (476, 80, "5.9")],
+)
+def test_ypnum_uses_real_division_before_printing(yield_kg, uptake, printed):
+    """Q-mode Summary.OUT for UYLETS22, UYLECS11 and UYLETM22, respectively."""
+    from cropsimpy.crops.opstress import OpStress
+
+    stress = OpStress()
+    stress.nnr[0] = 1
+    result = stress.seasend(
+        yield_=yield_kg, biomas=9000, totir=10, cep=125, cumnit=0, nucm=uptake, iswnit="Y"
+    )
+    assert f"{result['YPNUM']:.1f}" == printed

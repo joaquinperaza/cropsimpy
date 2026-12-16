@@ -41,3 +41,85 @@ def test_soybean_irrigation_total_is_real_before_nint():
     (record,) = (r for r in rows if r["YEAR"] == 1979 and r["DOY"] == 148)
     assert record["IRRC"] == 67.5
     assert nint(record["IRRC"]) == 68
+
+
+def test_wbal_converts_storage_and_adds_et_in_real():
+    """UYLECS11 and UYLECS21, at the hundredth-mm boundaries of WBAL."""
+    from types import SimpleNamespace
+
+    from cropsimpy.core.precision import land_precision
+    from cropsimpy.soil.wbal import Wbal
+
+    @land_precision
+    def reports(land):
+        # The same profile passes from the end of soybean to the start of wheat.
+        cm = 45.762500762939453
+        balance = Wbal(daily=True, meinf="S")
+        balance.seasinit(2013001, 0, cm, 0, 0, 0, 0)
+        text, residual = balance.seasend(
+            2013001,
+            2013120,
+            cm,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            ces=14.821039199829102,
+            cep=130.41395568847656,
+            ceo=200.0,
+            nbund=0,
+            cef=0,
+            totbundro=0,
+        )
+        row = balance.summary(
+            27, "UYLECS11.SQX", 1, "WH", cm, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, residual
+        )
+        return balance.daily[0], text, row
+
+    initial, report, summary = reports(SimpleNamespace(crop_code="WH"))
+    assert initial["SWTD"] == summary["SWTDi"] == summary["SWTD"] == 457.625
+    assert [s.split()[-1] for s in report.splitlines() if "Soil H20" in s] == ["457.62"] * 2
+    (et,) = (s for s in report.splitlines() if "Total evapotranspiration" in s)
+    assert et.split()[-1] == "145.24"
+
+
+def test_opwbal_extractable_water_at_maturity():
+    """UYLETM22, run 13. SUMSW accumulates the two profiles separately in REAL."""
+    from types import SimpleNamespace
+
+    from cropsimpy.core.precision import land_precision
+    from cropsimpy.soil.soildyn import SoilProp
+    from cropsimpy.soil.watbal import Watbal
+
+    @land_precision
+    def extractable(land):
+        profile = SoilProp()
+        profile.nlayr = 8
+        profile.dlayr[1:9] = [
+            5.19951057,
+            10,
+            15,
+            15,
+            15.0115681,
+            30.0143433,
+            30.0035439,
+            30.0161228,
+        ]
+        profile.ll[1:9] = [
+            0.138868153,
+            0.138,
+            0.166,
+            0.24,
+            0.226987138,
+            0.220989451,
+            0.21799691,
+            0.194984511,
+        ]
+        sw = [0, 0.191227, 0.173544, 0.195103, 0.311291, 0.282499, 0.259103, 0.27365, 0.297241]
+        return Watbal(profile, sw, "Y").pesw()
+
+    assert nint(extractable(SimpleNamespace(crop_code="WH")) * 10.0) == 89

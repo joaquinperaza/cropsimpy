@@ -226,16 +226,7 @@ class Watbal:
     def _profile_water(self, *, real: bool) -> float:
         """WBSUM accumulates the layer water in cm, from the surface down."""
         s = self.soilprop
-        stock = 0.0
-        if not real:
-            for layer in range(1, s.nlayr + 1):
-                stock += self.sw[layer] * s.dlayr[layer]
-            return stock
-        f = single
-        for layer in range(1, s.nlayr + 1):
-            water = f(f(self.sw[layer]) * f(s.dlayr[layer]))
-            stock = f(stock + water)
-        return stock
+        return _profile_cm(s.nlayr, s.dlayr, self.sw, real=real)
 
     def initial_water_for_balance(self) -> float:
         """Return the starting profile water (cm) for the balance reports only.
@@ -492,8 +483,12 @@ class Watbal:
         """Return the plant-extractable water in the profile, cm."""
         s = self.soilprop
         tsw = sumsw(s.nlayr, s.dlayr, self.sw)
+        return self._extractable(tsw)
+
+    def _extractable(self, tsw: float) -> float:
+        s = self.soilprop
         tll = sumsw(s.nlayr, s.dlayr, s.ll)
-        return max(0.0, tsw - tll) / 10.0
+        return r32(max(0.0, r32(tsw - tll)) / 10.0)
 
     def daily_output(
         self, day: date, das: int, mulch: Mulch, prints: bool = True
@@ -565,9 +560,10 @@ class Watbal:
 
     def _record(self, mulch: Mulch) -> dict[str, float]:
         s = self.soilprop
+        tsw = sumsw(s.nlayr, s.dlayr, self.sw)
         record = {
-            "SWTD": sumsw(s.nlayr, s.dlayr, self.sw),
-            "SWXD": self.pesw() * 10.0,
+            "SWTD": tsw,
+            "SWXD": r32(self._extractable(tsw) * 10.0),
             "ROFC": self.trunof,
             "DRNC": self.tdrain,
             "PREC": self.crain,
@@ -577,8 +573,8 @@ class Watbal:
             "DTWT": min(self.actwtd, self.wtdep),
             "DTWTM": self.adjwtd,
             "MWTD": mulch.mulchwat,
-            "TDFD": self.tiledrain.tdfd * 10.0,
-            "TDFC": self.tiledrain.tdfc * 10.0,
+            "TDFD": r32(self.tiledrain.tdfd * 10.0),
+            "TDFC": r32(self.tiledrain.tdfc * 10.0),
             "ROFD": self.runoff,
             "ROSD": self.excs,
         }
@@ -587,9 +583,20 @@ class Watbal:
         return record
 
 
+def _profile_cm(nlayr: int, dlayr: Sequence[float], sw: Sequence[float], *, real: bool) -> float:
+    """Accumulate the layer products in the same order for WBSUM and SUMSW."""
+    stock = 0.0
+    if not real:
+        for layer in range(1, nlayr + 1):
+            stock += sw[layer] * dlayr[layer]
+        return stock
+    f = single
+    for layer in range(1, nlayr + 1):
+        water = f(f(sw[layer]) * f(dlayr[layer]))
+        stock = f(stock + water)
+    return stock
+
+
 def sumsw(nlayr: int, dlayr: Sequence[float], sw: Sequence[float]) -> float:
     """Return the water in the profile, mm."""
-    swtot = 0.0
-    for layer in range(1, nlayr + 1):
-        swtot = swtot + sw[layer] * dlayr[layer]
-    return swtot * 10.0
+    return r32(_profile_cm(nlayr, dlayr, sw, real=crop_real()) * 10.0)
