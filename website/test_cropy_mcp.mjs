@@ -5,6 +5,8 @@ import { createCropyMcp, validTool } from "./ide/cropy-mcp.js";
 const rpc = (method, id, params) => ({ jsonrpc: "2.0", method, id, params });
 const script = "my studies/season 1.py";
 const inputs = {
+  lookup_reference: { query: "Weather.from_json", limit: 2 },
+  profile_csv: { path: "linked/series.csv" },
   list_files: { prefix: "my studies/", offset: 0 },
   read_file: { path: "data/field.csv", start_line: 40, max_lines: 10 },
   write_file: { path: script, content: "print(1)\n" },
@@ -49,9 +51,9 @@ test("one concurrent initialization and a fixed list of independent tool schemas
   assert.ok(tools.every(t => t.description && t.inputSchema.type === "object" && !t.inputSchema.additionalProperties));
   assert.deepEqual(first, {});
   assert.deepEqual(second, { prefix: "data/" });
-  tools[0].inputSchema.properties.offset.minimum = -1;
+  tools.find(t => t.name === "list_files").inputSchema.properties.offset.minimum = -1;
   assert.equal(validTool("list_files", { offset: -1 }), false);
-  assert.equal((await mcp.list())[0].inputSchema.properties.offset.minimum, 0);
+  assert.equal((await mcp.list()).find(t => t.name === "list_files").inputSchema.properties.offset.minimum, 0);
 });
 
 test("dispatches validated values to registered handlers only, without evaluating code", async () => {

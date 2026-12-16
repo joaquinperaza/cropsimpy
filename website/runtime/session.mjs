@@ -156,7 +156,7 @@ export class Session {
    * @param {boolean} [run.fresh] - Start from an empty namespace.
    * @returns {Promise<{seconds: number, changed: object|null, deleted: string[]}>}
    */
-  async run({ id, code, filename = "<exec>", cwd = "", files = null, fresh = true }) {
+  async run({ id, code, filename = "<exec>", cwd = "", files = null, linked = [], fresh = true }) {
     await this.start();
     const { pyodide } = this;
     const directory = cwd ? `${HOME}/${cwd}` : HOME;
@@ -188,10 +188,45 @@ export class Session {
       this.interruptBuffer.fill(0);
     }
 
+    // Emscripten WORKERFS serves Blob slices synchronously in the worker. The
+    // browser never copies the whole CSV into WebAssembly memory or IndexedDB.
+    const mount = `${directory}/linked`;
+    if (linked.length) {
+      if (linked.some(({ name }) => !/^[^/\\]+\.(csv|tsv)$/i.test(name))) {
+        throw new Error("Invalid linked input name.");
+      }
+      pyodide.FS.mkdir(mount);
+      pyodide.FS.mount(pyodide.FS.filesystems.WORKERFS, { blobs: linked }, mount);
+    }
     this.current = id;
     this.#status("Running…");
     const started = performance.now();
+    let restore;
     try {
+      if (files !== null) {
+        // A new globals dict alone does not invalidate imported workspace helpers.
+        // Keep installed packages warm. Match the native script path and argv.
+        this.prepareScript ??= pyodide.runPython(`
+def _prepare_script(script, fresh):
+    import importlib, os, sys
+    root = os.getcwd()
+    if fresh:
+        for name, module in list(sys.modules.items()):
+            source = getattr(module, "__file__", None)
+            if isinstance(source, str) and source.startswith(root + "/"):
+                sys.modules.pop(name, None)
+    importlib.invalidate_caches()
+    previous = sys.path[:], sys.argv
+    sys.path[1:1] = [os.path.dirname(script), root]
+    sys.argv = [script]
+    def restore():
+        sys.path, sys.argv = previous
+    return restore
+_prepare_script`);
+        const script = `${directory}/${filename}`;
+        this.namespace.set("__file__", script);
+        restore = this.prepareScript(script, fresh);
+      }
       const value = await pyodide.runPythonAsync(code, { globals: this.namespace, filename });
       this.webrun.finish(value);
       value?.destroy?.();
@@ -204,6 +239,14 @@ export class Session {
       throw new RunError(error, filename);
     } finally {
       this.current = null;
+      if (restore) {
+        try { restore(); } finally { restore.destroy(); }
+      }
+      if (linked.length) {
+        pyodide.FS.chdir(directory);
+        pyodide.FS.unmount(mount);
+        pyodide.FS.rmdir(mount);
+      }
       this.#status("Ready");
     }
     const seconds = (performance.now() - started) / 1000;

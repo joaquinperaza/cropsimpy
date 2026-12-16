@@ -5,6 +5,8 @@
  * when it was created empty (kept as a marker whose path ends in "/").
  */
 
+import { PREVIEW_BYTES, profileCsv } from "./linked-files.js";
+
 const DATABASE = "cropsimpy-ide";
 const STORE = "files";
 const encoder = new TextEncoder();
@@ -56,7 +58,9 @@ export class Workspace extends EventTarget {
   constructor(db) {
     super();
     this.db = db;
-    this.entries = new Map(); // path -> {data: Uint8Array, modified: number}; folders end in "/".
+    // Persistent entries hold bytes and a timestamp. Session-only linked entries
+    // hold a short preview in data and the original File in linked.
+    this.entries = new Map();
   }
 
   get isEmpty() {
@@ -126,9 +130,92 @@ export class Workspace extends EventTarget {
     return data === null ? null : decoder.decode(data);
   }
 
-  /** The files, as the Python session receives them. */
+  linkedFile(path) {
+    return this.entries.get(path)?.linked;
+  }
+
+  isLinked(path) {
+    return !!this.linkedFile(path);
+  }
+
+  isLinkFolder(path) {
+    return path === "linked" && this.files().some(name => this.isLinked(name));
+  }
+
+  #writable(path) {
+    if (/^linked(\/|$)/i.test(path) && this.isLinkFolder("linked")) {
+      throw new Error("Linked files are read-only. Save your changes outside linked/.");
+    }
+  }
+
+  // Keep the original File handle only in memory, never in IndexedDB or an archive.
+  async link(file) {
+    if (!/\.(csv|tsv)$/i.test(file.name) || /[\\/\x00-\x1f:]/.test(file.name)) {
+      throw new Error("Choose a CSV or TSV with a simple file name.");
+    }
+    const data = new Uint8Array(await file.slice(0, PREVIEW_BYTES).arrayBuffer());
+    if ([...this.entries].some(([path, entry]) => /^linked(\/|$)/i.test(path) && !entry.linked)) {
+      throw new Error("Rename the current linked folder or file before linking a large input.");
+    }
+    // The same files must be stageable on case-insensitive macOS and Windows volumes.
+    const key = name => name.normalize("NFC").toLowerCase();
+    const taken = new Set(this.linkedFiles().map(({ name }) => key(name)));
+    const name = file.name.trim();
+    const dot = name.lastIndexOf(".");
+    let candidate = name;
+    for (let n = 2; taken.has(key(candidate)); n++) {
+      candidate = `${name.slice(0, dot)} (${n})${name.slice(dot)}`;
+    }
+    const path = "linked/" + candidate;
+    this.entries.set(path, { data, linked: file });
+    this.#changed({ kind: "create", path });
+    return path;
+  }
+
+  profileCsv(path) {
+    return profileCsv(path, this.entries.get(path));
+  }
+
+  linkedFiles() {
+    return [...this.entries].filter(([, entry]) => entry.linked)
+      .map(([path, entry]) => ({ name: baseName(path), data: entry.linked }));
+  }
+
+  /** Workspace content only. File handles travel separately to local Python. */
   snapshot() {
-    return Object.fromEntries(this.files().map((path) => [path, this.read(path)]));
+    return Object.fromEntries(this.files().filter(path => !this.isLinked(path)).map(path => [path, this.read(path)]));
+  }
+
+  /** Check a tool run against the exact inputs and editor revisions it started with.
+   * Entries are replaced on save, so this retains references without copying the data.
+   * Reject the entire batch before writing anything, including its other outputs. */
+  guardAgentRun(tabs) {
+    const entries = this.entries;
+    const original = new Map(entries);
+    const revisions = new Map(tabs.filter(tab => tab.model).map(tab => [tab.model, tab.model.getVersionId()]));
+    return ({ changed, deleted }) => {
+      if (deleted?.length) throw new Error("Agent runs cannot delete workspace files. No outputs were applied.");
+      if (this.entries !== entries) throw new Error("The workspace changed during the run. No outputs were applied.");
+      const folders = new Set(this.folders());
+      const outputs = new Set(Object.keys(changed ?? {}));
+      for (const path of outputs) {
+        if (!path || cleanPath(path) !== path || folders.has(path) || this.isLinked(path)) {
+          throw new Error("Choose a valid output file outside the linked folder. No outputs were applied.");
+        }
+        const conflict = () => {
+          throw new Error("An output conflicts with a workspace edit. No outputs were applied. Check " + path);
+        };
+        if (original.get(path) !== entries.get(path)) conflict();
+        for (let parent = folderOf(path); parent; parent = folderOf(parent)) {
+          if (this.isFile(parent) || outputs.has(parent)) conflict();
+        }
+        for (const tab of tabs) {
+          if (tab.path !== path) continue;
+          if (tab.dirty || tab.form?.dirty || tab.form?.saving ||
+              (revisions.has(tab.model) && tab.model.getVersionId() !== revisions.get(tab.model))) conflict();
+        }
+      }
+    };
   }
 
   /** A path like the one given that is not taken: "name (2).py". */
@@ -151,6 +238,7 @@ export class Workspace extends EventTarget {
 
   async write(path, content) {
     const clean = cleanPath(path);
+    this.#writable(clean);
     if (!clean) {
       throw new Error("The file needs a name");
     }
@@ -175,8 +263,22 @@ export class Workspace extends EventTarget {
       cleanPath(path),
       { data: typeof data === "string" ? encoder.encode(data) : new Uint8Array(data), modified: Date.now() },
     ]);
+    pairs.forEach(([path]) => this.#writable(path));
+    const previous = new Map(pairs.map(([path]) => [path, this.entries.get(path)]));
     pairs.forEach(([path, entry]) => this.entries.set(path, entry));
-    await this.#put(pairs);
+    try {
+      await this.#put(pairs);
+    } catch (error) {
+      // A failed quota check rolls back the IndexedDB transaction. Match it in
+      // memory too, without reverting any newer edits made during the write.
+      for (const [path, entry] of pairs) {
+        if (this.entries.get(path) !== entry) continue;
+        const old = previous.get(path);
+        if (old) this.entries.set(path, old);
+        else this.entries.delete(path);
+      }
+      throw error;
+    }
     this.#changed({ kind: "many", paths: pairs.map(([path]) => path) });
   }
 
@@ -192,6 +294,7 @@ export class Workspace extends EventTarget {
 
   async createFolder(path) {
     const clean = cleanPath(path);
+    this.#writable(clean);
     if (!clean) {
       throw new Error("The folder needs a name");
     }
@@ -208,8 +311,9 @@ export class Workspace extends EventTarget {
   async remove(path) {
     const prefix = `${path}/`;
     const removals = [...this.entries.keys()].filter((key) => key === path || key.startsWith(prefix));
+    const persisted = removals.filter(key => !this.isLinked(key));
     removals.forEach((key) => this.entries.delete(key));
-    await this.#put([], removals);
+    if (persisted.length) await this.#put([], persisted);
     this.#changed({ kind: "remove", path });
   }
 
@@ -221,6 +325,8 @@ export class Workspace extends EventTarget {
 
   async rename(from, to) {
     const target = cleanPath(to);
+    this.#writable(from);
+    this.#writable(target);
     if (!target) {
       throw new Error("The name cannot be empty");
     }

@@ -119,9 +119,9 @@ Open **Cropy** on the right and choose how you want help.
 - **Chat** answers questions without running Python or changing files on its own.
   Use **Include** to share selected text or a form record. Check **Preview context**
   before sending. For a large table, select the rows you want to discuss.
-- **Agent** can carry out several steps from one request. Its 11 local MCP tools
+- **Agent** can carry out several steps from one request. Its 13 local MCP tools
   let it find and read files, search and copy examples, create inputs, open forms,
-  edit scripts and run Python. It can check the result and correct an error without
+  search this build’s Python API, sample CSV files, edit scripts and run Python. It can check the result and correct an error without
   asking you to approve each step.
 
 **Paste an image.** Click the message box and press ++ctrl+v++ (Mac ++cmd+v++) to
@@ -130,7 +130,7 @@ thumbnails and use **×** to remove an image before sending. For example, paste
 a chart and ask “What do these axes mean?” or ask **Agent** to fix an error
 shown in a screenshot. Sending an image by itself asks for an explanation.
 
-The IDE resizes large images on your device and sends them to Gemini when you
+The IDE resizes large images on your device and sends them to the selected model when you
 press **Send**. Images stay out of the workspace and its ZIP. Paste an image
 again if you want Cropy to inspect it in a later message.
 
@@ -148,7 +148,25 @@ the task. Changes already made remain in the workspace.
 change files, and desktop scripts run with your computer account’s permissions.
 Check inputs, units and results before using them for field decisions.
 
-**What Google receives.** Cropy sends your request, pasted images, recent chat and selected
+### Private Qwen preview
+
+When the panel shows **Qwen 3.6 · 27B**, Cropy uses the configured private server.
+You can send a question without a Google key. The server receives your message,
+images and selected excerpts. Agent can also share file names, data samples,
+tool results and errors. Python runs on your device. In this preview, a busy GPU
+can delay a task. Try again once it is available.
+
+The server keeps active tool conversations in memory for up to 20 minutes between
+steps. A successful correction can enable a shared troubleshooting tip for that
+build. The tips come from a reviewed list. They contain no user code or file names.
+The preview limits new requests to 20 per minute and 120 per hour per address.
+More than ten unrelated questions from an IP address in a rolling hour pause
+access from that address for an hour. Tool calls do not count. Everyone using
+the same SSH tunnel shares these limits.
+
+### Gemini previews
+
+**What Google receives.** In builds marked **Gemini**, Cropy sends your request, pasted images, recent chat and selected
 excerpts directly to Google Gemini. Agent includes the active filename when
 available and can also send other file names, excerpts it
 reads and short run outputs or errors. On the free tier, Google uses inputs and
@@ -217,6 +235,28 @@ dialog to keep the current workspace. To add files to it, use **Upload**.
 - **The working folder** of the code is the root of your files: open a file by its path from
   there, such as `data/KSAS8101.WTH`. The files your code writes (to `output/`, for example)
   appear in the list.
+
+### Convert a large weather CSV
+
+Use **File › Upload** or drop a CSV or TSV into the explorer. The IDE links files of
+8 MiB or more under `linked/` for the current session. Python can read the complete
+file with `open("linked/observations.csv")`. The preview shows a short sample.
+Select the original file again after a reload. Linked inputs stay out of ZIP backups
+and Drive shares. Generated files and scripts are included. On desktop, allow space
+for a temporary copy of each linked input.
+
+In the Qwen preview, enable **Agent** and ask “Convert the linked file to WTH and
+cropsimpy JSON. Save and run a script. Tell me how many stations and days it contains.”
+Specify the units, time zone and whether rainfall is cumulative or per interval.
+Check that the script maps your columns correctly. Cropy can inspect a few rows
+from the start and end without sending the whole file to the model.
+
+The bundled `weather_stream.py` helper supports daily records and fixed local days
+with 24 complete hourly intervals. Sort by station, date and hour. It checks for
+missing or repeated intervals, converts units and reads each output back before
+publishing the directory. Pick a new output directory for another run. To load
+one JSON file, use `Weather.from_json("weather/ABCD2401.json")` after
+`from cropsimpy.weather import Weather`.
 
 ## Share from the Web IDE through Google Drive
 

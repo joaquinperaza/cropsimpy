@@ -17,6 +17,7 @@ on:
       - 'desktop/**'
       - 'website/ide/**'
       - 'website/configure_cropy_preview.py'
+      - 'website/build_reference.py'
       - 'website/runtime/webrun*.py'
       - 'src/cropsimpy/**'
       - '.github/workflows/desktop.yml'
@@ -68,6 +69,7 @@ jobs:
         run: >-
           node --test ../website/test_gemini.mjs ../website/test_console.mjs ../website/test_workspace_zip.mjs
           ../website/test_cropy_mcp.mjs ../website/test_cropy_tools.mjs ../website/test_cropy_agent.mjs
+          ../website/test_cropy_reference.mjs ../website/test_linked_files.mjs ../website/test_qwen.mjs
       - name: Test the bundled interpreter
         shell: python
         run: |

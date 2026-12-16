@@ -67,8 +67,12 @@ def prepare_site():
     for filename in ["LICENSE", "ThirdPartyNotices.txt"]:
         shutil.copy2(editor / filename, monaco / filename)
     version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    reference = subprocess.check_output(
+        [sys.executable, ROOT / "website/build_reference.py", runtime], text=True
+    ).strip()
     manifest = {
         "ideVersion": json.loads((HERE / "package.json").read_text(encoding="utf-8"))["version"],
+        "reference": reference,
         "python": PYTHON,
         "wheel": f"cropsimpy-{version}-py3-none-any.whl",
         "packages": ["numpy", "pandas", "matplotlib", "scipy", "jedi", "tqdm"],

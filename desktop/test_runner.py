@@ -78,6 +78,36 @@ class TestRunner(unittest.TestCase):
         self.assertEqual(events[0], {"type": "status", "text": "Ready"})
         return [[event for event in events if event.get("id") == i] for i in range(len(lines))]
 
+    def test_linked_inputs(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "meteo.csv"
+            source.write_bytes(b"date;tmax\n2025-09-01;25\n")
+            info = source.stat()
+            item = {
+                "name": source.name,
+                "source": str(source),
+                "size": info.st_size,
+                "modified": info.st_mtime_ns // 1_000_000,
+            }
+            script = run("""
+                from pathlib import Path
+                path = Path("linked/meteo.csv")
+                print(path.read_text().strip())
+                _ = Path("out.txt").write_text("done")
+            """)
+            normal, stale, invalid, removed = self.request(
+                dict(script, linked=[item]),
+                dict(script, linked=[dict(item, size=0)]),
+                dict(script, linked=[dict(item, name="../elsewhere.csv")]),
+                run('from pathlib import Path; print(Path("linked").exists())'),
+            )
+            self.assertEqual(normal[-1]["type"], "done", normal)
+            self.assertEqual(normal[-1]["changed"], {"out.txt": encoded("done")})
+            self.assertEqual(output(normal), source.read_text())
+            self.assertIn("has changed", stale[-1]["text"])
+            self.assertIn("Invalid", invalid[-1]["text"])
+            self.assertEqual(output(removed), "False\n")
+
     def test_namespace_async_streams_and_recovery(self):
         first, selected, fresh, after = self.request(
             run("""

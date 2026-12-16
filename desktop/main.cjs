@@ -5,8 +5,9 @@ const { startSession } = require("./session.cjs");
 
 const origin = "app://cropsimpy";
 const entry = origin + "/ide/index.html";
+const qwenPreview = !app.isPackaged && process.argv.includes("--qwen-preview");
 const smoke = !app.isPackaged && process.argv.includes("--smoke-test");
-if (smoke) {
+if (smoke || qwenPreview) {
   const { mkdtempSync } = require("node:fs");
   app.setPath("userData", mkdtempSync(path.join(app.getPath("temp"), "cropsimpy-test-")));
 }
@@ -21,7 +22,7 @@ const types = {
 const site = path.join(__dirname, "build", "site");
 const resources = path.join(app.isPackaged ? process.resourcesPath : path.join(__dirname, "build"), "native");
 const policy = [
-  "default-src 'none'", "script-src 'self'", "worker-src 'self' blob:", `connect-src 'self' https://generativelanguage.googleapis.com`,
+  "default-src 'none'", "script-src 'self'", "worker-src 'self' blob:", `connect-src 'self' https://generativelanguage.googleapis.com${qwenPreview ? " http://127.0.0.1:18766" : ""}`,
   "img-src 'self' data: blob:", "style-src 'self' 'unsafe-inline'", "font-src 'self' data:",
   "frame-src 'none'", "object-src 'none'", "base-uri 'none'", "form-action 'none'",
 ].join("; ");
@@ -32,7 +33,11 @@ async function serve(request) {
     if (url.host !== "cropsimpy" || request.method !== "GET") return new Response(null, { status: 403 });
     const file = path.resolve(site, "." + decodeURIComponent(url.pathname));
     if (!file.startsWith(site + path.sep)) return new Response(null, { status: 403 });
-    return new Response(await readFile(file), { headers: {
+    let data = await readFile(file);
+    if (qwenPreview && url.pathname === "/_runtime/runtime.json") {
+      data = JSON.stringify({ ...JSON.parse(data), cropyEndpoint: "http://127.0.0.1:18766/v1/chat" });
+    }
+    return new Response(data, { headers: {
       "Content-Type": types[path.extname(file)] || "application/octet-stream",
       "Content-Security-Policy": policy,
     } });
@@ -131,7 +136,7 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionCheckHandler(() => false);
   await createWindow();
   if (smoke) {
-    await require("./smoke.cjs")(win.webContents);
+    await require(qwenPreview ? "./qwen-smoke.cjs" : "./smoke.cjs")(win.webContents);
     app.quit();
   }
   app.on("activate", () => { if (!win) void createWindow(); });

@@ -25,9 +25,11 @@ WORKDIR /src
 COPY pyproject.toml README.md LICENSE NOTICE zensical.toml ./
 COPY src ./src
 COPY docs ./docs
-COPY website/griffe_comments.py ./website/
+COPY website/griffe_comments.py website/build_reference.py ./website/
+COPY website/ide/examples/ ./website/ide/examples/
 COPY website/overrides ./website/overrides
 RUN pip wheel --no-cache-dir --disable-pip-version-check --no-deps --wheel-dir /wheel . \
+ && python website/build_reference.py /wheel \
  && zensical build --clean --strict
 
 # 2. What runs in the browser: Python and its packages, the editors, the wheel, the session code
@@ -79,6 +81,7 @@ COPY website/data/ ./files/
 COPY desktop/package.json /build/ide-package.json
 RUN node -e 'const fs = require("fs"); fs.writeFileSync("runtime.json", JSON.stringify({ \
         ideVersion: require("/build/ide-package.json").version, \
+        reference: fs.readdirSync(".").find((name) => name.startsWith("cropy-reference-")), \
         pyodide: process.argv[1], \
         wheel: fs.readdirSync(".").find((name) => name.endsWith(".whl")), \
         packages: process.argv[2].split(" "), \

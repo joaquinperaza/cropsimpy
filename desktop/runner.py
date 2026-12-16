@@ -84,10 +84,43 @@ def mirror(root, files):
             stream.write(base64.b64decode(value, validate=True))
 
 
-def regular_files(directory):
+def stage_linked(root, linked):
+    """Give native scripts disposable copies, never writable links to the originals."""
+    def validate(reader, item):
+        info = os.fstat(reader.fileno())
+        if (
+            info.st_size != item["size"]
+            or abs(info.st_mtime_ns // 1_000_000 - item["modified"]) > 1
+        ):
+            raise ValueError("The linked input has changed. Select it again.")
+
+    folder = root / "linked"
+    folder.mkdir(mode=0o700)
+    for item in linked:
+        name = relative(item["name"])
+        if "/" in name or Path(name).suffix.lower() not in {".csv", ".tsv"} or ":" in name:
+            raise ValueError("Invalid linked input name")
+        try:
+            source = Path(item["source"])
+            if not source.is_absolute() or source.suffix.lower() not in {".csv", ".tsv"}:
+                raise ValueError("Select a local CSV or TSV file")
+            info = source.lstat()
+            if is_link(info) or not stat.S_ISREG(info.st_mode):
+                raise ValueError("Select a regular CSV or TSV file")
+            with source.open("rb") as reader, (folder / name).open("xb") as writer:
+                validate(reader, item)
+                shutil.copyfileobj(reader, writer, length=1024 * 1024)
+                validate(reader, item)
+            if os.name != "nt":
+                (folder / name).chmod(0o400)
+        except OSError:
+            raise ValueError(f"Could not stage {name}. Check the file and free disk space.") from None
+
+
+def regular_files(directory, *, skip_linked=False):
     for path in directory.iterdir():
         info = path.lstat()
-        if is_link(info) or path.name == "__pycache__":
+        if is_link(info) or path.name == "__pycache__" or (skip_linked and path.name == "linked"):
             continue
         if stat.S_ISDIR(info.st_mode):
             yield from regular_files(path)
@@ -95,7 +128,7 @@ def regular_files(directory):
             yield path
 
 
-def changes(root, files):
+def changes(root, files, *, skip_linked=False):
     """Ignore links, caches and special files such as named pipes."""
     changed = {}
     deleted = set(files)
@@ -106,7 +139,7 @@ def changes(root, files):
     def open_regular(path, flags):
         return os.open(path, flags | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
 
-    for path in regular_files(root):
+    for path in regular_files(root, skip_linked=skip_linked):
         name = relative(path.relative_to(root).as_posix())
         with open(path, "rb", opener=open_regular) as stream:
             data = encode(stream.read())
@@ -197,6 +230,9 @@ class Session:
         filename = relative(request.get("filename") or "<exec>")
         files = request.get("files") or {}
         mirror(self.root, files)
+        linked = request.get("linked") or []
+        if linked:
+            stage_linked(self.root, linked)
         if request.get("fresh", True) or self.module is None:
             self.module = ModuleType("__main__")
             # An edited helper.py must replace the previous run's imported module.
@@ -241,7 +277,7 @@ class Session:
             self.packages.activate()
             self.current = None
         seconds = time.perf_counter() - started
-        changed, deleted = changes(self.root, files)
+        changed, deleted = changes(self.root, files, skip_linked=bool(linked))
         return {"seconds": seconds, "changed": changed, "deleted": deleted}
 
     def handle(self, message):

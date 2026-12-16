@@ -1,5 +1,6 @@
 import { createCropyMcp, validTool } from "./cropy-mcp.js";
 import { checkText, sensitive } from "./assistant-context.js";
+import { exampleSources, lookupReference } from "./cropy-reference.js";
 import { folderOf } from "./workspace.js";
 
 const decoder = new TextDecoder();
@@ -144,6 +145,10 @@ export function workspaceTools({ workspace, tabs, active, openFile, inputs, pyth
       catalog.set("scripts/" + file, { title, crop, topic, description, url: new URL("./examples/" + file, import.meta.url) });
     }
   }
+  catalog.set("scripts/weather_stream.py", {
+    title: "Stream daily or hourly weather CSV to WTH and JSON", topic: "CSV conversion",
+    url: new URL("./examples/weather_stream.py", import.meta.url),
+  });
   for (const name of runtime.files) {
     if (validAsset(name) && permitted("data/" + name)) {
       catalog.set("data/" + name, { url: new URL("../_runtime/files/" + name, import.meta.url) });
@@ -178,6 +183,13 @@ export function workspaceTools({ workspace, tabs, active, openFile, inputs, pyth
   }
 
   const handlers = {
+    lookup_reference: args => lookupReference(args, runtime),
+    async profile_csv({ path }) {
+      requirePath(path);
+      const profile = await workspace.profileCsv(path);
+      checkText(JSON.stringify(profile));
+      return profile;
+    },
     list_files({ prefix = "", offset = 0 }) {
       const paths = workspace.files().filter(path => path.startsWith(prefix) && permitted(path));
       const files = [];
@@ -189,13 +201,14 @@ export function workspaceTools({ workspace, tabs, active, openFile, inputs, pyth
       }
       const next = offset + files.length;
       const current = active()?.path;
-      return { files, total: paths.length, next_offset: next < paths.length ? next : null,
+      return { files, linked: paths.filter(path => workspace.isLinked?.(path)).slice(0, 8), total: paths.length, next_offset: next < paths.length ? next : null,
         active: permitted(current) ? current : null };
     },
 
     async read_file(args, signal) {
       const { path } = args;
       const bytes = sourceFor(path);
+      if (workspace.isLinked?.(path)) return handlers.profile_csv({ path });
       const tab = tabFor(path);
       const draft = tab?.form;
       if (!draft?.dirty) return readScript(path, tab?.model.getValue() ?? bytes, args);
@@ -252,12 +265,13 @@ export function workspaceTools({ workspace, tabs, active, openFile, inputs, pyth
     run_python: ({ code }, signal) => execute(undefined, code, signal),
     run_file: ({ path }, signal) => execute(path, undefined, signal),
 
-    list_examples({ query = "" }) {
+    async list_examples({ query = "" }) {
+      const sources = query ? await exampleSources(runtime) : new Map();
       const scripts = [];
       const data = [];
       const keywords = query.toLowerCase().trim().split(/\s+/);
       for (const [path, { title, crop, topic, description }] of catalog) {
-        const searchable = [path, title, crop, topic, description].join(" ").toLowerCase();
+        const searchable = [path, title, crop, topic, description, sources.get(path)].join(" ").toLowerCase();
         if (!keywords.every(term => searchable.includes(term))) continue;
         if (path.startsWith("scripts/")) scripts.push({ path, title, crop });
         else data.push(path);
@@ -272,7 +286,16 @@ export function workspaceTools({ workspace, tabs, active, openFile, inputs, pyth
 
     async copy_example({ path, destination }, signal) {
       const bytes = await bundled(path, signal);
-      return create(destination ?? workspace.freePath(path), bytes, signal);
+      const output = destination ?? workspace.freePath(path);
+      if (path === "scripts/weather_stream.py") {
+        const name = output.replace(/\.py$/, "").split("/");
+        if (!output.endsWith(".py") || !name.every(part => /^[A-Za-z_]\w*$/.test(part))) {
+          throw new Error("Use an importable .py name such as scripts/weather_stream_local.py.");
+        }
+        const result = await create(output, bytes, signal);
+        return { ...result, python_import: "from " + name.join(".") + " import convert_csv" };
+      }
+      return create(output, bytes, signal);
     },
 
     async create_input({ kind, crop, path }, signal) {
@@ -292,6 +315,11 @@ export function workspaceTools({ workspace, tabs, active, openFile, inputs, pyth
     },
 
     async open_file({ path, mode }, signal) {
+      if (workspace.isLinked?.(path)) {
+        requirePath(path);
+        openFile(path);
+        return { path, mode: "read-only preview" };
+      }
       const tab = await open(path, mode, signal);
       return { path, mode: tab.form ? "form" : "text" };
     },

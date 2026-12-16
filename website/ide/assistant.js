@@ -2,6 +2,7 @@ import { element as el } from "./util.js";
 import { imageDraft } from "./assistant-images.js";
 import { runAgent } from "./cropy-agent.js";
 import { permitted, workspaceTools } from "./cropy-tools.js";
+import { qwenEndpoint, qwenSession } from "./qwen.js";
 import { vault } from "./cropy-vault.js";
 import { previewKeys } from "./cropy-access.js";
 import { MODEL, sessionKeys } from "./gemini.js";
@@ -12,8 +13,10 @@ const block = (tag, cls, ...children) => el(tag, { class: cls }, ...children);
 
 export function createAssistant(params) {
   const { workspace, active, tabs, editor, inputs, isText } = params;
+  const endpoint = qwenEndpoint(params.runtime, window.location);
   const agent = el("input", { id: "cropy-agent", type: "checkbox" });
-  const permission = el("small", { text: "Allow file edits, Python runs and sharing excerpts and results with Google." +
+  const permission = el("small", { text: "Allow file edits, Python runs and sharing excerpts and results with " +
+    (endpoint ? "the Cropy server." : "Google.") +
     (window.cropsimpyDesktop ? " Native Python can access this computer. Only use trusted workspaces." : "") });
   const agentMode = block("label", "chat-source chat-mode", agent, el("strong", { text: "Agent" }), permission);
   agent.onchange = () => { if (!agent.checked) pending?.abort(); };
@@ -27,7 +30,7 @@ export function createAssistant(params) {
   const photos = imageDraft(input);
   const send = button("Send", submit);
   send.className = "input-primary";
-  const keys = sessionKeys(previewKeys);
+  const keys = endpoint ? qwenSession(endpoint, params.runtime) : sessionKeys(previewKeys);
   const keyInput = el("input", { type: "password", autocomplete: "off", spellcheck: "false",
     "aria-label": "Gemini API key", placeholder: "Paste your Gemini API key" });
   // Password fields collapse newlines. Retain separate pasted lines only until submit.
@@ -43,6 +46,7 @@ export function createAssistant(params) {
   const storageNote = el("small", { class: "chat-storage", role: "status" });
   let storage;
   function restore() {
+    if (endpoint) return;
     storage ??= vault.load().then(value => {
       if (value) {
         keys.set(value);
@@ -185,14 +189,14 @@ export function createAssistant(params) {
     if (tab !== current) {
       current = tab;
       include.checked = false;
-      refs.delete(tab?.path);
+      if (tab?.model) refs.delete(tab.path);
     }
     if (panel.hidden) return;
     source.hidden = !tab?.model || sensitive(tab.path);
     updateScope();
     files.replaceChildren(new Option(refs.size === 2 ? "Two references attached" : "+ Reference file…", ""));
     for (const name of workspace.files()) {
-      if (name !== tab?.path && !refs.has(name) && attachable(name)) files.add(new Option(name, name));
+      if ((name !== tab?.path || workspace.isLinked(name)) && !refs.has(name) && attachable(name)) files.add(new Option(name, name));
     }
     files.disabled = refs.size === 2;
     attachments.replaceChildren(...Array.from(refs, name => button(name + " ×", () => {
@@ -204,7 +208,7 @@ export function createAssistant(params) {
     suggestions.replaceChildren(el("strong", { text: "I’m Cropy, the cropsimpy assistant." }),
       el("p", { text: "Ask about inputs or code. Turn on Agent to have me edit files and run simulations." }),
       el("p", { text: "Click a form field or select text, then check Include to share it." }),
-      el("small", { text: "For professional use by adults in supported free-tier regions. Google may use chats to improve its products." }),
+      el("small", { text: endpoint ? "Qwen runs on the Cropy server. Your Python code runs in this IDE." : "For professional use by adults in supported free-tier regions. Google may use chats to improve its products." }),
       button(question, () => { input.value = question; input.focus(); }));
     showPreview();
   }
@@ -388,7 +392,7 @@ export function createAssistant(params) {
           controller.signal.aborted ? "Cancelled by the user." : "Task incomplete. Check the workspace before continuing."].join(" "));
       }
       if (controller.signal.aborted || error.name === "AbortError") status.textContent = "Request stopped.";
-      else if ([400, 401, 403, 429].includes(error.status)) promptKey();
+      else if (!endpoint && [400, 401, 403, 429].includes(error.status)) promptKey();
       else status.textContent = error.message;
     } finally {
       if (pending === controller) {
@@ -408,8 +412,8 @@ export function createAssistant(params) {
   panel.append(block("div", "chat-header", el("strong", { text: "Cropy" }),
       forget, button("New chat", () => { reset(); refresh(); }), button("✕", toggle, "Close Cropy")),
     setup, storageNote, log, block("div", "chat-compose", agentMode, source, attachments, files, details,
-      el("small", { text: "Google may review messages and images. Keep sensitive data out." }),
-      status, photos.note, block("div", "chat-draft", photos.row, input), block("div", "chat-actions", el("small", { text: MODEL.replace("gemini-", "Gemini ").replace("flash-lite", "Flash-Lite") }), send)));
+      el("small", { text: endpoint ? "Messages, pasted images and excerpts go to Cropy. Keep sensitive data out." : "Google may review messages and images. Keep sensitive data out." }),
+      status, photos.note, block("div", "chat-draft", photos.row, input), block("div", "chat-actions", el("small", { text: endpoint ? "Qwen 3.6 · 27B" : MODEL.replace("gemini-", "Gemini ").replace("flash-lite", "Flash-Lite") }), send)));
   clear();
   return { refresh, toggle, reset, stopRun };
 }

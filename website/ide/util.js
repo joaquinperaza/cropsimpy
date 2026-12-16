@@ -248,56 +248,7 @@ export async function unzipFiles(bytes, { shared = false } = {}) {
   return files;
 }
 
-/** Split CSV text into rows of cells (quotes, doubled quotes, commas or semicolons). */
-export function parseCsv(text, limit = 2000) {
-  const firstLine = text.slice(0, text.indexOf("\n") >>> 0);
-  const separator =
-    (firstLine.match(/;/g) ?? []).length > (firstLine.match(/,/g) ?? []).length
-      ? ";"
-      : firstLine.includes("\t") && !firstLine.includes(",")
-        ? "\t"
-        : ",";
-  const rows = [];
-  let row = [];
-  let cell = "";
-  let quoted = false;
-  for (let i = 0; i < text.length; i += 1) {
-    const char = text[i];
-    if (quoted) {
-      if (char === '"' && text[i + 1] === '"') {
-        cell += '"';
-        i += 1;
-      } else if (char === '"') {
-        quoted = false;
-      } else {
-        cell += char;
-      }
-    } else if (char === '"') {
-      quoted = true;
-    } else if (char === separator) {
-      row.push(cell);
-      cell = "";
-    } else if (char === "\n" || char === "\r") {
-      if (char === "\r" && text[i + 1] === "\n") {
-        i += 1;
-      }
-      row.push(cell);
-      rows.push(row);
-      row = [];
-      cell = "";
-      if (rows.length > limit) {
-        break;
-      }
-    } else {
-      cell += char;
-    }
-  }
-  if (cell || row.length) {
-    row.push(cell);
-    rows.push(row);
-  }
-  return rows;
-}
+export { parseCsv } from "./linked-files.js";
 
 /** CSV text of a table sent by display(). */
 export function tableToCsv({ columns, rows }) {

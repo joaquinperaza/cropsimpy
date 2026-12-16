@@ -12,6 +12,10 @@ function tool(name, description, properties, required = Object.keys(properties))
 }
 
 const tools = [
+  tool("lookup_reference", "Search this IDE build's actual cropsimpy Python API, DSSAT/Fortran format notes and examples. Query a symbol like Weather.from_json or WeatherDay.",
+    { query: string(200, 1), limit: integer(1, 5) }, ["query"]),
+  tool("profile_csv", "Inspect CSV/TSV size, header, delimiter and bounded first/last samples. Python open(path) can stream the full local file.",
+    { path }),
   tool("list_files", "List workspace paths. Filter by an optional prefix and page with a zero-based offset.",
     { prefix: string(512), offset: integer(0, 1000000) }, []),
   tool("read_file", "Read workspace text including unsaved edits. A complete Python file includes a revision for write_file. Lines start at 1.",

@@ -6,6 +6,7 @@
 import { inputTabs } from "./input-tabs.js";
 import { createAssistant } from "./assistant.js";
 import { Python } from "./python.js";
+import { shouldLink } from "./linked-files.js";
 import { appendOutput } from "./console.js";
 import { icon } from "./icons.js";
 import { download, element, parseCsv, renderTable, tableToCsv, unzipFiles, validateSharedWorkspace, zipFiles } from "./util.js";
@@ -369,9 +370,21 @@ async function readUpload(file) {
 }
 
 async function uploadFiles(fileList, folder = targetFolder()) {
-  const files = {};
+  const files = Object.create(null);
   const names = [];
-  for (const file of fileList) {
+  if (workspace.isLinkFolder(folder)) folder = "";
+  const incoming = [...fileList];
+  if (incoming.some(shouldLink) && python.state === "running") {
+    return ask("Wait for Python to finish before linking a large input.");
+  }
+  for (const file of incoming) {
+    if (shouldLink(file)) {
+      const path = await workspace.link(file);
+      names.push(path);
+      expanded.add("linked");
+      logInfo(`${path} is local to this session. ZIP and Drive exclude linked inputs.`);
+      continue;
+    }
     const path = workspace.freePath(cleanPath(`${folder ? `${folder}/` : ""}${file.name}`));
     files[path] = await readUpload(file);
     names.push(path);
@@ -379,14 +392,14 @@ async function uploadFiles(fileList, folder = targetFolder()) {
   if (!names.length) {
     return;
   }
-  await workspace.writeMany(files);
+  if (Object.keys(files).length) await workspace.writeMany(files);
   if (folder) {
     expanded.add(folder);
   }
   selected = names[0];
   renderTree();
-  logInfo(`Uploaded ${names.join(", ")}`);
-  if (names.length === 1 && isText(names[0], files[names[0]])) {
+  if (Object.keys(files).length) logInfo(`Uploaded ${Object.keys(files).join(", ")}`);
+  if (names.length === 1 && (workspace.isLinked(names[0]) || isText(names[0], files[names[0]]))) {
     openFile(names[0]);
   }
 }
@@ -395,6 +408,7 @@ function targetFolder() {
   if (!selected) {
     return "";
   }
+  if (workspace.isLinked(selected) || workspace.isLinkFolder(selected)) return "";
   return workspace.isFolder(selected) ? selected : folderOf(selected);
 }
 
@@ -425,10 +439,10 @@ function renderTree() {
           role: "treeitem",
           "data-path": path,
           "data-folder": folder ? "true" : "false",
-          title: path,
+          title: workspace.isLinked(path) ? `${path} · local, this session only` : path,
           style: `padding-left: ${8 + depth * 14}px`,
           "aria-expanded": folder ? String(open) : null,
-          draggable: "true",
+          draggable: String(!workspace.isLinked(path) && !workspace.isLinkFolder(path)),
         },
         element("span", { class: "tree-twisty", text: folder ? (open ? "▾" : "▸") : "" }),
         element("span", { class: `tree-icon ${iconClass}`, text: folder ? "" : icon }),
@@ -522,7 +536,7 @@ function setupExplorer() {
         await attempt(() => movePath(moving, target));
       }
     } else if (event.dataTransfer.files.length) {
-      await uploadFiles(event.dataTransfer.files, folder);
+      await attempt(() => uploadFiles(event.dataTransfer.files, folder));
     }
   });
 }
@@ -561,6 +575,12 @@ function showTreeMenu(x, y, path, folder) {
       { label: "Download the workspace (.zip)", action: () => commands.downloadWorkspace() },
       { label: "Import a workspace (.zip)…", action: () => commands.importWorkspace() },
     ]);
+    return;
+  }
+  if (workspace.isLinked(path) || workspace.isLinkFolder(path)) {
+    const actions = folder ? [] : [{ label: "Preview local file", action: () => openFile(path) }];
+    actions.push({ label: folder ? "Unlink all local files" : "Unlink", action: () => deletePath(path) });
+    showMenu(x, y, actions);
     return;
   }
   if (folder) {
@@ -625,7 +645,9 @@ async function movePath(from, to) {
 
 async function deletePath(path) {
   const what = workspace.isFolder(path) ? "the folder" : "";
-  const confirmed = await ask(`Delete ${what} ${path}? This cannot be undone.`.replace("  ", " "));
+  const confirmed = await ask(workspace.isLinked(path) || workspace.isLinkFolder(path)
+    ? `Unlink ${path} from this session? The original files will stay on your computer.`
+    : `Delete ${what} ${path}? This cannot be undone.`.replace("  ", " "));
   if (!confirmed) {
     return;
   }
@@ -647,7 +669,7 @@ async function duplicatePath(path) {
 }
 
 function downloadPath(path) {
-  download(baseName(path), workspace.read(path));
+  download(baseName(path), workspace.linkedFile(path) ?? workspace.read(path));
 }
 
 /** Open a complete snapshot. Upload remains the way to add files to an existing workspace. */
@@ -718,10 +740,9 @@ function downloadFolder(folder) {
 function workspaceArchive(folder = "", shared = false) {
   const prefix = folder ? `${folder}/` : "";
   const files = Object.fromEntries(
-    workspace
-      .files()
-      .filter((path) => path.startsWith(prefix))
-      .map((path) => [path.slice(prefix.length), workspace.read(path)]),
+    Object.entries(workspace.snapshot())
+      .filter(([path]) => path.startsWith(prefix))
+      .map(([path, data]) => [path.slice(prefix.length), data]),
   );
   if (shared) validateSharedWorkspace(files);
   return zipFiles(files);
@@ -866,6 +887,7 @@ async function saveAll() {
 }
 
 function openFile(path, { activateTab = true } = {}) {
+  if (workspace.isLinked(path)) return previewTable(path);
   const existing = tabs.find((tab) => tab.path === path && tab.kind !== "preview");
   if (existing) {
     if (activateTab) {
@@ -1153,6 +1175,9 @@ function appendDesktopHelp(page) {
         "Opening a file or importing a ZIP leaves the code idle until you choose Run.",
     }),
     element("h2", { text: "Files and workspaces" }),
+    element("p", { text: "CSV and TSV files of 8 MiB or more are linked for this session. " +
+      "Read them with open('linked/filename.csv') in Python and process rows in batches. " +
+      "Save results outside linked/. ZIP and Drive exclude linked inputs. Reconnect them after a reload." }),
     element("p", {
       text: "Use File › Upload files to add inputs to the current workspace. Use paths like data/KSAS8101.WTH " +
         "in your scripts. To save a copy of all files, choose File › Download the workspace (.zip).",
@@ -1381,8 +1406,16 @@ function renderBinary(path) {
 
 function renderTablePreview(path) {
   const page = element("div", { class: "file-preview" });
-  const rows = parseCsv(workspace.readText(path) ?? "", 1000);
+  let text = workspace.readText(path) ?? "";
   page.append(element("h2", { text: path }));
+  if (workspace.isLinked(path)) {
+    const size = (workspace.linkedFile(path).size / 1024 ** 2).toFixed(1);
+    page.append(element("p", { text: `${size} MiB · Local preview. Python can read the full file at ${path}. ` +
+      "Link it again after reopening the IDE. ZIP and Drive exclude this input." }));
+    const lastBreak = Math.max(text.lastIndexOf("\n"), text.lastIndexOf("\r"));
+    if (lastBreak > 0) text = text.slice(0, lastBreak);
+  }
+  const rows = parseCsv(text, 1000);
   if (!rows.length) {
     page.append(element("p", { text: "The file is empty." }));
     return page;
@@ -1401,6 +1434,7 @@ function previewTable(path) {
     tabs.push(tab);
   }
   activate(tab);
+  return tab;
 }
 
 async function openExample(example) {
@@ -1573,14 +1607,22 @@ async function runCode(code, filename, fresh, { signal } = {}) {
   const stop = () => python.stop();
   if (signal) python.addEventListener("output", onOutput);
   signal?.addEventListener("abort", stop, { once: true });
+  const checkOutputs = signal ? workspace.guardAgentRun(tabs) : null;
   try {
-    result = await python.run({ code, filename, files: workspace.snapshot(), fresh });
+    result = await python.run({ code, filename, files: workspace.snapshot(), linked: workspace.linkedFiles(), fresh });
   } finally {
     python.removeEventListener("table", onTable);
     python.removeEventListener("output", onOutput);
     signal?.removeEventListener("abort", stop);
   }
   signal?.throwIfAborted();
+  if (checkOutputs && result.type === "done") {
+    try {
+      checkOutputs(result);
+    } catch (error) {
+      result = { type: "error", text: error.message, seconds: result.seconds };
+    }
+  }
   if (result.type === "done") {
     const changed = Object.keys(result.changed ?? {});
     if (changed.length) {
@@ -2077,6 +2119,7 @@ function setupCommands() {
     if (!file) {
       return;
     }
+    if (shouldLink(file)) return attempt(() => uploadFiles([file], ""));
     const path = workspace.freePath(cleanPath(file.name));
     await workspace.write(path, await readUpload(file));
     renderTree();
@@ -2085,7 +2128,7 @@ function setupCommands() {
   document.getElementById("upload-input").addEventListener("change", async (event) => {
     const files = [...event.target.files];
     event.target.value = "";
-    await uploadFiles(files);
+    await attempt(() => uploadFiles(files));
   });
   document.getElementById("import-input").addEventListener("change", async (event) => {
     const [file] = event.target.files;
@@ -2167,7 +2210,7 @@ function setupCommands() {
       dragDepth = 0;
       hideDropHint();
       if (app.inert) return;
-      await uploadFiles(event.dataTransfer.files);
+      await attempt(() => uploadFiles(event.dataTransfer.files));
     }
   });
   window.addEventListener("beforeunload", () => {
@@ -2258,6 +2301,7 @@ async function main() {
   document.getElementById("tables").append(element("div", { class: "panel-empty", text: "Tables appear here when your code calls display(table)." }));
   workspace.addEventListener("change", () => {
     renderTree();
+    assistant.refresh();
     if (activeTab?.kind === "inputs") {
       document.getElementById("page").replaceChildren(inputs.home());
     }

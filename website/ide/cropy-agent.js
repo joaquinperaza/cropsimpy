@@ -1,7 +1,7 @@
 import { contentsFor, instructions } from "./gemini.js";
 import { checkText } from "./assistant-context.js";
 
-const agent = `You have real MCP tools in the user's cropsimpy IDE.
+export const agent = `You have real MCP tools in the user's cropsimpy IDE.
 For advice, answer directly. For a workspace request, act now. The first tool call declares
 the user's intent for the whole task, including when starting with an inspection.
 Use create_script for a new simulation, plot or analysis and save a reusable Python script.
@@ -13,6 +13,9 @@ revision from read_file for a complete rewrite. For new files omit the revision.
 Save an initial working version early. Use run_file on the saved script to verify it when
 appropriate. Fix errors in that same file and rerun. Never substitute a temporary cell or
 code in chat for a requested workspace edit. Only claim a save after its tool succeeded.
+For simulations, first list_examples by experiment ID or crop, then read_example on a matching scripts/*.py
+for the complete working setup. Match requested treatment and settings. Avoid unnecessary copies of
+data files which already exist. Search lookup_reference for exact signatures, units, file formats and inherited methods in the current IDE build.
 Use list_files and read_file for workspace inputs. Search list_examples and read_example
 for working API calls, units and filenames. Adapt the relevant example. Check that necessary
 data is in the workspace. Use copy_example for missing assets. Identify any assumptions.
@@ -38,7 +41,7 @@ function bounded(result) {
 
 // Intent belongs to the model adapter, not the MCP protocol. Collect it with the
 // first call so routing needs neither a second request nor language-specific triggers.
-function declaration({ name, description, inputSchema }, initial) {
+export function declaration({ name, description, inputSchema }, initial) {
   const schema = initial ? { ...inputSchema, properties: { intent: intentField, ...inputSchema.properties },
     required: ["intent", ...inputSchema.required] } : inputSchema;
   return { name, description, parametersJsonSchema: schema };
@@ -65,10 +68,10 @@ export async function runAgent({ keys, mcp, payload, signal, onTool, onSaved, ac
       if (intent === "edit_active" && !saved) return name === "write_file" || name === "replace_text";
       return intent !== "inspect" && intent !== "run";
     }
-    // Stop browsing after six lookups. A targeted read may still be needed to
+    // Limit browsing before an initial save. A targeted read may still be needed to
     // refresh an editor revision or obtain an exact replacement.
     if (name === "read_file" && (intent === "edit" || intent === "edit_active")) return true;
-    return !writePending() || reads < 6;
+    return !writePending() || reads < (keys.qwen ? 10 : 6);
   }
 
   async function dispatch(name, args) {
@@ -95,15 +98,17 @@ export async function runAgent({ keys, mcp, payload, signal, onTool, onSaved, ac
     if (name === "run_python" || name === "run_file") {
       for (const path of result.changed ?? []) onSaved?.(path);
     }
-    if (writePending() && reads >= 4) result.next = savePrompt();
+    if (writePending() && reads >= (keys.qwen ? 7 : 4)) result.next = savePrompt();
     return result;
   }
 
-  let remaining = 36;
-  for (let round = 0; round < 18; round++) {
+  let remaining = keys.qwen ? 80 : 36;
+  const failedCalls = new Map();
+  const repeatedReads = new Map();
+  for (let round = 0; round < (keys.qwen ? 40 : 18); round++) {
     signal?.throwIfAborted();
     // Image bytes have their own size limit. Count only the conversation and tool data.
-    if (JSON.stringify(contents, (key, value) => key === "inlineData" ? undefined : value).length > 96000) break;
+    if (!keys.qwen && JSON.stringify(contents, (key, value) => key === "inlineData" ? undefined : value).length > 96000) break;
     const declarations = tools.filter(tool => allowed(tool.name)).map(t => declaration(t, !intent));
     const { parts } = await keys.generate({
       contents, systemInstruction: instructions(agent),
@@ -116,8 +121,8 @@ export async function runAgent({ keys, mcp, payload, signal, onTool, onSaved, ac
     if (!calls.length) {
       const text = parts.filter(p => !p.thought && typeof p.text === "string").map(p => p.text).join("").trim();
       if (!text) throw new Error("Cropy returned no answer. Check the last step and try again.");
-      if (!writePending()) return { text: text.slice(0, 12000) };
-      if (reminded) throw new Error("Cropy could not save the requested edit. Check the target file and inputs.");
+      if (!writePending() || (keys.qwen && /[?？]/.test(text))) return { text: text.slice(0, 12000) };
+      if (reminded || keys.qwen) throw new Error("Cropy could not save the requested edit. Check the target file and inputs.");
       reminded = true;
       contents.push({ role: "model", parts }, { role: "user", parts: [{
         text: "IDE status: no requested file was saved. " + savePrompt(),
@@ -148,9 +153,26 @@ export async function runAgent({ keys, mcp, payload, signal, onTool, onSaved, ac
         result = bounded({ ok: false, error: error.message });
       }
       finish?.(result);
+      if (keys.qwen && !edits.has(name) && !name.startsWith("run_") && result.ok !== false) {
+        const key = JSON.stringify([name, args]);
+        const count = (repeatedReads.get(key) ?? 0) + 1;
+        if (count >= 3) throw new Error("Cropy repeated the same lookup without an edit. Check the last tool result.");
+        repeatedReads.set(key, count);
+      }
+      if (keys.qwen && result.ok === false) {
+        const key = JSON.stringify([name, args, result.error]);
+        const count = (failedCalls.get(key) ?? 0) + 1;
+        if (count >= 3) throw new Error("Cropy repeated the same unsuccessful step. Check the last error.");
+        failedCalls.set(key, count);
+      } else if (result.ok !== false && (edits.has(name) || name.startsWith("run_"))) {
+        failedCalls.clear();
+        repeatedReads.clear();
+      }
       responses.push({ functionResponse: { ...(id != null ? { id } : {}), name, response: result } });
       if (refusals >= 3) throw new Error("Cropy repeated an unavailable action. Review the last step before continuing.");
     }
+    // The local gateway retains the current turn. Keep just the latest result on this side.
+    if (keys.qwen) contents.length = 0;
     contents.push({ role: "user", parts: responses });
   }
   throw new Error("Cropy reached the step or context limit. Check the work so far and ask it to continue.");

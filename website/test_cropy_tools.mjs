@@ -178,6 +178,17 @@ test("only exact bundled assets can be read or copied, with fresh names and canc
   await assert.rejects(call("copy_example", { path: "data/asset.WTH" }, AbortSignal.abort()), { name: "AbortError" });
 });
 
+test("the copied weather library reports the import for its actual workspace path", async t => {
+  const { call } = fixture();
+  t.mock.method(globalThis, "fetch", async () => new Response("def convert_csv(): pass"));
+  const path = "scripts/weather_stream.py";
+  const first = await call("copy_example", { path });
+  assert.equal(first.python_import, "from scripts.weather_stream import convert_csv");
+  const second = await call("copy_example", { path, destination: "weather.py" });
+  assert.equal(second.python_import, "from weather import convert_csv");
+  await assert.rejects(call("copy_example", { path, destination: "not valid.py" }), /importable/);
+});
+
 test("run tools use saved drafts and current scripts, block overlapping jobs and bound output", async () => {
   const { call, active, openFile, workspace, runs, python, options } = fixture({ "my.py": "old", "notes": "v1" });
   const script = openFile("my.py");
