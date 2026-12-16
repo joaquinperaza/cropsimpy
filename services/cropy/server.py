@@ -1,4 +1,4 @@
-"""Private Cropy gateway. Bind to loopback only, behind SSH or a trusted proxy."""
+"""Shared Cropy task gateway and a loopback-only HTTP server for private previews."""
 import argparse
 import hashlib
 import select
@@ -10,6 +10,7 @@ import signal
 import sys
 import threading
 import time
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from gpu import GPU, GPUBusy, GPUError, GPUTransportError
@@ -17,42 +18,117 @@ from policy import Policy, Rejected, client_ip
 from turn import Turn, require, validate_tools
 
 
-class Inference:
-    """Own exactly one HTTP request while the gateway's single slot is held."""
+TASK_SECONDS = 180
+QUEUE_SECONDS = 12
+MAX_WAITING = 10
 
-    def __init__(self, gpu, connection):
+
+class Slot:
+    """One inference owner, with a bounded FIFO only for authenticated web requests."""
+
+    def __init__(self, public):
+        self.public = public
+        self.condition = threading.Condition()
+        self.current = None
+        self.waiting = []
+
+    def locked(self):
+        with self.condition:
+            return self.current is not None
+
+    @contextmanager
+    def hold(self, owner, connection):
+        with self.condition:
+            if self.current or self.waiting:
+                if not self.public or len(self.waiting) >= MAX_WAITING:
+                    raise Rejected(503, "Cropy is busy. Please retry shortly.", 5)
+                for queued in [self.current, *self.waiting]:
+                    if queued and (queued[0] == owner[0] or queued[1] == owner[1]):
+                        raise Rejected(429, "A Cropy request is already in progress.", 5)
+            deadline = time.monotonic() + QUEUE_SECONDS
+            self.waiting.append(owner)
+            try:
+                while True:
+                    if isinstance(connection, threading.Event) and connection.is_set():
+                        raise ConnectionAbortedError
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise Rejected(503, "Cropy is busy. Please retry shortly.", 5)
+                    if self.current is None and self.waiting[0] == owner:
+                        self.current = owner
+                        break
+                    self.condition.wait(min(remaining, 0.2))
+            finally:
+                self.waiting.remove(owner)
+                self.condition.notify_all()
+        try:
+            yield
+        finally:
+            with self.condition:
+                self.current = None
+                self.condition.notify_all()
+
+
+class Inference:
+    """Watch just the active request. Join before the next user can acquire the GPU."""
+
+    def __init__(self, gpu, connection, remaining=None):
         self.gpu = gpu
+        self.connection = connection
         self.done = threading.Event()
-        self.disconnected = threading.Event()
+        self.interrupted = threading.Event()
         self.watcher = None
-        if connection is not None:
-            self.watcher = threading.Thread(target=self.watch, args=(connection,), daemon=True)
+        self.deadline = time.monotonic() + remaining if remaining is not None else None
+        self.check()
+        if connection is not None or self.deadline is not None:
+            self.watcher = threading.Thread(target=self.watch, daemon=True)
             self.watcher.start()
 
-    def watch(self, connection):
-        while not self.done.wait(0.2):
+    def disconnected(self):
+        if self.connection is None:
+            return False
+        if isinstance(self.connection, threading.Event):
+            return self.connection.is_set()
+        try:
+            readable = select.select([self.connection], [], [], 0)[0]
+            return bool(readable) and not self.connection.recv(1, socket.MSG_PEEK)
+        except (OSError, ValueError):
+            return True
+
+    def check(self):
+        if self.deadline is not None and time.monotonic() >= self.deadline:
+            raise Rejected(422, "Cropy reached its GPU time limit. Split this task into smaller steps.")
+        if self.interrupted.is_set() or self.disconnected():
+            raise ConnectionAbortedError
+
+    def watch(self):
+        while not self.done.is_set():
+            wait = 0.2 if self.connection is not None else TASK_SECONDS
+            if self.deadline is not None:
+                wait = min(wait, self.deadline - time.monotonic())
+            if self.done.wait(max(0, wait)):
+                return
             try:
-                if not select.select([connection], [], [], 0)[0]:
-                    continue
-                if connection.recv(1, socket.MSG_PEEK):
-                    continue
-            except OSError:
-                pass
-            self.disconnected.set()
-            self.gpu.cancel()
-            return
+                self.check()
+            except (Rejected, ConnectionAbortedError):
+                self.interrupted.set()
+                self.gpu.cancel()
+                return
 
     def chat(self, body):
         # Retry only the interrupted inference. The IDE already completed any
         # preceding file writes or Python runs. Never ask it to replay them.
         for attempt in range(2):
-            if self.disconnected.is_set():
-                raise ConnectionAbortedError
+            self.check()
             try:
-                return self.gpu.chat(body)
+                response = self.gpu.chat(body)
             except GPUTransportError:
-                if attempt or self.disconnected.wait(0.5):
+                if attempt or self.interrupted.wait(0.5):
+                    self.check()
                     raise
+            else:
+                self.check()
+                return response
 
     def close(self):
         self.done.set()
@@ -61,12 +137,13 @@ class Inference:
 
 
 class Gateway:
-    def __init__(self, gpu, policy, profile):
+    def __init__(self, gpu, policy, profile, *, public=False):
         self.profile = profile
         self.gpu = gpu
         self.policy = policy
+        self.public = public
         self.turns = {}
-        self.slot = threading.Lock()
+        self.slot = Slot(public)
         self.lock = threading.Lock()
 
     def expire(self):
@@ -74,22 +151,23 @@ class Gateway:
             now = time.monotonic()
             self.turns = {k: v for k, v in self.turns.items() if v[0] > now}
 
-    def request(self, ip, data, connection=None):
+    def request(self, ip, data, connection=None, *, session=None):
+        # The HTTP adapter authenticates this identity. Never use a session from the JSON body.
+        if self.public and (not isinstance(session, str) or not 1 <= len(session) <= 4096):
+            raise Rejected(401, "A valid Cropy session is required.")
+        owner = (ip, hashlib.sha256(session.encode()).digest() if self.public else None)
         require(isinstance(data, dict))
         self.policy.check(ip)
         validate_tools(data.get("tools", []), self.profile)
-        self.expire()
-        if not self.slot.acquire(blocking=False):
-            raise Rejected(503, "Cropy is helping another user. Try again shortly.", 5)
-        inference = None
-        try:
-            inference = Inference(self.gpu, connection)
+        with self.slot.hold(owner, connection):
+            self.expire()
             token = data.get("continuation")
             if token is not None:
-                require(isinstance(token, str) and set(data) == {"continuation", "results", "tools"})
+                require(isinstance(token, str) and len(token) <= 128 and
+                        set(data) == {"continuation", "results", "tools"})
                 with self.lock:
                     item = self.turns.get(token)
-                    if item is None or item[1] != ip:
+                    if item is None or item[1] != owner:
                         raise Rejected(409, "This task expired. Send a new message to continue.")
                     turn = item[2]
                 fingerprint = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).digest()
@@ -101,29 +179,36 @@ class Gateway:
                     require(turn.accepted == fingerprint)
             else:
                 turn = Turn(data, self.policy, self.profile)
-                self.policy.admit(ip)
-                turn.classify(inference, ip)
+                self.policy.admit(ip, public=self.public)
+                turn.remaining = TASK_SECONDS if self.public else None
+
+            # Queueing and local tool execution are free. Classification, warmup,
+            # interrupted attempts and every model round share one time budget.
+            inference = Inference(self.gpu, connection, turn.remaining)
+            reply = None
             try:
+                if token is None:
+                    turn.classify(inference, ip)
                 reply = turn.reply(inference, data.get("tools", []))
-            except GPUBusy:
-                # Preserve this continuation for a bounded client retry.
-                raise
-            if token is not None:
-                with self.lock:
-                    self.turns.pop(token, None)
+            finally:
+                inference.close()
+                if self.public:
+                    turn.remaining = inference.deadline - time.monotonic()
+                # A failed attempt can resume with identical tool results only
+                # while budget remains. A completed response consumes the token.
+                if token is not None and (reply is not None or (self.public and turn.remaining <= 0)):
+                    with self.lock:
+                        self.turns.pop(token, None)
+                inference.check()
             if reply.get("calls"):
                 key = secrets.token_urlsafe(32)
                 with self.lock:
                     # Context exists in RAM only, for a bounded period while the IDE executes tools.
                     while len(self.turns) >= 12:
                         del self.turns[next(iter(self.turns))]
-                    self.turns[key] = time.monotonic()+1200, ip, turn
+                    self.turns[key] = time.monotonic()+1200, owner, turn
                 reply["continuation"] = key
             return reply
-        finally:
-            if inference:
-                inference.close()
-            self.slot.release()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -231,6 +316,7 @@ def main():
     parser.add_argument("--port", type=int, default=18766)
     parser.add_argument("--profile", default="cropy-profile.json")
     parser.add_argument("--state", default="cropy.sqlite3")
+    parser.add_argument("--gpu-socket", help="Use the installed, network-isolated GPU worker.")
     parser.add_argument("--origin", action="append", default=[])
     parser.add_argument("--trusted-proxy", help="Only when a dedicated proxy overwrites X-Real-IP.")
     parser.add_argument("--stdin-lease", action="store_true", help="Stop when the SSH session closes.")
@@ -239,8 +325,14 @@ def main():
     with Server(("127.0.0.1", args.port), Handler) as server:
         server.trusted_proxy = args.trusted_proxy
         server.origins = set(args.origin or ["http://127.0.0.1:18765", "app://cropsimpy"])
+        if args.gpu_socket:
+            from worker import RemoteGPU
+            gpu = RemoteGPU(args.gpu_socket)
+            gpu.status()
+        else:
+            gpu = GPU()
         with open(args.profile, encoding="utf-8") as file:
-            server.gateway = Gateway(GPU(), Policy(args.state), json.load(file))
+            server.gateway = Gateway(gpu, Policy(args.state), json.load(file))
 
         def stop(*_):
             threading.Thread(target=server.shutdown, daemon=True).start()

@@ -78,13 +78,14 @@ class Policy:
     def identity(self, ip):
         return hashlib.blake2s(ip.encode(), key=self.salt, digest_size=16).digest()
 
-    def admit(self, ip):
+    def admit(self, ip, *, public=False):
         """Cap new turns ahead of inference, including the topic classifier."""
         now = self.clock()
         digest = self.identity(ip)
         with self.lock, self.db:
             self.db.execute("DELETE FROM admissions WHERE ts <= ?", (now-HOUR,))
-            for window, limit, local in ((60, 20, True), (HOUR, 120, True), (60, 60, False)):
+            minute, hour = (5, 40) if public else (20, 120)
+            for window, limit, local in ((60, minute, True), (HOUR, hour, True), (60, 60, False)):
                 query = "SELECT count(*), min(ts) FROM admissions WHERE ts>?"
                 query += " AND ip=?" if local else ""
                 params = (now-window, digest) if local else (now-window,)

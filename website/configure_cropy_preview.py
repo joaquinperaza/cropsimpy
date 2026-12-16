@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -35,5 +36,37 @@ def configure(target, value):
     target.write_text("export const previewKeys = " + json.dumps(keys) + ";\n", encoding="utf-8")
 
 
+def configure_qwen(public, sitekey):
+    """Opt in to Qwen only in a fresh Web IDE export. Pass the public widget sitekey."""
+    if not re.fullmatch(r"0x[\w-]{20,26}", sitekey, re.ASCII):
+        raise SystemExit("Expected a public Cloudflare Turnstile sitekey.")
+    manifest = public / "_runtime/runtime.json"
+    html = public / "ide/index.html"
+    access = public / "ide/cropy-access.js"
+    if any(p.resolve() != p for p in (manifest, html, access)) or (
+        access.read_bytes() != (ROOT / "website/ide/cropy-access.js").read_bytes()
+    ):
+        raise SystemExit("Expected a fresh Web IDE export without shared keys.")
+    runtime = json.loads(manifest.read_text(encoding="utf-8"))
+    content = html.read_text(encoding="utf-8")
+    if "cropyEndpoint" in runtime or "Content-Security-Policy" in content or content.count("<head>") != 1:
+        raise SystemExit("Expected an unconfigured Web IDE export.")
+    runtime.update(cropyEndpoint="https://cropy.agronomia.uy/v1/chat", cropySitekey=sitekey)
+    policy = (
+        "base-uri 'self'; object-src 'none'; worker-src 'self' blob:; "
+        "script-src 'self' https://accounts.google.com https://challenges.cloudflare.com; "
+        "frame-src 'self' https://accounts.google.com https://challenges.cloudflare.com; "
+        "connect-src 'self' https://accounts.google.com https://www.googleapis.com "
+        "https://*.googleusercontent.com https://challenges.cloudflare.com https://cropy.agronomia.uy"
+    )
+    meta = f'<meta http-equiv="Content-Security-Policy" content="{policy}" />'
+    html.write_text(content.replace("<head>", "<head>\n    " + meta), encoding="utf-8")
+    manifest.write_text(json.dumps(runtime) + "\n", encoding="utf-8")
+
+
 if __name__ == "__main__":
-    configure(TARGETS[sys.argv[1]], os.environ.get("GEMINI_APIKEYS", ""))
+    sitekey = os.environ.get("CROPY_TURNSTILE_SITEKEY", "").strip()
+    if sys.argv[1] == "web" and sitekey:
+        configure_qwen(ROOT / "public", sitekey)
+    else:
+        configure(TARGETS[sys.argv[1]], os.environ.get("GEMINI_APIKEYS", ""))

@@ -1,7 +1,7 @@
 """Single-slot Qwen inference using the existing Docker Model Runner weights.
 
-The gateway runs on the Debian GPU host. It only owns its private llama.cpp
-process. Docker Model Runner clients (including Cline) have their own lifecycle.
+The isolated GPU worker runs llama.cpp and curl locally without Docker access.
+The private SSH preview can still run those commands via Docker Model Runner.
 """
 from contextlib import suppress
 import errno
@@ -19,8 +19,8 @@ _BUNDLE = (
     "8ca73612fabb6cee112df9529ddea96a745dc157dc8c7a25d22133ce2949b7d0/model"
 )
 
-# docker exec -i keeps a pipe open for the lifetime of the gateway. EOF on
-# shutdown or gateway death also closes this lease. Never stop a shared runner.
+# The parent keeps a pipe open for the lifetime of the private model process.
+# EOF on shutdown or worker death also closes this lease.
 _LAUNCH = r"""
 umask 077
 export CUDA_VISIBLE_DEVICES=0
@@ -95,11 +95,15 @@ def _reserve():
     return lease
 
 
-def _api(path, address, timeout, payload=None):
-    args = [
-        "docker", "exec", "-i", _CONTAINER, "curl", "-q", "-sS",
+def _command(local, *args):
+    return list(args) if local else ["docker", "exec", "-i", _CONTAINER, *args]
+
+
+def _api(path, address, timeout, payload=None, *, local=False):
+    args = _command(local, "curl", "-q", "-sS",
+        "--max-filesize", "1048576",
         "--noproxy", "*", "--unix-socket", address, "--max-time", str(timeout),
-    ]
+    )
     if payload is not None:
         args.extend(["-H", "Content-Type: application/json", "--data-binary", "@-"])
     args.append("http://localhost" + path)
@@ -130,7 +134,8 @@ def _api(path, address, timeout, payload=None):
 
 
 class GPU:
-    def __init__(self, idle_seconds=30, minimum_mib=23552, timeout=220):
+    def __init__(self, idle_seconds=30, minimum_mib=23552, timeout=220, *, local=False):
+        self._local = local
         self.idle_seconds = idle_seconds
         self.minimum_mib = minimum_mib
         self.timeout = timeout
@@ -143,15 +148,17 @@ class GPU:
         return {"state": self._state, "idle_seconds": self.idle_seconds,
                 "minimum_mib": self.minimum_mib}
 
-    def _load(self):
+    def _request(self, *args):
+        return _api(*args, local=True) if self._local else _api(*args)
+
+    def _load(self, cancelled):
         self._state = "loading"
         self._lease = _reserve()
         self._address = "/tmp/cropy-" + secrets.token_hex(16) + ".sock"
         _check_gpu(self.minimum_mib)
         try:
             self._process = subprocess.Popen(
-                ["docker", "exec", "-i", _CONTAINER, "sh", "-c", _LAUNCH,
-                 "cropy", _BUNDLE, self._address],
+                _command(self._local, "sh", "-c", _LAUNCH, "cropy", _BUNDLE, self._address),
                 stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             )
         except OSError as exc:
@@ -159,10 +166,10 @@ class GPU:
 
         deadline = time.monotonic() + 45
         while time.monotonic() < deadline and not self._closed.wait(0.25):
-            if self._process.poll() is not None:
+            if self._process.poll() is not None or (cancelled and cancelled.is_set()):
                 break
             try:
-                if _api("/health", self._address, 2).get("status") == "ok":
+                if self._request("/health", self._address, 2).get("status") == "ok":
                     return
             except GPUError:
                 continue
@@ -184,7 +191,7 @@ class GPU:
             try:
                 process.wait(timeout=12)
             except subprocess.TimeoutExpired:
-                # The timeout is only for the local docker exec client.
+                # Kill the local launcher if graceful shutdown failed.
                 with suppress(OSError, subprocess.TimeoutExpired):
                     process.kill()
                     process.wait(timeout=3)
@@ -198,7 +205,7 @@ class GPU:
             if self._timer is threading.current_thread() and self._state == "ready":
                 self._stop()
 
-    def chat(self, body):
+    def chat(self, body, *, cancelled=None):
         """Accept one OpenAI chat request. Do not queue behind other users."""
         if not self._lock.acquire(blocking=False):
             raise GPUBusy("GPU is busy. Try again shortly.")
@@ -214,10 +221,13 @@ class GPU:
                 self._stop()
             if not self._process:
                 try:
-                    self._load()
+                    self._load(cancelled)
                 except BaseException:
                     self._stop()
                     raise
+            if cancelled and cancelled.is_set():
+                self._stop()
+                raise GPUError("Request cancelled.")
             self._state = "busy"
             address = self._address
         finally:
@@ -225,7 +235,7 @@ class GPU:
 
         try:
             payload = dict(body, model=_MODEL, stream=False, chat_template_kwargs={"enable_thinking": False})
-            response = _api("/v1/chat/completions", address, self.timeout, payload)
+            response = self._request("/v1/chat/completions", address, self.timeout, payload)
             if not response.get("choices"):
                 raise GPUError("Empty response from Qwen.")
             return response

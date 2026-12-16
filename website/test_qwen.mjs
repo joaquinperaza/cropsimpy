@@ -9,7 +9,7 @@ const runtime = { ideVersion: "0.0.10", wheel: "cropsimpy-0.0.3-py3-none-any.whl
 const payload = { messages: [{ role: "user", text: "Read rainfall for my wheat crop." }] };
 const signal = AbortSignal.timeout(5000);
 
-test("only local preview or same-origin HTTPS may opt in, never an imported URL", () => {
+test("private previews require loopback or same-origin HTTPS, never an imported URL", () => {
   assert.equal(qwenEndpoint({}, {}), null);
   assert.equal(qwenEndpoint(runtime, new URL("http://127.0.0.1:18765/ide/")), endpoint);
   assert.equal(qwenEndpoint(runtime, new URL("app://cropsimpy/ide/index.html")), endpoint);
@@ -97,4 +97,131 @@ test("local budget supports longer tasks but cuts repeated lookups short", async
   assert.equal((await runAgent({ keys, mcp, payload, signal })).text, "done");
   keys.generate = async () => ({ parts: [{ functionCall: { name: "list_files", args: { intent: "inspect" } } }] });
   await assert.rejects(runAgent({ keys, mcp, payload, signal }), /same lookup/);
+});
+
+const publicEndpoint = "https://cropy.agronomia.uy/v1/chat";
+const hosted = { ...runtime, cropyEndpoint: publicEndpoint, cropySitekey: "0x" + "A".repeat(22) };
+const site = new URL("https://cropsimpy.agronomia.uy/ide/");
+
+test("public Qwen requires the exact IDE origin, gateway and widget sitekey", () => {
+  assert.equal(qwenEndpoint(hosted, site), publicEndpoint);
+  for (const url of ["https://example.com", "https://cropy.agronomia.uy", "app://cropsimpy", "http://cropsimpy.agronomia.uy"]) {
+    assert.throws(() => qwenEndpoint(hosted, new URL(url)));
+  }
+  for (const cropyEndpoint of [site.origin + "/v1/chat", publicEndpoint + "?x", publicEndpoint + "#secret", publicEndpoint.replace("https", "http")]) {
+    assert.throws(() => qwenEndpoint({ ...hosted, cropyEndpoint }, site));
+  }
+  assert.throws(() => qwenEndpoint({ ...hosted, cropySitekey: "" }, site));
+});
+
+function browser(t, solve = options => options.callback("verified")) {
+  const slot = { append() {}, ownerDocument: { createElement: () => ({ remove() {} }) } };
+  const turnstile = { render(_node, options) {
+    assert.equal(options.sitekey, hosted.cropySitekey);
+    assert.equal(options.action, "cropy");
+    solve(options);
+    return "id";
+  }, remove(id) { assert.equal(id, "id"); } };
+  globalThis.window = { turnstile };
+  t.after(() => { delete globalThis.window; });
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  return qwenSession(publicEndpoint, hosted, slot);
+}
+
+test("anonymous sessions refresh a continuation once, keeping its owner and tool results", async t => {
+  const keys = browser(t);
+  const requests = [], auth = [];
+  let runs = 0;
+  const mcp = createCropyMcp({ run_file: () => { runs++; return { ok: true }; } });
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    const { Authorization } = options.headers;
+    assert.equal(options.credentials, "omit");
+    assert.equal(options.redirect, "error");
+    if (url === "https://cropy.agronomia.uy/v1/session") {
+      auth.push(Authorization);
+      assert.deepEqual(JSON.parse(options.body), { token: "verified" });
+      return Response.json({ token: "signed." + auth.length, expires_in: 1800 });
+    }
+    assert.equal(url, publicEndpoint);
+    assert.equal(Authorization, "Bearer signed." + auth.length);
+    requests.push(options.body);
+    if (requests.length === 1) return Response.json({ continuation: "nonce", calls: [
+      { id: "a", name: "run_file", args: { intent: "run", path: "main.py" } }] });
+    if (requests.length === 2) return Response.json({}, { status: 401 });
+    return Response.json({ text: "Done" });
+  });
+  const result = await runAgent({ keys, mcp, payload, signal: new AbortController().signal });
+  assert.equal(result.text, "Done");
+  assert.deepEqual(auth, [undefined, "Bearer signed.1"]);
+  assert.equal(requests[1], requests[2]);
+  assert.equal(runs, 1);
+  await keys.ask(payload);
+  assert.equal(auth.length, 2);
+  t.mock.timers.tick(1800000);
+  await keys.ask(payload);
+  assert.equal(auth.at(-1), "Bearer signed.2");
+  t.mock.timers.tick(3000001);
+  await keys.ask(payload);
+  assert.deepEqual(auth, [undefined, "Bearer signed.1", "Bearer signed.2", undefined]);
+});
+
+test("a second 401 stops rather than replaying the turn or falling back to Gemini", async t => {
+  const keys = browser(t);
+  const f = t.mock.method(globalThis, "fetch", async url => url === publicEndpoint ?
+    Response.json({}, { status: 401 }) : Response.json({ token: "signed", expires_in: 1800 }));
+  await assert.rejects(keys.ask(payload), /verify this session/);
+  assert.equal(f.mock.callCount(), 4);
+});
+
+test("Stop aborts a pending widget before any request", async t => {
+  const controller = new AbortController();
+  const keys = browser(t, () => controller.abort());
+  const f = t.mock.method(globalThis, "fetch", async () => { throw Error("unexpected fetch"); });
+  await assert.rejects(keys.ask(payload, controller.signal), { name: "AbortError" });
+  assert.equal(f.mock.callCount(), 0);
+});
+
+test("an unsolved widget times out without posting context", async t => {
+  const keys = browser(t, options => options["timeout-callback"]());
+  const f = t.mock.method(globalThis, "fetch", async () => { throw Error("unexpected fetch"); });
+  await assert.rejects(keys.ask(payload), /timed out/);
+  assert.equal(f.mock.callCount(), 0);
+});
+
+test("one-run approval checks the script, open editor revisions and imported inputs", async () => {
+  const { runGuard, reviewPython } = await import("./ide/cropy-run.js");
+  const { Workspace } = await import("./ide/workspace.js");
+  const workspace = new Workspace(null);
+  const source = "print(1)\n";
+  const script = { data: new TextEncoder().encode(source) };
+  workspace.entries.set("main.py", script);
+  workspace.entries.set("weather.WTH", { data: new Uint8Array(20) });
+  let version = 0;
+  const tabs = [{ path: "main.py", model: {
+    getVersionId: () => version, isDisposed: () => false, getValue: () => source,
+  } }];
+  const guard = () => runGuard(workspace, tabs, "main.py", source);
+  const first = guard();
+  assert.equal(first(), true);
+  assert.equal(runGuard(workspace, tabs, "main.py", "print(2)")(), false);
+  version++;
+  assert.equal(first(), false);
+  const second = guard();
+  workspace.entries.set("weather.WTH", { data: new Uint8Array(20) });
+  assert.equal(second(), false);
+  const third = guard();
+  workspace.entries.delete("main.py");
+  assert.equal(third(), false);
+  await assert.rejects(reviewPython("ab\u202E.py", source, new AbortController().signal), /control characters/);
+  await assert.rejects(reviewPython("main.py", source, AbortSignal.abort()), { name: "AbortError" });
+});
+
+test("session verification reports the IP timeout before sending a user question", async t => {
+  const keys = browser(t);
+  const message = "More than 10 unrelated questions. Access from this IP is paused for 60 min.";
+  const request = t.mock.method(globalThis, "fetch", async () => Response.json({ error: message },
+    { status: 429, headers: { "Retry-After": "3600" } }));
+  await assert.rejects(keys.ask(payload), { status: 429, retryAfter: 3600, message });
+  assert.equal(request.mock.callCount(), 1);
+  assert.equal(request.mock.calls[0].arguments[0], "https://cropy.agronomia.uy/v1/session");
 });

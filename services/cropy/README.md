@@ -1,9 +1,96 @@
-# Cropy with Qwen in a private IDE preview
+# Cropy with Qwen
 
-This preview keeps the existing public site and installers unchanged. Run it
-on a trusted development machine. Python and the 13 workspace tools execute in
-the IDE. The GPU host receives bounded context, pasted images and tool results.
+The Debian service and the IDE can be released separately. Python and the 13
+workspace tools execute in the IDE. The GPU host receives bounded context,
+pasted images and tool results.
 It never gets a workspace mount, a Python executor or a URL to fetch.
+
+## Debian operations
+
+All administration goes through one script. Use the first command to check
+the deployment. The other commands are independent operations.
+
+```sh
+~/cropy/cropy estado       # Show the services
+~/cropy/cropy probar       # Ask one real question using a local diagnostic session
+~/cropy/cropy privado      # Disconnect the tunnel, keep the private worker running
+~/cropy/cropy conectar     # Restart with the configured Cloudflare tunnel
+~/cropy/cropy apagar       # Stop the whole stack, including the GPU
+```
+
+The four services are one Compose project. No host ports are published. The
+GPU worker has no network and mounts the existing weights read-only. It accepts
+bounded requests over a private Unix socket. The non-root HTTP process has
+no Docker socket, GPU device, host gateway or general outbound network. A small
+proxy allows only the Turnstile verification request over verified TLS. The
+outbound tunnel is the sole ingress. Protect the Cloudflare account and restrict
+its administrators because they control the connector's routes.
+
+The GPU weights and the public SQLite database are Docker volumes named
+`docker-model-runner-models` and `cropy_state`. The target host stores Docker
+data under `/srv/docker`. Keep these volumes when updating. The installation
+directory contains the application, private configuration, a transient IPC
+socket and small SSH preview state. No OS services or global Python packages
+are required. The previous general-purpose model runner should stay stopped
+with restart disabled to avoid publishing its port.
+
+## Install or update
+
+The checked-in Compose project targets Debian with Docker Compose v5, NVIDIA
+Container Toolkit and the existing Qwen bundle identified in `gpu.py`.
+The installer account and group are 1001. The API runs as UID 10001, and the
+GPU image uses 999 and supplemental GPU device groups 44 and 992. Check IDs
+when adapting the files for another machine.
+
+Build the profile from the same source as the IDE. Copy just the runtime files
+to the owner-only directory on the host. Set `HOST` to the trusted SSH alias.
+
+```sh
+node services/cropy/export-profile.mjs > services/cropy/cropy-profile.json
+cd services/cropy
+ssh "$HOST" 'umask 077 && mkdir -p ~/cropy && chmod 700 ~/cropy'
+scp .dockerignore Dockerfile compose.yaml verify.conf cropy cropy-profile.json \
+  gpu.py worker.py turn.py policy.py server.py public_api.py smoke.py "$HOST:cropy/"
+ssh "$HOST" 'cd ~/cropy && chmod 700 cropy && ./cropy preparar'
+```
+
+For a new installation, run `./cropy privado` and `./cropy probar` on Debian
+before connecting the tunnel. The private command also works before keys
+are configured. On a terminal, run `./cropy configurar` to enter the tunnel
+command or token, the public widget sitekey and the private widget secret.
+Input is hidden. The script extracts the token without executing shell text.
+Use `./cropy conectar` to pick up an updated image or new credentials. This
+restarts the stack, so wait for running tasks to finish first. To rotate
+a compromised signing key, stop the stack and replace `config/signing`
+with 32 random bytes encoded as hex before reconnecting.
+
+## Cloudflare and the Web IDE
+
+Create a remotely managed Cloudflare Tunnel with the published application
+`cropy.agronomia.uy` targeting `http://api:8080`. Keep the original Host
+header and Cloudflare client IP header. Use a managed Turnstile widget for
+`cropsimpy.agronomia.uy`. The API enforces this hostname, the action `cropy`,
+the HTTPS origin and the tunnel peer. Only POST and OPTIONS are served on
+`/v1/session` and `/v1/chat`. A browser first completes Turnstile. The API
+validates the proof with Cloudflare and issues an IP-bound, signed 30-minute
+bearer kept only in page memory. A renewal requires another valid proof.
+
+Before publishing the IDE, set the GitHub Actions **variable**
+`CROPY_TURNSTILE_SITEKEY` to the public sitekey only. Leave it unset to
+preserve the previous build. Never publish the private Turnstile key, session
+signing key or tunnel token. The public adapter is web-only. Validate the live
+widget from the authorized IDE hostname during a controlled rollout.
+The web agent shows the exact code and checks for concurrent edits on each
+Python approval. Code can still access web storage and the network through
+Pyodide. Run only trusted scripts and input files.
+
+The public service permits five new questions per minute and 40 per hour per
+address, with 60 per minute globally. One task can run at a time, with up to
+ten waiting for at most twelve seconds. A task has 180 seconds of cumulative
+GPU time across all model rounds and each HTTP call has a 105-second deadline.
+Tool continuations require the same session and IP. They do not consume new
+question credits. These controls reduce abuse but do not identify individuals
+sharing a network or prevent distributed traffic.
 
 ## Start a private session
 
@@ -15,10 +102,16 @@ start a foreground session from the root of this repository.
 ```sh
 RUNTIME=/path/to/_runtime
 node services/cropy/export-profile.mjs > "$RUNTIME/cropy-profile.json"
-python3 -B services/cropy/preview.py "$RUNTIME" --ssh your-ssh-alias --open
+python3 -B services/cropy/preview.py "$RUNTIME" --ssh your-ssh-alias --installed --open
 ```
 
-Use an existing SSH login with a verified host key. The launcher copies the four
+Use an existing SSH login with a verified host key. With `--installed` the
+launcher uses the code, private database and GPU socket in `~/cropy` directly.
+The SSH lease stops the preview when disconnected. The shared GPU worker
+retains its own idle timeout.
+
+The legacy mode without `--installed` requires a running Docker Model Runner.
+In that mode the launcher copies the four
 service modules and trusted profile into a private versioned cache in the SSH
 account. Its SQLite database is in `~/.cache/cropsimpy/qwen-preview/preview.sqlite3`.
 Stop the session with Ctrl+C. There is no system service, startup task or external
@@ -38,9 +131,9 @@ complete DSSAT Fortran sources. The IDE searches this index locally and returns
 short excerpts. A new IDE release does not require retraining or replacing Qwen.
 Regenerate the profile when changing the IDE's tool schemas or instructions.
 
-## Resource and data boundaries
+## Private preview limits and shared data boundaries
 
-- The Debian host needs `nvidia-smi` and the existing `docker-model-runner`
+- The legacy preview needs `nvidia-smi` and the existing `docker-model-runner`
   container with the Qwen 3.6 27B GGUF and its vision projector specified in
   `gpu.py`. Only the private llama.cpp process started by this gateway is stopped.
   The model uses a Unix socket, a 16,384-token context and one inference slot.
@@ -85,15 +178,3 @@ station-days in both formats. Run the tests serially on the single GPU slot.
 BROWSER_CHANNEL=chrome node website/test_qwen_browser.mjs stop chat image wheat csv --large
 (cd desktop && npm start -- --smoke-test --qwen-preview)
 ```
-
-## Before public access
-
-Keep the raw Docker Model Runner, Docker daemon and gateway ports off the
-public Internet. This standard-library HTTP server is for the private preview.
-A public service needs a hardened HTTPS entry point, an isolated execution
-account, authentication or signed sessions, abuse controls and measured capacity
-limits. Verify firewall rules and the handling of client addresses. A trusted
-proxy must overwrite the client address and Host headers and be the only
-caller able to reach its upstream. Origins and a topic classifier cannot
-authenticate clients. Review how public users consent to excerpts, images
-and generated code execution before enabling Agent.

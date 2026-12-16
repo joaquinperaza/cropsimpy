@@ -5,6 +5,8 @@
 
 import { inputTabs } from "./input-tabs.js";
 import { createAssistant } from "./assistant.js";
+import { publicChat } from "./cropy-session.js";
+import { reviewPython, runGuard } from "./cropy-run.js";
 import { Python } from "./python.js";
 import { shouldLink } from "./linked-files.js";
 import { appendOutput } from "./console.js";
@@ -1591,6 +1593,16 @@ async function runCode(code, filename, fresh, { signal } = {}) {
   }
   signal?.throwIfAborted();
   if (python.state === "running") return;
+  if (signal && !DESKTOP && runtime.cropyEndpoint === publicChat) {
+    const unchanged = runGuard(workspace, tabs, filename, code);
+    const approved = await reviewPython(filename, code, signal);
+    signal.throwIfAborted();
+    if (!approved || python.state === "running" || !unchanged()) {
+      if (approved) logInfo("Workspace changed during review. Request a new run.");
+      assistant.stopRun(); // Abort the whole agent task, including any queued calls.
+      return;
+    }
+  }
   if (workspace.exists(filename)) lastRunFile = filename;
   const before = { figures: figureCount };
   let tables = 0;

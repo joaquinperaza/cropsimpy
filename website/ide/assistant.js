@@ -3,6 +3,7 @@ import { imageDraft } from "./assistant-images.js";
 import { runAgent } from "./cropy-agent.js";
 import { permitted, workspaceTools } from "./cropy-tools.js";
 import { qwenEndpoint, qwenSession } from "./qwen.js";
+import { publicChat } from "./cropy-session.js";
 import { vault } from "./cropy-vault.js";
 import { previewKeys } from "./cropy-access.js";
 import { MODEL, sessionKeys } from "./gemini.js";
@@ -17,7 +18,8 @@ export function createAssistant(params) {
   const agent = el("input", { id: "cropy-agent", type: "checkbox" });
   const permission = el("small", { text: "Allow file edits, Python runs and sharing excerpts and results with " +
     (endpoint ? "the Cropy server." : "Google.") +
-    (window.cropsimpyDesktop ? " Native Python can access this computer. Only use trusted workspaces." : "") });
+    (window.cropsimpyDesktop ? " Native Python can access this computer. Only use trusted workspaces."
+      : endpoint === publicChat ? " Python can access the network. Only use trusted workspaces." : "") });
   const agentMode = block("label", "chat-source chat-mode", agent, el("strong", { text: "Agent" }), permission);
   agent.onchange = () => { if (!agent.checked) pending?.abort(); };
   const panel = document.querySelector("#assistant");
@@ -30,7 +32,8 @@ export function createAssistant(params) {
   const photos = imageDraft(input);
   const send = button("Send", submit);
   send.className = "input-primary";
-  const keys = endpoint ? qwenSession(endpoint, params.runtime) : sessionKeys(previewKeys);
+  const verification = el("div", { class: "chat-verification", "aria-label": "Verify your browser" });
+  const keys = endpoint ? qwenSession(endpoint, params.runtime, verification) : sessionKeys(previewKeys);
   const keyInput = el("input", { type: "password", autocomplete: "off", spellcheck: "false",
     "aria-label": "Gemini API key", placeholder: "Paste your Gemini API key" });
   // Password fields collapse newlines. Retain separate pasted lines only until submit.
@@ -413,7 +416,7 @@ export function createAssistant(params) {
       forget, button("New chat", () => { reset(); refresh(); }), button("✕", toggle, "Close Cropy")),
     setup, storageNote, log, block("div", "chat-compose", agentMode, source, attachments, files, details,
       el("small", { text: endpoint ? "Messages, pasted images and excerpts go to Cropy. Keep sensitive data out." : "Google may review messages and images. Keep sensitive data out." }),
-      status, photos.note, block("div", "chat-draft", photos.row, input), block("div", "chat-actions", el("small", { text: endpoint ? "Qwen 3.6 · 27B" : MODEL.replace("gemini-", "Gemini ").replace("flash-lite", "Flash-Lite") }), send)));
+      status, verification, photos.note, block("div", "chat-draft", photos.row, input), block("div", "chat-actions", el("small", { text: endpoint ? "Qwen 3.6 · 27B" : MODEL.replace("gemini-", "Gemini ").replace("flash-lite", "Flash-Lite") }), send)));
   clear();
   return { refresh, toggle, reset, stopRun };
 }

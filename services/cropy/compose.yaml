@@ -1,0 +1,89 @@
+name: cropy
+x-isolated: &isolated
+  restart: unless-stopped
+  init: true
+  user: "1001:1001"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  tmpfs: ["/tmp:rw,nosuid,nodev,noexec,size=32m"]
+  pids_limit: 96
+  mem_limit: 256m
+  cpus: 1
+  logging:
+    driver: local
+    options: {max-size: 2m, max-file: "2"}
+
+services:
+  gpu:
+    <<: *isolated
+    build: {context: ., target: gpu}
+    user: "999:999"
+    group_add: ["1001", "44", "992"]
+    network_mode: none
+    gpus: all
+    tmpfs: ["/tmp:rw,nosuid,nodev,noexec,size=512m"]
+    mem_limit: 32g
+    cpus: 6
+    pids_limit: 384
+    stop_grace_period: 20s
+    volumes:
+      - ./ipc:/run/cropy
+      - weights:/models:ro
+    healthcheck:
+      test: ["CMD", "python3", "-B", "-c", "from worker import RemoteGPU; RemoteGPU().status()"]
+      interval: 20s
+      start_interval: 2s
+      start_period: 10s
+      timeout: 6s
+      retries: 3
+  api:
+    <<: *isolated
+    build: {context: ., target: api}
+    user: "10001:1001"
+    depends_on:
+      gpu: {condition: service_healthy}
+      verify: {condition: service_started}
+    networks: [front, validation]
+    mem_limit: 1024m
+    cpus: 2
+    pids_limit: 128
+    volumes:
+      - ./ipc:/run/cropy:ro
+      - state:/data
+      - ./config/turnstile:/run/keys/turnstile:ro
+      - ./config/signing:/run/keys/signing:ro
+    healthcheck:
+      test: ["CMD", "python3", "-B", "smoke.py", "--health"]
+      interval: 30s
+      start_interval: 2s
+      start_period: 12s
+      timeout: 8s
+      retries: 3
+  # Only the fixed Siteverify endpoint is reachable from the API.
+  verify:
+    <<: *isolated
+    image: nginx:stable-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+    entrypoint: ["nginx", "-c", "/etc/nginx/verify.conf", "-g", "daemon off;"]
+    volumes: ["./verify.conf:/etc/nginx/verify.conf:ro"]
+    networks: [validation, outbound]
+  tunnel:
+    <<: *isolated
+    profiles: [tunnel]
+    image: cloudflare/cloudflared@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254
+    command: ["tunnel", "--no-autoupdate", "run", "--token-file", "/run/keys/tunnel"]
+    volumes: ["./config/tunnel:/run/keys/tunnel:ro"]
+    depends_on:
+      api: {condition: service_healthy}
+    networks: [front, edge]
+networks:
+  front: &private
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+  validation: *private
+  outbound: {}
+  edge: {}
+volumes:
+  state: {}
+  weights: {external: true, name: docker-model-runner-models}

@@ -1,6 +1,7 @@
 // A Qwen turn uses the same validated MCP dispatcher as Gemini. Only the IDE
 // can execute tools. A continuation carries just the latest bounded results.
 import { contentsFor, proposal } from "./gemini.js";
+import { publicChat, webSession } from "./cropy-session.js";
 import { lookupReference } from "./cropy-reference.js";
 
 export function qwenEndpoint(runtime, location) {
@@ -8,6 +9,11 @@ export function qwenEndpoint(runtime, location) {
   const endpoint = new URL(runtime.cropyEndpoint);
   if (endpoint.href === "http://127.0.0.1:18766/v1/chat" &&
       (location.origin === "http://127.0.0.1:18765" || location.protocol === "app:")) return endpoint.href;
+  if (endpoint.href === publicChat || runtime.cropySitekey !== undefined) {
+    if (endpoint.href === publicChat && location.origin === "https://cropsimpy.agronomia.uy" &&
+        /^0x[\w-]{20,26}$/.test(runtime.cropySitekey)) return publicChat;
+    throw new Error("This Cropy build is only available on the cropsimpy Web IDE.");
+  }
   if (endpoint.protocol === "https:" && endpoint.origin === location.origin && endpoint.pathname === "/v1/chat" &&
       !endpoint.search && !endpoint.hash && !endpoint.username && !endpoint.password) return endpoint.href;
   throw new Error("Unrecognized Cropy service for this IDE build.");
@@ -24,21 +30,31 @@ function start(request, runtime, agent) {
   return { question, history, context, images, build, agent };
 }
 
-export function qwenSession(endpoint, runtime) {
+export function qwenSession(endpoint, runtime, slot) {
+  const authorize = endpoint === publicChat ? webSession(runtime.cropySitekey, slot) : null;
   const sessions = new WeakMap();
-  async function send(body, signal, retries = 2) {
+  async function send(body, signal, retries = 2, renewed = false) {
     signal?.throwIfAborted();
+    const headers = { "Content-Type": "application/json" };
+    if (authorize) headers.Authorization = "Bearer " + await authorize(signal);
     let response;
     try {
       const timeout = AbortSignal.timeout(320000);
       response = await fetch(endpoint, { method: "POST", credentials: "omit", redirect: "error",
-        headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+        headers, body: JSON.stringify(body),
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
     } catch {
       signal?.throwIfAborted();
       throw new Error("Could not reach Cropy on the Qwen server. Check the connection and retry.");
     }
     const result = await response.json().catch(() => null);
+    signal?.throwIfAborted();
+    if (authorize && response.status === 401) {
+      if (renewed) throw new Error("Cropy could not verify this session. Please retry.");
+      // A 401 always precedes inference. Resubmit only this HTTP request.
+      await authorize(signal, true);
+      return send(body, signal, retries, true);
+    }
     if (body.continuation && response.status === 503 && retries > 0) {
       // Only retry submission of an already completed tool response. Never rerun the tool.
       const seconds = Math.min(10, Math.max(0.25, Number(response.headers.get("Retry-After")) || 2));
@@ -48,7 +64,7 @@ export function qwenSession(endpoint, runtime) {
         const timer = setTimeout(() => { signal?.removeEventListener("abort", cancel); resolve(); }, seconds * 1000);
         signal?.addEventListener("abort", cancel, { once: true });
       });
-      return send(body, signal, retries - 1);
+      return send(body, signal, retries - 1, renewed);
     }
     if (!response.ok) throw Object.assign(new Error(result?.error || "Cropy is unavailable. Please retry."),
       { status: response.status, retryAfter: Number(response.headers.get("Retry-After")) });

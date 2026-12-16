@@ -17,7 +17,7 @@ ENDPOINT = "http://127.0.0.1:18766/v1/chat"
 
 
 @contextmanager
-def private_gateway(host, runtime):
+def private_gateway(host, runtime, installed=False):
     """Forward the gateway just for this preview. The SSH lease ends on EOF."""
     if not host:
         yield None
@@ -30,10 +30,15 @@ def private_gateway(host, runtime):
     version = hashlib.sha256(b"".join(file.read_bytes() for file in files)).hexdigest()[:20]
     folder = f".cache/cropsimpy/qwen-preview/{version}"
     options = ["-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=8"]
-    # No system install or service configuration. Only this user's versioned cache.
-    subprocess.run(["ssh", *options, host, f"umask 077 && mkdir -p {folder}"], check=True)
-    subprocess.run(["scp", "-q", *options, *files, f"{host}:{folder}/"], check=True)
-    remote = f"cd {folder} && exec python3 -B -u server.py --stdin-lease --state ../preview.sqlite3"
+    if installed:
+        # Run the installed code in place. No uploads, extra cache or Docker privileges.
+        remote = ("cd ~/cropy && exec python3 -B -u server.py --stdin-lease "
+                  "--gpu-socket ipc/gpu.sock --state data/preview.sqlite3")
+    else:
+        # No system install or service configuration. Only this user's versioned cache.
+        subprocess.run(["ssh", *options, host, f"umask 077 && mkdir -p {folder}"], check=True)
+        subprocess.run(["scp", "-q", *options, *files, f"{host}:{folder}/"], check=True)
+        remote = f"cd {folder} && exec python3 -B -u server.py --stdin-lease --state ../preview.sqlite3"
     cmd = ["ssh", "-T", *options, "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=15",
            "-o", "ServerAliveCountMax=3", "-L", "127.0.0.1:18766:127.0.0.1:18766", host, remote]
     with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as lease:
@@ -89,6 +94,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("runtime", type=Path)
     parser.add_argument("--ssh", help="Copy and run the private gateway via this existing SSH login.")
+    parser.add_argument("--installed", action="store_true", help="Use the isolated Debian installation.")
     parser.add_argument("--open", action="store_true", help="Open the local preview in your browser.")
     args = parser.parse_args()
     runtime = args.runtime.resolve()
@@ -98,7 +104,7 @@ if __name__ == "__main__":
             raise SystemExit("Missing preview asset: " + name)
     with ThreadingHTTPServer(("127.0.0.1", 18765), Preview) as server:
         server.folders = {"ide": (ROOT / "website/ide").resolve(), "_runtime": runtime}
-        with private_gateway(args.ssh, runtime) as lease:
+        with private_gateway(args.ssh, runtime, args.installed) as lease:
             url = "http://127.0.0.1:18765/ide/"
             print("Cropy preview", url, "  (Ctrl+C to stop)", flush=True)
             if args.open:

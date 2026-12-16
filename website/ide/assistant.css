@@ -46,7 +46,7 @@
 #assistant .chat-before { background: color-mix(in srgb, var(--error) 11%, var(--bg)); }
 #assistant .chat-after { background: color-mix(in srgb, var(--accent) 14%, var(--bg)); }
 .chat-status { overflow-wrap: anywhere; }
-.chat-files:empty, .chat-status:empty { display: none; }
+.chat-verification:empty, .chat-files:empty, .chat-status:empty { display: none; }
 .chat-files button { overflow-wrap: anywhere; }
 @media (max-width: 1040px) {
   #assistant:not([hidden]) { position: absolute; top: var(--titlebar-height); right: 0; bottom: 30px;
@@ -76,3 +76,12 @@
 .chat-saved strong { flex-basis: 100%; font-weight: 500; }
 #assistant .chat-saved button { white-space: normal; text-align: left; overflow-wrap: anywhere;
   color: var(--fg-strong); border: 1px solid var(--border); max-width: 100%; }
+
+.cropy-run { width: min(690px, 94vw); max-height: 90vh; background: var(--bg-menu); color: var(--fg);
+  border: 1px solid var(--border); border-radius: 12px; padding: 20px; font-size: 14px; }
+.cropy-run::backdrop { background: rgb(0 0 0 / 48%); }
+.cropy-run strong { color: var(--fg-strong); font-size: 17px; }
+.cropy-run bdi { font-weight: 600; overflow-wrap: anywhere; }
+.cropy-run pre { padding: 12px; margin: 9px 0; max-height: 48vh; color: var(--fg-strong); background: var(--bg);
+  overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 monospace; }
+.cropy-run .dialog-buttons button:last-child { background: var(--accent-strong); color: var(--accent-fg); }
