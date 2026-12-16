@@ -60,8 +60,8 @@ The last command exits with status 1 while any field exceeds tolerance. The 50 r
 differences are in `GHG.OUT` (14), `N2O.OUT` (12), `SoilNi.OUT` (1), `SoilCBalSum.OUT` (12)
 and `SWBalSum.OUT` (11). The balance differences are in the final residuals. The regression
 test fails for new or larger errors, missing rows or missing fields. Each cell in
-`canola/known_differences.txt` has its own reference and absolute limit. To see the nine groups of differences by model and report
-as ordinary failures, run
+`canola/known_differences.txt` has its own reference and absolute limit. To see the nine groups
+of differences by model and report as ordinary failures, run
 `python -m pytest tests/test_canola.py --runxfail -k soil_parity`.
 
 The supplemental tests compare `RunList.OUT`, `OUTPUT.LST` and the complete `OVERVIEW.OUT`,
@@ -223,6 +223,32 @@ There were 1,052 other fields over 5% and 26 deviations from a printed zero.
 These include crop carbon flows, root extension, greenhouse gases and small
 soil and water balance residuals. The all-report tolerance check fails on these
 discrepancies. The validation script retains them in the diagnostics.
+
+### Soybean phosphorus
+
+`ufga7901_phosphorus.zip` stores two controlled variants of the Florida soybean experiment
+and their DSSAT-CSM 4.8.6.4 mode-A outputs. The original experiment has no soil P
+measurement. Enabling PHOSP alone stops at SPINIT in Fortran and raises a ValueError
+in Python. For the variants choose soil analysis 1 for both irrigated and rainfed
+treatments, set PHOSP and MIOUT to Y, and use SA005 (resin) with **synthetic** labile P
+of either 1 or 12 mg/kg throughout the 180 cm profile. The two levels exercise the response
+to P supply. They do not describe measured field conditions.
+
+For each archived FileX, copy the original UFGA7901.SBA and UFGA7901.SBT, UFGA7901.WTH
+and the SOIL.SOL from the soybean inputs into a clean directory. Run
+`dscsm048 SBGRO048 A UFGA7901.SBX` in `dssat-csm-ref:4.8.6.4`. The regression tests use
+the saved outputs and require no Docker installation. `tests/test_crgro_phosphorus.py`
+checks all 396 summary fields, the plant and soil P balances, and 91,344 fields from
+six daily tables. The yields in kg/ha for irrigated and rainfed soybean were 351 and
+348 at 1 mg/kg, and 2,859 and 2,787 at 12 mg/kg. The corresponding aboveground biomass
+values were 623 and 617, and 5,989 and 5,726. Each pair agrees at printed precision.
+At 12 mg/kg, four daily cells on day 280 of 1979 exceed tolerance for the irrigated
+treatment. Plant P uptake is 0.0040 kg/ha in DSSAT and 0.00643 in Python. The same
+difference appears in demand (PTDD) and the shares of layers 4 and 5 (PUP4D, PUP5D).
+The tests enforce separate absolute error limits at these four coordinates and
+report the discrepancy as a strict expected failure. All 45,672 daily fields at 1 mg/kg
+agree to printed precision or within 5%. These additional cases are separate from the
+189 standard treatments.
 
 ### Additional soybean reports
 

@@ -27,7 +27,8 @@ python -m pip install cropsimpy==0.0.3
 CROPGRO runs all [189 soybean treatments](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#soybean-seasons) and
 [14 canola treatments](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#canola-seasons) from the original DSSAT inputs.
 
-What works today:
+To run the maize damage and phosphorus features described below, install the
+current checkout with `python -m pip install .`. These features are newer than 0.0.3.
 
 - Reading DSSAT's files into Python objects: experiments (FileX), weather (`.WTH`), climate
   (`.CLI`), soils (`.SOL`), genotypes (`.CUL`, `.ECO`, `.SPE`) and daily outputs (`PlantGro.OUT`
@@ -118,6 +119,9 @@ What works today:
 - **Soybean** (`CRGRO`) uses hourly leaf photosynthesis (`PHOTO=L`), phenology, root
   growth, nodulation, nitrogen uptake and fixation, vegetative and reproductive growth,
   senescence and harvest. Six treatments use pest damage observations from FileT.
+  Soybean also supports plant and soil P in single-season runs. Four [additional
+  phosphorus tests](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#soybean-phosphorus)
+  use synthetic soil analyses separately from the original 189 treatments.
   The 189 treatments of 36 experiments reproduce all 18,711 fields of `Summary.OUT`
   within tolerance. The maximum relative errors for yield and biomass are below 0.356% and 0.933%.
   All 189 runs also generate `OVERVIEW.OUT`. The [validation results](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#coupled-results)
@@ -131,7 +135,7 @@ What works today:
   value differs in the printed `OVERVIEW.OUT` after rounding to two decimals.
 
 Other CROPGRO crops, CERES-Rice, CROPSIM-CSCRP, IXIM, sweet corn, NWheat,
-CROPGRO phosphorus, potassium and the hourly energy balance (`EVAPO = Z`) are still unsupported. Pest and
+canola phosphorus, potassium and the hourly energy balance (`EVAPO = Z`) are still unsupported. Pest and
 disease options outside soybean and maize raise `NotImplementedError`.
 
 <!-- --8<-- [end:status] -->

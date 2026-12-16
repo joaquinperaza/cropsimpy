@@ -3,6 +3,8 @@
 Fortran sources: Plant/CROPGRO/CROPGRO.for.
 """
 
+from typing import TYPE_CHECKING
+
 from cropsimpy.core.fortran import single
 from cropsimpy.core.phases import Phase
 
@@ -13,8 +15,15 @@ from .root import nfix, nuptak, roots
 from .state import State
 from .vegetative import veggr
 
+if TYPE_CHECKING:
+    from .phosphorus import PCgro
 
-def balance(s: State) -> None:
+
+def balance(
+    s: State,
+    phosphorus: "PCgro | None" = None,
+    spi_avail: list[float] | None = None,
+) -> None:
     """Integrate the daily carbon and nitrogen budgets in CROPGRO order."""
     if s.das >= s.nveg0:
         s.navl = 0.0
@@ -50,6 +59,8 @@ def balance(s: State) -> None:
                 s.pgavl = s.pgavl - (s.rspno3 + s.rspnh4)
             s.navl = s.navl + s.trnu
         mobil(s, Phase.INTEGR)
+        if phosphorus is not None:
+            phosphorus.integr(s, spi_avail)
         if s.pgavl > s.nminea / 0.16 * s.rpro:
             s.pgavl = s.pgavl - s.nminea / 0.16 * s.rpro
         else:

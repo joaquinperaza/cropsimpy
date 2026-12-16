@@ -10,7 +10,7 @@ from zipfile import ZipFile
 
 import pytest
 from conftest import DATA
-from test_phosphorus import genotype
+from reference.phosphorus import maize_genotype
 
 from cropsimpy.core.fortran import NL
 from cropsimpy.core.session import simulate_treatments
@@ -41,7 +41,7 @@ def phosphorus_results(tmp_path_factory):
         experiment,
         weather=Weather.from_wth(*weather),
         soil=Soil.from_sol(site / "GH.SOL", experiment.field(1).id_soil),
-        genotypes=genotype,
+        genotypes=maize_genotype,
         outputs=set(FILES),
     )
     assert len(results) == 9

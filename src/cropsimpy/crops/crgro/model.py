@@ -34,8 +34,10 @@ class Crgro:
         self.setup = setup
         if setup.mepho != "L":
             raise NotImplementedError("CROPGRO requires hourly leaf photosynthesis (PHOTO=L)")
-        if setup.iswpho != "N" or setup.iswpot != "N":
-            raise NotImplementedError("CROPGRO phosphorus and potassium balances are not enabled")
+        if setup.iswpot != "N":
+            raise NotImplementedError("CROPGRO potassium balance is not enabled")
+        if setup.iswpho != "N" and setup.crop_code != "SB":
+            raise NotImplementedError("CROPGRO phosphorus balance requires soybean")
         plant = setup.planting
         if not plant or plant.pldp is None:
             raise ValueError("CROPGRO requires planting depth")
@@ -123,6 +125,11 @@ class Crgro:
             setattr(s, key, value)
         for routine in (grow, nuptak, mobil, nfix, pods, veggr, senes, roots):
             routine(s, Phase.SEASINIT)
+        self.phosphorus = None
+        if s.iswpho in ("Y", "H"):
+            from .phosphorus import PCgro
+
+            self.phosphorus = PCgro(s, setup)
         self.opstress = opstress.OpStress()
         # OPSTRESS in the phase-aware driver accepts a PlStresType record.
         self.plantstres = None
@@ -243,7 +250,9 @@ class Crgro:
         if s.das == s.nveg0:
             for routine in (grow, roots, demand, pods, veggr):
                 routine(s, EMERG)
-        balance(s)
+            if self.phosphorus is not None:
+                self.phosphorus.emerg(s)
+        balance(s, self.phosphorus, day.spi_avail)
         self.phenology.stages.mdate = s.mdate
         self.phenology.stages.cropstatus = s.cropstatus
 
@@ -256,6 +265,8 @@ class Crgro:
         s.yrend = day.yrend
         if s.yrdoy == s.yrend:
             s.stgdoy[16] = s.yrend
+        if self.phosphorus is not None:
+            self.phosphorus.output(s, self.setup.frop)
         interval = s.das % self.setup.frop == 0
         # OPPEST only writes on the regular interval. OPGROW also writes
         # on planting and maturity, even if they fall between intervals.

@@ -29,7 +29,8 @@ reach a layer starts that volume (the soil model calls it); the routine and its 
 shared by the plant and the soil, as in DSSAT-CSM.
 
 CERES-Maize calls the model through `PCeres` (``P_Ceres``), which also gives the P of the
-senesced leaves and roots to the soil. The daily ``PlantP.OUT`` and the seasonal plant P
+senesced leaves and roots to the soil. CROPGRO soybean uses the component masses and
+physiological stages supplied by `cropsimpy.crops.crgro.phosphorus.PCgro`. The daily ``PlantP.OUT`` and the seasonal plant P
 balance, ``PlantPBal.OUT``, come from ``OpPlantP`` (`OpPlantP`).
 
 Arrays keep their Fortran indices: index 0 is not used (the surface, for the senesced matter).

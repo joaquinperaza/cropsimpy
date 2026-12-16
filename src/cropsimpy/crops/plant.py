@@ -380,6 +380,9 @@ class Plant:
             from cropsimpy.crops.crgro.model import Crgro
 
             self.crgro = Crgro(setup)
+            if self.crgro.phosphorus is not None:
+                self.rootsoilvol = self.crgro.phosphorus.rootsoilvol
+                self.fracrts = self.rootsoilvol.fracrts
         else:
             raise NotImplementedError(f"crop model {self.model!r} is not ported yet")
 
@@ -613,6 +616,9 @@ class Plant:
             self.crgro.integr(day)
             self._crgro_canopy()
             state = self.crgro.state
+            if self.crgro.phosphorus is not None:
+                self.puptake = list(self.crgro.phosphorus.pp.puptake)
+                self.senesce_p = list(self.crgro.phosphorus.senesce_p)
             self.unh4 = list(state.unh4)
             self.uno3 = list(state.uno3)
             self.senesce = list(state.senesce_reswt)
@@ -679,6 +685,8 @@ class Plant:
         if self.crgro is not None:
             from cropsimpy.crops.crgro.evaluate import evaluate
 
+            if self.crgro.phosphorus is not None:
+                self.crgro.phosphorus.seasend(self.crgro.state)
             self.evaluation = evaluate(self.crgro.state, **self.evaluate_inputs)
             summary = self.crgro.summary(yrdoy, totir, cep, cumnit)
             self.bwah_sent = summary["BWAH"] / 10.0

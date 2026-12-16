@@ -355,6 +355,7 @@ def _read_spe_cropgro(lines: list[str], species_name: str) -> Species:
     vector(rows[6], "YHWPAR", 8)
     scalars(rows[7], "NHGT")
     scalars(section("!*EVAP", 1)[0], "KEP EORATIO")
+    coefficients.update(_read_spe_phosphorus(lines))
     return species
 
 
@@ -418,7 +419,7 @@ def _f8(text: str) -> float:
 
 
 def _read_spe_phosphorus(lines: list[str]) -> dict[str, list[float]]:
-    """Read the phosphorus section of a species file of the CERES models (``P_IPPLNT``).
+    """Read the phosphorus section of a CERES or CROPGRO species file (``P_IPPLNT``).
 
     The section starts at the line that begins with ``*PHOSP``; its rows have no names, and
     are read by position, as ``IGNORE`` returns them (lines that are not blank and do not

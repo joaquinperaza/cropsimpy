@@ -254,7 +254,7 @@ def simulate(
     P, from the soil file or from the soil analysis of the experiment; with ``PHOSP = H`` the
     Hedley fractionation of the soil P (``hedley``, from the file ``.??H`` of the experiment,
     `cropsimpy.io.hedley.read_hedley`) gives the initial inorganic P instead. DSSAT-CSM
-    simulates phosphorus with CERES-Maize and in a fallow, not with the wheat and barley model,
+    simulates phosphorus with CERES-Maize, CROPGRO soybean and fallow
     and stops a run that asks for potassium (``POTAS = Y``) whatever its crop: so does
     cropsimpy, with ``ValueError``.
 
@@ -727,7 +727,7 @@ class Land:
         # CERES-Maize for the damage of ozone, which the other crop models ignore.
         iswdis = (options.dises or "N").upper()
         if iswdis == "Y" and crop_code not in ("SB", "MZ"):
-            raise NotImplementedError("pests and diseases (DISES) are not simulated yet")
+            raise NotImplementedError("pests and diseases (DISES) require maize or soybean")
 
         field_ = experiment.field(trt.fl)
         initial = experiment.initial_condition(trt.ic)
@@ -1648,6 +1648,9 @@ class Land:
                 # P_Ceres adds the P of the roots senesced today to SENESCE % CumResE(P).
                 for layer in range(1, self.soilprop.nlayr + 1):
                     self.senesce_cumresp = self.senesce_cumresp + plant.senesce_p[layer]
+            elif self.n_elems > 1 and plant.crgro is not None:
+                # P_CGRO accounts for both surface and root senescence.
+                self.senesce_cumresp += sum(plant.senesce_p)
             if plant.harvested:
                 # CSCERES_Interface sets the end of the season, YREND, which the harvest
                 # module shares: it then has nothing more to decide today.
@@ -2125,7 +2128,7 @@ def _check_phosphorus_potassium(iswpho: str, iswpot: str, model: str, crop: str)
     """Stop where DSSAT-CSM's input module stops on the phosphorus and potassium switches.
 
     ``IPSIM`` allows the phosphorus model only with the crop models and the crops it has been
-    linked to and tested with (of cropsimpy's: CERES-Maize and a fallow); the potassium model
+    linked to and tested with (here CERES-Maize, CROPGRO soybean and fallow); the potassium model
     with none: version 4.8.6.4 stops every run that asks for it (``POTAS`` other than N), with a
     warning and an error. cropsimpy writes the warning and raises ``ValueError``.
     """
