@@ -1,5 +1,7 @@
 """Single-precision utility functions, with results from Utilities/UTILS.for."""
 
+from pathlib import Path
+
 import pytest
 
 from cropsimpy.core.fortran import single
@@ -35,3 +37,38 @@ def test_curv_real_shoulders(kind, x, expected):
 def test_curv_real_inverse_linear():
     assert curv_real("INL", 1.2, 4.31, 6.92, 0.74, 5.23) == single(0.908352494)
     assert curv_real("INL", 1.2, 4.31, 6.92, 0.74, 6.92) == single(0.74)
+
+
+def test_all_curv_real_responses_match_the_dssat_grid():
+    """Each ES16.8 result in the Fortran table round-trips to the original REAL."""
+    table = Path(__file__).parent / "data" / "curv" / "CURV.txt"
+    lines = table.read_text().splitlines()
+    assert len(lines) == 15 * 26
+    for line in lines:
+        kind, *parameters, expected = line.split()
+        args = [float(v) for v in parameters]
+        for code in (kind, kind.lower()):
+            assert curv_real(code, *args) == single(float(expected)), (code, args)
+
+
+@pytest.mark.parametrize(
+    "kind,args,expected",
+    [
+        # At coinciding limits SHO takes its first branch and INL its second.
+        ("INL", (0, 10, 10, 0.78, 10), 0.78),
+        ("SHO", (0, 10, 10, 0.78, 10), 1.0),
+        ("LON", (0, 14.7, 10.25, 0.65, 12.31), 0.812022507),
+        ("REV", (-3.2, 2.6, 10.7, 0.156, 2.6), 0.156),
+        ("REV", (-3.2, 2.6, 10.7, 0.156, 10.7), 0.156),
+        ("VOP", (1.2, 12.41, 1.7, 35.14, 21.2), 1.64091015),
+        ("PWR", (0.326, 1.5905, 2.9, 0, -1.8), 0.0),
+        ("PWR", (0.21, 0.0, 2.41, 0, -1.1), 0.506099999),
+        ("Q10", (12.2, 2.75, 0, 0, 12.2), 2.75),
+        ("Q10", (10, 1.35, -2, 0, 40), -10.8000002),
+        ("LiN", (1.2, 4.31, 6.92, 8.21, 2.67), 1.0),
+        ("XYZ", (1.2, 4.31, 6.92, 8.21, 2.67), 1.0),
+    ],
+)
+def test_curv_real_boundaries(kind, args, expected):
+    """Direct calls to CURV from DSSAT-CSM 4.8.6.4, Utilities/UTILS.for."""
+    assert curv_real(kind, *args) == single(expected)
