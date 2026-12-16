@@ -258,7 +258,10 @@ def difference(text, value, code=None):
     if code in EXACT and error:
         return "discrete", error, None
     digits = len(text.partition(".")[2])
-    if error <= 0.5 * 10.0**-digits + 1.0e-12:
+    # A binary64 subtraction can overshoot the exact decimal half-unit
+    # (e.g. SOMCT = 168065.375 printed as 168065.38). Only accept an
+    # overshoot when the value actually formats to the reference number.
+    if error <= 0.5 * 10.0**-digits + 1.0e-12 or (digits and float(f"{actual:.{digits}f}") == ref):
         return "match", error, None
     if ref == 0.0:
         return "from_zero", error, None

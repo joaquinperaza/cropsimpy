@@ -124,9 +124,13 @@ def _horner(x: float, coeffs: tuple[float, ...]) -> float:
 
 
 def tanf(angle: float) -> float:
-    """Tangent for declination or latitude (up to 90 degrees)."""
+    """Tangent of declination or latitude, including IPWTH's missing value.
+
+    A malformed latitude is reported as -99 by IPWTH. DAYLEN still evaluates
+    its tangent in the quadrant just beyond 90 degrees until the season ends.
+    """
     x = abs(single(angle))
-    if x > pi / 2:
+    if x > 3 * pi / 4:
         raise ValueError("outside DAYLEN range")
     # Reduce latitudes outside the central quadrant before evaluating the kernel.
     inv = x > _PI4_HI
@@ -173,7 +177,7 @@ def tanf(angle: float) -> float:
             result = single(h + single(a * single(err + single(h * residue))))
         else:
             result = total
-    return copysign(result, angle)
+    return copysign(result, -angle if abs(angle) > pi / 2 else angle)
 
 
 # Stephen L. Moshier, Cephes asinf, single precision polynomial coefficients.
@@ -208,6 +212,54 @@ def asinf(soc: float) -> float:
     return copysign(angle, soc)
 
 
+# Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+# Developed at SunPro, a Sun Microsystems, Inc. business.
+# Permission to use, copy, modify, and distribute this
+# software is freely granted, provided that this notice
+# is preserved.
+# Argument reduction and coefficients for ACOS in the reference build:
+# glibc 2.36, sysdeps/ieee754/flt-32/e_acosf.c.
+_ACOS_P = tuple(
+    map(_real, (0x3E2AAAAB, 0xBEA6B090, 0x3E4E0AA8, 0xBD241146, 0x3A4F7F04, 0x3811EF08))
+)
+_ACOS_Q = tuple(map(_real, (0x3F800000, 0xC019D139, 0x4001572D, 0xBF303361, 0x3D9DC62E)))
+_HALF_PI_HI = _real(0x3FC90FDA)
+_HALF_PI_LO = _real(0x33A22168)
+
+
+def _acosf(x: float) -> float:
+    """REAL arccosine of the bounded twilight argument."""
+    a = abs(x)
+    if a == 1.0:
+        return 0.0 if x > 0 else single(pi)
+    if a <= 2.0**-26:
+        return single(pi / 2)
+    z = single(x * x if a < 0.5 else (1.0 - a) / 2)
+    ratio = single(single(z * _horner(z, _ACOS_P)) / _horner(z, _ACOS_Q))
+    if a < 0.5:
+        return single(_HALF_PI_HI - single(x - single(_HALF_PI_LO - single(x * ratio))))
+    root = single(sqrt(z))
+    correction = single(root * ratio)
+    if x < 0:
+        return single(2 * _HALF_PI_HI - 2 * single(root + single(correction - _HALF_PI_LO)))
+    part = _hi(root)
+    tail = single(single(z - single(part * part)) / single(root + part))
+    return 2 * single(part + single(correction + tail))
+
+
+# Treatments often share the same daily weather. Cache only immutable
+# results, copied by WEATHR into each simulation's own arrays.
+@lru_cache(maxsize=1024)
+def twilight_real(doy: int, lat: float) -> float:
+    """Civil day length in hours, following TWILIGHT in SOLAR.for."""
+    angle = single(single(lat) * single(0.01745))
+    dec = single(single(0.4093) * sinf(single(single(0.0172) * single(doy - single(82.2)))))
+    numerator = single(single(-sinf(angle) * sinf(dec)) - single(0.1047))
+    dlv = single(numerator / single(cosf(angle) * cosf(dec)))
+    return single(single(7.639) * _acosf(min(max(dlv, single(-0.87)), 1.0)))
+
+
+@lru_cache(maxsize=1024)
 def daylen_real(doy: int, lat: float) -> tuple[float, float, float, float]:
     """Compute solar declination, day length, sunset and sunrise with REAL operations."""
     pi = single(3.14159)
@@ -223,9 +275,10 @@ _PI = single(3.14159)
 _B = single(2.2)
 
 
+@lru_cache(maxsize=1024)
 def hourly_real(
     dayl: float, sndn: float, snup: float, tmax: float, tmin: float
-) -> tuple[list[float], float, float]:
+) -> tuple[tuple[float, ...], float, float]:
     """Return (TAIRHR, TAVG, TDAY) from one day's WeatherVars."""
 
     exp_b = exp_real(-_B)
@@ -257,7 +310,7 @@ def hourly_real(
         if snup <= h <= sndn:
             tday = single(tday + t)
             count += 1
-    return values, single(tavg / 24), single(tday / count)
+    return tuple(values), single(tavg / 24), single(tday / count)
 
 
 RAD = single(_PI / 180.0)
@@ -319,15 +372,16 @@ def _solar(dayl: float, ssin: float, ccos: float, srad: float) -> tuple[float, f
     return clouds, isinb
 
 
+@lru_cache(maxsize=1024)
 def radiation_real(
     dayl: float, dec: float, lat: float, srad: float, par: float, sndn: float, snup: float
 ) -> tuple[
     tuple[float, ...],
     tuple[float, ...],
-    list[float],
-    list[float],
-    list[float],
-    list[float],
+    tuple[float, ...],
+    tuple[float, ...],
+    tuple[float, ...],
+    tuple[float, ...],
     float,
     float,
 ]:
@@ -371,7 +425,7 @@ def radiation_real(
         parhr[h] = (
             single(single(rad * par) / srad) if par > single(1.0e-4) else single(rad * p_factor)
         )
-    return az, be, parhr, frdifp, radhr, frdifr, clouds, isinb
+    return az, be, tuple(parhr), tuple(frdifp), tuple(radhr), tuple(frdifr), clouds, isinb
 
 
 def vpsat_real(t: float) -> float:

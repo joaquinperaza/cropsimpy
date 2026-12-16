@@ -25,6 +25,8 @@ from typing import Any
 
 from cropsimpy.core.dates import incyd, yr_doy
 from cropsimpy.core.fortran import f_fmt, i_fmt, tab
+from cropsimpy.core.precision import add as real_sum
+from cropsimpy.core.precision import rounded as r32
 from cropsimpy.soil.formats import filex_name, report_text
 
 
@@ -88,7 +90,7 @@ class SoilPBalSum:
         if cumsenp is not None:
             self.add[4] = cumsenp
         if spiprof is not None:
-            self.state[5] = spiprof[0] + spiprof[1] + spiprof[2]
+            self.state[5] = r32(r32(spiprof[0] + spiprof[1]) + spiprof[2])
             if balance is not None:
                 self.bal[2] = balance
         if amtfer is not None:
@@ -133,7 +135,7 @@ class SoilPBalSum:
                     "PUPC": self.sub,
                     "PMNC": self.miner[1],
                     "PIMC": self.miner[2],
-                    "SEASBAL": self.bal[1] + self.bal[2],
+                    "SEASBAL": r32(self.bal[1] + self.bal[2]),
                 }
             )
         return row
@@ -171,7 +173,7 @@ class SoilPiBal:
         self.spiactprof_i = pi.spiactprof
         self.spilabprof_i = pi.spilabprof
         self.spistaprof_i = pi.spistaprof
-        self.tsoilp_i = pi.spiactprof + pi.spilabprof + pi.spistaprof
+        self.tsoilp_i = r32(r32(pi.spiactprof + pi.spilabprof) + pi.spistaprof)
         self.tminer = 0.0
         self.timmob = 0.0
         self.cumpuptake = 0.0
@@ -226,22 +228,22 @@ class SoilPiBal:
         nlayr = pi.soilprop.nlayr
         self.wtpuptoday = 0.0
         for layer in range(1, nlayr + 1):
-            self.wtpuptoday = self.wtpuptoday + puptake[layer]
-        self.cumpuptake = self.cumpuptake + self.wtpuptoday
+            self.wtpuptoday = r32(self.wtpuptoday + puptake[layer])
+        self.cumpuptake = r32(self.cumpuptake + self.wtpuptoday)
         self.tminer = mnr_p[0]
         self.timmob = imm_p[0]
         for layer in range(1, nlayr + 1):
-            self.tminer = self.tminer + mnr_p[layer]
-            self.timmob = self.timmob + imm_p[layer]
-        self.cumminer = self.cumminer + self.tminer
-        self.cumimmob = self.cumimmob + self.timmob
+            self.tminer = r32(self.tminer + mnr_p[layer])
+            self.timmob = r32(self.timmob + imm_p[layer])
+        self.cumminer = r32(self.cumminer + self.tminer)
+        self.cumimmob = r32(self.cumimmob + self.timmob)
         if self.daily_table:
-            self.amtfertoday = amtfer - self.amtfery
-            addtoday = self.amtfertoday + self.tminer
-            subtoday = self.wpupyest + self.timmob
-            tsoilp = pi.spiactprof + pi.spilabprof + pi.spistaprof
-            self.daybal = tsoilp - self.tsoilpy - addtoday + subtoday
-            self.cumbal = self.cumbal + self.daybal
+            self.amtfertoday = r32(amtfer - self.amtfery)
+            addtoday = r32(self.amtfertoday + self.tminer)
+            subtoday = r32(self.wpupyest + self.timmob)
+            tsoilp = r32(r32(pi.spiactprof + pi.spilabprof) + pi.spistaprof)
+            self.daybal = real_sum(tsoilp, -self.tsoilpy, -addtoday, subtoday)
+            self.cumbal = r32(self.cumbal + self.daybal)
             year, doy = yr_doy(yrdoy)
             self.daily.append(
                 {
@@ -268,9 +270,11 @@ class SoilPiBal:
 
         The uptake of the last day is not in the balance: the soil has not lost it yet.
         """
-        tallpi = self.tsoilp_i + amtfer + self.cumminer
-        self.cumpuptake = self.cumpuptake - self.wtpuptoday
-        tallp = pi.spiactprof + pi.spilabprof + pi.spistaprof + self.cumpuptake + self.cumimmob
+        tallpi = r32(r32(self.tsoilp_i + amtfer) + self.cumminer)
+        self.cumpuptake = r32(self.cumpuptake - self.wtpuptoday)
+        tallp = real_sum(
+            pi.spiactprof, pi.spilabprof, pi.spistaprof, self.cumpuptake, self.cumimmob
+        )
         yr1, doy1 = yr_doy(yrsim)
         yr2, doy2 = yr_doy(yrdoy)
 
@@ -284,9 +288,9 @@ class SoilPiBal:
             return tab("!   " + label, 68) + f_fmt(value, 10, 3)
 
         rule = tab(tab("!   ", 48) + "  --------", 68) + "  --------"
-        initial_total = self.spistaprof_i + self.spiactprof_i + self.spilabprof_i
-        final_total = pi.spistaprof + pi.spiactprof + pi.spilabprof
-        balance = tallp - tallpi
+        initial_total = r32(r32(self.spistaprof_i + self.spiactprof_i) + self.spilabprof_i)
+        final_total = r32(r32(pi.spistaprof + pi.spiactprof) + pi.spilabprof)
+        balance = r32(tallp - tallpi)
         lines = [
             "",
             "",

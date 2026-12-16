@@ -310,7 +310,7 @@ def daily_gr2(s: State) -> dict[str, float]:
         "HWUD": s.gwud,  # Csopline
         "SHRTD": s.shrtd,
         "PTFD": s.ptf,
-        "RDPD": s.rtdep / 100.0,
+        "RDPD": single(s.rtdep / 100.0),
     }
     for layer in range(1, 11):
         row[f"RL{layer}D"] = s.rlv[layer]
@@ -328,20 +328,20 @@ def daily_grf(s: State) -> dict[str, float]:
         "TMEAN": s.tmean,
         "GSTD": s.zstage,
         "DU": s.du,
-        "VRNFD": 1.0 - s.vf,
-        "DYLFD": 1.0 - s.df,
-        "TFGEM": 1.0 - s.tfgem,
-        "WFGE": 1.0 - s.wfge,
-        "TFPD": 1.0 - s.tfp,
-        "WFPD": 1.0 - s.wfp,
-        "NFPD": 1.0 - s.nfp,
-        "CO2FD": 1.0 - s.co2fp,
-        "RSFPD": 1.0 - s.rsfp,
-        "TFGD": 1.0 - s.tfg,
-        "WFGD": 1.0 - s.wfg,
-        "NFGD": 1.0 - s.nfg,
-        "WFTD": 1.0 - s.wft,
-        "NFTD": 1.0 - s.nft,
+        "VRNFD": single(1.0 - s.vf),
+        "DYLFD": single(1.0 - s.df),
+        "TFGEM": single(1.0 - s.tfgem),
+        "WFGE": single(1.0 - s.wfge),
+        "TFPD": single(1.0 - s.tfp),
+        "WFPD": single(1.0 - s.wfp),
+        "NFPD": single(1.0 - s.nfp),
+        "CO2FD": single(1.0 - s.co2fp),
+        "RSFPD": single(1.0 - s.rsfp),
+        "TFGD": single(1.0 - s.tfg),
+        "WFGD": single(1.0 - s.wfg),
+        "NFGD": single(1.0 - s.nfg),
+        "WFTD": single(1.0 - s.wft),
+        "NFTD": single(1.0 - s.nft),
         "WAVRD": min(99.9, s.wavr),
         "WUPRD": min(15.0, s.wupr),
         "SWXD": s.h2oa,
@@ -520,7 +520,7 @@ def harvest_outputs(
     rswam = s.rswad
     hinm = s.hind
     gnpcm = s.grainanc * 100.0
-    vnpcm = s.vanc * 100.0
+    vnpcm = single(s.vanc * 100.0)
     vnaa = s.cnaa
     laix = s.laix
     carboac = s.carboac

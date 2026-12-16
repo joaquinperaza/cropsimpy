@@ -25,9 +25,11 @@ Fortran source: ``Soil/GHG/Denit_DayCent.for`` (``Denit_DayCent``).
 """
 
 from collections.abc import Sequence
-from math import atan, exp
 
+from cropsimpy.core import precision
 from cropsimpy.core.fortran import NL, single
+from cropsimpy.core.precision import rounded as r32
+from cropsimpy.core.precision import soil_kernel
 from cropsimpy.soil.ghg import N2OData
 from cropsimpy.soil.soildyn import SoilProp
 
@@ -63,6 +65,7 @@ class DenitDayCent:
         self.n2odenit = list(previous.n2odenit)
         self.n2flux = list(previous.n2flux)
 
+    @soil_kernel
     def seasinit(self, soilprop: SoilProp, n2o: N2OData) -> None:
         """Start a season: the totals of the season, the wet days and the layers of the top
         30 cm, whose denitrification has a minimum."""
@@ -78,11 +81,11 @@ class DenitDayCent:
         self.dd_layer = 1
         cumdep = 0.0
         for layer in range(1, nlayr + 1):
-            cumdep = cumdep + dlayr[layer]
+            cumdep = r32(cumdep + r32(dlayr[layer]))
             if cumdep < DENIT_DEPTH:
                 continue
             elif layer > 1:
-                frac_layer = (DENIT_DEPTH - ds[layer - 1]) / dlayr[layer]
+                frac_layer = r32((r32(DENIT_DEPTH - r32(ds[layer - 1]))) / r32(dlayr[layer]))
                 if frac_layer > 0.5:
                     self.dd_layer = layer
                 else:
@@ -91,7 +94,7 @@ class DenitDayCent:
             else:
                 self.dd_layer = 1
                 break
-        if DENIT_DEPTH > ds[nlayr]:
+        if DENIT_DEPTH > r32(ds[nlayr]):
             self.dd_layer = nlayr
 
         # SOILNI has set its cumulative and daily denitrification to zero; the rest is what
@@ -100,6 +103,7 @@ class DenitDayCent:
         n2o.tnoxd = 0.0
         self._give(n2o)
 
+    @soil_kernel
     def rate(
         self,
         dd0: Sequence[float],
@@ -136,97 +140,122 @@ class DenitDayCent:
             # The labile carbon, mg/kg: the CO2 released today. The top layer has that of the
             # surface residues too.
             if layer == 1:
-                co2ppm = (newco2[0] + newco2[1]) * kg2ppm[layer]
+                co2ppm = r32((r32(r32(newco2[0]) + r32(newco2[1]))) * r32(kg2ppm[layer]))
             else:
-                co2ppm = newco2[layer] * kg2ppm[layer]
+                co2ppm = r32(r32(newco2[layer]) * r32(kg2ppm[layer]))
 
             # Above a threshold of water-filled pore space the labile carbon is corrected for
             # the diffusion of the gases.
-            if dd0[layer] >= 0.15:
-                wfps_thres = 0.80
+            if r32(dd0[layer]) >= r32(0.15):
+                wfps_thres = r32(0.80)
             else:
-                wfps_thres = (dd0[layer] * 250.0 + 43.0) / 100.0
+                wfps_thres = r32((r32(r32(r32(dd0[layer]) * 250.0) + 43.0)) / 100.0)
 
-            if wfps[layer] <= wfps_thres:
+            if r32(wfps[layer]) <= wfps_thres:
                 co2_correct = co2ppm
             else:
-                if dd0[layer] >= 0.15:
-                    a_coeff = 0.004
+                if r32(dd0[layer]) >= r32(0.15):
+                    a_coeff = r32(0.004)
                 else:
-                    a_coeff = -0.1 * dd0[layer] + 0.019
-                co2_correct = co2ppm * (1.0 + a_coeff * (wfps[layer] - wfps_thres))
+                    a_coeff = r32(r32(-r32(0.1) * r32(dd0[layer])) + r32(0.019))
+                co2_correct = r32(
+                    co2ppm * (r32(1.0 + r32(a_coeff * (r32(r32(wfps[layer]) - wfps_thres)))))
+                )
 
             # The effects of the nitrate and of the labile carbon (Del Grosso et al., 2000)
-            fdno3 = A[2] + (A[3] / PI) * atan(PI * A[4] * (no3[layer] - A[1]))
+            fdno3 = r32(
+                r32(A[2])
+                + r32(
+                    (r32(r32(A[3]) / PI))
+                    * precision.atan(r32(r32(PI * r32(A[4])) * (r32(r32(no3[layer]) - r32(A[1])))))
+                )
+            )
             fdno3 = max(0.0, fdno3)
 
-            fdco2 = 0.1 * co2_correct**1.3 - MIN_NITRATE
+            fdco2 = r32(r32(r32(0.1) * precision.power(co2_correct, r32(1.3))) - r32(MIN_NITRATE))
             fdco2 = max(0.0, fdco2)
 
             fno3fco2 = min(fdco2, fdno3)
 
             # A minimum of potential denitrification in the top 30 cm (DayCent's denitrify.c)
             if layer <= dd_layer:
-                fno3fco2 = max(fno3fco2, 0.066)
+                fno3fco2 = max(fno3fco2, r32(0.066))
 
             # The effect of the water-filled pore space, 0 to 1, whose inflection depends on
             # the corrected labile carbon
-            m = min(0.113, dd0[layer]) * (-1.25) + 0.145
-            x_inflect = 9.0 - m * co2_correct
-            fdwfps = 0.45 + (atan(0.6 * PI * (10.0 * wfps[layer] - x_inflect))) / PI
+            m = r32(r32(min(r32(0.113), r32(dd0[layer])) * (-1.25)) + r32(0.145))
+            x_inflect = r32(9.0 - r32(m * co2_correct))
+            fdwfps = r32(
+                r32(0.45)
+                + r32(
+                    (
+                        precision.atan(
+                            r32(
+                                r32(r32(0.6) * PI) * (r32(r32(10.0 * r32(wfps[layer])) - x_inflect))
+                            )
+                        )
+                    )
+                    / PI
+                )
+            )
             fdwfps = max(0.0, fdwfps)
 
-            denitrifppm = fdwfps * fno3fco2
+            denitrifppm = r32(fdwfps * fno3fco2)
 
             # From mg/kg to kg/ha
-            denitrif[layer] = denitrifppm / kg2ppm[layer]
+            denitrif[layer] = r32(denitrifppm / r32(kg2ppm[layer]))
             denitrif[layer] = max(denitrif[layer], 0.0)
 
             # No more than the nitrate that is left after the other processes.
             xmin = 0.0
-            sno3_avail = sno3[layer] + min(dltsno3[layer], 0.0) - xmin
+            sno3_avail = r32(r32(r32(sno3[layer]) + min(dltsno3[layer], 0.0)) - xmin)
             denitrif[layer] = min(denitrif[layer], sno3_avail)
 
             if flood > 0.0 and fdwfps > 0.0:
-                denitrif[layer] = sno3_avail * 0.5
+                denitrif[layer] = r32(sno3_avail * 0.5)
 
             denitrif[layer] = max(denitrif[layer], 0.0)
 
             # The ratio of N2 to N2O: from the nitrate and the labile carbon, and from the
             # water-filled pore space
-            k1 = max(1.5, 38.4 - 350.0 * dd0[layer])
-            if co2ppm > 1.0e-3:
-                frno3_co2 = max(0.16 * k1, k1 * exp(-0.8 * no3[layer] / co2_correct))
+            k1 = max(1.5, r32(r32(38.4) - r32(350.0 * r32(dd0[layer]))))
+            if co2ppm > r32(1.0e-3):
+                frno3_co2 = max(
+                    r32(r32(0.16) * k1),
+                    r32(k1 * precision.exp(r32(r32(-r32(0.8) * r32(no3[layer])) / co2_correct))),
+                )
             else:
-                frno3_co2 = 0.16 * k1
+                frno3_co2 = r32(r32(0.16) * k1)
 
-            frwfps = max(0.1, 0.015 * wfps[layer] * 100 - 0.32)
-            ratio1 = max(0.1, frno3_co2 * frwfps)
+            frwfps = max(r32(0.1), r32(r32(r32(r32(0.015) * r32(wfps[layer])) * 100) - r32(0.32)))
+            ratio1 = max(r32(0.1), r32(frno3_co2 * frwfps))
 
             # The days with more than 80 % of the pores filled with water raise it.
-            if wfps[layer] >= 0.80:
+            if r32(wfps[layer]) >= r32(0.80):
                 ndays_wet[layer] = min(7, ndays_wet[layer] + 1)
             else:
                 ndays_wet[layer] = 0
 
             if ndays_wet[layer] > 0:
-                ratio2 = -330.0 + 334 * wfps[layer] + 18.4 * ndays_wet[layer]
+                ratio2 = r32(
+                    r32(-330.0 + r32(334 * r32(wfps[layer]))) + r32(r32(18.4) * ndays_wet[layer])
+                )
                 ratio2 = max(ratio2, 0.0)
             else:
                 ratio2 = 0.0
 
             rn2n2o = max(ratio1, ratio2)
-            n2odenit[layer] = denitrif[layer] / (rn2n2o + 1.0)
-            n2flux[layer] = denitrif[layer] - n2odenit[layer]
+            n2odenit[layer] = r32(denitrif[layer] / (r32(rn2n2o + 1.0)))
+            n2flux[layer] = r32(denitrif[layer] - n2odenit[layer])
 
             # The nitrate denitrified goes to the gases.
-            dltsno3[layer] = dltsno3[layer] - denitrif[layer]
-            cnox = cnox + denitrif[layer]
-            tnoxd = tnoxd + denitrif[layer]
-            cn2odenit = cn2odenit + n2odenit[layer]
-            tn2odenitd = tn2odenitd + n2odenit[layer]
-            cn2 = cn2 + n2flux[layer]
-            tn2d = tn2d + n2flux[layer]
+            dltsno3[layer] = r32(dltsno3[layer] - denitrif[layer])
+            cnox = r32(cnox + denitrif[layer])
+            tnoxd = r32(tnoxd + denitrif[layer])
+            cn2odenit = r32(cn2odenit + n2odenit[layer])
+            tn2odenitd = r32(tn2odenitd + n2odenit[layer])
+            cn2 = r32(cn2 + n2flux[layer])
+            tn2d = r32(tn2d + n2flux[layer])
 
         self.cn2odenit = cn2odenit
         self.cn2 = cn2

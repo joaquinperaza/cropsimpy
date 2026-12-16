@@ -142,6 +142,7 @@ def up_flow(
     return upflow, swdeltu
 
 
+@soil_kernel
 def wtdept(
     nlayr: int,
     dlayr: Sequence[float],
@@ -155,20 +156,22 @@ def wtdept(
 
     ``wtdep`` is yesterday's value, which is returned if every layer is saturated.
     """
-    tol = 0.95
-    satfrac = [0.0] * (NL + 2)
+    # WTDEPT interpolates in REAL before OPWBAL applies NINT. A fraction
+    # computed in double can put an exact half centimetre on the wrong side.
+    tol = r32(0.95)
+    below = 0.0
     for layer in range(nlayr, 0, -1):
-        satfrac[layer] = (sw[layer] - dul[layer]) / (sat[layer] - dul[layer])
-        satfrac[layer] = min(max(0.0, satfrac[layer]), 1.0)
-        if satfrac[layer] > tol:
-            # The layer is saturated: look at the one above it.
+        lower = r32(dul[layer])
+        water = r32(r32(sw[layer]) - lower)
+        span = r32(r32(sat[layer]) - lower)
+        fraction = min(max(0.0, r32(water / span)), 1.0)
+        if fraction > tol:
+            # Only the next saturated layer is needed for interpolation.
+            below = fraction
             continue
-        if layer == nlayr:
-            # The bottom layer is unsaturated.
-            wtdep = ds[nlayr] - dlayr[nlayr] * satfrac[nlayr]
-            break
-        # The layer is unsaturated and the one below it is saturated.
-        factor = min(max(0.0, (satfrac[layer + 1] - tol) / (1.0 - tol)), 1.0)
-        wtdep = ds[layer] - dlayr[layer] * satfrac[layer] * factor
-        break
+        thickness = r32(r32(dlayr[layer]) * fraction)
+        if layer < nlayr:
+            factor = r32(r32(below - tol) / r32(1.0 - tol))
+            thickness = r32(thickness * min(max(0.0, factor), 1.0))
+        return r32(r32(ds[layer]) - thickness)
     return wtdep

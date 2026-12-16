@@ -180,11 +180,12 @@ def sominit_p(c: "Century", kg2ppm: list[float]) -> None:
 
 def _ratios(c: "Century", layer: int) -> None:
     """C:P of each receiving pool (CE_RATIO_C, final value after each override)."""
+    f = single
     fix = c.fix
     zone = int(layer > 0)
-    low, high = fix.ces1m[zone][P], fix.ces1x[zone][P]
-    threshold = fix.ces1t[zone][P]
-    min23, max23 = fix.ces23m[zone][P], fix.ces23x[zone][P]
+    low, high = f(fix.ces1m[zone][P]), f(fix.ces1x[zone][P])
+    threshold = f(fix.ces1t[zone][P])
+    min23, max23 = f(fix.ces23m[zone][P]), f(fix.ces23x[zone][P])
     if not layer:
         ratio = c.ces1_p[0]
         for carbon, amount, structural in (
@@ -195,29 +196,42 @@ def _ratios(c: "Century", layer: int) -> None:
                 if structural or carbon > 0:
                     ratio = low
             else:
-                fraction = amount / (carbon * 2.5)
-                if not structural or fraction > 0.0:
-                    ratio = high + (low - high) / threshold * fraction
+                fraction = f(amount / f(carbon * 2.5))
+                if fraction >= threshold:
+                    ratio = low
+                elif not structural or fraction > 0.0:
+                    slope = f(f(low - high) / threshold)
+                    ratio = f(high + f(fraction * slope))
                     ratio = min(high, max(low, ratio))
-        lignin = 6.0 * ratio + 121.0
+        ceadd = f(f(220.0 + f(5.0 * ratio)) - 99.0)
+        lignin = f(ratio + ceadd)
         stable = c.ces23_p[0]
-        if c.som1e_p[0] > 1.0e-6:
-            cp = c.som1c[0] / c.som1e_p[0]
-            stable = cp + fix.ces21i[0][P] + fix.ces21s[0][P] * cp - low
+        if c.som1e_p[0] > f(1.0e-6):
+            scaled = f(f(f(fix.ces21s[0][P]) * c.som1c[0]) / c.som1e_p[0])
+            ceadd = f(f(f(fix.ces21i[0][P]) + scaled) - low)
+            stable = f(f(c.som1c[0] / c.som1e_p[0]) + ceadd)
     else:
         p = c.aminrl_p[layer]
-        concentration = p / c.soilprop.dlayr[layer]
+        thickness = f(c.soilprop.dlayr[layer])
+        concentration = f(p / thickness)
         # For SOM1, DSSAT checks the concentration but interpolates with the amount.
-        if p <= 1.0e-6:
+        if p <= f(1.0e-6):
             ratio = high
         elif concentration >= threshold:
             ratio = low
         else:
-            ratio = high + (low - high) / threshold * p
+            slope = f(f(low - high) / threshold)
+            ratio = f(high + f(slope * p))
         lignin = max23
-        stable = max23
-        if p >= 1.0e-6:
-            stable += (min23 - max23) / (fix.ces23t[1][P] / 20.0) * concentration
+        # CES23S is multiplied by AMINRL before division by DLAYR.
+        threshold23 = f(f(fix.ces23t[1][P]) / 20.0)
+        if p < f(1.0e-6):
+            stable = max23
+        elif concentration > threshold23:
+            stable = min23
+        else:
+            slope = f(f(min23 - max23) / threshold23)
+            stable = f(max23 + f(f(slope * p) / thickness))
     c.ces1_p[layer] = min(high, max(low, ratio))
     c.ces23_p[layer] = min(max23, max(min23, stable))
     c.ces23l_p[layer] = min(fix.ces23lx[zone][P], max(fix.ces23lm[zone][P], lignin))
@@ -233,12 +247,12 @@ class _Flow:
 
     @property
     def net(self) -> float:
-        return self.imm - self.mnr
+        return single(self.imm - self.mnr)
 
     def reduce(self, factor: float) -> None:
-        self.ef *= factor
-        self.imm *= factor
-        self.mnr *= factor
+        self.ef = single(self.ef * factor)
+        self.imm = single(self.imm * factor)
+        self.mnr = single(self.mnr * factor)
 
 
 class PFlows:
@@ -283,7 +297,7 @@ class PFlows:
                 c.som1c[layer],
                 c.som1e_p[layer],
                 c.ces23_p[layer],
-                c.cfs1s2[layer] + c.cfs1s3[layer],
+                single(c.cfs1s2[layer] + c.cfs1s3[layer]),
                 c.co2fs1[layer],
             )
         )
@@ -295,8 +309,8 @@ class PFlows:
                 c.som23c[layer],
                 c.som23e_p[layer],
                 cp,
-                c.cfs2s1[layer] + c.cfs3s1[layer],
-                c.co2fs2[layer] + c.co2fs3[layer],
+                single(c.cfs2s1[layer] + c.cfs3s1[layer]),
+                single(c.co2fs2[layer] + c.co2fs3[layer]),
             )
         )
 
@@ -313,7 +327,7 @@ class PFlows:
         self.struct.reduce(factor)
         # IMMOBLIMIT_C reads STRS2(P) instead of STRS23(P) for IMM and MNR,
         # and at the surface for EF too. STRS2 holds N only, so these are zero.
-        self.lignin.ef *= factor if layer else 0.0
+        self.lignin.ef = single(self.lignin.ef * factor) if layer else 0.0
         self.lignin.imm = self.lignin.mnr = 0.0
 
     def changes(self, c: "Century", layer: int, surface: "PFlows") -> None:

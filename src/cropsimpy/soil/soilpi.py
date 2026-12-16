@@ -36,11 +36,13 @@ Fortran source: ``Soil/Inorganic_P/SoilPi.for`` (``SoilPi``, ``P_FERTINDEX``, ``
 """
 
 from collections.abc import Sequence
-from math import log10
 from typing import TYPE_CHECKING
 
 from cropsimpy.core.fortran import NL, f_fmt, i_fmt
 from cropsimpy.core.messages import info, warning
+from cropsimpy.core.precision import add as real_sum
+from cropsimpy.core.precision import log10, power, soil_kernel
+from cropsimpy.core.precision import rounded as r32
 from cropsimpy.soil.soilmixing import soilmix
 from cropsimpy.soil.soilpi_init import HedleyFractions, soilpi_init
 
@@ -72,18 +74,28 @@ def p_fertindex(
     # Default value
     if pilabile < 1.0:
         # Singh, 1985; Montage & Zapata, 2002 (IAEA)
-        index = min(0.60 + 0.00020**pilabile, 0.90)
+        index = min(r32(r32(0.60) + power(r32(0.00020), pilabile)), r32(0.90))
     else:
-        index = 0.60
+        index = r32(0.60)
     if soillayertype == "CALCAREOUS       ":
-        if caco3 > -1.0e-6:
-            index = -0.0042 * caco3 + 0.72  # Sharpley et al. (1989), Table 4
+        if caco3 > -r32(1.0e-6):
+            index = r32(r32(-r32(0.0042) * caco3) + r32(0.72))  # Sharpley et al. (1989), Table 4
     elif soillayertype == "SLIGHTLYWEATHERED":
-        if totbas > -1.0e-6 and ph > 0.0:
+        if totbas > -r32(1.0e-6) and ph > 0.0:
             # Sharpley et al. (1984), Table 4
-            index = min((0.0043 * totbas + 0.0034 * pilabile + 0.11 * ph - 0.50), 0.90)
-    elif soillayertype == "HIGHLYWEATHERED  " and clay > 1.0e-6:  # Protection from LOG(0)
-        index = -0.19 * log10(clay) + 0.70  # Sharpley et al. (1989), Table 4
+            index = min(
+                (
+                    real_sum(
+                        r32(r32(0.0043) * totbas),
+                        r32(r32(0.0034) * pilabile),
+                        r32(r32(0.11) * ph),
+                        -0.5,
+                    )
+                ),
+                r32(0.90),
+            )
+    elif soillayertype == "HIGHLYWEATHERED  " and clay > r32(1.0e-6):  # Protection from LOG(0)
+        index = r32(r32(-r32(0.19) * log10(clay)) + r32(0.70))  # Sharpley et al. (1989), Table 4
     # For a flooded soil P availability is higher
     if nbund > 0 or flood > 0.0:
         index = max(index, 1.0)
@@ -228,13 +240,17 @@ class SoilPi:
             if yrend > 0:
                 return  # An error in the initialization
             for layer in range(1, nlayr + 1):
-                self.fracpsoln[layer] = _FRACPSOLN.get(s.soillayertype[layer], 0.02)
-                self.spi_active[layer] = self.piactive[layer] / kg2ppm[layer]
-                self.spi_stable[layer] = self.pistable[layer] / kg2ppm[layer]
-                self.spi_labile[layer] = self.pilabile[layer] / kg2ppm[layer]
+                self.fracpsoln[layer] = r32(_FRACPSOLN.get(s.soillayertype[layer], 0.02))
+                self.spi_active[layer] = r32(self.piactive[layer] / kg2ppm[layer])
+                self.spi_stable[layer] = r32(self.pistable[layer] / kg2ppm[layer])
+                self.spi_labile[layer] = r32(self.pilabile[layer] / kg2ppm[layer])
                 self._factors(layer, sw, nbund, flood)
-                self.spi_soluble[layer] = self.spi_labile[layer] * min(
-                    1.0, self.fracpsoln[layer] * self.texfac[layer] * self.watfac[layer]
+                self.spi_soluble[layer] = r32(
+                    self.spi_labile[layer]
+                    * min(
+                        1.0,
+                        r32(r32(self.fracpsoln[layer] * self.texfac[layer]) * self.watfac[layer]),
+                    )
                 )
         for layer in range(NL + 1):
             self.spiactnorts[layer] = self.spi_active[layer]
@@ -242,6 +258,7 @@ class SoilPi:
             self.spistanorts[layer] = self.spi_stable[layer]
             self.spisolnorts[layer] = self.spi_soluble[layer]
 
+    @soil_kernel
     def _factors(self, layer: int, sw: Sequence[float], nbund: int, flood: float) -> None:
         """The texture and water factors of the fraction of the labile P in solution.
 
@@ -250,11 +267,15 @@ class SoilPi:
         s = self.soilprop
         if nbund > 0 or flood > 0:
             for index in range(NL + 1):
-                self.texfac[index] = 3.85
+                self.texfac[index] = r32(3.85)
         else:
-            self.texfac[layer] = 0.25 + 0.25 * (s.sat[layer] / s.ll[layer])
-        self.watfac[layer] = max(sw[layer] / s.ll[layer], 0.85)
+            # Soil input decimals can still be Python floats here. In SOILPI
+            # both SAT and LL have already been read into REAL arrays.
+            texture = r32(r32(s.sat[layer]) / r32(s.ll[layer]))
+            self.texfac[layer] = r32(0.25 + r32(0.25 * texture))
+        self.watfac[layer] = max(r32(r32(sw[layer]) / r32(s.ll[layer])), r32(0.85))
 
+    @soil_kernel
     def p_roots_init(self, sw: Sequence[float]) -> None:
         """Split the pools of each layer between its root zone and the rest (``P_ROOTS_INIT``).
 
@@ -266,38 +287,40 @@ class SoilPi:
         fracrts = self.fracrts
         for layer in range(1, s.nlayr + 1):
             # P in the root zone
-            self.spilabrts[layer] = self.spi_labile[layer] * fracrts[layer]
-            self.spiactrts[layer] = self.spi_active[layer] * fracrts[layer]
-            self.spistarts[layer] = self.spi_stable[layer] * fracrts[layer]
+            self.spilabrts[layer] = r32(self.spi_labile[layer] * fracrts[layer])
+            self.spiactrts[layer] = r32(self.spi_active[layer] * fracrts[layer])
+            self.spistarts[layer] = r32(self.spi_stable[layer] * fracrts[layer])
             # P in the rest of the layer
-            self.fracnorts[layer] = 1.0 - fracrts[layer]
-            self.spilabnorts[layer] = self.spi_labile[layer] * self.fracnorts[layer]
-            self.spiactnorts[layer] = self.spi_active[layer] * self.fracnorts[layer]
-            self.spistanorts[layer] = self.spi_stable[layer] * self.fracnorts[layer]
+            self.fracnorts[layer] = r32(1.0 - fracrts[layer])
+            self.spilabnorts[layer] = r32(self.spi_labile[layer] * self.fracnorts[layer])
+            self.spiactnorts[layer] = r32(self.spi_active[layer] * self.fracnorts[layer])
+            self.spistanorts[layer] = r32(self.spi_stable[layer] * self.fracnorts[layer])
             # The labile P in solution
-            self.spisolrts[layer] = self.spilabrts[layer] * self.fracpsoln[layer]
-            self.spisolnorts[layer] = self.spilabnorts[layer] * self.fracpsoln[layer]
-            self.spi_soluble[layer] = self.spisolrts[layer] + self.spisolnorts[layer]
+            self.spisolrts[layer] = r32(self.spilabrts[layer] * self.fracpsoln[layer])
+            self.spisolnorts[layer] = r32(self.spilabnorts[layer] * self.fracpsoln[layer])
+            self.spi_soluble[layer] = r32(self.spisolrts[layer] + self.spisolnorts[layer])
             # From kg/ha to ppm
-            self.ppm2kg_rts[layer] = fracrts[layer] / kg2ppm[layer]
-            if fracrts[layer] > 1.0e-6:
-                self.pilabrts[layer] = self.spilabrts[layer] / self.ppm2kg_rts[layer]
-                self.piactrts[layer] = self.spiactrts[layer] / self.ppm2kg_rts[layer]
-                self.pistarts[layer] = self.spistarts[layer] / self.ppm2kg_rts[layer]
+            self.ppm2kg_rts[layer] = r32(fracrts[layer] / kg2ppm[layer])
+            if fracrts[layer] > r32(1.0e-6):
+                self.pilabrts[layer] = r32(self.spilabrts[layer] / self.ppm2kg_rts[layer])
+                self.piactrts[layer] = r32(self.spiactrts[layer] / self.ppm2kg_rts[layer])
+                self.pistarts[layer] = r32(self.spistarts[layer] / self.ppm2kg_rts[layer])
                 # Soluble P in mg[P]/l[water]
-                self.pisolrts[layer] = (
-                    self.spisolrts[layer] / sw[layer] / dlayr[layer] / fracrts[layer] * 10.0
+                self.pisolrts[layer] = r32(
+                    r32(r32(r32(self.spisolrts[layer] / sw[layer]) / dlayr[layer]) / fracrts[layer])
+                    * 10.0
                 )
-            self.ppm2kg_norts[layer] = self.fracnorts[layer] / kg2ppm[layer]
-            if self.fracnorts[layer] > 1.0e-6:
-                self.pilabnorts[layer] = self.spilabnorts[layer] / self.ppm2kg_norts[layer]
-                self.piactnorts[layer] = self.spiactnorts[layer] / self.ppm2kg_norts[layer]
-                self.pistanorts[layer] = self.spistanorts[layer] / self.ppm2kg_norts[layer]
+            self.ppm2kg_norts[layer] = r32(self.fracnorts[layer] / kg2ppm[layer])
+            if self.fracnorts[layer] > r32(1.0e-6):
+                self.pilabnorts[layer] = r32(self.spilabnorts[layer] / self.ppm2kg_norts[layer])
+                self.piactnorts[layer] = r32(self.spiactnorts[layer] / self.ppm2kg_norts[layer])
+                self.pistanorts[layer] = r32(self.spistanorts[layer] / self.ppm2kg_norts[layer])
                 self.pisolnorts[layer] = (
-                    self.spisolnorts[layer] / sw[layer] / dlayr[layer]
-                    / self.fracnorts[layer] * 10.0
+                    r32(r32(r32(r32(self.spisolnorts[layer] / sw[layer]) / dlayr[layer])
+                    / self.fracnorts[layer]) * 10.0)
                 )  # fmt: skip
 
+    @soil_kernel
     def rate(
         self,
         yrdoy: int,
@@ -337,8 +360,8 @@ class SoilPi:
         # The roots grow into the soil (the plant emerges)
         sumrtvol = 0.0
         for layer in range(1, nlayr + 1):
-            sumrtvol = sumrtvol + fracrts[layer] * dlayr[layer]
-        if sumrtvol > 1.0e-6 and self.first:
+            sumrtvol = r32(sumrtvol + r32(fracrts[layer] * dlayr[layer]))
+        if sumrtvol > r32(1.0e-6) and self.first:
             self.p_roots_init(sw)
             self.first = False
             for layer in range(NL + 1):
@@ -346,51 +369,53 @@ class SoilPi:
 
         # P uptake, and the growth of the root zone
         for layer in range(1, nlayr + 1):
-            fracnorts[layer] = 1.0 - fracrts[layer]
-            if puptake[layer] > 1.0e-5:
+            fracnorts[layer] = r32(1.0 - fracrts[layer])
+            if puptake[layer] > r32(1.0e-5):
                 # Yesterday's uptake, from the labile and soluble P
                 if puptake[layer] < self.spisolrts[layer]:
                     # All uptake is from the soluble P in contact with the roots.
-                    self.spilabrts[layer] = self.spilabrts[layer] - puptake[layer]
-                elif puptake[layer] < self.spisolrts[layer] + self.spisolnorts[layer]:
+                    self.spilabrts[layer] = r32(self.spilabrts[layer] - puptake[layer])
+                elif puptake[layer] < r32(self.spisolrts[layer] + self.spisolnorts[layer]):
                     # All uptake is from soluble P: the root zone first, then the rest.
-                    self.spilabrts[layer] = self.spilabrts[layer] - self.spisolrts[layer]
-                    self.spilabnorts[layer] = self.spilabnorts[layer] - (
-                        puptake[layer] - self.spisolrts[layer]
+                    self.spilabrts[layer] = r32(self.spilabrts[layer] - self.spisolrts[layer])
+                    self.spilabnorts[layer] = r32(
+                        self.spilabnorts[layer] - (r32(puptake[layer] - self.spisolrts[layer]))
                     )
                 else:
                     # Uptake from the soluble P and the labile P in contact with roots
-                    self.spilabnorts[layer] = self.spilabnorts[layer] - self.spisolnorts[layer]
-                    self.spilabrts[layer] = self.spilabrts[layer] - (
-                        puptake[layer] - self.spisolnorts[layer]
+                    self.spilabnorts[layer] = r32(self.spilabnorts[layer] - self.spisolnorts[layer])
+                    self.spilabrts[layer] = r32(
+                        self.spilabrts[layer] - (r32(puptake[layer] - self.spisolnorts[layer]))
                     )
-                self.ppm2kg_rts[layer] = fracrts[layer] / kg2ppm[layer]
-                self.pilabrts[layer] = self.spilabrts[layer] / self.ppm2kg_rts[layer]
-                if fracnorts[layer] > 1.0e-6:
-                    self.ppm2kg_norts[layer] = fracnorts[layer] / kg2ppm[layer]
-                    self.pilabnorts[layer] = self.spilabnorts[layer] / self.ppm2kg_norts[layer]
+                self.ppm2kg_rts[layer] = r32(fracrts[layer] / kg2ppm[layer])
+                self.pilabrts[layer] = r32(self.spilabrts[layer] / self.ppm2kg_rts[layer])
+                if fracnorts[layer] > r32(1.0e-6):
+                    self.ppm2kg_norts[layer] = r32(fracnorts[layer] / kg2ppm[layer])
+                    self.pilabnorts[layer] = r32(self.spilabnorts[layer] / self.ppm2kg_norts[layer])
                 else:
                     self.ppm2kg_norts[layer] = 0.0
                     self.pilabnorts[layer] = 0.0
 
             # The soil volumes
-            if 1.0 - self.fracrtsy[layer] > 1.0e-6:
-                dlt = (fracrts[layer] - self.fracrtsy[layer]) / (1.0 - self.fracrtsy[layer])
+            if r32(1.0 - self.fracrtsy[layer]) > r32(1.0e-6):
+                dlt = r32(
+                    r32(fracrts[layer] - self.fracrtsy[layer]) / r32(1.0 - self.fracrtsy[layer])
+                )
                 dlt = max(0.0, dlt)
                 self.dltfracrts[layer] = min(1.0, dlt)
             else:
                 self.dltfracrts[layer] = 0.0
 
             # The P of the soil that the root zone gains
-            if self.dltfracrts[layer] > 1.0e-6:
+            if self.dltfracrts[layer] > r32(1.0e-6):
                 d = self.dltfracrts[layer]
-                self.dltspilabrts[layer] = self.spilabnorts[layer] * d
+                self.dltspilabrts[layer] = r32(self.spilabnorts[layer] * d)
                 self.dltspilabrts[layer] = min(self.dltspilabrts[layer], self.spilabnorts[layer])
                 self.dltspilabnorts[layer] = -self.dltspilabrts[layer]
-                self.dltspiactrts[layer] = self.spiactnorts[layer] * d
+                self.dltspiactrts[layer] = r32(self.spiactnorts[layer] * d)
                 self.dltspiactrts[layer] = min(self.dltspiactrts[layer], self.spiactnorts[layer])
                 self.dltspiactnorts[layer] = -self.dltspiactrts[layer]
-                self.dltspistarts[layer] = self.spistanorts[layer] * d
+                self.dltspistarts[layer] = r32(self.spistanorts[layer] * d)
                 self.dltspistarts[layer] = min(self.dltspistarts[layer], self.spistanorts[layer])
                 self.dltspistanorts[layer] = -self.dltspistarts[layer]
             if fracnorts[layer] <= 0.0:
@@ -422,85 +447,96 @@ class SoilPi:
             # Net mineralization in the layer
             if layer == 1:
                 # The first layer takes the mineralization of the surface too.
-                pmineral = mnr_p[0] + mnr_p[1] - imm_p[0] - imm_p[1]
+                pmineral = real_sum(mnr_p[0], mnr_p[1], -imm_p[0], -imm_p[1])
             else:
                 # Plus what the layer above could not immobilize, to keep the balance
-                pmineral = pmineral + mnr_p[layer] - imm_p[layer]
+                pmineral = r32(r32(pmineral + mnr_p[layer]) - imm_p[layer])
 
-            if pmineral > 1.0e-6:
+            if pmineral > r32(1.0e-6):
                 # Mineralization: to the labile pools, in proportion to their volume
-                self.dltspilabrts[layer] = self.dltspilabrts[layer] + pmineral * fracrts[layer]
-                self.dltspilabnorts[layer] = (
-                    self.dltspilabnorts[layer] + pmineral * fracnorts[layer]
+                self.dltspilabrts[layer] = r32(
+                    self.dltspilabrts[layer] + r32(pmineral * fracrts[layer])
+                )
+                self.dltspilabnorts[layer] = r32(
+                    self.dltspilabnorts[layer] + r32(pmineral * fracnorts[layer])
                 )
                 pmineral = 0.0
-            elif pmineral < -1.0e-6:
+            elif pmineral < -r32(1.0e-6):
                 # Immobilization: from the labile P available today in each zone
-                pavailrts = self.spilabrts[layer] + self.dltspilabrts[layer]
-                pavailnorts = self.spilabnorts[layer] + self.dltspilabnorts[layer]
-                ptotavail = pavailrts + pavailnorts
-                if ptotavail > 1.0e-6:
-                    self.pfracrts = pavailrts / ptotavail
+                pavailrts = r32(self.spilabrts[layer] + self.dltspilabrts[layer])
+                pavailnorts = r32(self.spilabnorts[layer] + self.dltspilabnorts[layer])
+                ptotavail = r32(pavailrts + pavailnorts)
+                if ptotavail > r32(1.0e-6):
+                    self.pfracrts = r32(pavailrts / ptotavail)
                 if abs(pmineral) <= ptotavail:
                     # Enough P to meet the immobilization demand
-                    self.dltspilabrts[layer] = self.dltspilabrts[layer] + pmineral * self.pfracrts
-                    self.dltspilabnorts[layer] = self.dltspilabnorts[layer] + pmineral * (
-                        1.0 - self.pfracrts
+                    self.dltspilabrts[layer] = r32(
+                        self.dltspilabrts[layer] + r32(pmineral * self.pfracrts)
+                    )
+                    self.dltspilabnorts[layer] = r32(
+                        self.dltspilabnorts[layer] + r32(pmineral * (r32(1.0 - self.pfracrts)))
                     )
                     pmineral = 0.0
                 else:
                     # Not enough: all of it, and the rest is demanded from the next layer.
-                    self.dltspilabrts[layer] = self.dltspilabrts[layer] - pavailrts
-                    self.dltspilabnorts[layer] = self.dltspilabnorts[layer] - pavailnorts
-                    pmineral = pmineral + ptotavail
+                    self.dltspilabrts[layer] = r32(self.dltspilabrts[layer] - pavailrts)
+                    self.dltspilabnorts[layer] = r32(self.dltspilabnorts[layer] - pavailnorts)
+                    pmineral = r32(pmineral + ptotavail)
 
-            if layer == nlayr and abs(pmineral) > 1.0e-3:
+            if layer == nlayr and abs(pmineral) > r32(1.0e-3):
                 # Due to the checks of the immobilization, this should never happen.
-                self.perror = self.perror + pmineral
+                self.perror = r32(self.perror + pmineral)
 
             # The transformations between the pools of the root zone
-            if fracrts[layer] > 1.0e-5:
-                rate_lab2act = self.k_lab2act[layer] * self.pilabrts[layer]  # ppm
-                amt_lab2act = rate_lab2act * self.ppm2kg_rts[layer]  # kg/ha
-                rate_act2lab = self.k_act2lab[layer] * self.piactrts[layer]
-                amt_act2lab = rate_act2lab * self.ppm2kg_rts[layer]
-                rate_act2sta = self.k_act2sta[layer] * self.piactrts[layer]
-                amt_act2sta = rate_act2sta * self.ppm2kg_rts[layer]
-                rate_sta2act = self.k_sta2act[layer] * self.pistarts[layer]
-                amt_sta2act = rate_sta2act * self.ppm2kg_rts[layer]
-                self.dltspilabrts[layer] = self.dltspilabrts[layer] + amt_act2lab - amt_lab2act
-                self.dltspiactrts[layer] = (
-                    self.dltspiactrts[layer] - amt_act2lab + amt_lab2act + amt_sta2act
-                    - amt_act2sta
-                )  # fmt: skip
-                self.dltspistarts[layer] = self.dltspistarts[layer] - amt_sta2act + amt_act2sta
-                self.proflab2act = self.proflab2act + amt_lab2act
-                self.profact2lab = self.profact2lab + amt_act2lab
-                self.profact2sta = self.profact2sta + amt_act2sta
-                self.profsta2act = self.profsta2act + amt_sta2act
+            if fracrts[layer] > r32(1.0e-5):
+                rate_lab2act = r32(self.k_lab2act[layer] * self.pilabrts[layer])  # ppm
+                amt_lab2act = r32(rate_lab2act * self.ppm2kg_rts[layer])  # kg/ha
+                rate_act2lab = r32(self.k_act2lab[layer] * self.piactrts[layer])
+                amt_act2lab = r32(rate_act2lab * self.ppm2kg_rts[layer])
+                rate_act2sta = r32(self.k_act2sta[layer] * self.piactrts[layer])
+                amt_act2sta = r32(rate_act2sta * self.ppm2kg_rts[layer])
+                rate_sta2act = r32(self.k_sta2act[layer] * self.pistarts[layer])
+                amt_sta2act = r32(rate_sta2act * self.ppm2kg_rts[layer])
+                self.dltspilabrts[layer] = r32(
+                    r32(self.dltspilabrts[layer] + amt_act2lab) - amt_lab2act
+                )
+                self.dltspiactrts[layer] = real_sum(
+                    self.dltspiactrts[layer], -amt_act2lab, amt_lab2act, amt_sta2act, -amt_act2sta
+                )
+                self.dltspistarts[layer] = r32(
+                    r32(self.dltspistarts[layer] - amt_sta2act) + amt_act2sta
+                )
+                self.proflab2act = r32(self.proflab2act + amt_lab2act)
+                self.profact2lab = r32(self.profact2lab + amt_act2lab)
+                self.profact2sta = r32(self.profact2sta + amt_act2sta)
+                self.profsta2act = r32(self.profsta2act + amt_sta2act)
 
             # ... and of the rest of the layer
-            if fracnorts[layer] > 1.0e-5:
-                self.ppm2kg_norts[layer] = fracnorts[layer] / kg2ppm[layer]
-                rate_lab2act = self.k_lab2act[layer] * self.pilabnorts[layer]
-                amt_lab2act = rate_lab2act * self.ppm2kg_norts[layer]
-                rate_act2lab = self.k_act2lab[layer] * self.piactnorts[layer]
-                amt_act2lab = rate_act2lab * self.ppm2kg_norts[layer]
-                rate_act2sta = self.k_act2sta[layer] * self.piactnorts[layer]
-                amt_act2sta = rate_act2sta * self.ppm2kg_norts[layer]
-                rate_sta2act = self.k_sta2act[layer] * self.pistanorts[layer]
-                amt_sta2act = rate_sta2act * self.ppm2kg_norts[layer]
-                self.dltspilabnorts[layer] = self.dltspilabnorts[layer] + amt_act2lab - amt_lab2act
-                self.dltspiactnorts[layer] = (
-                    self.dltspiactnorts[layer] - amt_act2lab + amt_lab2act + amt_sta2act
-                    - amt_act2sta
-                )  # fmt: skip
-                self.dltspistanorts[layer] = self.dltspistanorts[layer] - amt_sta2act + amt_act2sta
-                self.proflab2act = self.proflab2act + amt_lab2act
-                self.profact2lab = self.profact2lab + amt_act2lab
-                self.profact2sta = self.profact2sta + amt_act2sta
-                self.profsta2act = self.profsta2act + amt_sta2act
+            if fracnorts[layer] > r32(1.0e-5):
+                self.ppm2kg_norts[layer] = r32(fracnorts[layer] / kg2ppm[layer])
+                rate_lab2act = r32(self.k_lab2act[layer] * self.pilabnorts[layer])
+                amt_lab2act = r32(rate_lab2act * self.ppm2kg_norts[layer])
+                rate_act2lab = r32(self.k_act2lab[layer] * self.piactnorts[layer])
+                amt_act2lab = r32(rate_act2lab * self.ppm2kg_norts[layer])
+                rate_act2sta = r32(self.k_act2sta[layer] * self.piactnorts[layer])
+                amt_act2sta = r32(rate_act2sta * self.ppm2kg_norts[layer])
+                rate_sta2act = r32(self.k_sta2act[layer] * self.pistanorts[layer])
+                amt_sta2act = r32(rate_sta2act * self.ppm2kg_norts[layer])
+                self.dltspilabnorts[layer] = r32(
+                    r32(self.dltspilabnorts[layer] + amt_act2lab) - amt_lab2act
+                )
+                self.dltspiactnorts[layer] = real_sum(
+                    self.dltspiactnorts[layer], -amt_act2lab, amt_lab2act, amt_sta2act, -amt_act2sta
+                )
+                self.dltspistanorts[layer] = r32(
+                    r32(self.dltspistanorts[layer] - amt_sta2act) + amt_act2sta
+                )
+                self.proflab2act = r32(self.proflab2act + amt_lab2act)
+                self.profact2lab = r32(self.profact2lab + amt_act2lab)
+                self.profact2sta = r32(self.profact2sta + amt_act2sta)
+                self.profsta2act = r32(self.profsta2act + amt_sta2act)
 
+    @soil_kernel
     def _fertilizer(
         self, yrdoy: int, sw: Sequence[float], fertdata: "FertData", nbund: int, flood: float
     ) -> None:
@@ -512,17 +548,17 @@ class SoilPi:
         # SUM of the array, over all of its elements
         sum_addspi = 0.0
         for layer in range(1, NL + 1):
-            sum_addspi = sum_addspi + addspi[layer]
+            sum_addspi = r32(sum_addspi + addspi[layer])
         msg: list[str] = []
-        if sum_addspi > 1.0e-6:
+        if sum_addspi > r32(1.0e-6):
             msg = ["Layer    Fertilizer P (kg/ha)"]
         apptype = fertdata.apptype.strip()
         for layer in range(1, nlayr + 1):
-            if addspi[layer] <= 1.0e-6:
+            if addspi[layer] <= r32(1.0e-6):
                 continue
             if apptype in ("BANDED", "HILL", "POINT", "DRIP"):
                 # Fertilizer in bands or hills: to the root zone
-                if fracrts[layer] < 1.0e-5:
+                if fracrts[layer] < r32(1.0e-5):
                     # Applied before the roots reach the layer: a root zone starts there.
                     self.rootsoilvol.band(self.iswpho, layer, fertdata.apptype)
                     self.p_roots_init(sw)
@@ -531,11 +567,15 @@ class SoilPi:
                     s.caco3[layer], s.clay[layer], s.ph[layer], self.pilabrts[layer],
                     s.soillayertype[layer], s.totbas[layer], nbund, flood,
                 )  # fmt: skip
-                fracactrts = 1.0 - fraclabrts
-                msg.append(_note(layer, addspi[layer] * fraclabrts, "root zone labile P"))
-                msg.append(_note(layer, addspi[layer] * fracactrts, "root zone active P"))
-                self.dltspilabrts[layer] = self.dltspilabrts[layer] + addspi[layer] * fraclabrts
-                self.dltspiactrts[layer] = self.dltspiactrts[layer] + addspi[layer] * fracactrts
+                fracactrts = r32(1.0 - fraclabrts)
+                msg.append(_note(layer, r32(addspi[layer] * fraclabrts), "root zone labile P"))
+                msg.append(_note(layer, r32(addspi[layer] * fracactrts), "root zone active P"))
+                self.dltspilabrts[layer] = r32(
+                    self.dltspilabrts[layer] + r32(addspi[layer] * fraclabrts)
+                )
+                self.dltspiactrts[layer] = r32(
+                    self.dltspiactrts[layer] + r32(addspi[layer] * fracactrts)
+                )
             else:
                 # Fertilizer applied evenly: over both zones, to the labile and active pools in
                 # proportions that depend on the soil and on the labile P of each zone
@@ -547,26 +587,35 @@ class SoilPi:
                     s.caco3[layer], s.clay[layer], s.ph[layer], self.pilabnorts[layer],
                     s.soillayertype[layer], s.totbas[layer], nbund, flood,
                 )  # fmt: skip
-                fraclabrts = ferlabfracrts * fracrts[layer]
-                fracactrts = (1.0 - ferlabfracrts) * fracrts[layer]
-                fraclabnorts = ferlabfracnorts * (1.0 - fracrts[layer])
-                fracactnorts = (1.0 - ferlabfracnorts) * self.fracnorts[layer]
-                msg.append(_note(layer, addspi[layer] * fraclabrts, "root zone labile P"))
-                msg.append(_note(layer, addspi[layer] * fracactrts, "root zone active P"))
-                msg.append(_note(layer, addspi[layer] * fraclabnorts, "non-root zone labile P"))
-                msg.append(_note(layer, addspi[layer] * fracactnorts, "non-root zone active P"))
-                self.dltspilabrts[layer] = self.dltspilabrts[layer] + addspi[layer] * fraclabrts
-                self.dltspiactrts[layer] = self.dltspiactrts[layer] + addspi[layer] * fracactrts
-                self.dltspilabnorts[layer] = (
-                    self.dltspilabnorts[layer] + addspi[layer] * fraclabnorts
+                fraclabrts = r32(ferlabfracrts * fracrts[layer])
+                fracactrts = r32((r32(1.0 - ferlabfracrts)) * fracrts[layer])
+                fraclabnorts = r32(ferlabfracnorts * (r32(1.0 - fracrts[layer])))
+                fracactnorts = r32((r32(1.0 - ferlabfracnorts)) * self.fracnorts[layer])
+                msg.append(_note(layer, r32(addspi[layer] * fraclabrts), "root zone labile P"))
+                msg.append(_note(layer, r32(addspi[layer] * fracactrts), "root zone active P"))
+                msg.append(
+                    _note(layer, r32(addspi[layer] * fraclabnorts), "non-root zone labile P")
                 )
-                self.dltspiactnorts[layer] = (
-                    self.dltspiactnorts[layer] + addspi[layer] * fracactnorts
+                msg.append(
+                    _note(layer, r32(addspi[layer] * fracactnorts), "non-root zone active P")
                 )
-        if sum_addspi > 1.0e-6:
+                self.dltspilabrts[layer] = r32(
+                    self.dltspilabrts[layer] + r32(addspi[layer] * fraclabrts)
+                )
+                self.dltspiactrts[layer] = r32(
+                    self.dltspiactrts[layer] + r32(addspi[layer] * fracactrts)
+                )
+                self.dltspilabnorts[layer] = r32(
+                    self.dltspilabnorts[layer] + r32(addspi[layer] * fraclabnorts)
+                )
+                self.dltspiactnorts[layer] = r32(
+                    self.dltspiactnorts[layer] + r32(addspi[layer] * fracactnorts)
+                )
+        if sum_addspi > r32(1.0e-6):
             msg.append(f"Total{f_fmt(sum_addspi, 8, 1)}")
             info("SOILPI", msg)
 
+    @soil_kernel
     def integr(
         self,
         yrdoy: int,
@@ -596,12 +645,12 @@ class SoilPi:
         self.spisolnortsprof = 0.0
 
         for layer in range(1, nlayr + 1):
-            self.spiactrts[layer] = self.spiactrts[layer] + self.dltspiactrts[layer]
-            self.spistarts[layer] = self.spistarts[layer] + self.dltspistarts[layer]
-            self.spilabrts[layer] = self.spilabrts[layer] + self.dltspilabrts[layer]
-            self.spiactnorts[layer] = self.spiactnorts[layer] + self.dltspiactnorts[layer]
-            self.spistanorts[layer] = self.spistanorts[layer] + self.dltspistanorts[layer]
-            self.spilabnorts[layer] = self.spilabnorts[layer] + self.dltspilabnorts[layer]
+            self.spiactrts[layer] = r32(self.spiactrts[layer] + self.dltspiactrts[layer])
+            self.spistarts[layer] = r32(self.spistarts[layer] + self.dltspistarts[layer])
+            self.spilabrts[layer] = r32(self.spilabrts[layer] + self.dltspilabrts[layer])
+            self.spiactnorts[layer] = r32(self.spiactnorts[layer] + self.dltspiactnorts[layer])
+            self.spistanorts[layer] = r32(self.spistanorts[layer] + self.dltspistanorts[layer])
+            self.spilabnorts[layer] = r32(self.spilabnorts[layer] + self.dltspilabnorts[layer])
 
         self._pcheck(yrdoy)
 
@@ -609,70 +658,77 @@ class SoilPi:
         self.timmobp = imm_p[0]  # Immobilization
         for layer in range(1, nlayr + 1):
             self._factors(layer, sw, nbund, flood)
-            fraction = min(1.0, self.fracpsoln[layer] * self.texfac[layer] * self.watfac[layer])
+            fraction = min(
+                1.0, r32(r32(self.fracpsoln[layer] * self.texfac[layer]) * self.watfac[layer])
+            )
             # The soluble P of the root zone and of the rest of the layer
-            self.spisolrts[layer] = self.spilabrts[layer] * fraction
-            self.spisolnorts[layer] = self.spilabnorts[layer] * fraction
+            self.spisolrts[layer] = r32(self.spilabrts[layer] * fraction)
+            self.spisolnorts[layer] = r32(self.spilabnorts[layer] * fraction)
             self.spi_avail[layer] = self.spisolrts[layer]
 
             # The inorganic P of the layer
-            self.spi_labile[layer] = self.spilabrts[layer] + self.spilabnorts[layer]
-            self.spi_active[layer] = self.spiactrts[layer] + self.spiactnorts[layer]
-            self.spi_stable[layer] = self.spistarts[layer] + self.spistanorts[layer]
-            self.spi_soluble[layer] = self.spisolrts[layer] + self.spisolnorts[layer]
-            self.spi_total[layer] = (
-                self.spi_labile[layer] + self.spi_active[layer] + self.spi_stable[layer]
+            self.spi_labile[layer] = r32(self.spilabrts[layer] + self.spilabnorts[layer])
+            self.spi_active[layer] = r32(self.spiactrts[layer] + self.spiactnorts[layer])
+            self.spi_stable[layer] = r32(self.spistarts[layer] + self.spistanorts[layer])
+            self.spi_soluble[layer] = r32(self.spisolrts[layer] + self.spisolnorts[layer])
+            self.spi_total[layer] = r32(
+                r32(self.spi_labile[layer] + self.spi_active[layer]) + self.spi_stable[layer]
             )
 
-            self.spiavlprof = self.spiavlprof + self.spi_avail[layer]
-            self.spilabprof = self.spilabprof + self.spi_labile[layer]
-            self.spiactprof = self.spiactprof + self.spi_active[layer]
-            self.spistaprof = self.spistaprof + self.spi_stable[layer]
-            self.spisolprof = self.spisolprof + self.spi_soluble[layer]
-            self.spisolrtsprof = self.spisolrtsprof + self.spisolrts[layer]
-            self.spisolnortsprof = self.spisolnortsprof + self.spisolnorts[layer]
-            self.spilabrtsprof = self.spilabrtsprof + self.spilabrts[layer]
-            self.spilabnortsprof = self.spilabnortsprof + self.spilabnorts[layer]
+            self.spiavlprof = r32(self.spiavlprof + self.spi_avail[layer])
+            self.spilabprof = r32(self.spilabprof + self.spi_labile[layer])
+            self.spiactprof = r32(self.spiactprof + self.spi_active[layer])
+            self.spistaprof = r32(self.spistaprof + self.spi_stable[layer])
+            self.spisolprof = r32(self.spisolprof + self.spi_soluble[layer])
+            self.spisolrtsprof = r32(self.spisolrtsprof + self.spisolrts[layer])
+            self.spisolnortsprof = r32(self.spisolnortsprof + self.spisolnorts[layer])
+            self.spilabrtsprof = r32(self.spilabrtsprof + self.spilabrts[layer])
+            self.spilabnortsprof = r32(self.spilabnortsprof + self.spilabnorts[layer])
 
             # Conversions
-            if fracrts[layer] > 1.0e-5:
-                self.ppm2kg_rts[layer] = fracrts[layer] / kg2ppm[layer]
-                self.pilabrts[layer] = self.spilabrts[layer] / self.ppm2kg_rts[layer]
-                self.piactrts[layer] = self.spiactrts[layer] / self.ppm2kg_rts[layer]
-                self.pistarts[layer] = self.spistarts[layer] / self.ppm2kg_rts[layer]
+            if fracrts[layer] > r32(1.0e-5):
+                self.ppm2kg_rts[layer] = r32(fracrts[layer] / kg2ppm[layer])
+                self.pilabrts[layer] = r32(self.spilabrts[layer] / self.ppm2kg_rts[layer])
+                self.piactrts[layer] = r32(self.spiactrts[layer] / self.ppm2kg_rts[layer])
+                self.pistarts[layer] = r32(self.spistarts[layer] / self.ppm2kg_rts[layer])
                 # Soluble P in mg[P]/l[water]
-                self.pisolrts[layer] = (
-                    self.spisolrts[layer] / sw[layer] / dlayr[layer] / fracrts[layer] * 10.0
+                self.pisolrts[layer] = r32(
+                    r32(r32(r32(self.spisolrts[layer] / sw[layer]) / dlayr[layer]) / fracrts[layer])
+                    * 10.0
                 )
             else:
                 self.pilabrts[layer] = 0.0
                 self.piactrts[layer] = 0.0
                 self.pistarts[layer] = 0.0
                 self.pisolrts[layer] = 0.0
-            if fracnorts[layer] > 1.0e-5:
-                self.ppm2kg_norts[layer] = fracnorts[layer] / kg2ppm[layer]
-                self.pilabnorts[layer] = self.spilabnorts[layer] / self.ppm2kg_norts[layer]
-                self.piactnorts[layer] = self.spiactnorts[layer] / self.ppm2kg_norts[layer]
-                self.pistanorts[layer] = self.spistanorts[layer] / self.ppm2kg_norts[layer]
-                self.pisolnorts[layer] = (
-                    self.spisolnorts[layer] / sw[layer] / dlayr[layer] / fracnorts[layer] * 10.0
+            if fracnorts[layer] > r32(1.0e-5):
+                self.ppm2kg_norts[layer] = r32(fracnorts[layer] / kg2ppm[layer])
+                self.pilabnorts[layer] = r32(self.spilabnorts[layer] / self.ppm2kg_norts[layer])
+                self.piactnorts[layer] = r32(self.spiactnorts[layer] / self.ppm2kg_norts[layer])
+                self.pistanorts[layer] = r32(self.spistanorts[layer] / self.ppm2kg_norts[layer])
+                self.pisolnorts[layer] = r32(
+                    r32(
+                        r32(r32(self.spisolnorts[layer] / sw[layer]) / dlayr[layer])
+                        / fracnorts[layer]
+                    )
+                    * 10.0
                 )
             else:
                 self.pilabnorts[layer] = 0.0
                 self.piactnorts[layer] = 0.0
                 self.pistanorts[layer] = 0.0
                 self.pisolnorts[layer] = 0.0
-            self.pilabile[layer] = self.spi_labile[layer] * kg2ppm[layer]
-            self.piactive[layer] = self.spi_active[layer] * kg2ppm[layer]
-            self.pistable[layer] = self.spi_stable[layer] * kg2ppm[layer]
+            self.pilabile[layer] = r32(self.spi_labile[layer] * kg2ppm[layer])
+            self.piactive[layer] = r32(self.spi_active[layer] * kg2ppm[layer])
+            self.pistable[layer] = r32(self.spi_stable[layer] * kg2ppm[layer])
 
             # The mineralization and immobilization of the day
-            self.tminerp = self.tminerp + mnr_p[layer]
-            self.timmobp = self.timmobp + imm_p[layer]
+            self.tminerp = r32(self.tminerp + mnr_p[layer])
+            self.timmobp = r32(self.timmobp + imm_p[layer])
 
-        self.spitotprof = self.spilabprof + self.spiactprof + self.spistaprof
-        self.cimmobp = self.cimmobp + self.timmobp
-        self.cminerp = self.cminerp + self.tminerp
+        self.spitotprof = r32(r32(self.spilabprof + self.spiactprof) + self.spistaprof)
+        self.cimmobp = r32(self.cimmobp + self.timmobp)
+        self.cminerp = r32(self.cminerp + self.tminerp)
 
         for name in ("dltspilabrts", "dltspiactrts", "dltspistarts",
                      "dltspilabnorts", "dltspiactnorts", "dltspistanorts"):  # fmt: skip
@@ -785,7 +841,7 @@ class OpSoilPi:
     ) -> None:
         """Add today's uptake to its sum, and today's line if ``prints`` (``OUTPUT``)."""
         for layer in range(1, pi.soilprop.nlayr + 1):
-            self.cumuptakep = self.cumuptakep + puptake[layer]
+            self.cumuptakep = r32(self.cumuptakep + puptake[layer])
         if not self.written:
             return
         if prints:

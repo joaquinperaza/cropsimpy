@@ -5,6 +5,8 @@ Fortran source: ``Utilities/CSUTS.for`` (``TFAC4``, ``YVALXY``, ``YVAL1``).
 
 from collections.abc import Sequence
 
+from cropsimpy.core.fortran import single as f
+
 MISSING_BELOW = -98.0  # Array entries below this value are "not given".
 
 
@@ -17,15 +19,15 @@ def tfac4(tcard: Sequence[float], temp: float) -> tuple[float, float]:
     if temp <= tcard[1]:
         factor = 0.0
     elif temp <= tcard[2]:
-        factor = (temp - tcard[1]) / (tcard[2] - tcard[1])
+        factor = f(f(temp - tcard[1]) / f(tcard[2] - tcard[1]))
     elif temp <= tcard[3]:
         factor = 1.0
     elif temp <= tcard[4]:
-        factor = 1.0 - (temp - tcard[3]) / (tcard[4] - tcard[3])
+        factor = f(1.0 - f(f(temp - tcard[3]) / f(tcard[4] - tcard[3])))
     else:
         factor = 0.0
     factor = max(0.0, min(1.0, factor))
-    return factor, factor * (tcard[2] - tcard[1])
+    return factor, f(factor * f(tcard[2] - tcard[1]))
 
 
 def yvalxy(xarray: Sequence[float], yarray: Sequence[float], xval: float) -> float:
@@ -45,8 +47,9 @@ def yvalxy(xarray: Sequence[float], yarray: Sequence[float], xval: float) -> flo
     if xval >= xarray[n]:
         return yarray[n]
     i = next(index for index in range(2, n + 1) if xval <= xarray[index])
-    slope = (yarray[i] - yarray[i - 1]) / (xarray[i] - xarray[i - 1])
-    return (xval - xarray[i - 1]) * slope + yarray[i - 1]
+    # YVALXY stores the product in a REAL before dividing by the interval.
+    numerator = f(f(xval - xarray[i - 1]) * f(yarray[i] - yarray[i - 1]))
+    return f(f(numerator / f(xarray[i] - xarray[i - 1])) + yarray[i - 1])
 
 
 def yval1(yvals: Sequence[float], lower: int, upper: int, xval: float) -> float:
@@ -68,5 +71,5 @@ def yval1(yvals: Sequence[float], lower: int, upper: int, xval: float) -> float:
     if whole < first:
         return yvals[first]
     if whole < last:
-        return yvals[whole] + (xval - whole) * (yvals[whole + 1] - yvals[whole])
+        return f(yvals[whole] + f(f(xval - whole) * f(yvals[whole + 1] - yvals[whole])))
     return yvals[last]

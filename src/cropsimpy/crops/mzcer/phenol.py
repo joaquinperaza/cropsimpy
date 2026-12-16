@@ -11,17 +11,18 @@ After maturity it is 10.
 Fortran source: ``Plant/CERES-Maize/MZ_PHENOL.for``.
 """
 
-from math import sin
-
 from cropsimpy.core import overview
 from cropsimpy.core.fortran import f_fmt
+from cropsimpy.core.fortran import single as f
 from cropsimpy.core.messages import warning
+from cropsimpy.crops.crgro._power import pow_real
 from cropsimpy.crops.mzcer.state import NOT_REACHED, State
+from cropsimpy.weather._real import sinf as sin
 
 
 def phenol_seasinit(s: State) -> None:
     """Reset the phenology when the season starts (the ``SEASINIT`` phase)."""
-    s.kep = s.kcan / (1 - 0.07) * (1 - 0.25)
+    s.kep = f(f(s.kcan / f(1.0 - f(0.07))) * f(1.0 - 0.25))
 
     for i in range(1, 21):
         s.stgdoy[i] = NOT_REACHED
@@ -34,7 +35,7 @@ def phenol_seasinit(s: State) -> None:
     s.dtt = 0.0
     s.gpp = 0.0
     s.istage = 7
-    s.xstage = 0.1
+    s.xstage = f(0.1)
     s.mdate = -99
     s.dummy_phenol = 0
 
@@ -65,9 +66,9 @@ def phenol(s: State) -> None:
     xs = s.snow
     xs = min(xs, 15.0)
     if tmin < 0.0:
-        tempcn = 2.0 + tmin * (0.4 + 0.0018 * (xs - 15.0) ** 2)
+        tempcn = f(2.0 + f(tmin * f(f(0.4) + f(f(0.0018) * f(f(xs - 15.0) ** 2)))))
     if tmax < 0.0:
-        tempcx = 2.0 + tmax * (0.4 + 0.0018 * (xs - 15.0) ** 2)
+        tempcx = f(2.0 + f(tmax * f(f(0.4) + f(f(0.0018) * f(f(xs - 15.0) ** 2)))))
 
     # Thermal time. The optimum temperature for development is TOPT during vegetative growth
     # and ROPT after anthesis.
@@ -78,41 +79,43 @@ def phenol(s: State) -> None:
     if tmax < tbase:
         s.dtt = 0.0
     elif tmin > dopt:
-        s.dtt = dopt - tbase
+        s.dtt = f(dopt - tbase)
     elif s.leafno <= 10:
         # Before ten leaves the growing point is below the ground: soil temperature counts.
         if xs > 0.0:
             # Snow on the ground
-            s.dtt = (tempcn + tempcx) / 2.0 - tbase
+            s.dtt = f(f(f(tempcn + tempcx) / 2.0) - tbase)
         else:
-            acoef = 0.01061 * s.srad + 0.5902
-            tdsoil = acoef * tmax + (1.0 - acoef) * tmin
-            tnsoil = 0.36354 * tmax + 0.63646 * tmin
+            acoef = f(f(f(0.01061) * s.srad) + f(0.5902))
+            tdsoil = f(f(acoef * tmax) + f(f(1.0 - acoef) * tmin))
+            tnsoil = f(f(f(0.36354) * tmax) + f(f(0.63646) * tmin))
             if tdsoil < tbase:
                 s.dtt = 0.0
             else:
                 tnsoil = max(tnsoil, tbase)
                 tdsoil = min(tdsoil, dopt)
-                tmsoil = tdsoil * (s.dayl / 24.0) + tnsoil * ((24.0 - s.dayl) / 24.0)
+                tmsoil = f(f(tdsoil * f(s.dayl / 24.0)) + f(tnsoil * f(f(24.0 - s.dayl) / 24.0)))
                 if tmsoil < tbase:
-                    s.dtt = (tbase + tdsoil) / 2.0 - tbase
+                    s.dtt = f(f(f(tbase + tdsoil) / 2.0) - tbase)
                 else:
-                    s.dtt = (tnsoil + tdsoil) / 2.0 - tbase
-                s.dtt = min(s.dtt, dopt - tbase)
+                    s.dtt = f(f(f(tnsoil + tdsoil) / 2.0) - tbase)
+                s.dtt = min(s.dtt, f(dopt - tbase))
     elif tmin < tbase or tmax > dopt:
         # Tmax or Tmin out of range: hourly temperatures
         s.dtt = 0.0
         for i in range(1, 25):
-            th = (tmax + tmin) / 2.0 + (tmax - tmin) / 2.0 * sin(3.14 / 12.0 * i)
+            th = f(
+                f(f(tmax + tmin) / 2.0) + f(f(f(tmax - tmin) / 2.0) * sin(f(f(f(3.14) / 12.0) * i)))
+            )
             th = max(th, tbase)
             th = min(th, dopt)
-            s.dtt = s.dtt + (th - tbase) / 24.0
+            s.dtt = f(s.dtt + f(f(th - tbase) / 24.0))
     else:
-        s.dtt = (tmax + tmin) / 2.0 - tbase
+        s.dtt = f(f(f(tmax + tmin) / 2.0) - tbase)
 
     s.dtt = max(s.dtt, 0.0)
-    s.sumdtt = s.sumdtt + s.dtt
-    s.cumdtt = s.cumdtt + s.dtt
+    s.sumdtt = f(s.sumdtt + s.dtt)
+    s.cumdtt = f(s.cumdtt + s.dtt)
 
     if s.istage == 7:
         # Sowing
@@ -127,7 +130,7 @@ def phenol(s: State) -> None:
         s.cumdep = 0.0
         layer = 1
         while layer <= s.nlayr:
-            s.cumdep = s.cumdep + s.dlayr[layer]
+            s.cumdep = f(s.cumdep + s.dlayr[layer])
             if s.sdepth < s.cumdep:
                 break
             layer += 1
@@ -139,7 +142,10 @@ def phenol(s: State) -> None:
         if s.iswwat != "N":
             l0 = s.l0
             if s.sw[l0] <= s.ll[l0]:
-                s.swsd = (s.sw[l0] - s.ll[l0]) * 0.65 + (s.sw[l0 + 1] - s.ll[l0 + 1]) * 0.35
+                s.swsd = f(
+                    f(f(s.sw[l0] - s.ll[l0]) * f(0.65))
+                    + f(f(s.sw[l0 + 1] - s.ll[l0 + 1]) * f(0.35))
+                )
                 s.ndas = s.ndas + 1
 
                 if s.ndas >= s.dsgt:
@@ -164,7 +170,7 @@ def phenol(s: State) -> None:
         s.cumdtt = 0.0
         s.sumdtt = 0.0
 
-        s.p9 = 45.0 + s.gdde * s.sdepth
+        s.p9 = f(45.0 + f(s.gdde * s.sdepth))
         return
 
     if s.istage == 9:
@@ -182,7 +188,7 @@ def phenol(s: State) -> None:
             s.istage = 6
             s.pltpop = 0.00
             s.gpp = 1.0
-            message = " " * 10 + "No emergence. Seed ran out of metabolite."
+            message = f(" " * 10 + "No emergence. Seed ran out of metabolite.")
             warning("MZPHEN", [message])
             overview.write(message)
             s.mdate = yrdoy
@@ -191,7 +197,7 @@ def phenol(s: State) -> None:
 
         s.stgdoy[s.istage] = yrdoy
         s.istage = 1
-        s.sumdtt = s.sumdtt - s.p9
+        s.sumdtt = f(s.sumdtt - s.p9)
         s.tlno = 30.0
         s.yremrg = s.stgdoy[9]
         return
@@ -199,8 +205,8 @@ def phenol(s: State) -> None:
     if s.istage == 1:
         # Emergence to end of juvenile stage
         s.ndas = s.ndas + 1
-        s.xstage = s.sumdtt / s.p1
-        s.vegfrac = s.sumdtt / (s.p1 + 25.0 * (dopt - tbase))
+        s.xstage = f(s.sumdtt / s.p1)
+        s.vegfrac = f(s.sumdtt / f(s.p1 + f(25.0 * f(dopt - tbase))))
 
         if s.sumdtt < s.p1:
             return
@@ -212,44 +218,44 @@ def phenol(s: State) -> None:
     elif s.istage == 2:
         # End of juvenile stage to tassel initiation
         s.ndas = s.ndas + 1
-        s.xstage = 1.0 + 0.5 * s.sind
+        s.xstage = f(1.0 + f(0.5 * s.sind))
 
         s.pdtt = s.dtt
         if s.iswwat == "N":
             s.dummy_phenol = s.dummy_phenol + 1
         if s.dummy_phenol == 1:
-            s.pdtt = s.sumdtt - s.p1
+            s.pdtt = f(s.sumdtt - s.p1)
 
-        s.vegfrac = max(s.vegfrac, s.sumdtt / (s.p1 + 25.0 * (dopt - tbase)))
+        s.vegfrac = max(s.vegfrac, f(s.sumdtt / f(s.p1 + f(25.0 * f(dopt - tbase)))))
 
         # Floral induction, driven by day length and the sensitivity of the cultivar to it
         if s.twilen > s.p2o:
-            s.ratein = 1.0 / (s.djti + s.p2 * (s.twilen - s.p2o))
+            s.ratein = f(1.0 / f(s.djti + f(s.p2 * f(s.twilen - s.p2o))))
         else:
-            s.ratein = 1.0 / s.djti
+            s.ratein = f(1.0 / s.djti)
         s.pdtt = 1.0
-        s.sind = s.sind + s.ratein * s.pdtt
+        s.sind = f(s.sind + f(s.ratein * s.pdtt))
         if s.sind < 1.0:
             return
 
         s.stgdoy[s.istage] = yrdoy
         s.istage = 3
-        s.xnti = s.sumdtt / 43.0
-        s.tlno = s.sumdtt / (s.phint * 0.5) + 5.0
-        s.p3 = ((s.tlno + 0.5) * s.phint) - s.sumdtt
+        s.xnti = f(s.sumdtt / 43.0)
+        s.tlno = f(f(s.sumdtt / f(s.phint * 0.5)) + 5.0)
+        s.p3 = f(f(f(s.tlno + 0.5) * s.phint) - s.sumdtt)
         s.xnti = s.xn
 
         s.sumdtt_2 = s.sumdtt
-        s.vegfrac = max(s.vegfrac, s.sumdtt_2 / (s.sumdtt_2 + s.p3 + s.dsgft))
+        s.vegfrac = max(s.vegfrac, f(s.sumdtt_2 / f(f(s.sumdtt_2 + s.p3) + s.dsgft)))
 
         s.sumdtt = 0.0
 
     elif s.istage == 3:
         # Tassel initiation to end of leaf growth
         s.ndas = s.ndas + 1
-        s.xstage = 1.5 + 3.0 * s.sumdtt / s.p3
+        s.xstage = f(1.5 + f(f(3.0 * s.sumdtt) / s.p3))
 
-        s.vegfrac = max(s.vegfrac, (s.sumdtt + s.sumdtt_2) / (s.sumdtt_2 + s.p3))
+        s.vegfrac = max(s.vegfrac, f(f(s.sumdtt + s.sumdtt_2) / f(s.sumdtt_2 + s.p3)))
 
         if s.sumdtt < s.p3:
             return
@@ -257,7 +263,7 @@ def phenol(s: State) -> None:
         s.stgdoy[s.istage] = yrdoy
         s.isdate = yrdoy
         s.istage = 4
-        s.sumdtt = s.sumdtt - s.p3
+        s.sumdtt = f(s.sumdtt - s.p3)
         s.idurp = 0
 
         s.vegfrac = 1.0
@@ -266,27 +272,27 @@ def phenol(s: State) -> None:
         # End of leaf growth to beginning of effective grain filling
         s.ndas = s.ndas + 1
         s.idurp = s.idurp + 1
-        s.xstage = 4.5 + 5.5 * s.sumdtt / (s.p5 * 0.95)
+        s.xstage = f(4.5 + f(f(5.5 * s.sumdtt) / f(s.p5 * f(0.95))))
 
-        s.seedfrac = s.sumdtt / s.p5
+        s.seedfrac = f(s.sumdtt / s.p5)
 
         if s.sumdtt < s.dsgft:
             return
 
         # Grains per plant, ears per plant and barrenness
-        s.psker = s.sump * 1000.0 / s.idurp * 3.4 / 5.0
-        s.gpp = s.g2 * s.psker / 7200.0 + 50.0
+        s.psker = f(f(f(f(s.sump * 1000.0) / s.idurp) * f(3.4)) / 5.0)
+        s.gpp = f(f(f(s.g2 * s.psker) / 7200.0) + 50.0)
         s.gpp = min(s.gpp, s.g2)
         s.gpp = max(s.gpp, 0.0)
         s.ears = s.pltpop
 
         s.gpp = max(s.gpp, 51.0)
-        if s.gpp < s.g2 * 0.15:
-            s.ears = s.pltpop * (s.gpp / (s.g2 * 0.15)) ** 0.33
-        elif s.pltpop > 12.0 and s.gpp < s.g2 * 0.5:
+        if s.gpp < f(s.g2 * f(0.15)):
+            s.ears = f(s.pltpop * pow_real(f(s.gpp / f(s.g2 * f(0.15))), f(0.33)))
+        elif s.pltpop > 12.0 and s.gpp < f(s.g2 * 0.5):
             # Barrenness from high population
-            barfac = 0.0085 * (1.0 - s.gpp / s.g2) * s.pltpop**1.5
-            s.ears = s.pltpop * (s.gpp / (s.g2 * 0.50)) ** barfac
+            barfac = f(f(f(0.0085) * f(1.0 - f(s.gpp / s.g2))) * pow_real(s.pltpop, 1.5))
+            s.ears = f(s.pltpop * pow_real(f(s.gpp / f(s.g2 * 0.50)), barfac))
 
         s.ears = max(s.ears, 0.0)
         s.stgdoy[s.istage] = yrdoy
@@ -295,12 +301,12 @@ def phenol(s: State) -> None:
     elif s.istage == 5:
         # Effective grain filling
         s.ndas = s.ndas + 1
-        s.xstage = 4.5 + 5.5 * s.sumdtt / s.p5
+        s.xstage = f(4.5 + f(f(5.5 * s.sumdtt) / s.p5))
 
-        s.seedfrac = s.sumdtt / s.p5
+        s.seedfrac = f(s.sumdtt / s.p5)
 
         # The end of effective grain filling is assumed to be at 95% of P5.
-        if s.sumdtt < s.p5 * 0.95:
+        if s.sumdtt < f(s.p5 * f(0.95)):
             return
         s.stgdoy[s.istage] = yrdoy
         s.istage = 6
@@ -310,7 +316,7 @@ def phenol(s: State) -> None:
         if s.dtt < 2.0:
             s.sumdtt = s.p5
 
-        s.seedfrac = s.sumdtt / s.p5
+        s.seedfrac = f(s.sumdtt / s.p5)
 
         if s.sumdtt < s.p5:
             return

@@ -887,7 +887,7 @@ class SoilNi:
             for layer in range(1, n_lyr + 1):
                 record[f"{code}{layer}D" if layer < 10 else f"{code}10"] = values[layer]
         for layer in range(1, n_lyr + 1):
-            record[f"NT{layer}D" if layer < 10 else "NT10"] = self.no3[layer] + self.nh4[layer]
+            record[f"NT{layer}D" if layer < 10 else "NT10"] = r32(self.no3[layer] + self.nh4[layer])
         return record
 
     def n2o_output(self, yrdoy: int, das: int) -> dict[str, float]:

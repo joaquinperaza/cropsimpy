@@ -876,7 +876,12 @@ class Weathr:
         v.yrdoy = yrdoy
         doy = v.yrdoy % 1000
         v.dayl, v.dec, v.sndn, v.snup = self._daylen(doy, v.xlat)
-        v.twilen = twilight(doy, v.xlat)
+        if self._real:
+            from cropsimpy.weather._real import twilight_real
+
+            v.twilen = twilight_real(doy, v.xlat)
+        else:
+            v.twilen = twilight(doy, v.xlat)
         v.co2 = self.co2val.rate(v.yrdoy, v.dco2)
         # Adjust the daily weather data, if weather modification is requested.
         if self.wthmod is not None:

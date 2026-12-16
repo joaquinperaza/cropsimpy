@@ -10,6 +10,7 @@ from datetime import date
 import pytest
 from conftest import DATA, Case, check, load, printed_tolerance, read_inp, read_summary
 
+from cropsimpy.core.fortran import single
 from cropsimpy.core.phases import Phase
 from cropsimpy.core.simulation import Land, SimulationResult, simulate
 from cropsimpy.management.experiment import AutomaticHarvest, Harvest, HarvestEvent
@@ -126,12 +127,6 @@ CASES = [
         days=131,
         crop_days=119,
         layers=8,
-        # The root length density is truncated to three decimals every day. On day 103 of
-        # 2002 that of the third layer is 1.865999937 in DSSAT's single precision, truncated
-        # to 1.865, and 1.86600000 here, kept as 1.866. From then on the layer has 0.001
-        # cm/cm3 more roots here, which shows on the two days in which DSSAT's value, printed
-        # with two decimals, ends in 5 (2.705 and 2.885).
-        known={"PlantGro.OUT": ["2002-117 RL3D", "2002-137 RL3D"]},
     ),
 ]
 
@@ -171,9 +166,15 @@ def test_evapotranspiration_matches_dssat_at_the_printed_precision(case_and_resu
     if by_layer:
         assert {"ES1D", f"ES{case.layers}D", "TRWUD", "TWUPD"} <= set(codes)
         for day in result.et:
-            # The evaporation of the layers adds up to that of the soil.
-            layers = [day[f"ES{layer}D"] for layer in range(1, case.layers + 1)]
-            assert sum(layers) == pytest.approx(day["ESAA"], abs=1e-9)
+            # Suleiman-Ritchie accumulates ES in REAL. When potential evaporation
+            # caps ES, DSSAT assigns EOS to ES and scales each layer separately.
+            # The layer values and EOS have already been checked against ET.OUT.
+            total = 0.0
+            for layer in range(1, case.layers + 1):
+                total = single(total + day[f"ES{layer}D"])
+            assert day["ESAA"] <= day["EOSA"]
+            if day["ESAA"] < day["EOSA"]:
+                assert day["ESAA"] == total
 
 
 def test_soil_temperature_matches_dssat_at_the_printed_precision(case_and_result):
@@ -215,9 +216,11 @@ def test_methods_and_harvest_are_those_dssat_passes_to_its_modules(case):
     # The crop gives its extinction coefficient to the soil-plant-atmosphere module.
     kcan = values["ecotype"].coefficients["KCAN"]
     land.run(Phase.SEASINIT, SimulationResult())
-    assert land.plant.ktrans == land.plant.ksevap == pytest.approx(kcan / 0.93 * 0.75)
-    assert land.plant.pormin == 0.05
-    assert land.plant.rwumx == 0.03
+    assert (
+        land.plant.ktrans == land.plant.ksevap == single(single(single(kcan) / single(0.93)) * 0.75)
+    )
+    assert land.plant.pormin == single(0.05)
+    assert land.plant.rwumx == single(0.03)
 
 
 # ----------------------------------------------------------------------------------------------

@@ -26,11 +26,13 @@ Fortran source: ``Soil/Inorganic_P/SoilPi_init.for`` and
 """
 
 from dataclasses import dataclass, field
-from math import exp, log10
 from typing import Any
 
 from cropsimpy.core.fortran import NL, f_fmt, i_fmt, single
 from cropsimpy.core.messages import info, warning
+from cropsimpy.core.precision import add as real_sum
+from cropsimpy.core.precision import exp, log10, power
+from cropsimpy.core.precision import rounded as r32
 from cropsimpy.io.serialization import JsonMixin
 from cropsimpy.soil.layers import lmatch
 
@@ -107,28 +109,28 @@ def iphedley_inorg(
         pi_hclhot = matched("pihch")
         p_residual = matched("presi")
         for layer in range(1, nlayr + 1):
-            if pi_resin[layer] > -1.0e-6 and pi_bicarb[layer] > -1.0e-6:
-                pilabile[layer] = pi_resin[layer] + pi_bicarb[layer]
+            if pi_resin[layer] > -r32(1.0e-6) and pi_bicarb[layer] > -r32(1.0e-6):
+                pilabile[layer] = r32(pi_resin[layer] + pi_bicarb[layer])
             else:
                 ok = False
                 break
-            if pi_naoh[layer] > -1.0e-6:
-                piactive[layer] = 0.5 * pi_naoh[layer]
+            if pi_naoh[layer] > -r32(1.0e-6):
+                piactive[layer] = r32(0.5 * pi_naoh[layer])
             else:
                 ok = False
                 break
             if (
-                pi_naohsonic[layer] > -1.0e-6
-                and pi_hcl[layer] > -1.0e-6
-                and pi_hclhot[layer] > -1.0e-6
-                and p_residual[layer] > -1.0e-6
+                pi_naohsonic[layer] > -r32(1.0e-6)
+                and pi_hcl[layer] > -r32(1.0e-6)
+                and pi_hclhot[layer] > -r32(1.0e-6)
+                and p_residual[layer] > -r32(1.0e-6)
             ):
-                pistable[layer] = (
-                    0.5 * pi_naoh[layer]
-                    + pi_naohsonic[layer]
-                    + pi_hcl[layer]
-                    + pi_hclhot[layer]
-                    + 0.5 * p_residual[layer]
+                pistable[layer] = real_sum(
+                    r32(0.5 * pi_naoh[layer]),
+                    pi_naohsonic[layer],
+                    pi_hcl[layer],
+                    pi_hclhot[layer],
+                    r32(0.5 * p_residual[layer]),
                 )
             else:
                 ok = False
@@ -318,7 +320,7 @@ def soilpi_init(
                 f"P extraction method: {pmethod}",
             ]
             hedley_like = False
-            if pmeasured[layer] < -1.0e-5:
+            if pmeasured[layer] < -r32(1.0e-5):
                 # No measured P: the model must stop
                 msg[2] = "Cannot run phosphorus model without some soil P measurement."
                 warning(ERRKEY, msg)
@@ -348,10 +350,10 @@ def soilpi_init(
                 pilabile[layer] = _labile(
                     soillayertype[layer], method, layer, pmeasured[layer], exk[layer]
                 )
-                if soillayertype[layer] == "SLIGHTLYWEATHERED" and exk[layer] >= 1.0e-6:
+                if soillayertype[layer] == "SLIGHTLYWEATHERED" and exk[layer] >= r32(1.0e-6):
                     msg.append(f"Exch K     ={f_fmt(exk[layer], 8, 2)} ppm")
                 # Check for uninitialized data
-                if pilabile[layer] > -1.0e-6:
+                if pilabile[layer] > -r32(1.0e-6):
                     msg.append(f"Measured P ={f_fmt(pmeasured[layer], 8, 2)} ppm")
                     msg.append(f"Labile P   ={f_fmt(pilabile[layer], 8, 2)} ppm")
                 else:
@@ -368,44 +370,49 @@ def soilpi_init(
 
         # The P availability index (Sharpley et al., 1984, Table 4), by default for an
         # unknown soil type
-        if pilabile[layer] < 0.2:
-            p_availindex[layer] = 0.9
+        if pilabile[layer] < r32(0.2):
+            p_availindex[layer] = r32(0.9)
         elif pilabile[layer] < 1.5:
             # Singh, 1985; Montage & Zapata, 2002 (IAEA), IFDC (2008)
-            p_availindex[layer] = min(0.75 + 0.00023 ** pilabile[layer], 0.9)
+            p_availindex[layer] = min(r32(0.75 + power(r32(0.00023), pilabile[layer])), r32(0.9))
         else:
             p_availindex[layer] = 0.75  # Should never get here!
         kind = soillayertype[layer]
         if kind == "CALCAREOUS       ":
-            if caco3[layer] > -1.0e-6:
-                p_availindex[layer] = -0.0058 * caco3[layer] + 0.60
+            if caco3[layer] > -r32(1.0e-6):
+                p_availindex[layer] = r32(r32(-r32(0.0058) * caco3[layer]) + r32(0.60))
         elif kind == "SLIGHTLYWEATHERED":
-            if totbas[layer] > -1.0e-6 and ph[layer] > 0.0 and pilabile[layer] > 1.0e-3:
+            if totbas[layer] > -r32(1.0e-6) and ph[layer] > 0.0 and pilabile[layer] > r32(1.0e-3):
                 p_availindex[layer] = min(
-                    0.90,
-                    0.0043 * totbas[layer] + 0.0034 * pilabile[layer] + 0.11 * ph[layer] - 0.70,
+                    r32(0.90),
+                    real_sum(
+                        r32(r32(0.0043) * totbas[layer]),
+                        r32(r32(0.0034) * pilabile[layer]),
+                        r32(r32(0.11) * ph[layer]),
+                        -r32(0.7),
+                    ),
                 )
-        elif kind == "HIGHLYWEATHERED  " and clay[layer] > 1.0e-6:  # Protection from LOG(0)
-            p_availindex[layer] = -0.30 * log10(clay[layer]) + 0.68
-        p_availindex[layer] = min(p_availindex[layer], 0.99)
-        p_availindex[layer] = max(p_availindex[layer], 0.1)
+        elif kind == "HIGHLYWEATHERED  " and clay[layer] > r32(1.0e-6):  # Protection from LOG(0)
+            p_availindex[layer] = r32(r32(-r32(0.30) * log10(clay[layer])) + r32(0.68))
+        p_availindex[layer] = min(p_availindex[layer], r32(0.99))
+        p_availindex[layer] = max(p_availindex[layer], r32(0.1))
 
         # Rate coefficients
         index = p_availindex[layer]
-        k_lab2act[layer] = (((1.0 - index) / index) ** 0.5) * 0.03
-        k_act2lab[layer] = k_lab2act[layer] / 3.0 * index
-        k_act2sta[layer] = exp(-1.77 * index - 7.05)
-        k_sta2act[layer] = 0.0001  # (independent of layer)
+        k_lab2act[layer] = r32(power(r32((r32(1.0 - index)) / index), 0.5) * r32(0.03))
+        k_act2lab[layer] = r32(r32(k_lab2act[layer] / 3.0) * index)
+        k_act2sta[layer] = exp(r32(r32(-r32(1.77) * index) - r32(7.05)))
+        k_sta2act[layer] = r32(0.0001)  # (independent of layer)
 
         # Active and stable P
         if not usehedley:
             # Estimated from the labile P and the availability index (Jones et al., 1984,
             # eq. 2), then as in equilibrium with the labile P
-            pfunc = (1.0 - index) / index
-            piactive[layer] = pilabile[layer] * pfunc
-            piactive[layer] = pilabile[layer] * k_lab2act[layer] / k_act2lab[layer]
+            pfunc = r32((r32(1.0 - index)) / index)
+            piactive[layer] = r32(pilabile[layer] * pfunc)
+            piactive[layer] = r32(r32(pilabile[layer] * k_lab2act[layer]) / k_act2lab[layer])
             # The stable pool is four times as large as the active pool (Jones et al., 1984).
-            pistable[layer] = 4.0 * piactive[layer]
+            pistable[layer] = r32(4.0 * piactive[layer])
 
         msg.append(f"Active P   ={f_fmt(piactive[layer], 8, 2)} ppm")
         msg.append(f"Stable P   ={f_fmt(pistable[layer], 8, 2)} ppm")

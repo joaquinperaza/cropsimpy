@@ -53,7 +53,7 @@ class SoilNBalSum:
 
     def __init__(self) -> None:
         self.state_init: dict[str, float] = {}
-        self.unreported_surface_n = 0.0
+        self.torgei = self.tallni = 0.0
         self.harvrese = 0.0
 
     @staticmethod
@@ -66,7 +66,7 @@ class SoilNBalSum:
             "S3NTD": 0.0,
             "LNTD": soilorg.tlite,  # Fresh organic matter in the soil
             # Inorganic: nitrate, ammonium, urea and the gases held in the soil
-            "NIAD": soilni.tno3 + soilni.tnh4 + soilni.turea + soilni.n2o.tngsoil,
+            "NIAD": add(soilni.tno3, soilni.tnh4, soilni.turea, soilni.n2o.tngsoil),
         }
 
     def seasinit(self, soilorg: SoilOrg, soilni: SoilNi, mulch: Mulch) -> None:
@@ -80,7 +80,9 @@ class SoilNBalSum:
         # LITEi contains the previous litter, excluding the new harvest input.
         self.state_init["SN0D"] = surface if soilorg.carry else 0.0
         self.state_init["LNTD"] = litter
-        self.unreported_surface_n = 0.0 if soilorg.carry else surface
+        self.torgei = add(soilorg.tsome, litter, surface)
+        self.tallni = self.state_init["NIAD"]
+        self.state_init["NIAD"] = _initial_inorganic(soilni)
 
     def seasend(
         self,
@@ -99,64 +101,129 @@ class SoilNBalSum:
         still hold, kg/ha. ``lastsenes`` is the N that the crop senesced on the last day
         (``SENESCE % ResE`` at the end of the season).
         """
-        state_init = self.state_init
         state = self._state(soilorg, soilni, mulch)
-        state["NIAD"] = state["NIAD"] + unreleasedn
-        chem = soilni.floodchem
-        if soilni.nbund > 0:
-            # A field with bunds: the N of the flood water and of its algae (SoilNiBal)
-            state["NIAD"] = state["NIAD"] + chem.totfloodn + chem.algfix
-        n2o = soilni.n2o
-        add = {
-            "HRNH": self.harvrese,  # Harvest residues from the previous crop
-            "RESNC": cumresn,  # Organic matter applied
-            "NICM": amtfer,  # Fertilizer
-            "SNNTC": soilorg.cumsenn,  # Senesced by the crop
-        }
+        torge = add(soilorg.tsome, soilorg.tlite, mulch.mulchn)
+        initial, final = _organic_totals(
+            self.torgei,
+            torge,
+            cumresn,
+            soilorg.cumsenn,
+            self.harvrese,
+            soilni.cimmobn,
+            soilni.cminern,
+            lastsenes,
+        )
+        return self._summary(
+            state,
+            soilni,
+            amtfer,
+            unreleasedn,
+            cumresn,
+            soilorg.cumsenn,
+            self.harvrese,
+            soilni.cminern,
+            soilni.cimmobn,
+            r32(final - initial),
+        )
+
+    def _summary(
+        self,
+        state: dict[str, float],
+        soilni: SoilNi,
+        amtfer: float,
+        unreleasedn: float,
+        cumresn: float,
+        cumsenn: float,
+        harvresn: float,
+        cumminer: float,
+        cumimmob: float,
+        organic_balance: float,
+    ) -> dict[str, float]:
+        """Combine organic and inorganic terms in SoilNBalSum's order of operations."""
+        state_init = self.state_init
+        initial, final, state["NIAD"], gas = _inorganic_totals(
+            soilni, self.tallni, amtfer, unreleasedn
+        )
+        additions = {"HRNH": harvresn, "RESNC": cumresn, "NICM": amtfer, "SNNTC": cumsenn}
         sub = {
             "NLCM": soilni.cleach,  # Leached
             "TDFC": soilni.cntiledr,  # To tile drains
             "NUCM": soilni.cnuptake,  # Taken up by the crop
-            # Lost as gases: ammonia, and the N2O, N2 and NO emitted
-            "NGasC": soilni.oxlayr.totaml + (n2o.cn2o_emitted + n2o.cn2_emitted + n2o.cno_emitted),
-            "RNRO": chem.cumfnro,  # Lost with the flood water over the bunds
+            "NGasC": gas,  # Ammonia, N2O, N2 and NO emitted
+            "RNRO": soilni.floodchem.cumfnro,  # Runoff over bunds
         }
-        miner = {"NMNC": soilni.cminern, "NIMC": soilni.cimmobn}
 
-        bal_inorganic = (
-            state["NIAD"]
-            - state_init["NIAD"]  # Change of the state
-            - (add["NICM"] + miner["NMNC"])  # Additions
-            + (_total(sub) + miner["NIMC"])  # Subtractions
+        # SUM(State) includes inorganic N. Subtract it only after accumulating
+        # all six pools: at the scale of the humus stock this changes the last bit.
+        bal_inorganic = add(
+            state["NIAD"],
+            -state_init["NIAD"],
+            -add(amtfer, cumminer),
+            add(*sub.values(), cumimmob),
         )
-        bal_organic = (
-            (_total(state) - state["NIAD"])  # Final state
-            - (_total(state_init) - state_init["NIAD"])  # Initial state
-            - (add["HRNH"] + add["RESNC"] + add["SNNTC"] + miner["NIMC"])  # Additions
-            + miner["NMNC"]  # Subtractions
+        bal_organic = add(
+            add(*state.values(), -state["NIAD"]),
+            -add(*state_init.values(), -state_init["NIAD"]),
+            -add(harvresn, cumresn, cumsenn, cumimmob),
+            cumminer,
         )
         return {
             **{f"{code}i": value for code, value in state_init.items()},
             **state,
-            **add,
+            **additions,
             **sub,
-            **miner,
+            "NMNC": cumminer,
+            "NIMC": cumimmob,
             "InNBal": bal_inorganic,
             "OrgNBal": bal_organic,
-            # The overall balance is the sum of the balances of SoilNoPoBal and SoilNiBal,
-            # which do count the N of the initial surface residues. SoilNoPoBal takes the N
-            # that the crop senesced on the last day out of the additions, though the soil
-            # has it: its balance is off by that N, as DSSAT-CSM's is.
-            "SNBAL": (bal_organic - self.unreported_surface_n + lastsenes) + bal_inorganic,
+            # Bal(1)+Bal(2) comes from the two full seasonal reports, including
+            # initial surface N and excluding the last day's plant senescence.
+            "SNBAL": add(organic_balance, r32(final - initial)),
         }
 
 
-def _total(values: dict[str, float]) -> float:
-    """Return the sum of the values, added in order, as a Fortran loop adds them."""
-    total = 0.0
-    for value in values.values():
-        total = total + value
-    return total
+def _initial_inorganic(soilni: SoilNi) -> float:
+    """SoilNiBal's TOTSTATY includes surface water and algae before soil gases."""
+    chem = soilni.floodchem
+    return add(
+        soilni.tno3, soilni.tnh4, soilni.turea, chem.algfix, chem.totfloodn, soilni.n2o.tngsoil
+    )
+
+
+def _inorganic_totals(
+    soilni: SoilNi, tallni: float, amtfer: float, unreleasedn: float
+) -> tuple[float, float, float, float]:
+    """SoilNiBal's two totals, final stock and total gaseous losses."""
+    n2o = soilni.n2o
+    chem = soilni.floodchem
+    tallni = add(tallni, amtfer, soilni.cminern)
+    staten = add(soilni.tno3, soilni.tnh4, soilni.turea, n2o.tngsoil, unreleasedn)
+    emitted = add(n2o.cn2o_emitted, n2o.cn2_emitted, n2o.cno_emitted)
+    totaml = soilni.oxlayr.totaml
+    talln = add(
+        staten, soilni.cimmobn, soilni.cleach, soilni.cntiledr, soilni.cnuptake, totaml, emitted
+    )
+    if soilni.nbund > 0:
+        talln = add(talln, chem.totfloodn, chem.algfix, chem.cumfnro)
+        staten = add(staten, chem.totfloodn, chem.algfix)
+    return tallni, talln, staten, add(totaml, emitted)
+
+
+def _organic_totals(
+    initial: float,
+    final: float,
+    residues: float,
+    senesced: float,
+    harvest: float,
+    immobilized: float,
+    mineralized: float,
+    last_senesced: float,
+) -> tuple[float, float]:
+    """Accumulate both sides in REAL before subtracting, as in SoilNoPoBal."""
+    return (
+        add(initial, residues, senesced, immobilized, harvest, -last_senesced),
+        add(final, mineralized),
+    )
 
 
 class SoilNiBal:
@@ -228,10 +295,9 @@ class SoilNiBal:
             for code in _NI_FLUXES:
                 record[code] = 0.0
             self.daily.append(record)
-        self.totstaty = (
-            self.tno3i + self.tnh4i + self.tureai + self.algfixi + self.totfloodni + tngsoil
-        )
+        self.totstaty = _initial_inorganic(soilni)
 
+    @soil_kernel
     def output(self, soilni: SoilNi, amtfer: float, unreleasedn: float, yrdoy: int, das: int):
         """Add today's line of the daily table (``OUTPUT``), when DSSAT-CSM writes one.
 
@@ -244,44 +310,46 @@ class SoilNiBal:
         n2o = soilni.n2o
         totaml = soilni.oxlayr.totaml
         # Additions:
-        amtfertoday = amtfer - self.amtfery
-        minertoday = soilni.cminern - self.cminery
+        amtfertoday = r32(amtfer - self.amtfery)
+        minertoday = r32(soilni.cminern - self.cminery)
         # Subtractions:
-        immobtoday = soilni.cimmobn - self.cimmoby
-        lchtoday = soilni.cleach - self.cleachy
-        ntiledrtoday = soilni.cntiledr - self.tntiledry
-        cnuptaketoday = soilni.cnuptake - self.cnuptakey
-        fnrotoday = chem.cumfnro - self.cumfnroy
-        amltoday = totaml - self.totamly
+        immobtoday = r32(soilni.cimmobn - self.cimmoby)
+        lchtoday = r32(soilni.cleach - self.cleachy)
+        ntiledrtoday = r32(soilni.cntiledr - self.tntiledry)
+        cnuptaketoday = r32(soilni.cnuptake - self.cnuptakey)
+        fnrotoday = r32(chem.cumfnro - self.cumfnroy)
+        amltoday = r32(totaml - self.totamly)
 
         tngsoil = n2o.tngsoil
-        n2otoday = n2o.cn2o_emitted - self.n2oy
-        n2today = n2o.cn2_emitted - self.n2y
-        notoday = n2o.cno_emitted - self.noy
+        n2otoday = r32(n2o.cn2o_emitted - self.n2oy)
+        n2today = r32(n2o.cn2_emitted - self.n2y)
+        notoday = r32(n2o.cno_emitted - self.noy)
 
-        totstate = (
-            soilni.tno3
-            + soilni.tnh4
-            + soilni.turea
-            + chem.algfix
-            + chem.totfloodn
-            + tngsoil
-            + unreleasedn
+        # SoilNiBal computes each subtotal separately in REAL. The stock
+        # saved for tomorrow is the rounded total, not a sum in double.
+        totstate = add(
+            soilni.tno3,
+            soilni.tnh4,
+            soilni.turea,
+            chem.algfix,
+            chem.totfloodn,
+            tngsoil,
+            unreleasedn,
         )
-        totadd = amtfertoday + minertoday
-        totsub = (
-            immobtoday
-            + lchtoday
-            + cnuptaketoday
-            + fnrotoday
-            + amltoday
-            + n2otoday
-            + n2today
-            + notoday
-            + ntiledrtoday
+        totadd = r32(amtfertoday + minertoday)
+        totsub = add(
+            immobtoday,
+            lchtoday,
+            cnuptaketoday,
+            fnrotoday,
+            amltoday,
+            n2otoday,
+            n2today,
+            notoday,
+            ntiledrtoday,
         )
-        self.daybal = totstate - self.totstaty - totadd + totsub
-        self.cumbal = self.cumbal + self.daybal
+        self.daybal = add(totstate, -self.totstaty, -totadd, totsub)
+        self.cumbal = r32(self.cumbal + self.daybal)
 
         year, doy = yr_doy(yrdoy)
         self.daily.append(
@@ -334,24 +402,11 @@ class SoilNiBal:
         totaml = soilni.oxlayr.totaml
         yri, doyi = yr_doy(yrsim)
         yr, doy = yr_doy(yrdoy)
-        # Add the fertilizer N and the N mineralized to the initial N pool.
-        tallni = add(self.tallni, amtfer, soilni.cminern)  # Initial + add
+        tallni, talln, _, _ = _inorganic_totals(soilni, self.tallni, amtfer, unreleasedn)
         tngsoil = n2o.tngsoil
-        # Sum state N at end of season
-        staten = add(soilni.tno3, soilni.tnh4, soilni.turea, tngsoil, unreleasedn)
         cn2o_emitted = n2o.cn2o_emitted
         cn2_emitted = n2o.cn2_emitted
         cno_emitted = n2o.cno_emitted
-        totnemitted = add(cn2o_emitted, cn2_emitted, cno_emitted)
-        talln = add(
-            staten,
-            soilni.cimmobn,
-            soilni.cleach,
-            soilni.cntiledr,
-            soilni.cnuptake,
-            totaml,
-            totnemitted,
-        )
 
         def both(label: str, initial: float, final: float) -> str:
             return tab(tab("!   " + label, 48) + f_fmt(initial, 10, 2), 68) + f_fmt(final, 10, 2)
@@ -384,8 +439,6 @@ class SoilNiBal:
                 both("Flood water N", self.totfloodni, chem.totfloodn),
                 both("Algae N", self.algfixi, chem.algfix),
             ]
-            talln = add(talln, chem.totfloodn, chem.algfix)
-            staten = add(staten, chem.totfloodn, chem.algfix)
         lines += [
             "",
             "! N additions:",
@@ -403,7 +456,6 @@ class SoilNiBal:
             final_only("NO loss", cno_emitted),
         ]
         if soilni.nbund > 0:
-            talln = add(talln, chem.cumfnro)  # Factor in runoff over bund
             lines.append(final_only("N in runoff over bund", chem.cumfnro))
         lines += ["", both("Total N balance", tallni, talln)]
         balance = add(talln, -tallni)
@@ -564,17 +616,20 @@ class SoilNoPoBal:
         cumsene = soilorg.cumsenn
         # Sum all the surface and soil organic N pools.
         torge = r32(r32(soilorg.tsome + soilorg.tlite) + mulchn)
-        # Add the N of the organic residues applied, of the senesced matter and of the
-        # immobilization to the initial organic N.
-        # SoilNoPoBal accumulates each side in REAL before subtracting the two totals.
-        tallei = r32(r32(self.torgei + cumrese) + cumsene)
-        tallei = r32(r32(tallei + self.cumimmob) + self.harvrese)
         # The N senesced on the last day is not in the soil yet.
         totlastsenes = 0.0
         for layer in range(NL + 1):
             totlastsenes = r32(totlastsenes + senesce_n[layer])
-        tallei = r32(tallei - totlastsenes)
-        talle = r32(torge + self.cumminer)
+        tallei, talle = _organic_totals(
+            self.torgei,
+            torge,
+            cumrese,
+            cumsene,
+            self.harvrese,
+            self.cumimmob,
+            self.cumminer,
+            totlastsenes,
+        )
 
         yr1, doy1 = yr_doy(yrsim)
         yr2, doy2 = yr_doy(yrdoy)

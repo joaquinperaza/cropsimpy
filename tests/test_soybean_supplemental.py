@@ -30,7 +30,7 @@ def test_soybean_management_events(soybean_reference, soybean_supplemental):
             stages += sum(bool(row["STNAME"]) for row in expected)
             operations += sum(not row["STNAME"] for row in expected)
             actual = soybean_supplemental[key].management_events
-            issues = event_differences(expected, actual, harvest_rtol=0.05)
+            issues = event_differences(expected, actual)
             assert not issues, (key, issues)
     assert (runs, stages, operations) == (42, 539, 218)
 

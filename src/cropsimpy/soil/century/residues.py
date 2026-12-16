@@ -52,6 +52,7 @@ def partit_c(
     immob: list[float],
     added_p: float = 0.0,
     initial: bool = False,
+    residue_cp: float | None = None,
 ) -> None:
     """Split the residue carbon ``resc[layer]`` between the metabolic and structural litter.
 
@@ -142,7 +143,12 @@ def partit_c(
     if r32(n_elems) > 1:
         metabolic = c.metabe_p if initial else c.dltmetabe_p
         structural = c.struce_p if initial else c.dltstruce_p
-        elements.append((added_p, 2, metabolic, structural))
+        # PARTIT_C recomputes RESE for every element from the stored C:E
+        # ratio. A redistributed residue uses the ratio of the unsplit batch.
+        if residue_cp is None:
+            residue_cp = r32(resc[lay] / added_p) if added_p > 0.0 else 0.0
+        amount_p = r32(resc[lay] / residue_cp) if residue_cp > 0.0 else 0.0
+        elements.append((amount_p, 2, metabolic, structural))
     for amount, element, metabolic, structural in elements:
         addstruce = r32(r32(addstrucc) / r32(c.cestr[element]))
         addmetabe = r32(r32(amount) - r32(addstruce))

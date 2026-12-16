@@ -76,6 +76,21 @@ def test_phosphorus_balances(runs, name):
     check_balance(ref, results, name, detailed=ref.name == "century")
 
 
+def test_inorganic_p_closure_before_formatting(runs):
+    """DSSAT-CSM 4.8.6.004, SoilPiBal.for immediately after adding DAYBAL to CUMBAL."""
+    ref, results = runs
+    if ref.name == "century":
+        # GHWA0401 T7, DAS 239. This is the largest absolute cumulative
+        # residual in the nine treatments, printed as 0.001 kg P/ha.
+        day = results[6].inorganic_p_balance["daily"][239]
+        assert (day["YEAR"], day["DOY"]) == (2004, 156)
+        assert day["DBAL"] == 0.00045192427933216095
+        assert day["CBAL"] == 0.001455958466976881
+        # T8 starts with 5001 kg/ha of residue. PARTIT_C recovers its
+        # phosphorus from C:P before assigning the two litter pools.
+        assert results[7].inorganic_p_balance["daily"][1]["DBAL"] == 0.0002541840076446533
+
+
 def test_p_balance_session(runs):
     ref, results = runs
     # Godwin calls the summary writer only once per run. CENTURY calls it twice.

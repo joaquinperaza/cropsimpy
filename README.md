@@ -107,14 +107,14 @@ current checkout with `python -m pip install .`. These features are newer than 0
   `Summary.OUT` agree with DSSAT-CSM v4.8.6.4 at the printed precision used by the tests.
   This includes the nine Ghana nitrogen × phosphorus treatments and 14 Iowa treatments
   with pest, disease or hail damage. Maize reads the daily damage from FileT (`.MZT`).
-  The two undamaged controls share the 11 known daily root N concentration differences
-  (`RN%D`) of the corresponding control in IUAF9901.
+  Both undamaged controls reproduce the daily root N concentration (`RN%D`) of
+  IUAF9901 treatment 4 at the printed precision.
 - **Phosphorus in maize** couples root uptake, plant demand and partitioning, fertilizer,
   mineral pools, and the exchange with organic matter in CENTURY or Godwin. `PHOSP = H`
   reads Hedley fractions from the experiment's companion file. Daily results include
   `PlantP.OUT`, `SoilPi.OUT`, `SOMLITP.OUT` (CENTURY) and the balances of plant, mineral
   and organic P. The [validation notes](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#maize-phosphorus)
-  describe how the tests treat rounding in differences of large stocks.
+  describe the checks on daily fluxes and balance residuals at the printed precision.
 
 - **Soybean** (`CRGRO`) uses hourly leaf (`PHOTO=L`) or daily canopy (`PHOTO=C`)
   photosynthesis, phenology, root
@@ -291,22 +291,20 @@ For soybean and canola, the coupled model reproduces DSSAT REAL operations along
 path from weather, light and soil through root uptake and reproductive growth. The
 [validation guide](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#daily-root-and-fixation-processes)
 explains how to compare each reserve and flower and pod cohort, including on days
-between printed reports. Small differences remain in soil stocks, gases and seasonal
-balances. All are within 5% of the printed reference for these 203 treatments.
+between printed reports. These checks cover 189 soybean and 14 canola treatments.
 
-For the CERES crops, differences between single and double precision are usually invisible at the
-printed precision except, rarely, when a value sits on a rounding boundary: DSSAT rounds the
-water content of each soil layer to six decimals every day, and now and then a layer rounds to
-the other side. In the daily comparisons this shows in a few values of soil evaporation (0.456
-mm in DSSAT, 0.455 mm in cropsimpy) and of the daily denitrification written to `N2O.OUT`.
-The tests list each of those values by run, day and variable, and `tests/data/README.md`
-explains them; tolerances are not widened to hide them. No end-of-season result is affected,
-but one: the methane of a flooded field. The steady-state model of methane stops its iterations
-where the change of the concentrations no longer decreases, a point that the last bit of its
-inputs decides; cropsimpy computes the model in single precision, operation by operation, and
-given the inputs that DSSAT's model received it gives every value DSSAT gives, but the inputs
-it computes itself differ from DSSAT's in their last bits, and in some flooded seasons the
-methane emitted differs by a few percent.
+For maize, wheat and barley, CERES and the shared soil, weather and water
+routines now use REAL at the DSSAT assignment boundaries. The validation
+set covers 76 maize, 28 wheat and 13 barley treatments. The checks include
+daily plant and profile values, seasonal totals, and the residuals of the
+water, carbon, nitrogen and phosphorus balances wherever DSSAT writes them.
+
+Across these 320 treatments, both wheels match the checked DSSAT-CSM 4.8.6.4
+outputs within the resolution of each printed field. The same comparison
+covers 72 La Estanzuela rotations (3,744 seasons), including transfers of
+soil water, nutrients and crop residues between seasons. Separate tests cover
+flooded fields and methane. Printed agreement alone cannot establish bitwise
+identity of every internal state.
 
 ## Development
 
@@ -322,9 +320,10 @@ ruff check
 
 ### Optional numerical extension
 
-Platform wheels include a small CPython extension for REAL arithmetic, interpolation and
-the exponential function. The crop equations, precision choices and input files are the
-same in the portable wheel. Check the installed wheel with
+Platform wheels include a CPython extension for REAL arithmetic, interpolation,
+exponentials, powers, gas diffusivity and CENTURY nutrient transfers. The
+portable wheel evaluates the same operations in Python. Both use the same
+model inputs and retain the intermediate rounding steps. Check the installed wheel with
 `from cropsimpy.core.acceleration import ENABLED`. For a controlled comparison set
 `CROPSIMPY_DISABLE_NATIVE=1` before starting Python. A missing extension is supported.
 A broken binary in a platform wheel raises an import error.

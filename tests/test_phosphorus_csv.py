@@ -64,10 +64,7 @@ def test_phosphorus_csv_every_field_matches_fortran(phosphorus_results, name):
         for index in range(first_real, len(codes)):
             if left[index] == right[index]:
                 continue
-            # CSV prints full single-precision values. Differences in root uptake carry
-            # through to daily concentrations, so bound these by 0.25%, requiring exact zeros.
-            target = float(left[index])
-            assert abs(float(right[index]) - target) <= 0.0025 * abs(target), (
+            assert float(left[index]) == float(right[index]), (
                 name,
                 line,
                 codes[index],

@@ -43,8 +43,19 @@ def test_godwin_harvest_n_is_an_input_not_initial_litter(
             crop: genotype(model, experiment.cultivar(1).ingeno),
             "WH": genotype("WHCER048", "IB0488"),
         },
-        outputs={"Summary.OUT", "SoilNBalSum.OUT", "SoilNoBal.OUT", "SoilCBalSum.OUT"},
+        outputs={
+            "Summary.OUT",
+            "SoilNBalSum.OUT",
+            "SoilNoBal.OUT",
+            "SoilCBalSum.OUT",
+            "MgmtEvent.OUT",
+        },
     )
+    assert [
+        (event["DOY"], event["QUANTITY"])
+        for event in wheat.management_events
+        if event["OPERATION"] == "Fertilizer"
+    ] == [(166, 40.0), (222, 60.0)]
     assert prior.n_balance["HRNH"] == 0.0
     for column, expected in (
         ("SN0Di", surface),

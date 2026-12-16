@@ -6,15 +6,14 @@ comma-separated files it wrote and ``OUTPUT.LST``. cropsimpy writes the same fil
 results (`cropsimpy.io.csvout.write_csv`): the header, the number of lines and of fields, the
 identifiers of the runs, the integers and the texts are compared as text; the real values,
 which DSSAT writes with the nine digits of their single-precision value, at the precision of
-the text file of the same routine (cropsimpy computes in double precision: digits beyond
-that are those of single against double precision). The ``G0`` format itself is checked on
+the text file of the same routine. The ``G0`` format itself is checked on
 every real value of DSSAT's files: written again from its single-precision value it gives the
 same text. See the section "The comma-separated files" of ``tests/data/README.md``.
 """
 
 import gzip
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 
@@ -48,64 +47,32 @@ class Case:
     weather: tuple[str, ...]
     soil_file: str
     genotype: str
-    # Values beyond the tolerance, by file: "line code" (line 1 is the header). See the README.
-    known: dict[str, tuple[str, ...]] = field(default_factory=dict, hash=False, compare=False)
 
 
 CASES = [
-    # Integers that DSSAT rounds (NINT) and texts of six characters (Csopline) of values at a
-    # rounding tie: DSSAT's single-precision value is on the other side of the tie (4848 and
-    # 4847.494 kg/ha). The text files print the same digits, and their tests compare
-    # cropsimpy's unrounded value with them.
-    Case("ksas8101_csv_trt3", "KSAS8101.WHX", 3, KSAS, "SOIL.SOL", "WHCER048", known={
-        "evaluate.csv": ("2 HWAMS",),
-        "plantgr2.csv": ("190 SNWSD",),
-        "plantgro.csv": ("163 TWAD", "190 SNWSD", "252 HWAD"),
-        "soilorg.csv": ("72 SCTD",),
-        "summary.csv": ("2 HWAM", "2 HWAH"),
-    }),
+    # KSAS8101 treatment 3 is near a rounding tie in the yield and its
+    # evaluation. Test the exact integer and six-character fields.
+    Case("ksas8101_csv_trt3", "KSAS8101.WHX", 3, KSAS, "SOIL.SOL", "WHCER048"),
     Case("iebr8201_csv_trt3", "IEBR8201.BAX", 3, ("IEBR8201.WTH", "IEBR8301.WTH"), "IB.SOL",
-         "BACER048", known={
-        "plantgr2.csv": ("124 SNWSD", "133 SNWSD"),
-        "plantgro.csv": ("75 LWAD", "76 LWAD", "119 RSWAD", "124 SNWSD", "133 SNWSD", "156 TWAD",
-                         "167 CWAD", "167 RSWAD", "172 EWAD"),
-    }),
-    Case("ufga8201_csv_trt4", "UFGA8201.MZX", 4, ("UFGA8201.WTH",), "MZ.SOL", "MZCER048", known={
-        "plantgro.csv": ("37 VWAD", "37 CWAD"),
-    }),
-    Case("ufga8201_water_csv_trt1", "UFGA8201.MZX", 1, ("UFGA8201.WTH",), "MZ.SOL", "MZCER048",
-         known={"plantgro.csv": ("37 VWAD", "37 CWAD", "72 SWAD")}),
+         "BACER048"),
+    Case("ufga8201_csv_trt4", "UFGA8201.MZX", 4, ("UFGA8201.WTH",), "MZ.SOL", "MZCER048"),
+    Case("ufga8201_water_csv_trt1", "UFGA8201.MZX", 1, ("UFGA8201.WTH",), "MZ.SOL", "MZCER048"),
     Case("ebpl8501_fallow_csv_trt4", "EBPL8501.MZX", 4, ("EBCH8401.WTH", "EBCH8501.WTH"),
          "MZ.SOL", "MZCER048"),
     # The methane of a flooded field (see "Flooded fields and methane" in the README)
-    Case("ksas8101_flood_csv_trt3", "KSAS8101.WHX", 3, KSAS, "SOIL.SOL", "WHCER048", known={
-        "plantgro.csv": ("183 SNWLD", "199 SNWSD", "202 SWAD", "225 SNWSD", "235 LWAD",
-                         "240 TWAD", "241 TWAD", "241 CHWAD"),
-        "summary.csv": ("2 CH4EM",),
-    }),
+    Case("ksas8101_flood_csv_trt3", "KSAS8101.WHX", 3, KSAS, "SOIL.SOL", "WHCER048"),
     Case("ufga8201_mesev_s_csv_trt4", "UFGA8201.MZX", 4, ("UFGA8201.WTH",), "MZ.SOL", "MZCER048"),
-    # The rain of the season is 679.5 mm, 679.49994 in DSSAT's single-precision sum
-    Case("iuaf9901_mesev_s_csv_trt4", "IUAF9901.MZX", 4, ("IUAF9901.WTH",), "MZ.SOL", "MZCER048",
-         known={"summary.csv": ("2 PRCM",)}),
+    # DSSAT accumulates the 679.5 mm of rain to 679.49994 mm in REAL.
+    Case("iuaf9901_mesev_s_csv_trt4", "IUAF9901.MZX", 4, ("IUAF9901.WTH",), "MZ.SOL", "MZCER048"),
     # The daily files every three days (FROPT = 3), with the means of OPSPAM, but n2o.csv,
     # which OpN2O writes every day, and mulch.csv, without the last day that OPMULCH adds
     # to Mulch.OUT at the end of the season
     Case("ufga8201_csv_fropt3_trt4", "UFGA8201.MZX", 4, ("UFGA8201.WTH",), "MZ.SOL",
          "MZCER048"),
     # The CENTURY organic matter (MESOM = P): its pools (somlitc.csv, somlitn.csv, which
-    # OPSOMLIT_C writes with its N file) and its soilorg.csv. Integers at a print tie (NINT of
-    # a single-precision total, see "The CENTURY organic matter" in the README).
-    Case("ksas8101_century_csv_trt3", "KSAS8101.WHX", 3, KSAS, "SOIL.SOL", "WHCER048", known={
-        "somlitc.csv": ("142 LC2D",),
-        "soilorg.csv": ("149 SOCD", "216 SOMCT"),
-    }),
+    # OPSOMLIT_C writes with its N file) and its soilorg.csv.
+    Case("ksas8101_century_csv_trt3", "KSAS8101.WHX", 3, KSAS, "SOIL.SOL", "WHCER048"),
 ]  # fmt: skip
-# The same in the session of the six treatments of KSAS8101.WHX
-SESSION_KNOWN = {
-    "evaluate.csv": ["4 HWAMS", "6 H#AMS"],
-    "summary.csv": ["4 HWAM", "4 HWAH", "6 H#AM"],
-}
-
 # The decimals that DSSAT prints in the text file of each column (FORMAT of the routine), by
 # comma-separated file: the precision of the comparison of a real value. Columns that are not
 # listed are integers or texts, compared as text.
@@ -331,7 +298,7 @@ def test_the_csv_files_match_dssat(case, name):
     produced = write_csv(result(case), name)
     assert produced is not None
     found = csv_differences(name, expected, produced)
-    assert found == list(case.known.get(name, ())), "\n".join(found[:20])
+    assert found == [], "\n".join(found[:20])
 
 
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case.folder)
@@ -350,7 +317,7 @@ def test_a_session_writes_its_runs_in_one_file(name):
     expected = text(DATA / "ksas8101_csv_session_a" / name)
     produced = write_csv(session(), name)
     assert produced is not None
-    assert csv_differences(name, expected, produced) == SESSION_KNOWN.get(name, [])
+    assert csv_differences(name, expected, produced) == []
 
 
 def test_a_session_ending_with_a_fallow_writes_no_plantgro_csv():

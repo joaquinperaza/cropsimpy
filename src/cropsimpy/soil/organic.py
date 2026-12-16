@@ -299,7 +299,6 @@ class SoilOrg:
         self.dltsrf_am = 0.0
         self.dltsrf_extfac = 0.0
         self.dltsrf_watfac = 0.0
-        self.cumsenwt_real = 0.0
         self.cumsenwt = 0.0  # Senesced matter added since the start of the season, kg/ha
         self.cumsenn = 0.0  # Its nitrogen, kg/ha
         self.swef = 0.0
@@ -346,7 +345,6 @@ class SoilOrg:
             self._stock_fresh = []
         self._init(mulch)
 
-        self.cumsenwt_real = 0.0
         self.cumsenwt = 0.0
         self.cumsenn = 0.0
         self.cumsenp = 0.0
@@ -738,8 +736,7 @@ class SoilOrg:
             if r32(n_elems) > 1:
                 self.dltsrfp = r32(r32(self.dltsrfp) + r32(senp[0]))  # kg[P]/ha
             # SoilOrg accumulates the surface and then each root layer
-            # separately as REAL. Keep that sum for the printed C balance.
-            self.cumsenwt_real = single(r32(r32(self.cumsenwt_real) + single(senwt[0])))
+            # separately as REAL, in the same order as the nutrient pools.
             self.cumsenwt = r32(r32(self.cumsenwt) + r32(senwt[0]))
             if r32(n_elems) > 0:
                 self.cumsenn = r32(r32(self.cumsenn) + r32(sene[0]))
@@ -760,7 +757,6 @@ class SoilOrg:
                 self.dltfpool[layer][3] = r32(
                     r32(self.dltfpool[layer][3]) + r32(r32(add) * r32(sen.prlig))
                 )
-                self.cumsenwt_real = single(r32(r32(self.cumsenwt_real) + single(add)))
                 self.cumsenwt = r32(r32(self.cumsenwt) + r32(senwt[layer]))
                 if r32(n_elems) > 0:
                     self.cumsenn = r32(r32(self.cumsenn) + r32(sene[layer]))
@@ -1275,15 +1271,15 @@ class SoilOrg:
         """
         values = {
             "RECM": cumres,
-            "OCTAM": self.somlitc[0] + self.tsomc + self.tlitc,
-            "OCAM": self.tsomc + self.tlitc,
+            "OCTAM": r32(r32(self.somlitc[0] + self.tsomc) + self.tlitc),
+            "OCAM": r32(self.tsomc + self.tlitc),
         }
         if self.iswnit == "Y":
-            values["ONTAM"] = self.somlite[0] + self.tsome + self.tlite
-            values["ONAM"] = self.tsome + self.tlite
+            values["ONTAM"] = r32(r32(self.somlite[0] + self.tsome) + self.tlite)
+            values["ONAM"] = r32(self.tsome + self.tlite)
         if self.iswpho == "Y":
-            values["OPTAM"] = self.somlite_p[0] + self.tsome_p + self.tlite_p
-            values["OPAM"] = self.tsome_p + self.tlite_p
+            values["OPTAM"] = r32(r32(self.somlite_p[0] + self.tsome_p) + self.tlite_p)
+            values["OPAM"] = r32(self.tsome_p + self.tlite_p)
         return values
 
     def daily_output(
@@ -1327,8 +1323,8 @@ def soilorg_line(
         humn[layer] = som.ssome[layer]
     scdd = interpolate(humc, dsnc, s.ds)
     sndd = interpolate(humn, dsnc, s.ds)
-    socd = som.somlitc[0] + som.tsomc + som.tlitc
-    sond = som.somlite[0] + som.tsome + som.tlite
+    socd = r32(r32(som.somlitc[0] + som.tsomc) + som.tlitc)
+    sond = r32(r32(som.somlite[0] + som.tsome) + som.tlite)
     record = {
         "YEAR": yrdoy // 1000,
         "DOY": yrdoy % 1000,
@@ -1337,14 +1333,14 @@ def soilorg_line(
         "SCDD": nint(scdd),
         "SOCD": nint(socd),
         "SC0D": nint(som.somlitc[0]),
-        "SCTD": nint(som.tsomc + som.tlitc),
+        "SCTD": nint(r32(som.tsomc + som.tlitc)),
         "SOMCT": nint(som.tsomc),
         "LCTD": som.tlitc,
         "ONAC": cumresn,
         "SNDD": sndd,
         "SOND": sond,
         "SN0D": som.somlite[0],
-        "SNTD": som.tsome + som.tlite,
+        "SNTD": r32(som.tsome + som.tlite),
         "SOMNT": som.tsome,
         "LNTD": som.tlite,
     }
@@ -1356,9 +1352,9 @@ def soilorg_line(
             {
                 "OPAC": cumresp,
                 "SPDD": interpolate(hump, dsnc, s.ds),
-                "SOPD": som.somlite_p[0] + som.tsome_p + som.tlite_p,
+                "SOPD": r32(r32(som.somlite_p[0] + som.tsome_p) + som.tlite_p),
                 "SP0D": som.somlite_p[0],
-                "SPTD": som.tsome_p + som.tlite_p,
+                "SPTD": r32(som.tsome_p + som.tlite_p),
                 "SOMPT": som.tsome_p,
                 "LPTD": som.tlite_p,
             }

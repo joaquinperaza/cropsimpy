@@ -33,7 +33,7 @@ from pathlib import Path
 
 from cropsimpy.core.control import Control
 from cropsimpy.core.dates import to_yrdoy
-from cropsimpy.core.fortran import NL, as_written
+from cropsimpy.core.fortran import NL, as_written, single
 from cropsimpy.core.messages import warning
 from cropsimpy.crops import cscer, mzcer
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
@@ -401,12 +401,12 @@ class Plant:
         soilprop = self.soilprop
         return cscer.SoilLayers(
             dlayr=soilprop.layers("dlayr"),
+            depmax=soilprop.ds[soilprop.nlayr],
             ll=soilprop.layers("ll"),
             dul=soilprop.layers("dul"),
             sat=soilprop.layers("sat"),
             bd=soilprop.layers("bd"),
             shf=soilprop.layers("wr"),
-            depmax=soilprop.ds[soilprop.nlayr],
         )
 
     def _mzcer_layers(self) -> mzcer.SoilLayers:
@@ -589,12 +589,15 @@ class Plant:
             self.xlai = state.lai
             self.xhlai = self.xlai
             self.rlv = state.rlv
-            # Senesced matter and, on the harvest day, the residues of the crop. The crop
-            # gives their carbon, which is 40% of the dry matter.
+            # CSCERES_Interface.for converts carbon to dry matter with a
+            # REAL divisor. The last bit carries into CENTURY's surface
+            # mulch, soil evaporation and the water available to the next crop.
+            f = single
+            cfrac = f(0.40)
             for layer in range(nlayr + 1):
-                self.senesce[layer] = (state.sencalg[layer] + state.rescalg[layer]) / 0.40
-                self.senesce_n[layer] = state.sennalg[layer] + state.resnalg[layer]
-                self.senesce_lig[layer] = state.senlgalg[layer] + state.reslgalg[layer]
+                self.senesce[layer] = f(f(state.sencalg[layer] + state.rescalg[layer]) / cfrac)
+                self.senesce_n[layer] = f(state.sennalg[layer] + state.resnalg[layer])
+                self.senesce_lig[layer] = f(state.senlgalg[layer] + state.reslgalg[layer])
             if self.cscer.harvested:
                 # On the harvest day what the crop leaves is its harvest residue: it is not
                 # added to the soil of this season.

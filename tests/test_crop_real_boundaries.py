@@ -3,6 +3,7 @@
 import pytest
 from conftest import DATA, INPUTS
 
+from cropsimpy.core.fortran import single
 from cropsimpy.crops.crgro.phenol import Phenology
 from cropsimpy.crops.mzcer.roots import rootgr
 from cropsimpy.crops.mzcer.state import State
@@ -28,7 +29,7 @@ def test_maize_root_density_truncates_the_real_product(growth, thousandths):
     s.shf[1] = s.swfac = s.pltpop = s.rlwr = 1.0
     s.grort = growth
     rootgr(s)
-    assert s.rlv[1] == thousandths / 1000.0
+    assert s.rlv[1] == single(thousandths / 1000.0)
 
 
 def test_phenology_rounds_inside_the_quadratic_temperature_response():

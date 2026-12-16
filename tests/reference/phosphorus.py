@@ -13,9 +13,6 @@ BALANCES = {
     "SoilPoBal.OUT": "organic_p_balance",
     "PlantPBal.OUT": "plant_p_balance",
 }
-# Residuals after subtracting nearly equal stocks (up to 7,000 kg P/ha for soil).
-# These are absolute limits on closure, not relative allowances on the fluxes.
-CLOSURE = {"CBAL": 0.0011, "DBAL": 0.0011, "CUMBAL": 0.0000041, "SPBAL": 0.0000021}
 
 
 def maize_genotype(entry):
@@ -31,12 +28,8 @@ def check_rows(expected, actual, run, report):
     for i, (row, simulated) in enumerate(zip(expected, actual, strict=True)):
         for key, text in row.items():
             value = simulated[key]
-            if key in CLOSURE and abs(float(text)) <= CLOSURE[key]:
-                assert abs(value - float(text)) <= CLOSURE[key], (run, report, i, key)
-                assert abs(value) <= CLOSURE[key]
-                continue
             status, error, _ = difference(text, value, key)
-            assert status in ("match", "difference"), (run, report, i, key, text, value, error)
+            assert status == "match", (run, report, i, key, text, value, error)
 
 
 def check_balance(ref, results, name, *, detailed=False):
@@ -53,10 +46,7 @@ def check_balance(ref, results, name, *, detailed=False):
         for line, got in zip(report.season, season, strict=True):
             assert re.sub(number, "", line).split() == re.sub(number, "", got).split()
             for x, y in zip(re.findall(number, line), re.findall(number, got), strict=True):
-                if "Difference:" in line:
-                    assert max(abs(float(x)), abs(float(y))) <= 0.002
-                else:
-                    assert difference(x, y)[0] in ("match", "difference"), (n, name, line, got)
+                assert difference(x, y)[0] == "match", (n, name, line, got)
 
 
 def check_session(ref, results, count):
@@ -68,11 +58,4 @@ def check_session(ref, results, count):
     for row, got in zip(rows, actual, strict=True):
         assert len(row) == len(got)
         for key, text in zip(header, row, strict=False):
-            if key == "SEASBAL":
-                assert max(abs(float(text)), abs(got[key])) <= 0.002
-            else:
-                assert difference(text, got[key], key)[0] in ("match", "difference"), (
-                    key,
-                    row,
-                    got,
-                )
+            assert difference(text, got[key], key)[0] == "match", (key, text, got[key])

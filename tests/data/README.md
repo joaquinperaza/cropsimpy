@@ -4,6 +4,15 @@ cropsimpy is validated against the outputs of the Fortran DSSAT-CSM. This folder
 inputs and the outputs of those reference runs. cropsimpy itself never runs DSSAT: the outputs
 were generated once and are kept here.
 
+## Current comparison criteria
+
+The regression tests use half a unit of the last printed digit for numerical
+fields, including the daily and seasonal water, carbon, nitrogen and phosphorus
+balance residuals. They check dates, treatment identity and missing values
+separately. A residual can be nonzero in both models. Historical notes below
+describe discrepancies observed while translating earlier versions. The tests
+record the current comparisons and any exclusions for unavailable fields.
+
 ## Versions
 
 | What                | Repository                                  | Version  | Commit    |
@@ -50,12 +59,10 @@ python tests/reference/validate_soybean.py --crop CN --reference "$REFERENCE" \
     --data tests/data/inputs/canola --out "$REFERENCE/comparison" --check-tolerance
 ```
 
-The 14 runs cover 706,517 numeric fields. All 1,386 fields of `Summary.OUT` and the
-1,687 records in each daily plant report agree at printed precision. The 21 fields
-that differ at printed precision are in `SoilOrg.OUT`, `SoilNi.OUT` and
-`SoilNBalSum.OUT`. All are within 5%. The comparison also verifies the run list,
-output list, complete overview and 210 stage records, including first flower N
-stress in NOTH1401 treatment 1.
+The 14 runs cover 706,517 fields. The tests require all numeric reports,
+including soil, gases and balance summaries, to agree at printed precision.
+They also verify the run list, output list, complete overview and 210 stage
+records, including first flower N stress in NOTH1401 treatment 1.
 
 For this diagnostic only, `canola/NOTH1401/first_flower_nstres.txt` contains the daily
 `YRDOY` and `NSTRES` values of a separate instrumented Fortran run. To reproduce it,
@@ -116,7 +123,7 @@ small remaining amounts of carbon or nitrogen can change pod set and root extens
 The benchmark times the coupled simulation after one warm-up. To compare two
 checkouts, add `--baseline-src /path/to/previous/src` to alternate their order.
 
-### Tracking the remaining differences
+### Checking all coupled reports
 
 The tests read the original numeric output files in `soybean/reports.zip` and
 the per-experiment `Summary.OUT`. The supplemental runs also check operations,
@@ -140,13 +147,9 @@ python tests/reference/soybean_reports.py "$REFERENCE" /tmp/soybean-supplemental
 ### Coupled results
 
 The 189 soybean treatments compare 7,943,655 fields across 25 numeric reports.
-All fields agree at printed precision in `PlantGro.OUT`, `PlantC.OUT` and
-`PlantN.OUT`, as do biomass and seed yield at harvest. The 510 differences at
-printed precision are within 5%. The daily reports account for 479 of these
-(`SoilOrg` 446, `GHG` 19, `SoilWat` 12 and `N2O` 2). The remaining 31 are
-soil stock or balance fields in `Summary`, `SoilCBalSum` and `SoilNBalSum`.
-The tests require matching row counts, dates, missing values and all three
-daily plant reports. No per-cell exemptions are used.
+The tests require every report to agree at printed precision, including the
+seasonal balance residuals. A missing row, unexpected day, missing variable or
+change of missing status also fails the comparison.
 
 ### Daily root and fixation processes
 
@@ -485,7 +488,7 @@ and `SoilNoBal.OUT` are reports of the balances whose seasonal values are in `So
 `GHG.OUT` (and `Methane.OUT`, with `VBOSE = D`) are compared in the runs of "Flooded fields and
 methane" below; the methane emitted (`CH4EM`) is compared here.
 
-#### Known differences
+#### Historical comparison notes
 
 85 values do not agree with DSSAT at the printed precision: 84 of `N2O.OUT` (34 in
 `ksas8101_trt3`, 16 in `ksas8101_trt6`, 33 in `ksas8101_urea_trt3` and 1 in
@@ -657,20 +660,9 @@ and `SoilNBalSum.OUT` (26 values), and `DSSAT48.INP`. Every day and every column
 129 days of the crop outputs and 130 of the others for `UFGA8201`, 142 and 143 for `SIAZ9501`,
 158 and 190 for `IUAF9901`.
 
-18 values do not agree: 2 of `N2O.OUT` in `ufga8201_trt2`, 2 in `ufga8201_trt4`, and 11 of
-`PlantN.OUT`, 1 of `N2O.OUT` and 2 of `ET.OUT` in `iuaf9901_trt4`. The test lists every one.
-They have the cause of the differences of the wheat runs: DSSAT rounds the water content of
-each layer to six decimals every day, in single precision, and now and then a layer rounds to
-the other side. That this is the only cause was checked as for wheat, with the water content of
-each layer set, after each day's integration, to the one printed by a DSSAT-CSM built with an
-extra `WRITE` statement: with those corrections (5 layer-days in `ufga8201_trt2`, 10 in
-`ufga8201_trt4`, 22 in `iuaf9901_trt4`) all the values of the eight daily files agree.
-
-The 11 values of `PlantN.OUT` are the N concentration of the roots (`RN%D`) on 11 of the last
-23 days of grain filling, 5.36 % against 5.352 % on the first of them. By then the roots have
-given most of their nitrogen to the grain, and what is left is a small difference of two
-large numbers that the uptake of each day, which depends on the water content of the layers,
-moves in the third digit.
+The checks include the late grain filling period in IUAF9901. Root nitrogen
+concentration (`RN%D`) is particularly sensitive to uptake and soil moisture on
+preceding days because most of the nitrogen has already moved into the grain.
 
 #### Whole experiments (`*_experiment/`)
 
@@ -701,7 +693,7 @@ For `IUAF9902` and `IUAF9903`, the daily tables of `Pest.OUT`, `PlantGro.OUT` an
 `PlantN.OUT` are also kept, compressed with gzip. `tests/test_mzcer_pest.py` checks
 every day and every column, including the days before planting in `Pest.OUT`. In both
 experiments, the control is the same as treatment 4 of `IUAF9901`: its nitrogen table is
-identical in each model to that control's, including the 11 differences in `RN%D` above.
+identical in each model to that control's. Both controls also match DSSAT directly.
 
 The subfolders `organs/` and `plants/` of `iuaf9902_experiment/` exercise the seven
 other damage variables of `MZCER048.PST`. The FileX, weather and soil are unchanged.
@@ -752,14 +744,10 @@ The ordinary mode-A test also runs the original FileX. The CSV archive
 Godwin writes five rows of SoilPBalSum for nine treatments. CENTURY writes the initial
 stocks and all nine seasonal rows.
 
-For both soil models the tests compare every numeric seasonal result and each printed
-daily P variable. A daily field must agree to half the printed unit or be within 5%,
-with exact dates. Closure residuals subtract similar stocks and cross zero. For these
-the tests use absolute bounds in kg P/ha, separately from the pools and fluxes. Soil
-stocks exceed 5,700 kg P/ha. The daily inorganic residuals are checked to 0.0011 kg P/ha,
-the seasonal residuals to 0.002 kg P/ha and the daily plant residuals to 0.0000041 kg P/ha
-or less. Plant P on emergence is also checked against the printed value. In SoilPoBal the
-two columns printed as TOTAL are read as TOTADD and TOTSUB so both are verified.
+For both soil models the tests compare the daily and seasonal phosphorus
+results, including closure residuals, at the precision DSSAT prints. In
+SoilPoBal the two TOTAL columns are read as TOTADD and TOTSUB. The three
+phosphorus CSV files are compared field by field at full numeric precision.
 
 
 #### Ends of the season that no experiment has
@@ -893,7 +881,7 @@ and 102 for `SWSW7501`) and every value of `Summary.OUT` (83). While the methods
   cropsimpy raises `NotImplementedError`.
 - **Any other value**: "Undefined EVAPO parameter in FileX." cropsimpy raises `ValueError`.
 
-### Known differences
+### Historical comparison notes
 
 4 values of the files kept do not agree with DSSAT at the printed precision, all of `ET.OUT`.
 The test lists them.
@@ -1056,7 +1044,7 @@ In `ksas8101_till_trt6` the soil harrowed on day 94 of 1982 settles on day 96 wi
 irrigation of 65 mm and no rain: the irrigation counts with the amount applied, not with the
 45.5 mm that reach the soil with an efficiency of 70 %.
 
-### Known differences
+### Historical comparison notes
 
 One value of the kept files does not agree: the overall nitrogen balance (`SNBAL` of
 `SoilNBalSum.OUT`) of `iuaf9901_till_trt4`, 0.01 kg/ha in DSSAT and 0.00 in cropsimpy. DSSAT
@@ -1213,7 +1201,7 @@ daily files, and 8 more have only the differences of their run without the optio
 values of `N2O.OUT` of `ksas8101_trt3` with a water table below the profile or `NSWIT` 0, 2, 3,
 4 or 9; the 14 of `iuaf9901_trt4` with drains that DSSAT-CSM does not find).
 
-### Known differences
+### Historical comparison notes
 
 In the files kept, 4 values of `N2O.OUT` of `ksas8101_nswit5_trt3` do not agree (denitrification
 of one layer on one day, and the N2O and N2 of three days: for example 3.7 against 3.649 g
@@ -1347,7 +1335,7 @@ rounds the water content of a layer to the other side. For every one of those ru
 was made with the water content of each layer set, after each day's integration, to the one
 printed by the instrumented DSSAT-CSM (5 to 35 layer-days): every value of every file agrees.
 
-### Known differences
+### Historical comparison notes
 
 Two values of the files kept do not agree, and the test lists them:
 
@@ -1603,72 +1591,25 @@ the switch to 10 on the `Experiment`.
   session sets its surface concentration of the buffer to zero (see the whole experiments of
   maize, above): the reference runs are first runs.
 
-### Known differences
+### Methane and nitrogen in flooded fields
 
-**The methane of a flooded field.** `SteadyState` iterates until the change of the
-concentrations stops decreasing; under flood water that happens at points that depend on the
-last bits of every number, and the fluxes of a day can change by a third with a change of one
-unit in the last place of one input. cropsimpy computes the model in single precision,
-operation by operation, in the order of the Fortran: given DSSAT's inputs
-(`MethaneInputs.txt`) it gives every value of DSSAT's `Methane.OUT` over the 261 days of
-`ksas8101_flood_trt3` (the test checks it). In the simulation, though, its inputs are those
-that cropsimpy computes in double precision (the CO2 of the decomposition differs from
-DSSAT's in the seventh significant digit), and from the first day on which the iterations
-stop elsewhere the methane leaves DSSAT's. The test lists the run and that day; from it on,
-the columns that come from the solution of the model may differ (in `Methane.OUT` the
-emissions, the storage and its change, the production, the consumption, the leaching, the
-fluxes through the plants, by ebullition and by diffusion, their totals and the balances; in
-`GHG.OUT` the CO2 and methane emitted and the CO2 equivalents) and so does `CH4EM` of
-`Summary.OUT`:
+The stopping point of the methane solver depends on the last bits of its inputs. For the
+261 days of `ksas8101_flood_trt3` the tests replay DSSAT's `MethaneInputs.txt` through the
+solver and also run the coupled simulation from the experiment file. The latter checks the
+inputs against the trace at Fortran `REAL` precision for every day and layer. These include
+the flood depth, drainage, CO2 from decomposition, water content, root length density, bulk
+density, layer thickness and the buffer added by fertilizer.
 
-| Run | First day | `CH4EM`, DSSAT | cropsimpy |
-| --- | --------- | -------------- | --------- |
-| `ksas8101_flood_trt3` | 309 of 1981 | 128 | 118.9 |
-| `ksas8101_flood_nswit7_trt3` | 309 of 1981 | 127 | 118.9 |
-| `ksas8101_flood_dap_trt3` | 309 of 1981 | 132 | 127.2 |
-| `ksas8101_flood_wtable_trt3` | 303 of 1981 | 261 | 259.5 |
-| `ksas8101_flood_mesev_s_trt3` | 307 of 1981 | 58.4 | 59.7 |
-| `ksas8101_flood_iirv_trt3` | 296 of 1981 | 239 | 243.8 |
+`SPAM` clears `UPFLOW` before the soil evaporation calculation. The Suleiman–Ritchie method
+can supply a new flux. Under standing water `WATBAL` skips `UP_FLOW`, so the value that
+`SPAM` supplied is the one that `NFLUX` uses the next day. Carrying a flux from the last dry
+day into that calculation changes nitrate transport, root distribution and methane emissions.
+The flood water and nitrogen calculations also follow the order and precision of DSSAT's
+`REAL` operations.
 
-In `ksas8101_flood_low_bund_trt3` the iterations stop elsewhere on three days and agree again:
-12 values of `Methane.OUT` and 3 of `GHG.OUT` (`CH4GED`), listed. The other runs agree in every
-value of both files, with these exceptions:
-
-- `CH4BLC`, the cumulative balance of the methane module, is zero but for the rounding of its
-  single-precision sums of the season, and follows their last bits: in DSSAT and in cropsimpy
-  it is within a millionth of the CO2 of the season (`CO2TC`) plus 0.0001 of zero, but the two
-  differ in the last digit printed on many days. The test checks that they agree within that
-  margin (outside the days listed for the methane of a flood).
-- `CO2END` of `GHG.OUT`, the daily change of the carbon of the soil organic matter in g/ha, is
-  the difference of two totals of about 80 000 kg/ha in single precision, whose last bit is
-  7.8 g: it differs on 4 to 29 days in five runs, in pairs of days (the total of one day ends
-  one bit away, and the change of the next day makes up for it), and `CCEQC` once with it.
-- One value of `Methane.OUT` of `ksas8101_flood_nswit10_trt3` (`CH4DID` of day 324 of 1981:
-  -0.0026 against -0.00255) and the CO2 of the decomposition of `ksas8101_flood_unpuddled_trt3`
-  on day 22 of 1982 (`CO2TD`, `CO2ED`: 0.0461 against 0.04617), a cold day on which the soil
-  temperature factor is near its threshold.
-
-**The water content of a puddled layer.** DSSAT rounds the water content of each layer to six
-decimals every day, and now and then a layer rounds to the other side (see the runs with the
-nitrogen balance). A puddled soil keeps that water content for months and fills the layer to
-saturation from it, so the flood depth carries the difference (0.0015 mm at the end of
-`ksas8101_flood_dap_trt3`, checked with DSSAT's daily soil water and flood depth printed by
-`WRITE` statements in `WATBAL.for` and `Paddy_Mgmt.for`). It shows on the day a flood dries up:
-`ksas8101_flood_dap_trt3`, `EFAA` of `ET.OUT` on day 172 of 1982 (2.259 against 2.2605 mm),
-`NH1D` of `SoilNi.OUT` the day after (1.25 against 1.2552) and `SDN%D` of `PlantN.OUT` on four
-days (0.60 against 0.6051); `ksas8101_flood_mesev_s_trt3`, `ESAA` and `EFAA` of day 138 of
-1982 (0.139 and 1.617 against 0.1400 and 1.6162), `NDN1D` of `N2O.OUT` the day after (6.9
-against 6.84) and `RS%D` of `PlantGro.OUT` on day 362 of 1981 (8.6 against 8.65).
-
-**The reserves of a crop that the flood nearly kills.** `RS%D` of `PlantGro.OUT` is a ratio of
-weights: on day 80 of 1982 in `ksas8101_flood_wtable_trt3` (9.5 against 9.449, a print tie)
-and on day 53 of 1982 in `ksas8101_flood_iirv_trt3`, where both weights are under 0.5 kg/ha
-(2774.4 against 2771.0).
-
-**The N balances.** `SNBAL` of `ksas8101_flood_trt3`, `_nswit7_` and `_low_bund_` and `OrgNBal`
-of `_nswit10_` differ in their last digit (0.48 against 0.4852): the balances of a flooded
-field are residuals of single-precision totals of 8000 kg N/ha that are not zero (above), and
-each of their terms agrees. The test checks that they agree within 0.01 kg/ha.
+The tests compare all the retained daily columns at DSSAT's printed precision, including
+`CH4BLC` in `Methane.OUT`, and the seasonal `CH4EM` in `Summary.OUT`. The 26 values of
+`SoilNBalSum.OUT` are checked at both printed decimal places, including the residuals.
 
 ### Other runs compared with DSSAT-CSM and not kept
 
@@ -2001,9 +1942,11 @@ in the run (`ls *.OUT`).
 
 - Every day and every column of `SoilWater.OUT`, `SoilOrg.OUT` and `SoilDyn.OUT`, of the daily
   tables of the four balance reports and every value of `SWBalSum.OUT` and `SoilCBalSum.OUT`,
-  at the precision DSSAT printed, but the balances (below). The seasonal reports of the
+  at the precision DSSAT printed, including the residuals. The seasonal reports of the
   balances are compared line by line: the same text, the same numbers at the printed
   precision, each ending in the column where DSSAT ends it.
+- The flooded field `ksas8101_flood_trt3_soilout` includes the methane terms throughout the
+  daily and seasonal carbon balances in `SoilCBal.OUT` and `SoilCBalSum.OUT`.
 - The files DSSAT writes: the `written` rules of `cropsimpy.core.outputs` against
   `written.txt`.
 - The warnings and notes of `IPSOIL` and `IPSLIN` (written before the run is dated),
@@ -2014,27 +1957,15 @@ in the run (`ls *.OUT`).
   `cropsimpy.io.out.read_messages`: routine, date, run and every line. All of them agree in
   the 13 runs.
 
-### Known differences
+### Daily and seasonal residuals
 
-- **The balances** (`WBAL`, `CUMWBAL`, `DBAL`, `CBAL`, `DAYBAL`, `CUMBAL` and the final balance
-  of each seasonal report) are residuals of DSSAT's single-precision sums: the state of the
-  soil and what came and went are each right to the last digit printed, and the residual is
-  their rounding. DSSAT's cumulative water balance reaches -0.004 mm where cropsimpy's is
-  -0.001 mm; its carbon balance, over some 80 000 kg C/ha, moves by 0.01 kg C/ha from one day
-  to the next. They are compared within 0.01 mm of water, 0.01 kg N/ha and 0.05 kg C/ha (the
-  largest differences in the 13 runs: 0.0042 mm, 0.0077 kg N/ha and 0.029 kg C/ha).
-- **Daily N fluxes of `SoilNiBal.OUT`**, printed with four decimals, which no other file shows
-  at that precision: the leaching (`RLCH`), the uptake (`RNUP`), the NO emitted (`NOED`), the N
-  lost to the drains (`RLTD`) and the N gases held in the soil (`TNGAS`) on 10 days of
-  `ksas8101_trt3_soilout`, 3 of `ksas8101_flood_trt3_soilout` and 2 of
-  `iuaf9901_drains_wt90_trt4_soilout` (for example 6.7698 against 6.7688 kg N/ha). They are of
-  the kind of the differences of `N2O.OUT` described in "Runs with the water and nitrogen
-  balances": the water content of a layer rounded to the other side than in DSSAT. The test
-  lists them.
-- **The methane of a flooded field** (`ksas8101_flood_trt3_soilout`): from day 309 of 1981 the
-  values of the methane module in `SoilCBal.OUT` and `SoilCBalSum.OUT` (methane stored, CO2 and
-  methane emitted, leached and consumed, and the totals and balances made with them) differ,
-  as in "Flooded fields and methane".
+The original absolute bounds of 0.01 mm, 0.01 kg N/ha and 0.05 kg C/ha
+could mask changes in a daily balance. The tests now check `WBAL`,
+`CUMWBAL`, `DBAL`, `CBAL`, `DAYBAL`, `CUMBAL` and the final seasonal
+residual with the same printed precision rule as the other columns.
+Inorganic N uses the daily fluxes and subtotals in SoilNiBal order. For
+CENTURY, SoilNoBal_C carries the previous day's senesced N into today's
+additions, then stores the daily and cumulative balances in REAL.
 
 ### What the runs show of DSSAT-CSM
 
@@ -2179,7 +2110,7 @@ too and agree in every value (they are not kept); so did the five files of one l
   that the run before ended with (`PTFSS`, see `cropsimpy.crops.cscer.saved`): `PTFD` of the
   daily files before emergence is that value (0.98 in the treatments 2 to 6 of `KSAS8101`).
 
-### Known differences
+### Historical comparison notes
 
 `read_observed` returns the lines of the tables of a FileT, not its blank lines: the lines that
 DSSAT writes for them (six in the last run of `ksas8101_experiment` and of
@@ -2258,7 +2189,7 @@ with DSSAT's, is in the section "The comma-separated files" below. `EnvSum.csv` 
 the phases in columns `Phase0` to `Phase5` of each line (cropsimpy gives them in `env_summary`).
 `Version.OUT` replaces the header of `Summary.OUT` (the version and the date of the run).
 
-**Known differences.** One value: `BWAMS` of `EBPL8501` treatment 2 in `Evaluate.OUT`, 9913 in
+**Historical comparison notes.** One value: `BWAMS` of `EBPL8501` treatment 2 in `Evaluate.OUT`, 9913 in
 DSSAT and 9912 in cropsimpy. The by-product (stover and senesced leaves, `NINT(BWAM)`) is
 9912.499 kg/ha in cropsimpy, and half a kg/ha more in DSSAT's single-precision state.
 `OPSTRESS` and the totals of the soil in the header (`INSOIL`) are summed in single precision, as
@@ -2358,7 +2289,7 @@ DSSAT only where cropsimpy's single runs differ from DSSAT's, and in flooded run
 of a session, whose methane starts without the buffer of the first run and then follows the
 last bits of its inputs (see "Flooded fields and methane").
 
-### Known differences
+### Historical comparison notes
 
 - `ufga8201_seasons_n3`: `N2FLD` of `N2O.OUT` on days 175 and 180 of 1984, the denitrification
   of a layer whose water content rounds to the other side (see above).
@@ -2500,12 +2431,16 @@ and day): given the same inputs it gives the same denitrification to seven digit
   it never sets (zero). On day 301 of 1981 of `ksas8101_flood_clarion_meghg_1_trt3`, the first of
   the flood with denitrification in the top layer, the layer denitrifies 22 g/ha, when half of its
   nitrate would have been 12 kg/ha.
+- DayCent uses Fortran `REAL` arithmetic to compute denitrification and partition N2 and N2O.
+  The tests for `ksas8101_flood_meghg_1_trt3` and `ksas8101_flood_clarion_meghg_1_trt3`
+  compare all retained daily values, the seasonal methane emission (`CH4EM`) and the soil N
+  balance at the precision DSSAT prints.
 - **The minimum of potential denitrification** (0.066 mg/kg) applies to the layers of the top
   30 cm, the layer at 30 cm if at least half of it is above that depth.
 - `Denit_DayCent` keeps its results of the last day (`SAVE`) and gives them to the other routines
   when a season starts; they would show with the denitrification switched off (`NSWIT = 6`).
 
-### Known differences
+### Historical comparison notes
 
 - **The water content of a layer rounded to the other side than in DSSAT** (see the runs with
   the nitrogen balance): `ksas8101_metmp_e_trt3`, 23 values of `N2O.OUT` and the water factor of
@@ -2519,16 +2454,6 @@ and day): given the same inputs it gives the same denitrification to seven digit
   `WRITE` statement of `WATBAL.for` described above (25, 31, 10, 36 and 33 layer-days).
 - **The daily change of the carbon of the humus** (`CO2END` of `GHG.OUT`, see the flooded fields):
   `ksas8101_meghg_1_trt3`, days 52, 53, 84 and 87 of 1982.
-- **`ksas8101_flood_clarion_meghg_1_trt3`, day 310 of 1981**: the denitrification (`NDND`, 270.9
-  against 270.81 g/ha) and its N2 (`N2FLD`). The soil temperature of the second layer of the day
-  before, which `STEMP` rounds to three decimals, is 11.221 in cropsimpy and 11.222 in DSSAT; the
-  temperature factor of the decomposition of that layer, and its CO2 (9.8534 against 9.8550 kg
-  C/ha, found with a `WRITE` statement in `SoilOrg.for`), differ by 1.6e-4, and the DayCent
-  denitrification, which grows with that CO2, by 2e-4 in that layer. With DSSAT's water contents
-  the difference stays: it is the rounding of the temperature.
-- **The flooded fields** (`ksas8101_flood_meghg_1_trt3`, `ksas8101_flood_clarion_meghg_1_trt3`):
-  the methane of the season (`CH4EM` of `Summary.OUT`, see the flooded fields), and `SNBAL` of
-  `SoilNBalSum.OUT` of the first within 0.01 kg/ha.
 
 ### Other runs compared with DSSAT-CSM and not kept
 
@@ -2599,7 +2524,9 @@ that DSSAT-CSM wrote and cropsimpy produces: `PlantGro.OUT`, `PlantN.OUT`, `Plan
 only the four files of the crop and `Weather.OUT`. The test compares every line
 of every file: the same days (year, day of the year, days after the start) in the same order, and
 every column at the precision DSSAT printed, with the frequency that the output switches give.
-`Methane.OUT` is written only with `VBOSE = D`, which makes the frequency 1.
+`Methane.OUT` is written only with `VBOSE = D`, which makes the frequency 1. For
+`ksas8101_flood_trt3_fropt3` the tests check the methane columns in `GHG.OUT` for every
+reported interval.
 
 ### What the runs show of DSSAT-CSM
 
@@ -2633,7 +2560,7 @@ every column at the precision DSSAT printed, with the frequency that the output 
   (`IPSIM`, modes `F` and `Q`): the fallow of `ebaf1101_sequence_fropt5` writes every 5 days,
   not every 2 as its simulation controls say.
 
-### Known differences
+### Historical comparison notes
 
 All the differences are of kinds found with `FROPT = 1`, on days that differ in those runs too:
 
@@ -2644,8 +2571,6 @@ All the differences are of kinds found with `FROPT = 1`, on days that differ in 
   the nitrogen balance): the denitrification and NO of `N2O.OUT` of `KSAS8101` treatment 3 (the
   days of its run with `FROPT = 1`), of the fallow (14 values) and of `ufga8201_trt4_fropt3` (day
   94 of 1982), and day 175 of 1984 of the seasons.
-- **The methane of a flooded field**: the columns of the methane module in `GHG.OUT` of
-  `ksas8101_flood_trt3_fropt3` from day 309 of 1981, as in its run with `FROPT = 1`.
 - **The nitrate uptake of a layer at the threshold of uptake** on day 189 of 1976 in the second
   season of `roro7401_seasons_w_fropt5` (see "Seasonal runs, sequences and sessions"): the chaff
   (`CHWAD` of `PlantGro.OUT`) and the N of the crop (`TNAD` of `PlantN.OUT`) at its harvest.
@@ -2742,29 +2667,14 @@ before start of simulation date.", error key `FORCST` in `ERROR.OUT`): the test 
   and `S` read the observed weather from the `.WTH` and generate the rest. The input module also
   checks that the `.WTG` of the forecast year exists (`UFGA8401.WTG`), which no member reads.
 
-### Known differences
+### Forecast regression checks
 
-- `cape2002_forecast_daily` (CENTURY): `NLCC` of `SoilNi.OUT` on day 189 of 2020 of the member of
-  2013, at a print tie (1.1748 kg/ha against 1.18); the assimilation of the member of 2010
-  (`AWAD`, `CARBOA` of CSCER) on days 227 and 229 of 2020, 0.02% above DSSAT's at the rounding
-  of 0.05 kg/ha (30.5548 against 30.5, 21.9536 against 21.9), and its radiation use efficiency
-  (`PARUD`) on day 230 at a print tie (0.3252 against 0.32): in the last days of the grain
-  filling the N stress of photosynthesis grows from 0.59 to 0.89 in four days, and the N that
-  CENTURY mineralizes, in double against single precision (see "The CENTURY organic matter"),
-  moves it in its third decimal.
-- `cape2002_forecast_g_daily`: `NLCC` of `SoilNi.OUT` on day 225 of 2020 of the member of 2013,
-  1.0546 kg/ha against 1.06: the nitrate leached that day, 0.239 against about 0.245, which the
-  next day makes up for (1.76 on day 226 in both); the drainage agrees. In `OVERVIEW.OUT`, the
-  line of the soil of every member (the reader of `KZ.SOL` drops the blanks that begin its
-  description, `   ISRIC soilgrids + HC27`, which `OPHEAD` writes) and the grain number of the
-  member of 2013, 1846.5025 per m2 against less than 1846.5 in DSSAT, a print tie. The note of
-  `SOILDYN` in `INFO.OUT` lacks the same blanks.
-- `ufga8201_forecast_g`: the water stress of photosynthesis and growth of the second member of
-  treatment 4 on day 156 of 1984 (`WSPD` 0.01755 against 0.017, `WSGD` 0.346 against 0.345),
-  at a print boundary.
-- `ufga8201_forecast_ws`: the biomass at maturity of the first member of treatment 4, 18745.4965
-  kg/ha against 18746 in DSSAT, a print tie on four lines of `OVERVIEW.OUT`, and its
-  evapotranspiration from planting to harvest (641.0 against 641.1) on another.
+The daily forecasts for July 2020 match the archived `SoilNi.OUT` nitrate
+leaching values with both organic matter models. The CENTURY run also
+matches the previously discrepant `AWAD` and `PARUD` values during grain
+filling. The tests compare the Gainesville forecasts with generated weather
+against `PlantGro.OUT` and `OVERVIEW.OUT`, including stress, biomass and ET
+at the printed precision.
 
 ### Other runs compared with DSSAT-CSM and not kept
 
@@ -2931,14 +2841,9 @@ it is the same text. `OUTPUT.LST` of each run, and the rules of `cropsimpy.core.
   `soilni.csv` has no `NT1D`..., `NURTD`, `TDNC`; `soilwat.csv` no `DTWTM`, `LATFC`, `ROSD`;
   `weather.csv` no `OZON7`, `WDATE`.
 
-**Known differences.** Integers that DSSAT rounds, and six-character texts of `Csopline`, of values
-at a rounding tie: DSSAT's single-precision value is on the other side of it (the grain of
-`ksas8101_csv_trt3`, 4848 in DSSAT and 4847.494 kg/ha in cropsimpy; `PRCM` of
-`iuaf9901_mesev_s_csv_trt4`, 679.5 mm, 679.49994 in DSSAT's sum). The text files print the same
-digits, and their tests compare cropsimpy's unrounded value with them. The test lists each one by
-run, line and column (33 in the single runs, most in `plantgro.csv` of CSCER, and 5 in the
-session; three in `ksas8101_century_csv_trt3`, integers of CENTURY's totals). And the methane
-of the flooded field (`CH4EM` of `ksas8101_flood_csv_trt3`, see "Flooded fields and methane").
+The CSV comparisons include the seasonal methane emission (`CH4EM`) in the summary of
+`ksas8101_flood_csv_trt3`. The single-run and session tests require an empty list of
+differences at the precision used by the CSV comparison.
 
 **Not produced.** The comma-separated files of modules that cropsimpy does not have yet:
 `plantc.csv` (CROPGRO), `plantp.csv` and `soilpi.csv` (phosphorus), `etphot.csv` (`PHOTO = L`),
@@ -2993,7 +2898,7 @@ dscsm048 CSCER048 N BATCH.v48           # cape8404_n3, cape8405_n3
 kept, run by run (in a sequence the runs are one table, but the crop files, whose header each
 crop model writes); the daily tables and the seasonal reports of `SoilNoBal.OUT` and
 `SoilCBal.OUT`, line by line, and the lines of `SoilNBalSum.OUT` and `SoilCBalSum.OUT` (the
-balances within their bounds, as in "The reports of the soil modules"); `SOMLIT1.OUT` line by
+balances at printed precision, as in "The reports of the soil modules"); `SOMLIT1.OUT` line by
 line; the messages of `WARNING.OUT` and `INFO.OUT`, routine by routine (without trailing
 blanks); which of the CENTURY files DSSAT writes (`written.txt`); the summaries of the seasonal
 runs. The test of `quky1101_crash` checks that cropsimpy stops at the fallow and that the wheat
@@ -3066,7 +2971,11 @@ key `ETPINP`) and cropsimpy (`ValueError`).
   2 moved to the other side of its print tie (`EPCP3`, 194.5 against 194.6, see
   `tests/test_mzcer_outputs.py`).
 
-**Known differences** (listed in `tests/test_century.py`, `KNOWN`):
+For treatment 3 of `ksas8101_century_flood`, the tests compare all retained daily values of
+`Methane.OUT` and `SoilNi.OUT` and the seasonal methane total in `Summary.OUT`, including
+the days after the flood begins.
+
+**Historical comparison notes**
 
 - **Integers at a print tie.** `SOMLITC.OUT`, `SOMLITN.OUT` and `SoilOrg.OUT` print the pools as
   `NINT` of their single-precision values: a pool within a part in 10^6 of a half kg/ha rounds to
@@ -3094,9 +3003,6 @@ key `ETPINP`) and cropsimpy (`ValueError`).
   `NIMC` of `SoilNi.OUT`) on some.
 - **`SOMLIT1.OUT`**: 22 of the 3424 lines of `ksas8101_century_fropt5` have a value at a print tie
   of its two decimals.
-- **The flooded run** of `ksas8101_century_flood` leaves DSSAT's methane on day 312 of 1981, as
-  the CERES organic matter does (see "Flooded fields and methane"), and its `CH4EM`; the nitrate
-  of its top layer differs by a hundredth of kg/ha on five days near the end of the flood.
 - Print ties of the water stress of the grain growth (`WSGD`, `EBPL8501` treatment 1 on day 47
   of 1985, `QUKY1103` on day 94 of 2012), of the mulch (`MWAD`) and of the N of the top layer.
 

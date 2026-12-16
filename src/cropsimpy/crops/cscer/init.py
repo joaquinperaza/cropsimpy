@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 
 from cropsimpy.core.dates import expand_year
 from cropsimpy.core.fortran import as_written
+from cropsimpy.core.fortran import single as f
 from cropsimpy.crops.cscer.state import State
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
 from cropsimpy.io.genotype import MISSING, array, scalar
@@ -111,17 +112,18 @@ def init(s: State, inputs: Inputs) -> None:
     eco = inputs.ecotype.coefficients
     spe = inputs.species.coefficients
 
+    # The FileX decimal formatting precedes conversion to REAL in the crop.
     def x(code: str) -> float:
-        return cul.get(code, MISSING)
+        return f(cul.get(code, MISSING))
 
     def ec(code: str) -> float:
-        return scalar(eco, code)
+        return f(scalar(eco, code))
 
     def sp(code: str) -> float:
-        return scalar(spe, code)
+        return f(scalar(spe, code))
 
     def spa(code: str, size: int) -> list[float]:
-        return [0.0] + array(spe, code, size)  # Fortran index 1 is Python index 1.
+        return [0.0] + list(map(f, array(spe, code, size)))  # Fortran index 1 is Python index 1.
 
     _reset_coefficients(s)
 
@@ -135,7 +137,7 @@ def init(s: State, inputs: Inputs) -> None:
     s.crop = inputs.crop.upper()
     s.iswwat = inputs.iswwat
     s.iswnit = inputs.iswnit
-    s.slpf = inputs.slpf
+    s.slpf = f(inputs.slpf)
     s.harvfrac = [0.0, *inputs.harvfrac]
 
     # Planting information
@@ -178,9 +180,9 @@ def init(s: State, inputs: Inputs) -> None:
     s.excode = inputs.excode.upper()[:10]  # UCASE
 
     # Planting details reach the module rounded, like the cultivar coefficients.
-    s.pltpopp = as_written(inputs.ppop, 1)
-    s.sdepth = as_written(inputs.pldp, 1)
-    sdrate = as_written(inputs.plwt, 0)
+    s.pltpopp = f(as_written(inputs.ppop, 1))
+    s.sdepth = f(as_written(inputs.pldp, 1))
+    sdrate = f(as_written(inputs.plwt, 0))
     plmage = inputs.page if inputs.page > -99.0 else 0.0
 
     # Harvest
@@ -370,9 +372,10 @@ def init(s: State, inputs: Inputs) -> None:
     # In the species file the main stem is tiller 1; here tiller 1 is the first branch.
     tgr02 = sp("TGR02")
     for tiller, fraction in enumerate(
-        [1.0] * 4 + [0.8] * 2 + [0.6] * 3 + [0.4] * 4 + [0.2] * 3 + [0.1] * 4, start=1
+        [1.0] * 4 + [f(0.8)] * 2 + [f(0.6)] * 3 + [f(0.4)] * 4 + [f(0.2)] * 3 + [f(0.1)] * 4,
+        start=1,
     ):
-        s.latfr[tiller] = fraction * tgr02
+        s.latfr[tiller] = f(fraction * tgr02)
     s.lrets = sp("LRPHS")
 
     s.ptfs = spa("PTFS", 10)
@@ -437,17 +440,17 @@ def init(s: State, inputs: Inputs) -> None:
     s.rdgth = sp("RDGTH")
     part = sp("TPAR")
     sradt = sp("TSRAD")
-    s.kep = (s.kcan / (1.0 - part)) * (1.0 - sradt)
+    s.kep = f(f(s.kcan / f(1.0 - part)) * f(1.0 - sradt))
     if s.lawcf <= 0.0:
         s.lawcf = sp("SLACF")
 
     s.plasf = spa("LASF", 10)
-    lnpcs = array(spe, "LN%S", 10)
-    snpcs = array(spe, "SN%S", 10)
-    rnpcs = array(spe, "RN%S", 10)
-    lnpcmn = array(spe, "LN%MN", 10)
-    snpcmn = array(spe, "SN%MN", 10)
-    rnpcmn = array(spe, "RN%MN", 10)
+    lnpcs = list(map(f, array(spe, "LN%S", 10)))
+    snpcs = list(map(f, array(spe, "SN%S", 10)))
+    rnpcs = list(map(f, array(spe, "RN%S", 10)))
+    lnpcmn = list(map(f, array(spe, "LN%MN", 10)))
+    snpcmn = list(map(f, array(spe, "SN%MN", 10)))
+    rnpcmn = list(map(f, array(spe, "RN%MN", 10)))
     s.trgem = spa("TRGEM", 4)
     s.trdv1 = spa("TRDV1", 4)
     s.trdv2 = spa("TRDV2", 4)
@@ -463,15 +466,15 @@ def init(s: State, inputs: Inputs) -> None:
     s.co2f = spa("CO2F", 10)
 
     # Coefficients that are fixed in the code
-    s.lalossf = 0.2  # Leaf area lost when tillers die
-    s.lafst = 1.6  # Stage at which the increment in leaf size changes
-    s.rsclx = 0.2  # Reserves concentration in leaves, maximum
+    s.lalossf = f(0.2)  # Leaf area lost when tillers die
+    s.lafst = f(1.6)  # Stage at which the increment in leaf size changes
+    s.rsclx = f(0.2)  # Reserves concentration in leaves, maximum
 
     # Defaults
     if s.laxs <= 0.0:
         s.laxs = 900.0
     if s.lawcf <= 0.0:
-        s.lawcf = 0.01
+        s.lawcf = f(0.01)
     if s.trgem[3] <= 0.0:
         s.trgem = list(s.trdv1)
     if s.ppend <= 0.0:
@@ -483,7 +486,7 @@ def init(s: State, inputs: Inputs) -> None:
     for index, default in ((1, 2.0), (2, 20.0), (3, 200.0)):
         if s.phintl[index] <= 0.0:
             s.phintl[index] = default
-    for index, default in ((1, 0.8), (2, 1.0), (3, 1.0)):
+    for index, default in ((1, f(0.8)), (2, 1.0), (3, 1.0)):
         if s.phintf[index] <= 0.0:
             s.phintf[index] = default
 
@@ -492,30 +495,30 @@ def init(s: State, inputs: Inputs) -> None:
     if s.rdgth <= 0.0:
         s.rdgth = 275
     if s.rsen < 0.0:
-        s.rsen = 0.1
+        s.rsen = f(0.1)
     if s.rspcx < 0.0:
         s.rspcx = 80.0
     if s.rsuse < 0.0:
-        s.rsuse = 0.10
+        s.rsuse = f(0.1)
     if s.tklf < -98.0:
         s.tklf = -10.0
 
     if s.rtno3 <= 0.0:
-        s.rtno3 = 0.006  # N uptake per root length, mg N/cm
+        s.rtno3 = f(0.006)  # N uptake per root length, mg N/cm
     if s.rtnh4 <= 0.0:
         s.rtnh4 = s.rtno3
 
     # Phase durations based on the original CERES, when they are not given
     if s.pd[1] <= 0.0:
         if s.crop == "WH":
-            s.pd[1] = 400 * s.phints / 95
-            s.pd[2] = 3.0 * s.phints
-            s.pd[3] = 2.0 * s.phints
+            s.pd[1] = f(f(400 * s.phints) / 95)
+            s.pd[2] = f(3.0 * s.phints)
+            s.pd[3] = f(2.0 * s.phints)
             s.pd[4] = 200.0
         elif s.crop == "BA":
-            s.pd[1] = 300 * s.phints / 70
-            s.pd[2] = 3.2 * s.phints
-            s.pd[3] = 2.15 * s.phints
+            s.pd[1] = f(f(300 * s.phints) / 70)
+            s.pd[2] = f(f(3.2) * s.phints)
+            s.pd[3] = f(f(2.15) * s.phints)
             s.pd[4] = 200.0
 
     # Derived coefficients
@@ -524,43 +527,43 @@ def init(s: State, inputs: Inputs) -> None:
     if nmnfc <= 0.0:
         nmnfc = 1.0
     for stage in range(10):
-        s.lcncs[stage] = lnpcs[stage] / 100.0 * nsfac
-        s.scncs[stage] = snpcs[stage] / 100.0 * nsfac
-        s.rcncs[stage] = rnpcs[stage] / 100.0 * nsfac
-        s.lmncs[stage] = lnpcmn[stage] / 100.0 * nmnfc
-        s.smncs[stage] = snpcmn[stage] / 100.0 * nmnfc
-        s.rmncs[stage] = rnpcmn[stage] / 100.0 * nmnfc
+        s.lcncs[stage] = f(f(lnpcs[stage] / 100.0) * nsfac)
+        s.scncs[stage] = f(f(snpcs[stage] / 100.0) * nsfac)
+        s.rcncs[stage] = f(f(rnpcs[stage] / 100.0) * nsfac)
+        s.lmncs[stage] = f(f(lnpcmn[stage] / 100.0) * nmnfc)
+        s.smncs[stage] = f(f(snpcmn[stage] / 100.0) * nmnfc)
+        s.rmncs[stage] = f(f(rnpcmn[stage] / 100.0) * nmnfc)
 
-    s.pd2[1] = s.pd2fr[1] * s.pd[2]
-    s.pd4[1] = s.pd4fr[1] * s.pd[4]
-    s.pd4[2] = s.pd4fr[2] * s.pd[4]
-    s.pd4[3] = s.pd[4] - s.pd4[1] - s.pd4[2]
+    s.pd2[1] = f(s.pd2fr[1] * s.pd[2])
+    s.pd4[1] = f(s.pd4fr[1] * s.pd[4])
+    s.pd4[2] = f(s.pd4fr[2] * s.pd[4])
+    s.pd4[3] = f(f(s.pd[4] - s.pd4[1]) - s.pd4[2])
     if s.pd4[3] <= 0.0:
         raise ValueError("the lag phase of grain growth has no duration (P4, P4FR1, P4FR2)")
     # The kernel grows at half rate during the lag period.
-    s.g2 = s.g2kwt / (s.pd[5] + (s.pd[4] - s.pd4[1] - s.pd4[2]) * 0.50)
+    s.g2 = f(s.g2kwt / f(s.pd[5] + f(f(f(s.pd[4] - s.pd4[1]) - s.pd4[2]) * 0.5)))
 
     # Critical stages
-    s.astage = 4.0 + s.pd4[1] / s.pd[4]
-    s.astagend = 4.0 + (s.pd4[1] + s.pd4[2]) / s.pd[4]
+    s.astage = f(4.0 + f(s.pd4[1] / s.pd[4]))
+    s.astagend = f(4.0 + f(f(s.pd4[1] + s.pd4[2]) / s.pd[4]))
 
     # Phase thresholds
     s.pth[0] = s.pd[0]
     for stage in range(1, 11):
-        s.pth[stage] = s.pth[stage - 1] + max(0.0, s.pd[stage])
+        s.pth[stage] = f(s.pth[stage - 1] + max(0.0, s.pd[stage]))
 
     # Seed rate and seed reserves. The reserves are 80% of the seed.
-    per_plant = 1.0 / (s.pltpopp * 10.0)
+    per_plant = f(1.0 / f(s.pltpopp * 10.0))
     if sdrate <= 0.0:
-        sdrate = sdsz * s.pltpopp * 10.0
+        sdrate = f(f(sdsz * s.pltpopp) * 10.0)
     s.sdrate = sdrate  # Sent to Summary.OUT as DWAP
-    s.seedrsi = sdrate * per_plant * 0.8
-    s.sdcoat = sdrate * per_plant * 0.2  # Material that cannot be used
-    s.sdnap = (sdnpci / 100.0) * sdrate  # Seed N at planting, kg/ha (Plantsum.OUT)
-    s.seedni = (sdnpci / 100.0) * sdrate * per_plant
+    s.seedrsi = f(f(sdrate * per_plant) * f(0.8))
+    s.sdcoat = f(f(sdrate * per_plant) * f(0.2))  # Material that cannot be used
+    s.sdnap = f(f(sdnpci / 100.0) * sdrate)  # Seed N at planting, kg/ha (Plantsum.OUT)
+    s.seedni = f(f(f(sdnpci / 100.0) * sdrate) * per_plant)
 
     # Dormancy
-    s.pegd = s.pgerm - (plmage * s.stday) if plmage < 0.0 else s.pgerm
+    s.pegd = f(s.pgerm - f(plmage * s.stday)) if plmage < 0.0 else s.pgerm
 
     s.tkill = s.lt50s
     s.df = s.ppfpe

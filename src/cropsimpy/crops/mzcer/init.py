@@ -15,9 +15,9 @@ from math import sqrt
 from pathlib import Path
 from typing import Any
 
-from cropsimpy.core.fortran import as_written
+from cropsimpy.core.fortran import as_written, single
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
-from cropsimpy.crops.mzcer.state import State
+from cropsimpy.crops.mzcer.state import _COEFFICIENTS, State
 
 # Decimals with which the input module writes the cultivar coefficients for the model:
 # G3 = 8.168 reaches the model as 8.17.
@@ -93,7 +93,7 @@ def init(s: State, inputs: Inputs) -> None:
         raise ValueError("the plant population of the planting details is missing")
     rowspc = inputs.plrs
     if rowspc <= 0.0:
-        rowspc = 1.0 / sqrt(pltpop) * 100.0
+        rowspc = single(single(1.0 / single(sqrt(single(pltpop)))) * 100.0)
     if inputs.pldp <= 0.0 or inputs.pldp > 100.0:
         raise ValueError("the planting depth of the planting details is missing")
     s.pltpop = as_written(pltpop, 1)
@@ -194,3 +194,10 @@ def init(s: State, inputs: Inputs) -> None:
         values = spe.get(code)
         value = values[0] if values else -99.0
         setattr(s, code.lower(), value if value > 0.0 else default)
+
+    # OPEN and READ in MZ_CERES store the decimal values as REAL. Convert
+    # once here, including the tabulated response curves.
+    for key in _COEFFICIENTS:
+        setattr(s, key, single(getattr(s, key)))
+    for key in ("harvfrac", "prftc", "rgfil", "co2x", "co2y"):
+        setattr(s, key, [single(x) for x in getattr(s, key)])

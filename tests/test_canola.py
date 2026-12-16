@@ -42,13 +42,13 @@ def experiment_results(name):
 
 
 def check_record(expected, actual, where):
-    """Enforce printed precision or 5% relative error, with exact dates and stages."""
+    """Enforce printed precision, with exact dates and stages."""
     for code, printed in expected.items():
         value = actual[code]
         status, error, percent = difference(printed, value, code)
         if code in {"R#", "O#", "P#", "WYEAR", "HYEAR", "NDCH", "GSTD"}:
             assert value == int(printed), (where, code, printed, value)
-        assert status in ("match", "difference"), (
+        assert status == "match", (
             where,
             code,
             f"DSSAT={printed}",
@@ -162,11 +162,11 @@ def comparison(tmp_path_factory):
     for report, counts in totals.items():
         assert not counts["missing_rows"] and not counts["extra_rows"], (report, counts)
         assert not counts["unavailable"], (report, counts)
-    for report in ("PlantGro", "PlantN", "PlantC"):
-        assert totals[report]["mismatches"] == 0, (report, totals[report])
+    for report, counts in totals.items():
+        assert counts["mismatches"] == 0, (report, counts)
     with (out / "large.csv").open() as daily, (out / "seasonal.csv").open() as seasonal:
         rows = [*csv.DictReader(daily), *csv.DictReader(seasonal)]
-    violations = [row for row in rows if row["status"] not in {"match", "difference"}]
+    violations = [row for row in rows if row["status"] != "match"]
     assert len(violations) == sum(counts["large"] for counts in totals.values())
     return violations
 

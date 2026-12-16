@@ -42,11 +42,11 @@ def comparison(tmp_path_factory, daily_states):
         assert not counts["extra_rows"], (report, counts)
     assert sum(counts["compared"] for counts in totals.values()) == 7_943_655
     assert not totals["Summary"]["large"]
-    for report in ("PlantGro", "PlantN", "PlantC"):
-        assert totals[report]["mismatches"] == 0, (report, totals[report])
+    for report, counts in totals.items():
+        assert counts["mismatches"] == 0, (report, counts)
     with (out / "large.csv").open() as daily, (out / "seasonal.csv").open() as seasonal:
         rows = [*csv.DictReader(daily), *csv.DictReader(seasonal)]
-    violations = [row for row in rows if row["status"] not in {"match", "difference"}]
+    violations = [row for row in rows if row["status"] != "match"]
     assert len(violations) == sum(counts["large"] for counts in totals.values())
     return violations, runs
 

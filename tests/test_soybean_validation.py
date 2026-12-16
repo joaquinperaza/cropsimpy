@@ -14,6 +14,10 @@ from reference.validate_soybean import compare_daily, difference, open_reports, 
     "reference,actual,status",
     [
         ("1.20", 1.204, "match"),
+        # BRPI0202 T2, SoilCBalSum.OUT. Test the exact tie and both sides.
+        ("168065.38", 168065.375, "match"),
+        ("168065.38", 168065.37499999997, "difference"),
+        ("168065.38", 168065.37500000003, "match"),
         ("1.20", 1.206, "difference"),
         ("1.20", 1.27, "over_5pct"),
         ("0.00", 0.004, "match"),

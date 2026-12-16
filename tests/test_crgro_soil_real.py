@@ -70,3 +70,18 @@ def test_seasonal_soil_balances_at_report_precision(name, treatment):
         ("SoilCBalSum", "CUMBAL", result.carbon_balance_summary, 4),
     ):
         assert round(report[column], digits) == float(expected[table][column]), column
+
+
+def test_opn2o_converts_daily_fluxes_to_grams_in_real():
+    from cropsimpy.core.fortran import nint
+    from cropsimpy.soil.ghg import N2OData, n2o_output
+
+    # IUCA7901 T2 on 1979-221 and LQBR1905 T13 on 2018-337. A binary64
+    # conversion crosses opposite print boundaries for the two fluxes.
+    fluxes = N2OData()
+    fluxes.tnitrify = single(1.1925)
+    fluxes.tn2d = single(0.163855)
+    row = n2o_output(4, fluxes)
+    assert row["NITRD"] == 1192.5
+    assert nint(row["NITRD"]) == 1193
+    assert f"{row['N2FLD']:.2f}" == "163.85"

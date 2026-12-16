@@ -97,7 +97,7 @@ def test_canola_management_events(reference, runs):
     for path in sorted(reference.glob("*/MgmtEvent.OUT")):
         name = path.parent.name
         for expected, result in zip(read_mgmtevent(path), runs[name], strict=True):
-            issues = event_differences(expected, result.management_events, harvest_rtol=0.05)
+            issues = event_differences(expected, result.management_events)
             assert not issues, (name, result.run, issues)
             count += len(expected)
     assert count == 120

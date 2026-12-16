@@ -21,7 +21,7 @@ def _phase(land, calculate):
     return calculate()
 
 
-def test_ceres_specialization_preserves_unconditional_single_and_defaults():
+def test_unscoped_specialization_preserves_unconditional_single_and_defaults():
     native = precision._native_kernel(_flux.__wrapped__)
     assert "r32" not in native.__code__.co_names
     value = 1.0 + 2.0**-25
@@ -29,21 +29,21 @@ def test_ceres_specialization_preserves_unconditional_single_and_defaults():
     assert native(value, 3.0, power=3) == (value * 3, value**3, 1.0)
 
 
-@pytest.mark.parametrize("crop", ["SB", "CN"])
+@pytest.mark.parametrize("crop", ["SB", "CN", "MZ", "WH", "BA", "FA"])
 def test_nested_crop_phases_restore_the_correct_kernel(crop):
-    def ceres():
+    def other():
         assert not precision.crop_real()
         assert _flux(value) == (value * 2, value**2, 1.0)
         raise ArithmeticError
 
-    def cropgro():
+    def active():
         assert _flux(value) == (2.0, 1.0, 1.0)
         with pytest.raises(ArithmeticError):
-            _phase(SimpleNamespace(crop_code="MZ"), ceres)
+            _phase(SimpleNamespace(crop_code=""), other)
         assert _flux(value) == (2.0, 1.0, 1.0)
 
     value = 1.0 + 2.0**-25
-    _phase(SimpleNamespace(crop_code=crop), cropgro)
+    _phase(SimpleNamespace(crop_code=crop), active)
     assert not precision.crop_real()
     assert _flux(value) == (value * 2, value**2, 1.0)
 

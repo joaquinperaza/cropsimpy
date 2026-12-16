@@ -259,19 +259,13 @@ def test_runlist_has_a_line_per_run_of_the_session():
     ] == expected
 
 
-# The values of the daily files that do not agree with DSSAT at the printed precision: the
-# water content of a layer rounded to the other side, and the denitrification it drives (see the
-# README).
-SEASONS_KNOWN: dict[str, list[str]] = {"N2O.OUT": ["1984-175 N2FLD", "1984-180 N2FLD"]}
-
-
 @pytest.mark.parametrize(
     "name", [name for name in ATTRIBUTES if output_file("ufga8201_seasons_n3", name)]
 )
 def test_every_day_of_the_seasons_matches_dssat(name):
     results = ufga8201_seasons("ufga8201_seasons_n3")
     found = daily_differences("ufga8201_seasons_n3", name, [[result] for result in results])
-    assert found == SEASONS_KNOWN.get(name, []), found[:20]
+    assert found == [], found[:20]
 
 
 @pytest.mark.parametrize(
@@ -300,10 +294,7 @@ def test_wheat_over_two_seasons(rnmode):
     results = roro7401(rnmode)
     assert summary_differences(folder, results) == []
     found = daily_differences(folder, "PlantGro.OUT", [[result] for result in results])
-    # Treatment 1 has the difference of its single run (see the README): the nitrate uptake
-    # of a layer at the threshold of uptake, on day 185 of 1975.
-    known = ["1975-185 SWAD", "1975-185 HWAD", "1975-185 EWAD", "1975-185 RSWAD"]
-    assert found == (known if rnmode == "N" else [])
+    assert found == [], found[:20]
 
 
 @cache
@@ -331,15 +322,7 @@ def test_wheat_over_three_seasons_of_generated_weather():
     planting = [result.daily[0]["DAS"] for result in results]
     assert planting == [5, 370, 735] * 2
     found = daily_differences("roro7401_seasons_w", "PlantGro.OUT", [[r] for r in results])
-    # The nitrate uptake of a layer at the threshold of uptake (see the README), on day 189 of
-    # 1976 in the second season of treatment 1, which the crop makes up for at harvest.
-    known = ["SWAD", "HWAD", "CHWAD", "EWAD", "RSWAD"]
-    assert found == [
-        *(f"1976-189 {code}" for code in known),
-        "1976-191 EWAD",
-        "1976-191 RSWAD",
-        "1976-210 CHWAD",
-    ]
+    assert found == [], found[:20]
 
 
 # ----------------------------------------------------------------------------------------------
@@ -355,22 +338,7 @@ def test_a_sequence_runs_its_components_one_after_the_other():
     assert starts == [2001244, 2002057, 2012305, 2013055, 2001244, 2002052, 2012305, 2013054]
     assert [result.rotnum for result in results] == [1, 2, 1, 2] * 2
     assert [result.repno for result in results] == [1] * 4 + [2] * 4
-    assert summary_differences("ebaf1101_sequence", results) == SEQUENCE_SUMMARY_KNOWN
-
-
-# The second replication leaves DSSAT's on day 329 of 2001, in the water of two deep layers. On
-# day 328 layer 5 drains to 0.3129995, which DSSAT, in single precision, rounds to 0.312999 and
-# cropsimpy to 0.313000, the water content from which SATFLO drains the layer the next day (see
-# the README). The nitrate moves with the water, and the yield of the maize differs by 1 kg/ha.
-SEQUENCE_SUMMARY_KNOWN = ["run 5 CWAM", "run 5 HWAM", "run 5 HWAH", "run 5 H#AM", "run 5 EPCP"]
-SEQUENCE_DIVERGES = (2001, 329)  # The first day of the second replication that differs
-# The values of that day that differ, by file
-SEQUENCE_DIVERGES_IN = {
-    "PlantGro.OUT": ["LN%D"],
-    "PlantN.OUT": ["VN%D", "SN%D"],
-    "SoilWat.OUT": ["SW5D", "SW8D"],
-    "SoilNi.OUT": ["NI5D", "NI6D", "NI8D", "NT5D", "NT8D"],
-}
+    assert summary_differences("ebaf1101_sequence", results) == []
 
 
 @pytest.mark.parametrize(
@@ -380,17 +348,9 @@ def test_every_day_of_the_sequence_matches_dssat(name):
     results = ebaf1101()
     groups = [[r for r in results if r.repno == repno] for repno in (1, 2)]
     found = daily_differences("ebaf1101_sequence", name, groups, by_replication=True)
-    # The first replication agrees but for the print ties of its N2O (the runs of a sequence
-    # carry the soil from one to the next); the second agrees until SEQUENCE_DIVERGES, when two
-    # deep layers part.
-    first = [line for repno, line in found if repno == 1]
-    assert first == [], first[:20]
-    second = [line for repno, line in found if repno == 2]
-    days = sorted({tuple(int(part) for part in line.split()[0].split("-")) for line in second})
-    assert days[:1] == ([SEQUENCE_DIVERGES] if name in SEQUENCE_DIVERGES_IN else [])
-    day = "{}-{}".format(*SEQUENCE_DIVERGES)
-    codes = [line.split()[1] for line in second if line.split()[0] == day]
-    assert codes == SEQUENCE_DIVERGES_IN.get(name, [])
+    # Include all of the second replication. Drainage on day 329 of 2001
+    # depends on rounding layer 5 to six decimal places the previous day.
+    assert found == [], found[:20]
 
 
 def test_a_sequence_dates_its_notes_as_dssat():
@@ -431,11 +391,6 @@ def test_a_session_carries_over_what_dssat_carries_over(name):
     # nitrification start with those of the last day of the run before.
     results = ksas8101_session()
     found = daily_differences("ksas8101_session_a", name, [[result] for result in results])
-    if name == "N2O.OUT":
-        # The daily fluxes have the differences of the single runs (the denitrification of a
-        # layer whose water rounds to the other side, see the README); the cumulative
-        # nitrification and its gases, which carry over, agree.
-        found = [line for line in found if line.split()[1] in ("NITC", "N2ONC", "NOFLC")]
     assert found == [], found[:20]
 
 
@@ -558,18 +513,9 @@ def test_the_reports_of_the_seasons_of_wheat_match_dssat():
     folder = DATA / "roro7401_seasons_w"
     overview = "\n".join(result.overview.rstrip("\n") for result in results).splitlines()
     expected = report_lines(folder / "OVERVIEW.OUT")
-    # The crop of the second season, which took up nitrate at the threshold of uptake (see
-    # above): its yield, 3006.35 kg/ha against 3006.5 or more in DSSAT, printed 3006 and 3007
-    # (lines 262 and 329), and its vegetative weight (271); and two values at a print tie: the
-    # biomass of the third season at the end of ear growth (399, DSSAT 3476) and the dry matter
-    # per kg of N taken up of the last (936, 54.850046 printed 54.9, DSSAT 54.8).
-    assert text_differences(expected, overview) == [
-        "line 262",
-        "line 271",
-        "line 329",
-        "line 399",
-        "line 936",
-    ]
+    # One remaining print tie in the last season: the dry matter per kg
+    # of N taken up is printed as 54.9 rather than DSSAT's 54.8.
+    assert text_differences(expected, overview) == ["line 936"]
     for name, attribute in (("Plantsum.OUT", "plant_sum"), ("Evaluate.OUT", "evaluate")):
         rows = read_run_table(folder / name)
         assert len(rows) == len(results)
@@ -584,4 +530,4 @@ def test_the_reports_of_the_seasons_of_wheat_match_dssat():
                     continue
                 if abs(number - value) > printed_tolerance(text):
                     found.append(f"run {result.run} {code}")
-        assert found == (["run 2 BWAH"] if name == "Plantsum.OUT" else ["run 2 VWAMS"])
+        assert found == [], found[:20]

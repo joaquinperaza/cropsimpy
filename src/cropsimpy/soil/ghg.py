@@ -477,18 +477,17 @@ def n2o_output(nlayr: int, n2o: N2OData) -> dict[str, float]:
         "N2ONC": n2o.cn2onitrif,
         "N2FLC": n2o.cn2,
         "NOFLC": n2o.cnoflux,
-        "N2OGED": n2o.n2o_emitted * 1000.0,
-        "N2GED": n2o.n2_emitted * 1000.0,
-        "NOGED": n2o.no_emitted * 1000.0,
-        "NDND": n2o.tnoxd * 1000.0,
-        # DSSAT prints this one without decimals. It is given unrounded, like every other
-        # value: rounded here, it would differ by a whole unit from DSSAT's whenever the two
-        # fall on either side of a half.
-        "NITRD": n2o.tnitrify * 1000.0,
-        "N2ODD": n2o.tn2odenitd * 1000.0,
-        "N2OND": n2o.tn2onitrifd * 1000.0,
-        "N2FLD": n2o.tn2d * 1000.0,
-        "NOFLD": n2o.tnofluxd * 1000.0,
+        "N2OGED": single(n2o.n2o_emitted * 1000.0),
+        "N2GED": single(n2o.n2_emitted * 1000.0),
+        "NOGED": single(n2o.no_emitted * 1000.0),
+        "NDND": single(n2o.tnoxd * 1000.0),
+        # OpN2O converts kg to g in REAL, then applies NINT for the
+        # printed NITRD field. Keep the pre-NINT value in the daily record.
+        "NITRD": single(n2o.tnitrify * 1000.0),
+        "N2ODD": single(n2o.tn2odenitd * 1000.0),
+        "N2OND": single(n2o.tn2onitrifd * 1000.0),
+        "N2FLD": single(n2o.tn2d * 1000.0),
+        "NOFLD": single(n2o.tnofluxd * 1000.0),
     }
     n_lyr = min(10, max(4, nlayr))
     for code, values in (
@@ -500,5 +499,5 @@ def n2o_output(nlayr: int, n2o: N2OData) -> dict[str, float]:
     ):
         for layer in range(1, n_lyr + 1):
             name = f"{code}{layer}D" if layer < 10 else f"{code}10"
-            record[name] = values[layer] * 1000.0
+            record[name] = single(values[layer] * 1000.0)
     return record

@@ -103,20 +103,7 @@ RUNS = [
     # ------------------------------------------------------------------------------------------
     # The nitrogen switch (NSWIT of the simulation controls)
     # 5: no nitrification. The fertilizer was half ammonium.
-    ksas(
-        "ksas8101_nswit5_trt3",
-        N_GASES,
-        # DSSAT rounds the water content of each layer to six decimals every day, in single
-        # precision: with DSSAT's water contents (19 layer-days) every value agrees.
-        known={
-            "N2O.OUT": [
-                "1981-329 NDN5D",  # DSSAT 3.7, cropsimpy 3.6487
-                "1982-055 N2ODD",  # DSSAT 2.35, cropsimpy 2.3447
-                "1982-056 N2FLD",  # DSSAT 11.83, cropsimpy 11.8229
-                "1982-057 N2FLD",  # DSSAT 10.79, cropsimpy 10.7828
-            ],
-        },
-    ),
+    ksas("ksas8101_nswit5_trt3", N_GASES),
     # 6: no denitrification.
     ksas("ksas8101_nswit6_trt3", N_GASES),
     # 8: no loss of ammonia from the oxidized layer. Barley, 40 kg N/ha broadcast.
@@ -208,18 +195,10 @@ def test_nitrogen_balance_of_the_soil_matches_dssat(case):
     header = next(line for line in lines if line.startswith("@"))[1:].split()
     expected = dict(zip(header[4:], lines[-1].split()[4:]))  # After run, file, treatment, crop
     assert len(expected) == len(result.n_balance) == 26
-    balances = ("InNBal", "OrgNBal", "SNBAL")
+    # DSSAT prints every term to two decimals, including the residuals
+    # of its REAL accumulators. Check the sign even for a printed zero.
     for code, printed in expected.items():
-        if code not in balances:
-            assert result.n_balance[code] == pytest.approx(
-                float(printed), abs=printed_tolerance(printed)
-            ), code
-    # The balances: what is left unexplained, zero in cropsimpy. DSSAT's organic balance of
-    # the irrigated run with drains is -0.01 kg/ha, the rounding of its single-precision sums
-    # of 18 000 kg N/ha: every term of the balance agrees.
-    off = -0.01 if case.folder == "iuaf9901_drains_irrig_trt4" else 0.0
-    assert [float(expected[code]) for code in balances] == [0.0, off, off]
-    assert [result.n_balance[code] for code in balances] == pytest.approx([0, 0, 0], abs=1e-4)
+        assert f"{result.n_balance[code]:.2f}" == printed, code
 
 
 # ----------------------------------------------------------------------------------------------

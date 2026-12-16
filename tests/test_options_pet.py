@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 import pytest
 from conftest import DATA, INPUTS, Case, check, load, printed_tolerance, read_summary
 
+from cropsimpy.core.fortran import single
 from cropsimpy.core.phases import Phase
 from cropsimpy.core.simulation import Land, SimulationResult, simulate
 from cropsimpy.crops.genotype import Species
@@ -134,27 +135,12 @@ def swif(method: str, **more) -> PetCase:
     )
 
 
-# The values listed as known differences have the cause of those of the other tests: DSSAT
-# rounds the water content of each soil layer to six decimals every day, in single precision,
-# and now and then a layer rounds to the other side (see the README). With DSSAT's water
-# contents every value of every file of these runs agrees.
 CASES = [
     # FAO-56 Penman-Monteith
     ufga("F"),
     ksas("F"),
     emsc("F", others={"Weather.OUT": ("weather", 145, 23)}),
-    irlb(
-        "F",
-        others={"Weather.OUT": ("weather", 104, 23)},
-        known={
-            # A day of severe water stress: the uptake of the roots limits the transpiration.
-            "ET.OUT": [
-                "1992-089 ETAA",  # DSSAT 3.174, cropsimpy 3.1699
-                "1992-089 EPAA",  # DSSAT 3.166, cropsimpy 3.1614
-                "1992-090 EPAA",  # DSSAT 1.702, cropsimpy 1.7032
-            ],
-        },
-    ),
+    irlb("F", others={"Weather.OUT": ("weather", 104, 23)}),
     swif("F", others={"Weather.OUT": ("weather", 102, 23)}),
     # ASCE standardized reference with the dual crop coefficient: short and tall reference
     ksas("S"),
@@ -165,13 +151,7 @@ CASES = [
     emsc("T"),
     # Dynamic Penman-Monteith
     ufga("D", others={"PlantGro.OUT": ("daily", 129, 49)}),
-    emsc(
-        "D",
-        known={
-            # The water left in the top layer above air-dry: one millionth of 50 mm.
-            "ET.OUT": ["2018-111 ESAA"],  # DSSAT 0.100, cropsimpy 0.10055
-        },
-    ),
+    emsc("D"),
     # FAO-24 Penman
     ksas("P"),
     emsc("P"),
@@ -327,7 +307,7 @@ def test_without_wind_or_dew_point_the_weather_module_gives_defaults():
     land.run(Phase.RATE, SimulationResult())
     weather = land.wvars
     assert (weather.nowind, weather.notdew) == (True, True)
-    assert weather.windsp == 86.4  # km/d: 1 m/s
+    assert weather.windsp == single(86.4)  # km/d: 1 m/s
     assert weather.windrun == -99.0
     assert weather.tdew == weather.tmin
     assert (weather.rhum, weather.vapr) == (-99.0, -99.0)
@@ -360,7 +340,7 @@ def test_a_measured_dew_point_is_used_as_it_is():
     # for the wind, so it is taken as measured at 2 m.
     assert (weather.nowind, weather.notdew) == (False, False)
     assert (weather.tdew, weather.windsp, weather.windht) == (18.5, 205.5, 2.0)
-    assert weather.rhum == 75.6
+    assert weather.rhum == single(75.6)
 
 
 def test_the_fao56_method_limits_the_leaf_area_index_to_six(case_and_result):

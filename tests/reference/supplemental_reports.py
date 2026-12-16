@@ -40,19 +40,8 @@ def compare_balances(reference, runs, inventory):
                         if ref == value:
                             continue
                         status, *_ = difference(ref, value)
-                        if status in ("match", "difference"):
-                            continue
-                        assert status in ("over_5pct", "from_zero"), (key, name, left, right)
-                        # Every known difference is in the final residual, never in a flux or stock.
-                        assert i == len(actual) and j == len(right.split()), (
-                            key,
-                            name,
-                            left,
-                            right,
-                        )
-                        ident = (name, *key)
-                        assert ident not in outside
-                        outside[ident] = ref, value
+                        if status != "match":
+                            outside[name, *key, i, j] = ref, value, status
                 counts[name] += 1
     assert counts == inventory
     return outside

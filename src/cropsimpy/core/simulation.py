@@ -34,7 +34,7 @@ from cropsimpy.core.outputs import (
     wants_csv,
 )
 from cropsimpy.core.phases import Phase
-from cropsimpy.core.precision import crop_real, land_precision
+from cropsimpy.core.precision import add, crop_real, land_precision, total
 from cropsimpy.core.reports import Reports, input_messages
 from cropsimpy.crops.crgro.stages import STNAME as SB_STNAME
 from cropsimpy.crops.crgro.stages import TRANSPLANT_STNAME
@@ -1885,9 +1885,13 @@ class Land:
             names = TRANSPLANT_STNAME if planting.plme == "T" else SB_STNAME
             opmgmt.opview(self.yrdoy, self.plant.stgdoy, names)
         fertdata = self.fertdata
-        fert_n = 0.0
-        for values in (fertdata.addsnh4, fertdata.addsno3, fertdata.addurea):
-            fert_n = fert_n + _total(values)
+        fert_n = fert_p = fert_k = 0.0
+        if self.yrdoy == fertdata.fertday:
+            # MgmtOps sums each chemical form over the layers in REAL
+            # before combining the three nitrogen totals for the event.
+            fert_n = add(total(fertdata.addsnh4), total(fertdata.addsno3), total(fertdata.addurea))
+            fert_p = total(fertdata.addspi)
+            fert_k = total(fertdata.addski)
         omadata = self.omplace.omadata
         tillvals = self.till.tillvals
         return opmgmt.events(
@@ -1902,8 +1906,8 @@ class Land:
             tillvals.tildep,
             self.irramt if self.iswwat == "Y" else 0.0,
             self.irrig.depir,
-            _total(fertdata.addspi),
-            _total(fertdata.addski),
+            fert_p,
+            fert_k,
         )
 
     def _mulch_record(self, yrdoy: int, das: int) -> dict[str, float]:

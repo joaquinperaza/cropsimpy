@@ -11,7 +11,7 @@ folder keeps is compared at the precision DSSAT printed, with the end-of-season 
 section "Management and environment options" of ``tests/data/README.md``.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import date
 from functools import cache
 from pathlib import Path
@@ -27,6 +27,7 @@ from conftest import (
     read_summary,
 )
 
+from cropsimpy.core.fortran import single
 from cropsimpy.core.phases import Phase
 from cropsimpy.core.simulation import Land, SimulationResult, simulate
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
@@ -62,8 +63,6 @@ class Run:
     folder: str
     filex: str
     treatment: int
-    # Values that do not agree with DSSAT, by output file: "year-day code". See the README.
-    known: dict[str, list[str]] = field(default_factory=dict)
 
     @property
     def path(self) -> Path:
@@ -91,12 +90,7 @@ RUNS = [
     wheat("ksas8101_fert_sr_trt3"),
     wheat("ksas8101_fert_inhib_trt3"),
     # Residue applications: on dates, on days after planting, automatic.
-    wheat(
-        "ksas8101_resid_r_trt3",
-        # The water content of a layer rounded to the other side than in DSSAT (see the
-        # README): with DSSAT's water contents every value agrees.
-        known={"SoilNi.OUT": ["1981-329 NH9D"]},  # DSSAT 0.01, cropsimpy 0.0150
-    ),
+    wheat("ksas8101_resid_r_trt3"),
     wheat("ksas8101_resid_d_trt3"),
     wheat("ksas8101_resid_a_trt3"),
     # Irrigation: automatic by the soil water (A, F), by the evapotranspiration (E, T), as
@@ -142,12 +136,7 @@ RUNS = [
     Run("ebpl8501_fallow_g_trt4", "EBPL8501.MZX", 4),
     Run("gagr0201_trt2", "GAGR0201.MZX", 2),
     # Environmental modifications with every operator on every variable.
-    maize(
-        "ufga8201_emsc_env_trt4",
-        4,
-        # Soil evaporation, the water left in the top layer (see the README).
-        known={"ET.OUT": ["2018-072 ESAA"]},  # DSSAT 0.140, cropsimpy 0.13945
-    ),
+    maize("ufga8201_emsc_env_trt4", 4),
     # CO2: from the weather file (its station, its days) and the default concentration.
     wheat("ksas8101_co2_w_trt3"),
     wheat("ksas8101_co2_wd_trt3"),
@@ -179,11 +168,7 @@ RUNS = [
     maize("ufga8201_pmulch_part_trt4", 4),
     maize("ufga8201_pmulch_mesev_s_trt4", 4),
     wheat("ksas8101_pmulch_part_trt3"),
-    wheat(
-        "ksas8101_pmulch_full_irrig_a_trt3",
-        # A soil temperature at a print tie: DSSAT 8.1, cropsimpy 8.151 (see the README)
-        known={"SoilTemp.OUT": ["1982-025 TS9D"]},
-    ),
+    wheat("ksas8101_pmulch_full_irrig_a_trt3"),
 ]
 BY_FOLDER = {run.folder: run for run in RUNS}
 
@@ -251,9 +236,7 @@ def test_every_day_and_column_of_the_daily_files_matches_dssat(run, name):
     # The columns that the options turn on in DSSAT, and no others, in its order.
     assert list(simulated[0]) == codes
     found = differences(expected, simulated, codes)
-    assert [line.partition(":")[0] for line in found] == run.known.get(name, []), (
-        f"{len(found)} differences:\n" + "\n".join(found[:20])
-    )
+    assert not found, f"{len(found)} differences:\n" + "\n".join(found[:20])
 
 
 @pytest.mark.parametrize(
@@ -414,7 +397,7 @@ def test_the_weather_that_starts_the_season():
     land = Land(**values)
     land.run(Phase.SEASINIT, SimulationResult())
     weather = land.wvars
-    assert (weather.srad, weather.tmax, weather.tmin) == (2.0, 16.7, 12.8)
+    assert (weather.srad, weather.tmax, weather.tmin) == (2.0, single(16.7), single(12.8))
     # With the file of the next year after it, the record is still that of the file of the
     # start year; as one file, it is the last record of the series.
     more = Weather.from_wth(BY_FOLDER["ufga8201_wx_gap_before_trt1"].path / "UFGA8201.WTH")

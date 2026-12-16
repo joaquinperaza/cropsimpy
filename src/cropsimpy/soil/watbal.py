@@ -507,16 +507,18 @@ class Watbal:
         ``DTWTM``) is then the mean over the days since the line before on which there was
         one (deeper than 1e-6 cm).
         """
-        if self.irramt > 1.0e-4:
-            self.totir = self.totir + self.irramt
+        # OPWBAL accumulates TOTIR as REAL, independently of the seasonal
+        # balance. Preserve the unformatted total for the next day's addition.
+        if r32(self.irramt) > r32(1.0e-4):
+            self.totir = r32(self.totir + r32(self.irramt))
             self.nap = self.nap + 1
         self.cumnetlatflow = self.cumnetlatflow + self.netlatflow
         if self.means:
             watertable = min(self.actwtd, self.wtdep)
             if watertable > 1.0e-6:
                 self.navwb = self.navwb + 1
-                self.avwtd = self.avwtd + watertable
-                self.avmwtd = self.avmwtd + self.adjwtd
+                self.avwtd = r32(self.avwtd + r32(watertable))
+                self.avmwtd = r32(self.avmwtd + r32(self.adjwtd))
         if not prints:
             return None
         return self._line(day, das, mulch)
@@ -537,8 +539,8 @@ class Watbal:
             # The mean depth of the water table since the last line, or today's depth if
             # there was none (OPWBAL); the sums start again.
             if self.navwb > 0:
-                record["DTWT"] = self.avwtd / self.navwb
-                record["DTWTM"] = self.avmwtd / self.navwb
+                record["DTWT"] = r32(self.avwtd / self.navwb)
+                record["DTWTM"] = r32(self.avmwtd / self.navwb)
             self.navwb = 0
             self.avwtd = 0.0
             self.avmwtd = 0.0

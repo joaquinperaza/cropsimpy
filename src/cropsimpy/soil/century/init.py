@@ -243,7 +243,10 @@ def soilcnpinit_c(c: "Century", mulch) -> None:
                     resce[layer] = f(r32(r32(f(r32(r32(ressol) * r32(_R0_4)))) / r32(ressoln)))
 
                 if r32(resc[layer]) > 0.0:
-                    partit_c(c, frlres, layer, resc, rese, resce, c.ligc, c.metabc, c.metabe, c.strucc, c.struce, saved.immob, f(r32(r32(ressolp) * r32(factor))), initial=True)  # fmt: skip
+                    residue_cp = f(f(ressol * _R0_4) / ressolp) if ressolp > 0.0 else 0.0
+                    partit_c(c, frlres, layer, resc, rese, resce, c.ligc, c.metabc, c.metabe,
+                             c.strucc, c.struce, saved.immob, initial=True,
+                             residue_cp=residue_cp)  # fmt: skip
 
                 if r32(depth) >= r32(resdepth):
                     break

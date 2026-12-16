@@ -14,7 +14,7 @@ DayCent denitrification" of ``tests/data/README.md``.
 
 import gzip
 import tempfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 
@@ -48,9 +48,6 @@ ATTRIBUTES = {
 # The value of Summary.OUT that is not compared: the treatment number, which identifies the
 # line.
 NOT_COMPUTED = {"TRNO"}
-# The columns of GHG.OUT that come from the solution of the steady-state model of methane (see
-# test_options_flood.py and the README): they leave DSSAT's under a flood.
-METHANE_SOLUTION = {"CO2GED", "CH4GED", "CO2EC", "CH4EC", "MCEQC", "TCEQC"}
 GENOTYPES = {"WH": "WHCER048", "BA": "BACER048", "MZ": "MZCER048"}
 
 
@@ -61,12 +58,6 @@ class Run:
     folder: str
     filex: str
     treatment: int
-    # Values that do not agree with DSSAT, by output file: "year-day code". See the README.
-    known: dict[str, list[str]] = field(default_factory=dict)
-    # The first day on which the methane of a flooded field leaves DSSAT's (see the README):
-    # from that day on the columns of METHANE_SOLUTION, and CH4EM of Summary.OUT, differ.
-    methane_from: str | None = None
-    balance: tuple[str, ...] = ()  # Balances of SoilNBalSum.OUT that do not agree
 
     @property
     def path(self) -> Path:
@@ -101,104 +92,27 @@ def fallow(folder: str, **more) -> Run:
     return Run(folder, "EBPL8501.MZX", 4, **more)
 
 
-def humus(*days: str) -> list[str]:
-    """The days on which CO2END of GHG.OUT differs: the daily change of the carbon of the humus,
-    in g/ha, which follows the last bit of a single-precision total (see the README)."""
-    return [f"{day} CO2END" for day in days]
-
-
 RUNS = [
     # The EPIC soil temperature: wheat with the N balance, with the water balance alone (snow
     # covers the soil), without either (the water at the drained upper limit, which grows
     # every day); barley; irrigated maize, whose dry matter covers the soil; a fallow with the
     # mulch of a green manure.
-    wheat(
-        "ksas8101_metmp_e_trt3",
-        known={
-            # The water content of a layer rounded to the other side than in DSSAT (see the
-            # README): with DSSAT's water contents every value agrees.
-            "PlantGro.OUT": ["1982-112 WFTD"],  # DSSAT 0.04, cropsimpy 0.0452
-            "N2O.OUT": [
-                "1981-324 NOFLD",  # DSSAT 56.98, cropsimpy 56.967
-                "1981-339 NOFLD",  # DSSAT 42.93, cropsimpy 42.920
-                "1981-340 N2ODD",  # DSSAT 8.06, cropsimpy 8.0538
-                "1981-340 NOFLD",  # DSSAT 59.86, cropsimpy 59.847
-                "1981-341 NOFLD",  # DSSAT 58.69, cropsimpy 58.674
-                "1981-342 N2FLD",  # DSSAT 22.65, cropsimpy 22.641
-                "1981-342 NOFLD",  # DSSAT 58.87, cropsimpy 58.858
-                "1981-343 NOFLD",  # DSSAT 56.98, cropsimpy 56.965
-                "1981-344 NOFLD",  # DSSAT 54.28, cropsimpy 54.269
-                "1981-345 NOFLD",  # DSSAT 50.86, cropsimpy 50.843
-                "1981-346 N2O5D",  # DSSAT 1.4, cropsimpy 1.3498
-                "1981-347 NOFLD",  # DSSAT 44.06, cropsimpy 44.050
-                "1981-347 NDN4D",  # DSSAT 0.8, cropsimpy 0.7488
-                "1981-348 N2ODD",  # DSSAT 5.55, cropsimpy 5.5444
-                "1981-350 NOF5D",  # DSSAT 8.8, cropsimpy 8.7442
-                "1981-362 NDN5D",  # DSSAT 0.4, cropsimpy 0.3483
-                "1982-109 N2ODD",  # DSSAT 2.90, cropsimpy 2.8946
-                "1982-110 N2FLD",  # DSSAT 10.15, cropsimpy 10.144
-                "1982-138 NOFLD",  # DSSAT 17.72, cropsimpy 17.713
-                "1982-142 N2FLD",  # DSSAT 7.74, cropsimpy 7.7341
-                "1982-143 N2FLD",  # DSSAT 7.74, cropsimpy 7.7335
-                "1982-147 NOFLD",  # DSSAT 15.17, cropsimpy 15.162
-                "1982-149 NOFLD",  # DSSAT 23.36, cropsimpy 23.352
-            ],
-        },
-    ),
+    wheat("ksas8101_metmp_e_trt3"),
     wheat("ksas8101_water_metmp_e_trt1", 1),
     wheat("ksas8101_potential_metmp_e_trt1", 1),
-    barley(
-        "iebr8201_metmp_e_trt3",
-        # The water content of a layer rounded to the other side than in DSSAT
-        known={"PlantGro.OUT": ["1983-81 WUPRD"]},  # DSSAT 1.45, cropsimpy 1.4449
-    ),
-    maize(
-        "ufga8201_metmp_e_trt4",
-        known={
-            # The water content of a layer rounded to the other side than in DSSAT
-            "N2O.OUT": [
-                "1982-141 N2FLD",  # DSSAT 2.58, cropsimpy 2.5855
-                "1982-181 NDN9D",  # DSSAT 3.3, cropsimpy 3.2476
-            ]
-        },
-    ),
-    fallow(
-        "ebpl8501_fallow_g_metmp_e_trt4",
-        # The water left in the top layer, rounded to the other side than in DSSAT
-        known={"ET.OUT": ["1985-146 ETAA", "1985-146 ESAA"]},  # DSSAT 0.294, cropsimpy 0.29459
-    ),
+    barley("iebr8201_metmp_e_trt3"),
+    maize("ufga8201_metmp_e_trt4"),
+    fallow("ebpl8501_fallow_g_metmp_e_trt4"),
     # The DayCent denitrification: wheat, barley, maize, a fallow, a flooded field, the same on
     # a soil whose pores fill with water (the flood does not change the method), and maize
     # over a water table. Only in the last two does the soil hold enough water to denitrify.
-    wheat(
-        "ksas8101_meghg_1_trt3",
-        known={"GHG.OUT": humus("1982-052", "1982-053", "1982-084", "1982-087")},
-    ),
+    wheat("ksas8101_meghg_1_trt3"),
     barley("iebr8201_meghg_1_trt3"),
     maize("ufga8201_meghg_1_trt4"),
     fallow("ebpl8501_fallow_g_meghg_1_trt4"),
-    wheat("ksas8101_flood_meghg_1_trt3", methane_from="1981-310", balance=("SNBAL",)),
-    wheat(
-        "ksas8101_flood_clarion_meghg_1_trt3",
-        known={
-            # The soil temperature of the second layer of the day before, which STEMP rounds
-            # to three decimals, rounded to the other side than in DSSAT (11.221 against
-            # 11.222): the decomposition, and with it the labile carbon of the
-            # denitrification, differ by 1.6e-4 (see the README).
-            "N2O.OUT": ["1981-310 NDND", "1981-310 N2FLD"],  # DSSAT 270.9, cropsimpy 270.81
-        },
-        methane_from="1981-310",
-    ),
-    Run(
-        "iuaf9901_wt90_meghg_1_trt4",
-        "IUAF9901.MZX",
-        4,
-        known={
-            # The water content of a layer rounded to the other side than in DSSAT, through the
-            # root length density, which CERES-Maize truncates to three decimals
-            "PlantGro.OUT": ["1999-190 RL4D", "1999-197 RL4D"],  # DSSAT 2.15, cropsimpy 2.156
-        },
-    ),
+    wheat("ksas8101_flood_meghg_1_trt3"),
+    wheat("ksas8101_flood_clarion_meghg_1_trt3"),
+    Run("iuaf9901_wt90_meghg_1_trt4", "IUAF9901.MZX", 4),
     # Both methods.
     maize("ufga8201_metmp_e_meghg_1_trt4"),
 ]
@@ -245,11 +159,6 @@ def result(folder: str) -> SimulationResult:
     return simulate(**arguments(BY_FOLDER[folder]))
 
 
-def day_of(text: str) -> tuple[int, int]:
-    year, _, doy = text.partition("-")
-    return int(year), int(doy)
-
-
 def daily_files():
     """The pairs of a run and a daily file of DSSAT that its folder keeps."""
     return [
@@ -277,18 +186,7 @@ def test_every_day_and_column_of_the_daily_files_matches_dssat(run, name):
     # The columns that the options turn on in DSSAT, and no others, in its order.
     assert list(simulated[0]) == codes
     found = differences(expected, simulated, codes)
-    rest = []
-    for line in found:
-        key = line.partition(":")[0]
-        day, code = key.split()
-        if (
-            run.methane_from is not None
-            and code in METHANE_SOLUTION
-            and day_of(day) >= day_of(run.methane_from)
-        ):
-            continue
-        rest.append(key)
-    assert rest == run.known.get(name, []), f"{len(found)} differences:\n" + "\n".join(found[:20])
+    assert found == [], f"{len(found)} differences:\n" + "\n".join(found[:20])
 
 
 @pytest.mark.parametrize("run", RUNS, ids=lambda run: run.folder)
@@ -302,8 +200,7 @@ def test_season_results_match_dssat_summary(run):
         for code, printed in expected.items()
         if code in summary and abs(summary[code] - float(printed)) > printed_tolerance(printed)
     ]
-    # The methane emitted in the season, when the methane of a flood leaves DSSAT's
-    assert differ == (["CH4EM"] if run.methane_from else [])
+    assert differ == []
 
 
 @pytest.mark.parametrize(
@@ -318,16 +215,8 @@ def test_nitrogen_balance_of_the_soil_matches_dssat(run):
     expected = dict(zip(header[4:], lines[-1].split()[4:]))
     balance = result(run.folder).n_balance
     assert len(expected) == len(balance) == 26
-    differ = [
-        code
-        for code, printed in expected.items()
-        if abs(balance[code] - float(printed)) > printed_tolerance(printed)
-    ]
-    assert differ == list(run.balance)
-    for code in run.balance:
-        # Within 0.01 kg/ha: the rounding of single-precision totals of a flooded field (see
-        # test_options_flood.py)
-        assert balance[code] == pytest.approx(float(expected[code]), abs=0.01)
+    for code, printed in expected.items():
+        assert f"{balance[code]:.2f}" == printed, code
 
 
 def file_name(line: str) -> str:

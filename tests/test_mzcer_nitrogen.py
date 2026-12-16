@@ -99,11 +99,6 @@ SUMMARY_CODES = [
 
 # ----------------------------------------------------------------------------------------------
 # First tier: daily comparison.
-#
-# The values listed as known differences have one cause: DSSAT rounds the water content of
-# each soil layer to six decimals every day, and it computes in single precision, so now and
-# then a layer rounds to the other side (see the README). With DSSAT's water contents every
-# value of every file agrees.
 
 UFGA_WEATHER = ("UFGA8201.WTH",)
 
@@ -131,12 +126,6 @@ CASES = [
         days=130,
         crop_days=129,
         layers=9,
-        known={
-            "N2O.OUT": [
-                "1982-130 N2FLD",  # DSSAT 1.47, cropsimpy 1.4752
-                "1982-163 N2FLD",  # DSSAT 1.57, cropsimpy 1.5753
-            ],
-        },
     ),
     Case(
         # Irrigated, 116 kg N/ha: nitrogen stress.
@@ -161,12 +150,6 @@ CASES = [
         days=130,
         crop_days=129,
         layers=9,
-        known={
-            "N2O.OUT": [
-                "1982-094 NDN9D",  # DSSAT 0.8, cropsimpy 0.7498
-                "1982-096 NDN9D",  # DSSAT 0.8, cropsimpy 0.7497
-            ],
-        },
     ),
     Case(
         # Zaragoza, Spain, 1995: full irrigation, 300 kg N/ha as urea, and the evaporation
@@ -194,32 +177,6 @@ CASES = [
         days=190,
         crop_days=158,
         layers=11,
-        known={
-            # The N concentration of the roots at the end of grain filling, when the roots
-            # have given most of their nitrogen to the grain: a small difference of two
-            # large numbers.
-            "PlantN.OUT": [
-                "1999-276 RN%D",  # DSSAT 5.36, cropsimpy 5.3521
-                "1999-283 RN%D",  # DSSAT 5.40, cropsimpy 5.3910
-                "1999-287 RN%D",  # DSSAT 5.45, cropsimpy 5.4441
-                "1999-288 RN%D",  # DSSAT 5.48, cropsimpy 5.4709
-                "1999-290 RN%D",  # DSSAT 5.53, cropsimpy 5.5243
-                "1999-291 RN%D",  # DSSAT 5.56, cropsimpy 5.5519
-                "1999-292 RN%D",  # DSSAT 5.59, cropsimpy 5.5797
-                "1999-295 RN%D",  # DSSAT 5.67, cropsimpy 5.6640
-                "1999-296 RN%D",  # DSSAT 5.70, cropsimpy 5.6924
-                "1999-297 RN%D",  # DSSAT 5.73, cropsimpy 5.7210
-                "1999-298 RN%D",  # DSSAT 5.76, cropsimpy 5.7498
-            ],
-            "N2O.OUT": [
-                "1999-212 N2FLD",  # DSSAT 0.18, cropsimpy 0.17496
-            ],
-            # The water left in the top layer above air-dry: one millionth of 50 mm.
-            "ET.OUT": [
-                "1999-299 ETAA",  # DSSAT 0.051, cropsimpy 0.05045
-                "1999-299 ESAA",  # DSSAT 0.051, cropsimpy 0.05045
-            ],
-        },
     ),
 ]
 

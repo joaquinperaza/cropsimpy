@@ -13,13 +13,14 @@ of ``tests/data/README.md``.
 """
 
 from array import array
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 
 import pytest
 from conftest import DATA, INPUTS, differences, event_differences, printed_tolerance, read_summary
 
+from cropsimpy.core.fortran import single
 from cropsimpy.core.simulation import Land, simulate
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
 from cropsimpy.io.filex import read_filex
@@ -49,28 +50,6 @@ ATTRIBUTES = {
 # The value of Summary.OUT that is not compared: the treatment number, which identifies the
 # line.
 NOT_COMPUTED = {"TRNO"}
-# The columns that come from the solution of the steady-state model of methane (see
-# METHANE_FROM below and the README).
-METHANE_SOLUTION = {
-    "Methane.OUT": {
-        "CO2ED",
-        "CH4SFD",
-        "CH4STD",
-        "CH4PRD",
-        "CH4COD",
-        "CH4LCD",
-        "CH4ED",
-        "CH4PLD",
-        "CH4EBD",
-        "CH4DID",
-        "CH4BLD",
-        "CO2EC",
-        "CH4EC",
-        "CH4COC",
-        "CH4LCC",
-    },
-    "GHG.OUT": {"CO2GED", "CH4GED", "CO2EC", "CH4EC", "MCEQC", "TCEQC"},
-}
 
 
 @dataclass
@@ -81,12 +60,6 @@ class Run:
     filex: str
     treatment: int
     nswit: int | None = None  # A nitrogen switch that the experiment file cannot give
-    # Values that do not agree with DSSAT, by output file: "year-day code". See the README.
-    known: dict[str, list[str]] = field(default_factory=dict)
-    # The first day on which the methane of a flooded field leaves DSSAT's (see the README):
-    # from that day on the columns of METHANE_SOLUTION, and CH4EM of Summary.OUT, differ.
-    methane_from: str | None = None
-    balance: tuple[str, ...] = ()  # Balances of SoilNBalSum.OUT that do not agree
 
     @property
     def path(self) -> Path:
@@ -103,17 +76,6 @@ def maize(folder: str, treatment: int = 1, **more) -> Run:
     return Run(folder, "UFGA8201.MZX", treatment, **more)
 
 
-# The balances of SoilNBalSum.OUT that do not agree in the last digit DSSAT printed: the
-# residuals of single-precision totals of 8000 kg N/ha (see the README)
-NOISY_BALANCE = ("SNBAL",)
-
-
-def humus(*days: str) -> list[str]:
-    """The days on which CO2END of GHG.OUT differs: the daily change of the carbon of the humus,
-    in g/ha, which follows the last bit of a single-precision total (see the README)."""
-    return [f"{day} CO2END" for day in days]
-
-
 RUNS = [
     # Maize: puddled, flooded to a constant depth with percolation, then to a depth (the crop
     # does not survive the flood); with bunds but not puddled, its irrigations replaced by the
@@ -127,155 +89,29 @@ RUNS = [
     maize("ufga8201_bund_water_trt4", 4),
     # Wheat with bunds, puddled, a constant flood depth that ends, floods to a depth, and
     # fertilizer into the flood water by several methods.
-    wheat(
-        "ksas8101_flood_trt3",
-        methane_from="1981-309",
-        known={
-            "GHG.OUT": humus(
-                "1982-121",
-                "1982-122",
-                "1982-129",
-                "1982-130",
-                "1982-162",
-                "1982-163",
-                "1982-168",
-                "1982-169",
-            )
-        },
-        balance=NOISY_BALANCE,
-    ),
+    wheat("ksas8101_flood_trt3"),
     # The same without the loss of ammonia from the flood water (NSWIT = 7).
-    wheat(
-        "ksas8101_flood_nswit7_trt3",
-        methane_from="1981-309",
-        known={
-            "GHG.OUT": humus("1982-127", "1982-128", "1982-129", "1982-130", "1982-172", "1982-173")
-        },
-        balance=NOISY_BALANCE,
-    ),
-    # Bunds of 20 mm: the flood goes over them, with its N. The methane leaves DSSAT's on
-    # three days, and comes back to it.
-    wheat(
-        "ksas8101_flood_low_bund_trt3",
-        known={
-            "Methane.OUT": [
-                "1981-310 CH4PRD",
-                "1981-310 CH4ED",
-                "1981-310 CH4EBD",
-                "1981-312 CH4COD",
-                "1981-312 CH4ED",
-                "1981-312 CH4EBD",
-                "1981-313 CH4DID",
-                "1981-314 CH4PRD",
-                "1981-314 CH4COD",
-                "1981-314 CH4ED",
-                "1981-314 CH4EBD",
-                "1981-314 CH4DID",
-            ],
-            "GHG.OUT": ["1981-310 CH4GED", "1981-312 CH4GED", "1981-314 CH4GED"],
-        },
-        balance=NOISY_BALANCE,
-    ),
+    wheat("ksas8101_flood_nswit7_trt3"),
+    # Bunds of 20 mm: the flood goes over them, with its N.
+    wheat("ksas8101_flood_low_bund_trt3"),
     # The same without the loss of N over the bunds (NSWIT = 10, which DSSAT reads from no
     # experiment file: the reference run forced it, see the README).
     wheat(
         "ksas8101_flood_nswit10_trt3",
         nswit=10,
-        known={"Methane.OUT": ["1981-324 CH4DID"]},  # DSSAT -0.0026, cropsimpy -0.00255
-        balance=("OrgNBal",),
     ),
     # The flood operations on days after planting (IRRIG = D).
-    wheat(
-        "ksas8101_flood_dap_trt3",
-        methane_from="1981-309",
-        known={
-            # The water content of a layer rounded to the other side than in DSSAT, which the
-            # puddled soil keeps: the flood depth differs by 0.0015 mm at the end of the season.
-            "PlantN.OUT": ["1982-104 SDN%D", "1982-105 SDN%D", "1982-106 SDN%D", "1982-107 SDN%D"],
-            "SoilNi.OUT": ["1982-173 NH1D"],  # DSSAT 1.25, cropsimpy 1.2552
-            "ET.OUT": ["1982-172 EFAA"],  # DSSAT 2.259, cropsimpy 2.2605
-        },
-    ),
+    wheat("ksas8101_flood_dap_trt3"),
     # A water table under the flooded field.
-    wheat(
-        "ksas8101_flood_wtable_trt3",
-        methane_from="1981-303",
-        known={"PlantGro.OUT": ["1982-80 RS%D"]},  # DSSAT 9.5, cropsimpy 9.4490
-    ),
+    wheat("ksas8101_flood_wtable_trt3"),
     # The soil evaporation of Suleiman and Ritchie under the flood water.
-    wheat(
-        "ksas8101_flood_mesev_s_trt3",
-        methane_from="1981-307",
-        known={
-            # The water content of a layer rounded to the other side than in DSSAT.
-            "PlantGro.OUT": ["1981-362 RS%D"],  # DSSAT 8.6, cropsimpy 8.6518
-            "N2O.OUT": ["1982-139 NDN1D"],  # DSSAT 6.9, cropsimpy 6.8425
-            "ET.OUT": ["1982-138 ESAA", "1982-138 EFAA"],  # 0.139 and 1.617: 0.1400, 1.6162
-            "GHG.OUT": humus("1982-133", "1982-134", "1982-169", "1982-170"),
-        },
-    ),
+    wheat("ksas8101_flood_mesev_s_trt3"),
     # An old experiment file: a permanent flood given by the fourth column of a bund record.
-    wheat(
-        "ksas8101_flood_iirv_trt3",
-        methane_from="1981-296",
-        # A ratio of two weights under 0.5 kg/ha in a crop that the flood nearly kills
-        known={"PlantGro.OUT": ["1982-53 RS%D"]},  # DSSAT 2774.4, cropsimpy 2771.05
-    ),
+    wheat("ksas8101_flood_iirv_trt3"),
     # Bunds without puddling: floods to a depth that infiltrate as rain does.
-    wheat(
-        "ksas8101_flood_unpuddled_trt3",
-        known={
-            # The CO2 of the decomposition on a cold day (a soil at 5 degrees, the threshold of
-            # the temperature factor): DSSAT 0.0461, cropsimpy 0.04617
-            "Methane.OUT": ["1982-022 CO2TD", "1982-022 CO2ED"],
-            "GHG.OUT": humus(
-                "1982-138",
-                "1982-139",
-                "1982-142",
-                "1982-143",
-                "1982-158",
-                "1982-159",
-                "1982-166",
-                "1982-167",
-            ),
-        },
-    ),
+    wheat("ksas8101_flood_unpuddled_trt3"),
     # Barley with bunds, flooded twice, with fertilizer into the flood water.
-    Run(
-        "iebr8201_flood_trt3",
-        "IEBR8201.BAX",
-        3,
-        known={
-            "GHG.OUT": [
-                *humus("1982-308", "1982-309", "1982-313", "1982-314", "1982-335", "1982-336"),
-                "1982-342 CO2END",
-                "1982-342 CCEQC",  # The same carbon, times 3.67: DSSAT 2026, cropsimpy 2025.4
-                *humus(
-                    "1982-343",
-                    "1982-365",
-                    "1983-001",
-                    "1983-023",
-                    "1983-024",
-                    "1983-041",
-                    "1983-042",
-                    "1983-064",
-                    "1983-065",
-                    "1983-066",
-                    "1983-067",
-                    "1983-070",
-                    "1983-071",
-                    "1983-073",
-                    "1983-074",
-                    "1983-077",
-                    "1983-078",
-                    "1983-083",
-                    "1983-084",
-                    "1983-106",
-                    "1983-107",
-                ),
-            ]
-        },
-    ),
+    Run("iebr8201_flood_trt3", "IEBR8201.BAX", 3),
     # The flood operations in potential production: nothing is flooded.
     wheat("ksas8101_flood_potential_trt3"),
     # Methane of upland fields: a water table at 90 cm under maize, and barley.
@@ -327,11 +163,6 @@ def result(folder: str):
     return simulate(**arguments(BY_FOLDER[folder]))
 
 
-def day_of(text: str) -> tuple[int, int]:
-    year, _, doy = text.partition("-")
-    return int(year), int(doy)
-
-
 def daily_files():
     """The pairs of a run and a daily file of DSSAT that its folder keeps."""
     return [
@@ -349,35 +180,8 @@ def test_every_day_and_column_of_the_daily_files_matches_dssat(run, name):
     assert len(simulated) == len(expected)
     # The columns that the options turn on in DSSAT, and no others, in its order.
     assert list(simulated[0]) == codes
-    if "CH4BLC" in codes:
-        # The cumulative balance of the methane module carries the rounding of its
-        # single-precision sums of the season (see the README): it agrees with DSSAT's within
-        # a millionth of the CO2 that those sums add up, but where the methane of a flood has
-        # left DSSAT's.
-        codes = [code for code in codes if code != "CH4BLC"]
-        for reference, row in zip(expected, simulated, strict=True):
-            day = (int(reference["YEAR"]), int(reference["DOY"]))
-            if run.methane_from is None or day < day_of(run.methane_from):
-                bound = 1.0e-6 * float(reference["CO2TC"]) + 1.0e-4
-                assert row["CH4BLC"] == pytest.approx(float(reference["CH4BLC"]), abs=bound), day
     found = differences(expected, simulated, codes)
-    rest = []
-    solution_days = []
-    for line in found:
-        key = line.partition(":")[0]
-        day, code = key.split()
-        if (
-            run.methane_from is not None
-            and code in METHANE_SOLUTION.get(name, ())
-            and day_of(day) >= day_of(run.methane_from)
-        ):
-            solution_days.append(day_of(day))
-        else:
-            rest.append(key)
-    assert rest == run.known.get(name, []), f"{len(found)} differences:\n" + "\n".join(found[:20])
-    if run.methane_from is not None and name == "Methane.OUT":
-        # The listed day is the first on which the solutions part.
-        assert min(solution_days) == day_of(run.methane_from)
+    assert found == [], f"{len(found)} differences:\n" + "\n".join(found[:20])
 
 
 @pytest.mark.parametrize("run", RUNS, ids=lambda run: run.folder)
@@ -422,8 +226,7 @@ def test_season_results_match_dssat_summary(run):
         for code, printed in expected.items()
         if code in summary and abs(summary[code] - float(printed)) > printed_tolerance(printed)
     ]
-    # The methane emitted in the season, when the methane of the flood leaves DSSAT's
-    assert differ == (["CH4EM"] if run.methane_from else [])
+    assert differ == []
 
 
 @pytest.mark.parametrize(
@@ -438,15 +241,8 @@ def test_nitrogen_balance_of_the_soil_matches_dssat(run):
     expected = dict(zip(header[4:], lines[-1].split()[4:]))
     balance = result(run.folder).n_balance
     assert len(expected) == len(balance) == 26
-    differ = [
-        code
-        for code, printed in expected.items()
-        if abs(balance[code] - float(printed)) > printed_tolerance(printed)
-    ]
-    assert differ == list(run.balance)
-    for code in run.balance:
-        # Within 0.01 kg/ha: the rounding of single-precision totals of 8000 kg N/ha
-        assert balance[code] == pytest.approx(float(expected[code]), abs=0.01)
+    for code, printed in expected.items():
+        assert f"{balance[code]:.2f}" == printed, code
 
 
 # ----------------------------------------------------------------------------------------------
@@ -474,6 +270,31 @@ def read_methane_inputs(path: Path) -> list[tuple]:
         days.append((int(yrdoy), float(flood), float(drain), newco2, *columns[1:]))
         k = k + 2 + nlayr
     return days
+
+
+def test_coupled_flood_and_soil_supply_dssats_daily_methane_inputs(monkeypatch):
+    # A stale dry-day UPFLOW changes nitrate transport on the first wet day.
+    # The subsequent change in root length can shift the methane solver's
+    # stopping point even if the root profile still prints identically.
+    run = BY_FOLDER["ksas8101_flood_trt3"]
+    days = iter(read_methane_inputs(run.path / "MethaneInputs.txt"))
+    rate = Methane.rate
+
+    def check(self, sw, rlv, newco2, drain, flood, addbuffer):
+        date, depth, drainage, *profiles = next(days)
+        assert single(flood) == single(depth), date
+        assert single(drain) == single(drainage), date
+        observed = (newco2, sw, rlv, self.soilprop.bd, self.soilprop.dlayr, addbuffer)
+        names = ("newCO2", "SW", "RLV", "BD", "DLAYR", "AddBuffer")
+        for name, expected, values in zip(names, profiles, observed, strict=True):
+            first = 0 if name == "newCO2" else 1
+            for layer in range(first, len(expected)):
+                assert single(values[layer]) == single(expected[layer]), (date, name, layer)
+        return rate(self, sw, rlv, newco2, drain, flood, addbuffer)
+
+    monkeypatch.setattr(Methane, "rate", check)
+    simulate(**arguments(run))
+    assert next(days, None) is None
 
 
 def test_the_methane_module_gives_dssats_results_with_dssats_inputs():

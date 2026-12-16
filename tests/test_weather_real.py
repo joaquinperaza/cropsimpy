@@ -54,3 +54,21 @@ def test_real_hourly_light(doy, latitude, srad, day_length, azimuth, elevation, 
     assert (az[9], beta[9], parhr[9], frdifp[9]) == tuple(
         map(single, (azimuth, elevation, par, diffuse))
     )
+
+
+@pytest.mark.parametrize(
+    "doy, latitude, hours",
+    [
+        (125, 10.02, 13.2289581),
+        (147, 37.18, 15.4174623),
+        (149, 29.63, 14.7483759),
+        (164, 48.0, 17.3498764),
+        (198, 42.02, 16.0382652),
+        (262, 42.02, 13.2192135),
+    ],
+)
+def test_civil_twilight_matches_solar_for(doy, latitude, hours):
+    """WEATHR immediately after TWILIGHT, DSSAT-CSM 4.8.6.4."""
+    from cropsimpy.weather._real import twilight_real
+
+    assert twilight_real(doy, latitude) == single(hours)

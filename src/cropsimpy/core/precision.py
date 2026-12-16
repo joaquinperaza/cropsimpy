@@ -33,7 +33,7 @@ def land_precision(method):
             code = (entry.cr or "").upper() if entry else ""
         else:
             code = land.crop_code
-        enabled = code in ("SB", "CN")
+        enabled = code in ("SB", "CN", "MZ", "WH", "BA", "FA")
         if enabled == crop_real():
             return method(land, *args, **kwargs)
         token = _use_real.set(enabled)

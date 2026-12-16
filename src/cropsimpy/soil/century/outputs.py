@@ -22,9 +22,9 @@ from typing import TYPE_CHECKING, Any
 
 from cropsimpy.core.dates import incyd, yr_doy
 from cropsimpy.core.fortran import NL, a_fmt, f_fmt, i_fmt, nint, single, tab
-from cropsimpy.core.precision import crop_real
+from cropsimpy.core.precision import add, crop_real
 from cropsimpy.soil.formats import report_text
-from cropsimpy.soil.nbalance import SoilNBalSum
+from cropsimpy.soil.nbalance import SoilNBalSum, _initial_inorganic, _organic_totals
 
 if TYPE_CHECKING:
     from cropsimpy.soil.century.century import Century
@@ -532,17 +532,17 @@ class SoilNoBalC:
             self.hresnsurf = c.harvres.rese[SRFC]  # Surface residue N kg[N]/ha
             self.hresnsoil = 0.0  # Soil residue N kg[N]/ha
             for layer in range(1, nlayr + 1):
-                self.hresnsoil = self.hresnsoil + c.harvres.rese[layer]
-            self.harvresn = self.hresnsurf + self.hresnsoil
+                self.hresnsoil = add(self.hresnsoil, c.harvres.rese[layer])
+            self.harvresn = add(self.hresnsurf, self.hresnsoil)
         else:
             self.hresnsurf = 0.0
             self.hresnsoil = 0.0
             self.harvresn = 0.0
 
-        self.liteis = c.lite[SRFC] - self.hresnsurf
+        self.liteis = add(c.lite[SRFC], -self.hresnsurf)
         self.som1eis = c.som1e[SRFC]
-        self.tlitei = c.tlite - self.hresnsoil
-        self.torgni = self.tsomei + self.tlitei + self.liteis + self.som1eis
+        self.tlitei = add(c.tlite, -self.hresnsoil)
+        self.torgni = add(self.tsomei, self.tlitei, self.liteis, self.som1eis)
 
         self.daily = []
         if self.daily_table:
@@ -550,7 +550,7 @@ class SoilNoBalC:
             self.cumsenny = 0.0
             self.cumbal = 0.0
             self.sennyest = 0.0
-            self.torgny = self.torgni + self.harvresn
+            self.torgny = add(self.torgni, self.harvresn)
             year, doy = yr_doy(incyd(yrdoy, -1))
             # TORGN is not set yet in the first run: zero (a variable that DSSAT keeps)
             self.daily.append(
@@ -591,14 +591,16 @@ class SoilNoBalC:
         self.cumimmob = f(self.cumimmob + timmob)
 
         if self.daily_table:
-            cumsenn = c.cumsenn
-            resntoday = cumresn - self.cumresny
-            senntoday = cumsenn - self.cumsenny
-            torgn = c.tsome + c.tlite + c.lite[SRFC] + c.som1e[SRFC]
-            addtoday = resntoday + self.sennyest + timmob
+            # SoilNoBal_C differences the two cumulative inputs in REAL.
+            # The senesced N enters the soil one day after it leaves the crop.
+            cumresn, cumsenn = f(cumresn), f(c.cumsenn)
+            resntoday = f(cumresn - self.cumresny)
+            senntoday = f(cumsenn - self.cumsenny)
+            torgn = add(c.tsome, c.tlite, c.lite[SRFC], c.som1e[SRFC])
+            addtoday = f(f(resntoday + self.sennyest) + timmob)
             subtoday = tminer
-            daybal = torgn - self.torgny - addtoday + subtoday
-            self.cumbal = self.cumbal + daybal
+            daybal = f(f(f(torgn - self.torgny) - addtoday) + subtoday)
+            self.cumbal = f(self.cumbal + daybal)
             year, doy = yr_doy(yrdoy)
             self.daily.append(
                 {
@@ -623,16 +625,20 @@ class SoilNoBalC:
         ``senesce_n`` is the N that the crop shed on the last day (index 0 the surface): the
         soil has not taken it, and the balance takes it out of the additions.
         """
-        torgn = c.tsome + c.tlite + c.lite[SRFC] + c.som1e[SRFC]
+        torgn = add(c.tsome, c.tlite, c.lite[SRFC], c.som1e[SRFC])
         self._keep_torgn(torgn)
         cumsenn = c.cumsenn
-        tallni = self.torgni + cumresn + cumsenn + self.cumimmob + self.harvresn
-        totlastsenes = 0.0
-        for layer in range(NL + 1):
-            totlastsenes = totlastsenes + senesce_n[layer]
-        tallni = tallni - totlastsenes
-        talln = torgn + self.cumminer
-        self.balance = talln - tallni
+        tallni, talln = _organic_totals(
+            self.torgni,
+            torgn,
+            cumresn,
+            cumsenn,
+            self.harvresn,
+            self.cumimmob,
+            self.cumminer,
+            add(*senesce_n[: NL + 1]),
+        )
+        self.balance = add(talln, -tallni)
 
         yr1, doy1 = yr_doy(yrsim)
         yr2, doy2 = yr_doy(yrdoy)
@@ -691,14 +697,14 @@ class CenturyNBalSum(SoilNBalSum):
 
     def seasinit(self, soilorg: Any, soilni: "SoilNi", mulch: "Mulch") -> None:
         nobal = self.nobal
-        inorganic = SoilNBalSum._state(soilorg, soilni, mulch)["NIAD"]
+        self.tallni = SoilNBalSum._state(soilorg, soilni, mulch)["NIAD"]
         self.state_init = {
-            "SN0D": nobal.liteis + soilorg.som1e[SRFC],
+            "SN0D": add(nobal.liteis, soilorg.som1e[SRFC]),
             "S1NTD": soilorg.tsom1e,
             "S2NTD": soilorg.tsom2e,
             "S3NTD": soilorg.tsom3e,
             "LNTD": nobal.tlitei,
-            "NIAD": inorganic,
+            "NIAD": _initial_inorganic(soilni),
         }
 
     def seasend(
@@ -712,53 +718,25 @@ class CenturyNBalSum(SoilNBalSum):
         lastsenes: float = 0.0,
     ) -> dict[str, float]:
         nobal = self.nobal
-        base = super().seasend(soilorg, soilni, mulch, amtfer, cumresn, unreleasedn, lastsenes)
-        state_init = self.state_init
         state = {
-            "SN0D": soilorg.lite[SRFC] + soilorg.som1e[SRFC],
+            "SN0D": add(soilorg.lite[SRFC], soilorg.som1e[SRFC]),
             "S1NTD": soilorg.tsom1e,
             "S2NTD": soilorg.tsom2e,
             "S3NTD": soilorg.tsom3e,
             "LNTD": soilorg.tlite,
-            "NIAD": base["NIAD"],
         }
-        add = {"HRNH": nobal.harvresn, "RESNC": cumresn, "NICM": amtfer, "SNNTC": soilorg.cumsenn}
-        sub = {code: base[code] for code in ("NLCM", "TDFC", "NUCM", "NGasC", "RNRO")}
-        miner = {"NMNC": nobal.cumminer, "NIMC": nobal.cumimmob}
-        f = single if crop_real() else float
-
-        def total(*values: float) -> float:
-            amount = 0.0
-            for value in values:
-                amount = f(amount + f(value))
-            return amount
-
-        # SoilNBalSum sums all six pools before subtracting inorganic N.
-        # Changing this order loses REAL rounding at the scale of the passive pool.
-        bal_inorganic = total(
-            state["NIAD"],
-            -state_init["NIAD"],
-            -total(add["NICM"], miner["NMNC"]),
-            total(*sub.values(), miner["NIMC"]),
+        return self._summary(
+            state,
+            soilni,
+            amtfer,
+            unreleasedn,
+            cumresn,
+            soilorg.cumsenn,
+            nobal.harvresn,
+            nobal.cumminer,
+            nobal.cumimmob,
+            nobal.balance,
         )
-        bal_organic = total(
-            total(*state.values(), -state["NIAD"]),
-            -total(*state_init.values(), -state_init["NIAD"]),
-            -total(add["HRNH"], add["RESNC"], add["SNNTC"], miner["NIMC"]),
-            miner["NMNC"],
-        )
-        # The balance of SoilNiBal, the inorganic part of SNBAL (see SoilNBalSum)
-        inorganic_balance = base["InNBal"]
-        return {
-            **{f"{code}i": value for code, value in state_init.items()},
-            **state,
-            **add,
-            **sub,
-            **miner,
-            "InNBal": bal_inorganic,
-            "OrgNBal": bal_organic,
-            "SNBAL": nobal.balance + inorganic_balance,
-        }
 
 
 class SoilPoBalC:

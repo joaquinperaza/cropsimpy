@@ -853,15 +853,15 @@ class Century:
             return {}
         values = {
             "RECM": cumres,
-            "OCTAM": self.somlitc[0] + self.tsomc + self.tlitc,
-            "OCAM": self.tsomc + self.tlitc,
+            "OCTAM": r32(r32(self.somlitc[0] + self.tsomc) + self.tlitc),
+            "OCAM": r32(self.tsomc + self.tlitc),
         }
         if self.iswnit == "Y":
-            values["ONTAM"] = self.somlite[0] + self.tsome + self.tlite
-            values["ONAM"] = self.tsome + self.tlite
+            values["ONTAM"] = r32(r32(self.somlite[0] + self.tsome) + self.tlite)
+            values["ONAM"] = r32(self.tsome + self.tlite)
         if self.n_elems > 1:
-            values["OPTAM"] = self.somlite_p[0] + self.tsome_p + self.tlite_p
-            values["OPAM"] = self.tsome_p + self.tlite_p
+            values["OPTAM"] = r32(r32(self.somlite_p[0] + self.tsome_p) + self.tlite_p)
+            values["OPAM"] = r32(self.tsome_p + self.tlite_p)
         return values
 
     def daily_output(

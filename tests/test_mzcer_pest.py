@@ -38,16 +38,14 @@ def test_daily_pest_hail_and_plant_outputs(name, treatment, tmp_path):
         assert list(rows[0]) == codes
         assert len(codes) == columns
         if treatment == 1 and file == "PlantN.OUT":
-            # Both controls are IUAF9901-4 without damage. Check identity on each
-            # side, including the 11 RN%D rounding differences tested for IUAF9901.
+            # Both controls are IUAF9901-4 without damage. Check both input pairs.
             control = DATA / "iuaf9901_trt4"
             assert read_out_text(control / file)[0][2:] == (codes, expected)
             baseline = arguments(
                 control / "IUAF9901.MZX", 4, ("IUAF9901.WTH",), "MZ.SOL", "MZCER048"
             )
             assert rows == simulate(**baseline).plant_n
-        else:
-            assert not differences(expected, rows, codes)
+        assert not differences(expected, rows, codes)
 
 
 @pytest.mark.parametrize("treatment", range(1, 8))
