@@ -6,7 +6,7 @@ description: Run cropsimpy in your browser or download the desktop IDE for macOS
 
 # cropsimpy IDE
 
-Try a crop simulation in your browser, or download the desktop preview to run Python
+Try a crop simulation in your browser, or download the latest desktop preview to run Python
 locally. Both editions let you edit scripts, load DSSAT files and inspect the results.
 
 <div class="ide-editions">
@@ -28,7 +28,11 @@ locally. Both editions let you edit scripts, load DSSAT files and inspect the re
   </a>
 </div>
 
-**These previews have no verified publisher signature.** macOS and Windows may
+For the installers that match the Python package release, see
+[Desktop IDE 0.0.3](https://github.com/joaquinperaza/cropsimpy/releases/tag/v0.0.3).
+The preview buttons above include newer IDE fixes.
+
+**These installers have no verified publisher signature.** macOS and Windows may
 display a warning. You can compare your download with the
 [SHA-256 checksums](https://github.com/joaquinperaza/cropsimpy/releases/download/desktop-preview/desktop-sha256.txt). Only run scripts you trust. Desktop Python can access local files
 with your user account’s permissions.
@@ -56,7 +60,7 @@ test, and times will vary with your computer and workload.
 ## Install the desktop IDE
 
 - **macOS with Apple silicon** — Open the DMG and drag cropsimpy IDE into Applications.
-  This preview uses an ad hoc signature and has not been notarized by Apple.
+  The app uses an ad hoc signature and has not been notarized by Apple.
 - **Windows x64** — Open the EXE installer and choose the installation folder.
 - **Ubuntu or Debian on AMD64** — From your download folder, run
   `sudo apt install ./cropsimpy-ide-linux-amd64.deb`.
@@ -181,7 +185,7 @@ print(humanize.intcomma(3744))
 
 ### Desktop IDE
 
-Desktop preview 0.0.2 and later include `tqdm==4.67.1`, so `from tqdm import tqdm`
+The desktop IDE includes `tqdm==4.67.1`, so `from tqdm import tqdm`
 works offline. Other packages install from PyPI into a temporary environment
 separate from your system Python and workspace. To work offline, include a compatible
 wheel and its dependencies in your ZIP. For example, if your workspace contains
@@ -194,6 +198,13 @@ the following wheel, run this line before importing the package.
 Install only packages you trust. If you use multiprocessing in a script with
 `%pip` or top-level `await`, put worker functions in a separate Python file and
 import them in the script.
+
+### Progress bars
+
+The Web IDE and desktop preview 0.0.4 or later redraw a `tqdm` bar on one console
+line. Use the default output stream or `file=sys.stdout`. A custom writer that calls
+`print()` for every update adds a new line each time. In **About**, check the desktop
+IDE version separately from the cropsimpy package version.
 
 ### Web IDE
 

@@ -17,6 +17,13 @@ module.exports = async (contents) => {
     document.querySelector('#tree [data-path="main.py"]').click();
     const model = monaco.editor.getModels().find(m => m.uri.path === "/main.py");
     model.setValue('import sys\nprint(sys.executable, sys.implementation.name, sys.platform)\n' + model.getValue() + '\nimport sys, matplotlib.pyplot as plt\nfrom pathlib import Path\nassert sys.platform != "emscripten"\nprint("native-ok", sys.version, sys.implementation.name, sys.executable)\nplt.plot([0, 1])\nplt.show()\ndisplay([{"a": 5}])\nPath("proof.txt").write_text("native")\n');
+    model.setValue(model.getValue() + [
+      'from tqdm import tqdm',
+      'print("before progress")',
+      'for _ in tqdm(range(5), desc="Progress test", mininterval=0, file=sys.stdout):',
+      '    pass',
+      'print("after progress")',
+    ].join("\n"));
     document.querySelector(".title-actions [data-command=runFile]").click();
   });
   await waitFor(() => document.querySelector('#tree [data-path="proof.txt"]') !== null ||
@@ -27,5 +34,7 @@ module.exports = async (contents) => {
   assert.match(log, /native-ok 3\.13\./);
   assert.match(log, /1 figure/);
   assert.match(log, /1 table/);
+  assert.equal(log.match(/Progress test/g)?.length, 1);
+  assert.match(log, /before progress\nProgress test:\s+100%[^\n]*\nafter progress/);
   console.log("Desktop smoke test passed.");
 };

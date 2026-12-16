@@ -4,6 +4,7 @@
  */
 
 import { Python } from "./python.js";
+import { appendOutput } from "./console.js";
 import { icon } from "./icons.js";
 import { download, element, parseCsv, renderTable, tableToCsv, unzipFiles, validateSharedWorkspace, zipFiles } from "./util.js";
 import { Workspace, baseName, cleanPath, folderOf } from "./workspace.js";
@@ -1269,7 +1270,8 @@ function renderAbout() {
   );
   const facts = element("table", { class: "shortcuts" });
   for (const [name, value] of [
-    ["Version", version],
+    ["cropsimpy package", version],
+    ...(DESKTOP ? [["Desktop IDE", runtime.ideVersion]] : []),
     ["Authors", "Joaquín Peraza and Gonzalo Rizzo"],
     ["License", "BSD 3-Clause"],
     DESKTOP
@@ -1382,14 +1384,13 @@ function consoleNode() {
 function write(text, className = "") {
   const node = consoleNode();
   node.querySelector(".console-empty")?.remove();
-  const last = node.lastElementChild;
-  if (last && last.dataset.kind === className && !last.classList.contains("console-run")) {
-    last.textContent += text;
-  } else {
-    const span = element("span", { class: className, text });
+  let span = node.lastElementChild;
+  if (!span || span.dataset.kind !== className || span.classList.contains("console-run")) {
+    span = element("span", { class: className });
     span.dataset.kind = className;
     node.append(span);
   }
+  appendOutput(span, text);
   if (node.textContent.length > 400000) {
     while (node.textContent.length > 300000 && node.firstChild) {
       node.firstChild.remove();
