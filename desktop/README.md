@@ -52,7 +52,21 @@ uses an ad hoc signature for Apple silicon.
 
 ## Cropy
 
-Cropy calls Google Gemini directly. After the user chooses Send, a personal API key
-can be entered for this window. The key is sent only to Google. The IDE keeps it
-in memory until the user forgets it or reloads or closes the window. Chat history
-and credentials are excluded from the workspace, ZIP exports and Drive shares.
+Use **Chat** for advice about selected text or input fields. **Agent** can use
+11 local MCP tools to search examples, inspect workspace files, create or edit
+inputs and scripts, run Python and check results. One request can trigger several
+actions without a prompt for each step. **Stop** interrupts the task and leaves
+changes already made in place.
+
+Only use Agent with trusted files. Back up important work first. Native Python
+runs with your account’s permissions and can access files outside the workspace.
+Cropy sends your request, recent chat and selected excerpts directly to Google
+Gemini. Agent can also send file names, excerpts, output and errors. Keep
+credentials and confidential data out of the chat and Agent workspace.
+
+The IDE automatically remembers your Gemini key on this device. Desktop uses
+Electron’s `safeStorage` with the operating system’s key store where available.
+The Web IDE separately encrypts the key in IndexedDB for each browser profile.
+Code running on the same site can still use it. If protected storage is
+unavailable, the key lasts only for the session. **Forget key** removes the local
+copy. Chat history and keys stay out of workspace ZIPs and Drive shares.

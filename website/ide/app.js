@@ -1543,7 +1543,7 @@ async function runPath(path) {
   }
 }
 
-async function runCode(code, filename, fresh) {
+async function runCode(code, filename, fresh, { signal } = {}) {
   if (python.state === "running") {
     logInfo("A run is in progress: wait for it to end, or stop it.");
     return;
@@ -1551,10 +1551,13 @@ async function runCode(code, filename, fresh) {
   try {
     await saveAll();
   } catch (error) {
+    if (signal) throw error;
     await ask(error.message);
     return;
   }
-  lastRunFile = filename;
+  signal?.throwIfAborted();
+  if (python.state === "running") return;
+  if (workspace.exists(filename)) lastRunFile = filename;
   const before = { figures: figureCount };
   let tables = 0;
   const onTable = () => {
@@ -1563,8 +1566,21 @@ async function runCode(code, filename, fresh) {
   python.addEventListener("table", onTable);
   showPanel(settings.panelTab === "plots" || settings.panelTab === "tables" ? settings.panelTab : "console");
   logInfo(`▶ ${fresh ? "Running" : "Running a selection of"} ${filename}   ${new Date().toLocaleTimeString()}`);
-  const result = await python.run({ code, filename, files: workspace.snapshot(), fresh });
-  python.removeEventListener("table", onTable);
+  let result, output = "";
+  const onOutput = ({ detail }) => {
+    output = (output + detail.text).slice(-4096);
+  };
+  const stop = () => python.stop();
+  if (signal) python.addEventListener("output", onOutput);
+  signal?.addEventListener("abort", stop, { once: true });
+  try {
+    result = await python.run({ code, filename, files: workspace.snapshot(), fresh });
+  } finally {
+    python.removeEventListener("table", onTable);
+    python.removeEventListener("output", onOutput);
+    signal?.removeEventListener("abort", stop);
+  }
+  signal?.throwIfAborted();
   if (result.type === "done") {
     const changed = Object.keys(result.changed ?? {});
     if (changed.length) {
@@ -1613,6 +1629,9 @@ async function runCode(code, filename, fresh) {
     showPanel("console");
     highlightError(result.text, filename);
   }
+  if (signal && result.stopped) throw new DOMException("Stopped.", "AbortError");
+  return { ok: result.type === "done", seconds: result.seconds, output, error: result.text?.slice(-2500) ?? "",
+    figures: figureCount - before.figures, tables, changed: Object.keys(result.changed ?? {}) };
 }
 
 function highlightError(text, filename) {
@@ -1953,9 +1972,10 @@ const commands = {
     }
   },
   stop() {
-    python.stop();
+    if (!assistant.stopRun()) python.stop();
   },
   restartPython() {
+    assistant.stopRun();
     python.restart();
     logInfo("Python restarted.");
   },
@@ -2204,7 +2224,8 @@ async function main() {
   createEditor();
   inputs = inputTabs({ workspace, python, tabs, active: () => activeTab, activate, openFile, ask, attempt,
     renderTabs, saveTab, editor, upload: commands.openFromComputer });
-  assistant = createAssistant({ workspace, tabs, active: () => activeTab, editor, inputs, isText });
+  assistant = createAssistant({ workspace, tabs, active: () => activeTab, editor, inputs, isText,
+    openFile, python, runCode, saveTab, saveAll, runtime, examples });
   window.addEventListener("beforeunload", (event) => {
     if (tabs.some(tab => tab.form?.dirty)) {
       event.preventDefault();

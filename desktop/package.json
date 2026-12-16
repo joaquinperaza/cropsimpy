@@ -2,7 +2,7 @@
   "name": "cropsimpy-ide",
   "productName": "cropsimpy IDE",
   "description": "Run cropsimpy simulations in a desktop Python editor",
-  "version": "0.0.6",
+  "version": "0.0.7",
   "author": "cropsimpy contributors <joaquinperaza@users.noreply.github.com>",
   "homepage": "https://cropsimpy.agronomia.uy/web-ide/",
   "license": "BSD-3-Clause",

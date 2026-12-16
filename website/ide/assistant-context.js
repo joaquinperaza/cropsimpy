@@ -1,4 +1,4 @@
-// The model receives only what appears in the preview. Keep all source buffers local.
+// Bound the context attached to chat messages. Agent tool results have independent limits.
 export function excerpt(name, text, limit = 6000) {
   const start = text.slice(0, limit);
   // Do not parse or tokenize an entire dataset to build an attachment.

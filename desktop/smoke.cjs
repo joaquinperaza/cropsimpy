@@ -94,5 +94,49 @@ module.exports = async (contents) => {
   assert.match(log, /1 table/);
   assert.equal(log.match(/Progress test/g)?.length, 1);
   assert.match(log, /before progress\nProgress test:\s+100%[^\n]*\nafter progress/);
+  // Exercise the renderer, isolated credential bridge, MCP and native Python.
+  // Keep the test offline and confine the dummy key to this temporary profile.
+  await evaluate(async () => {
+    const vault = window.cropsimpyDesktop.credentials;
+    if (await vault.load()) throw new Error("Expected an empty Cropy test profile.");
+    const original = window.fetch;
+    window.fetch = async (url, options) => {
+      if (!String(url).startsWith("https://generativelanguage.googleapis.com/")) return original(url, options);
+      const body = JSON.parse(options.body);
+      if (options.headers["x-goog-api-key"] !== "smoke-test-value" || !body.tools) throw new Error("Invalid request.");
+      const last = body.contents.at(-1).parts[0].functionResponse;
+      const part = last
+        ? { text: last.response.ok ? last.response.output : "Python failed" }
+        : { functionCall: { name: "run_python", args: { code: 'import sys\nprint("agent", sys.implementation.name, 13 * 17)' } } };
+      return Response.json({ candidates: [{ content: { role: "model", parts: [part] } }] });
+    };
+    document.querySelector("#assistant-toggle").click();
+    document.querySelector("#cropy-agent").click();
+    document.querySelector("#assistant textarea").value = "Check this calculation in Python.";
+    document.querySelector(".chat-compose .input-primary").click();
+  });
+  await waitFor(() => !document.querySelector(".chat-setup").hidden);
+  await evaluate(() => {
+    document.querySelector(".chat-setup input").value = "smoke-test-value";
+    document.querySelector(".chat-setup .input-primary").click();
+  });
+  await waitFor(() => !!document.querySelector(".chat-message.assistant") ||
+    document.querySelector(".chat-compose .input-primary").textContent === "Send" &&
+    document.querySelector(".chat-status").textContent !== "");
+  assert.match(await evaluate(() => document.querySelector(".chat-log").textContent), /agent cpython 221/);
+  const remembered = await evaluate(() => window.cropsimpyDesktop.credentials.load());
+  if (remembered) {
+    assert.equal(remembered, "smoke-test-value");
+    const { app } = require("electron");
+    const file = require("node:path").join(app.getPath("userData"), "cropy-key.bin");
+    assert.equal(require("node:fs").readFileSync(file).includes(remembered), false);
+    console.log("Verified encrypted desktop credential storage.");
+  } else {
+    assert.match(await evaluate(() => document.querySelector(".chat-storage").textContent), /session only/);
+    console.log("Verified session fallback without system key storage.");
+  }
+  await evaluate(() => document.querySelector('#assistant button[title="Forget key"]').click());
+  await waitFor(() => document.querySelector('#assistant button[title="Forget key"]').hidden);
+  assert.equal(await evaluate(() => window.cropsimpyDesktop.credentials.load()), "");
   console.log("Desktop smoke test passed.");
 };

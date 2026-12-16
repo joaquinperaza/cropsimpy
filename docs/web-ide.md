@@ -114,22 +114,41 @@ DSSAT columns have fixed widths, so some values may need fewer digits.
 
 ## Ask Cropy
 
-Choose **Cropy** to open the cropsimpy assistant on the right. Enter a question
-and choose **Send**. When prompted, [get a Gemini API key](https://aistudio.google.com/apikey),
-paste it in the key field and choose **Use key & send**. Your question stays in place.
-The IDE sends the key directly to Google and forgets it when you reload or close the window.
-Choose **Forget key** to remove it sooner.
+Open **Cropy** on the right and choose how you want help.
 
-Ask a question on its own, or check **Include** to share an excerpt of your file, selection or form.
-Click a form field to focus the excerpt on its record. You can attach two read-only references. Check **Preview context** before sending.
-Large tables are sampled, so select specific rows in **Text** if needed.
+- **Chat** answers questions without running Python or changing files on its own.
+  Use **Include** to share selected text or a form record. Check **Preview context**
+  before sending. For a large table, select the rows you want to discuss.
+- **Agent** can carry out several steps from one request. Its 11 local MCP tools
+  let it find and read files, search and copy examples, create inputs, open forms,
+  edit scripts and run Python. It can check the result and correct an error without
+  asking you to approve each step.
 
-**Send** shares your question, recent chat and chosen excerpts with Google. On the
-free tier, Google uses inputs and replies to improve its products, and human reviewers
-may read them. **Keep credentials, personal information and confidential data out of chat.**
+For example, open a wheat experiment with two treatments and ask **Agent** to
+“Run treatments 1 and 2, plot grain yield in kg/ha and save the results as a CSV.”
+Check **Console**, **Plots** and **Tables** for the results. **Stop** interrupts
+the task. Changes already made remain in the workspace.
 
-Review any proposed change, then choose **Apply edit** or **Discard**. A form edit
-changes one draft value. Choose **Save** to write it. Cropy cannot run your code.
+**Use Agent only with trusted files.** Back up important work first. Python can
+change files, and desktop scripts run with your computer account’s permissions.
+Check inputs, units and results before using them for field decisions.
+
+**What Google receives.** Cropy sends your request, recent chat and selected
+excerpts directly to Google Gemini. Agent can also send file names, excerpts it
+reads and short run outputs or errors. On the free tier, Google uses inputs and
+replies to improve its products, and human reviewers may read them. Keep private
+farm data, personal details and credentials out of the chat and Agent workspace.
+
+**Your API key.** If prompted, [get a Gemini API key](https://aistudio.google.com/apikey)
+and paste it in the key field. Select **Use key & send**. The IDE automatically
+remembers it on this device.
+Each browser profile and the desktop app keep separate copies. **Forget key** removes
+the local copy. The key and chat history stay out of workspace ZIPs and Drive shares.
+
+The Web IDE encrypts the key in the browser’s IndexedDB. Code running on the same
+site can still use it. The desktop IDE uses the operating system’s key store through
+Electron’s `safeStorage`. If protected storage is unavailable, the key lasts only
+for the current session.
 
 Your Google project’s quota applies. If it runs out, try again later. Under
 [Google’s terms](https://ai.google.dev/gemini-api/terms), the assistant is for

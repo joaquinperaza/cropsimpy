@@ -1,11 +1,21 @@
 import { element as el } from "./util.js";
+import { runAgent } from "./cropy-agent.js";
+import { workspaceTools } from "./cropy-tools.js";
+import { vault } from "./cropy-vault.js";
 import { MODEL, sessionKeys } from "./gemini.js";
 import { capture, checkText, excerpt, recentMessages, sensitive } from "./assistant-context.js";
 
 const button = (text, onclick, title = text) => el("button", { type: "button", text, title, onclick });
 const block = (tag, cls, ...children) => el(tag, { class: cls }, ...children);
 
-export function createAssistant({ workspace, active, tabs, editor, inputs, isText }) {
+export function createAssistant(params) {
+  const { workspace, active, tabs, editor, inputs, isText } = params;
+  const mcp = workspaceTools(params);
+  const agent = el("input", { id: "cropy-agent", type: "checkbox" });
+  const permission = el("small", { text: "Allow file edits, Python runs and sharing excerpts and results with Google." +
+    (window.cropsimpyDesktop ? " Native Python can access this computer. Only use trusted workspaces." : "") });
+  const agentMode = block("label", "chat-source chat-mode", agent, el("strong", { text: "Agent" }), permission);
+  agent.onchange = () => { if (!agent.checked) pending?.abort(); };
   const panel = document.querySelector("#assistant");
   const toggleButton = document.querySelector("#assistant-toggle");
   const history = [];
@@ -28,18 +38,40 @@ export function createAssistant({ workspace, active, tabs, editor, inputs, isTex
     keyInput.value = "••••••••";
   };
   keyInput.oninput = () => { pasted = ""; };
-  const forget = button("Forget key", () => {
+  const storageNote = el("small", { class: "chat-storage", role: "status" });
+  let storage;
+  function restore() {
+    storage ??= vault.load().then(value => {
+      if (value) {
+        keys.set(value);
+        forget.hidden = false;
+      }
+    }).catch(() => {
+      storageNote.textContent = "Couldn’t read the saved key. Paste it again to reconnect.";
+      forget.hidden = false;
+    });
+    return storage;
+  }
+  const forget = button("Forget key", async () => {
     pending?.abort();
     keys.set("");
-    forget.hidden = true;
     hidePrompt();
+    forget.disabled = true;
+    storage = vault.forget().then(() => {
+      forget.hidden = true;
+      storageNote.textContent = "";
+    }).catch(() => {
+      storageNote.textContent = "Couldn’t remove the saved key. Try Forget key again.";
+    });
+    await storage;
+    forget.disabled = false;
     input.focus();
   });
   forget.hidden = true;
   const setup = el("section", { class: "chat-setup", hidden: true },
     el("a", { href: "https://aistudio.google.com/apikey", target: "_blank",
       rel: "noopener noreferrer", text: "Get a Gemini API key ↗" }),
-    keyInput, el("small", { text: "Used only for this session." }));
+    keyInput, el("small", { text: "This device will remember your key. Use Forget key to remove it." }));
   function hidePrompt() {
     setup.hidden = true;
     pasted = "";
@@ -53,9 +85,15 @@ export function createAssistant({ workspace, active, tabs, editor, inputs, isTex
   const connect = button("Use key & send", () => {
     if (pending) return;
     if (!keyInput.value.trim()) return keyInput.focus();
-    keys.set(pasted || keyInput.value);
+    const value = (pasted || keyInput.value).trim();
+    keys.set(value);
     hidePrompt();
     forget.hidden = false;
+    forget.disabled = true;
+    storageNote.textContent = "";
+    storage = vault.save(value).catch(() => {
+      storageNote.textContent = "Secure storage unavailable. This key will work for this session only.";
+    }).finally(() => { forget.disabled = false; });
     submit();
   });
   connect.className = "input-primary";
@@ -72,12 +110,13 @@ export function createAssistant({ workspace, active, tabs, editor, inputs, isTex
   const preview = el("pre");
   const details = el("details", { class: "chat-preview" }, el("summary", { text: "Preview context" }), preview);
   const suggestions = block("div", "chat-intro");
-  let current, pending, suggestion;
+  let current, pending, suggestion, runningTool;
 
   function toggle() {
     panel.hidden = !panel.hidden;
     toggleButton.setAttribute("aria-expanded", String(!panel.hidden));
     if (!panel.hidden) {
+      restore();
       refresh();
       input.focus();
     } else {
@@ -99,6 +138,7 @@ export function createAssistant({ workspace, active, tabs, editor, inputs, isTex
 
   function reset() {
     clear();
+    agent.checked = false;
     refs.clear();
     input.value = "";
     include.checked = false;
@@ -159,7 +199,7 @@ export function createAssistant({ workspace, active, tabs, editor, inputs, isTex
     const question = tab?.form ? "Which fields are required in this " + tab.form.kind + " editor?"
       : tab?.model ? "Explain the selected text and suggest a check." : "How do I set up my first experiment?";
     suggestions.replaceChildren(el("strong", { text: "I’m Cropy, the cropsimpy assistant." }),
-      el("p", { text: "Ask about DSSAT inputs, debug a script or review a suggested change." }),
+      el("p", { text: "Ask about inputs or code. Turn on Agent to have me edit files and run simulations." }),
       el("p", { text: "Click a form field or select text, then check Include to share it." }),
       el("small", { text: "For professional use by adults in supported free-tier regions. Google may use chats to improve its products." }),
       button(question, () => { input.value = question; input.focus(); }));
@@ -227,10 +267,34 @@ export function createAssistant({ workspace, active, tabs, editor, inputs, isTex
     return node;
   }
 
+  function showTool(name, args) {
+    const title = name.charAt(0).toUpperCase() + name.slice(1).replaceAll("_", " ") +
+      (args?.path ? " · " + args.path : "");
+    const summary = el("summary", { text: "… " + title });
+    const step = block("details", "chat-tool", summary, el("pre", { text: JSON.stringify(args, null, 2) }));
+    log.append(step);
+    log.scrollTop = log.scrollHeight;
+    const owner = pending;
+    if (name === "run_file" || name === "run_python") runningTool = owner;
+    return result => {
+      if (runningTool === owner) runningTool = null;
+      summary.textContent = (result.ok === false ? "× " : "✓ ") + title;
+      step.append(el("pre", { text: JSON.stringify(result, null, 2) }));
+    };
+  }
+
+  function stopRun() {
+    if (!runningTool || runningTool !== pending) return false;
+    runningTool.abort();
+    return true;
+  }
+
   async function submit() {
     if (pending) { pending.abort(); return; }
     const question = input.value.trim();
     if (!question) return input.focus();
+    await restore();
+    if (pending || input.value.trim() !== question || panel.hidden) return;
     let request;
     try {
       checkText(question);
@@ -248,10 +312,13 @@ export function createAssistant({ workspace, active, tabs, editor, inputs, isTex
     status.textContent = "Asking Cropy…";
     input.value = "";
     send.textContent = "Stop";
-    const timer = setTimeout(() => controller.abort(), 60000);
+    let steps = 0;
     try {
       const data = { messages, context: payload };
-      const result = await keys.ask(data, controller.signal);
+      const result = agent.checked
+        ? await runAgent({ keys, mcp, payload: data, signal: controller.signal,
+          onTool(name, args) { steps++; return showTool(name, args); } })
+        : await keys.ask(data, controller.signal);
       if (pending !== controller || controller.signal.aborted) return;
       history.push([question, result.text]);
       if (history.length > 3) history.shift();
@@ -264,13 +331,17 @@ export function createAssistant({ workspace, active, tabs, editor, inputs, isTex
       log.scrollTop = log.scrollHeight;
     } catch (error) {
       if (pending !== controller) return;
-      questionNode.remove();
-      if (!input.value) input.value = question;
-      if (controller.signal.aborted) status.textContent = "Request stopped.";
+      if (!steps) {
+        questionNode.remove();
+        if (!input.value) input.value = question;
+      } else {
+        message("assistant", "Stopped after " + steps + (steps === 1 ? " step." : " steps.") +
+          " Completed changes are still in your workspace.");
+      }
+      if (controller.signal.aborted || error.name === "AbortError") status.textContent = "Request stopped.";
       else if ([400, 401, 403, 429].includes(error.status)) promptKey();
       else status.textContent = error.message;
     } finally {
-      clearTimeout(timer);
       if (pending === controller) {
         pending = null;
         send.textContent = "Send";
@@ -287,9 +358,9 @@ export function createAssistant({ workspace, active, tabs, editor, inputs, isTex
   panel.onkeydown = event => { if (event.key === "Escape") toggle(); };
   panel.append(block("div", "chat-header", el("strong", { text: "Cropy" }),
       forget, button("New chat", () => { reset(); refresh(); }), button("✕", toggle, "Close Cropy")),
-    setup, log, block("div", "chat-compose", source, attachments, files, details,
-      el("small", { text: "Google may review your question, recent chat and chosen excerpts. Large tables are sampled. Keep sensitive data out of chat." }),
+    setup, storageNote, log, block("div", "chat-compose", agentMode, source, attachments, files, details,
+      el("small", { text: "Google may review chats and shared data. Keep sensitive information out." }),
       status, input, block("div", "chat-actions", el("small", { text: MODEL.replace("gemini-", "Gemini ").replace("flash-lite", "Flash-Lite") }), send)));
   clear();
-  return { refresh, toggle, reset };
+  return { refresh, toggle, reset, stopRun };
 }

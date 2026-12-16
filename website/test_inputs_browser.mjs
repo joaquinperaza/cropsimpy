@@ -34,9 +34,9 @@ await page.route("**/*", async route => {
     const body = req.postDataJSON();
     calls.push(body);
     const key = req.headers()["x-goog-api-key"];
-    assert.ok(!JSON.stringify(body).includes("session-only"));
+    assert.ok(!JSON.stringify(body).includes("mock-personal-key"));
     if (key === "first" || failAll) return route.fulfill({ status: 429, headers, json: {} });
-    assert.equal(key, "session-only");
+    assert.equal(key, "mock-personal-key");
     const parts = body.contents.at(-1).parts;
     const context = parts.length > 1 ? JSON.parse(parts[0].text.split("\n")[1]) : {};
     const edit = context.kind?.startsWith("soil") ?
@@ -99,16 +99,16 @@ try {
   await click("#assistant-toggle");
   await shown(".chat-intro strong");
   assert.match(await $(".chat-intro strong").innerText(), /Cropy, the cropsimpy assistant/);
-  await click(".chat-source input");
+  await click(".chat-source:not(.chat-mode) input");
   await hidden(".chat-setup");
   await $("#assistant textarea").fill("Update the description");
   await click(".chat-compose .input-primary");
-  await shown(".chat-setup input");
+  await shown(".chat-setup input[type=password]");
   assert.equal(await $("#assistant textarea").inputValue(), "Update the description");
   assert.equal(calls.length, 0);
-  await $(".chat-setup input").evaluate(node => {
+  await $(".chat-setup input[type=password]").evaluate(node => {
     const clipboardData = new DataTransfer();
-    clipboardData.setData("text/plain", "first\nsession-only");
+    clipboardData.setData("text/plain", "first\nmock-personal-key");
     node.dispatchEvent(new ClipboardEvent("paste", { clipboardData, cancelable: true }));
   });
   await click(".chat-setup .input-primary");
@@ -161,7 +161,7 @@ try {
   });
   await click('.tab[title="main.py"]');
   await click("#assistant-toggle");
-  await click(".chat-source input");
+  await click(".chat-source:not(.chat-mode) input");
   await $("#assistant select").selectOption({ label: "large.csv" });
   await send("Replace 22 with 42");
   assert.ok(!JSON.stringify(calls.at(-1)).includes("secret-tail"));
@@ -185,9 +185,9 @@ try {
   failAll = true;
   await $("#assistant textarea").fill("Who are you?");
   await click(".chat-compose .input-primary");
-  await shown(".chat-setup input");
+  await shown(".chat-setup input[type=password]");
   assert.equal(await $("#assistant textarea").inputValue(), "Who are you?");
-  assert.equal(await page.evaluate(() => JSON.stringify(localStorage).includes("session-only")), false);
+  assert.equal(await page.evaluate(() => JSON.stringify(localStorage).includes("mock-personal-key")), false);
   await page.reload();
   await shown("#app:not(.loading)");
   await click("#assistant-toggle");
@@ -195,11 +195,39 @@ try {
   await screenshot("cropy-direct");
   await $("#assistant textarea").fill("Who are you?");
   await click(".chat-compose .input-primary");
-  await shown(".chat-setup input");
-  assert.equal(await $(".chat-setup input").inputValue(), "");
+  await shown(".chat-setup input[type=password]");
+  assert.equal(await $(".chat-setup input[type=password]").inputValue(), "");
   await screenshot("cropy-prompt");
+
+  // The browser remembers a working key automatically. Check real requests across reloads,
+  // without looking inside or depending on the implementation of the credential store.
+  failAll = false;
+  await $(".chat-setup input[type=password]").fill("mock-personal-key");
+  await click(".chat-setup .input-primary");
+  await shown(".chat-message.assistant");
+  assert.equal(await page.evaluate(() => JSON.stringify(localStorage).includes("mock-personal-key")), false);
+  await page.reload();
+  await shown("#app:not(.loading)");
+  await click("#assistant-toggle");
+  const beforeRemembered = calls.length;
+  await $("#assistant textarea").fill("What would you recommend?");
+  await click(".chat-compose .input-primary");
+  await shown(".chat-message.assistant");
+  assert.equal(calls.length, beforeRemembered + 1);
+  await hidden(".chat-setup");
+  assert.equal(await page.evaluate(() => JSON.stringify(localStorage).includes("mock-personal-key")), false);
+  await click('#assistant button[title="Forget key"]');
+  await $('#assistant button[title="Forget key"]').waitFor({ state: "hidden" });
+  await page.reload();
+  await shown("#app:not(.loading)");
+  await click("#assistant-toggle");
+  await $("#assistant textarea").fill("Who are you?");
+  await click(".chat-compose .input-primary");
+  await shown(".chat-setup input[type=password]");
+  assert.equal(await $(".chat-setup input[type=password]").inputValue(), "");
+  assert.equal(calls.length, beforeRemembered + 1);
   assert.deepEqual(errors, []);
-  console.log("Visual inputs, panel preferences, direct Cropy and 429 rotation, edit previews, stale edits and bounded CSV passed.");
+  console.log("Visual inputs, panel preferences, direct Cropy, key retention and removal, 429 rotation, edit previews, stale edits and bounded CSV passed.");
 } catch (error) {
   console.error((await page.locator("body").innerText()).slice(-1100));
   await screenshot("inputs-failure");

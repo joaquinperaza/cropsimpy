@@ -64,7 +64,9 @@ jobs:
       - name: Stage native Python, installed cropsimpy and offline UI
         run: python prepare.py
       - name: Test the IDE and assistant without external requests
-        run: node --test ../website/test_gemini.mjs ../website/test_console.mjs ../website/test_workspace_zip.mjs
+        run: >-
+          node --test ../website/test_gemini.mjs ../website/test_console.mjs ../website/test_workspace_zip.mjs
+          ../website/test_cropy_mcp.mjs ../website/test_cropy_tools.mjs ../website/test_cropy_agent.mjs
       - name: Test the bundled interpreter
         shell: python
         run: |

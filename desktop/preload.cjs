@@ -3,6 +3,11 @@ const { contextBridge, ipcRenderer } = require("electron");
 // Give the editor the same message interface as a Web Worker, without exposing
 // Electron, filesystem APIs, raw IPC, or a command line to the page.
 contextBridge.exposeInMainWorld("cropsimpyDesktop", {
+  credentials: {
+    load: () => ipcRenderer.invoke("cropy:credentials", "load"),
+    save: value => ipcRenderer.invoke("cropy:credentials", "save", value),
+    forget: () => ipcRenderer.invoke("cropy:credentials", "forget"),
+  },
   connect(onMessage) {
     const channel = crypto.randomUUID();
     const receive = (_event, id, message) => {

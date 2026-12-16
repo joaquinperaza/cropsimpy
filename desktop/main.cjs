@@ -1,6 +1,6 @@
-const { app, BrowserWindow, ipcMain, protocol, session, shell } = require("electron");
+const { app, BrowserWindow, ipcMain, protocol, session, shell, safeStorage } = require("electron");
 const path = require("node:path");
-const { readFile } = require("node:fs/promises");
+const { readFile, writeFile, rename, unlink } = require("node:fs/promises");
 const { startSession } = require("./session.cjs");
 
 const origin = "app://cropsimpy";
@@ -43,6 +43,40 @@ async function serve(request) {
 
 let win;
 let worker;
+
+// Only the top-level IDE can use this one credential. No arbitrary paths or
+// general-purpose decryption primitive are exposed over IPC.
+ipcMain.handle("cropy:credentials", async (event, action, value) => {
+  if (!win || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame ||
+      event.senderFrame.url !== entry) throw new Error("Invalid caller.");
+  const file = path.join(app.getPath("userData"), "cropy-key.bin");
+  if (action === "forget") {
+    await unlink(file).catch(error => { if (error.code !== "ENOENT") throw error; });
+    return;
+  }
+  if (action !== "save" && action !== "load") throw new Error("Unknown credential operation.");
+  if (action === "save" && (typeof value !== "string" || !value.trim() || value.length > 16384)) {
+    throw new Error("Invalid credential.");
+  }
+  let data;
+  if (action === "load") {
+    try { data = await readFile(file); }
+    catch (error) { if (error.code === "ENOENT") return ""; throw error; }
+  }
+  if (!await safeStorage.isAsyncEncryptionAvailable() ||
+      (process.platform === "linux" && ["basic_text", "unknown"].includes(safeStorage.getSelectedStorageBackend()))) {
+    throw new Error("System key storage is unavailable.");
+  }
+  if (action === "load") return (await safeStorage.decryptStringAsync(data)).result;
+  const encrypted = await safeStorage.encryptStringAsync(value);
+  const temporary = file + "." + require("node:crypto").randomUUID();
+  try {
+    await writeFile(temporary, encrypted, { mode: 0o600, flag: "wx" });
+    await rename(temporary, file);
+  } finally {
+    await unlink(temporary).catch(() => {});
+  }
+});
 function closePython() {
   worker?.stop();
   worker = undefined;

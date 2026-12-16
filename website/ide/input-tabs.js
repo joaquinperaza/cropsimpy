@@ -153,5 +153,5 @@ export function inputTabs({ workspace, python, active, tabs, activate, openFile,
       }),
     });
   }
-  return { refresh, save, home, propose };
+  return { refresh, save, home, propose, open };
 }
