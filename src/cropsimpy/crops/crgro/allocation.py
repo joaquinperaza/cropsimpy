@@ -47,8 +47,8 @@ def demand(s: State, phase: Phase | int) -> None:
             c.sizrat = single(c.sizelf / c.sizref)
             for i in range(1, 6 + 1):
                 c.yvgrow[i] = single(c.sizrat * c.yvref[i])
-            s.frlf = single(tabex(c.yleaf, c.xleaf, 0.0, 8))
-            s.frstm = single(tabex(c.ystem, c.xleaf, 0.0, 8))
+            s.frlf = tabex(c.yleaf, c.xleaf, 0.0, 8)
+            s.frstm = tabex(c.ystem, c.xleaf, 0.0, 8)
             s.frrt = single(single(1.0 - s.frlf) - s.frstm)
     elif phase == EMERG:
         s.xfrt = c.xfruit
@@ -102,9 +102,7 @@ def demand(s: State, phase: Phase | int) -> None:
             c.tmpfac = 0.0
             c.tmpfcs = 0.0
             for i in range(1, 24 + 1):
-                c.tmpfac = single(
-                    curv(c.typsdt, c.fnsdt[1], c.fnsdt[2], c.fnsdt[3], c.fnsdt[4], s.tgro[i])
-                )
+                c.tmpfac = curv(c.typsdt, c.fnsdt[1], c.fnsdt[2], c.fnsdt[3], c.fnsdt[4], s.tgro[i])
                 c.tmpfcs = single(c.tmpfcs + c.tmpfac)
             c.tmpfac = single(c.tmpfcs / float(24))
             if s.puncsd > 0.0:
@@ -112,7 +110,7 @@ def demand(s: State, phase: Phase | int) -> None:
                 c.redpun = max(0.0, c.redpun)
             else:
                 c.redpun = 1.0
-            s.turadd = single(tabex(c.ytrfac, c.xtrfac, s.turfac, 4))
+            s.turadd = tabex(c.ytrfac, c.xtrfac, s.turfac, 4)
             s.sdgr = single(
                 single(
                     single(single(s.sdvar * c.tmpfac) * c.redpun)
@@ -179,7 +177,7 @@ def demand(s: State, phase: Phase | int) -> None:
             c.cdmsh = single(c.gdmsh * s.agrsh2)
         c.temxfr = 0.0
         for i in range(1, 24 + 1):
-            c.temxfr = single(c.temxfr + single(tabex(c.yxftem, c.xxftem, s.tgro[i], 6)))
+            c.temxfr = single(c.temxfr + tabex(c.yxftem, c.xxftem, s.tgro[i], 6))
         c.temxfr = single(c.temxfr / float(24))
         c.turxfr = single(c.xfrmax * single(1.0 - s.turfac))
         c.turxfr = min(c.turxfr, 1.0)
@@ -226,13 +224,13 @@ def demand(s: State, phase: Phase | int) -> None:
         if single(c.cavtot) != single(s.cdmrep):
             c.cdmveg = single(c.cdmveg + single(c.cavtot - s.cdmrep))
         if s.das == s.nr1:
-            c.frlfm = single(tabex(c.yleaf, c.xleaf, s.vstage, 8))
-            c.frstmm = single(tabex(c.ystem, c.xleaf, s.vstage, 8))
+            c.frlfm = tabex(c.yleaf, c.xleaf, s.vstage, 8)
+            c.frstmm = tabex(c.ystem, c.xleaf, s.vstage, 8)
             c.yy = single(c.frlfm - c.frlff)
             c.xx = single(c.frstmm - c.frstmf)
         if s.das < s.nr1:
-            s.frlf = single(tabex(c.yleaf, c.xleaf, s.vstage, 8))
-            s.frstm = single(tabex(c.ystem, c.xleaf, s.vstage, 8))
+            s.frlf = tabex(c.yleaf, c.xleaf, s.vstage, 8)
+            s.frstm = tabex(c.ystem, c.xleaf, s.vstage, 8)
         else:
             s.frlf = single(c.frlfm - single(c.yy * s.fracdn))
             s.frstm = single(c.frstmm - single(c.xx * s.fracdn))
@@ -242,13 +240,10 @@ def demand(s: State, phase: Phase | int) -> None:
         s.frrt = single(single(1.0 - s.frlf) - s.frstm)
         c.tphfac = 0.0
         for i in range(1, 24 + 1):
-            c.tphfac = single(c.tphfac + single(tabex(c.yslatm, c.xslatm, s.tgro[i], 5)))
+            c.tphfac = single(c.tphfac + tabex(c.yslatm, c.xslatm, s.tgro[i], 5))
         c.tphfac = single(c.tphfac / float(24))
         c.parsla = single(
-            single(
-                c.slamn + single(single(c.slamx - c.slamn) * single(exp(single(c.slapar * s.par))))
-            )
-            / c.slamx
+            single(c.slamn + single(single(c.slamx - c.slamn) * exp(c.slapar * s.par))) / c.slamx
         )
         c.turfsl = max(single(0.1), single(1.0 - single(single(1.0 - s.turfac) * c.tursla)))
         c.nsla = min(c.nsla, single(1.2))
@@ -262,9 +257,7 @@ def demand(s: State, phase: Phase | int) -> None:
             s.f = 0.0
         if s.vstage < c.vssink:
             c.groyes = c.gromax
-            c.gromax = single(
-                single(single(tabex(c.yvgrow, c.xvgrow, s.vstage, 6)) * c.sizelf) / c.sizref
-            )
+            c.gromax = single(single(tabex(c.yvgrow, c.xvgrow, s.vstage, 6) * c.sizelf) / c.sizref)
             c.gainnw = single(single(c.gromax - c.groyes) * s.pltpop)
             if s.f > single(1e-05):
                 c.gainwt = single(c.gainnw / s.f)

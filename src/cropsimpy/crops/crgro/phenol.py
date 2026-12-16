@@ -16,7 +16,7 @@ from cropsimpy.core.fortran import single
 from cropsimpy.crops.crgro.parameters import PhenologyParameters, ipphenol
 from cropsimpy.crops.crgro.stages import Stages
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
-from cropsimpy.crops.utils import curv
+from cropsimpy.crops.utils import curv_real as curv
 from cropsimpy.management import Experiment
 
 
@@ -30,37 +30,6 @@ class SeedbedLayer:
     sat: float  # Saturation (cm3/cm3)
     st: float  # Soil temperature (degrees C)
     sw: float  # Volumetric water content (cm3/cm3)
-
-
-def _temperature(kind: str, tb: float, to1: float, to2: float, tm: float, x: float) -> float:
-    # Round the subtractions and division as REAL inside CURV. A last-bit change
-    # in the 24 hourly responses can affect node appearance and pod growth.
-    if kind.upper() == "LIN":
-        if tb < x < to1:
-            return single(single(x - tb) / single(to1 - tb))
-        if to2 < x < tm:
-            return single(1.0 - single(single(x - to2) / single(tm - to2)))
-    return single(curv(kind, tb, to1, to2, tm, x))
-
-
-def _daylength(kind: str, csd: float, cld: float, minimum: float, dayl: float) -> float:
-    if kind.upper() == "LON":
-        # For long-day crops the critical day lengths are reversed. Retain
-        # CURV's REAL intermediates before accumulating photothermal days.
-        if dayl < cld:
-            return minimum
-        if dayl >= csd:
-            return 1.0
-        fraction = single(single(csd - dayl) / single(csd - cld))
-        return single(1.0 - single(single(1.0 - minimum) * fraction))
-    if kind.upper() != "INL":
-        return single(curv(kind, 1.0, csd, cld, minimum, dayl))
-    if dayl >= cld:
-        return minimum
-    if dayl <= csd:
-        return 1.0
-    fraction = single(single(dayl - csd) / single(cld - csd))
-    return single(1.0 - single(single(1.0 - minimum) * fraction))
 
 
 def _stress(factor: float, sensitivity: float) -> float:
@@ -161,13 +130,11 @@ class Phenology:
         if xdep < 10.0:
             raise ValueError("seedbed conditions must cover the top 10 cm until emergence")
         k = p.tselc[1]
-        self.ft[1] = _temperature(
-            p.ctmp[1], p.tb[k], p.to1[k], p.to2[k], p.tm[k], single(tsdep / 10.0)
-        )
+        self.ft[1] = curv(p.ctmp[1], p.tb[k], p.to1[k], p.to2[k], p.tm[k], single(tsdep / 10.0))
         self.fuday[1] = 1.0
         if self.iswwat == "Y":
             percent = single(single(swfem / 10.0) * 100.0)
-            response = _temperature("LIN", 0.0, 20.0, 100.0, 1000.0, percent)
+            response = curv("LIN", 0.0, 20.0, 100.0, 1000.0, percent)
             self.fsw[1] = _stress(response, p.wsenp[1])
 
     def rate(
@@ -205,20 +172,18 @@ class Phenology:
             if key not in thermal:
                 ft = 0.0
                 for temperature in tgro:
-                    fthr = _temperature(
-                        p.ctmp[j], p.tb[k], p.to1[k], p.to2[k], p.tm[k], temperature
-                    )
+                    fthr = curv(p.ctmp[j], p.tb[k], p.to1[k], p.to2[k], p.tm[k], temperature)
                     ft = single(ft + single(fthr / 24.0))
                 thermal[key] = ft
             self.ft[j] = thermal[key]
-            self.fuday[j] = _daylength(p.dltyp[j], csd, cld, p.thvar, dayl)
+            self.fuday[j] = curv(p.dltyp[j], 1.0, csd, cld, p.thvar, dayl)
             self.fsw[j] = _stress(swfac, p.wsenp[j])
             self.fnstr[j] = _stress(nstres, p.nsenp[j])
             self.fpstr[j] = _stress(pstres2, p.psenp[j])
 
         if p.plme == "T" and yrdoy == self.stages.yrplt:
             k = p.tselc[2]
-            self.ft[2] = _temperature(p.ctmp[2], p.tb[k], p.to1[k], p.to2[k], p.tm[k], p.atemp)
+            self.ft[2] = curv(p.ctmp[2], p.tb[k], p.to1[k], p.to2[k], p.tm[k], p.atemp)
             self.stages.phzacc[2] = single(self.ft[2] * p.sdage)
 
         if tmin < p.optbi:

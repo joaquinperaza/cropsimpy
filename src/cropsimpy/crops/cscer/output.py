@@ -160,15 +160,15 @@ def csopline(opreal: float) -> str:
     """Return the six characters that ``Csopline`` writes for a value."""
     x = single(opreal)
     if 0.00 < x <= single(0.099):
-        return " " + _fw(x, 5, 4)
+        return " " + f_fmt(x, 5, 4)
     if single(0.099) < x <= single(0.99):
-        return " " + _fw(x, 5, 3)
+        return " " + f_fmt(x, 5, 3)
     if single(0.999) < x <= single(9.999):
-        return " " + _fw(x, 5, 3)
+        return " " + f_fmt(x, 5, 3)
     if single(9.99) < x <= single(99.99):
-        return " " + _fw(x, 5, 2)
+        return " " + f_fmt(x, 5, 2)
     if single(99.99) < x < single(999.9):
-        return " " + _fw(x, 5, 1)
+        return " " + f_fmt(x, 5, 1)
     if x > 99999:
         return " " + _iw(-99, 5)
     return " " + _iw(nint(x), 5)

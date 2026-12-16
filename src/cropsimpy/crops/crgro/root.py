@@ -47,7 +47,7 @@ def roots(s: State, phase: Phase | int) -> None:
         s.satfac = 0.0
         s.trlv = 0.0
         if s.crop != "FA":
-            c.rfac2 = single(tabex(c.yrtfac, c.xrtfac, 0.0, 4))
+            c.rfac2 = tabex(c.yrtfac, c.xrtfac, 0.0, 4)
         c.cumrootmass = 0.0
     elif phase == EMERG:
         inroot(s)
@@ -57,7 +57,7 @@ def roots(s: State, phase: Phase | int) -> None:
             s.trlv = single(s.trlv + single(s.rlv[l] * s.dlayr[l]))
         c.cumrootmass = single(single(single(s.wtnew * s.frrt) * s.pltpop) * 10.0)
     elif phase == Phase.INTEGR:
-        c.rfac2 = single(tabex(c.yrtfac, c.xrtfac, s.vstage, 4))
+        c.rfac2 = tabex(c.yrtfac, c.xrtfac, s.vstage, 4)
         # ROOTS converts the REAL dry mass increment to length before
         # distributing it. The resulting layer densities also drive methane flux.
         length = single(single(s.wrdotn) * c.rfac1)
@@ -213,10 +213,12 @@ _MINERAL_EXPONENT = single(-0.08)
 _MINERAL_THRESHOLD = single(0.04)
 
 
-def _mineral_available(ppm: float) -> bool:
-    """Evaluate the NUPTAK availability switch in Fortran REAL precision."""
-    argument = single(_MINERAL_EXPONENT * single(ppm))
-    return single(1.0 - single(exp(argument))) >= _MINERAL_THRESHOLD
+def _mineral_availability(ppm: float) -> float:
+    """Use the same REAL response for the NUPTAK cutoff and the uptake rate."""
+    # EXP rounds its argument and result to REAL. The subtraction must also be
+    # REAL before testing the 0.04 threshold (NUPTAK.for, lines 125-130).
+    factor = single(1.0 - exp(_MINERAL_EXPONENT * single(ppm)))
+    return 0.0 if factor < _MINERAL_THRESHOLD else min(factor, 1.0)
 
 
 def nuptak(s: State, phase: Phase | int) -> None:
@@ -245,14 +247,8 @@ def nuptak(s: State, phase: Phase | int) -> None:
         if c.andem > single(1e-09):
             for l in range(1, s.nlayr + 1):
                 if s.rlv[l] > single(1e-06):
-                    c.fnh4 = single(1.0 - single(exp(single(-single(0.08) * s.nh4[l]))))
-                    c.fno3 = single(1.0 - single(exp(single(-single(0.08) * s.no3[l]))))
-                    if not _mineral_available(s.no3[l]):
-                        c.fno3 = 0.0
-                    c.fno3 = min(c.fno3, 1.0)
-                    if not _mineral_available(s.nh4[l]):
-                        c.fnh4 = 0.0
-                    c.fnh4 = min(c.fnh4, 1.0)
+                    c.fnh4 = _mineral_availability(s.nh4[l])
+                    c.fno3 = _mineral_availability(s.no3[l])
                     c.smdfr = single(single(s.sw[l] - s.ll[l]) / single(s.dul[l] - s.ll[l]))
                     if s.sw[l] > s.dul[l]:
                         c.smdfr = single(

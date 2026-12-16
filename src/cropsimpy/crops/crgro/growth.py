@@ -812,7 +812,7 @@ def senes(s: State, phase: Phase | int) -> None:
         s.ssndot = 0.0
         if s.das <= s.nr7 and s.vstage >= 1.0:
             if s.vstage >= 5.0:
-                c.porlft = single(1.0 - single(tabex(c.senpor, c.xstage, s.vstage, 4)))
+                c.porlft = single(1.0 - tabex(c.senpor, c.xstage, s.vstage, 4))
                 if single(s.wtlf * single(1.0 - s.rhol)) > single(s.clw * c.porlft):
                     s.sldot = single(
                         single(s.wtlf * single(1.0 - s.rhol)) - single(s.clw * c.porlft)
@@ -829,7 +829,7 @@ def senes(s: State, phase: Phase | int) -> None:
             s.sldot = single(s.sldot + single(single(c.ltsen * 10000.0) / s.slaad))
             c.wsloss = single(single(c.senday * single(1.0 - c.rattp)) * s.wtlf)
             if c.wsloss > 0.0:
-                c.porlft = single(1.0 - single(tabex(c.senmax, c.xsenmx, s.vstage, 4)))
+                c.porlft = single(1.0 - tabex(c.senmax, c.xsenmx, s.vstage, 4))
                 c.wsloss = min(c.wsloss, single(s.wtlf - single(s.clw * c.porlft)))
                 c.wsloss = max(c.wsloss, 0.0)
                 s.slndot = c.wsloss

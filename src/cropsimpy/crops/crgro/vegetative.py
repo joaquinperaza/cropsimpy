@@ -251,16 +251,16 @@ def canopy(s: State, phase: Phase | int) -> None:
         c.hnhgt = 1.0
         c.cumnht = 1.0
     elif phase == EMERG:
-        s.canht = single(tabex(c.yvsht, c.xvsht, s.vstage, 10))
-        s.canwh = single(tabex(c.yvswh, c.xvsht, s.vstage, 10))
+        s.canht = tabex(c.yvsht, c.xvsht, s.vstage, 10)
+        s.canwh = tabex(c.yvswh, c.xvsht, s.vstage, 10)
     elif phase == Phase.INTEGR:
         c.hwtem = 0.0
         for i in range(1, 24 + 1):
-            c.hwtem = single(c.hwtem + single(tabex(c.yhwtem, c.xhwtem, s.tgro[i], 5)))
+            c.hwtem = single(c.hwtem + tabex(c.yhwtem, c.xhwtem, s.tgro[i], 5))
         c.hwtem = single(c.hwtem / 24)
-        c.parnod = single(s.par * single(exp(single(-s.kcan * single(single(0.3) * s.xlai)))))
-        c.hpar = single(tabex(c.yhwpar, c.xhwpar, c.parnod, 8))
-        c.wpar = single(tabex(c.yhwpar, c.xhwpar, s.par, 8))
+        c.parnod = single(s.par * exp(-s.kcan * single(single(0.3) * s.xlai)))
+        c.hpar = tabex(c.yhwpar, c.xhwpar, c.parnod, 8)
+        c.wpar = tabex(c.yhwpar, c.xhwpar, s.par, 8)
         c.nhgt = min(c.nhgt, single(1.4))
         c.hnhgt = max(single(0.1), single(1.0 - single(single(1.0 - s.nstres) * c.nhgt)))
         c.cumnht = single(single(0.75 * c.cumnht) + single(0.25 * c.hnhgt))
@@ -268,10 +268,7 @@ def canopy(s: State, phase: Phase | int) -> None:
             single(
                 single(
                     single(
-                        single(
-                            single(s.rvstge * single(tabex(c.yvsht, c.xvsht, s.vstage, 10)))
-                            * c.hwtem
-                        )
+                        single(single(s.rvstge * tabex(c.yvsht, c.xvsht, s.vstage, 10)) * c.hwtem)
                         * s.turfac
                     )
                     * c.hpar
@@ -281,15 +278,13 @@ def canopy(s: State, phase: Phase | int) -> None:
             * c.cumnht
         )
         s.canht = single(s.canht + c.rcanht)
-        s.canht = max(s.canht, single(tabex(c.yvsht, c.xvsht, 0.0, 10)))
+        s.canht = max(s.canht, tabex(c.yvsht, c.xvsht, 0.0, 10))
         c.rcanwh = single(
             single(
                 single(
                     single(
                         single(
-                            single(
-                                max(0.0, s.rvstge) * single(tabex(c.yvswh, c.xvsht, s.vstage, 10))
-                            )
+                            single(max(0.0, s.rvstge) * tabex(c.yvswh, c.xvsht, s.vstage, 10))
                             * c.hwtem
                         )
                         * s.turfac
@@ -301,5 +296,5 @@ def canopy(s: State, phase: Phase | int) -> None:
             * c.cumnht
         )
         s.canwh = single(s.canwh + c.rcanwh)
-        s.canwh = max(s.canwh, single(tabex(c.yvswh, c.xvsht, 0.0, 10)))
+        s.canwh = max(s.canwh, tabex(c.yvswh, c.xvsht, 0.0, 10))
         s.canwh = min(s.canwh, s.rowspc)
