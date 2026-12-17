@@ -937,9 +937,10 @@ class Land:
         self.yrend = -99  # Last day of the season, once it is known
         # What CER_Output (CSCER) keeps from one run of the session to the next
         self.cer_memory = getattr(previous, "cer_memory", None) or CerOutputMemory()
+        # The CSCER module survives intervening runs of other crop models.
+        self._cscer_state = previous._cscer_state if previous is not None else None
         self._init_plant()
-        if previous is not None:
-            self._carry_crop(previous.plant)
+        self._carry_crop(previous.plant if previous is not None else None)
 
         self.tsomc_init = 0.0  # Carbon in the humus when the season starts, kg/ha
         self.co2enc = 0.0  # Net CO2 emitted since then, estimated from that carbon, kg C/ha
@@ -1107,6 +1108,9 @@ class Land:
                 fertilizer=experiment.fertilizer(trt.mf),
                 soilprop=self.soilprop,
                 yrsim=self.yrsim,
+                # CER_Init reads YEARSIM from the date of RUNINIT. In a sequence
+                # this is the last day of the preceding run, before SEASINIT.
+                runinit_yrdoy=self.control.yrdoy if self.control.rnmode == "Q" else self.yrsim,
                 yrplt=self.yrplt,
                 iswwat=self.iswwat,
                 iswnit=iswnit,
@@ -1217,7 +1221,7 @@ class Land:
             # of the root zone of the last immobilization that had P to take (PFracRts).
             self.soilpi.pfracrts = previous.soilpi.pfracrts
 
-    def _carry_crop(self, old: Plant, season: bool = False) -> None:
+    def _carry_crop(self, old: Plant | None, season: bool = False) -> None:
         """Take from the crop model of the run before what it keeps from one run to the next.
 
         CSCER keeps the variables of its module that its initialization does not set (see
@@ -1225,11 +1229,13 @@ class Land:
         that the crop of the run before left, for example its cold hardening. ``season`` is a
         season of a seasonal run after the first, which no ``RUNINIT`` precedes.
         """
-        if self.plant.crgro is not None and old.crgro is not None:
+        if self.plant.crgro is not None and old is not None and old.crgro is not None:
             self.plant.crgro.carry_over(old.crgro, season)
-        new_cscer, old_cscer = self.plant.cscer, old.cscer
-        if new_cscer is not None and old_cscer is not None:
-            new_cscer.state = cscer_carry_over(old_cscer.state, new_cscer.state, season)
+        cscer = self.plant.cscer
+        if cscer is not None:
+            if self._cscer_state is not None:
+                cscer.state = cscer_carry_over(self._cscer_state, cscer.state, season)
+            self._cscer_state = cscer.state
 
     def start_season(self) -> None:
         """Start a season after the first of a seasonal run (``MULTI`` > 1).

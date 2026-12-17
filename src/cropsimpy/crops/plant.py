@@ -126,6 +126,7 @@ class PlantSetup:
     rootsoilvol: RootSoilVol | None = None
     # The outputs of the plant P model (cropsimpy.crops.plantp.OpPlantP), if asked for
     plantp_outputs: OpPlantP | None = None
+    runinit_yrdoy: int | None = None  # CSCER reads YEARDOY at RUNINIT
 
 
 @dataclass
@@ -306,7 +307,7 @@ class Plant:
                     cultivar=setup.cultivar,
                     ecotype=setup.ecotype,
                     species=setup.species,
-                    yeardoy=setup.yrsim,
+                    yeardoy=setup.runinit_yrdoy or setup.yrsim,
                     ppop=planting.ppop,
                     pldp=planting.pldp,
                     # CER_Init reads the original PDATE and HDATE together.
