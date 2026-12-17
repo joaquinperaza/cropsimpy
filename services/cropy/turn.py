@@ -692,7 +692,8 @@ class Turn:
         if not self.agent or len(calls) > 5 or self.calls + len(calls) > 80:
             raise Rejected(422, "Too many simultaneous actions. Try a smaller task.")
         valid = set(tools)
-        normalized = []
+        normalized, pending = [], []
+        intent = self.task
         for call in calls:
             function = call.get("function", {})
             name = function.get("name")
@@ -703,12 +704,13 @@ class Turn:
                     raise ValueError
             except (KeyError, TypeError, ValueError):
                 raise Rejected(422, "Cropy requested an invalid tool call. Ask for one action at a time.") from None
-            if not self.task and args.get("intent") in ("create_script", "create", "edit_active", "edit", "run", "inspect"):
-                self.task = args["intent"]
+            if not intent and args.get("intent") in ("create_script", "create", "edit_active", "edit", "run", "inspect"):
+                intent = args["intent"]
             call_id = "call_" + secrets.token_hex(8)
-            self.pending.append({"id": call_id, "name": name, "args": args})
+            pending.append({"id": call_id, "name": name, "args": args})
             normalized.append({"type": "function", "id": call_id,
                                "function": {"name": name, "arguments": compact(args)}})
+        self.task, self.pending = intent, pending
         self.calls += len(calls)
         step = {"role": "assistant", "content": "", "tool_calls": normalized}
         if self.native_calls:
@@ -730,7 +732,26 @@ class Turn:
             params["response_format"] = {"type": "json_object"}
         for short in (False, True):
             try:
-                answer = choice(gpu.chat(dict(params, messages=self.messages(short))))
+                messages = self.messages(short)
+                if self.native_calls and self.agent:
+                    # Permissions change after saves and diagnostic probes. A
+                    # historical call is never permission to use that tool now.
+                    messages[0]["content"] += (
+                        "\nOnly these tools are available this round: " + (", ".join(tools) or "none") + ".")
+                    if (self.task == "create_script" and "write_file" in tools
+                            and "run_python" not in tools and "run_file" not in tools):
+                        messages[0]["content"] += (
+                            " Diagnostics are closed. Use SDK lookups for missing facts and write_file "
+                            "to save the complete script. run_file becomes available after saving.")
+                answer = choice(gpu.chat(dict(params, messages=messages)))
+                if self.native_calls and self.agent and any(
+                        c["function"]["name"] not in tools for c in answer.get("tool_calls", [])):
+                    # Discard the entire unexecuted batch. Regenerate once from
+                    # the same signed history, without replaying any IDE action.
+                    corrected = dict(messages[0], content=messages[0]["content"] +
+                                     "\nYour proposed batch used an unavailable tool. Nothing ran. "
+                                     "Choose one of the current tools or answer from existing evidence.")
+                    answer = choice(gpu.chat(dict(params, messages=[corrected, *messages[1:]])))
                 break
             except GPUContextError:
                 if short:

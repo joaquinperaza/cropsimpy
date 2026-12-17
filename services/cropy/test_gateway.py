@@ -208,6 +208,34 @@ class TestGateway(unittest.TestCase):
         self.assertEqual(messages[-1]["tool_call_id"], call["id"])
         self.assertFalse(self.gateway.turns)
 
+    def test_gemini_can_recover_from_a_tool_no_longer_offered(self):
+        self.gpu.provider = "gemini"
+        turn = Turn(dict(ASK, agent=True), self.policy, PROFILE)
+        turn.task = "create_script"
+        stale = tool("run_python", code="not authorized")
+        proposed = tool()
+        proposed["choices"][0]["message"]["gemini_parts"] = [
+            {"functionCall": {"name": "list_files", "args": {}}, "thoughtSignature": "valid"}]
+        self.gpu.chat.side_effect = [stale, proposed]
+        turn.profile = dict(PROFILE, tools={"list_files": {}, "write_file": {}})
+        reply = turn.reply(self.gpu, ["list_files", "write_file"])
+        self.assertEqual([c["name"] for c in reply["calls"]], SCHEMA)
+        self.assertEqual(turn.calls, 1)
+        self.assertNotIn("not authorized", json.dumps(turn.steps))
+        self.assertIn("Diagnostics are closed", self.gpu.chat.call_args_list[0].args[0]["messages"][0]["content"])
+        self.assertIn("unavailable tool", self.gpu.chat.call_args.args[0]["messages"][0]["content"])
+
+        # A second invalid proposal must fail closed, without continuing indefinitely.
+        turn = Turn(dict(ASK, agent=True), self.policy, PROFILE)
+        mixed = answer(calls=[{"function": {"name": "list_files", "arguments": {"intent": "edit"}}},
+                              {"function": {"name": "run_python", "arguments": {}}}])
+        self.gpu.chat.side_effect = [stale, mixed]
+        with self.assertRaises(Rejected):
+            turn.reply(self.gpu, SCHEMA)
+        self.assertFalse(turn.pending)
+        self.assertIsNone(turn.task)
+        self.assertEqual(self.gpu.chat.call_count, 4)
+
     def test_gemini_signed_tool_rounds_stay_on_the_server(self):
         def generated(parts):
             return 200, None, json.dumps({"candidates": [{"content": {"parts": parts}}]}).encode()
