@@ -158,9 +158,10 @@ through Cloudflare. You can ask a question without an account or a personal API 
 Complete the Cloudflare Turnstile check if prompted. A verified session lasts
 30 minutes. Your browser may ask you to verify again.
 
-When the service uses Google Gemini, Cropy forwards the request to Google.
-The API key stays on the server. The IDE uses the same connection when the
-service changes providers.
+Cropy uses Google ADK to coordinate the conversation and sends requests to
+Google Gemini. Routine tasks use Flash-Lite. For more complex analyses, such
+as finding a threshold across a full historical series, Cropy can select Flash
+for the task. API keys stay on the server. The IDE runs Python in your browser.
 
 In **Agent**, Cropy can search the Python API that ships with your IDE.
 Expand **Search SDK** in the chat to see the matching classes and functions.

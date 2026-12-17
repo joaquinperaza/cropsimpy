@@ -16,7 +16,7 @@ from urllib.parse import urlencode
 from gpu import GPUBusy, GPUError
 from policy import Policy, Rejected
 from server import Gateway
-from gemini import DEFAULT_MODEL, Gemini, GeminiQuota
+from gemini import ADVANCED_MODEL, DEFAULT_MODEL, GeminiQuota
 
 IDE = "cropsimpy.agronomia.uy"
 ORIGIN = "https://" + IDE
@@ -249,7 +249,9 @@ class App:
 def configured_provider():
     """Read the server-only credential file once at API startup."""
     keys = (KEYS / "gemini").read_text(encoding="ascii")
-    client = Gemini(keys, model=os.environ.get("CROPY_GEMINI_MODEL") or DEFAULT_MODEL)
+    from adk_agent import HostedAgent
+    client = HostedAgent(keys, os.environ.get("CROPY_GEMINI_MODEL") or DEFAULT_MODEL,
+                         os.environ.get("CROPY_GEMINI_ADVANCED_MODEL") or ADVANCED_MODEL)
     if client.status()["state"] != "ready":
         raise RuntimeError("Configure at least one Gemini credential before starting Cropy.")
     return client

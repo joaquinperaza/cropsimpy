@@ -105,6 +105,11 @@ export async function runAgent({ keys, mcp, payload, signal, onTool, onSaved, ac
     const path = name === "copy_example" ? args.destination : args.path;
     const script = typeof path === "string" && /\.py$/i.test(path);
     const newFileTask = keys.qwen && (intent === "create_script" || (intent === "create" && script));
+    // Running an unrelated starter or pre-existing file cannot verify a new analysis.
+    if (keys.qwen && intent === "create_script" && name === "run_file" && !newScripts.has(path)) {
+      return { ok: false, error: "Fix and verify the Python script created for this request. " +
+        "Use run_file only on one of these paths: " + JSON.stringify([...newScripts]) };
+    }
     const creating = newFileTask && script && !newScripts.has(path);
     if (newFileTask && edits.has(name) &&
         ((activePath && path === activePath) || (creating && (name === "replace_text" || revisions.has(path))))) {

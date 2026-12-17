@@ -27,12 +27,18 @@ async function loadIndex(runtime) {
 
 // Normalize both the query and the index. Each row is one concept, so e.g.
 // "sowing siembra planting" doesn't triple the score of a single hit.
+const cropWords = [
+  "crop crops cultivo cultivos", "wheat trigo", "soybean soybeans soy soja soya",
+  "maize corn maiz", "barley cebada", "canola rapeseed colza", "fallow barbecho",
+];
+const cropTerms = new Set(cropWords.map(row => row.split(" ")[0]));
 const concepts = new Map();
 for (const row of [
   "rotation rotations sequence sequences rotacion rotaciones secuencia secuencias rotar",
   "previous preceding predecessor predecessors antecesor antecesores anterior anteriores previo previos previa previas precedente precedentes",
-  "crop crops cultivo cultivos", "wheat trigo", "soybean soybeans soy soja soya",
-  "maize corn maiz", "barley cebada", "canola rapeseed colza", "fallow barbecho",
+  ...cropWords,
+  "after despues tras luego seguido seguida siguen sigue follows followed following",
+  "next siguiente siguientes subsequent",
   "experiment experiments ensayo ensayos experimento experimentos", "treatment treatments tratamiento tratamientos",
   "simulate simulation simulations simular simulacion simulaciones", "season seasons seasonal temporada temporadas campana campanas zafra zafras",
   "planting sowing sow sembrar siembra siembras", "date dates fecha fechas", "harvest cosecha cosechas",
@@ -59,7 +65,7 @@ for (const row of [
   "irrigation irrigations irrigate irrigated riego riegos regar regado", "rainfed dryland secano",
   "water agua hidrico hidrica", "available disponible disponibles aprovechable", "capacity capacidad", "soil soils suelo suelos", "layer layers capa capas",
   "profile profiles perfil perfiles", "residue residues rastrojo rastrojos residuo residuos",
-  "cultivar cultivars variety variedad variedades cultivares", "genotype genotypes genotipo genotipos",
+  "cultivar cultivars variety varieties variedad variedades cultivares", "genotype genotypes genotipo genotipos",
   "change changes modify edit editing editar edicion modificar cambiar ajustar", "read leer importar import cargar",
   "write save export exportar exporta escribir guardar", "file files archivo archivos",
   "example examples ejemplo ejemplos", "format formats formato formatos", "plot plots grafico graficos graficar",
@@ -106,7 +112,16 @@ function termsFor(query) {
   // Keep qualified names intact. An unknown member must not silently match its class.
   const raw = (fold(query).replace(/\b(?:scripts|data)\//g, "").match(/\w+(?:[.#]\w+)*/g) ?? [])
     .filter(t => (t.length > 1 || t === "n") && !skip.has(t));
-  return { raw, terms: [...new Set(raw.map(queryConcept))] };
+  const tokens = raw.map(queryConcept);
+  const terms = new Set(tokens);
+  // A connector should refer to a crop, not to a date or operation such
+  // as applying fertilizer after planting. Spanish also allows a trailing adjective.
+  if (tokens.filter(t => cropTerms.has(t)).length > 1 && tokens.some((term, i) => {
+    if (["after", "next", "previous"].includes(term) && cropTerms.has(tokens[i + 1])) return true;
+    return raw[i] === "siguiente" && cropTerms.has(tokens[i - 1]) &&
+      !["year", "season", "date", "week", "planting", "harvest"].includes(tokens[i + 1]);
+  })) terms.add("rotation");
+  return { raw, terms: [...terms] };
 }
 
 export function sdkTerms(query) {

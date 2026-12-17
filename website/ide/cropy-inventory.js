@@ -105,8 +105,8 @@ function experimentSummary(path, head, profiles, catalogs, partial) {
       if (file.split("/").at(-1).toUpperCase().startsWith(crop.toUpperCase()) && codes.has(id)) files.push(file);
     }
   }
-  return [path, site, cultivars.length && "crop/cultivar_id=" +
-    compact(cultivars.map(([, crop, id]) => crop + "/" + id)), date && "first PDATE " + date,
+  return [path, site, cultivars.length &&
+    compact(cultivars.map(([, crop, id]) => "crop=" + crop + " cultivar_id=" + id)), date && "first PDATE " + date,
     ids.length && "treatments=" + compact(ids), station && "WSTA=" + station,
     soils && "ID_SOIL=" + soils, files.length && "CUL=" + compact(files), partial && "(partial)"].filter(Boolean).join(" ");
 }

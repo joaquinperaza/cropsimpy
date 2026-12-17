@@ -1,9 +1,21 @@
 # Cropy with Google Gemini
 
 The Web IDE sends requests through the existing Cloudflare Tunnel to the
-Debian API. The API calls Gemini’s `generateContent` REST endpoint directly.
-It needs no GPU, model weights or Google ADK. The IDE runs the MCP tools and
-Python. The server has no workspace mount or executor for user code.
+Debian API. Google ADK runs the agent on the server. The IDE runs the MCP
+tools and Python. The server has no workspace mount or executor for user code.
+
+The existing topic check also identifies tasks that need the full historical
+record, a target search, a complex algorithm or a response comparison
+across groups. These agent tasks use Gemini
+3.8 Flash. Chat and routine tasks use Gemini 3.5 Flash-Lite. The server chooses
+once per request and keeps the same model through all its tool calls.
+
+An ADK `Runner` uses trusted tool schemas from the IDE build. Each workspace
+operation is a deferred tool. The caller must return the matching results in
+order. Cropy rebuilds a temporary ADK session from complete, bounded groups of
+approved messages and results, so a retry cannot repeat an earlier edit. ADK
+uses a custom model adapter to preserve signed Gemini parts, rate limits, key
+rotation and cancellation through the existing restricted network path.
 
 The Compose project publishes no host ports. The API runs as UID 10001,
 GID 1001 on internal networks. Its only outbound route is the `verify` proxy,
@@ -29,7 +41,7 @@ runtime files. Preserve `~/cropy/config` and the `cropy_state` volume on updates
   node export-profile.mjs > cropy-profile.json
   ssh "$HOST" 'umask 077 && mkdir -p ~/cropy && chmod 700 ~/cropy'
   scp .dockerignore Dockerfile compose.yaml verify.conf cropy cropy-profile.json \
-    gemini.py gpu.py worker.py turn.py policy.py server.py public_api.py smoke.py "$HOST:cropy/"
+    requirements.lock adk_agent.py gemini.py gpu.py worker.py turn.py policy.py server.py public_api.py smoke.py "$HOST:cropy/"
   ssh "$HOST" 'cd ~/cropy && chmod 700 cropy && ./cropy preparar'
 )
 ```
@@ -52,8 +64,9 @@ changes while the API is running, the command recreates just the API to
 reload the file. Wait for active tasks to finish before adding keys.
 Keep credentials out of shell arguments, images, Git and the Web IDE bundle.
 
-The public API requires at least one key. Set `CROPY_GEMINI_MODEL` in the
-Compose environment to override the default in `compose.yaml`. On HTTP 429,
+The public API requires at least one key. Set `CROPY_GEMINI_MODEL`
+and `CROPY_GEMINI_ADVANCED_MODEL` in the Compose environment to override
+the two defaults. Use the same name for both to run a single model. On HTTP 429,
 Cropy pauses that key for Google's requested delay (60 seconds by default)
 and tries the next available key. If all usable keys are paused, the IDE
 receives HTTP 429 and `Retry-After`. Keys from the same Google project share
@@ -154,9 +167,10 @@ python3 -B services/cropy/preview.py "$RUNTIME" --ssh "$HOST" --installed --open
 Ctrl+C ends the preview. The worker unloads idle weights after 30 seconds.
 Stop it on Debian with `docker compose --profile local stop gpu`.
 
-## Offline tests
+## Tests with simulated provider responses
 
 ```sh
-(cd services/cropy && python3 -B -m unittest discover -v)
+# In a Python 3.13 environment for the API
+(cd services/cropy && python3 -m pip install -r requirements.in && python3 -B -m unittest discover -v)
 node --test website/test_qwen.mjs website/test_cropy_reference.mjs
 ```

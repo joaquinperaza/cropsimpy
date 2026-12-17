@@ -458,6 +458,7 @@ def _review_script(text):
     bindings, objects = {}, {}
     writes = Counter()
     dynamic = set()
+    protected, sessions = {}, set()
     for node in nodes:
         if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
             writes[node.id] += 1
@@ -465,6 +466,8 @@ def _review_script(text):
             writes[node.arg] += 1
         elif isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
             writes[node.name] += 1
+        elif isinstance(node, (ast.Try, ast.TryStar)):
+            protected.update((handler, node.body) for handler in node.handlers)
         elif isinstance(node, ast.ExceptHandler) and node.name:
             writes[node.name] += 1
         elif isinstance(node, (ast.ImportFrom, ast.Import)):
@@ -491,31 +494,104 @@ def _review_script(text):
             return model(node.value, depth + 1) + "." + node.attr
         return ""
 
-    def reader_issue(call):
-        # Only direct calls on a known imported class have a reliable signature.
+    def signature_issue(call):
+        # Only direct constructors and class readers have a reliable signature.
         # AST arguments serve as placeholders; never resolve their values.
         fn = call.func
-        if (not isinstance(fn, ast.Attribute) or not fn.attr.startswith("from_")
-                or fn.attr in dynamic or None in dynamic
-                or any(isinstance(arg, ast.Starred) for arg in call.args)
+        if (None in dynamic or any(isinstance(arg, ast.Starred) for arg in call.args)
                 or any(kw.arg is None for kw in call.keywords)):
             return
-        cls = models.get(model(fn.value))
-        if cls is None:
-            return
-        reader = inspect.getattr_static(cls, fn.attr, None)
-        if not isinstance(reader, (classmethod, staticmethod)):
+        target = models.get(model(fn))
+        if target is not None:
+            if dynamic.intersection({"__init__", "__new__", "__signature__"}):
+                return
+            name = target.__name__
+        elif isinstance(fn, ast.Attribute) and fn.attr.startswith("from_") and fn.attr not in dynamic:
+            cls = models.get(model(fn.value))
+            if cls is None or not isinstance(inspect.getattr_static(cls, fn.attr, None),
+                                             (classmethod, staticmethod)):
+                return
+            target = getattr(cls, fn.attr)
+            name = f"{cls.__name__}.{fn.attr}"
+        else:
             return
         try:
-            sig = inspect.signature(getattr(cls, fn.attr))
+            sig = inspect.signature(target)
         except (TypeError, ValueError):
             return
         try:
             sig.bind(*call.args, **{kw.arg: kw.value for kw in call.keywords})
         except TypeError as error:
             params = [p.replace(annotation=inspect.Parameter.empty) for p in sig.parameters.values()]
-            expected = sig.replace(parameters=params, return_annotation=inspect.Signature.empty)
-            return f"Line {call.lineno}: {cls.__name__}.{fn.attr}{expected}: {str(error)[:160]}."
+            expected = str(sig.replace(parameters=params, return_annotation=inspect.Signature.empty))
+            if len(expected) > 200:
+                expected = expected[:196] + "...)"
+            return f"Line {call.lineno}: {name}{expected}: {str(error)[:160]}."
+
+    session_class = "cropsimpy.core.session.Session"
+    simulations = {
+        "cropsimpy.core.simulation.simulate", session_class + ".run",
+        "cropsimpy.core.session.simulate_forecast", "cropsimpy.core.session.simulate_seasons",
+        "cropsimpy.core.session.simulate_sequence", "cropsimpy.core.session.simulate_treatments",
+    }
+
+    def session_instance(value):
+        return isinstance(value, ast.Call) and model(value.func) == session_class
+
+    def simulation_value(value, results):
+        # Follow direct result access (including .summary.get and session.run()[i]).
+        # A reference in an unrelated call, lazy function or nested scope is insufficient.
+        while isinstance(value, (ast.Attribute, ast.Subscript, ast.Call)):
+            if isinstance(value, ast.Call):
+                fn = value.func
+                if model(fn) in simulations:
+                    return True
+                if (isinstance(fn, ast.Name) and fn.id in {"float", "int", "round"}
+                        and not writes[fn.id] and value.args):
+                    value = value.args[0]
+                    continue
+                if not isinstance(fn, ast.Attribute):
+                    return False
+                owner = fn.value
+                if fn.attr == "run" and "run" not in dynamic and (
+                        session_instance(owner) or isinstance(owner, ast.Name) and owner.id in sessions):
+                    return True
+                value = owner
+            else:
+                value = value.value
+        return isinstance(value, ast.Name) and value.id in results
+
+    def destinations(stmt):
+        if isinstance(stmt, ast.Return):
+            return {None}  # A return in both branches is also a replacement.
+        if isinstance(stmt, (ast.Assign, ast.AnnAssign)):
+            targets = stmt.targets if isinstance(stmt, ast.Assign) else [stmt.target]
+            return {t.id for t in targets if isinstance(t, ast.Name)}
+        return set()
+
+    def masks_simulation(handler):
+        # Only a plain numeric fallback is unambiguous. Reporting the failure,
+        # marking the run as failed or propagating the exception is allowed.
+        zeros = set()
+        for stmt in handler.body:
+            if isinstance(stmt, ast.Pass):
+                continue
+            names = destinations(stmt)
+            if not names or not isinstance(stmt.value, ast.Constant):
+                return False
+            if type(stmt.value.value) not in (int, float) or stmt.value.value != 0:
+                return False
+            zeros.update(names)
+        if not zeros:
+            return False
+        results = set()
+        for stmt in protected[handler]:
+            names = destinations(stmt)
+            if names and simulation_value(stmt.value, results):
+                results.update(names)
+            else:
+                results.difference_update(names)
+        return not zeros.isdisjoint(results)
 
     def record(hint):
         if type(None) in get_args(hint):
@@ -564,8 +640,11 @@ def _review_script(text):
             if broad and all(isinstance(s, (ast.Pass, ast.Continue)) for s in node.body):
                 issues.append(f"Line {node.lineno}: do not silently discard errors. "
                               "Report the affected input and error or let it propagate.")
+            elif None not in dynamic and masks_simulation(node):
+                issues.append(f"Line {node.lineno}: do not replace a failed simulation with zero. "
+                              "Report the error and mark the result as missing, or let it propagate.")
         elif isinstance(node, ast.Call):
-            if issue := reader_issue(node):
+            if issue := signature_issue(node):
                 issues.append(issue)
         elif isinstance(node, (ast.Assign, ast.AnnAssign, ast.For)):
             targets = node.targets if isinstance(node, ast.Assign) else [node.target]
@@ -577,6 +656,8 @@ def _review_script(text):
                     if get_origin(seq) is list:
                         objects[target.id] = record(get_args(seq)[0])
                 else:
+                    if session_instance(node.value):
+                        sessions.add(target.id)
                     objects[target.id] = infer(node.value)
         elif (isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Load)
               and not node.attr.startswith("_") and node.attr not in dynamic and None not in dynamic):

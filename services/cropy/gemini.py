@@ -12,7 +12,8 @@ import time
 
 from gpu import GPUBusy, GPUContextError, GPUError
 
-DEFAULT_MODEL = "gemini-3.1-flash-lite"
+DEFAULT_MODEL = "gemini-3.5-flash-lite"
+ADVANCED_MODEL = "gemini-3.8-flash"
 REQUEST_LIMIT = 8 * 1024 * 1024
 REPLY_LIMIT = 512 * 1024
 AUTH_COOLDOWN = 3600
@@ -94,12 +95,13 @@ def _input_parts(content):
 
 def _generate(body, model):
     """Translate the gateway's private transcript into generateContent parts."""
-    contents = []
+    contents = body.get("adk_contents", [])
     limit = body["max_tokens"]
     config = {"maxOutputTokens": max(128, limit)}
     if model.startswith("gemini-3") and "flash" in model:
-        config["thinkingConfig"] = {"thinkingLevel": "LOW" if body.get("tools") else "MINIMAL"}
+        config["thinkingConfig"] = {"thinkingLevel": "LOW" if (body.get("tools") or model.startswith(("gemini-3.8-", "gemini-3.5-"))) else "MINIMAL"}
     if limit <= 6:  # A short IN/OUT classification.
+        config["maxOutputTokens"] = 1024
         config["temperature"] = 0
         if model.startswith("gemini-2.5-flash"):
             config["thinkingConfig"] = {"thinkingBudget": 0}
@@ -115,6 +117,9 @@ def _generate(body, model):
             declarations.append({"name": fn["name"], "description": fn["description"],
                                  "parametersJsonSchema": fn["parameters"]})
         request["tools"] = [{"functionDeclarations": declarations}]
+        if "adk_contents" in body and model.startswith(("gemini-3.8-", "gemini-3.5-")):
+            # Dynamic IDE permissions can remove a previously used tool.
+            request["toolConfig"] = {"functionCallingConfig": {"mode": "VALIDATED"}}
 
     pending = {}
     for msg in body["messages"]:

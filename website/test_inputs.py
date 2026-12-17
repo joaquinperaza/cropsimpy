@@ -75,6 +75,30 @@ class TestReviewScript(unittest.TestCase):
             self.assertIn(f"Line {line}", issue)
             self.assertIn(signature, issue)
 
+    def test_sdk_constructor_signatures_follow_the_installed_dataclasses(self):
+        issues = self.review(
+            "from cropsimpy.management import Fertilizer\n"
+            "import cropsimpy.weather as met\n"
+            "Fertilizer()\n"
+            "met.WeatherDay()\n"
+            "Fertilizer(1, level=2)\n"
+        )
+        self.assertEqual(len(issues), 3)
+        self.assertIn("Line 3: Fertilizer(level", issues[0])
+        self.assertIn("'level'", issues[0])
+        self.assertIn("Line 4: WeatherDay(date", issues[1])
+        self.assertIn("Line 5: Fertilizer(", issues[2])
+        self.assertEqual(self.review(
+            "from cropsimpy.management import Fertilizer as F, FertilizerApplication\n"
+            "F(1)\nF(level=n, applications=[FertilizerApplication()])\n"
+            "F(*args)\nF(**options)\n"
+        ), [])
+        self.assertEqual(self.review(
+            "from cropsimpy.management import Fertilizer\n"
+            "Fertilizer = custom_factory\nFertilizer()\n"
+            "from other import WeatherDay\nWeatherDay()\n"
+        ), [])
+
     def test_reader_review_leaves_dynamic_calls_and_user_symbols_alone(self):
         self.assertEqual(self.review(
             "from cropsimpy.crops.genotype import Species, Cultivar, Ecotype\n"
@@ -110,6 +134,67 @@ class TestReviewScript(unittest.TestCase):
         self.assertEqual(len(issues), 2)
         self.assertIn("Line 6", issues[0])
         self.assertIn("Line 8", issues[1])
+
+    def test_silent_zero_in_place_of_a_simulation_result_is_reported(self):
+        issues = self.review(
+            "from cropsimpy.core.simulation import simulate as run\n"
+            "try:\n"
+            "    result = run(**inputs)\n"
+            "    hwam = result.summary.get('HWAM', 0.0)\n"
+            "except Exception as err:\n"
+            "    hwam = 0.0\n"
+        )
+        self.assertEqual(len(issues), 1)
+        self.assertIn("Line 5", issues[0])
+        self.assertIn("failed simulation", issues[0])
+        self.assertIn("zero", issues[0])
+
+    def test_session_run_results_and_return_values_are_tracked(self):
+        code = (
+            "import cropsimpy.core.session as driver\n"
+            "session = driver.Session('Q')\n"
+            "try:\n"
+            "    results = session.run(trial, 1, **inputs)\n"
+            "    mass = float(results[0].summary['HWAM'])\n"
+            "except ValueError: mass = 0\n"
+            "def calculate():\n"
+            "    try: return driver.Session().run(**inputs)[0].summary['HWAM']\n"
+            "    except: return 0.0\n"
+        )
+        issues = self.review(code)
+        self.assertEqual(len(issues), 2)
+        self.assertIn("Line 6", issues[0])
+        self.assertIn("Line 9", issues[1])
+
+    def test_explicit_failures_and_unrelated_defaults_are_allowed(self):
+        prefix = (
+            "from cropsimpy.core.simulation import simulate\n"
+            "try:\n"
+            "    result = simulate(**inputs)\n"
+            "    mass = result.summary['HWAM']\n"
+            "except Exception as err:\n"
+        )
+        for action in ("mass = None", "mass = float('nan')", "print(err); mass = 0",
+                       "mass = 0; raise", "mass = 0; errors.append(err)", "count = 0"):
+            with self.subTest(action=action):
+                self.assertEqual(self.review(prefix + "    " + action), [])
+        self.assertEqual(self.review(
+            "from cropsimpy.core.simulation import simulate\n"
+            "try: number = parse('simulate(**inputs)')\n"
+            "except Exception: number = 0\n"
+            "try: value = other.run(**inputs)\n"
+            "except Exception: value = 0\n"
+            "try: result = simulate(**inputs); value = parse(raw)\n"
+            "except Exception: value = 0\n"
+            "try: callback = lambda: simulate(**inputs)\n"
+            "except Exception: callback = 0\n"
+        ), [])
+        self.assertEqual(self.review(
+            "from cropsimpy.core.simulation import simulate\n"
+            "def local(simulate):\n"
+            "    try: return simulate()\n"
+            "    except Exception: return 0\n"
+        ), [])
 
     def test_no_execution_or_dynamic_import_and_only_known_objects(self):
         with tempfile.TemporaryDirectory() as folder:

@@ -126,6 +126,28 @@ test("SDK discovery separates exact imports, fields and return types from exampl
   await assert.rejects(inspect(""), /exact SDK/);
 });
 
+test("ordered crops surface a sequence, unlike crop comparisons and dates of operations", async t => {
+  mockFetch(t);
+  const guide = question => sdkContext({ question, agent: true }, runtime);
+  for (const question of [
+    "Iniciá el suelo con soja o maíz y compará el rendimeinto del trigo siguiente con igual manejo",
+    "cebada después de colza", "barley followed by soybean", "wheat after maize",
+  ]) {
+    const { results } = await searchSdk({ query: question, limit: 3 }, runtime);
+    assert.ok(results.some(r => r.symbol === "simulate_sequence"), question);
+    const sdk = await guide(question);
+    assert.match(sdk, /from cropsimpy\.core\.session import (simulate_sequence|Session)/, question);
+    assert.ok(sdk.length <= 4000);
+  }
+  for (const question of [
+    "Compará rendimientos de soja y maíz en el mismo suelo",
+    "Riego de trigo y cebada la siguiente semana", "barley and canola next year",
+    "Trigo y maíz con nitrógeno 20 días después de la siembra",
+  ]) {
+    assert.doesNotMatch(await guide(question), /simulate_sequence|Session\(/, question);
+  }
+});
+
 test("retrieval keeps named SDK methods first in a crowded query", async t => {
   mockFetch(t);
   const { files } = workspace(t);
@@ -311,4 +333,26 @@ test("the build indexes documented arithmetic and units from package source", as
   assert.doesNotMatch(guide, /sw_avail|swdelts/);
   assert.match(guide, /sdul: .*upper limit/i);
   assert.doesNotMatch(await sdkContext({question:"mm",agent:true}, runtime, files), /Related SDK source/);
+});
+
+test("variety requests get catalog IDs from the installed SDK only for available file pairs", async t => {
+  mockFetch(t);
+  const { files } = workspace(t);
+  const guide = (question, ws = files) => sdkContext({ question, agent: true }, runtime, ws);
+  const wheat = index.entries.find(e => e.crop === "wheat" && e.cultivars?.length);
+  const all = await guide("Compará tres cultivares de cualquier cultivo");
+  assert.ok(all.length <= 4000 && all.includes(wheat.cultivars[0].id));
+  assert.match(all, /cultivar\.eco/);
+  const focused = await guide("Compare wheat varieties and fertilizer");
+  assert.match(focused, /fmcd .*famn .*datetime.date/);
+  assert.match(focused, /result.summary\['NICM'\]/);
+  assert.doesNotMatch(all, /fmcd/);
+  assert.match(focused, /WHCER048\.CUL/);
+  assert.doesNotMatch(focused, /MZCER048\.CUL/);
+  for (const suffix of ["CUL", "ECO"]) {
+    const missing = workspace(t, "data/WHCER048." + suffix);
+    assert.doesNotMatch(await guide("Compare wheat cultivars", missing.files), /WHCER048\.CUL/);
+  }
+  assert.doesNotMatch(await guide("Compare wheat yields"), /Sample cultivar IDs/);
+  assert.doesNotMatch(await sdkContext({ question: "Compare cultivars", agent: false }, runtime, files), /Sample cultivar IDs/);
 });

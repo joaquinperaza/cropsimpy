@@ -1,0 +1,4 @@
+# API image only (CPython 3.13, Linux amd64). From services/cropy, run:
+# uv pip compile --generate-hashes --only-binary :all: --python-version 3.13 --python-platform x86_64-unknown-linux-gnu requirements.in -o requirements.lock
+google-adk==2.17.0
+uvicorn==0.58.0

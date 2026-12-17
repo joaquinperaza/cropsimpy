@@ -448,3 +448,23 @@ test("Gemma can inspect the SDK before creating a script, but must save a real f
   assert.ok(names(3).includes("run_file") && !names(3).includes("run_python"));
   assert.deepEqual(events, ["diagnose", "diagnose", "save", "execute"]);
 });
+
+test("a failed new script cannot be verified by running an unrelated workspace file", async () => {
+  const ran = [];
+  const requests = await qwenSteps({
+    write_file: ({ path }) => ({ path }),
+    run_file({ path }) {
+      ran.push(path);
+      return ran.length === 1 ? { ok: false, error: "Invalid input" } : { ok: true };
+    },
+    replace_text: ({ path }) => ({ path }),
+  }, [
+    call("save", "write_file", { intent: "create_script", path: "study.py", content: "print(x)" }),
+    call("first", "run_file", { path: "study.py" }),
+    call("unrelated", "run_file", { path: "main.py" }),
+    call("fix", "replace_text", { path: "study.py", before: "x", after: "1" }),
+    call("retry", "run_file", { path: "study.py" }),
+  ]);
+  assert.match(responses(requests[3])[0].response.error, /study\.py/);
+  assert.deepEqual(ran, ["study.py", "study.py"]);
+});

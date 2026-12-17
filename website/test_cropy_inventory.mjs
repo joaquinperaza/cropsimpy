@@ -23,7 +23,7 @@ test("real workspace weather endpoints, soil IDs and experiment site are indepen
   assert.match(result, /UYL0 lat\/lon -34,-57 1966-01-01 to 1992-12-31 inputs\/UYLE6601.WTH .*inputs\/UYLE9201.WTH \(27 files\)/);
   assert.ok(result.includes("glob inputs/UYLE*.WTH"));
   assert.match(result, /inputs\/UY.SOL \(69\) WI_PHUY068 Uruguay -33.917,-57.083/);
-  assert.match(result, /somewhere\/test.CNX West nissipping, North Bay, ON crop\/cultivar_id=CN\/CA0001 first PDATE 2012-05-05/);
+  assert.match(result, /somewhere\/test.CNX West nissipping, North Bay, ON crop=CN cultivar_id=CA0001 first PDATE 2012-05-05/);
   assert.doesNotMatch(result, /@PEOPLE|@NOTES|Ottawa|Jing|SLB|TMAX/);
 });
 
@@ -94,7 +94,7 @@ test("FileX metadata joins real soil and cultivar IDs on the visible page only",
     "field/soil.SOL": "*NOTH030003  Soil\n@SITE COUNTRY\n Farm\n",
   });
   const result = workspaceInventory(files, {}, permitted);
-  assert.ok(result.includes("crop/cultivar_id=CN/CA0001"));
+  assert.ok(result.includes("crop=CN cultivar_id=CA0001"));
   assert.match(result, /treatments=1,2,3,4 WSTA=NOTH ID_SOIL=NOTH030003@field\/soil.SOL CUL=field\/CNGRO048.CUL\n/);
   assert.doesNotMatch(result, /Wrong|@PEOPLE|Sim-50N/);
   assert.doesNotMatch(workspaceInventory(files, {prefix:"field/trial"}, permitted), /@field\/soil|CUL=/);

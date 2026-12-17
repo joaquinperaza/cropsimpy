@@ -40,6 +40,29 @@ export async function sdkContext({ question, agent, history = [] }, runtime, wor
   if (agent && (requested.length || terms.has("experiment") || terms.has("simulate") || terms.has("treatment"))) {
     add(await experimentApi(runtime));
   }
+  if (agent && (terms.has("nitrogen") || terms.has("fertilizer"))) {
+    add("For a dose sweep, copy the experiment and reuse experiment.fertilizer(t.mf).applications " +
+      "when present. Account for all events. Each FertilizerApplication uses fmcd (material code), " +
+      "facd (method), fdep (cm), famn (kg N/ha), and fdate (datetime.date) or fday according to management. " +
+      "Check the actual total in result.summary['NICM'].");
+  }
+  // Catalog rows come from this package's CUL/ECO readers at build time.
+  // A matching workspace path may have been edited or replaced after import.
+  if (agent && terms.has("cultivar") && workspace?.isFile) {
+    const catalogs = new Map();
+    for (const e of entries) {
+      if (!e.cultivars?.length || (requested.length && !requested.includes(e.crop))) continue;
+      const cul = e.setup?.match(/from_cul\('([^']+)'/)?.[1];
+      const eco = e.setup?.match(/from_eco\('([^']+)'/)?.[1];
+      if (!cul || !eco || catalogs.has(cul) || !workspace.isFile(cul) || !workspace.isFile(eco)) continue;
+      catalogs.set(cul, e.crop + " " + cul + " " + e.cultivars.map(c => c.id).join(","));
+    }
+    if (catalogs.size) {
+      add("Sample cultivar IDs from bundled catalogs. Verify against current files. " +
+        "For each ID use Cultivar.from_cul(cul_path, id) and Ecotype.from_eco(eco_path, cultivar.eco).");
+      for (const row of catalogs.values()) add(row);
+    }
+  }
   // A nearby example may describe a different location, crop or subset
   // of the available data. Keep it out of the default analysis plan.
   const focus = [...terms].filter(term => !crops.has(term)).join(" ").slice(0, 200);

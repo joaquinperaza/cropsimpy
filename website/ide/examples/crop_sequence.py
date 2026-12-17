@@ -3,8 +3,8 @@
 Change SUMMER to "soybean" to try a different first crop. These US cultivars
 are uncalibrated for this site. The soil starts with assumed water and N
 and the wheat template's straw. The model uses a fallback soil C:N ratio of
-10 in the two deepest layers. This version omits soybean harvest residues,
-so yield differences cannot measure the full effect of the preceding crop.
+10 in the two deepest layers. The wheat run receives water, mineral N and
+harvest residues from the preceding crop.
 """
 
 from copy import deepcopy
@@ -115,5 +115,4 @@ mineral_n = wheat.n_balance["NIADi"]
 assert water == summer.water_balance_summary["SWTD"]
 assert mineral_n == summer.n_balance["NIAD"]
 print(f"Carryover on {restart}: {water:.1f} mm water and {mineral_n:.1f} kg mineral N/ha.")
-if SUMMER == "soybean":
-    print("This version does not transfer soybean harvest residues to wheat.")
+print(f"N in harvest residues from {SUMMER}: {wheat.n_balance['HRNH']:.1f} kg N/ha.")

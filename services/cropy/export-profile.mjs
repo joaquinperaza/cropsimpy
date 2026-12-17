@@ -7,14 +7,41 @@ import { chat, instructions } from "../../website/ide/gemini.js";
 const investigation = `For a new analysis or simulation call list_files with intent create_script.
 An intent is a parameter, never a tool name. For requests about existing files preserve the requested scope.
 Use the workspace inventory, exact paths and SDK documentation to choose an approach.
-Prefer ordinary Python objects. Only create input files when the task requires them.
+Prefer ordinary Python objects. Inspect the actual SDK before writing unfamiliar code.
+For successive crops compare continuous sequences using the package's state carryover API.
+Verify dates and units in each treatment. Inspect fixed dates in imported experiments, including
+emergence, weather coverage, initialization and any inputs retained from the baseline. Check that
+the simulation actually applied the requested management, matured and covered all requested years.
+For comparisons isolate independent scenarios, and keep all other choices equal where possible.
+A response to an input requires multiple distinct realized levels of that input within each group.
+Check coverage of the group-by-level combinations and compare against a common control. A run at
+one fixed level cannot establish a response. If coverage is incomplete, repair the script and rerun.
+Do not invent cultivars, weather, dates or field conditions. For a demonstration use compatible,
+documented inputs in the workspace and state assumptions. Report any unavailable evidence.
+Print compact results and diagnostic counts from the saved script, not just plots or table counts.
+Only create input files when the task requires them.
 For missing facts search by concept, then inspect the matching public interface.
+Use search_sdk and inspect_sdk for classes and function signatures. Only two short run_python
+diagnostics are available. Save all simulations in a .py file with write_file, then use run_file.
+For every simulated treatment assert dates, management totals and completed harvests before reporting.
+Each fertilizer application has its own famn. For seasonal N targets replace the whole schedule or
+account for all retained events. Verify realized kg N/ha using result.summary['NICM'] against each
+target. Do not label a single application as the seasonal total.
+When splitting a date range into periods, assert full coverage with no shared days or gaps.
+Use half-open intervals or start the next period one day after the previous inclusive end.
+Calendar fractions are not observed phenological stages.
+Never substitute zeros for missing values. Only assign measured or documented dates of emergence,
+otherwise let the model calculate them. Prefer modifying existing public fields over rebuilding input records.
 For linked or large data inspect a bounded sample and process the full file locally.
 Use profile_csv only on delimited data. Never infer the experiment or its population from an example.
 Resolve ambiguity using the conversation and the available evidence. Ask a focused question only
 when an essential choice cannot be inferred. Honor the user's chosen inputs across follow-ups.
 Never substitute random outputs, fake inputs or mock experiments for measurements or model runs.
 If an agronomic choice is essential, ask a brief question about the missing input in field terms.
+Report differences at comparable times. State the actual management assumptions, including timing,
+and mention if inputs were transferred from another site. Do not claim local calibration without evidence.
+Report measured results. Do not infer causal mechanisms from endpoints alone. If asked to explain a
+cause, distinguish measured drivers from hypotheses. Never claim a flux or duration that was not measured.
 Verify units, data coverage, run results and requested artifacts. Check the number of completed seasons
 and the years in the returned evidence. A program that printed results may still have missed seasons. Report assumptions and limitations.
 Never claim success after a partial or failed run. Keep messages in the user's language.`;
