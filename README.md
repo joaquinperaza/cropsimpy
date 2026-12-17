@@ -14,10 +14,10 @@ executable, so it needs neither a DSSAT installation nor a Fortran compiler.
 <!-- --8<-- [start:status] -->
 ## Installation
 
-Install [cropsimpy 0.0.3 from PyPI](https://pypi.org/project/cropsimpy/0.0.3/) with Python 3.11 or newer.
+Install [cropsimpy 0.0.4 from PyPI](https://pypi.org/project/cropsimpy/0.0.4/) with Python 3.11 or newer.
 
 ```bash
-python -m pip install cropsimpy==0.0.3
+python -m pip install cropsimpy==0.0.4
 ```
 
 ## Status
@@ -26,9 +26,6 @@ python -m pip install cropsimpy==0.0.3
 
 CROPGRO runs all [189 soybean treatments](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#soybean-seasons) and
 [14 canola treatments](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#canola-seasons) from the original DSSAT inputs.
-
-To run the maize damage and phosphorus features described below, install the
-current checkout with `python -m pip install .`. These features are newer than 0.0.3.
 
 - Reading DSSAT's files into Python objects: experiments (FileX), weather (`.WTH`), climate
   (`.CLI`), soils (`.SOL`), genotypes (`.CUL`, `.ECO`, `.SPE`) and daily outputs (`PlantGro.OUT`
