@@ -328,6 +328,14 @@ model inputs and retain the intermediate rounding steps. Check the installed whe
 `CROPSIMPY_DISABLE_NATIVE=1` before starting Python. A missing extension is supported.
 A broken binary in a platform wheel raises an import error.
 
+The extension holds no crop equations. Phenology, photosynthesis, partitioning and every other
+process of the plant are written in Python only, so changing one never requires C. Besides
+arithmetic, the extension repeats two soil formulas that also exist in Python: the nutrient
+flow between CENTURY pools (`eflow_c` in `cropsimpy/soil/century/decomposition.py`) and the gas
+diffusivity of DayCent (`cropsimpy/soil/ghg.py`). With the extension loaded the model runs the
+compiled copy of those two, so an edit to their Python version has no effect: set
+`CROPSIMPY_DISABLE_NATIVE=1`, or install the portable wheel, when you change them.
+
 Build both wheels from the repository root with a C11 compiler and Python headers
 available for the second command. Test installed wheels from outside the source tree.
 

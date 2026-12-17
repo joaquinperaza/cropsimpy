@@ -1,6 +1,6 @@
 # cropsimpy
 
-Pure-Python port of the DSSAT Cropping System Model (DSSAT-CSM,
+Python port of the DSSAT Cropping System Model (DSSAT-CSM,
 https://github.com/DSSAT/dssat-csm-os, BSD 3-Clause). Authors: Joaquín Peraza and Gonzalo Rizzo.
 
 `README.md` says what works today. The reference version is DSSAT-CSM **v4.8.6.4**: keep a
@@ -8,7 +8,14 @@ checkout of that tag next to this repository to read the Fortran.
 
 ## Rules
 
-- **Port, not wrapper.** cropsimpy is pure Python and never calls the DSSAT executable.
+- **Port, not wrapper.** The model is written in Python and never calls the DSSAT executable.
+- **Equations live in Python.** Every process can be changed by editing Python alone. The
+  optional compiled extension (`native/_cast.c`) only speeds up what the Python code also
+  does: rounding and arithmetic in single precision, sums, exponentials, powers and table
+  interpolation. It also repeats two soil formulas, the nutrient flow of CENTURY and the gas
+  diffusivity of DayCent: change those in both places. Do not add model equations to the
+  extension, and keep every function in it paired with a Python equivalent that the portable
+  wheel runs. `CROPSIMPY_DISABLE_NATIVE=1` makes Python the only engine.
 - **Follow DSSAT-CSM's structure.** Respect its module boundaries (see the package table in
   `README.md`) and its `DYNAMIC` phase protocol (`cropsimpy.core.phases.Phase`).
 - **Name the source.** Every translated module names the Fortran source file(s) it comes from in
