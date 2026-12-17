@@ -15,6 +15,7 @@ two-dimensional array).
 from collections.abc import Sequence
 
 from cropsimpy.core.fortran import NL
+from cropsimpy.core.precision import rounded as r32
 
 
 class MixingMemory:
@@ -55,17 +56,23 @@ def soilmixing(
     cumdep = 0.0
     summixed = 0.0
     for layer in range(1, nlayr + 1):
-        cumdep = cumdep + dlayr[layer]
+        cumdep = r32(r32(cumdep) + r32(dlayr[layer]))
         zlyr[layer] = dlayr[layer]
-        if cumdep < tdep:
-            amt_2b_mixed[layer] = value_in[layer] * mixpct / 100.0
-            amt_unmixed[layer] = value_in[layer] - amt_2b_mixed[layer]
-            summixed = summixed + amt_2b_mixed[layer]
-        elif abs(tdep - cumdep) < 0.5 or tdep < cumdep:
-            zlyr[layer] = zlyr[layer] - (cumdep - tdep)
-            amt_2b_mixed[layer] = value_in[layer] * zlyr[layer] / dlayr[layer] * mixpct / 100.0
-            amt_unmixed[layer] = value_in[layer] - amt_2b_mixed[layer]
-            summixed = summixed + amt_2b_mixed[layer]
+        if r32(cumdep) < r32(tdep):
+            amt_2b_mixed[layer] = r32(r32(r32(value_in[layer]) * r32(mixpct)) / 100.0)
+            amt_unmixed[layer] = r32(r32(value_in[layer]) - r32(amt_2b_mixed[layer]))
+            summixed = r32(r32(summixed) + r32(amt_2b_mixed[layer]))
+        elif r32(abs(r32(r32(tdep) - r32(cumdep)))) < 0.5 or r32(tdep) < r32(cumdep):
+            zlyr[layer] = r32(r32(zlyr[layer]) - r32(r32(cumdep) - r32(tdep)))
+            amt_2b_mixed[layer] = r32(
+                r32(
+                    r32(r32(r32(value_in[layer]) * r32(zlyr[layer])) / r32(dlayr[layer]))
+                    * r32(mixpct)
+                )
+                / 100.0
+            )
+            amt_unmixed[layer] = r32(r32(value_in[layer]) - r32(amt_2b_mixed[layer]))
+            summixed = r32(r32(summixed) + r32(amt_2b_mixed[layer]))
             memory.nlayrt = layer
             break
 
@@ -73,7 +80,9 @@ def soilmixing(
     # Below a tillage depth deeper than the profile the routine has not set the number of
     # tilled layers: it keeps that of its previous call.
     for layer in range(1, memory.nlayrt + 1):
-        value_mixed[layer] = summixed * zlyr[layer] / tdep + amt_unmixed[layer]
+        value_mixed[layer] = r32(
+            r32(r32(r32(summixed) * r32(zlyr[layer])) / r32(tdep)) + r32(amt_unmixed[layer])
+        )
 
     return value_mixed
 

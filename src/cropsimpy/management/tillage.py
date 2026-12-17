@@ -27,7 +27,7 @@ from importlib import resources
 
 from cropsimpy.core.control import Control
 from cropsimpy.core.dates import add_years, to_yrdoy
-from cropsimpy.core.fortran import NL, as_written, f_fmt, one_based
+from cropsimpy.core.fortran import NL, as_written, f_fmt, one_based, single
 from cropsimpy.core.messages import info, warning
 from cropsimpy.management.experiment import Tillage
 from cropsimpy.soil.layers import lmatch
@@ -329,6 +329,8 @@ def tillevent(
     nlayr: int,
     tillvals: TillVals,
     dlayr: Sequence[float] | None = None,
+    *,
+    real: bool = False,
 ) -> tuple[list[float], float, list[float], list[float], list[float], list[float]]:
     """Return the soil properties just after today's tillage operations (``TillEvent``).
 
@@ -340,6 +342,11 @@ def tillevent(
     thickness of the layers: with it, the routine's note on each operation (the thickness and
     the bulk density of the top three layers before and after it) goes to ``INFO.OUT``.
     """
+    f = single if real else float
+
+    def changed(value: float, percent: float) -> float:
+        return f(f(value) * f(1.0 + f(f(percent) / 100.0)))
+
     ntil_today = tillvals.ntil_today
     cnp = tillvals.cnp
     tdep = list(tillvals.tdep)
@@ -360,14 +367,14 @@ def tillevent(
     for i in range(1, ntil_today + 1):
         # Curve number: from a change in % to absolute units.
         if cnp[i] > 0.0:
-            cntemp = xcn * (1.0 + cnp[i] / 100.0)
+            cntemp = changed(xcn, cnp[i])
             cntemp = min(cntemp, 98.0)
             # This tillage operation is not allowed to decrease the curve number.
-            cntemp = max(cn, cntemp)
+            cntemp = max(f(cn), cntemp)
         else:
-            cntemp = xcn * (1.0 + cnp[i] / 100.0)
+            cntemp = changed(xcn, cnp[i])
             # This tillage operation is not allowed to increase the curve number.
-            cntemp = min(cn, cntemp)
+            cntemp = min(f(cn), cntemp)
 
         # The layers of each combination of implement layer and soil layer, down to the
         # tillage depth.
@@ -388,52 +395,52 @@ def tillevent(
                 break  # Below the soil profile
 
             # Depth and thickness of this layer before the tillage operation
-            depth = xds[ns]
+            depth = f(xds[ns])
             if till:
-                depth = min(depth, tdep[i])
+                depth = min(depth, f(tdep[i]))
                 if dep[i][m] > 0.0:
-                    depth = min(depth, dep[i][m])
-            thick = depth - prev_depth
+                    depth = min(depth, f(dep[i][m]))
+            thick = f(depth - prev_depth)
             prev_depth = depth
 
             if till:
                 if bdp[i][m] <= 0.0:
                     # The soil is loosened: the bulk density decreases.
-                    bdtemp[layer] = xbd[ns] * (1.0 + bdp[i][m] / 100.0)
+                    bdtemp[layer] = changed(xbd[ns], bdp[i][m])
                     # This tillage operation is not allowed to increase the bulk density.
-                    bdtemp[layer] = min(bd[ns], bdtemp[layer])
+                    bdtemp[layer] = min(f(bd[ns]), bdtemp[layer])
 
                     # The saturated water content increases, and is not reduced.
-                    sattemp[layer] = 0.95 * (1.0 - bdtemp[layer] / 2.66)
-                    sattemp[layer] = max(sat[ns], sattemp[layer])
+                    sattemp[layer] = f(f(0.95) * f(1.0 - f(bdtemp[layer] / f(2.66))))
+                    sattemp[layer] = max(f(sat[ns]), sattemp[layer])
                 else:
                     # The soil is compacted: the bulk density increases.
-                    bdtemp[layer] = xbd[ns] * (1.0 + bdp[i][m] / 100.0)
+                    bdtemp[layer] = changed(xbd[ns], bdp[i][m])
                     # This tillage operation is not allowed to decrease the bulk density.
-                    bdtemp[layer] = max(bd[ns], bdtemp[layer])
+                    bdtemp[layer] = max(f(bd[ns]), bdtemp[layer])
 
                     # The saturated water content decreases, and is not increased.
-                    sattemp[layer] = 0.95 * (1.0 - bdtemp[layer] / 2.66)
-                    sattemp[layer] = min(sat[ns], sattemp[layer])
+                    sattemp[layer] = f(f(0.95) * f(1.0 - f(bdtemp[layer] / f(2.66))))
+                    sattemp[layer] = min(f(sat[ns]), sattemp[layer])
 
                 # Hydraulic conductivity, unless it is missing. The Fortran code tests the
                 # conductivity of the combined layer's number, not that of the soil layer.
                 if sc_base[layer] > 0.0:
                     if swcnp[i][m] > 0.0:
                         # The soil is loosened: the conductivity increases.
-                        sctemp[layer] = xswcn[ns] * (1.0 + swcnp[i][m] / 100.0)
+                        sctemp[layer] = changed(xswcn[ns], swcnp[i][m])
                         # This tillage operation is not allowed to decrease it.
-                        sctemp[layer] = max(swcn[ns], sctemp[layer])
+                        sctemp[layer] = max(f(swcn[ns]), sctemp[layer])
                     else:
                         # The soil is compacted: the conductivity decreases.
-                        sctemp[layer] = xswcn[ns] * (1.0 + swcnp[i][m] / 100.0)
+                        sctemp[layer] = changed(xswcn[ns], swcnp[i][m])
                         # This tillage operation is not allowed to increase it.
-                        sctemp[layer] = min(swcn[ns], sctemp[layer])
+                        sctemp[layer] = min(f(swcn[ns]), sctemp[layer])
                 else:
                     sctemp[layer] = sc_base[ns]
 
-                dltemp[layer] = thick * xbd[ns] / bdtemp[layer]
-                cumdepth = cumdepth + dltemp[layer]
+                dltemp[layer] = f(f(thick * f(xbd[ns])) / bdtemp[layer])
+                cumdepth = f(cumdepth + dltemp[layer])
                 dstemp[layer] = cumdepth
 
                 if abs(xds[ns] - depth) < TOL:
@@ -441,7 +448,7 @@ def tillevent(
                     if ns == 1:
                         xdl[ns] = xds[ns]
                     else:
-                        xdl[ns] = xds[ns] - xds[ns - 1]
+                        xdl[ns] = f(xds[ns] - xds[ns - 1])
                     ns = ns + 1  # Next soil layer
                 if abs(dep[i][m] - depth) < TOL:
                     m = m + 1  # Next layer of the implement
@@ -453,13 +460,13 @@ def tillevent(
                 # Below the tillage depth the soil keeps today's values.
                 bdtemp[layer] = bd[ns]
                 dltemp[layer] = thick
-                cumdepth = cumdepth + thick
+                cumdepth = f(cumdepth + thick)
                 dstemp[layer] = cumdepth
                 xds[ns] = cumdepth
                 if ns == 1:
                     xdl[ns] = xds[ns]
                 else:
-                    xdl[ns] = xds[ns] - xds[ns - 1]
+                    xdl[ns] = f(xds[ns] - xds[ns - 1])
                 sattemp[layer] = sat[ns]
                 sctemp[layer] = swcn[ns]
                 ns = ns + 1
@@ -468,9 +475,9 @@ def tillevent(
         # another tillage operation follows today.
         depths = dstemp[1 : nlayri + 1]
         target = xds[1 : nlayr + 1]
-        xbd = one_based(lmatch(depths, bdtemp[1 : nlayri + 1], target), -99.0)
-        xsat = one_based(lmatch(depths, sattemp[1 : nlayri + 1], target), -99.0)
-        xswcn = one_based(lmatch(depths, sctemp[1 : nlayri + 1], target), -99.0)
+        xbd = one_based(lmatch(depths, bdtemp[1 : nlayri + 1], target, real=real), -99.0)
+        xsat = one_based(lmatch(depths, sattemp[1 : nlayri + 1], target, real=real), -99.0)
+        xswcn = one_based(lmatch(depths, sctemp[1 : nlayri + 1], target, real=real), -99.0)
         xcn = cntemp
 
         if dlayr is not None:

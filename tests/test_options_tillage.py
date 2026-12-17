@@ -365,9 +365,6 @@ CASES = [
         days=190,
         crop_days=158,
         layers=11,
-        # The overall N balance, which DSSAT gets from numbers of 18 000 kg/ha in single
-        # precision: 0.01 against 0.00. See the README.
-        known={"SoilNBalSum.OUT": ["SNBAL"]},
     ),
     Case(
         # Maize. Treatment 4 of UFGA8201 (16 irrigations, 401 kg N/ha broadcast) with TILL = R
@@ -437,17 +434,12 @@ def test_nitrogen_balance_of_the_soil_matches_dssat(case_and_result):
     header = next(line for line in lines if line.startswith("@"))[1:].split()
     expected = dict(zip(header[4:], lines[-1].split()[4:]))  # After run, file, treatment, crop
     assert len(expected) == len(result.n_balance) == 26
-    found = [
-        code
-        for code, printed in expected.items()
-        if abs(float(printed) - result.n_balance[code]) > printed_tolerance(printed)
-    ]
-    assert found == case.known.get("SoilNBalSum.OUT", [])
+    for code, printed in expected.items():
+        assert f"{result.n_balance[code]:.2f}" == printed, code
     # DSSAT reports no N in the surface residues at the start, so its organic balance is off
     # by the N that the initial mulch has.
     assert float(expected["SN0Di"]) == result.n_balance["SN0Di"] == 0.0
     assert float(expected["OrgNBal"]) > 4.0
-    assert result.n_balance["SNBAL"] == pytest.approx(0.0, abs=1.0e-4)
 
 
 def make_land(case: Case) -> Land:

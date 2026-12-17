@@ -2402,15 +2402,16 @@ def ghg_output(
     (``co2enc``, estimated from the carbon of the humus, and that of the day before), N2O
     times 298 and CH4 times 25.
     """
-    co2end = (co2enc - co2enc_y) * 1000.0
-    cceqc = co2enc * 3.67  # CO2: from C to CO2
-    nceqc = cn2o_emitted * 1.571 * 298.0  # N2O: from N to N2O, times 298
-    mceqc = methane.cumch4emission * 1.33 * 25.0  # CH4: from C to CH4, times 25
+    # OpGHG uses REAL for both the emission factors and the conversions.
+    co2end = f(f(co2enc - co2enc_y) * 1000.0)
+    cceqc = f(co2enc * f(3.67))  # CO2: from C to CO2
+    nceqc = f(f(cn2o_emitted * f(1.571)) * 298.0)  # N2O: from N to N2O, times 298
+    mceqc = f(f(methane.cumch4emission * f(1.33)) * 25.0)  # CH4: from C to CH4, times 25
     return {
-        "CO2GED": methane.co2emission * 1000.0,
+        "CO2GED": f(methane.co2emission * 1000.0),
         "CO2END": co2end,
-        "N2OGED": n2o_emitted * 1000.0,
-        "CH4GED": methane.ch4emission * 1000.0,
+        "N2OGED": f(n2o_emitted * 1000.0),
+        "CH4GED": f(methane.ch4emission * 1000.0),
         "CO2EC": methane.cumco2emission,
         "CO2ENC": co2enc,
         "N2OEC": cn2o_emitted,
@@ -2418,5 +2419,5 @@ def ghg_output(
         "CCEQC": cceqc,
         "NCEQC": nceqc,
         "MCEQC": mceqc,
-        "TCEQC": cceqc + nceqc + mceqc,
+        "TCEQC": f(f(cceqc + nceqc) + mceqc),
     }

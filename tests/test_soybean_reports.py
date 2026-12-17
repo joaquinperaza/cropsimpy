@@ -1,41 +1,36 @@
-"""Check DSSAT numeric reports on the coupled, mode-A soybean driver.
-
-Run with -rxX to see pending groups, or --runxfail for the underlying failures.
-The strict regression check is separate from the known discrepancies.
-"""
+"""Check every numeric report and daily root and fixation state against DSSAT."""
 
 import csv
 import zipfile
-from collections import Counter
 from contextlib import ExitStack
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 from conftest import DATA, INPUTS
-from reference.report_differences import (
-    PendingDifference,
-    cell,
-    classify,
-    diagnostics,
-    exceeds,
-    known_differences,
-)
+from reference.report_differences import classify, diagnostics
+from reference.soybean_daily import capture, compare_daily
 from reference.validate_soybean import DAILY, SEASONAL, open_reports, validate
+
+from cropsimpy.crops.crgro.model import Crgro
 
 CASES = DATA / "soybean"
 
 
-KNOWN, TIGHTER = known_differences(CASES)
+@pytest.fixture(scope="module")
+def daily_states():
+    return {}
 
 
 @pytest.fixture(scope="module")
-def comparison(tmp_path_factory):
+def comparison(tmp_path_factory, daily_states):
     """Simulate each treatment once and share the results across all checks."""
     out = tmp_path_factory.mktemp("soybean-reports")
     args = SimpleNamespace(
         data=INPUTS / "soybean", genotypes=INPUTS, reference=CASES, only=None, quiet=True
     )
     with zipfile.ZipFile(CASES / "reports.zip") as archive, ExitStack() as stack:
+        stack.enter_context(patch.object(Crgro, "integr", capture(daily_states)))
         runs, totals = validate(args, open_reports(stack, out), reports=zipfile.Path(archive))
     errors = [run["error"] for run in runs if run["status"] == "error"]
     assert not errors, errors[0]
@@ -44,70 +39,21 @@ def comparison(tmp_path_factory):
     assert set(totals) == set(DAILY) | set(SEASONAL)
     for report, counts in totals.items():
         assert not counts["missing_rows"] and not counts["unavailable"], (report, counts)
+        assert not counts["extra_rows"], (report, counts)
     assert sum(counts["compared"] for counts in totals.values()) == 7_943_655
-    # Independent of the inventory of individual outstanding differences. In
-    # particular, never trade a better soil residual for a regression in yield.
     assert not totals["Summary"]["large"]
+    for report, counts in totals.items():
+        assert counts["mismatches"] == 0, (report, counts)
     with (out / "large.csv").open() as daily, (out / "seasonal.csv").open() as seasonal:
         rows = [*csv.DictReader(daily), *csv.DictReader(seasonal)]
-    assert not any(
-        row["variable"] in {"CWAD", "GWAD"} for row in rows if row["file"] == "PlantGro.OUT"
-    )
-    pending, regressions = classify(rows, KNOWN)
-    assert sum(map(len, pending.values())) + len(regressions) == sum(
-        counts["large"] for counts in totals.values()
-    )
-    return pending, regressions
+    violations = [row for row in rows if row["status"] != "match"]
+    assert len(violations) == sum(counts["large"] for counts in totals.values())
+    return violations, runs
 
 
-def test_no_new_or_worse_differences(comparison):
-    _, regressions = comparison
-    assert not regressions, "\n".join(regressions[:20])
-
-
-@pytest.mark.parametrize(
-    "group",
-    [
-        pytest.param(
-            group,
-            id=group,
-            marks=pytest.mark.xfail(
-                raises=PendingDifference, strict=True, reason=f"{group} vs DSSAT 4.8.6.4"
-            ),
-        )
-        for group in sorted({value[0] for value in KNOWN.values()})
-    ],
-)
-def test_remaining_differences(comparison, group):
-    pending, _ = comparison
-    rows = pending[group]
-    if rows:
-        counts = Counter(row["variable"] for row in rows)
-        worst = max(rows, key=lambda row: float(row["percent_error"] or 0))
-        details = ", ".join(f"{variable}={n}" for variable, n in counts.most_common())
-        raise PendingDifference(
-            f"{group}: {len(rows)} remaining ({details})\n"
-            f"First: {diagnostics(rows[0])}\nLargest relative error: {diagnostics(worst)}"
-        )
-
-
-@pytest.mark.parametrize("group", sorted({KNOWN[key][0] for key in TIGHTER}))
-@pytest.mark.xfail(
-    raises=PendingDifference, strict=True, reason="Recover earlier per-cell accuracy against DSSAT"
-)
-def test_recover_prior_accuracy(comparison, group):
-    """Keep earlier, tighter limits visible independently of the current regression guard."""
-    pending, _ = comparison
-    remaining = []
-    for row in pending[group]:
-        limit = TIGHTER.get(cell(row))
-        if limit is not None and exceeds(float(row["absolute_error"]), limit):
-            target = f"abs <= {limit}" if limit else "within DSSAT tolerance"
-            remaining.append(f"{diagnostics(row)} (prior target: {target})")
-    if remaining:
-        raise PendingDifference(
-            f"{group}: {len(remaining)} above prior limits\n" + "\n".join(remaining)
-        )
+def test_every_numeric_report_meets_tolerance(comparison):
+    violations, _ = comparison
+    assert not violations, "\n".join(diagnostics(row) for row in violations[:20])
 
 
 def test_reference_inventory():
@@ -153,3 +99,18 @@ def test_only_existing_numeric_differences_are_expected():
     assert classify([old, old], known)[1]
     for status in ("difference", "match"):
         assert classify([old | {"status": status}], known) == ({}, [])
+
+
+@pytest.mark.parametrize("sign", ["", "-"])
+def test_exact_five_percent_boundary_in_printed_balances(sign):
+    from reference.validate_soybean import difference
+
+    assert difference(sign + "0.020", sign + "0.021") == ("difference", pytest.approx(0.001), 5.0)
+    assert difference(sign + "0.020", sign + "0.02100001")[0] == "over_5pct"
+    assert difference(sign + "0.020", sign + "0.02099999")[0] == "difference"
+
+
+def test_daily_process_parity(comparison, daily_states):
+    _, runs = comparison
+    assert len(daily_states) == 23073
+    compare_daily(CASES, daily_states, runs)

@@ -4,7 +4,7 @@ from zipfile import ZipFile
 
 import pytest
 from conftest import DATA, event_differences
-from reference.supplemental_reports import check_residuals, compare_balances
+from reference.supplemental_reports import compare_balances
 
 from cropsimpy.io.out import read_mgmtevent
 
@@ -30,7 +30,7 @@ def test_soybean_management_events(soybean_reference, soybean_supplemental):
             stages += sum(bool(row["STNAME"]) for row in expected)
             operations += sum(not row["STNAME"] for row in expected)
             actual = soybean_supplemental[key].management_events
-            issues = event_differences(expected, actual, harvest_rtol=0.05)
+            issues = event_differences(expected, actual)
             assert not issues, (key, issues)
     assert (runs, stages, operations) == (42, 539, 218)
 
@@ -59,14 +59,7 @@ def balance_residuals(soybean_reference, soybean_supplemental):
     return compare_balances(soybean_reference, soybean_supplemental, BALANCES)
 
 
-def test_soybean_balance_sections(balance_residuals):
-    check_residuals(balance_residuals, DATA / "soybean/balance_differences.txt")
-
-
 @pytest.mark.parametrize("name", sorted(BALANCES))
-@pytest.mark.xfail(
-    strict=True, raises=AssertionError, reason="Soil balance residual vs DSSAT 4.8.6.4"
-)
 def test_soybean_balance_residuals(balance_residuals, name):
     errors = {key: pair for key, pair in balance_residuals.items() if key[0] == name}
     assert not errors, errors

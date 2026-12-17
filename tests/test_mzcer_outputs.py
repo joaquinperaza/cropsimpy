@@ -221,16 +221,6 @@ EXPERIMENTS = {
 }
 
 
-# Values of Evaluate.OUT that do not agree with DSSAT, by experiment and treatment (see the
-# README): the by-product of EBPL8501 treatment 2 is 9912.499 kg/ha in cropsimpy and a half
-# kg/ha more in DSSAT's single-precision state, which NINT rounds to the other side.
-KNOWN = {"ebpl8501-2": ["BWAMS"]}  # DSSAT 9913, cropsimpy 9912
-# Values of EnvSum.OUT that do not agree, by experiment and treatment (see the README): the
-# transpiration of the third phase of SIAZ9501 treatment 2 is 194.55 mm at a print tie, which
-# the last bits of the water limits that SOILDYN changes with the organic matter decide.
-KNOWN_ENVSUM = {"siaz9501-2": ["EPCP3"]}  # DSSAT 194.5, cropsimpy 194.6
-
-
 def experiment_runs() -> list:
     return [
         pytest.param(
@@ -249,33 +239,10 @@ def test_the_line_of_each_treatment_matches_dssat(run):
     line = next(
         line for line in evaluate if line[:4].strip().isdigit() and int(line[:4]) == run.run
     )
-    header = next(line for line in evaluate if line.startswith("@RUN"))[27:].split()
-    ours = simulated.evaluate["TEXT"]
-    assert len(ours) == len(line)
-    found = [
-        code
-        for k, code in enumerate(header)
-        if ours[27 + 8 * k : 35 + 8 * k] != line[27 + 8 * k : 35 + 8 * k]
-    ]
-    assert ours[:27] == line[:27]
-    assert found == KNOWN.get(run.folder.split("_")[0] + f"-{run.treatment}", [])
+    assert simulated.evaluate["TEXT"] == line
     assert simulated.evaluate["HEADER"] == next(
         line for line in evaluate if line.startswith("@RUN")
     )
     envsum = text_lines(run.path / "EnvSum.OUT")
     line = next(line for line in envsum if line[:9].strip().isdigit() and int(line[:9]) == run.run)
-    ours = simulated.env_summary["TEXT"]
-    assert len(ours) == len(line)
-    # The columns from HDAT on are right-aligned under their codes
-    heading = next(line for line in envsum if line.startswith("@"))
-    ends = [match.end() for match in re.finditer(r"\S+", heading[1:])]
-    ends = [end + 1 for end in ends]
-    codes = heading[1:].split()
-    start = codes.index("HDAT")
-    assert ours[: ends[start - 1]] == line[: ends[start - 1]]
-    found = [
-        codes[k]
-        for k in range(start, len(codes))
-        if ours[ends[k - 1] : ends[k]] != line[ends[k - 1] : ends[k]]
-    ]
-    assert found == KNOWN_ENVSUM.get(run.folder.split("_")[0] + f"-{run.treatment}", [])
+    assert simulated.env_summary["TEXT"] == line

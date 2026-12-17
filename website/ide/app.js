@@ -1330,7 +1330,7 @@ function renderAbout() {
     element("h1", { text: "About cropsimpy" }),
     element("p", {
       class: "lead",
-      text: "A pure-Python implementation of the DSSAT Cropping System Model (DSSAT-CSM).",
+      text: "A Python implementation of the DSSAT Cropping System Model (DSSAT-CSM) with optional WebAssembly acceleration.",
     }),
   );
   const facts = element("table", { class: "shortcuts" });

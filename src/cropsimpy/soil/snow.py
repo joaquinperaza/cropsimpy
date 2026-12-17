@@ -7,6 +7,8 @@ Fortran source: ``Soil/SoilWater/WBSUBS.for`` (``SNOWFALL``) and the call in
 ``Soil/SoilWater/WATBAL.for``.
 """
 
+from cropsimpy.core.precision import rounded as r32
+
 
 def snowfall(snow: float, tmax: float, rain: float) -> tuple[float, float]:
     """Update the snow pack for one day.
@@ -16,13 +18,16 @@ def snowfall(snow: float, tmax: float, rain: float) -> tuple[float, float]:
     """
     if tmax > 1.0 and snow <= 0.0:
         return snow, rain  # No snow on the ground and too warm for any to fall.
+    # SNOW persists between days. The REAL remainder of a partial melt controls
+    # the next day's infiltration and transport of nitrate between soil layers.
+    snow, tmax, rain = r32(snow), r32(tmax), r32(rain)
     if tmax > 1.0:
-        melt = min(tmax + rain * 0.4, snow)
-        snow -= melt
-        watavl = rain + melt
+        melt = min(r32(tmax + r32(rain * r32(0.4))), snow)
+        snow = r32(snow - melt)
+        watavl = r32(rain + melt)
     else:
-        snow += rain
+        snow = r32(snow + rain)
         watavl = 0.0
-    if snow < 0.001:
+    if snow < r32(0.001):
         snow = 0.0
     return snow, watavl

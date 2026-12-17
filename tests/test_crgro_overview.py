@@ -1,7 +1,5 @@
 """Compare the complete soybean OVERVIEW.OUT from every mode-A run with DSSAT-CSM."""
 
-from decimal import Decimal
-
 import pytest
 from conftest import INPUTS
 from reference.overview_comparison import compare_overview
@@ -34,26 +32,5 @@ def overview_differences(soybean_reference, soybean_supplemental):
     return differences
 
 
-# Each discrepancy here is also checked against its previous error. Never
-# exempt an entire row, variable, or treatment from the comparison.
-KNOWN = {
-    ("LUGO9501", 12, "Phys. Mat", 66): ("0.02", "0.03"),
-    ("NCRM8701", 8, "Stem N at maturity (kg/ha)", 64): ("9", "8"),
-    ("NCRM8701", 10, "First Flower-First Seed", 146): ("0.006", "0.005"),
-    ("PARA1801", 12, "Harv. Mat", 66): ("0.17", "0.18"),
-    ("PARA1801", 12, "Planting to Harvest ...", 146): ("0.027", "0.029"),
-}
-
-
 def test_complete_soybean_overview(overview_differences):
-    for key, (reference, value) in overview_differences.items():
-        assert key in KNOWN, (key, reference, value)
-        old_reference, old_value = KNOWN[key]
-        assert reference == old_reference
-        expected = Decimal(reference)
-        assert abs(Decimal(value) - expected) <= abs(Decimal(old_value) - expected), key
-
-
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="CROPGRO nitrogen vs DSSAT 4.8.6.4")
-def test_soybean_overview_nitrogen(overview_differences):
     assert not overview_differences, overview_differences

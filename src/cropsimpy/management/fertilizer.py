@@ -41,6 +41,7 @@ from math import exp
 from cropsimpy.core.control import Control
 from cropsimpy.core.dates import add_years, incyd, timdif, to_yrdoy
 from cropsimpy.core.fortran import NL, as_written, f_fmt, nint
+from cropsimpy.core.fortran import single as f
 from cropsimpy.core.messages import warning
 from cropsimpy.management.experiment import Fertilizer
 
@@ -127,13 +128,20 @@ class FertData:
         self.addfurea = 0.0
         self.addfnh4 = 0.0
         self.addfno3 = 0.0
-        # Phosphorus and potassium added today to each layer, kg/ha (not simulated)
+        # Phosphorus and potassium added today to each layer, kg/ha
         self.addspi: list[float] = [0.0] * (NL + 1)
         self.addski: list[float] = [0.0] * (NL + 1)
         # Alternative electron acceptors added today to each layer, kg[C]/ha
         self.addbuffer: list[float] = [0.0] * (NL + 1)
         self.amtfer = 0.0  # N applied since the start of the season, kg/ha
         self.napfer = 0  # Number of applications
+        self.amtfer_p = 0.0  # P applied since the start of the season, kg/ha (AMTFER(P))
+        self.napfer_p = 0  # Number of applications of a material with P (NAPFER(P))
+        self.amtfer_k = 0.0  # K applied since the start of the season, kg/ha (AMTFER(Kel))
+        self.napfer_k = 0  # Number of applications of a material with K (NAPFER(Kel))
+        # The placement of the last application, for the soil P model: BANDED, POINT or
+        # UNIFORM, in 7 characters (AppType)
+        self.apptype = "UNIFORM"
         self.fertday = 0  # Date of today's application, YRDOY (0: none today)
         self.fertype = 0  # Number of the code of the last fertilizer applied
         self.uninco = False  # A fertilizer was applied without being fully incorporated
@@ -173,8 +181,8 @@ def idlayr(nlayr: int, dlayr: Sequence[float], fdepth: float) -> int:
     """Return the layer in which a depth (cm) lies; the last one if it is deeper."""
     depth = 0.0
     for layer in range(1, nlayr + 1):
-        depth = depth + dlayr[layer]
-        if fdepth <= depth:
+        depth = f(depth + f(dlayr[layer]))
+        if f(fdepth) <= depth:
             return layer
     return nlayr
 
@@ -182,14 +190,26 @@ def idlayr(nlayr: int, dlayr: Sequence[float], fdepth: float) -> int:
 class FertPlace:
     """The fertilizer module: one method per phase."""
 
-    def __init__(self, level: Fertilizer | None, iferi: str, yrsim: int, iswnit: str = "N") -> None:
+    def __init__(
+        self,
+        level: Fertilizer | None,
+        iferi: str,
+        yrsim: int,
+        iswnit: str = "N",
+        iswpho: str = "N",
+        iswpot: str = "N",
+    ) -> None:
         """Read the fertilizer applications of the experiment (the ``SEASINIT`` phase).
 
         ``level`` is the fertilizer level of the treatment, if it has one, ``iferi`` the
         fertilizer option of the simulation controls and ``yrsim`` the start of the simulation.
-        ``iswnit``, the nitrogen switch, decides the warning on a material without N.
+        ``iswnit``, ``iswpho`` and ``iswpot``, the switches of nitrogen, phosphorus and
+        potassium, decide the warnings on a material without the element and how a missing
+        amount of P or K is read.
         """
         self.iswnit = iswnit
+        self.iswpho = iswpho
+        self.iswpot = iswpot
         # An option that is not one of DSSAT-CSM's adds no fertilizer.
         if iferi not in ("A", "F", "R", "D", "N"):
             warning(
@@ -236,8 +256,14 @@ class FertPlace:
             # The input module writes the depth and the amounts without decimals.
             dfert = as_written(0.0 if application.fdep is None else application.fdep, 0)
             anfer = as_written(0.0 if application.famn is None else application.famn, 0)
-            apfer = as_written(0.0 if application.famp is None else application.famp, 0)
-            akfer = as_written(0.0 if application.famk is None else application.famk, 0)
+            # IPFERT: a missing or invalid amount of P or K becomes zero only when its element
+            # is simulated; otherwise it reaches Fert_Place as it is (-99).
+            apfer = as_written(-99.0 if application.famp is None else application.famp, 0)
+            akfer = as_written(-99.0 if application.famk is None else application.famk, 0)
+            if iswpho in ("Y", "H") and (apfer < 0.0 or apfer > 99999.0):
+                apfer = 0.0
+            if iswpot == "Y" and (akfer < 0.0 or akfer > 99999.0):
+                akfer = 0.0
             if dfert < 0:
                 raise ValueError("the depth of a fertilizer application is negative or missing")
             if anfer < 0:
@@ -380,6 +406,21 @@ class FertPlace:
                         "No N applied on this date.",
                     ],
                 )
+            for has, amount, switch, element in (
+                (hasp, self.apfer[i], self.iswpho, "P"),
+                (hask, self.akfer[i], self.iswpot, "K"),
+            ):
+                if not has and amount > 1.0e-6 and switch == "Y":
+                    warning(
+                        "FPLACE",
+                        [
+                            "Invalid fertilizer data in experiment file.",
+                            f"Fertilizer type: {properties.code:5s} {properties.name[:35]:35s}",
+                            f"Amount {element} specified: {f_fmt(amount, 8, 1)} kg/ha",
+                            "Check DETAIL.CDE file for valid fertilizer types.",
+                            f"No {element} applied on this date.",
+                        ],
+                    )
             # Controlled or slow release, with the K of its curve
             hascr = properties.nrl50 > 1.0e-6
             if hascr:
@@ -393,10 +434,10 @@ class FertPlace:
             if hasn:
                 # The N applied, split into its forms; an application counts even if it has
                 # no N, as in DSSAT-CSM.
-                fernit = self.anfer[i]
-                ferno3 = self.anfer[i] * properties.no3_n_pct / 100.0
-                fernh4 = self.anfer[i] * properties.nh4_n_pct / 100.0
-                ferurea = self.anfer[i] * properties.urea_n_pct / 100.0
+                fernit = f(self.anfer[i])
+                ferno3 = f(f(fernit * f(properties.no3_n_pct)) / 100.0)
+                fernh4 = f(f(fernit * f(properties.nh4_n_pct)) / 100.0)
+                ferurea = f(f(fernit * f(properties.urea_n_pct)) / 100.0)
                 fertdata.amtfer = fertdata.amtfer + self.anfer[i]
                 fertdata.napfer = fertdata.napfer + 1
             else:
@@ -405,9 +446,20 @@ class FertPlace:
                 fernh4 = 0.0
                 ferurea = 0.0
 
-            # P and K are not simulated, but an application that has them is placed too.
-            ferphos = ferphos + self.apfer[i] if hasp else 0.0
-            ferpot = ferpot + self.akfer[i] if hask else 0.0
+            # P and K are not slow release. An application of a material that has P or K
+            # counts, whatever its amount.
+            if hasp:
+                ferphos = ferphos + self.apfer[i]
+                fertdata.amtfer_p = fertdata.amtfer_p + self.apfer[i]
+                fertdata.napfer_p = fertdata.napfer_p + 1
+            else:
+                ferphos = 0.0
+            if hask:
+                ferpot = ferpot + self.akfer[i]
+                fertdata.amtfer_k = fertdata.amtfer_k + self.akfer[i]
+                fertdata.napfer_k = fertdata.napfer_k + 1
+            else:
+                ferpot = 0.0
 
             if hascr:
                 if len(self.slowreln) >= NSLOWRELN:
@@ -532,7 +584,9 @@ class FertPlace:
         else:
             self.fmixeff = FME[9]
 
-        if self.fmixeff < 0.98:
+        self.fmixeff = f(self.fmixeff)
+        ferdepth = f(ferdepth)
+        if self.fmixeff < f(0.98):
             self.fertdata.uninco = True
 
         self.kmax = 1
@@ -548,14 +602,17 @@ class FertPlace:
             if self.kmax == 1:
                 prof[1] = 1.0
             else:
-                cumdep = dlayr[1]
-                prof[1] = dlayr[1] / ferdepth
+                # FertLayers stores PROF as REAL before FertApply multiplies by
+                # the dose. A fraction such as 5/15 changes the nitrate and
+                # ammonium available to the roots if kept in binary64.
+                cumdep = f(dlayr[1])
+                prof[1] = f(cumdep / ferdepth)
                 for layer in range(2, self.kmax + 1):
-                    cumdep = cumdep + dlayr[layer]
+                    thickness = f(dlayr[layer])
+                    cumdep = f(cumdep + thickness)
                     if ferdepth <= cumdep:
-                        prof[layer] = (ferdepth - (cumdep - dlayr[layer])) / ferdepth
-                    else:
-                        prof[layer] = dlayr[layer] / ferdepth
+                        thickness = f(ferdepth - f(cumdep - thickness))
+                    prof[layer] = f(thickness / ferdepth)
         elif metfer in (7, 8, 9, 19, 20):
             # Deep placement: all in one layer, never the top one.
             kd = idlayr(nlayr, dlayr, ferdepth)
@@ -588,19 +645,28 @@ class FertPlace:
                 ],
             )
 
-        if self.kmax > 1 and self.fmixeff < 0.95:
+        if self.kmax > 1 and self.fmixeff < f(0.95):
             for i in range(1, self.kmax + 1):
                 if i == 1:
-                    if prof[i] * 1.2 < 1.0:
-                        prof[i] = prof[i] * 1.2
+                    adjusted = f(prof[i] * f(1.2))
+                    if adjusted < 1.0:
+                        prof[i] = adjusted
                 elif i == 2:
-                    prof[i] = 1.0 - prof[i - 1]
+                    prof[i] = f(1.0 - prof[i - 1])
                 elif i == 3:
-                    prof[i] = prof[i - 1] - prof[i]
+                    prof[i] = f(prof[i - 1] - prof[i])
                     prof[i] = max(prof[i], 0.0)
-                    prof[i - 1] = prof[i - 1] - prof[i]
+                    prof[i - 1] = f(prof[i - 1] - prof[i])
                 else:
                     prof[i] = 0.0
+
+        # The placement, for the soil P model: in bands, at points (hills) or uniform
+        if metfer in (3, 4, 18):
+            self.fertdata.apptype = "BANDED "
+        elif metfer in (7, 8, 9, 19, 20):
+            self.fertdata.apptype = "POINT  "
+        else:
+            self.fertdata.apptype = "UNIFORM"
 
     def _fertapply(
         self,
@@ -618,27 +684,30 @@ class FertPlace:
         """
         fertdata = self.fertdata
         fmixeff = self.fmixeff
-        fertdata.addfno3 = fertdata.addfno3 + ferno3 * (1.0 - fmixeff)
-        fertdata.addfnh4 = fertdata.addfnh4 + fernh4 * (1.0 - fmixeff)
-        fertdata.addfurea = fertdata.addfurea + ferurea * (1.0 - fmixeff)
-        fertdata.addspi[1] = fertdata.addspi[1] + ferphos * (1.0 - fmixeff)
-        fertdata.addski[1] = fertdata.addski[1] + ferpot * (1.0 - fmixeff)
+        surface = f(1.0 - fmixeff)
+        ferno3, fernh4, ferurea = f(ferno3), f(fernh4), f(ferurea)
+        ferphos, ferpot = f(ferphos), f(ferpot)
+        fertdata.addfno3 = f(fertdata.addfno3 + f(ferno3 * surface))
+        fertdata.addfnh4 = f(fertdata.addfnh4 + f(fernh4 * surface))
+        fertdata.addfurea = f(fertdata.addfurea + f(ferurea * surface))
+        fertdata.addspi[1] = f(fertdata.addspi[1] + f(ferphos * surface))
+        fertdata.addski[1] = f(fertdata.addski[1] + f(ferpot * surface))
         for k in range(1, self.kmax + 1):
-            fertdata.addsno3[k] = fertdata.addsno3[k] + ferno3 * fmixeff * self.prof[k]
-            fertdata.addsnh4[k] = fertdata.addsnh4[k] + fernh4 * fmixeff * self.prof[k]
-            fertdata.addurea[k] = fertdata.addurea[k] + ferurea * fmixeff * self.prof[k]
-            fertdata.addspi[k] = fertdata.addspi[k] + ferphos * fmixeff * self.prof[k]
-            fertdata.addski[k] = fertdata.addski[k] + ferpot * fmixeff * self.prof[k]
+            fertdata.addsno3[k] = f(fertdata.addsno3[k] + f(f(ferno3 * fmixeff) * self.prof[k]))
+            fertdata.addsnh4[k] = f(fertdata.addsnh4[k] + f(f(fernh4 * fmixeff) * self.prof[k]))
+            fertdata.addurea[k] = f(fertdata.addurea[k] + f(f(ferurea * fmixeff) * self.prof[k]))
+            fertdata.addspi[k] = f(fertdata.addspi[k] + f(f(ferphos * fmixeff) * self.prof[k]))
+            fertdata.addski[k] = f(fertdata.addski[k] + f(f(ferpot * fmixeff) * self.prof[k]))
 
         # If there is no flood, the N goes to the oxidation layer and to the top soil layer.
-        if abs(flood) < 1.0e-4:
-            fertdata.addoxu = fertdata.addoxu + fertdata.addfurea
-            fertdata.addoxh4 = fertdata.addoxh4 + fertdata.addfnh4
-            fertdata.addoxn3 = fertdata.addoxn3 + fertdata.addfno3
+        if abs(f(flood)) < f(1.0e-4):
+            fertdata.addoxu = f(fertdata.addoxu + fertdata.addfurea)
+            fertdata.addoxh4 = f(fertdata.addoxh4 + fertdata.addfnh4)
+            fertdata.addoxn3 = f(fertdata.addoxn3 + fertdata.addfno3)
 
-            fertdata.addurea[1] = fertdata.addurea[1] + fertdata.addfurea
-            fertdata.addsnh4[1] = fertdata.addsnh4[1] + fertdata.addfnh4
-            fertdata.addsno3[1] = fertdata.addsno3[1] + fertdata.addfno3
+            fertdata.addurea[1] = f(fertdata.addurea[1] + fertdata.addfurea)
+            fertdata.addsnh4[1] = f(fertdata.addsnh4[1] + fertdata.addfnh4)
+            fertdata.addsno3[1] = f(fertdata.addsno3[1] + fertdata.addfno3)
             fertdata.addfurea = 0.0
             fertdata.addfnh4 = 0.0
             fertdata.addfno3 = 0.0

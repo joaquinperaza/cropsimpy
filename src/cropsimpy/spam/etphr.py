@@ -7,10 +7,10 @@ stress that the daily ETPHOT routine applies to the integrated photosynthesis.
 """
 
 from dataclasses import dataclass
-from math import exp
 
 from cropsimpy.core.fortran import as_written, one_based
 from cropsimpy.core.fortran import single as f32
+from cropsimpy.crops.crgro._power import exp_real as exp
 from cropsimpy.crops.genotype import Cultivar, Species
 from cropsimpy.crops.utils import curv_real, tabex_real
 from cropsimpy.spam.radabs import Absorption

@@ -39,9 +39,9 @@ It departs from the Fortran code in these places:
 * The century of a two-digit year is the one that `cropsimpy.core.dates.from_yrdoy` gives.
   ``Y4K_DOY`` prefers the century that puts the date after the first day of the weather file.
 * The date of an irrigation, a fertilizer or residue application or a harvest is a number of
-  days after planting when it is written with less than four digits. DSSAT takes it as such
-  when the management option of the simulation controls is ``D``; the reader does not look at
-  the option, because a level may be used with several simulation controls.
+  days after planting when written with fewer than four digits or entirely with zeros.
+  DSSAT reads the latter as day 0 at planting under management option ``D``. Parsing
+  does not depend on the option because a level may serve several simulation controls.
 * A date whose day of the year is 0, which is a day that DSSAT never reaches, is missing.
 * An irrigation event of an old file may have a fourth value with no header, ``IIRV`` (a
   single, permanent or continuous flood of rice): it is read in the fixed columns of
@@ -392,7 +392,7 @@ def _fill(record: Any, cells: dict[str, str]) -> Any:
     """
     kinds = _kinds(type(record))
     for name, text in cells.items():
-        if name in _DAYS and text.isdigit() and len(text) < 4:
+        if name in _DAYS and text.isdigit() and (len(text) < 4 or int(text) == 0):
             name = _DAYS[name]
         kind = kinds.get(name)
         if dataclasses.is_dataclass(kind):

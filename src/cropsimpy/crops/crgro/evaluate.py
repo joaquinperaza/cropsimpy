@@ -173,7 +173,7 @@ def evaluate(
 
     threshold = single(1.0e-4)
     psdwt = s.sdwt / s.seedno if s.seedno > threshold else 0.0
-    pspp = s.seedno / s.podno if s.podno > threshold else 0.0
+    pspp = single(s.seedno / s.podno) if s.podno > threshold else 0.0
     hi = s.sdwt / s.topwt if s.topwt > threshold and s.sdwt >= threshold else 0.0
     thres = single(s.sdwt * 100.0) / s.podwt if s.podwt > single(0.1) else 0.0
 

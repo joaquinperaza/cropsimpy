@@ -29,6 +29,8 @@ from collections.abc import Sequence
 from datetime import date
 
 from cropsimpy.core.fortran import NL, anint, as_written, single
+from cropsimpy.core.precision import crop_real, soil_kernel
+from cropsimpy.core.precision import rounded as r32
 from cropsimpy.management.flood import FloodWat
 from cropsimpy.management.tillage import TillVals
 from cropsimpy.soil.infil import infil
@@ -185,9 +187,7 @@ class Watbal:
         self.crain = 0.0
         self.tdrain = 0.0
         self.trunof = 0.0
-        self.tswini = 0.0
-        for layer in range(1, nlayr + 1):
-            self.tswini = self.tswini + self.sw[layer] * s.dlayr[layer]
+        self.tswini = self._profile_water(real=crop_real())
         self.tsw = self.tswini
 
         self.snow = 0.0
@@ -223,6 +223,29 @@ class Watbal:
         self.dlayr_yest = list(s.dlayr)
         return record
 
+    def _profile_water(self, *, real: bool) -> float:
+        """WBSUM accumulates the layer water in cm, from the surface down."""
+        s = self.soilprop
+        return _profile_cm(s.nlayr, s.dlayr, self.sw, real=real)
+
+    def initial_water_for_balance(self) -> float:
+        """Return the starting profile water (cm) for the balance reports only.
+
+        Called at SEASINIT, after the water table sets the initial contents. WBSUM
+        accumulates the layers in REAL, and WBAL converts that sum to mm in REAL.
+        Keep the double-precision stock unless this conversion alone differs by
+        more than half a unit of SWBalSum.OUT's most precise field (CUMWBAL,
+        F12.4 in mm). Neither the layer contents nor the simulated flows change.
+        """
+        if crop_real():
+            return self.tswini
+        stock = self._profile_water(real=True)
+        stock_mm = single(stock * 10.0)
+        if abs(stock_mm - self.tswini * 10.0) > 0.5 * 10.0**-4:
+            return stock_mm / 10.0
+        return self.tswini
+
+    @soil_kernel
     def rate(
         self,
         rain: float,
@@ -255,7 +278,7 @@ class Watbal:
         # Keep the water table at its managed depth, with its capillary rise. Not under flood
         # water: its lateral flow and its changes of the water content stay those of the last
         # day without it, and the integration adds them again.
-        if flood < 1.0e-6:
+        if r32(flood) < r32(1e-06):
             self.netlatflow, self.swdeltw = self.watertable.rate(self.sw, self.mgmtwtd)
             self.actwtd = self.watertable.actwtd
             self.adjwtd = self.watertable.adjwtd
@@ -272,20 +295,28 @@ class Watbal:
         if floodwat.puddled:
             # A puddled field (rice): the soil fills to saturation, and drains only at the
             # percolation rate. The runoff is left as it was: it is not set in this case.
-            self.winf = max(0.0, flood + irramt + rain)  # Water available for infiltration
+            self.winf = r32(
+                max(0.0, r32(r32(r32(flood) + r32(irramt)) + r32(rain)))
+            )  # Water available for infiltration
             self.infilt = 0.0
             for layer in range(1, nlayr + 1):
-                self.swdelts[layer] = s.sat[layer] - self.sw[layer]
-                self.infilt = self.infilt + self.swdelts[layer] * s.dlayr[layer] * 10.0  # mm
-                if self.infilt > self.winf:
-                    self.swdelts[layer] = (
-                        self.swdelts[layer] - (self.infilt - self.winf) / s.dlayr[layer] / 10.0
+                self.swdelts[layer] = r32(r32(s.sat[layer]) - r32(self.sw[layer]))
+                self.infilt = r32(
+                    r32(self.infilt)
+                    + r32(r32(r32(self.swdelts[layer]) * r32(s.dlayr[layer])) * 10.0)
+                )  # mm
+                if r32(self.infilt) > r32(self.winf):
+                    self.swdelts[layer] = r32(
+                        r32(self.swdelts[layer])
+                        - r32(
+                            r32(r32(r32(self.infilt) - r32(self.winf)) / r32(s.dlayr[layer])) / 10.0
+                        )
                     )
                     self.infilt = self.winf
                     break
             # Drainage, if any, limited to the percolation of the puddled soil
-            self.drain = min(floodwat.pudperc, self.winf - self.infilt)
-            self.infilt = self.infilt + self.drain
+            self.drain = r32(min(r32(floodwat.pudperc), r32(r32(self.winf) - r32(self.infilt))))
+            self.infilt = r32(r32(self.infilt) + r32(self.drain))
             for layer in range(1, nlayr + 1):
                 self.drn[layer] = self.drain  # For the movement of N with the water
         else:
@@ -293,7 +324,7 @@ class Watbal:
                 # The potential for flooding exists: no runoff from a field with bunds, and
                 # the flood water is available for infiltration.
                 self.runoff = 0.0
-                self.winf = max(0.0, flood + irramt + rain)  # mm
+                self.winf = r32(max(0.0, r32(r32(r32(flood) + r32(irramt)) + r32(rain))))  # mm
             else:
                 # Upland field. Water held by the mulch does not reach the soil.
                 self.watavl = self.mulchwater.rate(self.watavl, mulch)
@@ -301,49 +332,60 @@ class Watbal:
                     s.cn, s.ll, self.meinf, mulch, s.sat, self.sw, self.watavl, s.pmfraction
                 )
                 # Potential infiltration: water available minus runoff, plus irrigation.
-                self.winf = self.watavl - self.runoff + irramt  # mm
-            pinf = self.winf * 0.1  # cm
+                self.winf = r32(r32(r32(self.watavl) - r32(self.runoff)) + r32(irramt))  # mm
+            pinf = r32(r32(self.winf) * r32(0.1))  # cm
 
-            if pinf > 0.0001:
+            if r32(pinf) > r32(0.0001):
                 self.drain, self.drn, self.excs, self.swdelts = infil(
                     s.dlayr, s.ds, s.dul, nlayr, pinf, s.sat, self.sw, s.swcn, s.swcon,
                     self.actwtd,
                 )  # fmt: skip
                 self.infilt = 0.0
                 for layer in range(1, nlayr + 1):
-                    self.infilt = self.infilt + self.swdelts[layer] * s.dlayr[layer] * 10.0
-                self.infilt = self.infilt + self.drain
+                    self.infilt = r32(
+                        r32(self.infilt)
+                        + r32(r32(r32(self.swdelts[layer]) * r32(s.dlayr[layer])) * 10.0)
+                    )
+                self.infilt = r32(r32(self.infilt) + r32(self.drain))
                 # Water that the soil could not take runs off; with bunds it stays in the
                 # flood water.
-                if self.excs > 0 and not floodwat.bunded:
-                    self.runoff = self.runoff + self.excs * 10.0
+                if r32(self.excs) > 0 and (not floodwat.bunded):
+                    self.runoff = r32(r32(self.runoff) + r32(r32(self.excs) * 10.0))
             else:
                 self.drain, self.drn, self.swdelts = satflo(
                     s.dlayr, s.dul, nlayr, s.sat, self.sw, s.swcn, s.swcon
                 )
 
-            if self.tiledrain.tdlno > 0:
+            if r32(self.tiledrain.tdlno) > 0:
                 self.tiledrain.rate(s.dlayr, s.dul, s.etdr, s.sat, self.sw, self.swdelts, self.drn)
 
-        if flood <= 0.0 and self.mesev != "S":
+        if r32(flood) <= 0.0 and self.mesev != "S":
             # Upward flow, with the water content after infiltration and drainage.
             sw_avail = [0.0] * (NL + 1)
             for layer in range(1, nlayr + 1):
-                sw_avail[layer] = max(0.0, self.sw[layer] + self.swdelts[layer])
+                sw_avail[layer] = r32(max(0.0, r32(r32(self.sw[layer]) + r32(self.swdelts[layer]))))
             self.upflow, self.swdeltu = up_flow(
                 nlayr, s.dlayr, s.dul, s.ll, s.sat, self.sw, sw_avail
             )
 
         # Tillage today: the water of the layers is mixed down to the tillage depth.
-        if tillvals is not None and tillvals.ntil > 0 and yrdoy == tillvals.tildate:
+        if (
+            tillvals is not None
+            and r32(tillvals.ntil) > 0
+            and (r32(yrdoy) == r32(tillvals.tildate))
+        ):
             mixpct = tillvals.tilmix
             tdep = tillvals.tildep
             sw_unmix = [0.0] * (NL + 1)
             for layer in range(1, nlayr + 1):
-                sw_unmix[layer] = self.sw[layer] * s.dlayr[layer]  # Depth of water, cm
+                sw_unmix[layer] = r32(
+                    r32(self.sw[layer]) * r32(s.dlayr[layer])
+                )  # Depth of water, cm
             sw_mix = soilmixing(s.dlayr, mixpct, nlayr, tdep, sw_unmix, s.mixing)
             for layer in range(1, nlayr + 1):
-                self.swdeltl[layer] = sw_mix[layer] / s.dlayr[layer] - self.sw[layer]
+                self.swdeltl[layer] = r32(
+                    r32(r32(sw_mix[layer]) / r32(s.dlayr[layer])) - r32(self.sw[layer])
+                )
 
         # The infiltration and the runoff of the day, for the flood water
         floodwat.infilt = self.infilt
@@ -361,42 +403,64 @@ class Watbal:
         nlayr = s.nlayr
         sw = self.sw
 
-        sw1_yest = sw[1]
-        # Evaporation is taken from the top layer.
-        if self.mesev != "S" or self.meevp == "Z":
-            sw[1] = sw[1] - 0.1 * es / self.dlayr_yest[1]
+        # When CENTURY needs a separate REAL carbon stock, supply the matching
+        # moisture series for DECRAT_C. Both profiles integrate the same fluxes.
+        if s.stock_water is not None:
+            if not s.stock_water:
+                s.stock_water = sw.copy()
+            self._integrate_profile(s.stock_water, es, swdeltx, real=True)
+        real = crop_real()
+        self._integrate_profile(sw, es, swdeltx, real=real)
 
+        self.mulchwater.integr(mulch)
+
+        # WBSUM
+        f = single if real else float
+        self.tsw = self._profile_water(real=real)
+        self.crain = f(self.crain + f(rain))
+        self.tdrain = f(self.tdrain + f(self.drain))
+        self.trunof = f(self.trunof + f(self.runoff))
+
+        if self.actwtd > s.ds[nlayr]:
+            self.wtdep = wtdept(nlayr, s.dlayr, s.ds, s.dul, s.sat, sw, self.wtdep)
+
+        self.dlayr_yest = list(s.dlayr)
+
+    def _integrate_profile(
+        self, sw: list[float], es: float, swdeltx: Sequence[float], *, real: bool
+    ) -> None:
+        """Apply one day's water fluxes to a profile, then round WATBAL's six decimals."""
+        s = self.soilprop
+        nlayr = s.nlayr
+        # Tile drainage and capillary rise also need REAL at the six-decimal
+        # rounding boundary, even for runs using double precision elsewhere.
+        store_real = real and crop_real()
         for layer in range(1, nlayr + 1):
-            sw_yest = sw[layer]
-            # Depths of water, so that a layer whose thickness changes keeps its water.
-            sw_mm = sw[layer] * self.dlayr_yest[layer] * 10.0
-            swdelts_mm = self.swdelts[layer] * self.dlayr_yest[layer] * 10.0
-            swdeltx_mm = swdeltx[layer] * self.dlayr_yest[layer] * 10.0
-            swdeltu_mm = self.swdeltu[layer] * self.dlayr_yest[layer] * 10.0
-            swdeltl_mm = self.swdeltl[layer] * self.dlayr_yest[layer] * 10.0  # Tillage
-            sw_mm_new = sw_mm + swdelts_mm + swdeltu_mm + swdeltl_mm + swdeltx_mm
-            # Tile drains, and the water table with its capillary rise
-            swdeltt_mm = self.tiledrain.swdeltt[layer] * self.dlayr_yest[layer] * 10.0
-            swdeltw_mm = self.swdeltw[layer] * self.dlayr_yest[layer] * 10.0
-            sw_mm_new = sw_mm_new + swdeltt_mm + swdeltw_mm
-
-            sw[layer] = sw_mm_new / s.dlayr[layer] / 10.0
-
-            # The water table and the tile drains give a layer the same water content day
-            # after day (that of the capillary fringe, saturation, the drained upper limit).
-            # Where that value lies at a rounding boundary of the six decimals kept below,
-            # double precision would round it to the other side than DSSAT-CSM every day: for
-            # those layers the statements above are repeated in single precision, as the
-            # Fortran computes them. Every term of the sum above must be in this one too.
-            in_single = self.tiledrain.swdeltt[layer] != 0.0 or self.swdeltw[layer] != 0.0
-            if in_single:
-                dlayr_yest = single(self.dlayr_yest[layer])
-                sw_yest = single(sw_yest)
-                if layer == 1 and (self.mesev != "S" or self.meevp == "Z"):
-                    sw_yest = single(
-                        single(sw1_yest) - single(single(single(0.1) * single(es)) / dlayr_yest)
-                    )
-                sw_mm_new = single(single(sw_yest * dlayr_yest) * 10.0)
+            in_single = real or self.tiledrain.swdeltt[layer] != 0.0 or self.swdeltw[layer] != 0.0
+            thickness = self.dlayr_yest[layer]
+            water = sw[layer]
+            evaporating = layer == 1 and (self.mesev != "S" or self.meevp == "Z")
+            # Keep the order of WATBAL's fluxes even when layer thickness changes.
+            if not in_single:
+                if evaporating:
+                    water -= 0.1 * es / thickness
+                # Both the tile and capillary fluxes are zero on this path.
+                water_mm = (
+                    water * thickness * 10.0
+                    + self.swdelts[layer] * thickness * 10.0
+                    + self.swdeltu[layer] * thickness * 10.0
+                    + self.swdeltl[layer] * thickness * 10.0
+                    + swdeltx[layer] * thickness * 10.0
+                )
+                water = water_mm / s.dlayr[layer] / 10.0
+                newsw = anint(water * 1.0e6) / 1.0e6
+            else:
+                f = single
+                thickness = f(thickness)
+                water = f(water)
+                if evaporating:
+                    water = f(water - f(f(f(0.1) * f(es)) / thickness))
+                water_mm = f(f(water * thickness) * 10.0)
                 for delta in (
                     self.swdelts[layer],
                     self.swdeltu[layer],
@@ -405,41 +469,26 @@ class Watbal:
                     self.tiledrain.swdeltt[layer],
                     self.swdeltw[layer],
                 ):
-                    delta_mm = single(single(single(delta) * dlayr_yest) * 10.0)
-                    sw_mm_new = single(sw_mm_new + delta_mm)
-                sw[layer] = single(single(sw_mm_new / single(s.dlayr[layer])) / 10.0)
-            if sw[layer] < 0.0:
+                    water_mm = f(water_mm + f(f(f(delta) * thickness) * 10.0))
+                water = f(f(water_mm / f(s.dlayr[layer])) / 10.0)
+                newsw = anint(f(water * 1.0e6)) / 1.0e6
+            if water < 0.0:
                 raise ArithmeticError(f"soil water less than zero in layer {layer}")
 
-            # Keeps tiny differences from accumulating.
-            newsw = anint(sw[layer] * 1.0e6) / 1.0e6
-            if in_single:
-                newsw = anint(single(sw[layer] * 1.0e6)) / 1.0e6
             if abs(newsw) < 1.0e-4:
                 newsw = 0.0
-            sw[layer] = newsw
-
-        self.mulchwater.integr(mulch)
-
-        # WBSUM
-        self.tsw = 0.0
-        for layer in range(1, nlayr + 1):
-            self.tsw = self.tsw + sw[layer] * s.dlayr[layer]
-        self.crain = self.crain + rain
-        self.tdrain = self.tdrain + self.drain
-        self.trunof = self.trunof + self.runoff
-
-        if self.actwtd > s.ds[nlayr]:
-            self.wtdep = wtdept(nlayr, s.dlayr, s.ds, s.dul, s.sat, sw, self.wtdep)
-
-        self.dlayr_yest = list(s.dlayr)
+            sw[layer] = single(newsw) if store_real else newsw
 
     def pesw(self) -> float:
         """Return the plant-extractable water in the profile, cm."""
         s = self.soilprop
         tsw = sumsw(s.nlayr, s.dlayr, self.sw)
+        return self._extractable(tsw)
+
+    def _extractable(self, tsw: float) -> float:
+        s = self.soilprop
         tll = sumsw(s.nlayr, s.dlayr, s.ll)
-        return max(0.0, tsw - tll) / 10.0
+        return r32(max(0.0, r32(tsw - tll)) / 10.0)
 
     def daily_output(
         self, day: date, das: int, mulch: Mulch, prints: bool = True
@@ -453,16 +502,18 @@ class Watbal:
         ``DTWTM``) is then the mean over the days since the line before on which there was
         one (deeper than 1e-6 cm).
         """
-        if self.irramt > 1.0e-4:
-            self.totir = self.totir + self.irramt
+        # OPWBAL accumulates TOTIR as REAL, independently of the seasonal
+        # balance. Preserve the unformatted total for the next day's addition.
+        if r32(self.irramt) > r32(1.0e-4):
+            self.totir = r32(self.totir + r32(self.irramt))
             self.nap = self.nap + 1
         self.cumnetlatflow = self.cumnetlatflow + self.netlatflow
         if self.means:
             watertable = min(self.actwtd, self.wtdep)
             if watertable > 1.0e-6:
                 self.navwb = self.navwb + 1
-                self.avwtd = self.avwtd + watertable
-                self.avmwtd = self.avmwtd + self.adjwtd
+                self.avwtd = r32(self.avwtd + r32(watertable))
+                self.avmwtd = r32(self.avmwtd + r32(self.adjwtd))
         if not prints:
             return None
         return self._line(day, das, mulch)
@@ -483,8 +534,8 @@ class Watbal:
             # The mean depth of the water table since the last line, or today's depth if
             # there was none (OPWBAL); the sums start again.
             if self.navwb > 0:
-                record["DTWT"] = self.avwtd / self.navwb
-                record["DTWTM"] = self.avmwtd / self.navwb
+                record["DTWT"] = r32(self.avwtd / self.navwb)
+                record["DTWTM"] = r32(self.avmwtd / self.navwb)
             self.navwb = 0
             self.avwtd = 0.0
             self.avmwtd = 0.0
@@ -509,9 +560,10 @@ class Watbal:
 
     def _record(self, mulch: Mulch) -> dict[str, float]:
         s = self.soilprop
+        tsw = sumsw(s.nlayr, s.dlayr, self.sw)
         record = {
-            "SWTD": sumsw(s.nlayr, s.dlayr, self.sw),
-            "SWXD": self.pesw() * 10.0,
+            "SWTD": tsw,
+            "SWXD": r32(self._extractable(tsw) * 10.0),
             "ROFC": self.trunof,
             "DRNC": self.tdrain,
             "PREC": self.crain,
@@ -521,8 +573,8 @@ class Watbal:
             "DTWT": min(self.actwtd, self.wtdep),
             "DTWTM": self.adjwtd,
             "MWTD": mulch.mulchwat,
-            "TDFD": self.tiledrain.tdfd * 10.0,
-            "TDFC": self.tiledrain.tdfc * 10.0,
+            "TDFD": r32(self.tiledrain.tdfd * 10.0),
+            "TDFC": r32(self.tiledrain.tdfc * 10.0),
             "ROFD": self.runoff,
             "ROSD": self.excs,
         }
@@ -531,9 +583,20 @@ class Watbal:
         return record
 
 
+def _profile_cm(nlayr: int, dlayr: Sequence[float], sw: Sequence[float], *, real: bool) -> float:
+    """Accumulate the layer products in the same order for WBSUM and SUMSW."""
+    stock = 0.0
+    if not real:
+        for layer in range(1, nlayr + 1):
+            stock += sw[layer] * dlayr[layer]
+        return stock
+    f = single
+    for layer in range(1, nlayr + 1):
+        water = f(f(sw[layer]) * f(dlayr[layer]))
+        stock = f(stock + water)
+    return stock
+
+
 def sumsw(nlayr: int, dlayr: Sequence[float], sw: Sequence[float]) -> float:
     """Return the water in the profile, mm."""
-    swtot = 0.0
-    for layer in range(1, nlayr + 1):
-        swtot = swtot + sw[layer] * dlayr[layer]
-    return swtot * 10.0
+    return r32(_profile_cm(nlayr, dlayr, sw, real=crop_real()) * 10.0)

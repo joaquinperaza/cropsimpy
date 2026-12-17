@@ -160,15 +160,15 @@ def csopline(opreal: float) -> str:
     """Return the six characters that ``Csopline`` writes for a value."""
     x = single(opreal)
     if 0.00 < x <= single(0.099):
-        return " " + _fw(x, 5, 4)
+        return " " + f_fmt(x, 5, 4)
     if single(0.099) < x <= single(0.99):
-        return " " + _fw(x, 5, 3)
+        return " " + f_fmt(x, 5, 3)
     if single(0.999) < x <= single(9.999):
-        return " " + _fw(x, 5, 3)
+        return " " + f_fmt(x, 5, 3)
     if single(9.99) < x <= single(99.99):
-        return " " + _fw(x, 5, 2)
+        return " " + f_fmt(x, 5, 2)
     if single(99.99) < x < single(999.9):
-        return " " + _fw(x, 5, 1)
+        return " " + f_fmt(x, 5, 1)
     if x > 99999:
         return " " + _iw(-99, 5)
     return " " + _iw(nint(x), 5)
@@ -290,7 +290,7 @@ def daily_gr2(s: State) -> dict[str, float]:
     values are given unrounded.
     """
     year, doy = divmod(s.yeardoy, 1000)
-    laiprod = s.pla * s.pltpop * 0.0001
+    laiprod = single(single(s.pla * s.pltpop) * single(0.0001))
     row = {
         "YEAR": year,
         "DOY": doy,
@@ -300,7 +300,7 @@ def daily_gr2(s: State) -> dict[str, float]:
         "GSTD": s.zstage,  # Csopline
         "RSTD": s.rstage,
         "LAIPD": laiprod,  # Csopline
-        "LAISD": s.senla * s.pltpop * 0.0001,
+        "LAISD": single(single(s.senla * s.pltpop) * single(0.0001)),
         "LAID": s.lai,  # Csopline
         "CHTD": s.canht,  # Csopline
         "SDWAD": s.sdwad,
@@ -310,7 +310,7 @@ def daily_gr2(s: State) -> dict[str, float]:
         "HWUD": s.gwud,  # Csopline
         "SHRTD": s.shrtd,
         "PTFD": s.ptf,
-        "RDPD": s.rtdep / 100.0,
+        "RDPD": single(s.rtdep / 100.0),
     }
     for layer in range(1, 11):
         row[f"RL{layer}D"] = s.rlv[layer]
@@ -328,25 +328,25 @@ def daily_grf(s: State) -> dict[str, float]:
         "TMEAN": s.tmean,
         "GSTD": s.zstage,
         "DU": s.du,
-        "VRNFD": 1.0 - s.vf,
-        "DYLFD": 1.0 - s.df,
-        "TFGEM": 1.0 - s.tfgem,
-        "WFGE": 1.0 - s.wfge,
-        "TFPD": 1.0 - s.tfp,
-        "WFPD": 1.0 - s.wfp,
-        "NFPD": 1.0 - s.nfp,
-        "CO2FD": 1.0 - s.co2fp,
-        "RSFPD": 1.0 - s.rsfp,
-        "TFGD": 1.0 - s.tfg,
-        "WFGD": 1.0 - s.wfg,
-        "NFGD": 1.0 - s.nfg,
-        "WFTD": 1.0 - s.wft,
-        "NFTD": 1.0 - s.nft,
+        "VRNFD": single(1.0 - s.vf),
+        "DYLFD": single(1.0 - s.df),
+        "TFGEM": single(1.0 - s.tfgem),
+        "WFGE": single(1.0 - s.wfge),
+        "TFPD": single(1.0 - s.tfp),
+        "WFPD": single(1.0 - s.wfp),
+        "NFPD": single(1.0 - s.nfp),
+        "CO2FD": single(1.0 - s.co2fp),
+        "RSFPD": single(1.0 - s.rsfp),
+        "TFGD": single(1.0 - s.tfg),
+        "WFGD": single(1.0 - s.wfg),
+        "NFGD": single(1.0 - s.nfg),
+        "WFTD": single(1.0 - s.wft),
+        "NFTD": single(1.0 - s.nft),
         "WAVRD": min(99.9, s.wavr),
         "WUPRD": min(15.0, s.wupr),
         "SWXD": s.h2oa,
         "EOPD": s.eop,
-        "SNXD": s.snh4profile + s.sno3profile,
+        "SNXD": single(s.snh4profile + s.sno3profile),
         "LN%RD": s.lcnf,
         "SN%RD": s.scnf,
         "RN%RD": s.rcnf,
@@ -520,7 +520,7 @@ def harvest_outputs(
     rswam = s.rswad
     hinm = s.hind
     gnpcm = s.grainanc * 100.0
-    vnpcm = s.vanc * 100.0
+    vnpcm = single(s.vanc * 100.0)
     vnaa = s.cnaa
     laix = s.laix
     carboac = s.carboac

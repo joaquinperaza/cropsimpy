@@ -16,8 +16,18 @@ calls in its ``SEASINIT``, ``OUTPUT`` and ``SEASEND`` phases.
 """
 
 from cropsimpy.core.dates import incyd, yr_doy
-from cropsimpy.core.fortran import f_fmt, i_fmt, tab
+from cropsimpy.core.fortran import f_fmt, i_fmt, single, tab
+from cropsimpy.core.precision import crop_real, rounded
 from cropsimpy.soil.formats import filex_name, report_text
+
+
+def _balance(*terms: float) -> float:
+    """Accumulate WBAL's signed terms in source order, including storage changes."""
+    f = single if crop_real() else float
+    result = 0.0
+    for term in terms:
+        result = f(result + f(term))
+    return result
 
 
 class Wbal:
@@ -82,7 +92,7 @@ class Wbal:
             record: dict[str, float] = {"YEAR": year, "DOY": doy, "DAS": das}
             record.update(
                 {
-                    "SWTD": self.tswini * 10.0,
+                    "SWTD": rounded(self.tswini * 10.0),
                     "FWTD": flood,
                     "SNOWD": snow,
                     "MWTD": mulchwat,
@@ -130,36 +140,36 @@ class Wbal:
         flood = max(flood, 0.0)
         if self.daily_table:
             # Change in storage = inflows - outflows; balance = inflows - outflows - change
-            wbalan = (
-                +irramt
-                + rain  # Inflows
-                + reswatadd  # Inflows
-                + netlatflow  # Net lateral flow (could be negative)
-                - mulchevap  # Outflows
-                - drain
-                - runoff
-                - frunoff  # Outflows
-                - es
-                - ep
-                - ef
-                - (tdfd * 10.0)  # Outflows
-                - (tsw * 10.0)
-                + (self.tswy * 10.0)  # Change in soil water
-                - flood
-                + self.floody  # Change in flood water
-                - snow
-                + self.snowy  # Change in snow accumulation
-                - mulchwat
-                + self.mwy  # Change in mulch water
+            wbalan = _balance(
+                irramt,
+                rain,
+                reswatadd,
+                netlatflow,
+                -mulchevap,
+                -drain,
+                -runoff,
+                -frunoff,
+                -es,
+                -ep,
+                -ef,
+                -tdfd * 10.0,
+                -tsw * 10.0,
+                self.tswy * 10.0,
+                -flood,
+                self.floody,
+                -snow,
+                self.snowy,
+                -mulchwat,
+                self.mwy,
             )
-            self.cumwbal = self.cumwbal + wbalan
+            self.cumwbal = _balance(self.cumwbal, wbalan)
             year, doy = yr_doy(yrdoy)
             self.daily.append(
                 {
                     "YEAR": year,
                     "DOY": doy,
                     "DAS": das,
-                    "SWTD": tsw * 10.0,
+                    "SWTD": rounded(tsw * 10.0),
                     "FWTD": flood,
                     "SNOWD": snow,
                     "MWTD": mulchwat,
@@ -174,7 +184,7 @@ class Wbal:
                     "ESAD": es,
                     "EPAD": ep,
                     "EFAD": ef,
-                    "TDFD": tdfd * 10.0,
+                    "TDFD": rounded(tdfd * 10.0),
                     "WBAL": wbalan,
                     "CUMWBAL": self.cumwbal,
                 }
@@ -185,9 +195,10 @@ class Wbal:
             self.snowy = snow
             self.mwy = mulchwat
 
-        self.cummulevap = self.cummulevap + mulchevap
-        self.cumreswatadd = self.cumreswatadd + reswatadd
-        self.cumnetlatflow = self.cumnetlatflow + netlatflow
+        f = single if crop_real() else float
+        self.cummulevap = f(self.cummulevap + f(mulchevap))
+        self.cumreswatadd = f(self.cumreswatadd + f(reswatadd))
+        self.cumnetlatflow = f(self.cumnetlatflow + f(netlatflow))
 
     def seasend(
         self,
@@ -234,36 +245,40 @@ class Wbal:
             text = "!     " + label + i_fmt(year, 5) + "/" + i_fmt(doy, 3, 3)
             return tab(text, 44) + f_fmt(value, 10, 2)
 
+        # WBAL evaluates the unit conversions and CES + CEP as REAL before
+        # the F10.2 edit descriptor rounds the result to hundredths of a mm.
         lines += [
-            dated("Soil H20 (start) on Year/day", yr1, dy1, self.tswini * 10),
-            dated("Soil H20 (final) on Year/day", yr2, dy2, tsw * 10),
+            dated("Soil H20 (start) on Year/day", yr1, dy1, rounded(self.tswini * 10)),
+            dated("Soil H20 (final) on Year/day", yr2, dy2, rounded(tsw * 10)),
             labelled("Effective Irrigation", toteffirr),
             labelled("Precipitation", crain),
             labelled("Water added with new mulch", self.cumreswatadd),
             labelled("Net lateral flow", self.cumnetlatflow),
             labelled("Drainage", tdrain),
-            labelled("Tiledrain flow", tdfc * 10.0),
+            labelled("Tiledrain flow", rounded(tdfc * 10.0)),
             labelled("Runoff", trunof),
             labelled("Mulch evaporation", self.cummulevap),
             labelled("Soil Evaporation", ces),
             labelled("Transpiration", cep),
-            labelled("Total evapotranspiration", ces + cep),
+            labelled("Total evapotranspiration", rounded(ces + cep)),
             labelled("Total potential evapotranspiration", ceo),
         ]
 
-        wbalan = (
-            (self.tswini * 10.0)
-            - (tsw * 10.0)  # Change in water content
-            + toteffirr
-            + crain
-            + self.cumreswatadd  # Inflows
-            + self.cumnetlatflow  # Lateral flow
-            - self.cummulevap  # Outflows
-            - tdrain
-            - trunof
-            - ces
-            - cep
-            - (tdfc * 10.0)  # Outflows
+        # The seasonal report recomputes the balance from accumulated fluxes.
+        # Its residual is not the sum of the daily balances.
+        wbalan = _balance(
+            self.tswini * 10.0,
+            -tsw * 10.0,
+            toteffirr,
+            crain,
+            self.cumreswatadd,
+            self.cumnetlatflow,
+            -self.cummulevap,
+            -tdrain,
+            -trunof,
+            -ces,
+            -cep,
+            -tdfc * 10.0,
         )
 
         if snow > 0.0 or self.snowi > 0.0:
@@ -272,7 +287,7 @@ class Wbal:
                 labelled("Initial snow accumulation ", self.snowi),
                 labelled("Final snow accumulation ", snow),
             ]
-            wbalan = wbalan - snow + self.snowi
+            wbalan = _balance(wbalan, -snow, self.snowi)
 
         if self.meinf in ("R", "S", "M"):
             lines += [
@@ -280,7 +295,7 @@ class Wbal:
                 labelled("Initial mulch water content ", self.mwi),
                 labelled("Final mulch water content ", mulchwat),
             ]
-            wbalan = wbalan - mulchwat + self.mwi
+            wbalan = _balance(wbalan, -mulchwat, self.mwi)
 
         if nbund > 0:
             lines += [
@@ -290,7 +305,7 @@ class Wbal:
                 labelled("Flood pool evaporation  ", cef),
                 labelled("Runoff over bund        ", totbundro),
             ]
-            wbalan = wbalan - flood + self.floodi - cef - totbundro
+            wbalan = _balance(wbalan, -flood, self.floodi, -cef, -totbundro)
 
         lines += ["", tab("!     Final Balance ", 42) + f_fmt(wbalan, 12, 3), ""]
         return report_text(lines), wbalan
@@ -324,11 +339,11 @@ class Wbal:
             "FILEX": filex_name(filex),
             "TN": trtnum,
             "CR": crop,
-            "SWTDi": self.tswini * 10,
+            "SWTDi": rounded(self.tswini * 10),
             "MWTDi": self.mwi,
             "FWTDi": self.floodi,
             "SNOWDi": self.snowi,
-            "SWTD": tsw * 10,
+            "SWTD": rounded(tsw * 10),
             "MWTD": mulchwat,
             "FWTD": max(flood, 0.0),
             "SNOWD": snow,
@@ -340,6 +355,6 @@ class Wbal:
             "EPCM": cep,
             "ROCM": trunof,
             "DRCM": tdrain,
-            "TDFC": tdfc * 10.0,
+            "TDFC": rounded(tdfc * 10.0),
             "CUMWBAL": wbalan,
         }

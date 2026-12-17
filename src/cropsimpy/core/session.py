@@ -73,6 +73,7 @@ from cropsimpy.core.phases import Phase
 from cropsimpy.core.simulation import (
     Land,
     SimulationResult,
+    _run_experiment,
     _switches,
     end_run,
     simulation_start,
@@ -174,6 +175,7 @@ class Session:
         ``S``) and ``generated`` the weather generated beforehand of the years of the ensemble
         (``G``). See `simulate_forecast`.
         """
+        experiment = _run_experiment(experiment)
         c = self.control
         c.run += 1
         c.yrdoy = 0
@@ -247,6 +249,8 @@ class Session:
                 previous=self.land,
                 generated=generated,
             )
+            # The last stage saved by OPVIEW survives a change of crop or season.
+            last_report = self.land.opmgmt if self.land is not None else None
             # The seasons
             while endyrs != nyrs:
                 if nyrs > 1:
@@ -282,6 +286,9 @@ class Session:
                 result.multi, result.repno = multi, c.repno
                 if multi > 1 or member:
                     land.start_season()
+                if last_report is not None:
+                    land.opmgmt.keep_stage(last_report)
+                last_report = land.opmgmt
                 land.run(Phase.SEASINIT, result)
                 while not land.ended:
                     land.next_day()

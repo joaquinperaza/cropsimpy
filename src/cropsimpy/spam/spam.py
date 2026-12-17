@@ -192,7 +192,7 @@ class Spam:
         elif not carry:
             stemp.seasinit(
                 doy, weather.srad, sw, weather.tavg, weather.tmax, weather.xlat, weather.tav,
-                weather.tamp,
+                weather.tamp, weather.tairhr,
             )  # fmt: skip
         self.rootwu.seasinit()
         if self.mesev == "R":
@@ -249,7 +249,10 @@ class Spam:
                 biomas, mulch.mulchmass, snow,
             )  # fmt: skip
         else:
-            stemp.rate(doy, weather.srad, sw, weather.tavg, weather.tmax, weather.tav, weather.tamp)
+            stemp.rate(
+                doy, weather.srad, sw, weather.tavg, weather.tmax, weather.tav, weather.tamp,
+                weather.tairhr,
+            )  # fmt: skip
 
         if self.iswwat != "Y":
             return

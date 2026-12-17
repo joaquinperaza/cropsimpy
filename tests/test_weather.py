@@ -233,3 +233,28 @@ def test_the_end_of_each_file_is_kept():
     weather = Weather.from_wth(KSAS82, KSAS81)
     assert weather.ends == [date(1982, 7, 31), date(1981, 12, 31)]
     assert Weather.from_json(weather.to_json()).ends == weather.ends
+
+
+@pytest.mark.parametrize("doy,latitude", [(15, -32.3), (172, 42.0), (250, 0.0)])
+def test_shared_hourly_curves_match_hang_htemp_and_hrad(doy, latitude):
+    from cropsimpy.weather.weathr import _hourly_weather, daylen, hang, hrad, htemp, solar
+
+    dayl, dec, sunset, sunrise = daylen(doy, latitude)
+    for maximum, minimum, radiation in [(28.0, 6.7, 19.0), (25.0, 6.7, 19.0), (25.0, 6.7, 12.0)]:
+        _, isinb, _ = solar(dayl, dec, radiation, latitude)
+        args = (dayl, dec, latitude, sunset, sunrise, maximum, minimum, isinb, radiation)
+        curve = _hourly_weather(*args)
+        assert _hourly_weather(*args) is curve
+        temperatures, light, tavg, tday = curve
+        total = daytime = 0.0
+        count = 0
+        for hour in range(1, 25):
+            _, beta = hang(dec, hour, latitude)
+            expected = htemp(dayl, hour, sunset, sunrise, maximum, minimum)
+            assert temperatures[hour] == expected
+            assert light[hour] == hrad(beta, hour, isinb, sunset, sunrise, radiation)
+            total += expected
+            if sunrise <= hour <= sunset:
+                count += 1
+                daytime += expected
+        assert (tavg, tday) == (total / 24, daytime / count)

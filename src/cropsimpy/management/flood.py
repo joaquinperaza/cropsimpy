@@ -34,6 +34,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from cropsimpy.core.dates import incyd, yr_doy
+from cropsimpy.core.precision import rounded as r32
 
 
 @dataclass
@@ -66,7 +67,8 @@ def sw_def(dlayr: Sequence[float], nlayr: int, sw: Sequence[float], sat: Sequenc
     """Return the water that would bring every layer to saturation, mm (``SW_DEF``)."""
     tdsw = 0.0
     for layer in range(1, nlayr + 1):
-        tdsw = tdsw + (sat[layer] - sw[layer]) * dlayr[layer] * 10.0
+        deficit = r32(r32(sat[layer]) - r32(sw[layer]))
+        tdsw = r32(tdsw + r32(r32(deficit * r32(dlayr[layer])) * 10.0))
     return tdsw
 
 
@@ -133,9 +135,9 @@ class FloodIrrig:
         ``floodwat`` holds the flood water at the start of the day, with yesterday's
         infiltration and evaporation of the flood water; its puddling may change today.
         """
-        flood = floodwat.flood
-        infilt = floodwat.infilt
-        ef = floodwat.ef
+        flood = r32(floodwat.flood)
+        infilt = r32(floodwat.infilt)
+        ef = r32(floodwat.ef)
         depir = 0.0
 
         # If the operations are given as days after planting, convert them to dates. Only
@@ -156,10 +158,10 @@ class FloodIrrig:
         # Today's percolation rate
         for day, rate in zip(self.percdat, self.iperc):
             if yrdoy == day:
-                self.perc = rate
+                self.perc = r32(rate)
 
         if flood > 0.0:
-            self.pudperc = self.perc * 10.0
+            self.pudperc = r32(r32(self.perc) * 10.0)
             self.pudperc = min(self.pudperc, flood)
         else:
             self.pudperc = 0.0
@@ -168,7 +170,7 @@ class FloodIrrig:
         for day, height in zip(self.bunddat, self.bund):
             if yrdoy == day:
                 self.permw = 0.0
-                self.abund = height  # mm
+                self.abund = r32(height)  # mm
                 self.bunded = self.abund > 0.0
 
         # Today's irrigations
@@ -179,21 +181,21 @@ class FloodIrrig:
             if code == 6:
                 # A single irrigation to a flood depth (mm) at the end of the day
                 tdsw = sw_def(dlayr, nlayr, sw, sat)
-                depir = value + tdsw - flood - rain
+                depir = r32(r32(r32(r32(value) + tdsw) - flood) - r32(rain))
                 # Add the drainage: today's percolation of a puddled field, or yesterday's
                 # infiltration
                 if floodwat.puddled:
-                    depir = depir + self.pudperc
+                    depir = r32(depir + self.pudperc)
                 else:
-                    depir = depir + infilt
+                    depir = r32(depir + infilt)
                 # Add yesterday's evaporation of the flood water
-                depir = depir + ef
+                depir = r32(depir + ef)
             elif 1 <= code <= 5:
                 # An amount, as in the field schedule
-                depir = value
+                depir = r32(value)
             elif code == 11:
                 # A flood depth kept day after day
-                self.permw = max(0.0, value)
+                self.permw = max(0.0, r32(value))
 
         # Every day the permanent flood depth is kept, if there is one.
         if self.permw > 0.0:
@@ -206,12 +208,12 @@ class FloodIrrig:
                     "needs puddling (IR010) and bunds (IR009)"
                 )
             tdsw = sw_def(dlayr, nlayr, sw, sat)
-            depir = self.permw + tdsw - flood - rain
+            depir = r32(r32(r32(self.permw + tdsw) - flood) - r32(rain))
             if floodwat.puddled:
-                depir = depir + self.pudperc
+                depir = r32(depir + self.pudperc)
             else:
-                depir = depir + infilt
-            depir = depir + ef
+                depir = r32(depir + infilt)
+            depir = r32(depir + ef)
 
         depir = max(0.0, depir)
 
@@ -245,24 +247,26 @@ class PaddyMgmt:
 
     def integr(self, floodwat: FloodWat, yrdoy: int, rain: float, irramt: float) -> None:
         """Today's depth of the flood water and the water that runs over the bunds."""
-        flood = floodwat.flood
-        ef = floodwat.ef
-        infilt = floodwat.infilt
+        flood = r32(floodwat.flood)
+        ef = r32(floodwat.ef)
+        infilt = r32(floodwat.infilt)
+        # PADDY_MGMT adds rain and irrigation before subtracting infiltration
+        # and evaporation. Its REAL result is tomorrow's initial flood depth.
+        after_infiltration = r32(r32(r32(flood + r32(rain)) + r32(irramt)) - infilt)
         if flood > 0.0:
             # Flooded at the beginning of the day
-            flood = flood + rain + irramt - infilt - ef
-            if flood <= 0.001:
+            flood = r32(after_infiltration - ef)
+            if flood <= r32(0.001):
                 # Not enough flood water: the evaporation is what there was.
                 fl_deficit = -flood
                 flood = 0.0
-                ef = max(0.0, ef - fl_deficit)
+                ef = max(0.0, r32(ef - fl_deficit))
                 # The drying processes start tomorrow, in the rates of the soil.
                 floodwat.yrdry = incyd(yrdoy, 1)
         else:
             # Dry at the beginning of the day
-            flood = flood + rain + irramt - infilt
-            flood = max(0.0, flood)
-            if flood > 0.001:
+            flood = max(0.0, after_infiltration)
+            if flood > r32(0.001):
                 # A new flood event: its processes start tomorrow.
                 floodwat.yrwet = incyd(yrdoy, 1)
             else:
@@ -270,13 +274,13 @@ class PaddyMgmt:
 
         if flood > floodwat.abund:
             # Water over the bunds
-            frunoff = flood - floodwat.abund
+            frunoff = r32(flood - floodwat.abund)
             flood = floodwat.abund
         else:
             frunoff = 0.0
 
-        floodwat.totbundro = floodwat.totbundro + frunoff
-        floodwat.cef = floodwat.cef + ef
+        floodwat.totbundro = r32(floodwat.totbundro + frunoff)
+        floodwat.cef = r32(floodwat.cef + ef)
         floodwat.ef = ef
         floodwat.flood = flood
         floodwat.frunoff = frunoff

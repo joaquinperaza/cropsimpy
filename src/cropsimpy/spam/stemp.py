@@ -12,7 +12,7 @@ Fortran source: ``SPAM/STEMP.for`` (``STEMP``, ``SOILT``) and the daily values t
 from collections.abc import Sequence
 from math import cos, exp, log, sqrt
 
-from cropsimpy.core.fortran import NL, nint
+from cropsimpy.core.fortran import NL, nint, single
 from cropsimpy.soil.soildyn import SoilProp
 
 
@@ -25,12 +25,29 @@ class Stemp:
         self.metmp = metmp
         self.st: list[float] = [0.0] * (NL + 1)  # Temperature of the layers, deg C
         self.srftemp = 0.0  # Temperature of the soil surface, deg C
+        self._tma_delta = [0.0] * 5  # HMET mean in REAL minus the modeled mean, after NINT
         self.tma: list[float] = [0.0] * 6  # Temperature of the last five days
         self.atot = 0.0  # Their sum
         self.cumdpt = 0.0  # Depth of the profile, mm
         self.dsmid: list[float] = [0.0] * (NL + 1)  # Depth to the middle of each layer, mm
         self.hday = 200.0  # Day of the year of the hottest day
         self.tdl = 0.0
+
+    def continue_from(self, previous: "Stemp") -> None:
+        """Carry STEMP's saved state across a change of crop arithmetic.
+
+        STEMP.for skips initialization after the first component in modes Q and F.
+        Retain the original profile geometry and rolling totals, including the
+        cumulative water term used when the water balance is off.
+        """
+        self.st = previous.st.copy()
+        self.srftemp = previous.srftemp
+        self.tma = previous.tma.copy()
+        self.atot = previous.atot
+        self.cumdpt = previous.cumdpt
+        self.dsmid = previous.dsmid.copy()
+        self.hday = previous.hday
+        self.tdl = previous.tdl
 
     def seasinit(
         self,
@@ -42,6 +59,7 @@ class Stemp:
         xlat: float,
         tav: float,
         tamp: float,
+        tairhr: Sequence[float] = (),
     ) -> None:
         """Start a season, with the weather of the day that initializes it."""
         s = self.soilprop
@@ -50,6 +68,7 @@ class Stemp:
         dsi = list(s.ds)
         dli = [0.0] * (NL + 1)
 
+        self._tma_delta = [self._hmet_delta(tavg, tairhr)] * 5
         self.hday = 20.0 if xlat < 0.0 else 200.0
 
         tbd = 0.0
@@ -100,6 +119,7 @@ class Stemp:
         tmax: float,
         tav: float,
         tamp: float,
+        tairhr: Sequence[float] = (),
     ) -> None:
         """Compute today's soil temperatures."""
         s = self.soilprop
@@ -127,7 +147,25 @@ class Stemp:
         else:
             pesw = max(0.0, self.tdl - tll)  # cm
 
+        if s.stock_temperature is not None:
+            self._tma_delta = [self._hmet_delta(tavg, tairhr), *self._tma_delta[:4]]
         self._soilt(albedo, b, doy, dp, pesw, srad, tamp, tav, tavg, tmax, ww)
+
+    def _hmet_delta(self, tavg: float, tairhr: Sequence[float]) -> float:
+        """Difference in Kimball's four-decimal TMA when HMET accumulates REAL hours."""
+        if self.metmp != "D" or self.soilprop.stock_temperature is None or len(tairhr) < 2:
+            return 0.0
+        total = 0.0
+        ordinary = 0.0
+        for hourly in tairhr[1:]:
+            total = single(total + single(hourly))
+            ordinary += hourly
+        n = len(tairhr) - 1
+        # A caller may supply a daily mean without a corresponding hourly series.
+        if nint(ordinary / n * 10000.0) != nint(tavg * 10000.0):
+            return 0.0
+        avg = single(total / n)
+        return (nint(single(avg * 10000.0)) - nint(tavg * 10000.0)) / 10000.0
 
     def _soilt(
         self,
@@ -168,11 +206,21 @@ class Stemp:
 
         ta = tav + tamp * cos(alx) / 2.0
         dt = self.atot / 5.0 - ta
+        stock_st = self.soilprop.stock_temperature
+        if stock_st is not None:
+            stock_st.clear()
+        dt_delta = sum(self._tma_delta) / 5.0
 
         for layer in range(1, self.soilprop.nlayr + 1):
             zd = -self.dsmid[layer] / dd
-            self.st[layer] = tav + (tamp / 2.0 * cos(alx + zd) + dt) * exp(zd)
-            self.st[layer] = nint(self.st[layer] * 1000.0) / 1000.0
+            amplitude = tamp / 2.0 * cos(alx + zd)
+            damping = exp(zd)
+            temperature = tav + (amplitude + dt) * damping
+            self.st[layer] = nint(temperature * 1000.0) / 1000.0
+            if stock_st is not None and dt_delta:
+                alternate = nint((temperature + dt_delta * damping) * 1000.0) / 1000.0
+                if alternate != self.st[layer]:
+                    stock_st[layer] = alternate
 
         self.srftemp = tav + (tamp / 2.0 * cos(alx) + dt)
 

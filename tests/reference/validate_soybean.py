@@ -8,8 +8,8 @@ Use ``--only CLMO8501 UFGA7802:2`` to report a subset. The validator also
 simulates earlier treatments, since a few soil variables persist
 between treatments in mode A. No model executable is used.
 
-Each daily row is matched by date and occurrence within the date. Only the
-dates DSSAT printed are compared. Unmatched dates are listed separately. The
+Each daily row is matched by date and occurrence within the date. Missing
+and extra records are listed separately and fail both coverage checks. The
 reference value determines the last decimal place. A discrepancy is a difference
 larger than half a unit at that place. Percent differences use the absolute
 DSSAT value as denominator. A discrepancy from zero has no finite percentage
@@ -30,6 +30,7 @@ import traceback
 from collections import Counter, defaultdict, deque
 from contextlib import ExitStack
 from dataclasses import asdict, dataclass
+from decimal import Decimal
 from functools import cache
 from pathlib import Path
 
@@ -257,11 +258,19 @@ def difference(text, value, code=None):
     if code in EXACT and error:
         return "discrete", error, None
     digits = len(text.partition(".")[2])
-    if error <= 0.5 * 10.0**-digits + 1.0e-12:
+    # A binary64 subtraction can overshoot the exact decimal half-unit
+    # (e.g. SOMCT = 168065.375 printed as 168065.38). Only accept an
+    # overshoot when the value actually formats to the reference number.
+    if error <= 0.5 * 10.0**-digits + 1.0e-12 or (digits and float(f"{actual:.{digits}f}") == ref):
         return "match", error, None
     if ref == 0.0:
         return "from_zero", error, None
     percent = error * 100.0 / abs(ref)
+    # For printed balances, 0.020 to 0.021 is exactly 5%, even though
+    # subtraction in binary64 puts it a few ulps above the boundary.
+    if isinstance(value, str) and math.isclose(percent, 5.0, rel_tol=1e-14):
+        exact = abs(Decimal(value) - Decimal(text)) * 100 / abs(Decimal(text))
+        return ("over_5pct" if exact > 5 else "difference"), error, float(exact)
     return ("over_5pct" if percent > 5.0 else "difference"), error, percent
 
 
@@ -469,7 +478,10 @@ def main():
         json.dump(report, f, indent=2, allow_nan=False)
     print(json.dumps({k: v for k, v in report.items() if k != "runs"}, indent=2))
     failed = "mismatches" if args.strict else "large"
-    incomplete = any(t[failed] or t["missing_rows"] or t["unavailable"] for t in totals.values())
+    incomplete = any(
+        t[failed] or t["missing_rows"] or t["extra_rows"] or t["unavailable"]
+        for t in totals.values()
+    )
     return int(bool(errors or ((args.strict or args.check_tolerance) and incomplete)))
 
 

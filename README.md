@@ -1,7 +1,7 @@
 <!-- --8<-- [start:intro] -->
 # cropsimpy
 
-A pure-Python implementation of the DSSAT Cropping System Model (DSSAT-CSM).
+A Python implementation of the DSSAT Cropping System Model (DSSAT-CSM).
 
 cropsimpy is a **port, not a wrapper**. It translates
 [DSSAT-CSM](https://github.com/DSSAT/dssat-csm-os) into Python and never calls the DSSAT
@@ -27,7 +27,8 @@ python -m pip install cropsimpy==0.0.3
 CROPGRO runs all [189 soybean treatments](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#soybean-seasons) and
 [14 canola treatments](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#canola-seasons) from the original DSSAT inputs.
 
-What works today:
+To run the maize damage and phosphorus features described below, install the
+current checkout with `python -m pip install .`. These features are newer than 0.0.3.
 
 - Reading DSSAT's files into Python objects: experiments (FileX), weather (`.WTH`), climate
   (`.CLI`), soils (`.SOL`), genotypes (`.CUL`, `.ECO`, `.SPE`) and daily outputs (`PlantGro.OUT`
@@ -102,30 +103,39 @@ What works today:
   itself (a fallow with the leaf photosynthesis takes the species file of the wheat before
   it). See `cropsimpy.core.session` for what each run mode of DSSAT does.
 - The wheat and barley experiments distributed with DSSAT (41 treatments) run unmodified, and
-  so do 53 of the 76 treatments of the maize experiments. Their end-of-season results agree
-  with DSSAT-CSM v4.8.6.4 at the precision DSSAT prints. The other 23 maize treatments ask for
-  pests and diseases (14) or for phosphorus (9), and are refused. For a subset, and for
-  variants of the experiments made to run every option, the daily outputs are compared too,
-  value by value (see [Validation](#validation)).
+  so do all **76 maize treatments**. For each maize treatment, 83 numerical fields in
+  `Summary.OUT` agree with DSSAT-CSM v4.8.6.4 at the printed precision used by the tests.
+  This includes the nine Ghana nitrogen × phosphorus treatments and 14 Iowa treatments
+  with pest, disease or hail damage. Maize reads the daily damage from FileT (`.MZT`).
+  Both undamaged controls reproduce the daily root N concentration (`RN%D`) of
+  IUAF9901 treatment 4 at the printed precision.
+- **Phosphorus in maize** couples root uptake, plant demand and partitioning, fertilizer,
+  mineral pools, and the exchange with organic matter in CENTURY or Godwin. `PHOSP = H`
+  reads Hedley fractions from the experiment's companion file. Daily results include
+  `PlantP.OUT`, `SoilPi.OUT`, `SOMLITP.OUT` (CENTURY) and the balances of plant, mineral
+  and organic P. The [validation notes](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#maize-phosphorus)
+  describe the checks on daily fluxes and balance residuals at the printed precision.
 
-- **Soybean** (`CRGRO`) uses hourly leaf photosynthesis (`PHOTO=L`), phenology, root
+- **Soybean** (`CRGRO`) uses hourly leaf (`PHOTO=L`) or daily canopy (`PHOTO=C`)
+  photosynthesis, phenology, root
   growth, nodulation, nitrogen uptake and fixation, vegetative and reproductive growth,
   senescence and harvest. Six treatments use pest damage observations from FileT.
-  The 189 treatments of 36 experiments reproduce all 18,711 fields of `Summary.OUT`
-  within tolerance. The maximum relative errors for yield and biomass are below 0.356% and 0.933%.
-  All 189 runs also generate `OVERVIEW.OUT`. The [validation results](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#coupled-results)
-  detail 1,078 discrepancies in the numeric tables, five in the overviews and 267
-  residuals in detailed soil balances. Some balances appear in both sets of reports.
+  Soybean also supports plant and soil P in single-season runs. Four [additional
+  phosphorus tests](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#soybean-phosphorus)
+  use synthetic soil analyses separately from the original 189 treatments.
+  All 189 treatments in 36 experiments agree with DSSAT at printed precision for
+  biomass, yield and the three daily plant reports. The [coupled validation](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#coupled-results)
+  compares 7,943,655 fields. [Daily checks](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#daily-root-and-fixation-processes)
+  require the same REAL values for root depth, root growth and daily and cumulative N
+  fixation on all 23,073 integration days.
 - **Canola** (`CN`, `CRGRO`) uses long-day development and disables symbiotic nitrogen
-  fixation as DSSAT does. All 14 treatments in five experiments agree within tolerance for
-  every field in `Summary.OUT`, `Evaluate.OUT`, `PlantGro.OUT`, `PlantN.OUT` and `PlantC.OUT`.
-  The [canola tests](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#canola-seasons) track 50 discrepancies in soil
-  and gas reports and in water and carbon balance residuals. One more nitrogen stress
-  value differs in the printed `OVERVIEW.OUT` after rounding to two decimals.
+  fixation as DSSAT does. All 14 treatments in five experiments agree at printed precision
+  in `Summary.OUT`, `PlantGro.OUT`, `PlantN.OUT` and `PlantC.OUT`. The [canola tests](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#canola-seasons)
+  cover 706,517 fields and the printed overview, including 210 stage records.
 
-Other CROPGRO crops, CERES-Rice, CROPSIM-CSCRP, IXIM, sweet corn, NWheat, phosphorus,
-potassium and the hourly energy balance (`EVAPO = Z`) are still unsupported. Pest and
-disease options outside the soybean implementation raise `NotImplementedError`.
+Other CROPGRO crops, CERES-Rice, CROPSIM-CSCRP, IXIM, sweet corn, NWheat,
+canola phosphorus, potassium and the hourly energy balance (`EVAPO = Z`) are still unsupported. Pest and
+disease options outside soybean and maize raise `NotImplementedError`.
 
 <!-- --8<-- [end:status] -->
 ## Example
@@ -265,7 +275,7 @@ The first crops are wheat, barley, maize, soybean and canola.
 For soybean, pass the experiment, treatment, soil, weather, cultivar, ecotype and species
 to `simulate`. The [season tests](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/test_crgro_seasons.py) provide a runnable example.
 The [validation guide](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#soybean-seasons) separates coupled runs from
-the independent PHENOL replay. Some daily records differ from DSSAT by more than 5%.
+the independent PHENOL replay.
 
 ## Validation
 
@@ -277,25 +287,24 @@ outputs were produced.
 Where DSSAT-CSM has a quirk, cropsimpy reproduces it. For example, DSSAT rounds the cultivar
 coefficients before it hands them to the wheat model, and cropsimpy does the same.
 
-For soybean, cropsimpy combines native Python arithmetic with single precision at selected
-steps. Across the 189 treatments, the largest differences in final biomass and seed yield
-were 0.933% and 0.356%, respectively, rounded up. The
-[validation guide](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#tracking-the-remaining-differences) explains how to
-inspect every exception and check for regressions.
+For soybean and canola, the coupled model reproduces DSSAT REAL operations along the
+path from weather, light and soil through root uptake and reproductive growth. The
+[validation guide](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#daily-root-and-fixation-processes)
+explains how to compare each reserve and flower and pod cohort, including on days
+between printed reports. These checks cover 189 soybean and 14 canola treatments.
 
-For the CERES crops, differences between single and double precision are usually invisible at the
-printed precision except, rarely, when a value sits on a rounding boundary: DSSAT rounds the
-water content of each soil layer to six decimals every day, and now and then a layer rounds to
-the other side. In the daily comparisons this shows in a few values of soil evaporation (0.456
-mm in DSSAT, 0.455 mm in cropsimpy) and of the daily denitrification written to `N2O.OUT`.
-The tests list each of those values by run, day and variable, and `tests/data/README.md`
-explains them; tolerances are not widened to hide them. No end-of-season result is affected,
-but one: the methane of a flooded field. The steady-state model of methane stops its iterations
-where the change of the concentrations no longer decreases, a point that the last bit of its
-inputs decides; cropsimpy computes the model in single precision, operation by operation, and
-given the inputs that DSSAT's model received it gives every value DSSAT gives, but the inputs
-it computes itself differ from DSSAT's in their last bits, and in some flooded seasons the
-methane emitted differs by a few percent.
+For maize, wheat and barley, CERES and the shared soil, weather and water
+routines now use REAL at the DSSAT assignment boundaries. The validation
+set covers 76 maize, 28 wheat and 13 barley treatments. The checks include
+daily plant and profile values, seasonal totals, and the residuals of the
+water, carbon, nitrogen and phosphorus balances wherever DSSAT writes them.
+
+Across these 320 treatments, both wheels match the checked DSSAT-CSM 4.8.6.4
+outputs within the resolution of each printed field. The same comparison
+covers 72 La Estanzuela rotations (3,744 seasons), including transfers of
+soil water, nutrients and crop residues between seasons. Separate tests cover
+flooded fields and methane. Printed agreement alone cannot establish bitwise
+identity of every internal state.
 
 ## Development
 
@@ -308,6 +317,43 @@ pip install -e ".[dev]"
 pytest
 ruff check
 ```
+
+### Optional numerical extension
+
+Platform wheels include a CPython extension for REAL arithmetic, interpolation,
+exponentials, powers, gas diffusivity and CENTURY nutrient transfers. The
+portable wheel evaluates the same operations in Python. Both use the same
+model inputs and retain the intermediate rounding steps. Check the installed wheel with
+`from cropsimpy.core.acceleration import ENABLED`. For a controlled comparison set
+`CROPSIMPY_DISABLE_NATIVE=1` before starting Python. A missing extension is supported.
+A broken binary in a platform wheel raises an import error.
+
+The extension holds no crop equations. Phenology, photosynthesis, partitioning and every other
+process of the plant are written in Python only, so changing one never requires C. Besides
+arithmetic, the extension repeats two soil formulas that also exist in Python: the nutrient
+flow between CENTURY pools (`eflow_c` in `cropsimpy/soil/century/decomposition.py`) and the gas
+diffusivity of DayCent (`cropsimpy/soil/ghg.py`). With the extension loaded the model runs the
+compiled copy of those two, so an edit to their Python version has no effect: set
+`CROPSIMPY_DISABLE_NATIVE=1`, or install the portable wheel, when you change them.
+
+Build both wheels from the repository root with a C11 compiler and Python headers
+available for the second command. Test installed wheels from outside the source tree.
+
+```bash
+python -m build --wheel
+CROPSIMPY_BUILD_NATIVE=1 python -m build --wheel
+```
+
+Build the browser wheel and its portable fallback with the same interpreter and
+Emscripten versions as the IDE.
+
+```bash
+docker build -f website/Dockerfile --target web-wheels --output type=local,dest=dist .
+```
+
+Cross builds pass the path to the compiled `_cast` module as `CROPSIMPY_NATIVE_FILE`
+and its full interpreter, ABI and platform tag as `CROPSIMPY_NATIVE_TAG`. Keep fast
+math and fused multiply-add disabled to preserve individual REAL assignments.
 
 <!-- --8<-- [end:details] -->
 GitHub Pages hosts the documentation and Web IDE as a static site. The Pages workflow

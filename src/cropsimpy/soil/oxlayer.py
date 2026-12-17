@@ -14,8 +14,11 @@ to the variables they share.
 """
 
 from collections.abc import Sequence
-from math import exp, log, log10, sin, sqrt
+from math import sqrt
 
+from cropsimpy.core import precision
+from cropsimpy.core.precision import rounded as r32
+from cropsimpy.core.precision import soil_kernel
 from cropsimpy.soil.soildyn import SoilProp
 
 UREA = 1  # Species of N that ``equil2`` moves (``ISI``)
@@ -63,24 +66,25 @@ class OxLayer:
         self.bd1 = s.bd[1]  # Set by the flood chemistry routine
         self.fpi = 0.50
         if carry:
-            self.algact = 0.1
+            self.algact = r32(0.1)
             return
 
-        self.oxlt = 0.50 - 0.1 * s.oc[1]
-        self.oxlt = max(0.001, self.oxlt)
-        oxfac = 1.0 / (self.bd1 * self.oxlt * 1.0e-01)
+        self.oxlt = r32(0.5 - r32(r32(0.1) * r32(s.oc[1])))
+        self.oxlt = r32(max(r32(0.001), r32(self.oxlt)))
+        oxfac = r32(1.0 / r32(r32(r32(self.bd1) * r32(self.oxlt)) * r32(0.1)))
 
-        self.oxu = urea[1] * s.kg2ppm[1] / oxfac
-        self.oxn3 = sno3[1] * s.kg2ppm[1] / oxfac
-        self.oxh4 = snh4[1] * s.kg2ppm[1] / oxfac
-        self.oxni = 0.05
+        self.oxu = r32(r32(r32(urea[1]) * r32(s.kg2ppm[1])) / r32(oxfac))
+        self.oxn3 = r32(r32(r32(sno3[1]) * r32(s.kg2ppm[1])) / r32(oxfac))
+        self.oxh4 = r32(r32(r32(snh4[1]) * r32(s.kg2ppm[1])) / r32(oxfac))
+        self.oxni = r32(0.05)
 
         self.totaml = 0.0
         self.dailycalc = True
 
         self.oxph = s.ph[1]
-        self.algact = 0.1
+        self.algact = r32(0.1)
 
+    @soil_kernel
     def rate(
         self,
         yrdoy: int,
@@ -130,58 +134,61 @@ class OxLayer:
         oxmin4 = self.oxmin4
         yrdry = -99  # Without flood water EQUIL2 does not look at the day the flood dried up
 
-        oxfac = 1.0 / (bd1 * oxlt * 1.0e-01)
+        oxfac = r32(1.0 / r32(r32(r32(bd1) * r32(oxlt)) * r32(0.1)))
 
-        tmpurea = urea[1] + dlturea[1]
-        tmpno3 = sno3[1] + dltsno3[1]
-        tmpnh4 = snh4[1] + dltsnh4[1]
+        tmpurea = r32(r32(urea[1]) + r32(dlturea[1]))
+        tmpno3 = r32(r32(sno3[1]) + r32(dltsno3[1]))
+        tmpnh4 = r32(r32(snh4[1]) + r32(dltsnh4[1]))
 
-        tmpoxu = self.oxu + self.dltoxu + addoxu
-        tmpoxn3 = self.oxn3 + self.dltoxn3 + addoxn3
-        tmpoxh4 = self.oxh4 + self.dltoxh4 + addoxh4
+        tmpoxu = r32(r32(r32(self.oxu) + r32(self.dltoxu)) + r32(addoxu))
+        tmpoxn3 = r32(r32(r32(self.oxn3) + r32(self.dltoxn3)) + r32(addoxn3))
+        tmpoxh4 = r32(r32(r32(self.oxh4) + r32(self.dltoxh4)) + r32(addoxh4))
 
-        oxh4c = tmpoxh4 * oxfac
-        oxn3c = tmpoxn3 * oxfac
+        oxh4c = r32(r32(tmpoxh4) * r32(oxfac))
+        oxn3c = r32(r32(tmpoxn3) * r32(oxfac))
 
         # If every fertilizer was incorporated, there is no oxidized layer.
         if not uninco:
             return
 
-        tmpoxu = min(tmpoxu, tmpurea)
-        tmpoxh4 = min(tmpoxh4, tmpnh4)
-        tmpoxn3 = min(tmpoxn3, tmpno3)
+        tmpoxu = r32(min(r32(tmpoxu), r32(tmpurea)))
+        tmpoxh4 = r32(min(r32(tmpoxh4), r32(tmpnh4)))
+        tmpoxn3 = r32(min(r32(tmpoxn3), r32(tmpno3)))
 
         # Activity of the algae (in a saturated soil)
-        surad = srad * (1.0 - msalb) * exp(-0.85 * xhlai)
-        oxali = 1.0 - exp(-surad / 10.0)
+        surad = r32(
+            r32(r32(srad) * r32(1.0 - r32(msalb)))
+            * precision.exp(r32(r32(-r32(0.85)) * r32(xhlai)))
+        )
+        oxali = r32(1.0 - precision.exp(r32(r32(-surad) / 10.0)))
 
-        if sw[1] == sat[1]:
-            ali = 1.0 - exp(-surad / 10.0)
+        if r32(sw[1]) == r32(sat[1]):
+            ali = r32(1.0 - precision.exp(r32(r32(-surad) / 10.0)))
         else:
             ali = 1.0
 
-        if st[1] < 30.0:
-            self.sti = (st[1] - 15.0) * 0.1
-        elif st[1] >= 30.0:
-            self.sti = 1.0 - (st[1] - 30.0) * 0.05
+        if r32(st[1]) < 30.0:
+            self.sti = r32(r32(r32(st[1]) - 15.0) * r32(0.1))
+        elif r32(st[1]) >= 30.0:
+            self.sti = r32(1.0 - r32(r32(r32(st[1]) - 30.0) * r32(0.05)))
 
-        self.sti = min(self.sti, 1.0)
+        self.sti = r32(min(r32(self.sti), 1.0))
         swi = 1.0
-        if sw[1] < dul[1]:
-            swi = (sat[1] - dul[1]) / (sat[1] - sw[1])
+        if r32(sw[1]) < r32(dul[1]):
+            swi = r32(r32(r32(sat[1]) - r32(dul[1])) / r32(r32(sat[1]) - r32(sw[1])))
 
         # Biological and chemical activity of the layer
-        elag = min(self.oxni, self.fpi, ali, self.sti, swi)
-        self.algact = elag * (4.0 - self.algact) * self.algact
-        if xhlai > 1.5:
-            self.algact = min(self.algact, ali)
-        self.algact = min(self.algact, 1.00)
-        self.algact = max(self.algact, 0.05)
+        elag = r32(min(r32(self.oxni), r32(self.fpi), r32(ali), r32(self.sti), r32(swi)))
+        self.algact = r32(r32(r32(elag) * r32(4.0 - r32(self.algact))) * r32(self.algact))
+        if r32(xhlai) > 1.5:
+            self.algact = r32(min(r32(self.algact), r32(ali)))
+        self.algact = r32(min(r32(self.algact), 1.0))
+        self.algact = r32(max(r32(self.algact), r32(0.05)))
         algact = self.algact
 
         # Soil evaporation by hour
-        ampes = 0.38 * es
-        if algact >= 0.2 or yrdoy < lfd10:
+        ampes = r32(r32(0.38) * r32(es))
+        if r32(algact) >= r32(0.2) or r32(yrdoy) < r32(lfd10):
             self.dailycalc = False
         else:
             self.dailycalc = True
@@ -196,131 +203,172 @@ class OxLayer:
             ihr = 12
 
         # Potential hydrolysis
-        ak = 0.25 + 0.075 * oc[1]
-        ak = max(ak, 0.25)
-        ak = min(ak, 1.00)
+        ak = r32(0.25 + r32(r32(0.075) * r32(oc[1])))
+        ak = r32(max(r32(ak), 0.25))
+        ak = r32(min(r32(ak), 1.0))
 
         for i in range(ist, ihr + 1):
-            k = 7 - i
-            if i > 6:
-                k = i - 6
-            htmfac = 0.931 + 0.114 * k - 0.0703 * k**2 + 0.0053 * k**3
+            k = r32(7 - r32(i))
+            if r32(i) > 6:
+                k = r32(r32(i) - 6)
+            htmfac = r32(
+                r32(
+                    r32(r32(0.931) + r32(r32(0.114) * r32(k)))
+                    - r32(r32(0.0703) * precision.power(k, 2))
+                )
+                + r32(r32(0.0053) * precision.power(k, 3))
+            )
 
             # Temperature of the soil surface this hour
-            stemp = tmin + htmfac * (tmax + 2.0 - tmin)
+            stemp = r32(r32(tmin) + r32(r32(htmfac) * r32(r32(r32(tmax) + 2.0) - r32(tmin))))
 
             # Soil evaporation this hour
-            if i <= 6 or i > 9:
-                self.hes = ampes * sin(3.141593 * float(i) / 12.0) + 0.08
-            self.hes = max(es / 24.0, abs(self.hes))
+            if r32(i) <= 6 or r32(i) > 9:
+                self.hes = r32(
+                    r32(
+                        r32(ampes)
+                        * r32(precision.sin(r32(r32(r32(3.141593) * r32(float(i))) / 12.0)))
+                    )
+                    + r32(0.08)
+                )
+            self.hes = r32(max(r32(r32(es) / 24.0), r32(abs(r32(self.hes)))))
 
             # Indices of biochemical activity
-            if i == 6:
-                self.oxni = (oxh4c + oxn3c) / 10.0 + 0.10
-            self.oxni = min(self.oxni, 1.0)
+            if r32(i) == 6:
+                self.oxni = r32(r32(r32(r32(oxh4c) + r32(oxn3c)) / 10.0) + r32(0.1))
+            self.oxni = r32(min(r32(self.oxni), 1.0))
 
-            phshift = 0.75 + 2.0 * algact
-            if (0 <= fertype <= 3 or fertype == 8 or 11 <= fertype <= 50) and oxh4c <= oxn3c:
-                phshift = 0.6
+            phshift = r32(0.75 + r32(2.0 * r32(algact)))
+            if (0 <= r32(fertype) <= 3 or r32(fertype) == 8 or 11 <= r32(fertype) <= 50) and r32(
+                oxh4c
+            ) <= r32(oxn3c):
+                phshift = r32(0.6)
 
             # Urea hydrolysis, from the organic carbon of the surface or from the biological
             # activity, whichever is greater.
-            tempfu = 0.04 * stemp - 0.2
-            tempfu = min(tempfu, 1.0)
-            tempfu = max(tempfu, 0.0)
-            xl = dul[1] - ll[1] * 0.5
-            xl2 = sw[1] - ll[1] * 0.5
-            mf = xl2 / xl
-            mf = max(mf, 0.0)
-            swf = mf + 0.20
-            if sw[1] >= dul[1]:
+            tempfu = r32(r32(r32(0.04) * r32(stemp)) - r32(0.2))
+            tempfu = r32(min(r32(tempfu), 1.0))
+            tempfu = r32(max(r32(tempfu), 0.0))
+            xl = r32(r32(dul[1]) - r32(r32(ll[1]) * 0.5))
+            xl2 = r32(r32(sw[1]) - r32(r32(ll[1]) * 0.5))
+            mf = r32(r32(xl2) / r32(xl))
+            mf = r32(max(r32(mf), 0.0))
+            swf = r32(r32(mf) + r32(0.2))
+            if r32(sw[1]) >= r32(dul[1]):
                 swf = 1.0
-            swf = min(swf, 1.0)
-            swf = max(swf, 0.0)
-            ualgct = 0.25 * algact
-            oxuhydr = max(ak, ualgct) * min(swf, tempfu) * tmpoxu
-            oxuhydr = min(tmpurea, oxuhydr)
+            swf = r32(min(r32(swf), 1.0))
+            swf = r32(max(r32(swf), 0.0))
+            ualgct = r32(0.25 * r32(algact))
+            oxuhydr = r32(
+                r32(r32(max(r32(ak), r32(ualgct))) * r32(min(r32(swf), r32(tempfu)))) * r32(tmpoxu)
+            )
+            oxuhydr = r32(min(r32(tmpurea), r32(oxuhydr)))
 
-            tmpoxu = tmpoxu - oxuhydr
-            tmpoxh4 = tmpoxh4 + oxuhydr
-            tmpurea = tmpurea - oxuhydr
-            tmpnh4 = tmpnh4 + oxuhydr
+            tmpoxu = r32(r32(tmpoxu) - r32(oxuhydr))
+            tmpoxh4 = r32(r32(tmpoxh4) + r32(oxuhydr))
+            tmpurea = r32(r32(tmpurea) - r32(oxuhydr))
+            tmpnh4 = r32(r32(tmpnh4) + r32(oxuhydr))
 
-            if i <= 6:
-                self.oxph1 = ph[1] + phshift * sin(3.1412 * float(i) / 12.0)
+            if r32(i) <= 6:
+                self.oxph1 = r32(
+                    r32(ph[1])
+                    + r32(
+                        r32(phshift)
+                        * r32(precision.sin(r32(r32(r32(3.1412) * r32(float(i))) / 12.0)))
+                    )
+                )
 
             # Effect of the hydrolysis of urea on the pH of the layer
-            if mf > 1.5 and self.oxph1 < 7.2:
-                self.oxph1 = 7.2
-            if oxuhydr > 0.001:
-                oxuhydc = oxuhydr * oxfac
-                oxuhydm = oxuhydc * 0.001 / 14.0  # Molar concentration
-                phoxuhy = min(10.0, -log10(oxuhydm))
-                self.oxph = self.oxph1 + oxali * (10.0 - phoxuhy) / 10.0
-            self.oxph = min(self.oxph, 9.0)
-            self.oxph = max(self.oxph, ph[1])
+            if r32(mf) > 1.5 and r32(self.oxph1) < r32(7.2):
+                self.oxph1 = r32(7.2)
+            if r32(oxuhydr) > r32(0.001):
+                oxuhydc = r32(r32(oxuhydr) * r32(oxfac))
+                oxuhydm = r32(r32(r32(oxuhydc) * r32(0.001)) / 14.0)  # Molar concentration
+                phoxuhy = r32(min(10.0, r32(-r32(precision.log10(r32(oxuhydm))))))
+                self.oxph = r32(
+                    r32(self.oxph1) + r32(r32(r32(oxali) * r32(10.0 - r32(phoxuhy))) / 10.0)
+                )
+            self.oxph = r32(min(r32(self.oxph), 9.0))
+            self.oxph = r32(max(r32(self.oxph), r32(ph[1])))
             oxph = self.oxph
 
             # Ammonia of the layer
-            tk = stemp + 273.15
-            oxh4c = tmpoxh4 * oxfac
-            if i <= 6 or self.oxh3c >= oxh4c:
-                self.oxh3c = oxh4c / (1.0 + 10.0 ** (0.09018 + 2729.92 / tk - oxph))
+            tk = r32(r32(stemp) + r32(273.15))
+            oxh4c = r32(r32(tmpoxh4) * r32(oxfac))
+            if r32(i) <= 6 or r32(self.oxh3c) >= r32(oxh4c):
+                self.oxh3c = r32(
+                    r32(oxh4c)
+                    / r32(
+                        1.0
+                        + precision.power(
+                            10.0, r32(r32(r32(0.09018) + r32(r32(2729.92) / r32(tk))) - r32(oxph))
+                        )
+                    )
+                )
 
-            if self.oxh3c <= 0.00001 and self.oxh3c > 0.0:
+            if r32(self.oxh3c) <= r32(1e-05) and r32(self.oxh3c) > 0.0:
                 self.oxh3c = 0.0
-            oxh3 = self.oxh3c / oxfac
-            if oxh3 > (tmpoxh4 - oxmin4):
-                oxh3 = tmpoxh4 - oxmin4
-                self.oxh3c = oxh3 * oxfac
+            oxh3 = r32(r32(self.oxh3c) / r32(oxfac))
+            if r32(oxh3) > r32(r32(tmpoxh4) - r32(oxmin4)):
+                oxh3 = r32(r32(tmpoxh4) - r32(oxmin4))
+                self.oxh3c = r32(r32(oxh3) * r32(oxfac))
 
-            wind = 7.15 * self.hes
-            aloghk = 158.559 - 8621.06 / tk - 25.6767 * log(tk) + 0.035388 * tk
-            hk = exp(aloghk)
-            oxh3m = self.oxh3c * 0.001 / 14.0
-            oxh3p = 10.0 * oxh3m / hk
+            wind = r32(r32(7.15) * r32(self.hes))
+            aloghk = r32(
+                r32(
+                    r32(r32(158.559) - r32(r32(8621.06) / r32(tk)))
+                    - r32(r32(25.6767) * r32(precision.log(r32(tk))))
+                )
+                + r32(r32(0.035388) * r32(tk))
+            )
+            hk = precision.exp(aloghk)
+            oxh3m = r32(r32(r32(self.oxh3c) * r32(0.001)) / 14.0)
+            oxh3p = r32(r32(10.0 * r32(oxh3m)) / r32(hk))
             amlos1 = 0.0
-            if oxh3p > 0.0:
-                amlos1 = 0.0012 * oxh3p + 0.0014 * wind + 0.00086 * oxh3p**2 * wind
-            if nswitch == 8:
+            if r32(oxh3p) > 0.0:
+                amlos1 = r32(
+                    r32(r32(r32(0.0012) * r32(oxh3p)) + r32(r32(0.0014) * r32(wind)))
+                    + r32(r32(r32(0.00086) * precision.power(oxh3p, 2)) * r32(wind))
+                )
+            if r32(nswitch) == 8:
                 amlos1 = 0.0
-            if oxh3p <= 0.0:
+            if r32(oxh3p) <= 0.0:
                 amlos1 = 0.0
-            amlos1 = min(amlos1, tmpoxh4 - oxmin4)
-            self.totaml = self.totaml + amlos1
-            tmpoxh4 = tmpoxh4 - amlos1
-            oxh4c = tmpoxh4 * oxfac
-            tmpnh4 = tmpnh4 - amlos1
+            amlos1 = r32(min(r32(amlos1), r32(r32(tmpoxh4) - r32(oxmin4))))
+            self.totaml = r32(r32(self.totaml) + r32(amlos1))
+            tmpoxh4 = r32(r32(tmpoxh4) - r32(amlos1))
+            oxh4c = r32(r32(tmpoxh4) * r32(oxfac))
+            tmpnh4 = r32(r32(tmpnh4) - r32(amlos1))
 
             # Nitrification
-            tfactor = exp(-6572 / tk + 21.4)
+            tfactor = precision.exp(r32(r32(r32(-6572) / r32(tk)) + r32(21.4)))
 
-            wfp = sw[1] / sat[1]
-            if sw[1] > dul[1]:
-                wf2 = -2.5 * wfp + 2.55
-            elif wfp > 0.4:
+            wfp = r32(r32(sw[1]) / r32(sat[1]))
+            if r32(sw[1]) > r32(dul[1]):
+                wf2 = r32(r32(r32(-2.5) * r32(wfp)) + r32(2.55))
+            elif r32(wfp) > r32(0.4):
                 wf2 = 1.0
             else:
-                wf2 = 3.15 * wfp - 0.1
-            wf2 = max(wf2, 0.0)
-            wf2 = min(1.0, wf2)
-            phfact = 0.3 * oxph - 1.8
-            phfact = min(phfact, 1.0)
-            phfact = max(phfact, 0.0)
-            rntrfi = tfactor * wf2 * phfact / 13.0
-            rntrfi = min(rntrfi, 0.90)
-            hoxrnt = rntrfi * tmpoxh4 * oxlt / dlayr[1]
-            tmpoxh4 = max(tmpoxh4, oxmin4)
-            if tmpoxh4 - hoxrnt <= oxmin4:
-                hoxrnt = tmpoxh4 - oxmin4
-            if -0.00001 < hoxrnt < 0.00001:
+                wf2 = r32(r32(r32(3.15) * r32(wfp)) - r32(0.1))
+            wf2 = r32(max(r32(wf2), 0.0))
+            wf2 = r32(min(1.0, r32(wf2)))
+            phfact = r32(r32(r32(0.3) * r32(oxph)) - r32(1.8))
+            phfact = r32(min(r32(phfact), 1.0))
+            phfact = r32(max(r32(phfact), 0.0))
+            rntrfi = r32(r32(r32(r32(tfactor) * r32(wf2)) * r32(phfact)) / 13.0)
+            rntrfi = r32(min(r32(rntrfi), r32(0.9)))
+            hoxrnt = r32(r32(r32(r32(rntrfi) * r32(tmpoxh4)) * r32(oxlt)) / r32(dlayr[1]))
+            tmpoxh4 = r32(max(r32(tmpoxh4), r32(oxmin4)))
+            if r32(r32(tmpoxh4) - r32(hoxrnt)) <= r32(oxmin4):
+                hoxrnt = r32(r32(tmpoxh4) - r32(oxmin4))
+            if r32(-r32(1e-05)) < r32(hoxrnt) < r32(1e-05):
                 hoxrnt = 0.0
 
-            hoxrnt = min(hoxrnt, tmpoxh4)
-            tmpnh4 = tmpnh4 - hoxrnt
-            tmpno3 = tmpno3 + hoxrnt
-            tmpoxh4 = tmpoxh4 - hoxrnt
-            tmpoxn3 = tmpoxn3 + hoxrnt
+            hoxrnt = r32(min(r32(hoxrnt), r32(tmpoxh4)))
+            tmpnh4 = r32(r32(tmpnh4) - r32(hoxrnt))
+            tmpno3 = r32(r32(tmpno3) + r32(hoxrnt))
+            tmpoxh4 = r32(r32(tmpoxh4) - r32(hoxrnt))
+            tmpoxn3 = r32(r32(tmpoxn3) + r32(hoxrnt))
 
             # Equilibrium between the layer and the rest of the top soil layer
             _, tmpoxu, tmpurea = equil2(
@@ -337,24 +385,26 @@ class OxLayer:
             )  # fmt: skip
 
         # Changes of the top soil layer
-        dlturea[1] = max(0.0, tmpurea) - urea[1]
-        dltsno3[1] = max(0.0, tmpno3) - sno3[1]
-        dltsnh4[1] = max(0.0, tmpnh4) - snh4[1]
+        dlturea[1] = r32(r32(max(0.0, r32(tmpurea))) - r32(urea[1]))
+        dltsno3[1] = r32(r32(max(0.0, r32(tmpno3))) - r32(sno3[1]))
+        dltsnh4[1] = r32(r32(max(0.0, r32(tmpnh4))) - r32(snh4[1]))
 
-        self.dltoxu = max(0.0, tmpoxu) - self.oxu
-        self.dltoxh4 = max(0.0, tmpoxh4) - self.oxh4
-        self.dltoxn3 = max(0.0, tmpoxn3) - self.oxn3
+        self.dltoxu = r32(r32(max(0.0, r32(tmpoxu))) - r32(self.oxu))
+        self.dltoxh4 = r32(r32(max(0.0, r32(tmpoxh4))) - r32(self.oxh4))
+        self.dltoxn3 = r32(r32(max(0.0, r32(tmpoxn3))) - r32(self.oxn3))
 
+    @soil_kernel
     def integr(self) -> None:
-        self.oxu = self.oxu + self.dltoxu
-        self.oxh4 = self.oxh4 + self.dltoxh4
-        self.oxn3 = self.oxn3 + self.dltoxn3
+        self.oxu = r32(r32(self.oxu) + r32(self.dltoxu))
+        self.oxh4 = r32(r32(self.oxh4) + r32(self.dltoxh4))
+        self.oxn3 = r32(r32(self.oxn3) + r32(self.dltoxn3))
 
         self.dltoxu = 0.0
         self.dltoxh4 = 0.0
         self.dltoxn3 = 0.0
 
 
+@soil_kernel
 def equil2(
     bd1: float,
     surcec: float,
@@ -383,38 +433,38 @@ def equil2(
     """
     # VOLFLD, the water of the flood in a hectare, litres (FLOOD in mm)
     dlayr1 = dlayr[1]
-    fac1 = 1.0 / (bd1 * 1.0e-01 * dlayr1)
-    oxfac = 1.0 / (bd1 * oxlt * 1.0e-01)
-    oxc = oxspec * oxfac
-    sppm = sspec * fac1
+    fac1 = r32(1.0 / r32(r32(r32(bd1) * r32(0.1)) * r32(dlayr1)))
+    oxfac = r32(1.0 / r32(r32(r32(bd1) * r32(oxlt)) * r32(0.1)))
+    oxc = r32(r32(oxspec) * r32(oxfac))
+    sppm = r32(r32(sspec) * r32(fac1))
 
     # Without flood water the top layer is what lies under the oxidized layer.
-    if flood <= 1.0e-6:
-        dlayr1 = dlayr[1] - oxlt
-        fac1 = 1.0 / (bd1 * 1.0e-01 * dlayr1)
-        if sppm > oxc:
+    if r32(flood) <= r32(1e-06):
+        dlayr1 = r32(r32(dlayr[1]) - r32(oxlt))
+        fac1 = r32(1.0 / r32(r32(r32(bd1) * r32(0.1)) * r32(dlayr1)))
+        if r32(sppm) > r32(oxc):
             oxc = sppm
-            oxspec = oxc / oxfac
+            oxspec = r32(r32(oxc) / r32(oxfac))
 
-    if isi == UREA:
+    if r32(isi) == r32(UREA):
         smin = 0.0
         oxmin = 0.0
-        fis = 0.9
-        aqdc = 1.8
-    elif isi == NITRATE:
+        fis = r32(0.9)
+        aqdc = r32(1.8)
+    elif r32(isi) == r32(NITRATE):
         smin = 0.0
         oxmin = oxmin3
-        fis = 0.9
-        aqdc = 1.8
+        fis = r32(0.9)
+        aqdc = r32(1.8)
     else:
         smin = 0.0
         oxmin = oxmin4
         fis = 1.0
-        aqdc = 0.8
+        aqdc = r32(0.8)
 
     # Volumes of water in a hectare, litres
-    volsw = dlayr1 * sw1 * 1.0e5
-    volox = oxlt * sw1 * 1.0e5
+    volsw = r32(r32(r32(dlayr1) * r32(sw1)) * 100000.0)
+    volox = r32(r32(r32(oxlt) * r32(sw1)) * 100000.0)
 
     oxdiff = 0.0
     oxsc = 0.0
@@ -422,85 +472,87 @@ def equil2(
     volfld = 0.0
     floodc = 0.0
     yssspec = ysmin = yoxspec = 0.0
-    if flood > 1.0e-6:
+    if r32(flood) > r32(1e-06):
         # Flooded
-        volfld = 1.0e4 * flood
+        volfld = r32(10000.0 * r32(flood))
         # FLOODC (mg/l) = amount (kg/ha) / VOLFLD (l) * 1.E6
-        floodc = fspec / flood * 100.0
-        delx = dlayr1 * 0.5
-        if yrdoy == yrdry and oxc > sppm:
+        floodc = r32(r32(r32(fspec) / r32(flood)) * 100.0)
+        delx = r32(r32(dlayr1) * 0.5)
+        if r32(yrdoy) == r32(yrdry) and r32(oxc) > r32(sppm):
             yssspec = sspec
             ysmin = smin
             yoxspec = oxspec
             sspec = oxspec
-            oxc = oxspec * oxfac
+            oxc = r32(r32(oxspec) * r32(oxfac))
             sppm = oxc
             smin = oxmin
             volsw = volox
-            delx = oxlt * 0.5
+            delx = r32(r32(oxlt) * 0.5)
             oxdiff = 1.0
     else:
         # Not flooded: the concentrations of the oxidized layer
-        if oxspec < 1.0e-10:
+        if r32(oxspec) < r32(1e-10):
             oxspec = 0.0
-        if (sspec - oxspec) < smin:
-            oxspec = sspec - smin
+        if r32(r32(sspec) - r32(oxspec)) < r32(smin):
+            oxspec = r32(r32(sspec) - r32(smin))
             sspec = smin
-            oxspec = max(oxspec, oxmin)
+            oxspec = r32(max(r32(oxspec), r32(oxmin)))
         else:
-            sspec = sspec - oxspec
-        oxc = oxspec * oxfac
-        sppm = sspec * fac1
-        oxspp = (oxspec - oxmin) * fis
-        if volox > 0.0:
-            oxsc = oxspp / volox * 1.0e6
+            sspec = r32(r32(sspec) - r32(oxspec))
+        oxc = r32(r32(oxspec) * r32(oxfac))
+        sppm = r32(r32(sspec) * r32(fac1))
+        oxspp = r32(r32(r32(oxspec) - r32(oxmin)) * r32(fis))
+        if r32(volox) > 0.0:
+            oxsc = r32(r32(r32(oxspp) / r32(volox)) * 1000000.0)
         else:
             oxsc = 0.0
-        if oxspec < 1.0e-6:
+        if r32(oxspec) < r32(1e-06):
             oxspp = 0.0
 
     bps = 1.0
     soilc = 0.0
-    if isi == AMMONIUM:
+    if r32(isi) == r32(AMMONIUM):
         oxminc = 0.0
         soilc, bps = amtherm(sppm, bd1, surcec, 1, bps, oxminc)
-        if flood <= 1.0e-6:
+        if r32(flood) <= r32(1e-06):
             oxsc, bpoxl = amtherm(oxc, bd1, surcec, 2, 0.0, oxminc)
-            bps = min(bpoxl, bps)
+            bps = r32(min(r32(bpoxl), r32(bps)))
 
     # Concentration (mg/l) = amount (kg/ha) / volume (l) * 1.E6
-    sspp = (sspec - smin) * fis
-    if sspp < 1.0e-6:
+    sspp = r32(r32(r32(sspec) - r32(smin)) * r32(fis))
+    if r32(sspp) < r32(1e-06):
         sspp = 0.0
 
-    if isi == AMMONIUM:
-        if flood <= 1.0e-6:
-            oxspp = oxsc * volox * 1.0e-6
-        sspp = soilc * volsw * 1.0e-6
-        if sspp < 1.0e-6:
+    if r32(isi) == r32(AMMONIUM):
+        if r32(flood) <= r32(1e-06):
+            oxspp = r32(r32(r32(oxsc) * r32(volox)) * r32(1e-06))
+        sspp = r32(r32(r32(soilc) * r32(volsw)) * r32(1e-06))
+        if r32(sspp) < r32(1e-06):
             sspp = 0.0
-    elif volsw > 0.0:
-        soilc = sspp / volsw * 1.0e6
+    elif r32(volsw) > 0.0:
+        soilc = r32(r32(r32(sspp) / r32(volsw)) * 1000000.0)
     else:
         soilc = 0.0
 
-    soilc = max(soilc, 0.0)
+    soilc = r32(max(r32(soilc), 0.0))
 
     # If POTFLUX is positive the flow is from the soil to the flood water.
     jump = False
-    if flood > 1.0e-6:
-        equilc = (fspec + sspp) / (volfld + volsw) * 1.0e6
-        potflux = (equilc * volfld * 1.0e-6) - fspec
-        if potflux >= 1.0e-10:
+    if r32(flood) > r32(1e-06):
+        equilc = r32(r32(r32(r32(fspec) + r32(sspp)) / r32(r32(volfld) + r32(volsw))) * 1000000.0)
+        potflux = r32(r32(r32(r32(equilc) * r32(volfld)) * r32(1e-06)) - r32(fspec))
+        if r32(potflux) >= r32(1e-10):
             potflux = 0.0
         else:
-            exdfac = 2.25 * potflux
-            exdfac = max(exdfac, -40.0)
-            dfac = 1 - exp(-(0.025 + exp(exdfac)) * surcec)
-            diffn = (potflux / float(ihday)) * dfac
-            if (fspec + diffn) < 1.0e-10:
+            exdfac = r32(2.25 * r32(potflux))
+            exdfac = r32(max(r32(exdfac), r32(-40.0)))
+            dfac = r32(
+                1 - precision.exp(r32(r32(-r32(r32(0.025) + precision.exp(exdfac))) * r32(surcec)))
+            )
+            diffn = r32(r32(r32(potflux) / r32(float(ihday))) * r32(dfac))
+            if r32(r32(fspec) + r32(diffn)) < r32(1e-10):
                 diffn = -fspec
-            if oxdiff == 1.0:
+            if r32(oxdiff) == 1.0:
                 sspec = yssspec
                 smin = ysmin
                 oxdiff = 0.0
@@ -509,46 +561,50 @@ def equil2(
     if not jump:
         # The diffusion distance is half the thickness of the top layer; once in the flood
         # water there is no resistance to diffusion.
-        if flood > 1.0e-6:
-            delc = soilc - floodc
+        if r32(flood) > r32(1e-06):
+            delc = r32(r32(soilc) - r32(floodc))
         else:
-            delx = dlayr1 * 0.5 - oxlt * 0.5
-            delc = soilc - oxsc
+            delx = r32(r32(r32(dlayr1) * 0.5) - r32(r32(oxlt) * 0.5))
+            delc = r32(r32(soilc) - r32(oxsc))
 
         # Effective diffusion coefficient; AQDC is in 1.E-5 cm2/s.
-        de = aqdc * 1.0e-5 * sqrt(sw1) * sw1 / bps
-        if abs(delc) > 1.0e-10 and abs(de) > 1.0e-10:
-            diffn = delc / delx * de * 360.0 * 24.0 / float(ihday)
+        de = r32(r32(r32(r32(r32(aqdc) * r32(1e-05)) * r32(sqrt(r32(sw1)))) * r32(sw1)) / r32(bps))
+        if r32(abs(r32(delc))) > r32(1e-10) and r32(abs(r32(de))) > r32(1e-10):
+            diffn = r32(
+                r32(r32(r32(r32(r32(delc) / r32(delx)) * r32(de)) * 360.0) * 24.0)
+                / r32(float(ihday))
+            )
         else:
             diffn = 0.0
 
-        if diffn < 1.0e-10:
+        if r32(diffn) < r32(1e-10):
             # From the oxidized layer to the soil
-            if (diffn + oxspec - oxmin) < 1.0e-6:
-                diffn = oxmin - oxspec
-        elif diffn > sspec - smin:
+            if r32(r32(r32(diffn) + r32(oxspec)) - r32(oxmin)) < r32(1e-06):
+                diffn = r32(r32(oxmin) - r32(oxspec))
+        elif r32(diffn) > r32(r32(sspec) - r32(smin)):
             # From the soil to the flood water or to the oxidized layer
-            diffn = sspec - smin
+            diffn = r32(r32(sspec) - r32(smin))
 
     # Keep the mass balance: from the flood water to the soil when the diffusion is negative.
-    sspec = sspec - diffn
-    if (smin - sspec) > 1.0e-10:
+    sspec = r32(r32(sspec) - r32(diffn))
+    if r32(r32(smin) - r32(sspec)) > r32(1e-10):
         sspec = smin
 
-    if flood > 1.0e-6:
-        fspec = fspec + diffn
-        if oxdiff == 1.0:
+    if r32(flood) > r32(1e-06):
+        fspec = r32(r32(fspec) + r32(diffn))
+        if r32(oxdiff) == 1.0:
             # From the flood water to the oxidized layer
             oxspec = sspec
-            sspec = yssspec - yoxspec + oxspec
+            sspec = r32(r32(r32(yssspec) - r32(yoxspec)) + r32(oxspec))
     else:
-        oxspec = oxspec + diffn
-        if (oxmin - oxspec) > 1.0e-10:
+        oxspec = r32(r32(oxspec) + r32(diffn))
+        if r32(r32(oxmin) - r32(oxspec)) > r32(1e-10):
             oxspec = oxmin
-        sspec = sspec + oxspec
+        sspec = r32(r32(sspec) + r32(oxspec))
     return fspec, oxspec, sspec
 
 
+@soil_kernel
 def amtherm(
     sppm: float, pbd: float, surcec: float, kflag: int, bpox: float, sminc: float
 ) -> tuple[float, float]:
@@ -559,26 +615,28 @@ def amtherm(
     buffering power; ``bpox`` is the buffering power that is returned when the routine does not
     compute one (``kflag`` 1 with no ammonium).
     """
-    effc = min(4.0, 0.225 * surcec**0.65)
-    b = 4.1 - effc
-    b = max(b, 0.001)
+    effc = r32(min(4.0, r32(r32(0.225) * precision.power(surcec, r32(0.65)))))
+    b = r32(r32(4.1) - r32(effc))
+    b = r32(max(r32(b), r32(0.001)))
     # mg/l to mol*10^6 per cm3 of soil
-    c = (sppm - sminc) / 14.0 * pbd
-    if -0.1 < c < 1.0e-6:
+    c = r32(r32(r32(r32(sppm) - r32(sminc)) / 14.0) * r32(pbd))
+    if r32(-r32(0.1)) < r32(c) < r32(1e-06):
         c = 0.0
-    if 1.0e-6 < c < 0.00001:
+    if r32(1e-06) < r32(c) < r32(1e-05):
         c = 0.0
-    if abs(c) < 1.0e-6:
+    if r32(abs(r32(c))) < r32(1e-06):
         soilc = 0.0
-        if kflag == 2:
-            bpox = 30.0 * (1.0 - exp(-0.065 * surcec)) + 1.0
+        if r32(kflag) == 2:
+            bpox = r32(
+                r32(30.0 * r32(1.0 - precision.exp(r32(r32(-r32(0.065)) * r32(surcec))))) + 1.0
+            )
         return soilc, bpox
-    a = 1.83
-    alnsol = b * log(c) - a
-    soln = exp(alnsol)
+    a = r32(1.83)
+    alnsol = r32(r32(r32(b) * r32(precision.log(r32(c)))) - r32(a))
+    soln = precision.exp(alnsol)
     # SOLN (mol*10^6/ml) * 14000 (mg/mol) / 10^6 * 1000 (ml/l)
-    soilc = soln * 14.0
-    soilc = min(soilc, sppm - sminc)
-    bp = c / soln
-    bp = max(bp, 1.0)
+    soilc = r32(r32(soln) * 14.0)
+    soilc = r32(min(r32(soilc), r32(r32(sppm) - r32(sminc))))
+    bp = r32(r32(c) / r32(soln))
+    bp = r32(max(r32(bp), 1.0))
     return soilc, bp

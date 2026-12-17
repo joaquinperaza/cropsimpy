@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from cropsimpy.core.dates import cstimdif
-from cropsimpy.core.fortran import one_based
+from cropsimpy.core.fortran import one_based, single
 from cropsimpy.crops.cscer import output
 from cropsimpy.crops.cscer.growth import growth
 from cropsimpy.crops.cscer.init import Inputs, init
@@ -60,6 +60,7 @@ class SoilLayers:
     sat: Sequence[float]  # Saturation, cm3/cm3
     bd: Sequence[float]  # Bulk density, g/cm3
     shf: Sequence[float]  # Root growth (soil hospitality) factor, 0-1
+    depmax: float | None = None  # Depth of the bottom of the profile, DS(NLAYR), cm
 
 
 class Cscer:
@@ -91,13 +92,22 @@ class Cscer:
     def update_soil(self, soil: SoilLayers) -> None:
         """Take the properties of the soil layers, which the soil module may change daily."""
         s = self.state
-        s.dlayr = one_based(soil.dlayr)
-        s.ll = one_based(soil.ll)
-        s.dul = one_based(soil.dul)
-        s.sat = one_based(soil.sat)
-        s.bd = one_based(soil.bd)
-        s.shf = one_based(soil.shf)
-        s.depmax = sum(soil.dlayr)
+        # Soil profile fields arrive as decimal inputs. The roots consume REALs
+        # before any differences or ratios of layer water limits are evaluated.
+        s.dlayr = one_based(map(single, soil.dlayr))
+        s.ll = one_based(map(single, soil.ll))
+        s.dul = one_based(map(single, soil.dul))
+        s.sat = one_based(map(single, soil.sat))
+        s.bd = one_based(map(single, soil.bd))
+        s.shf = one_based(map(single, soil.shf))
+        # CSCERES_Interface takes DS(NLAYR) directly. When called without
+        # that soil state, accumulate the layers in REAL as SOILDYN does.
+        if soil.depmax is None:
+            s.depmax = 0.0
+            for layer in range(1, s.nlayr + 1):
+                s.depmax = single(s.depmax + s.dlayr[layer])
+        else:
+            s.depmax = single(soil.depmax)
 
     def rate(self, env: Environment) -> None:
         """Compute today's rates (the ``RATE`` phase)."""
@@ -106,7 +116,7 @@ class Cscer:
         s.srad = env.srad
         s.tmax = env.tmax
         s.tmin = env.tmin
-        s.rain = env.rain
+        s.rain = single(env.rain)
         s.co2 = env.co2
         s.daylt = env.daylt
         s.snow = env.snow
@@ -154,8 +164,10 @@ class Cscer:
         year, doy = divmod(s.yeardoy, 1000)
         slaout = -99.0
         if s.lfwt > 1.0e-6 and s.sla > 0.0:
-            slaout = (s.pla - s.senla) / (s.lfwt * (1.0 - s.lshfr) + s.llrswt)
-        saidout = s.said + s.lshai
+            leaf = single(single(s.lfwt * single(1.0 - s.lshfr)) + s.llrswt)
+            slaout = single(single(s.pla - s.senla) / leaf)
+        saidout = single(s.said + s.lshai)
+        stem = single(single(single(s.stwad + s.strswad) + s.lshwad) + s.lshrswad)
         return {
             "YEAR": year,
             "DOY": doy,
@@ -170,42 +182,42 @@ class Cscer:
             "AWAD": min(999.9, s.carboa),
             "LAID": s.lai,
             "SAID": saidout,
-            "CAID": s.lai + saidout,
+            "CAID": single(s.lai + saidout),
             "TWAD": s.twad,
             "SDWAD": s.sdwad,
             "RWAD": s.rwad,
             "CWAD": s.cwad,
-            "LWAD": max(0.0, s.llwad + s.llrswad),
-            "SWAD": max(0.0, s.stwad + s.strswad + s.lshwad + s.lshrswad),
+            "LWAD": max(0.0, single(s.llwad + s.llrswad)),
+            "SWAD": max(0.0, stem),
             "HWAD": s.gwad,
             "HIAD": s.hiad,
-            "CHWAD": max(0.0, s.chwad + s.chrswad),
+            "CHWAD": max(0.0, single(s.chwad + s.chrswad)),
             "EWAD": s.ewad,
             "RSWAD": s.rswad,
             "SNWPD": s.dwad,
             "SNWLD": s.senwal[0],
             "SNWSD": s.senwas,
-            "RS%D": s.rscd * 100.0,
+            "RS%D": single(s.rscd * 100.0),
             "H#AD": s.grnumad,
             "HWUD": s.gwud,
             "T#AD": s.tnumad,
             "SLAD": slaout,
-            "RDPD": s.rtdep / 100.0,
+            "RDPD": single(s.rtdep / 100.0),
             "PTFD": s.ptf,
             "SWXD": s.h2oa,
             "WAVRD": min(99.9, s.wavr),
             "WUPRD": min(15.0, s.wupr),
-            "WFTD": 1.0 - s.wft,
-            "WFPD": 1.0 - s.wfp,
-            "WFGD": 1.0 - s.wfg,
-            "NFTD": 1.0 - s.nft,
-            "NFPD": 1.0 - s.nfp,
-            "NFGD": 1.0 - s.nfg,
+            "WFTD": single(1.0 - s.wft),
+            "WFPD": single(1.0 - s.wfp),
+            "WFGD": single(1.0 - s.wfg),
+            "NFTD": single(1.0 - s.nft),
+            "NFPD": single(1.0 - s.nfp),
+            "NFGD": single(1.0 - s.nfg),
             "NUPRD": min(2.0, s.nupr),
-            "TFPD": 1.0 - s.tfp,
-            "TFGD": 1.0 - s.tfg,
-            "VRNFD": 1.0 - s.vf,
-            "DYLFD": 1.0 - s.df,
+            "TFPD": single(1.0 - s.tfp),
+            "TFGD": single(1.0 - s.tfg),
+            "VRNFD": single(1.0 - s.vf),
+            "DYLFD": single(1.0 - s.df),
         }
 
     def daily_output_n(self) -> dict[str, float]:
@@ -235,17 +247,17 @@ class Cscer:
             "SNNPD": s.dnad,
             "SNN0D": s.sennal[0],
             "SNN1D": s.sennas,
-            "RN%D": s.ranc * 100.0,
-            "LN%D": s.lanc * 100.0,
-            "SN%D": s.sanc * 100.0,
-            "HN%D": s.grainanc * 100.0,
-            "SDN%D": s.sdnc * 100.0,
-            "VN%D": s.vanc * 100.0,
+            "RN%D": single(s.ranc * 100.0),
+            "LN%D": single(s.lanc * 100.0),
+            "SN%D": single(s.sanc * 100.0),
+            "HN%D": single(s.grainanc * 100.0),
+            "SDN%D": single(s.sdnc * 100.0),
+            "VN%D": single(s.vanc * 100.0),
             "LN%RD": s.lcnf,
             "SN%RD": s.scnf,
             "RN%RD": s.rcnf,
-            "VCN%": s.vcnc * 100.0,
-            "VMN%": s.vmnc * 100.0,
+            "VCN%": single(s.vcnc * 100.0),
+            "VMN%": single(s.vmnc * 100.0),
             "NUPRD": min(2.0, s.nupr),
             "NDEMD": s.andem,
         }

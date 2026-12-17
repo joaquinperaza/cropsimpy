@@ -15,7 +15,7 @@ table of daily records that DSSAT writes for the runs of a replication.
 import gzip
 import re
 import tempfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 
@@ -59,17 +59,6 @@ FILES = {
     "SoilOrg.OUT": "soil_organic",
 }
 
-# The columns of GHG.OUT that the methane of a flooded field drives: they leave DSSAT's from
-# the day the steady-state model of methane parts from it (see "Flooded fields and methane" in
-# the README).
-METHANE = {"CO2GED", "CH4GED", "CO2EC", "CH4EC", "MCEQC", "TCEQC"}
-
-
-def humus(*days: str) -> list[str]:
-    """The days on which CO2END of GHG.OUT differs: the daily change of the carbon of the humus,
-    in g/ha, which follows the last bit of a single-precision total (see the README)."""
-    return [f"{day} CO2END" for day in days]
-
 
 @dataclass
 class Run:
@@ -78,77 +67,32 @@ class Run:
     folder: str
     treatment: int
     frop: int  # The frequency of the daily outputs that DSSAT used, days
-    # Values that do not agree with DSSAT, by output file: "year-doy code". See the README.
-    known: dict[str, list[str]] = field(default_factory=dict)
-    # The first day on which the methane of a flooded field leaves DSSAT's
-    methane_from: str | None = None
 
     @property
     def path(self) -> Path:
         return DATA / self.folder
 
 
-# The water content of a layer rounded to the other side than in DSSAT: the denitrification
-# and the NO of KSAS8101 treatment 3 on these days (as in its run with FROPT = 1, see the
-# README).
-KSAS8101_TRT3_N2O = [
-    "1982-004 NOFLD",
-    "1982-004 NOF7D",
-    "1982-060 NOFLD",
-    "1982-116 N2FLD",
-    "1982-116 NOFLD",
-    "1982-144 N2FLD",
-]
-
 RUNS = [
     # Wheat with the N balance, irrigated, every 5 days: the season ends on DAS 261, the
     # harvest day, which CSCER counts as its day 260 and writes; the other files write it at
     # the end of the season.
-    Run("ksas8101_trt6_fropt5", 6, 5, known={"GHG.OUT": humus("1982-153", "1982-158")}),
+    Run("ksas8101_trt6_fropt5", 6, 5),
     # Wheat, rainfed, every 7 days: the last day is written at the end of the season, and by
     # CSCER as its harvest day.
-    Run("ksas8101_trt3_fropt7", 3, 7, known={"N2O.OUT": KSAS8101_TRT3_N2O}),
+    Run("ksas8101_trt3_fropt7", 3, 7),
     # FROPT = 0: DSSAT writes every 10 days.
-    Run(
-        "ksas8101_trt3_fropt0",
-        3,
-        10,
-        known={"N2O.OUT": ["1982-133 NOFLD"], "GHG.OUT": humus("1982-163")},
-    ),
+    Run("ksas8101_trt3_fropt0", 3, 10),
     # The season ended 110 days after planting by the management module: CER_Output is called
     # once more at the end of the season, and writes the last day again if it is one of its
     # days (every 5 days of its count: twice), or not (every 7 days).
-    Run(
-        "ksas8101_harvs_d_trt3_fropt5",
-        3,
-        5,
-        known={"N2O.OUT": ["1982-118 N2FLD", "1982-133 NOFLD"]},
-    ),
-    Run("ksas8101_harvs_d_trt3_fropt7", 3, 7, known={"N2O.OUT": KSAS8101_TRT3_N2O}),
+    Run("ksas8101_harvs_d_trt3_fropt5", 3, 5),
+    Run("ksas8101_harvs_d_trt3_fropt7", 3, 7),
     # Barley: the oxidized layer and the loss of ammonia, every 4 days.
-    Run(
-        "iebr8201_trt3_fropt4",
-        3,
-        4,
-        known={
-            "GHG.OUT": [
-                *humus(
-                    "1982-309",
-                    "1982-313",
-                    "1982-353",
-                    "1982-357",
-                    "1983-064",
-                    "1983-088",
-                    "1983-096",
-                ),
-                "1983-096 CCEQC",  # The same carbon, times 3.67: DSSAT 138, cropsimpy 138.51
-                *humus("1983-116", "1983-120", "1983-128"),
-            ]
-        },
-    ),
+    Run("iebr8201_trt3_fropt4", 3, 4),
     # Maize, irrigated: the stresses of PlantGro.OUT over the days since the last line; the
     # day of maturity (DAS 130) is not a multiple of 3.
-    Run("ufga8201_trt4_fropt3", 4, 3, known={"N2O.OUT": ["1982-094 NDN9D"]}),
+    Run("ufga8201_trt4_fropt3", 4, 3),
     # Maize, rainfed with little N: water and N stresses; every 10 days, maturity on DAS 130.
     Run("ufga8201_trt1_fropt10", 1, 10),
     # Maize harvested 105 days after planting, on the day of an irrigation of 25 mm (DAS 107):
@@ -163,49 +107,9 @@ RUNS = [
     # VBOSE = A sets the frequency to 1, whatever FROPT says.
     Run("ufga8201_potential_fropt5_a", 1, 1),
     # A flooded field: FloodW.OUT (at the end of the season too) and FloodN.OUT.
-    Run(
-        "ksas8101_flood_trt3_fropt3",
-        3,
-        3,
-        methane_from="1981-309",
-        known={"GHG.OUT": humus("1982-129", "1982-162", "1982-168")},
-    ),
-    # A fallow. The NO and N2O of its nitrification and denitrification differ on these days
-    # in its run with FROPT = 1 too: the water content of a layer rounded to the other side.
-    Run(
-        "ebpl8501_fallow_g_trt4_fropt4",
-        4,
-        4,
-        known={
-            "N2O.OUT": [
-                "1985-042 NOFLD",
-                "1985-042 NOF9D",
-                "1985-046 NOFLD",
-                "1985-046 NOF9D",
-                "1985-050 NOFLD",
-                "1985-054 NOFLD",
-                "1985-054 NOF9D",
-                "1985-098 N2ODD",
-                "1985-098 NOFLD",
-                "1985-102 N2F8D",
-                "1985-102 NOF9D",
-                "1985-110 NOF5D",
-                "1985-142 NDN9D",
-                "1985-170 N2ODD",
-            ],
-            "GHG.OUT": humus(
-                "1985-038",
-                "1985-042",
-                "1985-078",
-                "1985-098",
-                "1985-102",
-                "1985-118",
-                "1985-138",
-                "1985-142",
-                "1985-146",
-            ),
-        },
-    ),
+    Run("ksas8101_flood_trt3_fropt3", 3, 3),
+    # A fallow.
+    Run("ebpl8501_fallow_g_trt4_fropt4", 4, 4),
     # A water table at 90 cm with tile drains: the lateral flow and the drain flow.
     Run("iuaf9901_drains_wt90_trt4_fropt3", 4, 3),
 ]
@@ -266,19 +170,12 @@ def tables(path: Path) -> list:
         return read_out_text(plain)
 
 
-def day_of(text: str) -> tuple[int, int]:
-    year, _, doy = text.partition("-")
-    return int(year), int(doy)
-
-
 def days(rows) -> list[tuple[int, int, int]]:
     """The year, day of the year and days after the start of each line or record."""
     return [(int(row["YEAR"]), int(row["DOY"]), int(row["DAS"])) for row in rows]
 
 
-def file_differences(
-    name: str, groups: list[list[SimulationResult]], folder: Path, methane_from: str | None = None
-) -> list[str]:
+def file_differences(name: str, groups: list[list[SimulationResult]], folder: Path) -> list[str]:
     """Compare a daily file of DSSAT, line by line, with the records of the results.
 
     ``groups`` holds the results that each table of the file corresponds to: one run, or the
@@ -300,9 +197,6 @@ def file_differences(
         assert [code for code in codes if code not in simulated[0]] == []
         for line in differences(expected, simulated, codes):
             key = line.partition(":")[0]
-            day, code = key.split()
-            if methane_from and code in METHANE and day_of(day) >= day_of(methane_from):
-                continue
             found.append(key)
     return found
 
@@ -322,8 +216,8 @@ def test_every_line_of_the_daily_files_matches_dssat(run, name):
     ((_, _, codes, _),) = tables(run.path / f"{name}.gz")
     # The columns that the options turn on in DSSAT, and no others, in its order
     assert list(getattr(simulated, FILES[name])[0]) == codes
-    found = file_differences(name, [[simulated]], run.path, run.methane_from)
-    assert found == run.known.get(name, []), found[:20]
+    found = file_differences(name, [[simulated]], run.path)
+    assert found == [], found[:20]
 
 
 @pytest.mark.parametrize("run", RUNS, ids=lambda run: run.folder)
@@ -436,17 +330,6 @@ def sequence() -> list[SimulationResult]:
 
 SEASONS = DATA / "ufga8201_seasons_n3_fropt3"
 SEQUENCE = DATA / "ebaf1101_sequence_fropt5"
-# Values of the seasonal run and of the sequence that do not agree with DSSAT, by file: those
-# of the run with FROPT = 1 (see "Seasonal runs, sequences and sessions" in the README), and the
-# daily change of the carbon of the humus.
-SEASONS_KNOWN: dict[str, list[str]] = {
-    "N2O.OUT": ["1984-175 N2FLD"],
-    "GHG.OUT": humus(
-        "1984-097", "1984-100", "1984-103", "1984-112", "1984-118", "1984-127", "1984-133",
-        "1984-136", "1984-160", "1984-166", "1984-172", "1984-181",
-    ),
-}  # fmt: skip
-SEQUENCE_KNOWN: dict[str, list[str]] = {}
 
 
 @pytest.mark.parametrize("name", [n for n in FILES if (SEASONS / f"{n}.gz").exists()])
@@ -455,7 +338,7 @@ def test_every_line_of_the_seasons_matches_dssat(name):
     results = seasons()
     assert [result.multi for result in results] == [1, 2, 3]
     found = file_differences(name, [[result] for result in results], SEASONS)
-    assert found == SEASONS_KNOWN.get(name, []), found[:20]
+    assert found == [], found[:20]
 
 
 @pytest.mark.parametrize("name", [n for n in FILES if (SEQUENCE / f"{n}.gz").exists()])
@@ -466,7 +349,7 @@ def test_every_line_of_the_sequence_matches_dssat(name):
     results = sequence()
     assert [result.rotnum for result in results] == [1, 2]
     found = file_differences(name, [results], SEQUENCE)
-    assert found == SEQUENCE_KNOWN.get(name, []), found[:20]
+    assert found == [], found[:20]
 
 
 @cache
@@ -496,10 +379,6 @@ def test_every_line_of_the_wheat_seasons_matches_dssat(name):
     # Weather.OUT every FROPT days of the season.
     results = wheat_seasons()
     found = file_differences(name, [[result] for result in results], WHEAT_SEASONS)
-    # The second season takes up nitrate from a layer at the threshold of uptake on day 189 of
-    # 1976, as in its run with FROPT = 1 (see the README): the chaff and the N of the crop at
-    # its harvest.
-    known = {"PlantGro.OUT": ["1976-210 CHWAD"], "PlantN.OUT": ["1976-210 TNAD"]}
-    assert found == known.get(name, []), found[:20]
+    assert found == [], found[:20]
     if name == "PlantGro.OUT":
         assert [result.daily[1]["DAS"] for result in results] == [10, 375, 740]

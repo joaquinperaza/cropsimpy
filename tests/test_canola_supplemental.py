@@ -6,8 +6,7 @@ from zipfile import ZipFile
 import pytest
 from conftest import DATA, INPUTS, event_differences
 from reference.overview_comparison import compare_overview
-from reference.report_differences import PendingDifference
-from reference.supplemental_reports import check_residuals, compare_balances, message_fields
+from reference.supplemental_reports import compare_balances, message_fields
 from reference.validate_soybean import Inputs
 
 from cropsimpy.core.session import Session
@@ -70,15 +69,7 @@ def overview_differences(runs):
 
 
 def test_canola_complete_overview(overview_differences):
-    """Any new discrepancy is a hard failure, including a change in the printed stress."""
-    if overview_differences:
-        assert overview_differences == {("NOTH1401", 1, "First Flwr", 66): ("0.17", "0.16")}
-
-
-@pytest.mark.xfail(strict=True, raises=PendingDifference, reason="Printed first flower N stress")
-def test_canola_stage_nitrogen_stress(overview_differences):
-    if overview_differences:
-        raise PendingDifference(overview_differences)
+    assert not overview_differences, overview_differences
 
 
 @pytest.fixture(scope="module")
@@ -106,7 +97,7 @@ def test_canola_management_events(reference, runs):
     for path in sorted(reference.glob("*/MgmtEvent.OUT")):
         name = path.parent.name
         for expected, result in zip(read_mgmtevent(path), runs[name], strict=True):
-            issues = event_differences(expected, result.management_events, harvest_rtol=0.05)
+            issues = event_differences(expected, result.management_events)
             assert not issues, (name, result.run, issues)
             count += len(expected)
     assert count == 120
@@ -118,13 +109,7 @@ def balance_residuals(reference, runs):
     return compare_balances(reference, by_run, BALANCES)
 
 
-def test_canola_balance_sections(balance_residuals):
-    check_residuals(balance_residuals, CASES / "balance_differences.txt")
-
-
-@pytest.mark.parametrize("name", ["SoilWatBal.OUT", "SoilCBal.OUT"])
-@pytest.mark.xfail(strict=True, raises=PendingDifference, reason="Printed soil balance residual")
+@pytest.mark.parametrize("name", sorted(BALANCES))
 def test_canola_detailed_residuals(balance_residuals, name):
     errors = {key: pair for key, pair in balance_residuals.items() if key[0] == name}
-    if errors:
-        raise PendingDifference(errors)
+    assert not errors, errors

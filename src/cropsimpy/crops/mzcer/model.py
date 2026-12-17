@@ -2,6 +2,10 @@
 
 `Mzcer` is what the simulation driver talks to. It follows the phase protocol of DSSAT-CSM:
 it is initialized once, and then every day it is asked to integrate and for its outputs.
+The equations in this package use ``f`` (Fortran REAL) at each arithmetic operation.
+Root length and leaf expansion truncate a REAL product, so rounding only the reported
+values would change resource uptake and growth on subsequent days.
+
 CERES-Maize has no rates of its own: it computes the day's growth in the ``INTEGR`` phase,
 when the soil and the soil-plant-atmosphere modules have already integrated theirs.
 
@@ -15,10 +19,12 @@ from dataclasses import dataclass
 from typing import Any
 
 from cropsimpy.core.dates import timdif
-from cropsimpy.core.fortran import NL, one_based, single
+from cropsimpy.core.fortran import NL, one_based
+from cropsimpy.core.fortran import single as f
 from cropsimpy.crops.mzcer.grosub import grosub, grosub_output, grosub_seasend, grosub_seasinit
 from cropsimpy.crops.mzcer.init import Inputs, init
 from cropsimpy.crops.mzcer.opharv import Evaluation, evaluate, new_plant_stres, plant_stres
+from cropsimpy.crops.mzcer.pest import MaizePest
 from cropsimpy.crops.mzcer.phenol import phenol, phenol_seasinit
 from cropsimpy.crops.mzcer.roots import rootgr, rootgr_seasinit
 from cropsimpy.crops.mzcer.state import State
@@ -103,6 +109,9 @@ class Mzcer:
         init(s, inputs)
         s.nlayr = len(soil.dlayr)
         self.update_soil(soil)
+        self.pest = None
+        if inputs.iswdis == "Y":
+            self.pest = MaizePest(inputs.path_t, inputs.treatment_number, s)
         # The plant phosphorus model (P_Ceres), with the root zone that it shares with the soil
         rootsoilvol = inputs.rootsoilvol if inputs.rootsoilvol is not None else RootSoilVol()
         s.pceres = PCeres(rootsoilvol, inputs.species, inputs.plantp_outputs)
@@ -159,43 +168,43 @@ class Mzcer:
         plantstres.p_grow = s.pstres2
         plantstres.p_phot = s.pstres1
         self.opview.output(
-            yrdoy, s.yrplt, s.yrsim, plantstres, s.stgdoy, s.topwt * 10.0, s.xlai, s.xn,
+            yrdoy, s.yrplt, s.yrsim, plantstres, s.stgdoy, f(s.topwt * 10.0), s.xlai, s.xn,
             s.wtncan, s.istage, header,
         )  # fmt: skip
 
     def update_soil(self, soil: SoilLayers) -> None:
         """Take the properties of the soil layers, which the soil module may change daily."""
         s = self.state
-        s.dlayr = one_based(soil.dlayr)
-        s.ds = one_based(soil.ds)
-        s.ll = one_based(soil.ll)
-        s.dul = one_based(soil.dul)
-        s.sat = one_based(soil.sat)
-        s.shf = one_based(soil.shf)
-        s.kg2ppm = one_based(soil.kg2ppm)
+        s.dlayr = one_based(map(f, soil.dlayr))
+        s.ds = one_based(map(f, soil.ds))
+        s.ll = one_based(map(f, soil.ll))
+        s.dul = one_based(map(f, soil.dul))
+        s.sat = one_based(map(f, soil.sat))
+        s.shf = one_based(map(f, soil.shf))
+        s.kg2ppm = one_based(map(f, soil.kg2ppm))
 
     def _take(self, env: Environment) -> None:
         s = self.state
         s.yrdoy = env.yrdoy
         s.das = env.das
-        s.srad = env.srad
-        s.tmax = env.tmax
-        s.tmin = env.tmin
-        s.co2 = env.co2
-        s.ozon7 = env.ozon7
-        s.dayl = env.dayl
-        s.twilen = env.twilen
-        s.snow = env.snow
-        s.sw = one_based(env.sw)
-        s.no3 = one_based(env.no3)
-        s.nh4 = one_based(env.nh4)
-        s.eop = env.eop
-        s.trwup = env.trwup
+        s.srad = f(env.srad)
+        s.tmax = f(env.tmax)
+        s.tmin = f(env.tmin)
+        s.co2 = f(env.co2)
+        s.ozon7 = f(env.ozon7)
+        s.dayl = f(env.dayl)
+        s.twilen = f(env.twilen)
+        s.snow = f(env.snow)
+        s.sw = one_based(map(f, env.sw))
+        s.no3 = one_based(map(f, env.no3))
+        s.nh4 = one_based(map(f, env.nh4))
+        s.eop = f(env.eop)
+        s.trwup = f(env.trwup)
         s.yrend = env.yrend
         if env.spi_avail:
-            s.spi_avail = one_based(env.spi_avail)
+            s.spi_avail = one_based(map(f, env.spi_avail))
         if env.ski_avail:
-            s.ski_avail = one_based(env.ski_avail)
+            s.ski_avail = one_based(map(f, env.ski_avail))
 
     def rate(self) -> None:
         """Nothing is computed in the ``RATE`` phase; yesterday's senescence is forgotten.
@@ -219,6 +228,10 @@ class Mzcer:
         s = self.state
         self._take(env)
 
+        # Both pest phases operate on yesterday's crop, before phenology and growth.
+        if self.pest is not None:
+            self.pest.damage(s)
+
         if s.yrdoy == s.yrplt or s.istage != 7:
             phenol(s)
 
@@ -233,6 +246,11 @@ class Mzcer:
         if s.iswwat == "Y":
             s.depmax = s.ds[s.nlayr]
             rootgr(s)
+
+    def pest_output(self, yrdoy: int, das: int) -> dict[str, float]:
+        """Return the Pest.OUT row, including the days before planting."""
+        assert self.pest is not None
+        return self.pest.output(self.state, yrdoy, das)
 
     @property
     def mature(self) -> bool:
@@ -290,9 +308,9 @@ class Mzcer:
             dap = 0
 
         # Cumulative senescence
-        s.cumsensurf = s.cumsensurf + s.senesce_reswt[0]
+        s.cumsensurf = f(s.cumsensurf + s.senesce_reswt[0])
         for layer in range(1, nlayr + 1):
-            s.cumsensoil = s.cumsensoil + s.senesce_reswt[layer]
+            s.cumsensoil = f(s.cumsensoil + s.senesce_reswt[layer])
 
         s.count_opgrow = s.count_opgrow + 1
         if not prints:
@@ -301,7 +319,7 @@ class Mzcer:
         s.count_opgrow = 0
 
         if s.seedno > 0.0:
-            sdsize = s.sdwt / s.seedno * 1000.0
+            sdsize = f(f(s.sdwt / s.seedno) * 1000.0)
         else:
             sdsize = 0.0
 
@@ -313,43 +331,43 @@ class Mzcer:
             "L#SD": s.vstage,
             "GSTD": s.rstage,
             "LAID": s.xlai,
-            "LWAD": s.wtlf * 10.0,
-            "SWAD": s.stmwto * 10.0,
-            "GWAD": s.sdwt * 10.0,
-            "RWAD": s.rtwt * 10.0 * s.pltpop,
-            "VWAD": s.wtlf * 10.0 + s.stmwto * 10.0,
-            "CWAD": s.topwt * 10.0,
+            "LWAD": f(s.wtlf * 10.0),
+            "SWAD": f(s.stmwto * 10.0),
+            "GWAD": f(s.sdwt * 10.0),
+            "RWAD": f(f(s.rtwt * 10.0) * s.pltpop),
+            "VWAD": f(f(s.wtlf * 10.0) + f(s.stmwto * 10.0)),
+            "CWAD": f(s.topwt * 10.0),
             "G#AD": s.seedno,
             "GWGD": sdsize,
             "HIAD": s.hi,
-            "PWAD": s.podwt * 10.0,
+            "PWAD": f(s.podwt * 10.0),
             "P#AD": s.podno,
             # The stresses of the day over the days since the last line (see above)
-            "WSPD": (1.0 - s.swfac) / count,
-            "WSGD": (1.0 - s.turfac) / count,
-            "NSTD": (1.0 - s.nstres) / count,
-            "EWSD": s.satfac / count,
-            "PST1A": (1.0 - s.pstres1) / count,
-            "PST2A": (1.0 - s.pstres2) / count,
-            "KSTD": (1.0 - s.kstres) / count,
+            "WSPD": f(f(1.0 - s.swfac) / count),
+            "WSGD": f(f(1.0 - s.turfac) / count),
+            "NSTD": f(f(1.0 - s.nstres) / count),
+            "EWSD": f(s.satfac / count),
+            "PST1A": f(f(1.0 - s.pstres1) / count),
+            "PST2A": f(f(1.0 - s.pstres2) / count),
+            "KSTD": f(f(1.0 - s.kstres) / count),
             "LN%D": s.pcnl,
             "SH%D": s.shelpc,
             "HIPD": s.hip,
-            "PWDD": podwtd * 10.0,
-            "PWTD": (podwtd + s.podwt) * 10.0,
+            "PWDD": f(podwtd * 10.0),
+            "PWTD": f(f(podwtd + s.podwt) * 10.0),
             "SLAD": s.sla,
             "CHTD": s.canht,
             "CWID": s.canwh,
-            "RDPD": s.rtdep / 100.0,
+            "RDPD": f(s.rtdep / 100.0),
         }
         # Root length density of the first layers: at least 4 and at most 10.
         for layer in range(1, min(10, max(4, nlayr)) + 1):
             record[f"RL{layer}D"] = s.rlv[layer]
         record.update(
             {
-                "CDAD": s.wtco * 10.0,
-                "LDAD": s.wtlo * 10.0,
-                "SDAD": s.wtso * 10.0,
+                "CDAD": f(s.wtco * 10.0),
+                "LDAD": f(s.wtlo * 10.0),
+                "SDAD": f(s.wtso * 10.0),
                 "SNW0C": s.cumsensurf,
                 "SNW1C": s.cumsensoil,
                 "DTTD": s.dtt,
@@ -363,9 +381,9 @@ class Mzcer:
         year, doy = divmod(s.yrdoy, 1000)
 
         # Cumulative N senesced
-        s.cumsensurfn = s.cumsensurfn + s.senesce_rese[0]
+        s.cumsensurfn = f(s.cumsensurfn + s.senesce_rese[0])
         for layer in range(1, s.nlayr + 1):
-            s.cumsensoiln = s.cumsensoiln + s.senesce_rese[layer]
+            s.cumsensoiln = f(s.cumsensoiln + s.senesce_rese[layer])
 
         if not prints:
             return None
@@ -374,14 +392,14 @@ class Mzcer:
             "DOY": doy,
             "DAS": s.das,
             "DAP": max(0, timdif(s.yrplt, s.yrdoy)),
-            "CNAD": s.wtncan * 10.0,
-            "GNAD": s.wtnsd * 10.0,
-            "VNAD": s.wtnveg * 10.0,
+            "CNAD": f(s.wtncan * 10.0),
+            "GNAD": f(s.wtnsd * 10.0),
+            "VNAD": f(s.wtnveg * 10.0),
             "GN%D": s.pcngrn,
             "VN%D": s.pcnveg,
-            "NUPC": s.wtnup * 10.0,
-            "LNAD": s.wtnlf * 10.0,
-            "SNAD": s.wtnst * 10.0,
+            "NUPC": f(s.wtnup * 10.0),
+            "LNAD": f(s.wtnlf * 10.0),
+            "SNAD": f(s.wtnst * 10.0),
             "LN%D": s.pcnl,
             "SN%D": s.pcnst,
             "RN%D": s.pcnrt,
@@ -414,17 +432,17 @@ class Mzcer:
         stovsenes = s.senesce_reswt[0]
         yrnr1 = s.isdate
         if s.topwt > 0.0 and s.yield_ >= 0.0:
-            s.hi = s.yield_ / (s.topwt * 10.0)
+            s.hi = f(s.yield_ / f(s.topwt * 10.0))
         else:
             s.hi = 0.0
 
         # Yield harvested (100% by default) and by-product harvested (none by default).
         # Senesced leaves stay on the plant and are part of the by-product.
-        s.sdwt = s.yield_ / 10.0
+        s.sdwt = f(s.yield_ / 10.0)
         sdwtam = s.sdwt
-        s.sdwtah = s.sdwt * s.harvfrac[1]
-        s.bwah = (s.stover + stovsenes) * s.harvfrac[2]
-        pbioms = s.topwt * 10.0
+        s.sdwtah = f(s.sdwt * s.harvfrac[1])
+        s.bwah = f(f(s.stover + stovsenes) * s.harvfrac[2])
+        pbioms = f(s.topwt * 10.0)
 
         dnr0 = timdif(s.yrplt, s.yremrg) if s.yremrg > 0 and s.yrplt > 0 else -99
         if dnr0 <= 0 or s.yrplt <= 0:
@@ -443,18 +461,18 @@ class Mzcer:
             "EDAP": days_after_planting(s.yremrg),
             "ADAP": days_after_planting(yrnr1),
             "MDAP": days_after_planting(s.mdate),
-            "CWAM": s.topwt * 10.0,
-            "HWAM": sdwtam * 10.0,
-            "HWAH": s.sdwtah * 10.0,
+            "CWAM": f(s.topwt * 10.0),
+            "HWAM": f(sdwtam * 10.0),
+            "HWAH": f(s.sdwtah * 10.0),
             "BWAH": s.bwah,
             "HWUM": s.skerwt,
             "H#AM": s.seedno,
             "H#UM": s.gpp,
             "NFXM": 0.0,
-            "NUCM": s.wtnup * 10.0,
-            "CNAM": s.wtncan * 10.0,
+            "NUCM": f(s.wtnup * 10.0),
+            "CNAM": f(s.wtncan * 10.0),
             "GNAM": s.gnup,
-            "PWAM": s.podwt * 10.0,
+            "PWAM": f(s.podwt * 10.0),
             "LAIX": s.maxlai_opharv,
             "HIAM": s.hi,
             "CRST": s.cropstatus,
@@ -462,7 +480,7 @@ class Mzcer:
         # The comparison with the measurements: OPVIEW sets it in OVERVIEW.OUT and OPSUM in
         # Evaluate.OUT.
         # BWAM is a single-precision sum: the by-product of a run can fall on a half kg/ha.
-        bwam = single(s.stover + stovsenes)
+        bwam = f(s.stover + stovsenes)
         self.evaluation = evaluate(s, observed, trtnum, iplti, pbioms, bwam)
         values.update(
             self.opstress.seasend(
@@ -500,43 +518,48 @@ class Mzcer:
         if getattr(self, "rnmode", "C") in ("Q", "F"):
             harvfrac = s.harvfrac
             # Stover, grain and cob not harvested, kg/ha
-            topres = max(0.0, s.stovwt * s.pltpop * 10.0 * (1.0 - harvfrac[2]))
-            grnres = max(0.0, s.grnwt * s.pltpop * 10.0 * (1.0 - harvfrac[1]))
-            cobres = max(0.0, (s.podwt - s.grnwt * s.pltpop) * 10.0)
-            cobres = cobres * (1.0 - harvfrac[2])
-            hreswt[0] = topres + grnres + cobres
-            hreslig[0] = topres * s.pliglf + grnres * s.pligsd + cobres * s.pligsh
-            if s.stovwt > 1.0e-5:
-                hrese[0] = s.stovn * topres / s.stovwt + s.wtnsd * 10.0 * (1.0 - harvfrac[1])
+            topres = max(0.0, f(f(f(s.stovwt * s.pltpop) * 10.0) * f(1.0 - harvfrac[2])))
+            grnres = max(0.0, f(f(f(s.grnwt * s.pltpop) * 10.0) * f(1.0 - harvfrac[1])))
+            cobres = max(0.0, f(f(s.podwt - f(s.grnwt * s.pltpop)) * 10.0))
+            cobres = f(cobres * f(1.0 - harvfrac[2]))
+            hreswt[0] = f(f(topres + grnres) + cobres)
+            hreslig[0] = f(f(f(topres * s.pliglf) + f(grnres * s.pligsd)) + f(cobres * s.pligsh))
+            if s.stovwt > f(1.0e-5):
+                hrese[0] = f(
+                    f(f(s.stovn * topres) / s.stovwt) + f(f(s.wtnsd * 10.0) * f(1.0 - harvfrac[1]))
+                )
             else:
-                hrese[0] = s.wtnsd * 10.0 * (1.0 - harvfrac[1])
+                hrese[0] = f(f(s.wtnsd * 10.0) * f(1.0 - harvfrac[1]))
             if n_elems > 1:
-                hresp[0] = pp.pconc_shut * topres + pp.pconc_seed * grnres + pp.pconc_shel * cobres
+                hresp[0] = f(
+                    f(f(pp.pconc_shut * topres) + f(pp.pconc_seed * grnres))
+                    + f(pp.pconc_shel * cobres)
+                )
             # The roots, distributed as their length
             trlv = 0.0
             for layer in range(1, nlayr + 1):
-                trlv = trlv + s.rlv[layer] * s.dlayr[layer]
-            trtres = s.rtwt * s.pltpop * 10.0  # kg/ha
-            trtrese = s.rootn * s.pltpop * 10.0  # kg N/ha
-            trtresp = pp.pconc_root * trtres  # kg P/ha
-            if trlv > 1.0e-6:
+                trlv = f(trlv + f(s.rlv[layer] * s.dlayr[layer]))
+            trtres = f(f(s.rtwt * s.pltpop) * 10.0)  # kg/ha
+            trtrese = f(f(s.rootn * s.pltpop) * 10.0)  # kg N/ha
+            trtresp = f(pp.pconc_root * trtres)  # kg P/ha
+            if trlv > f(1.0e-6):
                 for layer in range(1, nlayr + 1):
-                    hreswt[layer] = trtres * s.rlv[layer] * s.dlayr[layer] / trlv
-                    hreslig[layer] = hreswt[layer] * s.pligrt
+                    hreswt[layer] = f(f(f(trtres * s.rlv[layer]) * s.dlayr[layer]) / trlv)
+                    hreslig[layer] = f(hreswt[layer] * s.pligrt)
                     if n_elems >= 1:
-                        hrese[layer] = trtrese * s.rlv[layer] * s.dlayr[layer] / trlv
+                        hrese[layer] = f(f(f(trtrese * s.rlv[layer]) * s.dlayr[layer]) / trlv)
                     if n_elems >= 2:
-                        hresp[layer] = trtresp * s.rlv[layer] * s.dlayr[layer] / trlv
+                        hresp[layer] = f(f(f(trtresp * s.rlv[layer]) * s.dlayr[layer]) / trlv)
             # The matter that senesced on the last day, which the soil has not taken up
-            hreswt[0] = hreswt[0] + s.senesce_reswt[0] * (1.0 - harvfrac[2])
-            hreslig[0] = hreslig[0] + s.senesce_reslig[0] * (1.0 - harvfrac[2])
-            hrese[0] = hrese[0] + s.senesce_rese[0] * (1.0 - harvfrac[2])
-            hresp[0] = hresp[0] + s.senesce_resp[0] * (1.0 - harvfrac[2])
+            hreswt[0] = f(hreswt[0] + f(s.senesce_reswt[0] * f(1.0 - harvfrac[2])))
+            hreslig[0] = f(hreslig[0] + f(s.senesce_reslig[0] * f(1.0 - harvfrac[2])))
+            hrese[0] = f(hrese[0] + f(s.senesce_rese[0] * f(1.0 - harvfrac[2])))
+            hresp[0] = f(hresp[0] + f(s.senesce_resp[0] * f(1.0 - harvfrac[2])))
             for layer in range(1, nlayr + 1):
-                hreswt[layer] = hreswt[layer] + s.senesce_reswt[layer]
-                hreslig[layer] = hreslig[layer] + s.senesce_reslig[layer]
-                hrese[layer] = hrese[layer] + s.senesce_rese[layer]
-                hresp[layer] = hresp[layer] + s.senesce_resp[layer]
+                hreswt[layer] = f(hreswt[layer] + s.senesce_reswt[layer])
+                hreslig[layer] = f(hreslig[layer] + s.senesce_reslig[layer])
+                hrese[layer] = f(hrese[layer] + s.senesce_rese[layer])
+                hresp[layer] = f(hresp[layer] + s.senesce_resp[layer])
         s.harvres_reswt = hreswt
         s.harvres_reslig = hreslig
         s.harvres_rese = hrese

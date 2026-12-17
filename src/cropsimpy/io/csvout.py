@@ -2,10 +2,10 @@
 
 With the output switch ``FMOPT = C`` of the simulation controls, DSSAT-CSM writes some of its
 output files as comma-separated values instead of text (`CSV_FILES`): the daily files of the
-crop (``plantgro.csv``, ``plantn.csv``, and for wheat and barley ``plantgr2.csv`` and
+crop (``plantgro.csv``, ``plantn.csv``, ``plantp.csv``, and for wheat and barley ``plantgr2.csv`` and
 ``plantgrf.csv``), of the soil water, the soil temperature, the evapotranspiration, the soil
 inorganic nitrogen, the weather, the soil organic matter, the mulch and the N2O
-(``soilwat.csv``, ``soiltemp.csv``, ``et.csv``, ``soilni.csv``, ``weather.csv``,
+(``soilwat.csv``, ``soiltemp.csv``, ``et.csv``, ``soilni.csv``, ``soilpi.csv``, ``weather.csv``,
 ``soilorg.csv``, ``mulch.csv``, ``n2o.csv``), the pools of the CENTURY model (``somlitc.csv``
 and ``somlitn.csv``, written with its N file), and the files of the season (``summary.csv``,
 ``evaluate.csv``, ``EnvSum.csv``). The text files they replace are not written (CSCER, the
@@ -35,6 +35,7 @@ routines that call them: ``Plant/CERES-Wheat_Barley/CER_Output.for``,
 ``Plant/CERES-Maize/MZ_OPGROW.for``, ``MZ_OPNIT.for``, ``Soil/SoilWater/OPWBAL.for``,
 ``SPAM/OpStemp.for``, ``SPAM/SPSUBS.for`` (``OPSPAM``), ``Soil/Inorganic_N/OPSOILNI.for``,
 ``Weather/OPWEATH.for``, ``Soil/CERES_OrganicMatter/OpSoilOrg.for``,
+``Plant/Generic-PlantP/OpPlantP.for``, ``Soil/Inorganic_P/OpSoilPi.for``,
 ``Soil/Mulch/OPMULCH.for``, ``Soil/GHG/GHG_mod.for`` (``OpN2O``),
 ``Soil/CENTURY_OrganicMatter/OPSOMLIT_C.for`` and ``Utilities/OPSUM.for``.
 """
@@ -67,6 +68,8 @@ CSV_FILES = (
     "n2o.csv",
     "somlitc.csv",
     "somlitn.csv",
+    "plantp.csv",
+    "soilpi.csv",
 )
 
 MAXSTAG = 5  # The phases of EnvSum.csv (MaxStag of ModuleDefs.for)
@@ -622,6 +625,44 @@ def _n2o(results: list) -> tuple[str, list[str]]:
     return header, lines
 
 
+_PLANTP = (
+    "RUN,EXP,TRTNUM,ROTNUM,REPNO,YEAR,DOY,DAS,DAP,PSHOD,PRTOD,PSLOD,PSDOD,PSHMD,PRTMD,PSLMD,"
+    "PSDMD,SHPPD,RTPPD,SLPPD,SDPPD,PLPPD,SHPAD,RTPAD,SLPAD,SDPAD,PPAD,PST1A,PST2A,PUPD,PUPC,"
+    "SNP0C,SNP1C,PHFR1,PHFR2,SHWAD,RWAD,SHAD,GWAD,PSTRAT,NTOPD,PTDD"
+)
+_SOILPI = (
+    "RUN,EXP,TRTNUM,ROTNUM,REPNO,YEAR,DOY,DAS,PIAD,PAVLD,PSOLD,PLABD,PACTD,PSTAD,PAPC,PMNC,"
+    "PIMC,PUPC,PAV1D,PAV2D,PAV3D,PAV4D,PAV5D,PUP1D,PUP2D,PUP3D,PUP4D,PUP5D,PLAB1,PLAB2,"
+    "PLAB3,PLAB4,PLAB5"
+)
+
+
+def _phosphorus(results: list, name: str, header: str, attribute: str) -> tuple[str, list[str]]:
+    """CsvOutPlantP and CsvOutSoilPi run every day, even between text output dates."""
+    codes = header.split(",")[8:]
+    integers = {"DAP", "SHWAD", "RWAD", "SHAD", "GWAD"}
+    lines = []
+    for result in results:
+        records = result.csv_values.get(name)
+        if records is None:
+            if getattr(result, attribute):
+                raise ValueError(f"simulate with outputs that include {name!r}")
+            continue
+        for record in records:
+            fields = _ids(result) + _date(record)
+            fields += [_i(record[k]) if k in integers else g0(record[k]) for k in codes]
+            lines.append(",".join(fields))
+    return header, lines
+
+
+def _plantp(results: list) -> tuple[str, list[str]]:
+    return _phosphorus(results, "plantp.csv", _PLANTP, "plant_p")
+
+
+def _soilpi(results: list) -> tuple[str, list[str]]:
+    return _phosphorus(results, "soilpi.csv", _SOILPI, "soil_p")
+
+
 _SOILORG = (
     "RUN,EXP,TRTNUM,ROTNUM,REPNO,YEAR,DOY,DAS,OMAC,SCDD,SOCD,SC0D,SCTD,SOMCT,LCTD,ONAC,SNDD,SOND,"
     "SN0D,SNTD,SOMNT,LNTD"
@@ -630,6 +671,8 @@ _SOILORG = (
 
 def _soilorg(results: list) -> tuple[str, list[str]]:
     lines = []
+    header = _SOILORG
+    p_codes = "OPAC,SPDD,SOPD,SP0D,SPTD,SOMPT,LPTD"
     codes = _SOILORG.split(",")[8:]
     for result in results:
         for record in result.soil_organic:
@@ -637,8 +680,14 @@ def _soilorg(results: list) -> tuple[str, list[str]]:
             for code in codes:
                 integer = code in ("OMAC", "SCDD", "SOCD", "SC0D", "SCTD", "SOMCT")
                 fields.append(_n(record[code]) if integer else g0(record[code]))
+            # CsvOutSoilOrg1 appends phosphorus when N_ELEMS > 1.
+            if "OPAC" in record:
+                header = _SOILORG + "," + p_codes
+                fields.extend(g0(record[code]) for code in p_codes.split(","))
+            else:
+                header = _SOILORG
             lines.append(",".join(fields))
-    return _SOILORG, lines
+    return header, lines
 
 
 _MULCH = "RUN,EXP,TRTNUM,ROTNUM,REPNO,YEAR,DOY,DAS,MCFD,MDEPD,MWAD,MWTD"
@@ -845,4 +894,6 @@ _WRITERS: dict[str, Callable[[list], tuple[str, list[str]]]] = {
     "n2o.csv": _n2o,
     "somlitc.csv": _somlitc,
     "somlitn.csv": _somlitn,
+    "plantp.csv": _plantp,
+    "soilpi.csv": _soilpi,
 }

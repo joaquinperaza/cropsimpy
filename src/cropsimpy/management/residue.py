@@ -23,7 +23,7 @@ from collections.abc import Sequence
 
 from cropsimpy.core.control import Control
 from cropsimpy.core.dates import add_years, timdif, to_yrdoy
-from cropsimpy.core.fortran import NL, as_written
+from cropsimpy.core.fortran import NL, as_written, single
 from cropsimpy.core.messages import warning
 from cropsimpy.management.experiment import AutomaticResidues, Residue
 from cropsimpy.soil.organic import ipsoil_restype
@@ -41,6 +41,7 @@ class OMAData:
         # Applied today, on the surface (index 0) and in each layer, kg/ha
         self.reswt: list[float] = [0.0] * (NL + 1)  # Dry matter
         self.rese: list[float] = [0.0] * (NL + 1)  # Nitrogen
+        self.resp: list[float] = [0.0] * (NL + 1)  # Phosphorus (ResE(L,P))
         self.reslig: list[float] = [0.0] * (NL + 1)  # Lignin
         self.cumreswt = 0.0  # Dry matter applied since the start of the season, kg/ha
         self.cumresn = 0.0  # Nitrogen applied since the start of the season, kg/ha
@@ -58,6 +59,8 @@ class OmPlace:
         yrsim: int,
         iswnit: str = "N",
         n_msg: bool = False,
+        iswpho: str = "N",
+        p_msg: bool = False,
     ) -> None:
         """Read the residue applications of the experiment (the ``SEASINIT`` phase).
 
@@ -66,11 +69,14 @@ class OmPlace:
         simulation controls and ``yrsim`` the start of the simulation. ``iswnit``, the
         nitrogen switch, decides the note on default N concentrations, and ``n_msg`` tells
         that a run before it in the session has written it: ``OM_Place`` writes it once a
-        session (``N_msg``, set by a ``DATA`` statement and kept).
+        session (``N_msg``, set by a ``DATA`` statement and kept). ``iswpho`` and ``p_msg`` do
+        the same for the note on default P concentrations.
         """
         self.iresi = iresi
         self.iswnit = iswnit
         self.n_msg = n_msg
+        self.iswpho = iswpho
+        self.p_msg = p_msg
         self.resday: list[int] = []  # Dates of the applications, YRDOY, or days after planting
         self.restyp: list[str] = []  # Residue materials, codes
         self.residue: list[float] = []  # Amounts, kg/ha
@@ -168,6 +174,22 @@ class OmPlace:
                 ],
             )
 
+    def keep(self, prior: "OmPlace") -> None:
+        """Take what ``OM_Place`` keeps from the season or the run before.
+
+        Its ``SEASINIT`` does not set again the date, the incorporation depth, the material and
+        the mixing of the last application: a season without applications goes on with those
+        of the last one, and reports it on its date (``MgmtEvent.OUT``, with no matter).
+        """
+        self.resdepth = prior.resdepth
+        self.restype = prior.restype
+        self.resmixperc = prior.resmixperc
+        omadata = self.omadata
+        omadata.resdat = prior.omadata.resdat
+        omadata.resdepth = prior.omadata.resdepth
+        omadata.restype = prior.omadata.restype
+        omadata.resmixperc = prior.omadata.resmixperc
+
     def move_dates(self, control: Control) -> None:
         """Move the application dates to a run of a sequence or to the season of a seasonal run.
 
@@ -206,13 +228,25 @@ class OmPlace:
             # ... and if P is not specified.
             if self.resp[i] < 1.0e-3:
                 self.resp[i] = properties.scp  # %
+                if not self.p_msg and self.iswpho != "N":
+                    warning(
+                        "RPLACE",
+                        ["Default P concentration used for one or more residue applications"],
+                    )
+                    self.p_msg = True
         self.n_msg = n_msg
 
-    def rate(self, yrdoy: int, yrplt: int, nlayr: int, dlayr: Sequence[float]) -> OMAData:
+    def rate(
+        self, yrdoy: int, yrplt: int, nlayr: int, dlayr: Sequence[float], *, real: bool = False
+    ) -> OMAData:
         """Apply today's residues. Returns what is added to the soil today.
 
         ``yrplt`` is the planting date, -99 while it is not known.
         """
+        # OM_Place evaluates concentration, mass and incorporation in separate
+        # REAL operations. Rounding only at the end changes the N supply to
+        # SoilOrg even for a single application on the planting date.
+        f = single if real else float
         omadata = self.omadata
         iresi = self.iresi
         # Days after planting: zero before it. Without a planting date (-99) TIMDIF returns the
@@ -221,6 +255,7 @@ class OmPlace:
         # Set back to zero every time the rate section is entered.
         reswt = omadata.reswt = [0.0] * (NL + 1)
         rese = omadata.rese = [0.0] * (NL + 1)
+        resp = omadata.resp = [0.0] * (NL + 1)
         reslig = omadata.reslig = [0.0] * (NL + 1)
 
         ressol = 0.0
@@ -258,26 +293,28 @@ class OmPlace:
                     self.rip[i] = 0.0
 
                 # Divide the residue over soil and surface.
-                ressol = ressol + self.residue[i] * self.rip[i] / 100.0
-                ressrf = ressrf + self.residue[i] * (1.0 - self.rip[i] / 100.0)
+                amount = f(self.residue[i])
+                percent = f(self.rip[i])
+                surface = f(1.0 - f(percent / 100.0))
+                ressol = f(ressol + f(f(amount * percent) / 100.0))
+                ressrf = f(ressrf + f(amount * surface))
 
-                # Additional N added:
-                resnit = self.resn[i] / 100.0 * self.residue[i]  # kg[N]/ha
-                ressoln = ressoln + resnit * self.rip[i] / 100.0
-                ressrfn = ressrfn + resnit * (1.0 - self.rip[i] / 100.0)
+                # The percentage is converted before multiplication for N and P.
+                resnit = f(f(f(self.resn[i]) / 100.0) * amount)
+                ressoln = f(ressoln + f(f(resnit * percent) / 100.0))
+                ressrfn = f(ressrfn + f(resnit * surface))
 
-                respho = self.resp[i] / 100.0 * self.residue[i]  # kg[P]/ha
-                ressolp = ressolp + respho * self.rip[i] / 100.0
-                ressrfp = ressrfp + respho * (1.0 - self.rip[i] / 100.0)
+                respho = f(f(f(self.resp[i]) / 100.0) * amount)
+                ressolp = f(ressolp + f(f(respho * percent) / 100.0))
+                ressrfp = f(ressrfp + f(respho * surface))
 
-                # Additional lignin added:
-                reslign = self.reslignin[i] * self.residue[i]
-                ressollig = ressollig + reslign * self.rip[i] / 100.0
-                ressrflig = ressrflig + reslign * (1.0 - self.rip[i] / 100.0)
+                reslign = f(f(self.reslignin[i]) * amount)
+                ressollig = f(ressollig + f(f(reslign * percent) / 100.0))
+                ressrflig = f(ressrflig + f(reslign * surface))
 
                 # The incorporation depth and the type of residue: those of the last
                 # application of the day.
-                self.resdepth = self.resdep[i]
+                self.resdepth = f(self.resdep[i])
                 self.restype = self.restyp[i]
 
             # If it is not yet a residue application day, jump out of the loop.
@@ -287,6 +324,7 @@ class OmPlace:
         # Surface residues
         reswt[0] = ressrf
         rese[0] = ressrfn
+        resp[0] = ressrfp
         reslig[0] = ressrflig
 
         # Soil-deposited residues
@@ -295,16 +333,18 @@ class OmPlace:
             depth = 0.0
             for layer in range(1, nlayr + 1):
                 hold = depth  # Depth to top of layer
-                depth = depth + dlayr[layer]  # Depth to bottom of layer
+                thickness = f(dlayr[layer])
+                depth = f(depth + thickness)  # Depth to bottom of layer
                 if resdepth <= depth:
                     # Fraction of the residue added to this layer
-                    fr = (resdepth - hold) / resdepth
+                    fr = f(f(resdepth - hold) / resdepth)
                 else:
-                    fr = dlayr[layer] / resdepth
+                    fr = f(thickness / resdepth)
 
-                reswt[layer] = ressol * fr
-                rese[layer] = rese[layer] + ressoln * fr  # kg[N]/ha
-                reslig[layer] = reslig[layer] + ressollig * fr  # lignin
+                reswt[layer] = f(ressol * fr)
+                rese[layer] = f(rese[layer] + f(ressoln * fr))  # kg[N]/ha
+                resp[layer] = f(resp[layer] + f(ressolp * fr))  # kg[P]/ha
+                reslig[layer] = f(reslig[layer] + f(ressollig * fr))  # lignin
 
                 # If there are no more soil layers over which to distribute the residue,
                 # jump out of the loop.
@@ -314,9 +354,9 @@ class OmPlace:
             self.resdepth = 0.0
             self.resmixperc = 0.0
 
-        omadata.cumreswt = omadata.cumreswt + ressol + ressrf
-        omadata.cumresn = omadata.cumresn + ressoln + ressrfn
-        omadata.cumresp = omadata.cumresp + ressolp + ressrfp
+        omadata.cumreswt = f(f(omadata.cumreswt + ressol) + ressrf)
+        omadata.cumresn = f(f(omadata.cumresn + ressoln) + ressrfn)
+        omadata.cumresp = f(f(omadata.cumresp + ressolp) + ressrfp)
 
         omadata.resdepth = self.resdepth
         omadata.restype = self.restype

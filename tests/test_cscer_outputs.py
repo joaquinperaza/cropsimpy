@@ -63,33 +63,26 @@ class Run:
     weather: tuple[str, ...] = KSAS_WEATHER
     soil_file: str = "SOIL.SOL"
     genotype: str = "WHCER048"
-    # Lines of CSCER's part of OVERVIEW.OUT that do not agree (see `label`), with the reason
-    known: list[str] = field(default_factory=list)
     climate: str | None = None  # The climate file, in inputs/, of generated weather
     filet: bool = True  # The FileT of the experiment was beside the experiment file
 
 
 RUNS = [
-    # 180 kg N/ha, rainfed. The yield is 4847.49 kg/ha in cropsimpy and at least 4847.5 in
-    # DSSAT, which NINT writes 4848: the sums of single precision of a season.
+    # 180 kg N/ha, rainfed.
     Run(
         "ksas8101_trt3",
         "KSAS8101.WHX",
         3,
-        known=["Product wt (kg dm/ha;no loss)", "WHEAT YIELD : kg/ha [Dry weight]"],
     ),
-    # No N: N stress. The evapotranspiration from germination to the end of grain filling
-    # is 399.45002 mm in cropsimpy: a print tie.
+    # No N, rainfed.
     Run(
         "ksas8101_trt1",
         "KSAS8101.WHX",
         1,
-        known=["Germinate - End Gr Fil", "Evapotranspiration during growth season mm[ET]"],
     ),
     Run("ksas8101_water_trt1", "KSAS8101.WHX", 1),  # The water balance without N
     Run("ksas8101_potential", "KSAS8101.WHX", 1),  # Potential production
-    # Barley, 40 kg N/ha broadcast. The biomass at the beginning of grain filling is 3501.49
-    # kg/ha in cropsimpy: a print tie.
+    # Barley, 40 kg N/ha broadcast.
     Run(
         "iebr8201_trt3",
         "IEBR8201.BAX",
@@ -97,7 +90,6 @@ RUNS = [
         ("IEBR8201.WTH", "IEBR8301.WTH"),
         "IB.SOL",
         "BACER048",
-        known=["Apr Bg Gr Fill"],
     ),
     # Barley with irrigation, without N
     Run("mtbo7701_water_trt1", "MTBO7701.BAX", 1, ("MTBO7701.WTH",), "IB.SOL", "BACER048"),
@@ -110,15 +102,13 @@ RUNS = [
     # maturity, and most of the outputs are missing; OVERVIEW.OUT says the run ended early.
     Run("ksas8101_wx_end_trt3", "KSAS8101.WHX", 3, ("KSAS8101.WTH", "KSAS8201.WTH")),
     # Weather generated from the climate of Tillabery (Niger): the wheat never flowers and
-    # fails when it has made 99 leaves. The N uptake of the 367 days is 287.849 kg/ha in
-    # cropsimpy and at least 287.85 in DSSAT: a print tie.
+    # fails when it has made 99 leaves.
     Run(
         "ksas8101_wther_s_nitl_trt3",
         "KSAS8101.WHX",
         3,
         (),
         climate="NITL.CLI",
-        known=["N uptake (kg/ha)", "N uptake during growing season kg[N uptake]/ha"],
     ),
     # A FileA without treatment 3, and no FileT: READA_Y4K notes that the measured data are
     # not used. The yield is that of ksas8101_trt3.
@@ -127,7 +117,6 @@ RUNS = [
         "KSAS8101.WHX",
         3,
         filet=False,
-        known=["Product wt (kg dm/ha;no loss)", "WHEAT YIELD : kg/ha [Dry weight]"],
     ),
 ]
 
@@ -136,7 +125,7 @@ MESSAGE_RUNS = ["ksas8101_trt3", "ksas8101_filea_trt3"]
 
 
 def label(line: str) -> str:
-    """The text of a line of OVERVIEW.OUT without its numbers: what names it in `Run.known`."""
+    """The text of a line of OVERVIEW.OUT without its numbers: for diagnostics."""
     words = []
     for word in line.split():
         try:
@@ -358,7 +347,7 @@ def test_cscers_part_of_the_overview_matches_dssat(run_and_result):
     run, _, land = run_and_result
     (expected,) = cscer_part((FOLDER / run.folder / "OVERVIEW.OUT").read_text(encoding="utf-8"))
     lines = land.plant.cscer.overview_lines()
-    assert line_differences(expected, lines) == run.known
+    assert line_differences(expected, lines) == []
 
 
 def test_the_errors_of_the_time_course_have_no_line(run_and_result):
@@ -474,7 +463,6 @@ class WholeExperiment:
     soil_file: str
     genotype: str
     treatments: int
-    known: dict[int, list[str]] = field(default_factory=dict)  # By run: see `Run.known`
     # Blank lines of the FileT in the table of each run of Measured.OUT (see
     # `test_blank_lines_of_the_filet`)
     blank_lines: list[int] = field(default_factory=list)
@@ -488,11 +476,6 @@ EXPERIMENTS = [
         "SOIL.SOL",
         "WHCER048",
         6,
-        known={
-            1: ["Germinate - End Gr Fil", "Evapotranspiration during growth season mm[ET]"],
-            3: ["Product wt (kg dm/ha;no loss)", "WHEAT YIELD : kg/ha [Dry weight]"],
-            4: ["Reserves wt (kg dm/ha)"],  # 1432.5014 kg/ha in cropsimpy
-        },
         blank_lines=[0, 0, 0, 0, 1, 5],
     ),
     WholeExperiment(
@@ -502,7 +485,6 @@ EXPERIMENTS = [
         "SOIL.SOL",
         "WHCER048",
         14,
-        known={5: ["Germinate - End Gr Fil"]},  # The water factor of growth: 0.2295001
         blank_lines=[0] * 12 + [1, 5],
     ),
     WholeExperiment(
@@ -512,7 +494,6 @@ EXPERIMENTS = [
         "SOIL.SOL",
         "WHCER048",
         8,
-        known={1: ["Vegetative wt (kg dm/ha)"]},  # 2709.517 kg/ha in cropsimpy
     ),
     WholeExperiment(
         "iebr8201_experiment",
@@ -521,7 +502,6 @@ EXPERIMENTS = [
         "IB.SOL",
         "BACER048",
         4,
-        known={3: ["Apr Bg Gr Fill"]},
     ),
     WholeExperiment(
         "mtbo7701_experiment",
@@ -530,10 +510,6 @@ EXPERIMENTS = [
         "IB.SOL",
         "BACER048",
         9,
-        known={
-            1: ["Bg Gr Fill - End Gr Fil"],  # The N factor of the phase: 0.1954932
-            4: ["Leaf+stem wt,anthesis (kg dm/ha)"],  # 4848.5004 kg/ha in cropsimpy
-        },
     ),
 ]
 
@@ -619,7 +595,7 @@ def test_the_overview_of_every_treatment(experiment_results):
     assert len(parts) == whole.treatments
     for run, (expected, land) in enumerate(zip(parts, lands, strict=True), 1):
         lines = land.plant.cscer.overview_lines()
-        assert line_differences(expected, lines) == whole.known.get(run, []), f"run {run}"
+        assert line_differences(expected, lines) == [], f"run {run}"
 
 
 @pytest.mark.parametrize("name", ["KSAS8101.WHT", "SWSW7501.WHT"])

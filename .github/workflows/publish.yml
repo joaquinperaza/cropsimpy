@@ -3,6 +3,7 @@ name: Build package and publish releases
 on:
   push:
     branches: [main]
+  workflow_dispatch:
   release:
     types: [published]
 
@@ -10,11 +11,13 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  portable:
+    env:
+      CROPSIMPY_BUILD_NATIVE: "0"
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - name: Verify release tag matches package version
@@ -31,27 +34,85 @@ jobs:
           tag = os.environ["RELEASE_TAG"]
           if tag.removeprefix("v") != version:
               raise SystemExit(f"Release tag {tag} must match package version {version}")
+
       - run: python -m pip install build twine
+      # Rebuild from the sdist to verify that its hook works without a compiler.
       - run: python -m build
       - run: python -m twine check --strict dist/*
-      - name: Verify installed wheel
+      - name: Verify the portable wheel and source distribution
         run: |
-          python -m pip install --no-deps dist/*.whl
-          python -c 'import cropsimpy, importlib.metadata as m; assert cropsimpy.__version__ == m.version("cropsimpy")'
+          python -m pip install --no-deps dist/*-py3-none-any.whl
+          python - <<'PYTHON'
+          import importlib.metadata as metadata
+          import tarfile
+          from pathlib import Path
+          from importlib.util import find_spec
+          import cropsimpy
+          from cropsimpy.core.acceleration import ENABLED
+
+          assert cropsimpy.__version__ == metadata.version("cropsimpy")
+          assert not ENABLED and find_spec("cropsimpy.core._cast") is None
+          (sdist,) = Path("dist").glob("*.tar.gz")
+          with tarfile.open(sdist) as archive:
+              files = {name.split("/", 1)[-1] for name in archive.getnames()}
+          assert {"hatch_build.py", "native/_cast.c", "native/coeff.h"} <= files
+          assert not any(name.endswith((".so", ".pyd")) for name in files)
+          PYTHON
       - uses: actions/upload-artifact@v4
         with:
-          name: distributions
+          name: distributions-portable
           path: dist/
+          if-no-files-found: error
+
+  native:
+    needs: portable
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+          - runner: macos-15
+            arch: arm64
+          - runner: windows-latest
+            arch: AMD64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: python -m pip install cibuildwheel==4.4.0 twine
+      - name: Build and exercise each installed native wheel
+        env:
+          CIBW_ARCHS: ${{ matrix.arch }}
+          CIBW_BUILD: "cp31{1,2,3,4}-*"
+          CIBW_SKIP: "*-musllinux_*"
+          CIBW_ENVIRONMENT: "CROPSIMPY_BUILD_NATIVE=1"
+          CIBW_TEST_REQUIRES: pytest
+          CIBW_TEST_COMMAND: >-
+            python -c "from cropsimpy.core.acceleration import ENABLED; assert ENABLED"
+            && python -m pytest -q "{project}/tests/test_real_utils.py"
+            "{project}/tests/test_acceleration.py"
+        run: python -m cibuildwheel --output-dir wheelhouse
+      - run: python -m twine check --strict wheelhouse/*.whl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: distributions-${{ matrix.runner }}
+          path: wheelhouse/*.whl
           if-no-files-found: error
 
   publish:
     if: github.event_name == 'release' && github.event.action == 'published'
-    needs: build
+    needs: [portable, native]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: distributions
+          pattern: distributions-*
+          merge-multiple: true
           path: dist/
       - uses: pypa/gh-action-pypi-publish@release/v1
         with:

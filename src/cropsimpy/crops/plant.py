@@ -18,7 +18,7 @@ integrates them in ``INTEGR``; it decides the harvest itself and gives its senes
 its harvest residues as carbon. CERES-Maize computes everything in ``INTEGR``; its season
 ends when the management module says so, from the maturity date it reports; only its roots
 senesce into the soil during the season, and in a single season it leaves no harvest residues
-to the soil. CROPGRO receives hourly photosynthesis and temperature from SPAM, and returns
+to the soil. CROPGRO computes daily canopy photosynthesis or uses hourly leaf fluxes from SPAM. It returns
 the canopy, roots and senesced matter after integration. All three leave water uptake to SPAM
 and give it their extinction coefficients and canopy height. ``PLANT`` passes the height on in
 the units of each model, centimetres for CSCER and metres for CERES-Maize and CROPGRO.
@@ -31,8 +31,9 @@ Fortran source: ``Plant/plant.for`` (``PLANT``, ``READ_ASCE_KT``),
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from cropsimpy.core.control import Control
 from cropsimpy.core.dates import to_yrdoy
-from cropsimpy.core.fortran import NL, as_written
+from cropsimpy.core.fortran import NL, as_written, single
 from cropsimpy.core.messages import warning
 from cropsimpy.crops import cscer, mzcer
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
@@ -110,7 +111,7 @@ class PlantSetup:
     latitude: float = 0.0
     path_t: Path | None = None  # FileT pest observations
     treatment_number: int = 1
-    frop: int = 1  # Output interval for mean stress factors
+    frop: int = 1  # CROPGRO output interval and averaging period for stress factors
     # The run, which the outputs of CSCER name
     excode: str = ""  # Experiment code and crop, e.g. "KSAS8101WH"
     ename: str = ""  # Experiment description
@@ -125,6 +126,7 @@ class PlantSetup:
     rootsoilvol: RootSoilVol | None = None
     # The outputs of the plant P model (cropsimpy.crops.plantp.OpPlantP), if asked for
     plantp_outputs: OpPlantP | None = None
+    runinit_yrdoy: int | None = None  # CSCER reads YEARDOY at RUNINIT
 
 
 @dataclass
@@ -193,6 +195,8 @@ def read_asce_kt(species: Species, meevp: str, crop: str = "") -> tuple[float, f
 
 class Plant:
     """The crop: one method per phase. Its attributes are what ``PLANT`` returns."""
+
+    control: Control | None = None
 
     def __init__(self, setup: PlantSetup) -> None:
         """Create the crop model of the run (the ``RUNINIT`` and ``SEASINIT`` phases)."""
@@ -303,10 +307,17 @@ class Plant:
                     cultivar=setup.cultivar,
                     ecotype=setup.ecotype,
                     species=setup.species,
-                    yeardoy=setup.yrsim,
+                    yeardoy=setup.runinit_yrdoy or setup.yrsim,
                     ppop=planting.ppop,
                     pldp=planting.pldp,
-                    pdate=setup.yrplt,
+                    # CER_Init reads the original PDATE and HDATE together.
+                    # It shifts the harvest by the change in planting year,
+                    # which can differ from the date advanced by AUTHAR.
+                    pdate=(
+                        to_yrdoy(planting.pdate)
+                        if management.harvs == "R" and planting.pdate is not None
+                        else setup.yrplt
+                    ),
                     plrs=_or_missing(planting.plrs),
                     plwt=_or_missing(planting.plwt),
                     page=_or_missing(planting.page),
@@ -371,6 +382,8 @@ class Plant:
                     harvfrac=setup.harvfrac,
                     rootsoilvol=self.rootsoilvol,
                     plantp_outputs=setup.plantp_outputs,
+                    path_t=setup.path_t,
+                    treatment_number=setup.treatment_number,
                 ),
                 self._mzcer_layers(),
             )
@@ -378,6 +391,9 @@ class Plant:
             from cropsimpy.crops.crgro.model import Crgro
 
             self.crgro = Crgro(setup)
+            if self.crgro.phosphorus is not None:
+                self.rootsoilvol = self.crgro.phosphorus.rootsoilvol
+                self.fracrts = self.rootsoilvol.fracrts
         else:
             raise NotImplementedError(f"crop model {self.model!r} is not ported yet")
 
@@ -386,6 +402,7 @@ class Plant:
         soilprop = self.soilprop
         return cscer.SoilLayers(
             dlayr=soilprop.layers("dlayr"),
+            depmax=soilprop.ds[soilprop.nlayr],
             ll=soilprop.layers("ll"),
             dul=soilprop.layers("dul"),
             sat=soilprop.layers("sat"),
@@ -573,12 +590,15 @@ class Plant:
             self.xlai = state.lai
             self.xhlai = self.xlai
             self.rlv = state.rlv
-            # Senesced matter and, on the harvest day, the residues of the crop. The crop
-            # gives their carbon, which is 40% of the dry matter.
+            # CSCERES_Interface.for converts carbon to dry matter with a
+            # REAL divisor. The last bit carries into CENTURY's surface
+            # mulch, soil evaporation and the water available to the next crop.
+            f = single
+            cfrac = f(0.40)
             for layer in range(nlayr + 1):
-                self.senesce[layer] = (state.sencalg[layer] + state.rescalg[layer]) / 0.40
-                self.senesce_n[layer] = state.sennalg[layer] + state.resnalg[layer]
-                self.senesce_lig[layer] = state.senlgalg[layer] + state.reslgalg[layer]
+                self.senesce[layer] = f(f(state.sencalg[layer] + state.rescalg[layer]) / cfrac)
+                self.senesce_n[layer] = f(state.sennalg[layer] + state.resnalg[layer])
+                self.senesce_lig[layer] = f(state.senlgalg[layer] + state.reslgalg[layer])
             if self.cscer.harvested:
                 # On the harvest day what the crop leaves is its harvest residue: it is not
                 # added to the soil of this season.
@@ -611,6 +631,9 @@ class Plant:
             self.crgro.integr(day)
             self._crgro_canopy()
             state = self.crgro.state
+            if self.crgro.phosphorus is not None:
+                self.puptake = list(self.crgro.phosphorus.pp.puptake)
+                self.senesce_p = list(self.crgro.phosphorus.senesce_p)
             self.unh4 = list(state.unh4)
             self.uno3 = list(state.uno3)
             self.senesce = list(state.senesce_reswt)
@@ -632,10 +655,9 @@ class Plant:
     ) -> tuple[dict[str, float] | None, dict[str, float] | None]:
         """Return today's values of ``PlantGro.OUT`` and ``PlantN.OUT`` (``OUTPUT`` phase).
 
-        Call it every day that the crop model writes its outputs. ``frop`` is the frequency of
-        the daily outputs (``FROPT``); on the days the crop model does not write them (see
-        `cropsimpy.crops.cscer.output.prints_today` and `cropsimpy.crops.mzcer.model.Mzcer.output`)
-        the values are ``None``.
+        Call every day from planting so CROPGRO can accumulate stress between reports.
+        The records are ``None`` on days the crop model skips. CROPGRO takes ``FROPT``
+        from its season setup, CSCER and CERES-Maize from ``frop``.
         """
         if self.cscer is not None:
             if frop > 1 and not self.cscer.prints_today(frop):
@@ -678,9 +700,20 @@ class Plant:
         if self.crgro is not None:
             from cropsimpy.crops.crgro.evaluate import evaluate
 
+            if self.crgro.phosphorus is not None:
+                self.crgro.phosphorus.seasend(self.crgro.state)
             self.evaluation = evaluate(self.crgro.state, **self.evaluate_inputs)
             summary = self.crgro.summary(yrdoy, totir, cep, cumnit)
             self.bwah_sent = summary["BWAH"] / 10.0
+            if self.control is not None and self.control.sequence:
+                from cropsimpy.crops.crgro.harvest import hres_cgro
+
+                state = self.crgro.state
+                hres_cgro(state, self.crgro.setup.harvfrac, self.crgro.phosphorus)
+                self.harvres = list(state.harvres_reswt)
+                self.harvres_n = list(state.harvres_rese)
+                self.harvres_lig = list(state.harvres_reslig)
+                self.harvres_p = list(state.harvres_resp)
             return summary
         assert self.mzcer is not None
         summary = self.mzcer.summary(yrdoy, totir, cep, cumnit, **self.evaluate_inputs)

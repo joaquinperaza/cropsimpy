@@ -42,6 +42,7 @@ from cropsimpy.core.control import Control
 from cropsimpy.core.dates import add_years, timdif, to_yrdoy
 from cropsimpy.core.fortran import as_written
 from cropsimpy.core.messages import warning
+from cropsimpy.core.precision import rounded as r32
 from cropsimpy.management.experiment import AutomaticIrrigation, Irrigation
 from cropsimpy.management.flood import FloodIrrig, FloodWat
 
@@ -68,17 +69,17 @@ def swdeficit(
     depmax = 0.0
     tswtop = 0.0
     for layer in range(1, nlayr + 1):
-        if depmax < dsoil:
+        if r32(depmax) < r32(dsoil):
             xdepl = depmax
-            depmax = depmax + dlayr[layer]
-            if depmax > dsoil:
-                xdep = dsoil - xdepl
+            depmax = r32(r32(depmax) + r32(dlayr[layer]))
+            if r32(depmax) > r32(dsoil):
+                xdep = r32(r32(dsoil) - r32(xdepl))
             else:
                 xdep = dlayr[layer]
-            wet1 = wet1 + (dul[layer] - ll[layer]) * xdep
-            tswtop = tswtop + (sw[layer] - ll[layer]) * xdep
-    atheta = tswtop / wet1
-    swdef = max(0.0, (wet1 * thetau * 0.01) - tswtop)
+            wet1 = r32(r32(wet1) + r32(r32(r32(dul[layer]) - r32(ll[layer])) * r32(xdep)))
+            tswtop = r32(r32(tswtop) + r32(r32(r32(sw[layer]) - r32(ll[layer])) * r32(xdep)))
+    atheta = r32(r32(tswtop) / r32(wet1))
+    swdef = r32(max(0.0, r32(r32(r32(r32(wet1) * r32(thetau)) * r32(0.01)) - r32(tswtop))))
     return atheta, swdef
 
 
@@ -414,67 +415,66 @@ class Irrig:
         self.til_irr = 0.0
         self.mgmtwtd = None
         iirri = self.iirri
-        if iirri not in ACTIVE or self.iswwat != "Y":
+        if r32(iirri) not in r32(ACTIVE) or r32(self.iswwat) != "Y":
             return self.irramt
 
-        if self.nbund > 0:
+        if r32(self.nbund) > 0:
             # A field with bunds: the irrigation of the flood, whatever the option.
-            assert self.flood_irrig is not None and floodwat is not None
+            assert r32(self.flood_irrig) is not None and r32(floodwat) is not None
             self.depir = self.flood_irrig.rate(yrdoy, yrplt, rain, floodwat, dlayr, nlayr, sw, sat)
-            if self.depir > 1.0e-3:
-                self.nap = self.nap + 1
-            if floodwat.flood <= 0.0 and yrdoy > yrplt:
+            if r32(self.depir) > r32(0.001):
+                self.nap = r32(r32(self.nap) + 1)
+            if r32(floodwat.flood) <= 0.0 and r32(yrdoy) > r32(yrplt):
                 # The puddling is undone after 30 days without flood water.
-                self.ndays_dry = self.ndays_dry + 1
-                if self.ndays_dry > 29:
+                self.ndays_dry = r32(r32(self.ndays_dry) + 1)
+                if r32(self.ndays_dry) > 29:
                     floodwat.puddled = False
             else:
                 self.ndays_dry = 0
 
-        elif iirri == "R":
+        elif r32(iirri) == "R":
             # As reported, on the reported dates
             for i, (date, amount) in enumerate(zip(self.julapl, self.amir)):
-                if date == yrdoy:
-                    self.depir = self.depir + amount
+                if r32(date) == r32(yrdoy):
+                    self.depir = r32(r32(self.depir) + r32(amount))
                     # The method is looked up with the position of the irrigation among
                     # those that apply water, in the list of all the events of the level,
                     # as in DSSAT-CSM.
-                    if self.irrcod[i] in (1, 2, 3, 4, 6):
-                        self.til_irr = self.til_irr + amount
-                    self.nap = self.nap + 1
-                elif date > yrdoy:
+                    if r32(self.irrcod[i]) in (1, 2, 3, 4, 6):
+                        self.til_irr = r32(r32(self.til_irr) + r32(amount))
+                    self.nap = r32(r32(self.nap) + 1)
+                elif r32(date) > r32(yrdoy):
                     break
 
-        elif iirri == "D":
+        elif r32(iirri) == "D":
             # As reported, on the reported days after planting
             dap = _dap(yrplt, yrdoy)
             for i, (day, amount) in enumerate(zip(self.julapl, self.amir)):
-                if day == dap:
-                    self.depir = self.depir + amount
-                    if self.irrcod[i] in (1, 2, 3, 4, 6):
-                        self.til_irr = self.til_irr + amount
-                    self.nap = self.nap + 1
-                elif day > dap:
+                if r32(day) == r32(dap):
+                    self.depir = r32(r32(self.depir) + r32(amount))
+                    if r32(self.irrcod[i]) in (1, 2, 3, 4, 6):
+                        self.til_irr = r32(r32(self.til_irr) + r32(amount))
+                    self.nap = r32(r32(self.nap) + 1)
+                elif r32(day) > r32(dap):
                     break
 
-        elif iirri in ("A", "F", "E", "T"):
+        elif r32(iirri) in ("A", "F", "E", "T"):
             # Automatic: by the water content of the soil (A and F) or by the
             # evapotranspiration (E and T); a fixed amount with F and T.
             # The line of the growth stage that the crop has reached:
-            if self.irinc < self.ngsirrigs:
+            if r32(self.irinc) < r32(self.ngsirrigs):
                 stage = self.iron[self.irinc]  # Of the next line
-                if stage < 1 or stage >= len(stgdoy):
+                if r32(stage) < 1 or r32(stage) >= len(stgdoy):
                     raise ValueError(
-                        f"automatic irrigation: the growth stage of line {self.irinc + 1} "
-                        "(IROFF) is not a stage of the crop"
+                        f"automatic irrigation: the growth stage of line {r32(r32(self.irinc) + 1)} (IROFF) is not a stage of the crop"
                     )
-                if yrdoy >= stgdoy[stage]:
-                    self.irinc = self.irinc + 1
+                if r32(yrdoy) >= r32(stgdoy[stage]):
+                    self.irinc = r32(r32(self.irinc) + 1)
                     # The water used in the growth stage starts again.
                     self.gswatused = 0.0
-            self.irinc = min(self.irinc, self.ngsirrigs)
+            self.irinc = r32(min(r32(self.irinc), r32(self.ngsirrigs)))
 
-            k = self.irinc - 1
+            k = r32(r32(self.irinc) - 1)
             dsoil = self.imdep[k]
             thetac = self.ithrl[k]
             thetau = self.ithru[k]
@@ -482,18 +482,18 @@ class Irrig:
             self.effirr = self.ireff[k]
             irrfreq = self.ifreq[k]
 
-            if dsoil < 1:
+            if r32(dsoil) < 1:
                 dsoil = 30.0
             # With E and T the threshold is not used, but it must be below the end point.
-            if iirri in ("E", "T"):
+            if r32(iirri) in ("E", "T"):
                 thetac = 1.0
-            elif thetac < 1:
+            elif r32(thetac) < 1:
                 thetac = 50.0
-            if thetau < thetac:
+            if r32(thetau) < r32(thetac):
                 thetau = 100.0
-            if airamt < 0:
+            if r32(airamt) < 0:
                 airamt = 0.0
-            if self.effirr < 0:
+            if r32(self.effirr) < 0:
                 self.effirr = 1.0
             # With E and T the management depth is the accumulated evapotranspiration that
             # triggers an irrigation.
@@ -502,50 +502,57 @@ class Irrig:
             # Water available today
             if self.seasonalwl:
                 # The limit of the season less what was used in it
-                avwatt = self.avwat - self.totir
+                avwatt = r32(r32(self.avwat) - r32(self.totir))
             else:
                 # The limit of the growth stage less what was used in it
-                avwatt = self.avwati[k] - self.gswatused
+                avwatt = r32(r32(self.avwati[k]) - r32(self.gswatused))
 
-            if avwatt < 1.0e-5 or self.dayssinceirrig < irrfreq:
+            if r32(avwatt) < r32(1e-05) or r32(self.dayssinceirrig) < r32(irrfreq):
                 self.irramt = 0.0
                 self.depir = 0.0
-            elif (yrdoy >= self.yrsim and yrdoy <= mdate) or (yrdoy >= self.yrsim and mdate <= -99):
+            elif (
+                r32(yrdoy) >= r32(self.yrsim)
+                and r32(yrdoy) <= r32(mdate)
+                or (r32(yrdoy) >= r32(self.yrsim) and r32(mdate) <= r32(-99))
+            ):
                 # There is water available: is it needed?
-                if iirri in ("A", "F"):
+                if r32(iirri) in ("A", "F"):
                     # The soil water content determines the demand.
                     atheta, swdef = swdeficit(dsoil, dlayr, dul, ll, nlayr, sw, thetau)
-                    if atheta <= thetac * 0.01:
+                    if r32(atheta) <= r32(r32(thetac) * r32(0.01)):
                         # A soil water deficit exists: automatic irrigation today.
-                        if iirri == "A":
+                        if r32(iirri) == "A":
                             # Refill, and compensate for the water that evaporation and
                             # transpiration will take today: 5 mm on average.
-                            irrapl = swdef * 10 + 5.0
-                            irrapl = max(0.0, irrapl)
+                            irrapl = r32(r32(r32(swdef) * 10) + 5.0)
+                            irrapl = r32(max(0.0, r32(irrapl)))
                         else:
                             irrapl = airamt
                 else:
                     # Potential transpiration plus soil evaporation less infiltration
                     # (rainfall less runoff), accumulated.
-                    self.accum_et = self.accum_et + (eop + evap) - (rain - runoff)
-                    self.accum_et = max(0.0, self.accum_et)
-                    if self.accum_et > et_thresh:
-                        if iirri == "E":
-                            irrapl = self.accum_et * thetau / 100.0
-                            irrapl = max(0.0, irrapl)
+                    self.accum_et = r32(
+                        r32(r32(self.accum_et) + r32(r32(eop) + r32(evap)))
+                        - r32(r32(rain) - r32(runoff))
+                    )
+                    self.accum_et = r32(max(0.0, r32(self.accum_et)))
+                    if r32(self.accum_et) > r32(et_thresh):
+                        if r32(iirri) == "E":
+                            irrapl = r32(r32(r32(self.accum_et) * r32(thetau)) / 100.0)
+                            irrapl = r32(max(0.0, r32(irrapl)))
                         else:
-                            irrapl = max(0.0, airamt)
+                            irrapl = r32(max(0.0, r32(airamt)))
 
-                irrapl = min(irrapl, avwatt)
+                irrapl = r32(min(r32(irrapl), r32(avwatt)))
 
-                if self.airrcod in (1, 2, 3, 4, 6):
-                    self.til_irr = self.til_irr + irrapl
+                if r32(self.airrcod) in (1, 2, 3, 4, 6):
+                    self.til_irr = r32(r32(self.til_irr) + r32(irrapl))
 
-                self.depir = self.depir + irrapl
-                if self.depir > 0.0001:
-                    self.nap = self.nap + 1
+                self.depir = r32(r32(self.depir) + r32(irrapl))
+                if r32(self.depir) > r32(0.0001):
+                    self.nap = r32(r32(self.nap) + 1)
 
-        elif iirri in ("P", "W"):
+        elif r32(iirri) in ("P", "W"):
             # As reported through the last reported day, then automatic: to refill the
             # profile (P) or with a fixed amount (W).
             if not self.julapl:
@@ -554,53 +561,59 @@ class Irrig:
                     f"irrigation option IRRIG = {iirri} needs at least one reported irrigation"
                 )
             for date, amount in zip(self.julapl, self.amir):
-                if date == yrdoy:
-                    self.depir = self.depir + amount
-                    self.nap = self.nap + 1
-                elif date > yrdoy:
+                if r32(date) == r32(yrdoy):
+                    self.depir = r32(r32(self.depir) + r32(amount))
+                    self.nap = r32(r32(self.nap) + 1)
+                elif r32(date) > r32(yrdoy):
                     break
 
-            if yrdoy > self.julapl[-1] and (
-                (yrdoy >= yrplt and yrdoy <= mdate) or (yrdoy >= yrplt and mdate <= -99)
+            if r32(yrdoy) > r32(self.julapl[-1]) and (
+                r32(yrdoy) >= r32(yrplt)
+                and r32(yrdoy) <= r32(mdate)
+                or (r32(yrdoy) >= r32(yrplt) and r32(mdate) <= r32(-99))
             ):
                 # Past the end of the records: automatic irrigation.
                 atheta, swdef = swdeficit(self.dsoil, dlayr, dul, ll, nlayr, sw, self.thetau)
-                if atheta <= self.thetac * 0.01:
-                    if iirri == "P":
-                        irrapl = swdef * 10 + 5.0
-                        irrapl = max(0.0, irrapl)
+                if r32(atheta) <= r32(r32(self.thetac) * r32(0.01)):
+                    if r32(iirri) == "P":
+                        irrapl = r32(r32(r32(swdef) * 10) + 5.0)
+                        irrapl = r32(max(0.0, r32(irrapl)))
                     else:
                         irrapl = self.airamt
-                    self.depir = self.depir + irrapl
-                    self.nap = self.nap + 1
+                    self.depir = r32(r32(self.depir) + r32(irrapl))
+                    self.nap = r32(r32(self.nap) + 1)
 
         # Water table management
         if self.julwtb:
             dap = _dap(yrplt, yrdoy)
             for date, depth in zip(self.julwtb, self.wtabl):
-                if (iirri in ("R", "A") and yrdoy == date) or (iirri == "D" and dap == date):
+                if (
+                    r32(iirri) in ("R", "A")
+                    and r32(yrdoy) == r32(date)
+                    or (r32(iirri) == "D" and r32(dap) == r32(date))
+                ):
                     self.mgmtwtd = depth
                     break
 
         # Irrigate
-        if self.effirr > 0.0:
-            self.irramt = self.depir * self.effirr
+        if r32(self.effirr) > 0.0:
+            self.irramt = r32(r32(self.depir) * r32(self.effirr))
         else:
             self.irramt = self.depir
         return self.irramt
 
     def integr(self) -> None:
-        if self.iirri not in ACTIVE or self.iswwat != "Y":
+        if r32(self.iirri) not in r32(ACTIVE) or r32(self.iswwat) != "Y":
             return
-        if self.depir > 1.0e-5:
-            self.totir = self.totir + self.depir
-            self.toteffirr = self.toteffirr + self.irramt
-            self.gswatused = self.gswatused + self.depir
+        if r32(self.depir) > r32(1e-05):
+            self.totir = r32(r32(self.totir) + r32(self.depir))
+            self.toteffirr = r32(r32(self.toteffirr) + r32(self.irramt))
+            self.gswatused = r32(r32(self.gswatused) + r32(self.depir))
             self.dayssinceirrig = 1
             self.accum_et = 0.0
         else:
             # Keep track of the number of days since the last irrigation.
-            self.dayssinceirrig = self.dayssinceirrig + 1
+            self.dayssinceirrig = r32(r32(self.dayssinceirrig) + 1)
 
 
 def _or_missing(value: float | None) -> float:

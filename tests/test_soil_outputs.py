@@ -12,11 +12,11 @@ more output switches on (``VBOSE = D``, ``CAOUT = Y``; one with ``VBOSE = A`` an
 ``VBOSE = Y`` and ``FROPT = 3``): see the section "The reports of the soil modules" of
 ``tests/data/README.md``. Every day and every column of the daily tables, every line of the
 seasonal reports and every value of the summaries is compared at the precision DSSAT printed,
-but the balances, which are residuals of single-precision sums (see the README).
+including the residuals of the single-precision balance calculations.
 """
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 
@@ -46,20 +46,6 @@ DAILY = {
 }
 FILES = {**REPORTS, **SUMMARIES, **DAILY}
 
-# The balances are residuals of DSSAT's single-precision sums: zero but for their rounding.
-# They are compared within these bounds (mm of water, kg N/ha, kg C/ha; see the README).
-BALANCES = {"WBAL", "CUMWBAL", "DBAL", "CBAL", "DAYBAL", "CUMBAL"}
-BOUND = {
-    "SoilWatBal.OUT": 0.01,
-    "SWBalSum.OUT": 0.01,
-    "SoilNiBal.OUT": 0.01,
-    "SoilNoBal.OUT": 0.01,
-    "SoilCBal.OUT": 0.05,
-    "SoilCBalSum.OUT": 0.05,
-}
-# The lines of the seasonal reports that hold a balance (a residual)
-BALANCE_LINES = ("!     Final Balance", "!   Balance", "!   =")
-
 # The routines whose messages this test compares
 ROUTINES = {"IPSOIL", "IPSLIN", "SOILDYN", "RETC", "SETPM", "SOLORG", "NCHECK", "CCHECK"}
 
@@ -70,12 +56,6 @@ class Run:
 
     folder: str
     treatment: int
-    # Values that do not agree with DSSAT, by output file: "year-doy code". See the README.
-    known: dict[str, list[str]] = field(default_factory=dict)
-    # The first day on which the methane of a flooded field leaves DSSAT's (see the section
-    # "Flooded fields and methane" of the README): from that day on the values of the
-    # methane module in the carbon balance differ.
-    methane_from: str | None = None
 
     @property
     def path(self) -> Path:
@@ -83,28 +63,8 @@ class Run:
 
 
 RUNS = [
-    # Wheat with the N balance, every report and the daily tables (VBOSE = D). The daily
-    # leaching, uptake and N gases of the soil (RLCH, RNUP, TNGAS) differ on a few days in the
-    # third or fourth decimal: the water content of a layer rounded to the other side than in
-    # DSSAT (see the README).
-    Run(
-        "ksas8101_trt3_soilout",
-        3,
-        known={
-            "SoilNiBal.OUT": [
-                "1981-310 RLCH",
-                "1982-049 RLCH",
-                "1982-068 TNGAS",
-                "1982-075 RLCH",
-                "1982-078 RLCH",
-                "1982-084 RNUP",
-                "1982-129 TNGAS",
-                "1982-139 TNGAS",
-                "1982-146 RLCH",
-                "1982-152 NOED",
-            ]
-        },
-    ),
+    # Wheat with the N balance, every report and the daily tables (VBOSE = D).
+    Run("ksas8101_trt3_soilout", 3),
     # A soil that gains organic matter: SOILDYN changes the thickness, the bulk density and
     # the water limits of its layers.
     Run("ksas8101_lowoc_trt6_soilout", 6),
@@ -121,10 +81,6 @@ RUNS = [
     Run(
         "ksas8101_flood_trt3_soilout",
         3,
-        known={
-            "SoilNiBal.OUT": ["1982-033 RLCH", "1982-038 RLCH", "1982-120 RLCH"],
-        },
-        methane_from="1981-309",
     ),
     # A fallow.
     Run("ebpl8501_fallow_g_trt4_soilout", 4),
@@ -133,11 +89,7 @@ RUNS = [
     # Tillage: the days SOILDYN prints because a layer settles.
     Run("iuaf9901_till_trt4_soilout", 4),
     # Tile drains above a water table: lateral flow, drain flow and the N lost to the drains.
-    Run(
-        "iuaf9901_drains_wt90_trt4_soilout",
-        4,
-        known={"SoilNiBal.OUT": ["1999-241 RLTD", "1999-255 RLTD"]},
-    ),
+    Run("iuaf9901_drains_wt90_trt4_soilout", 4),
     # VBOSE = Y and FROPT = 3: the seasonal reports without the daily tables, the daily files
     # every third day, and the final date of the carbon report (the initial date).
     Run("ksas8101_trt6_soilout_y", 6),
@@ -190,11 +142,6 @@ def result(folder: str):
     return simulate(**arguments(BY_FOLDER[folder]), outputs=[*FILES, "WARNING.OUT"])
 
 
-def day_of(text: str) -> tuple[int, int]:
-    year, _, doy = text.partition("-")
-    return int(year), int(doy)
-
-
 def number(text: str) -> float | None:
     try:
         return float(text)
@@ -202,8 +149,8 @@ def number(text: str) -> float | None:
         return None
 
 
-def row_differences(run: Run, name: str, expected, simulated, codes) -> list[str]:
-    """Compare rows of a table at the printed precision; the balances within their bound."""
+def row_differences(expected, simulated, codes) -> list[str]:
+    """Compare rows of a table including balance residuals at the printed precision."""
     found = []
     assert len(simulated) == len(expected)
     for reference, row in zip(expected, simulated, strict=True):
@@ -213,18 +160,10 @@ def row_differences(run: Run, name: str, expected, simulated, codes) -> list[str
             value = number(printed)
             if value is None:
                 continue  # "******": too wide for its column
-            tolerance = BOUND[name] if code in BALANCES else printed_tolerance(printed)
+            tolerance = printed_tolerance(printed)
             if abs(value - row[code]) > tolerance:
                 found.append(f"{day} {code}")
     return found
-
-
-def methane_days(run: Run, found: list[str]) -> list[str]:
-    """Leave out the differences from the day the methane of a flood leaves DSSAT's."""
-    if run.methane_from is None:
-        return found
-    first = day_of(run.methane_from)
-    return [key for key in found if day_of(key.split()[0]) < first]
 
 
 def files_of(kind: dict[str, str]):
@@ -242,8 +181,8 @@ def test_every_day_and_column_of_the_daily_files_matches_dssat(run, name):
     simulated = getattr(result(run.folder), DAILY[name])
     # The columns that the options turn on in DSSAT, and no others, in its order.
     assert list(simulated[0]) == codes
-    found = row_differences(run, name, expected, simulated, codes[3:])
-    assert found == run.known.get(name, []), found
+    found = row_differences(expected, simulated, codes[3:])
+    assert found == []
 
 
 @pytest.mark.parametrize(("run", "name"), files_of(REPORTS))
@@ -255,10 +194,8 @@ def test_the_balance_reports_match_dssat(run, name):
     found = []
     if expected.rows:
         assert [code for code in expected.columns if code not in report["daily"][0]] == []
-        found = row_differences(run, name, expected.rows, report["daily"], expected.columns[3:])
-    if name == "SoilCBal.OUT":
-        found = methane_days(run, found)
-    assert found == run.known.get(name, []), found
+        found = row_differences(expected.rows, report["daily"], expected.columns[3:])
+    assert found == []
 
     # The seasonal report: the same lines, the same text and layout, the same numbers.
     lines = report["season"].splitlines()
@@ -266,27 +203,15 @@ def test_the_balance_reports_match_dssat(run, name):
     for printed, line in zip(expected.season, lines, strict=True):
         words, ours = printed.split(), line.split()
         assert len(words) == len(ours), (printed, line)
-        balance = printed.startswith(BALANCE_LINES)
-        methane = run.methane_from is not None and name == "SoilCBal.OUT"
         for word, mine in zip(words, ours, strict=True):
             value, simulated = number(word), number(mine)
             if value is None or simulated is None:
                 assert word == mine, (printed, line)
-            elif methane and ("CH4" in printed or "CO2" in printed or "TOTAL" in printed):
-                continue  # The methane of the flood (see methane_from)
-            elif methane and printed.startswith("!   ="):
-                continue
-            elif balance:
-                assert abs(value - simulated) <= BOUND[name], (printed, line)
             else:
                 assert abs(value - simulated) <= printed_tolerance(word), (printed, line)
         # Each number ends in the column where DSSAT ends it.
         ends = [m.end() for m in re.finditer(r"\S+", printed)]
         assert [m.end() for m in re.finditer(r"\S+", line)] == ends, (printed, line)
-
-
-# The columns of SoilCBalSum.OUT that the methane module of a flooded field changes
-METHANE_SUMMARY = {"CH4STD", "CO2EC", "CH4EC", "CH4LCC", "CH4COC", "CUMBAL"}
 
 
 @pytest.mark.parametrize(("run", "name"), files_of(SUMMARIES))
@@ -305,11 +230,9 @@ def test_the_seasonal_summaries_match_dssat(run, name):
     differ = []
     for code in header[4:]:
         printed = expected[code]
-        tolerance = BOUND[name] if code in BALANCES else printed_tolerance(printed)
+        tolerance = printed_tolerance(printed)
         if abs(float(printed) - summary[code]) > tolerance:
             differ.append(code)
-    if run.methane_from is not None and name == "SoilCBalSum.OUT":
-        differ = [code for code in differ if code not in METHANE_SUMMARY]
     assert differ == []
 
 
@@ -339,6 +262,18 @@ def test_the_messages_of_the_soil_modules_match_dssat(run, kind):
     expected = message_lines(read_messages(run.path / f"{kind}.OUT"))
     simulated = message_lines(m for m in result(run.folder).messages if m.kind == kind)
     assert simulated == expected
+
+
+def test_tile_drain_n_uptake_before_formatting():
+    """DSSAT 4.8.6.004, IUAF9901 T4 with drains at 60 cm and initial ICWD of 90 cm.
+
+    From a trace of SoilNiBal.for immediately after DAYBAL. Water flow in
+    TILEDRAIN also controls nitrate transport and therefore plant N uptake.
+    """
+    run = result("iuaf9901_drains_wt90_trt4_soilout")
+    day = run.inorganic_n_balance["daily"][117]
+    assert (day["YEAR"], day["DOY"]) == (1999, 231)
+    assert day["RNUP"] == 0.029949188232421875
 
 
 def test_the_daily_reports_are_produced_only_when_asked_for():

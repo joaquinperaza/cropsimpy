@@ -44,8 +44,13 @@ The damage of ozone (pest and disease option ``DISES = O``, with an ozone column
 the weather file) reduces photosynthesis and speeds up the senescence of the leaves, by the
 ozone parameters of the ecotype (``FOZ1``, ``SFOZ1``, ``OBASE``).
 
-Not simulated: phosphorus and potassium in the plant and pest and disease damage. An
-experiment that asks for them is refused with ``NotImplementedError``.
+With ``DISES = Y``, the model reads the damage observations in the experiment's ``.MZT``
+file. The coupling points of ``MZCER048.PST`` cover leaf area and mass, stems, roots, grain,
+assimilation and the plant population. The daily losses and cumulative damage are available
+in ``result.pest`` (``Pest.OUT``).
+
+The plant phosphorus model (``PHOSP = Y``) uses the soil phosphorus balance. DSSAT-CSM
+4.8.6.4 stops runs requesting the potassium model (``POTAS = Y``), as does cropsimpy.
 
 Fortran source: ``Plant/CERES-Maize/`` and ``Plant/CERES-SharedFiles/``.
 """

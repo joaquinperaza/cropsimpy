@@ -21,7 +21,7 @@ class TileDrain:
 
     def __init__(self, fldd: float, nlayr: int, dlayr: Sequence[float]) -> None:
         """Find the layer of the drains (the ``RUNINIT`` phase). ``fldd`` is their depth, cm."""
-        self.fldd = fldd
+        self.fldd = fldd = single(fldd)
         self.tdfc = 0.0  # Cumulative flow through the drains, cm
         self.tdfd = 0.0  # Today's flow through the drains, cm/d
         self.swdeltt: list[float] = [0.0] * (NL + 1)  # Change of water content with it
@@ -33,10 +33,10 @@ class TileDrain:
             # number unset (zero) when it does not find them in the profile: drains in the
             # top layer or below the profile do nothing.
             self.tdlno = 0
-            cumdep = dlayr[1]
+            cumdep = single(dlayr[1])
             for layer in range(2, nlayr + 1):
-                cumdep = cumdep + dlayr[layer]
-                if cumdep >= fldd and cumdep - dlayr[layer] < fldd:
+                cumdep = single(cumdep + single(dlayr[layer]))
+                if cumdep >= fldd and single(cumdep - single(dlayr[layer])) < fldd:
                     self.tdlno = layer
 
     def seasinit(self) -> None:
@@ -59,6 +59,9 @@ class TileDrain:
         ``drn``, the drainage out of each layer (cm/d), from the top of the saturated zone
         down to the drains.
         """
+        # TILEDRAIN accumulates head and flow as REAL. DRN is also the
+        # transport flux in the soil N balance, even when SW prints unchanged.
+        f = single
         tdlno = self.tdlno
         swdeltt = self.swdeltt = [0.0] * (NL + 1)
 
@@ -69,20 +72,20 @@ class TileDrain:
         tdf_avail = 0.0
         topsat = tdlno
         for layer in range(tdlno, 0, -1):
-            # The comparison is made in single precision, as in DSSAT-CSM: a layer can hold
-            # exactly 98% of its saturation.
-            if single(sw[layer]) >= single(single(0.98) * single(sat[layer])):
-                head = head + dlayr[layer]
-                tdf_avail = tdf_avail + (sw[layer] + swdelts[layer] - dul[layer]) * dlayr[layer]
-                topsat = layer
+            water = f(sw[layer])
+            upper, saturated = f(dul[layer]), f(sat[layer])
+            thickness = f(dlayr[layer])
+            topsat = layer
+            available = f(f(water + f(swdelts[layer])) - upper)
+            tdf_avail = f(tdf_avail + f(available * thickness))
+            if water >= f(f(0.98) * saturated):
+                head = f(head + thickness)
             else:
-                head = head + (sw[layer] - dul[layer]) / (sat[layer] - dul[layer]) * dlayr[layer]
-                head = max(head, 0.0)
-                tdf_avail = tdf_avail + (sw[layer] + swdelts[layer] - dul[layer]) * dlayr[layer]
-                topsat = layer
+                fraction = f(f(water - upper) / f(saturated - upper))
+                head = max(f(head + f(fraction * thickness)), 0.0)
                 break
 
-        ktile = etdr * head
+        ktile = f(f(etdr) * head)
         self.tdfd = 0.0
 
         if head > 0.0:
@@ -93,18 +96,18 @@ class TileDrain:
             drntot = 0.0
             for layer in range(topsat, tdlno + 1):
                 if drntot < self.tdfd:
-                    swdeltt[layer] = -(sw[layer] + swdelts[layer] - dul[layer])
-                    drntot = drntot - swdeltt[layer] * dlayr[layer]
-                    drn[layer] = drn[layer] + drntot
+                    swdeltt[layer] = -f(f(f(sw[layer]) + f(swdelts[layer])) - f(dul[layer]))
+                    drntot = f(drntot - f(swdeltt[layer] * f(dlayr[layer])))
+                    drn[layer] = f(drn[layer] + drntot)
                     if drntot > self.tdfd:
-                        excess = drntot - self.tdfd
-                        swdeltt[layer] = swdeltt[layer] + excess / dlayr[layer]
-                        drn[layer] = drn[layer] - excess
+                        excess = f(drntot - self.tdfd)
+                        swdeltt[layer] = f(swdeltt[layer] + f(excess / f(dlayr[layer])))
+                        drn[layer] = f(drn[layer] - excess)
                 else:
                     # The layers below stay saturated.
                     swdeltt[layer] = 0.0
-                    drn[layer] = drn[layer] + self.tdfd
+                    drn[layer] = f(drn[layer] + self.tdfd)
 
-            self.tdfc = self.tdfc + self.tdfd
+            self.tdfc = f(self.tdfc + self.tdfd)
         else:
             self.tdfd = 0.0

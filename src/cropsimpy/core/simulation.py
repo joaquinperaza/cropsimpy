@@ -15,6 +15,7 @@ output of the operations).
 """
 
 from collections.abc import Collection, Mapping, Sequence
+from copy import copy
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
@@ -34,6 +35,7 @@ from cropsimpy.core.outputs import (
     wants_csv,
 )
 from cropsimpy.core.phases import Phase
+from cropsimpy.core.precision import add, crop_real, land_precision, rounded, total
 from cropsimpy.core.reports import Reports, input_messages
 from cropsimpy.crops.crgro.stages import STNAME as SB_STNAME
 from cropsimpy.crops.crgro.stages import TRANSPLANT_STNAME
@@ -42,6 +44,7 @@ from cropsimpy.crops.cscer.saved import carry_over as cscer_carry_over
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
 from cropsimpy.crops.mzcer.model import STNAME as MZ_STNAME
 from cropsimpy.crops.plant import Plant, PlantDay, PlantSetup, crop_model
+from cropsimpy.crops.plantp import OpPlantP, RootSoilVol
 from cropsimpy.crops.summary import SiteData, Summary, with_defaults
 from cropsimpy.management.chemical import Chemical
 from cropsimpy.management.experiment import Experiment, Treatment
@@ -56,17 +59,22 @@ from cropsimpy.management.residue import OmPlace
 from cropsimpy.management.tillage import Till
 from cropsimpy.soil.century import Century, CenturyMemory, Residues
 from cropsimpy.soil.century.outputs import CenturyNBalSum, SoilNoBalC
+from cropsimpy.soil.formats import filex_name
 from cropsimpy.soil.methane import Methane, ghg_output
 from cropsimpy.soil.mulch import Mulch
 from cropsimpy.soil.nbalance import SoilNBalSum
 from cropsimpy.soil.organic import SoilOrg
+from cropsimpy.soil.pbalance import SoilPBalSum
 from cropsimpy.soil.reports import SoilReports
 from cropsimpy.soil.soil import Soil
 from cropsimpy.soil.soildyn import Soildyn, initial_nitrogen, read_soil
 from cropsimpy.soil.soilni import SoilNi
+from cropsimpy.soil.soilpi import OpSoilPi, SoilPi
+from cropsimpy.soil.soilpi_init import HedleyFractions
 from cropsimpy.soil.watbal import Watbal
 from cropsimpy.spam.pet import METHODS as PET_METHODS
 from cropsimpy.spam.spam import Spam
+from cropsimpy.spam.stemp import Stemp
 from cropsimpy.weather.climate import Climate
 from cropsimpy.weather.co2 import Co2Table, Co2Val
 from cropsimpy.weather.weather import Weather
@@ -209,7 +217,27 @@ class SimulationResult:
     # The outputs of the CENTURY organic matter model (see cropsimpy.soil.century.outputs)
     som_carbon: list[dict[str, float]] = field(default_factory=list)  # SOMLITC.OUT
     som_nitrogen: list[dict[str, float]] = field(default_factory=list)  # SOMLITN.OUT
+    som_phosphorus: list[dict[str, float]] = field(default_factory=list)  # SOMLITP.OUT
     som_layers: str = ""  # SOMLIT1.OUT, as text: the pools of every layer, every day
+    # The phosphorus of the plant and of the soil (see cropsimpy.crops.plantp,
+    # cropsimpy.soil.soilpi and cropsimpy.soil.pbalance)
+    plant_p: list[dict[str, float]] = field(default_factory=list)  # PlantP.OUT
+    plant_p_balance: dict[str, Any] = field(default_factory=dict)  # PlantPBal.OUT
+    soil_p: list[dict[str, float]] = field(default_factory=list)  # SoilPi.OUT
+    inorganic_p_balance: dict[str, Any] = field(default_factory=dict)  # SoilPiBal.OUT
+    organic_p_balance: dict[str, Any] = field(default_factory=dict)  # SoilPoBal.OUT
+    p_balance_summary: list[dict[str, Any]] = field(default_factory=list)  # SoilPBalSum.OUT
+
+
+def _run_experiment(experiment: Experiment) -> Experiment:
+    """IPEXP reads EXPER and CG from FILEX when the experiment title is blank."""
+    if not experiment.name:
+        source = getattr(experiment, "_source_path", None)
+        if source is not None and source.match("????????.??[Xx]"):
+            # Keep the input object and its FileX serialization unchanged.
+            experiment = copy(experiment)
+            experiment.name = source.stem + source.suffix[1:3]
+    return experiment
 
 
 def simulate(
@@ -228,12 +256,21 @@ def simulate(
     climate: Climate | None = None,
     observed: Sequence[Mapping[str, Any]] | None = None,
     observed_daily: Sequence[Mapping[str, Any]] | None = None,
+    hedley: HedleyFractions | None = None,
 ) -> SimulationResult:
     """Simulate one treatment of an experiment and return its daily and final results.
 
     The experiment says what was done: planting, fertilizer, irrigation and the simulation
     options. The weather, the soil and the genotype are given as objects, so any of them can be
     changed before the run.
+
+    With the phosphorus model (simulation option ``PHOSP = Y``) the soil needs its extractable
+    P, from the soil file or from the soil analysis of the experiment; with ``PHOSP = H`` the
+    Hedley fractionation of the soil P (``hedley``, from the file ``.??H`` of the experiment,
+    `cropsimpy.io.hedley.read_hedley`) gives the initial inorganic P instead. DSSAT-CSM
+    simulates phosphorus with CERES-Maize, CROPGRO soybean and fallow
+    and stops a run that asks for potassium (``POTAS = Y``) whatever its crop: so does
+    cropsimpy, with ``ValueError``.
 
     ``observed`` and ``observed_daily`` are the measurements of the experiment, the rows of its
     FileA and of its FileT as `cropsimpy.io.observed.read_observed` reads them: DSSAT sets them
@@ -342,6 +379,7 @@ def simulate(
             print(f"{factor:6.2f} {result.summary['PRCM']:6.0f} {result.summary['HWAM']:7.0f}")
         ```
     """
+    experiment = _run_experiment(experiment)
     result = SimulationResult(run=run, trtnum=treatment)
     control = Control(run=run, trtnum=treatment)
     switches = _switches(experiment, treatment, control.rnmode)
@@ -363,6 +401,7 @@ def simulate(
             climate=climate,
             observed=observed,
             observed_daily=observed_daily,
+            hedley=hedley,
         )
         land.run(Phase.SEASINIT, result)
         while not land.ended:
@@ -513,6 +552,7 @@ class Land:
     calling the modules in the order of DSSAT-CSM.
     """
 
+    @land_precision
     def __init__(
         self,
         experiment: Experiment,
@@ -534,9 +574,11 @@ class Land:
         rotation: int = 0,
         previous: "Land | None" = None,
         generated: Weather | None = None,  # Forecast mode: weather generated for the ensemble
+        hedley: HedleyFractions | None = None,  # Hedley fractions of the soil P (PHOSP = H)
     ) -> None:
         trt = treatment_entry(experiment, treatment, rotation)
         controls = experiment.simulation_control(trt.sm)
+        self.opsoilpi: OpSoilPi | None = None  # OpSoilPi, with the phosphorus model
         # The measurements of the experiment: the rows of its FileA and of its FileT
         self.observed = list(observed) if observed is not None else []
         self.observed_daily = list(observed_daily) if observed_daily is not None else []
@@ -623,15 +665,35 @@ class Land:
             self.mulch_warned = True
         elif previous is not None:
             self.mulch_warned = getattr(previous, "mulch_warned", False)
-        # OM_Place's note on the default N of residues, once a session (see OmPlace)
+        # OM_Place's notes on the default N and P of residues, once a session (see OmPlace)
         self.residue_note = getattr(previous, "residue_note", False)
+        self.residue_p_note = getattr(previous, "residue_p_note", False)
+        # The phosphorus and potassium switches (IPSIM): in capitals. A switch the experiment
+        # does not give (None) is N here; without the water balance there is no phosphorus.
+        iswpho = (options.phosp or "N").upper()[:1]
+        iswpot = (options.potas or "N").upper()[:1]
+        if iswwat == "N":
+            iswpho = "N"
+        _check_phosphorus_potassium(iswpho, iswpot, model, crop_code)
+        if iswpho == "H" and hedley is None and iswnit == "Y":
+            from cropsimpy.io.hedley import read_hedley
+
+            source = getattr(experiment, "_source_path", None)
+            if source is not None and not self.control.carries_over:
+                # IPHedley replaces the last character of FileX, including sequence files.
+                fileh = source.with_name(source.name[:-1] + "H")
+                if fileh.is_file():
+                    hedley = read_hedley(fileh)
+        # IPIBS: without the N balance there is no phosphorus either.
+        if iswnit == "N":
+            iswpho = "N"
         # The switches of the run that FILL_ISWITCH puts in ISWITCH. In the runs of a sequence
         # after the first (run modes F and Q) it keeps those of the first run: the water and N
         # balances, the phosphorus and potassium, the CO2 and the weather sources and every
         # method but the photosynthesis (the management, the tillage, the chemicals, the pests
         # and the symbiosis are those of the run).
         self.iswitch = {
-            "iswwat": iswwat, "iswnit": iswnit, "iswpho": options.phosp, "iswpot": options.potas,
+            "iswwat": iswwat, "iswnit": iswnit, "iswpho": iswpho, "iswpot": iswpot,
             "ico2": options.co2, "mewth": methods.wther, "mesom": mesom, "meinf": meinf,
             "mesev": mesev, "mesol": mesol, "metmp": metmp, "meghg": meghg,
             "nswit": methods.nswit, "meevp": meevp,
@@ -641,6 +703,7 @@ class Land:
             first = self.iswitch
             self.iswwat = iswwat = first["iswwat"]
             self.iswnit = iswnit = first["iswnit"]
+            iswpho = first["iswpho"]
             mesom, meinf, mesev = first["mesom"], first["meinf"], first["mesev"]
             mesol, metmp, meghg, meevp = (
                 first["mesol"],
@@ -651,8 +714,9 @@ class Land:
         # The mulch intercepts rain, evaporates and holds back runoff with INFIL = R, S or M.
         # With any other value (N) DSSAT-CSM leaves those effects out and writes no Mulch.OUT.
         self.mulch_effects = meinf in ("R", "S", "M")
-        if iswnit == "Y" and "Y" in (self.iswitch["iswpho"], self.iswitch["iswpot"]):
-            raise NotImplementedError("phosphorus and potassium are not simulated yet")
+        self.iswpho = iswpho
+        # The elements of the organic matter and of the residues (N_ELEMS of IPIBS)
+        self.n_elems = (2 if iswpho in ("Y", "H") else 1) if iswnit == "Y" else 0
         if fallow and (methods.photo or "C").upper() == "L":
             # The leaf-level photosynthesis stays L for a fallow, whose model is CROPGRO's
             # (IPEXP changes it to C for the other models only), and SPAM's initialization
@@ -678,8 +742,8 @@ class Land:
         # Pest and disease option (IPSIM): in capitals. Y calls the pest module; O asks
         # CERES-Maize for the damage of ozone, which the other crop models ignore.
         iswdis = (options.dises or "N").upper()
-        if iswdis == "Y" and crop_code != "SB":
-            raise NotImplementedError("pests and diseases (DISES) are not simulated yet")
+        if iswdis == "Y" and crop_code not in ("SB", "MZ"):
+            raise NotImplementedError("pests and diseases (DISES) require maize or soybean")
 
         field_ = experiment.field(trt.fl)
         initial = experiment.initial_condition(trt.ic)
@@ -729,12 +793,13 @@ class Land:
             # The weather module keeps what it has read from one run to the next (IPWTH, the
             # weather generator, CO2VAL), and its RUNINIT decides what a new run changes.
             self.weathr = previous.weathr
+            self.weathr._real = crop_real()
             self.weathr.runinit(
                 weather, climate, self.iswitch["mewth"], rseed1, wthmod, co2val, generated
             )
         else:
             self.weathr = Weathr(
-                weather, wthmod, co2val,
+                weather, wthmod, co2val, real=crop_real(),
                 climate=climate, mewth=self.iswitch["mewth"], rseed1=rseed1, control=control,
                 generated=generated,
             )  # fmt: skip
@@ -746,6 +811,12 @@ class Land:
             self.site.ipfld(field_)
         # Tillage option (IPSIM): in capitals, and N if it is blank. Y and R switch it on.
         iswtil = (options.till or "N").upper()
+        # The fraction of each layer in contact with roots (FracRts of LAND), which the plant
+        # and the soil P models share, with what RootSoilVol keeps: both go on from one run of
+        # a session to the next.
+        self.rootsoilvol = previous.rootsoilvol if previous is not None else RootSoilVol()
+        # SoilPBalSum: what it keeps goes on from one run of a session to the next.
+        self.pbalsum_memory = previous.pbalsum_memory if previous is not None else SoilPBalSum()
         if carry:
             assert previous is not None
             # SOILDYN's RUNINIT returns at once, and the soil keeps the properties that the
@@ -761,6 +832,7 @@ class Land:
             self.methane = previous.methane
             self.soilni = previous.soilni if iswnit == "Y" else None
             self.nbalsum = previous.nbalsum
+            self.soilpi = previous.soilpi
         else:
             self.soilprop, sw = read_soil(
                 soil, mesol, iswwat, initial, iswnit, experiment.soil_analysis(trt.sa),
@@ -772,6 +844,7 @@ class Land:
                 # seasonal, sequence or forecast analysis only
                 century_note=mesom == "P"
                 and (control.rnmode not in "QFNY" or (control.run == 1 and control.repno == 1)),
+                iswpho=iswpho,
             )  # fmt: skip
             self.mulch = Mulch()
             self.soildyn = Soildyn(self.soilprop, iswwat, meinf, iswtil)
@@ -795,12 +868,12 @@ class Land:
                 self.soilorg = Century(
                     self.soilprop, crop_code, initial, iswnit, iswwat, control,
                     field_history=_field_history(field_),
-                    memory=memory, nh4i=nh4i, no3i=no3i,
+                    memory=memory, nh4i=nh4i, no3i=no3i, iswpho=iswpho, hedley=hedley,
                 )  # fmt: skip
             else:
                 # SoilOrg runs without a water balance too: its switch of the water balance
                 # is never set (ISWWAT is a local variable that its RUNINIT leaves blank).
-                self.soilorg = SoilOrg(self.soilprop, crop_code, initial, iswnit)
+                self.soilorg = SoilOrg(self.soilprop, crop_code, initial, iswnit, iswpho)
             # Methane, which SoilOrg calls. A run after the first of a DSSAT-CSM session
             # starts its steady-state model without the buffer of the first (see ArahModel).
             self.methane = Methane(self.soilprop, iswnit, first_run=control.run == 1)
@@ -810,6 +883,10 @@ class Land:
                 else None
             )
             self.nbalsum = SoilNBalSum()
+            # The inorganic P of the soil (SoilPi), called whatever the phosphorus switch
+            self.soilpi = SoilPi(
+                self.soilprop, iswpho, self.rootsoilvol, hedley, filex_name(experiment.name)
+            )
         self.mesom = mesom
         self.century = self.soilorg if isinstance(self.soilorg, Century) else None
         if self.century is not None:
@@ -836,7 +913,10 @@ class Land:
         self.iswdis = iswdis
         self.path_t = path_t
         self.latitude = weather.lat if weather is not None else 0.0
-        self.spam = Spam(
+        from cropsimpy.spam._et_real import Spam as RealSpam
+
+        spam_class = RealSpam if crop_real() else Spam
+        self.spam = spam_class(
             self.soilprop, crop_code, iswwat, meevp, meinf, mesev, metmp,
             control=control,
             # What SOILT_EPIC (METMP = E) keeps from one run of the session to the next
@@ -852,13 +932,15 @@ class Land:
             # What SPAM and the soil modules keep from the run before, which their
             # initialization does not set again (see `_carry_over`).
             self._carry_over(previous, carry)
+        self._prior_omplace = previous.omplace if previous is not None else None
         self._init_management()
         self.yrend = -99  # Last day of the season, once it is known
         # What CER_Output (CSCER) keeps from one run of the session to the next
         self.cer_memory = getattr(previous, "cer_memory", None) or CerOutputMemory()
+        # The CSCER module survives intervening runs of other crop models.
+        self._cscer_state = previous._cscer_state if previous is not None else None
         self._init_plant()
-        if previous is not None:
-            self._carry_crop(previous.plant)
+        self._carry_crop(previous.plant if previous is not None else None)
 
         self.tsomc_init = 0.0  # Carbon in the humus when the season starts, kg/ha
         self.co2enc = 0.0  # Net CO2 emitted since then, estimated from that carbon, kg C/ha
@@ -933,10 +1015,17 @@ class Land:
         # Fertilizer option (IPSIM): in capitals. Fert_Place applies the fertilizer without a
         # nitrogen balance too: only the soil modules that would take it up are off.
         fertilizer = experiment.fertilizer(trt.mf)
-        self.fert = FertPlace(fertilizer, (management.ferti or " ").upper(), yrsim, iswnit)
+        iswpho, iswpot = self.iswitch["iswpho"], self.iswitch["iswpot"]
+        self.fert = FertPlace(
+            fertilizer, (management.ferti or " ").upper(), yrsim, iswnit, iswpho, iswpot
+        )
         self.fert.move_dates(control)
         self.fertdata = FertData()
         # Residue option (IPSIM): in capitals; a blank applies nothing, as any unknown value.
+        # OM_Place keeps the date, the depth and the material of its last application, and its
+        # mixing, from one season and one run to the next (a run without residues reports an
+        # application of nothing on the date of the last one of the run before).
+        prior = getattr(self, "omplace", None) or self._prior_omplace
         self.omplace = OmPlace(
             experiment.residue(trt.mr),
             controls.residues,
@@ -944,9 +1033,14 @@ class Land:
             yrsim,
             iswnit=iswnit,
             n_msg=self.residue_note,
+            iswpho=iswpho,
+            p_msg=self.residue_p_note,
         )
+        if prior is not None:
+            self.omplace.keep(prior)
         self.omplace.move_dates(control)
         self.residue_note = self.omplace.n_msg
+        self.residue_p_note = self.omplace.p_msg
         self.till = Till(experiment.tillage(trt.mt), iswtil, yrsim)
         self.till.move_dates(control)
         # Irrigation option (IPSIM): in capitals.
@@ -977,6 +1071,8 @@ class Land:
             iswche,
             iswnit,
             crop_code,
+            iswpho=iswpho,
+            iswpot=iswpot,
             run=control.run,
         )
 
@@ -987,13 +1083,13 @@ class Land:
         iswnit = self.iswnit
         planting = experiment.planting(trt.mp)
         path_t = self.path_t
+        source = getattr(experiment, "_source_path", None)
+        if self.iswdis == "Y" and path_t is None and source is not None:
+            path_t = source.with_suffix(f".{self.crop_code}T")
         mepho = "C"
         if self.model == "CRGRO" and not self.fallow:
             mepho = (controls.methods.photo or "L").upper()
-            source = getattr(experiment, "_source_path", None)
             if source is not None:
-                if self.iswdis == "Y" and path_t is None:
-                    path_t = source.with_suffix(f".{self.crop_code}T")
                 file_a = source.with_suffix(f".{self.crop_code}A")
                 if not self.observed and file_a.is_file():
                     from cropsimpy.io.observed import read_observed_text
@@ -1012,12 +1108,15 @@ class Land:
                 fertilizer=experiment.fertilizer(trt.mf),
                 soilprop=self.soilprop,
                 yrsim=self.yrsim,
+                # CER_Init reads YEARSIM from the date of RUNINIT. In a sequence
+                # this is the last day of the preceding run, before SEASINIT.
+                runinit_yrdoy=self.control.yrdoy if self.control.rnmode == "Q" else self.yrsim,
                 yrplt=self.yrplt,
                 iswwat=self.iswwat,
                 iswnit=iswnit,
                 nitro=options.nitro,
-                iswpho=(self.iswitch["iswpho"] or "N") if iswnit == "Y" else "N",
-                iswpot=(self.iswitch["iswpot"] or "N") if iswnit == "Y" else "N",
+                iswpho=self.iswitch["iswpho"],
+                iswpot=self.iswitch["iswpot"],
                 iswdis=self.iswdis,
                 mepho=mepho,
                 isimi=controls.general.start or "S",
@@ -1032,6 +1131,8 @@ class Land:
                 automatic_planting=controls.planting,
                 automatic_harvest=controls.harvest,
                 meevp=self.meevp,
+                rootsoilvol=self.rootsoilvol,
+                plantp_outputs=self._plantp_outputs(),
                 **_cscer_run(experiment, trt, controls),
             )
         )
@@ -1057,6 +1158,22 @@ class Land:
         self.spam.petstate.skc = self.plant.skc
         self.spam.petstate.kcbmax = self.plant.kcbmax
 
+    def _plantp_outputs(self) -> OpPlantP | None:
+        """The outputs of the plant P model (``OpPlantP``), if they are asked for.
+
+        ``OpPlantP`` writes nothing for a fallow, without the phosphorus model, without the
+        outputs of the minerals (``MIOUT``) or with a verbosity of ``0`` or ``N``.
+        """
+        s = self.switches
+        self.plantp_op: OpPlantP | None = None
+        if self.fallow or s.idetp == "N" or s.idetl in ("N", "0") or self.iswpho == "N":
+            return None
+        names = ("PlantP.OUT", "PlantPBal.OUT", "plantp.csv")
+        if not any(self.wants(name) for name in names):
+            return None
+        self.plantp_op = OpPlantP(daily=s.idetl in ("A", "D"), csv=self.wants("plantp.csv"))
+        return self.plantp_op
+
     def _carry_over(self, previous: "Land", carry: bool) -> None:
         """Take from the run before what DSSAT-CSM's modules keep from one run to the next.
 
@@ -1069,7 +1186,15 @@ class Land:
         # LAND keeps the soil temperature (ST) of the last day of the run before: SoilNi's
         # initialization, which comes before SPAM's, takes yesterday's temperature factor of
         # the nitrification from it.
-        self.spam.stemp.st = list(previous.spam.stemp.st)
+        old, new = previous.spam.stemp, self.spam.stemp
+        if carry and type(new) is type(old):
+            self.spam.stemp = old
+        elif carry and isinstance(new, Stemp) and isinstance(old, Stemp):
+            # Changing crop can switch the arithmetic of STEMP within one sequence.
+            # Keep the incoming implementation and continue with yesterday's state.
+            new.continue_from(old)
+        else:
+            new.st = list(old.st)
         if self.soilni is not None and previous.soilni is not None and not carry:
             # SOILNI keeps the N2O and the NO of the nitrification of the last day, which the
             # integration at the start of the next season adds to their cumulative totals.
@@ -1077,10 +1202,6 @@ class Land:
             self.soilni.tnofluxd = previous.soilni.tnofluxd
             # Denit_DayCent keeps its results of the last day (see DenitDayCent).
             self.soilni.denit_daycent.keep(previous.soilni.denit_daycent)
-        if carry and type(self.spam.stemp) is type(previous.spam.stemp):
-            # STEMP (and STEMP_EPIC) does not initialize the soil temperature in a run of a
-            # sequence after the first: it goes on from the run before.
-            self.spam.stemp = previous.spam.stemp
         if isinstance(self.soilorg, Century):
             # HARVRES as SOIL sees it when the season starts: the residues that the crop of
             # the run before left at harvest (PLANT sets it to zero after the soil has used it),
@@ -1093,9 +1214,14 @@ class Land:
             # SoilOrg adds to the soil, and that crop (PREV_CROP).
             self.soilorg.harvres = list(previous.plant.harvres)
             self.soilorg.harvres_n = list(previous.plant.harvres_n)
+            self.soilorg.harvres_p = list(previous.plant.harvres_p)
             self.soilorg.prev_crop = previous.crop_code
+        if not carry:
+            # SoilPi keeps, from one run of a session to the next, the fraction of the labile P
+            # of the root zone of the last immobilization that had P to take (PFracRts).
+            self.soilpi.pfracrts = previous.soilpi.pfracrts
 
-    def _carry_crop(self, old: Plant, season: bool = False) -> None:
+    def _carry_crop(self, old: Plant | None, season: bool = False) -> None:
         """Take from the crop model of the run before what it keeps from one run to the next.
 
         CSCER keeps the variables of its module that its initialization does not set (see
@@ -1103,11 +1229,13 @@ class Land:
         that the crop of the run before left, for example its cold hardening. ``season`` is a
         season of a seasonal run after the first, which no ``RUNINIT`` precedes.
         """
-        if self.plant.crgro is not None and old.crgro is not None:
+        if self.plant.crgro is not None and old is not None and old.crgro is not None:
             self.plant.crgro.carry_over(old.crgro, season)
-        new_cscer, old_cscer = self.plant.cscer, old.cscer
-        if new_cscer is not None and old_cscer is not None:
-            new_cscer.state = cscer_carry_over(old_cscer.state, new_cscer.state, season)
+        cscer = self.plant.cscer
+        if cscer is not None:
+            if self._cscer_state is not None:
+                cscer.state = cscer_carry_over(self._cscer_state, cscer.state, season)
+            self._cscer_state = cscer.state
 
     def start_season(self) -> None:
         """Start a season after the first of a seasonal run (``MULTI`` > 1).
@@ -1151,6 +1279,7 @@ class Land:
         self.control.yrdoy = self.yrdoy
         self.control.das = self.das
 
+    @land_precision
     def run(self, phase: Phase, result: SimulationResult) -> None:
         """Carry out a phase of the simulation."""
         if phase == Phase.SEASINIT:
@@ -1208,6 +1337,12 @@ class Land:
             if first_record:
                 result.soil_n.append(record)
             self.nbalsum.seasinit(self.soilorg, self.soilni, self.mulch)
+        # SENESCE % CumResE(P), the P of the senesced matter of the season, which SoilOrg sets
+        # to zero when the season starts and P_Ceres and SoilOrg update
+        self.senesce_cumresp = 0.0
+        # SoilPi, after SoilNi: the inorganic P starts its season and integrates, with the soil
+        # water that SoilNi sees too.
+        self._soilpi_seasinit(result, carry, first_record)
         # WATBAL reads the initial conditions again in the seasons after the first of a
         # seasonal run, and in a forecast.
         self.watbal.reread = self.control.multi > 1 or self.control.rnmode == "Y"
@@ -1247,6 +1382,38 @@ class Land:
             self.yrdoy = self.yrsim
             self.ended = True
 
+    def _soilpi_seasinit(self, result: SimulationResult, carry: bool, first_record: bool) -> None:
+        """``SoilPi``'s ``SEASINIT``: the inorganic P, its integration and its outputs."""
+        soilpi = self.soilpi
+        floodwat = self.floodwat
+        soilorg = self.soilorg
+        # An error in the weather of the first day ends the season before the P starts.
+        yrend = self.weathr.yrend if self.weathr.yrend == self.yrsim else -99
+        soilpi.seasinit(self.watbal.sw_init, floodwat.nbund, floodwat.flood, carry, yrend)
+        self.opsoilpi = None
+        if self.iswpho == "N" or yrend > 0:
+            return
+        soilpi.integr(
+            self.yrsim, self.watbal.sw_init, soilorg.imm_p, soilorg.mnr_p, floodwat.nbund,
+            floodwat.flood,
+        )  # fmt: skip
+        switches = self.switches
+        written = (
+            switches.idetp == "Y"
+            and switches.idetl != "0"
+            and (self.wants("SoilPi.OUT") or self.wants("soilpi.csv"))
+        )
+        self.opsoilpi = OpSoilPi(written, csv=self.wants("soilpi.csv"))
+        # The line of the initial conditions, dated the start of the run, except in a run of a
+        # sequence after the first
+        prints = not (self.control.rnmode in ("Q", "F") and self.control.run > 1)
+        self.opsoilpi.seasinit(
+            soilpi, self.yrsim, 0, self.fertdata.amtfer_p, self.plant.puptake, prints
+        )
+        result.soil_p = self.opsoilpi.records
+        if self.wants("soilpi.csv"):
+            result.csv_values["soilpi.csv"] = self.opsoilpi.csv_lines
+
     def _rate(self) -> None:
         yrdoy = self.yrdoy
         nlayr = self.soilprop.nlayr
@@ -1275,7 +1442,7 @@ class Land:
         self.fertdata = self.fert.rate(
             yrdoy, nlayr, self.soilprop.dlayr, self.yrplt, self.soilprop.ds, floodwat.flood
         )
-        omadata = self.omplace.rate(yrdoy, self.yrplt, nlayr, self.soilprop.dlayr)
+        omadata = self.omplace.rate(yrdoy, self.yrplt, nlayr, self.soilprop.dlayr, real=crop_real())
         tillvals = self.till.rate(yrdoy)
         s = self.soilprop
         # The irrigation as ModuleData holds it (MGMT DEPIR), which the EPIC soil temperature
@@ -1340,7 +1507,13 @@ class Land:
                 soilni.floodchem.floodn.algfon if soilni is not None else 0.0,
                 # CENTURY also takes the lignin of the matter senesced
                 **({"senlig": plant.senesce_lig} if self.century is not None else {}),
+                # The P of the matter senesced, and yesterday's labile P of the soil
+                senp=plant.senesce_p,
+                spi_labile=self.soilpi.spi_labile,
             )
+            if self.n_elems > 1 and self.soilorg.sensum > 0.0:
+                # SoilOrg puts the P senesced since the start of the season in SENESCE.
+                self.senesce_cumresp = self.soilorg.cumsenp
             # MethaneDynamics, at the end of the rates of SoilOrg
             self.methane.rate(
                 watbal.sw,
@@ -1377,6 +1550,20 @@ class Land:
                 floodwat=floodwat,
                 newco2=self.soilorg.newco2,
             )
+        if self.iswpho != "N":
+            # The inorganic P: yesterday's uptake by the plant, today's fertilizer, tillage,
+            # mineralization and transformations (SoilPi)
+            self.soilpi.rate(
+                yrdoy,
+                watbal.sw,
+                plant.puptake,
+                self.fertdata,
+                tillvals,
+                self.soilorg.imm_p,
+                self.soilorg.mnr_p,
+                floodwat.nbund,
+                floodwat.flood,
+            )
 
         # Soil-plant-atmosphere. Without a water balance DSSAT-CSM still computes the soil
         # temperature: the automatic planting looks at it.
@@ -1409,9 +1596,10 @@ class Land:
         )
         # The potential evaporation of the flood water, which the flood management may lower
         floodwat.ef = spam.ef
-        if self.iswwat == "Y" and spam.mesev == "S":
-            # With the Suleiman-Ritchie method the upward flow comes from the evaporation of
-            # each layer: the soil sees it tomorrow.
+        if self.iswwat == "Y":
+            # SPAM resets UPFLOW and only Suleiman-Ritchie supplies a new flux.
+            # Under standing water WATBAL skips UP_FLOW, so tomorrow's NFLUX
+            # must see SPAM's value instead of reusing the last dry day's flow.
             watbal.upflow = spam.upflow
 
         # SPAM calls ETPHOT for leaf-level photosynthesis after computing the potential
@@ -1457,6 +1645,7 @@ class Land:
             evap=spam.evap,
             trwup=spam.trwup,
             yrend=self.yrend,
+            spi_avail=self.soilpi.spi_avail,
         )
 
     def _integr(self) -> None:
@@ -1475,6 +1664,11 @@ class Land:
             self.methane.integr()
         if self.soilni is not None and self.soilorg is not None:
             self.soilni.integr(self.soilorg.imm, self.soilorg.mnr, self.floodwat)
+        if self.iswpho != "N":
+            self.soilpi.integr(
+                self.yrdoy, watbal.sw, self.soilorg.imm_p, self.soilorg.mnr_p,
+                self.floodwat.nbund, self.floodwat.flood,
+            )  # fmt: skip
 
         # Soil-plant-atmosphere
         spam.integr()
@@ -1482,6 +1676,13 @@ class Land:
         # Crop: it sees the soil water and the evapotranspiration as just updated.
         if self.planted:
             plant.integr(self._plant_day())
+            if self.n_elems > 1 and plant.mzcer is not None:
+                # P_Ceres adds the P of the roots senesced today to SENESCE % CumResE(P).
+                for layer in range(1, self.soilprop.nlayr + 1):
+                    self.senesce_cumresp = self.senesce_cumresp + plant.senesce_p[layer]
+            elif self.n_elems > 1 and plant.crgro is not None:
+                # P_CGRO accounts for both surface and root senescence.
+                self.senesce_cumresp += sum(plant.senesce_p)
             if plant.harvested:
                 # CSCERES_Interface sets the end of the season, YREND, which the harvest
                 # module shares: it then has nothing more to decide today.
@@ -1518,9 +1719,9 @@ class Land:
         das, frop = self.das, self.frop
         every = EVERY_FROP.output(das, frop)
         first = EVERY_FROP_AND_FIRST_DAY.output(das, frop)
-        if self.etphot is not None:
-            result.etphot.append(self.etphot.daily_output(self.yrdoy, self.das))
         if first:
+            if self.etphot is not None:
+                result.etphot.append(self.etphot.daily_output(self.yrdoy, das))
             result.weather.append(self.weathr.daily_output(self.yrdoy, das))
         if self.iswwat == "Y":
             soil_water = self.watbal.daily_output(self.day, das, self.mulch, every)
@@ -1565,6 +1766,11 @@ class Land:
             self.soilnobal_c.output(
                 self.century, self.omplace.omadata.cumresn, self.yrdoy, self.das
             )
+        if self.opsoilpi is not None:
+            # OpSoilPi: the P taken up since the start of the season, and SoilPi.OUT
+            self.opsoilpi.output(
+                self.soilpi, self.yrdoy, das, self.fertdata.amtfer_p, self.plant.puptake, every
+            )
         self.soil_reports.output(self, result)
         if first:
             management = self._management_record()
@@ -1573,14 +1779,23 @@ class Land:
         if self.floodwat.nbund > 0 and self.iswwat == "Y" and every:
             # PADDY_MGMT and OpFlood: FloodW.OUT
             result.flood.append(self._flood_record())
+        # Generic-Pest starts on the first day, including days before planting.
+        if (
+            self.plant.mzcer is not None
+            and self.iswdis == "Y"
+            and self.switches.idetd == "Y"
+            and self.wants("Pest.OUT")
+            and every
+        ):
+            result.pest.append(self.plant.mzcer.pest_output(self.yrdoy, das))
         if self.planted:
             growth, nitrogen = self.plant.output(self._plant_day(), frop)
             if growth is not None:
                 result.daily.append(growth)
-            if self.plant.crgro is not None:
-                result.plant_c.append(self.plant.crgro.plant_c)
-                if self.plant.crgro.pest_output:
-                    result.pest.append(self.plant.crgro.pest_output)
+                if self.plant.crgro is not None:
+                    result.plant_c.append(self.plant.crgro.plant_c)
+            if self.plant.crgro is not None and self.plant.crgro.pest_output:
+                result.pest.append(self.plant.crgro.pest_output)
             # CERES-Maize writes PlantN.OUT, full of zeros, without a nitrogen balance too.
             if nitrogen is not None and (self.iswnit == "Y" or self.model != "CSCER"):
                 result.plant_n.append(nitrogen)
@@ -1667,6 +1882,10 @@ class Land:
             omadata.napres,
             omadata.cumresn,
             omadata.cumresp,
+            self.fertdata.napfer_p,
+            self.fertdata.amtfer_p,
+            self.fertdata.napfer_k,
+            self.fertdata.amtfer_k,
         )
 
     def _management_events(self) -> list[dict]:
@@ -1685,9 +1904,13 @@ class Land:
             names = TRANSPLANT_STNAME if planting.plme == "T" else SB_STNAME
             opmgmt.opview(self.yrdoy, self.plant.stgdoy, names)
         fertdata = self.fertdata
-        fert_n = 0.0
-        for values in (fertdata.addsnh4, fertdata.addsno3, fertdata.addurea):
-            fert_n = fert_n + _total(values)
+        fert_n = fert_p = fert_k = 0.0
+        if self.yrdoy == fertdata.fertday:
+            # MgmtOps sums each chemical form over the layers in REAL
+            # before combining the three nitrogen totals for the event.
+            fert_n = add(total(fertdata.addsnh4), total(fertdata.addsno3), total(fertdata.addurea))
+            fert_p = total(fertdata.addspi)
+            fert_k = total(fertdata.addski)
         omadata = self.omplace.omadata
         tillvals = self.till.tillvals
         return opmgmt.events(
@@ -1702,6 +1925,8 @@ class Land:
             tillvals.tildep,
             self.irramt if self.iswwat == "Y" else 0.0,
             self.irrig.depir,
+            fert_p,
+            fert_k,
         )
 
     def _mulch_record(self, yrdoy: int, das: int) -> dict[str, float]:
@@ -1769,10 +1994,12 @@ class Land:
         plant = self.plant
         das, frop = self.das, self.frop
         if EVERY_FROP_FIRST_AND_LAST_DAY.season_end(das, frop):
-            # OPWEATH, OPSPAM and OpStemp write the last day at the end of the season if they
+            # OPETPHOT, OPWEATH, OPSPAM and OpStemp write the last day at season end if they
             # did not write it in its OUTPUT phase, and a season that ended on its first day
             # again (they write on the first day whatever the phase). ET.OUT has the means
             # since its last line: of nothing (zero) for that first day.
+            if self.etphot is not None:
+                result.etphot.append(self.etphot.daily_output(self.yrdoy, das))
             result.weather.append(self.weathr.daily_output(self.yrdoy, das))
             if self.iswwat == "Y":
                 cef = self.floodwat.cef
@@ -1808,6 +2035,15 @@ class Land:
         result.summary = plant.seasend(
             self.yrdoy, self.totir, self.irrig.totir, self.spam.cep, self.fertdata.amtfer
         )
+        if self.plantp_op is not None:
+            # OpPlantP: PlantP.OUT and PlantPBal.OUT
+            op = self.plantp_op
+            if self.wants("PlantP.OUT") or self.wants("plantp.csv"):
+                result.plant_p = op.records
+            if self.wants("PlantPBal.OUT"):
+                result.plant_p_balance = {"daily": op.balance, "season": op.season}
+            if self.wants("plantp.csv"):
+                result.csv_values["plantp.csv"] = op.csv_lines
         # OPSUM writes the start of the simulation, the planting date of the management module
         # (LAND passes its YRPLT to OPSUM, whatever the crop did), and the last day of the
         # season as the harvest date and year.
@@ -1828,6 +2064,14 @@ class Land:
             )
         if self.soilorg is not None:
             result.summary.values.update(self.soilorg.summary(self.omplace.omadata.cumreswt))
+        if self.opsoilpi is not None:
+            # OpSoilPi: the P of the season, and the last line of SoilPi.OUT
+            result.summary.values.update(
+                self.opsoilpi.seasend(
+                    self.soilpi, self.yrdoy, das, self.fertdata.amtfer_p, self.fertdata.napfer_p,
+                    self.plant.puptake, das % frop != 0,
+                )
+            )  # fmt: skip
         if self.soilni is not None and self.soilorg is not None:
             result.summary.values.update(self.soilni.summary(self.fertdata))
             result.summary.values["CO2EM"] = self.co2enc
@@ -1868,6 +2112,7 @@ class Land:
                 self.authar.harvfrac,
                 result.summary.values.get("HWAH", -99.0),
                 plant.bwah_sent,
+                plant.harvres if self.control.sequence else (),
             )
         )
         if self.iswwat == "Y":
@@ -1878,9 +2123,9 @@ class Land:
                     "EPCM": self.spam.cep,
                     "ESCM": self.spam.cevap,
                     # The runoff, and the water that went over the bunds (OPWBAL)
-                    "ROCM": self.watbal.trunof + self.floodwat.totbundro,
+                    "ROCM": add(self.watbal.trunof, self.floodwat.totbundro),
                     "DRCM": self.watbal.tdrain,
-                    "SWXM": self.watbal.pesw() * 10.0,
+                    "SWXM": rounded(self.watbal.pesw() * 10.0),
                 }
             )
         self.soil_reports.seasend(self, result)
@@ -1908,6 +2153,77 @@ def _check_water_options(meevp: str, mesom: str) -> None:
         )
 
 
+# The crop models and the crops with which IPSIM allows the phosphorus model, and the names of
+# the crops of DETAIL.CDE that its messages give
+_P_MODELS = ("CRGRO", "MZCER", "SGCER")
+_P_CROPS = ("SB", "FA", "MZ", "PN", "SG", "TM", "GB")
+_K_MODELS = ("MZCER", "RICER")
+_CROP_NAMES = {"MZ": "Maize", "WH": "Wheat", "BA": "Barley", "FA": "Fallow"}
+
+
+def _check_phosphorus_potassium(iswpho: str, iswpot: str, model: str, crop: str) -> None:
+    """Stop where DSSAT-CSM's input module stops on the phosphorus and potassium switches.
+
+    ``IPSIM`` allows the phosphorus model only with the crop models and the crops it has been
+    linked to and tested with (here CERES-Maize, CROPGRO soybean and fallow); the potassium model
+    with none: version 4.8.6.4 stops every run that asks for it (``POTAS`` other than N), with a
+    warning and an error. cropsimpy writes the warning and raises ``ValueError``.
+    """
+    if iswpho != "N":
+        if model not in _P_MODELS:
+            warning(
+                "IPSIM",
+                [
+                    f"Phosphorus model has not been enabled for {model} model.",
+                    "Please contact the CSM development team if you wish to contribute to ",
+                    f"development of a P model for {model}.",
+                ],
+            )
+            raise ValueError(
+                f"the phosphorus model (PHOSP = {iswpho}) is not enabled for the crop model "
+                f"{model}: DSSAT-CSM stops (Phosphorus model not enabled for this crop)"
+            )
+        if crop not in _P_CROPS:
+            name = _CROP_NAMES.get(crop, crop)
+            warning(
+                "IPSIM",
+                [
+                    f"Phosphorus model has not been tested for {model} {name}.",
+                    "Please contact the CSM development team if you wish to ",
+                    f"contribute to development of a P model for {model} {name}.",
+                ],
+            )
+            raise ValueError(
+                f"the phosphorus model (PHOSP = {iswpho}) has not been tested for {model} "
+                f"{name}: DSSAT-CSM stops"
+            )
+    if iswpot != "N":
+        if model in _K_MODELS:
+            name = _CROP_NAMES.get(crop, crop)
+            warning(
+                "IPSIM",
+                [
+                    f"Potassium model has not been tested for {model} {name}.",
+                    "Please contact the CSM development team if you wish to ",
+                    f"contribute to development of a K model for {model} {name}.",
+                ],
+            )
+        else:
+            warning(
+                "IPSIM",
+                [
+                    f"Potassium model has not been enabled for {model} model.",
+                    "Please contact the CSM development team if you wish to contribute to ",
+                    f"development of a K model for {model}.",
+                ],
+            )
+        raise ValueError(
+            f"the potassium model (POTAS = {iswpot}) is not enabled for the crop model "
+            f"{model}: DSSAT-CSM v4.8.6.4 stops every run that asks for it (Potassium model not "
+            "enabled for this crop)"
+        )
+
+
 def _or_missing(value: float | None) -> float:
     return -99.0 if value is None else value
 
@@ -1925,7 +2241,9 @@ def _field_history(field_: Any) -> tuple[str, float]:
 
 def _harvres(plant: Plant) -> Residues:
     """The residues that a crop left at harvest (``HARVRES``): dry matter, lignin and N."""
-    return Residues(list(plant.harvres), list(plant.harvres_lig), list(plant.harvres_n))
+    return Residues(
+        list(plant.harvres), list(plant.harvres_lig), list(plant.harvres_n), list(plant.harvres_p)
+    )
 
 
 def _cscer_run(experiment: Experiment, trt: Treatment, controls: Any) -> dict[str, Any]:

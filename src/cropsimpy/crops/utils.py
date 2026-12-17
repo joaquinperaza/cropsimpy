@@ -6,6 +6,7 @@ Fortran source: ``Utilities/UTILS.for`` (``TABEX``, ``CURV``).
 from collections.abc import Sequence
 from math import cos, exp
 
+from cropsimpy.core.acceleration import native
 from cropsimpy.core.fortran import single
 
 
@@ -207,34 +208,125 @@ def tabex_real(val: Sequence[float], arg: Sequence[float], dummy: float, k: int)
     return single(increment + y0)
 
 
+_tabex_python = tabex_real
+if native is not None:
+    tabex_real = native.tabex_real
+
+
+def _curv_power(base: float, exponent: float) -> float:
+    """Real exponent in VOP, Q10 and PWR, including zero and integral powers."""
+    from cropsimpy.crops.crgro._power import pow_real
+
+    if exponent == 0.0:
+        return 1.0
+    if base == 0.0 and exponent < 0.0:
+        raise ZeroDivisionError("CURV raises zero to a negative power")
+    if base < 0.0:
+        if not exponent.is_integer():
+            raise ValueError("CURV raises a negative base to a non-integral power")
+        magnitude = pow_real(-base, exponent)
+        return -magnitude if int(exponent) % 2 else magnitude
+    return pow_real(base, exponent)
+
+
+def _curv_sine(distance: float, width: float) -> float:
+    """The two SIN shoulders use 22/7 for pi, including the REAL division."""
+    from cropsimpy.weather._real import cosf
+
+    angle = single(single(single(44.0 / 7.0) * distance) / single(2.0 * width))
+    return single(0.5 * single(1.0 + cosf(angle)))
+
+
 def curv_real(ctype: str, xb: float, x1: float, x2: float, xm: float, x: float) -> float:
-    """Evaluate ``curv`` with Fortran REAL arithmetic, including the shoulder ratios."""
-    ctype = ctype.upper()
+    """Evaluate all 15 DSSAT CURV responses with REAL intermediate values."""
+    # CURV only recognizes all-capital and all-lowercase codes. Any other
+    # code leaves its initial value of 1 unchanged.
+    if ctype.islower():
+        ctype = ctype.upper()
     if ctype == "NON":
         return 1.0
     xb, x1, x2, xm, x = single(xb), single(x1), single(x2), single(xm), single(x)
-    if ctype == "INL":
+    if ctype in ("LIN", "QDR", "SIN"):
+        value = 0.0
+        if xb < x < x1:
+            if ctype == "LIN":
+                value = single(single(x - xb) / single(x1 - xb))
+            elif ctype == "QDR":
+                fraction = single(single(x1 - x) / single(x1 - xb))
+                value = single(1.0 - single(fraction * fraction))
+            else:
+                value = _curv_sine(single(x - x1), single(x1 - xb))
+        if x1 <= x <= x2:
+            value = 1.0
+        if x2 < x < xm:
+            if ctype == "SIN":
+                value = _curv_sine(single(x2 - x), single(xm - x2))
+            else:
+                fraction = single(single(x - x2) / single(xm - x2))
+                if ctype == "QDR":
+                    fraction = single(fraction * fraction)
+                value = single(1.0 - fraction)
+        return min(max(value, 0.0), 1.0)
+    if ctype in ("INL", "SHO"):
         value = 1.0
         if x1 < x < x2:
             fraction = single(single(x - x1) / single(x2 - x1))
             value = single(1.0 - single(single(1.0 - xm) * fraction))
-        if x >= x2:
+        # Unlike INL, SHO tests X <= X1 first when both limits coincide.
+        if x >= x2 and (ctype == "INL" or x > x1):
             value = xm
         return min(max(value, xm), 1.0)
-    if ctype not in ("LIN", "QDR"):
-        raise NotImplementedError(f"curve type {ctype!r} of CURV is not ported")
-    value = 0.0
-    if xb < x < x1:
-        if ctype == "LIN":
-            value = single(single(x - xb) / single(x1 - xb))
+    if ctype == "LON":
+        if x < x2:
+            value = xm
+        elif x < x1:
+            fraction = single(single(x1 - x) / single(x1 - x2))
+            value = single(1.0 - single(single(1.0 - xm) * fraction))
         else:
-            fraction = single(single(x1 - x) / single(x1 - xb))
-            value = single(1.0 - single(fraction**2))
-    if x1 <= x <= x2:
+            value = 1.0
+        return min(max(value, xm), 1.0)
+    if ctype == "REV":
+        # Strict tests in UTILS.for retain 1 at both X1 and X2.
         value = 1.0
-    if x2 < x < xm:
-        fraction = single(single(x - x2) / single(xm - x2))
-        if ctype == "QDR":
-            fraction = single(fraction**2)
-        value = single(1.0 - fraction)
-    return min(max(value, 0.0), 1.0)
+        if xb < x < x1:
+            value = single(1.0 - single(single(x - xb) / single(x1 - xb)))
+        if x1 < x < x2:
+            value = -single(single(x - x1) / single(x2 - x1))
+        if x > x2:
+            value = -1.0
+        return single(min(max(value, -1.0), 1.0) * xm)
+    if ctype == "DHD":
+        value = 0.0
+        if xb < x < x1:
+            value = single(single(x - xb) / single(x1 - xb))
+        if x1 <= x <= x2 or x > x2:
+            value = 1.0
+        return single(min(max(value, 0.0), 1.0) * xm)
+    if ctype in ("DRD", "CDD"):
+        value = x2
+        if xb < x < x1:
+            span = single(xm - x2)
+            width = single(x1 - xb)
+            if ctype == "DRD":
+                value = single(x2 + single(single(span * single(x - xb)) / width))
+            else:
+                fraction = single(single(x1 - x) / width)
+                value = single(xm - single(span * single(fraction * fraction)))
+        if x >= x1:
+            value = xm
+        return min(max(value, x2), xm)
+    if ctype == "EXK":
+        from cropsimpy.crops.crgro._power import exp_real
+
+        return single(xb - exp_real(single(single(x1 * single(x - x2)) / xm)))
+    if ctype == "VOP":
+        if xb < x < xm:
+            num = single(_curv_power(single(x - xb), x2) * single(xm - x))
+            den = single(_curv_power(single(x1 - xb), x2) * single(xm - x1))
+            return max(single(num / den), 0.0)
+        return 0.0
+    if ctype == "Q10":
+        return single(x1 * _curv_power(x2, single(single(x - xb) / 10.0)))
+    if ctype == "PWR":
+        return single(single(x2 * xb) * _curv_power(max(0.0, x), x1))
+    return 1.0

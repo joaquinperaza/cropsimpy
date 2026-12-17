@@ -98,9 +98,6 @@ CASES = [
         days=199,
         crop_days=178,
         layers=8,
-        # DSSAT printed 0.456 mm of soil evaporation and cropsimpy computes 0.45545: on the
-        # day before, the top layer rounds to 0.121735 in DSSAT and to 0.121734 here.
-        known={"ET.OUT": ["1983-026 ESAA"]},
     ),
     Case(
         folder="mtbo7701_water_trt1",

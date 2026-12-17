@@ -6,7 +6,10 @@ a formatted ``WRITE`` leaves of it. These helpers reproduce those cases.
 """
 
 from array import array
+from functools import lru_cache
 from math import isinf, isnan
+
+from .acceleration import native
 
 NL = 20  # Maximum number of soil layers (``NL`` of ``ModuleDefs.for``)
 
@@ -38,6 +41,11 @@ def single(value: float) -> float:
     return _SINGLE[0]
 
 
+_single_python = single
+if native is not None:
+    single = native.single
+
+
 def as_written(value: float, decimals: int) -> float:
     """Return a single-precision number as an ``F`` format with ``decimals`` writes it.
 
@@ -63,6 +71,9 @@ def anint(value: float) -> float:
 # and a value is reproduced only if it is written as gfortran writes it.
 
 
+# Daily balance tables repeat the same values and field widths across
+# layers. Bound the cache and retain only immutable formatted strings.
+@lru_cache(maxsize=2048)
 def f_fmt(value: float, width: int, decimals: int) -> str:
     """Write a number as ``Fw.d`` does: right-justified, ``*`` when it does not fit.
 

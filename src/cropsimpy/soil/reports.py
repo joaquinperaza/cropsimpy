@@ -48,7 +48,8 @@ from cropsimpy.soil.century.outputs import (
     somlitn_line,
     somlitprint_output,
 )
-from cropsimpy.soil.nbalance import SoilNiBal, SoilNoPoBal
+from cropsimpy.soil.nbalance import SoilNiBal, SoilNoPoBal, SoilPoBal
+from cropsimpy.soil.pbalance import SoilPiBal
 from cropsimpy.soil.wbal import Wbal
 
 
@@ -99,6 +100,40 @@ class SoilReports:
         self.som_carbon_csv = self.som_carbon and wants("somlitc.csv")
         self.som_layers = century is not None and water and wants("SOMLIT1.OUT")
         self.soil_dynamics = water and wants("SoilDyn.OUT")
+        # The balances of the phosphorus: SoilPiBal (and the SoilPBalSum it reports to) and
+        # the P part of SoilNoPoBal, with the phosphorus model, the outputs of the minerals
+        # (MIOUT) and a verbosity other than 0 and N
+        p_reports = land.iswpho != "N" and switches.idetp != "N" and idetl not in ("N", "0")
+        self.p_summary = land.pbalsum_memory if p_reports and wants("SoilPBalSum.OUT") else None
+        self.soilpibal_wanted = wants("SoilPiBal.OUT")
+        self.soilpibal = (
+            SoilPiBal(daily and self.soilpibal_wanted, self.p_summary)
+            if p_reports and (self.soilpibal_wanted or self.p_summary is not None)
+            else None
+        )
+        self.soilpobal = (
+            SoilPoBal(daily)
+            if p_reports and land.n_elems > 1 and century is None and wants("SoilPoBal.OUT")
+            else None
+        )
+        self.som_phosphorus = century is not None and p_reports and wants("SOMLITP.OUT")
+        self.soilpobal_c = None
+        if (
+            p_reports
+            and century is not None
+            and land.n_elems > 1
+            and (wants("SoilPoBal.OUT") or self.p_summary is not None)
+        ):
+            from cropsimpy.soil.century.outputs import SoilPoBalC
+
+            self.soilpobal_c = SoilPoBalC(
+                daily and wants("SoilPoBal.OUT"),
+                land.pbalsum_memory,
+                # Match SoilNoBalC. HARVRES depends on the Fortran switches,
+                # independently of which reports the Python caller requested.
+                switches.idetc != "N" and idetl != "0",
+            )
+        self.p_summary_start = len(land.pbalsum_memory.lines)
         self._seasinit(land, result)
 
     def _seasinit(self, land: Any, result: Any) -> None:
@@ -124,6 +159,7 @@ class SoilReports:
                     land.omplace.omadata.cumresn,
                     land.yrdoy,
                     0,
+                    land.omplace.omadata.cumresp,
                 )
             )
         if self.soilnobal is not None:
@@ -131,6 +167,19 @@ class SoilReports:
             result.organic_n_balance = {"daily": self.soilnobal.daily, "season": ""}
         if self.soilnobal_c:
             result.organic_n_balance = {"daily": land.soilnobal_c.daily, "season": ""}
+        if self.soilpobal_c is not None:
+            self.soilpobal_c.seasinit(soilorg, yrsim)
+            if land.wants("SoilPoBal.OUT"):
+                result.organic_p_balance = {"daily": self.soilpobal_c.daily, "season": ""}
+        if self.soilpobal is not None:
+            harvres_p = soilorg.harvres_p if control.carries_over else land.plant.harvres_p
+            self.soilpobal.seasinit(soilorg, mulch, yrsim, 0, control.carries_over, harvres_p)
+            result.organic_p_balance = {"daily": self.soilpobal.daily, "season": ""}
+        if self.soilpibal is not None and land.opsoilpi is not None:
+            # SoilPiBal, which SoilPi calls at the end of its SEASINIT
+            self.soilpibal.seasinit(land.soilpi, yrsim, control)
+            if self.soilpibal_wanted:
+                result.inorganic_p_balance = {"daily": self.soilpibal.daily, "season": ""}
         # OPSOMLIT_C: the initial conditions, dated the day before the season starts. The
         # routine sets DOPRINT to leave them out of the runs of a sequence after the first,
         # but does not look at it in that phase: they are in every run.
@@ -143,7 +192,7 @@ class SoilReports:
             self.wbal.seasinit(
                 yrsim,
                 0,
-                watbal.tsw,
+                watbal.initial_water_for_balance(),
                 land.floodwat.flood,
                 watbal.snow,
                 mulch.mulchwat,
@@ -190,13 +239,15 @@ class SoilReports:
             )
         soilorg = land.soilorg
         omadata = land.omplace.omadata
+        if self.soilpobal_c is not None:
+            self.soilpobal_c.output(soilorg, omadata.cumresp, yrdoy, das, land.senesce_cumresp)
         if self.soilcbal is not None:
             self.soilcbal.output(
                 soilorg, land.methane, omadata.reswt, land.plant.senesce, yrdoy, das
             )
         if self.soil_organic and das % self.frop == 0:
             result.soil_organic.append(
-                soilorg.daily_output(omadata.cumreswt, omadata.cumresn, yrdoy, das)
+                soilorg.daily_output(omadata.cumreswt, omadata.cumresn, yrdoy, das, omadata.cumresp)
             )
         if self.som_layers:
             # SOMLITPRINT_C writes every day, whatever FROPT
@@ -205,9 +256,18 @@ class SoilReports:
             self._somlit(soilorg, omadata, yrdoy, das, result)
         if self.soilnobal is not None:
             self.soilnobal.output(soilorg, land.mulch, omadata.cumresn, yrdoy, das)
+        if self.soilpobal is not None:
+            self.soilpobal.output(
+                soilorg, land.mulch, omadata.cumresp, land.senesce_cumresp, yrdoy, das
+            )
         if self.soilnibal is not None:
             fertdata = land.fertdata
             self.soilnibal.output(land.soilni, fertdata.amtfer, fertdata.unreleasedn, yrdoy, das)
+        if self.soilpibal is not None and land.opsoilpi is not None:
+            self.soilpibal.output(
+                land.soilpi, land.fertdata.amtfer_p, land.plant.puptake, soilorg.imm_p,
+                soilorg.mnr_p, yrdoy, das,
+            )  # fmt: skip
 
     def _somlit(self, soilorg: Any, omadata: Any, yrdoy: int, das: int, result: Any) -> None:
         """Add a line of ``SOMLITC.OUT`` and of ``SOMLITN.OUT`` (``OPSOMLIT_C``)."""
@@ -217,6 +277,10 @@ class SoilReports:
             result.csv_values.setdefault("somlitc.csv", []).append(somlitc_reals(soilorg))
         if self.som_nitrogen:
             result.som_nitrogen.append(somlitn_line(soilorg, omadata.cumresn, yrdoy, das))
+        if self.som_phosphorus:
+            from cropsimpy.soil.century.outputs import somlitp_line
+
+            result.som_phosphorus.append(somlitp_line(soilorg, omadata.cumresp, yrdoy, das))
 
     def seasend(self, land: Any, result: Any) -> None:
         """Write the seasonal reports (the ``SEASEND`` phase of the soil modules)."""
@@ -224,6 +288,12 @@ class SoilReports:
         yrsim, yrdoy, das = land.yrsim, land.yrdoy, land.das
         soilorg = land.soilorg
         omadata = land.omplace.omadata
+        if self.soilpobal_c is not None:
+            text = self.soilpobal_c.seasend(
+                soilorg, omadata.cumresp, land.plant.senesce_p, yrsim, yrdoy, land.senesce_cumresp
+            )
+            if land.wants("SoilPoBal.OUT"):
+                result.organic_p_balance["season"] = text
         if self.soilcbal is not None:
             text, summary = self.soilcbal.seasend(soilorg, land.methane, omadata.cumreswt, control)
             if self.carbon_report:
@@ -233,7 +303,7 @@ class SoilReports:
         if self.soil_organic and das % self.frop != 0:
             # The last day, if the frequency of the outputs left it out (OpSoilOrg)
             result.soil_organic.append(
-                soilorg.daily_output(omadata.cumreswt, omadata.cumresn, yrdoy, das)
+                soilorg.daily_output(omadata.cumreswt, omadata.cumresn, yrdoy, das, omadata.cumresp)
             )
         if das % self.frop != 0:
             # OPSOMLIT_C: the last day, if the frequency of the outputs left it out
@@ -246,11 +316,24 @@ class SoilReports:
             result.organic_n_balance["season"] = self.soilnobal.seasend(
                 soilorg, land.mulch, omadata.cumresn, land.plant.senesce_n, yrsim, yrdoy
             )
+        if self.soilpobal is not None:
+            result.organic_p_balance["season"] = self.soilpobal.seasend(
+                soilorg, land.mulch, omadata.cumresp, land.senesce_cumresp,
+                land.plant.senesce_p, yrsim, yrdoy,
+            )  # fmt: skip
         if self.soilnibal is not None:
             fertdata = land.fertdata
             result.inorganic_n_balance["season"] = self.soilnibal.seasend(
                 land.soilni, fertdata.amtfer, fertdata.unreleasedn, yrsim, yrdoy
             )
+        if self.soilpibal is not None and land.opsoilpi is not None:
+            text = self.soilpibal.seasend(
+                land.soilpi, land.fertdata.amtfer_p, yrsim, yrdoy, control
+            )
+            if self.soilpibal_wanted:
+                result.inorganic_p_balance["season"] = text
+        if self.p_summary is not None:
+            result.p_balance_summary = self.p_summary.lines[self.p_summary_start :]
         if self.wbal is not None:
             watbal = land.watbal
             floodwat = land.floodwat

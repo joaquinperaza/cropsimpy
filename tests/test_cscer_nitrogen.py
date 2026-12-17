@@ -89,14 +89,6 @@ KSAS_WEATHER = ("KSAS8101.WTH", "KSAS8201.WTH")
 
 # ----------------------------------------------------------------------------------------------
 # First tier: daily comparison.
-#
-# The values listed as known differences are all in N2O.OUT, but for one of ET.OUT, and have
-# one cause: DSSAT rounds the water content of each soil layer to six decimals every day, and
-# it computes in single precision, so now and then a layer rounds to the other side (see the
-# README). Denitrification, and the gases that come from it, start when the water content
-# exceeds the drained upper limit and grow with the excess: just above the limit, one unit of
-# the sixth decimal changes them by more than what DSSAT prints. With DSSAT's water contents
-# every value of every file agrees.
 
 CASES = [
     Case(
@@ -122,44 +114,6 @@ CASES = [
         days=261,
         crop_days=251,
         layers=9,
-        known={
-            "N2O.OUT": [
-                "1981-340 NDN6D",  # DSSAT 2.9 cropsimpy 2.8493
-                "1981-344 NOFLD",  # DSSAT 54.79 cropsimpy 54.779
-                "1981-349 N2FLD",  # DSSAT 17.27 cropsimpy 17.263
-                "1982-004 NOFLD",  # DSSAT 22.21 cropsimpy 22.221
-                "1982-004 NOF7D",  # DSSAT 5.5 cropsimpy 5.5508
-                "1982-052 N2ODD",  # DSSAT 0.99 cropsimpy 0.98485
-                "1982-052 NOFLD",  # DSSAT 7.40 cropsimpy 7.3939
-                "1982-054 NOFLD",  # DSSAT 21.00 cropsimpy 20.991
-                "1982-057 NOFLD",  # DSSAT 72.94 cropsimpy 72.927
-                "1982-060 NOFLD",  # DSSAT 19.72 cropsimpy 19.731
-                "1982-062 NDND",  # DSSAT 4.1 cropsimpy 4.0492
-                "1982-062 NDN9D",  # DSSAT 4.1 cropsimpy 4.0492
-                "1982-062 N2F9D",  # DSSAT 3.2 cropsimpy 3.1492
-                "1982-077 N2F9D",  # DSSAT 1.9 cropsimpy 1.8488
-                "1982-111 N2ODD",  # DSSAT 2.02 cropsimpy 2.0148
-                "1982-112 NOFLD",  # DSSAT 15.22 cropsimpy 15.213
-                "1982-115 NOFLD",  # DSSAT 14.55 cropsimpy 14.543
-                "1982-116 N2FLD",  # DSSAT 7.09 cropsimpy 7.0843
-                "1982-116 NOFLD",  # DSSAT 13.44 cropsimpy 13.433
-                "1982-117 NOFLD",  # DSSAT 8.66 cropsimpy 8.6513
-                "1982-117 NDN9D",  # DSSAT 3.5 cropsimpy 3.4491
-                "1982-118 N2FLD",  # DSSAT 7.19 cropsimpy 7.1827
-                "1982-119 NOFLD",  # DSSAT 14.42 cropsimpy 14.437
-                "1982-121 NOFLD",  # DSSAT 8.32 cropsimpy 8.311
-                "1982-126 NOFLD",  # DSSAT 17.11 cropsimpy 17.102
-                "1982-127 NOFLD",  # DSSAT 15.46 cropsimpy 15.45
-                "1982-127 NOF9D",  # DSSAT 6.1 cropsimpy 6.0486
-                "1982-129 NOFLD",  # DSSAT 16.55 cropsimpy 16.542
-                "1982-131 NOFLD",  # DSSAT 16.48 cropsimpy 16.47
-                "1982-133 NOFLD",  # DSSAT 15.67 cropsimpy 15.66
-                "1982-134 NOFLD",  # DSSAT 18.58 cropsimpy 18.571
-                "1982-135 NDND",  # DSSAT 8.8 cropsimpy 8.7486
-                "1982-140 N2FLD",  # DSSAT 6.89 cropsimpy 6.884
-                "1982-144 N2FLD",  # DSSAT 6.82 cropsimpy 6.8137
-            ],
-        },
     ),
     Case(
         # The same fertilizer, with three irrigations.
@@ -172,26 +126,6 @@ CASES = [
         days=261,
         crop_days=251,
         layers=9,
-        known={
-            "N2O.OUT": [
-                "1981-340 NDN6D",  # DSSAT 2.9 cropsimpy 2.8493
-                "1981-344 NOFLD",  # DSSAT 54.79 cropsimpy 54.779
-                "1981-349 N2FLD",  # DSSAT 17.27 cropsimpy 17.263
-                "1982-004 NOFLD",  # DSSAT 22.21 cropsimpy 22.221
-                "1982-004 NOF7D",  # DSSAT 5.5 cropsimpy 5.5508
-                "1982-052 N2ODD",  # DSSAT 0.99 cropsimpy 0.98485
-                "1982-052 NOFLD",  # DSSAT 7.40 cropsimpy 7.3939
-                "1982-054 NOFLD",  # DSSAT 21.00 cropsimpy 20.991
-                "1982-057 NOFLD",  # DSSAT 72.94 cropsimpy 72.927
-                "1982-060 NOFLD",  # DSSAT 19.72 cropsimpy 19.731
-                "1982-062 NDND",  # DSSAT 4.1 cropsimpy 4.0492
-                "1982-062 NDN9D",  # DSSAT 4.1 cropsimpy 4.0492
-                "1982-062 N2F9D",  # DSSAT 3.2 cropsimpy 3.1492
-                "1982-077 N2F9D",  # DSSAT 1.9 cropsimpy 1.8488
-                "1982-107 N2FLD",  # DSSAT 12.24 cropsimpy 12.232
-                "1982-115 NOFLD",  # DSSAT 17.93 cropsimpy 17.937
-            ],
-        },
     ),
     Case(
         # Barley with fertilizer broadcast and not incorporated: the oxidized layer at the
@@ -218,46 +152,6 @@ CASES = [
         days=261,
         crop_days=251,
         layers=9,
-        known={
-            "N2O.OUT": [
-                "1981-338 NDN5D",  # DSSAT 3.8 cropsimpy 3.7485
-                "1981-340 NOFLD",  # DSSAT 54.75 cropsimpy 54.736
-                "1981-342 NOFLD",  # DSSAT 57.60 cropsimpy 57.589
-                "1981-344 NOFLD",  # DSSAT 53.10 cropsimpy 53.086
-                "1981-346 N2ODD",  # DSSAT 6.13 cropsimpy 6.1236
-                "1981-349 NOFLD",  # DSSAT 37.46 cropsimpy 37.499
-                "1982-080 NOF9D",  # DSSAT 5.9 cropsimpy 5.8488
-                "1982-084 N2FLD",  # DSSAT 2.48 cropsimpy 2.4743
-                "1982-096 NOF9D",  # DSSAT 5.3 cropsimpy 5.2494
-                "1982-109 NOFLD",  # DSSAT 18.51 cropsimpy 18.503
-                "1982-118 NOFLD",  # DSSAT 8.26 cropsimpy 8.2532
-                "1982-120 NOFLD",  # DSSAT 11.58 cropsimpy 11.595
-                "1982-121 N2ODD",  # DSSAT 1.75 cropsimpy 1.7448
-                "1982-125 N2FLD",  # DSSAT 7.43 cropsimpy 7.4238
-                "1982-131 NOFLD",  # DSSAT 15.87 cropsimpy 15.863
-                "1982-134 N2ODD",  # DSSAT 1.84 cropsimpy 1.8347
-                "1982-137 N2FLD",  # DSSAT 6.62 cropsimpy 6.614
-                "1982-140 NOFLD",  # DSSAT 18.46 cropsimpy 18.453
-                "1982-140 N2F9D",  # DSSAT 3.1 cropsimpy 3.0489
-                "1982-141 NOF9D",  # DSSAT 6.3 cropsimpy 6.2493
-                "1982-144 NOFLD",  # DSSAT 17.80 cropsimpy 17.793
-                "1982-146 N2F9D",  # DSSAT 3.0 cropsimpy 2.949
-                "1982-163 NOFLD",  # DSSAT 18.70 cropsimpy 18.693
-                "1982-164 NOFLD",  # DSSAT 18.40 cropsimpy 18.391
-                "1982-165 NOFLD",  # DSSAT 17.61 cropsimpy 17.602
-                "1982-168 NOFLD",  # DSSAT 16.52 cropsimpy 16.51
-                "1982-168 NOF8D",  # DSSAT 3.6 cropsimpy 3.5474
-                "1982-169 NOFLD",  # DSSAT 16.84 cropsimpy 16.83
-                "1982-170 N2FLD",  # DSSAT 6.97 cropsimpy 6.9639
-                "1982-170 NOFLD",  # DSSAT 16.76 cropsimpy 16.751
-                "1982-171 NOFLD",  # DSSAT 15.83 cropsimpy 15.82
-                "1982-172 N2F7D",  # DSSAT 1.6 cropsimpy 1.5489
-                "1982-173 NOFLD",  # DSSAT 14.97 cropsimpy 14.962
-            ],
-            "ET.OUT": [
-                "1982-115 ESAA",  # DSSAT 0.075 cropsimpy 0.07445
-            ],
-        },
     ),
     Case(
         # Treatment 6 of KSAS8101 on a soil with very little organic carbon and without
@@ -272,11 +166,6 @@ CASES = [
         days=261,
         crop_days=251,
         layers=9,
-        known={
-            "N2O.OUT": [
-                "1982-143 NOFLD",  # DSSAT 0.99 cropsimpy 0.99514
-            ],
-        },
     ),
 ]
 
@@ -552,18 +441,16 @@ def ksas3(**changes) -> dict:
     return values
 
 
-@pytest.mark.parametrize(
-    ("option", "value"),
-    [
-        ("phosp", "Y"),  # Phosphorus
-        ("potas", "Y"),  # Potassium
-        ("evapo", "Z"),  # The hourly energy balance (ETPHOT), with leaf photosynthesis
-    ],
-)
-def test_an_option_that_is_not_ported_is_refused(option, value):
-    values = ksas3(**{option: value})
-    with pytest.raises(NotImplementedError):
-        simulate(**values)
+@pytest.mark.parametrize(("option", "name"), [("phosp", "phosphorus"), ("potas", "potassium")])
+def test_ipsim_rejects_mineral_options_not_linked_to_cscer(option, name):
+    # IPSIM stops before reading the soil. This is a model restriction in DSSAT 4.8.6.4.
+    with pytest.raises(ValueError, match=rf"{name} model .*CSCER"):
+        simulate(**ksas3(**{option: "Y"}))
+
+
+def test_hourly_energy_balance_not_ported_for_cscer():
+    with pytest.raises(NotImplementedError, match="EVAPO = Z"):
+        simulate(**ksas3(evapo="Z"))
 
 
 def test_a_soil_analysis_that_the_experiment_lacks_is_an_error():

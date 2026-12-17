@@ -268,8 +268,8 @@ class OpStress:
 
             if iswnit == "Y":
                 if cumnit > 1.0e-3:
-                    dmp_napp = biomas / cumnit
-                    grp_napp = yield_ / cumnit
+                    dmp_napp = sgl(sgl(biomas) / sgl(cumnit))
+                    grp_napp = sgl(yield_ / sgl(cumnit))
                     if self.ideto_save == "Y":
                         lines.extend(
                             [
@@ -291,8 +291,10 @@ class OpStress:
                 # OPSUM keeps the N uptake as a whole number of kg/ha.
                 nucm = nint(nucm)
                 if nucm > 1.0e-3:
-                    dmp_nupt = biomas / float(nucm)
-                    grp_nupt = yield_ / float(nucm)
+                    # OPSTRESS stores both ratios in REAL before PrintText
+                    # uses F9.1. A ratio such as 3414 / 120 can straddle a tie.
+                    dmp_nupt = sgl(sgl(biomas) / float(nucm))
+                    grp_nupt = sgl(yield_ / float(nucm))
                     if self.ideto_save == "Y":
                         lines.extend(
                             [

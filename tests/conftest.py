@@ -56,15 +56,12 @@ def differences(
     return found
 
 
-def event_differences(
-    expected: Sequence[Mapping], simulated: Sequence[Mapping], *, harvest_rtol: float = 0.0
-) -> list[str]:
+def event_differences(expected: Sequence[Mapping], simulated: Sequence[Mapping]) -> list[str]:
     """Compare the events of ``MgmtEvent.OUT`` and return a description of every difference.
 
     ``expected`` holds the events of a run as `read_mgmtevent` reads them, with their values as
     text, and ``simulated`` those of cropsimpy. Numbers agree at the precision DSSAT printed;
-    the date, the crop, the stage and the operation must be the same text. A crop's
-    relative yield tolerance, if specified, applies only to the harvested quantities.
+    the date, the crop, the stage and the operation must be the same text.
     """
     found = []
     if len(expected) != len(simulated):
@@ -105,8 +102,6 @@ def event_differences(
             except ValueError:
                 continue  # Too wide for its field ("*******")
             tolerance = printed_tolerance(printed)
-            if code.startswith("AMOUNT ") and number_printed != -99:
-                tolerance = max(tolerance, harvest_rtol * abs(number_printed))
             if not isfinite(value) or abs(number_printed - value) > tolerance:
                 found.append(f"{where} {code}: DSSAT {printed}, cropsimpy {value}")
     return found

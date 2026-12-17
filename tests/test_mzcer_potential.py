@@ -8,6 +8,7 @@ files is compared at the precision DSSAT printed. See ``tests/data/README.md``.
 import pytest
 from conftest import DATA, INPUTS, Case, check, load, printed_tolerance, read_inp, read_summary
 
+from cropsimpy.core.fortran import single
 from cropsimpy.core.simulation import Land, SimulationResult, simulate
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
 from cropsimpy.crops.mzcer.init import cultivar_as_read
@@ -151,14 +152,14 @@ def test_cultivar_and_planting_are_those_dssat_passes_to_the_module(case):
     state = land.plant.mzcer.state
 
     line = sections["*CULTIVAR"][0]
-    coefficients = [float(line[31 + 6 * i : 37 + 6 * i]) for i in range(6)]
+    coefficients = [single(float(line[31 + 6 * i : 37 + 6 * i])) for i in range(6)]
     assert [state.p1, state.p2, state.p5, state.g2, state.g3, state.phint] == coefficients
 
     line = sections["*PLANTING DETAILS"][0]
     assert state.yrplt == int(line[3:10])
-    assert state.pltpop == float(line[24:30])  # Plants per m2 at emergence
-    assert state.rowspc == float(line[42:48])
-    assert state.sdepth == float(line[55:60])
+    assert state.pltpop == single(float(line[24:30]))  # Plants per m2 at emergence
+    assert state.rowspc == single(float(line[42:48]))
+    assert state.sdepth == single(float(line[55:60]))
 
 
 # ----------------------------------------------------------------------------------------------

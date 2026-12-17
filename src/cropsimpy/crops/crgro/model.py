@@ -1,12 +1,13 @@
 """CROPGRO soybean and canola, from Plant/CROPGRO/CROPGRO.for in DSSAT-CSM.
 
-The plant integrates after water and soil nitrogen. Leaf photosynthesis and canopy
-temperatures are provided by SPAM before the plant's daily rate calculation.
+The plant integrates after water and soil nitrogen. SPAM provides the canopy
+temperature and hourly leaf photosynthesis (PHOTO=L). For PHOTO=C, CROPGRO
+calculates daily canopy assimilation after phenology and pest damage.
 """
 
 from typing import TYPE_CHECKING
 
-from cropsimpy.core.fortran import NL
+from cropsimpy.core.fortran import NL, single
 from cropsimpy.core.messages import message_path, warning
 from cropsimpy.core.phases import Phase
 from cropsimpy.crops import opstress
@@ -18,6 +19,7 @@ from .growth import grow, seed_cost, senes
 from .inputs import growth_inputs, incomp
 from .parameters import ipphenol
 from .phenol import Phenology, SeedbedLayer
+from .photo import CanopyPhotosynthesis
 from .reproductive import pods
 from .root import nfix, nuptak, roots
 from .state import EMERG, State
@@ -32,10 +34,12 @@ class Crgro:
 
     def __init__(self, setup: "PlantSetup") -> None:
         self.setup = setup
-        if setup.mepho != "L":
-            raise NotImplementedError("CROPGRO requires hourly leaf photosynthesis (PHOTO=L)")
-        if setup.iswpho != "N" or setup.iswpot != "N":
-            raise NotImplementedError("CROPGRO phosphorus and potassium balances are not enabled")
+        if setup.mepho not in ("C", "L"):
+            raise NotImplementedError(f"Unsupported CROPGRO photosynthesis method {setup.mepho!r}")
+        if setup.iswpot != "N":
+            raise NotImplementedError("CROPGRO potassium balance is not enabled")
+        if setup.iswpho != "N" and setup.crop_code != "SB":
+            raise NotImplementedError("CROPGRO phosphorus balance requires soybean")
         plant = setup.planting
         if not plant or plant.pldp is None:
             raise ValueError("CROPGRO requires planting depth")
@@ -54,6 +58,7 @@ class Crgro:
         inputs = growth_inputs(
             *genotype, crop=setup.crop_code, planting=plant, initial=setup.initial
         )
+        self.photo = CanopyPhotosynthesis(**inputs["photo"]) if setup.mepho == "C" else None
         p = ipphenol(
             *genotype,
             crop=setup.crop_code,
@@ -123,6 +128,11 @@ class Crgro:
             setattr(s, key, value)
         for routine in (grow, nuptak, mobil, nfix, pods, veggr, senes, roots):
             routine(s, Phase.SEASINIT)
+        self.phosphorus = None
+        if s.iswpho in ("Y", "H"):
+            from .phosphorus import PCgro
+
+            self.phosphorus = PCgro(s, setup)
         self.opstress = opstress.OpStress()
         # OPSTRESS in the phase-aware driver accepts a PlStresType record.
         self.plantstres = None
@@ -145,7 +155,7 @@ class Crgro:
         self.pest_output = {}
 
     def carry_over(self, old: "Crgro", season: bool = False) -> None:
-        """Preserve only the seed respiration coefficient across a DSSAT batch.
+        """Preserve the CROPGRO variables retained between DSSAT runs.
 
         GROW initializes CPFSD1 using the previous SDPROR saved by CROPGRO.
         There is no RUNINIT between seasons of a multi-season treatment.
@@ -154,12 +164,29 @@ class Crgro:
             old.state.grow.cpfsd1 if season else seed_cost(self.state, old.state.sdpror)
         )
 
+        # CROPGRO saves these variables across RUNINIT and SEASINIT.
+        # POTCAR and POTLIP still enter the daily cost of seed growth (AGRSD2)
+        # until DEMAND calls SDCOMP on the day after NR2.
+        for name in (
+            "wtnew",
+            "rnitp",
+            "xfrt",
+            "grrat1",
+            "crussh",
+            "gdmsd",
+            "cdmrep",
+            "sdnpl",
+            "ndmold",
+            "potcar",
+            "potlip",
+        ):
+            setattr(self.state, name, getattr(old.state, name))
+
     def _soil(self) -> None:
         s, soil = self.state, self.setup.soilprop
         s.nlayr = soil.nlayr
-        s.dlayr, s.ds, s.dul = soil.dlayr, soil.ds, soil.dul
-        s.ll, s.sat, s.wr = soil.ll, soil.sat, soil.wr
-        s.kg2ppm = soil.kg2ppm
+        for field in ("dlayr", "ds", "dul", "ll", "sat", "wr", "kg2ppm"):
+            setattr(s, field, list(map(single, getattr(soil, field))))
 
     def _stages(self) -> None:
         s, phen = self.state, self.phenology
@@ -195,26 +222,38 @@ class Crgro:
         self._soil()
         s, w = self.state, day.weather
         s.yrdoy, s.das, s.yrend = day.yrdoy, day.das, day.yrend
-        s.eop, s.trwup = day.eop, day.trwup
-        s.dayl, s.tmin, s.tavg, s.tday = w.dayl, w.tmin, w.tavg, w.tday
-        s.par, s.co2, s.ozon7 = w.par, w.co2, getattr(w, "ozon7", -99.0)
-        s.tgro, s.tgroav = day.tgro, day.tgroav
+        s.eop, s.trwup = single(day.eop), single(day.trwup)
+        s.dayl, s.tmin, s.tavg, s.tday = (
+            single(w.dayl),
+            single(w.tmin),
+            single(w.tavg),
+            single(w.tday),
+        )
+        s.par, s.co2, s.ozon7 = single(w.par), single(w.co2), single(getattr(w, "ozon7", -99.0))
+        s.tgro, s.tgroav = list(map(single, day.tgro)), single(day.tgroav)
         s.senesce_reswt = [0.0] * (NL + 1)
         s.senesce_rese = [0.0] * (NL + 1)
         s.senesce_reslig = [0.0] * (NL + 1)
         if s.yrdoy > s.yremrg > 0 and s.iswwat == "Y":
             s.swfac = s.turfac = 1.0
-            if s.eop > 0.001:
-                ep1 = s.eop * 0.1
-                if s.trwup / ep1 < s.rwuep1:
-                    s.turfac = (1.0 / s.rwuep1) * s.trwup / ep1
+            if s.eop > single(0.001):
+                ep1 = single(s.eop * single(0.1))
+                if single(s.trwup / ep1) < s.rwuep1:
+                    s.turfac = single(single(single(1.0 / s.rwuep1) * s.trwup) / ep1)
                 if ep1 >= s.trwup:
-                    s.swfac = s.trwup / ep1
+                    s.swfac = single(s.trwup / ep1)
         layers = []
         if s.das < s.nveg0:
             for i in range(1, s.nlayr + 1):
                 layers.append(
-                    SeedbedLayer(s.dlayr[i], s.ll[i], s.dul[i], s.sat[i], day.st[i], day.sw[i])
+                    SeedbedLayer(
+                        s.dlayr[i],
+                        s.ll[i],
+                        s.dul[i],
+                        s.sat[i],
+                        single(day.st[i]),
+                        single(day.sw[i]),
+                    )
                 )
         self.phenology.rate(
             s.das,
@@ -231,24 +270,34 @@ class Crgro:
         if s.pest is not None:
             s.pest.rate(s)
         if s.das > s.nveg0:
-            s.pg, s.agefac = day.pg, day.agefac
+            if self.photo is None:
+                s.pg, s.agefac = single(day.pg), single(day.agefac)
+            else:
+                self.photo.rate(s, self.setup.soilprop.slpf)
 
     def integr(self, day: "PlantDay") -> None:
         """Integrate phenology, initialize emerging plants and allocate carbon and nitrogen."""
+        # SOILDYN can replace the layer arrays after RATE. CROPGRO reads
+        # SOILPROP on every entry, before emergence and the N and C balances.
+        self._soil()
         s = self.state
         s.yrend = day.yrend
-        s.st, s.sw, s.nh4, s.no3 = day.st, day.sw, day.nh4, day.no3
+        s.st, s.sw, s.nh4, s.no3 = (
+            list(map(single, a)) if a else a for a in (day.st, day.sw, day.nh4, day.no3)
+        )
         self.phenology.integrate(s.das, s.yrdoy, turfac=s.turfac, xpod=s.xpod)
         self._stages()
         if s.das == s.nveg0:
             for routine in (grow, roots, demand, pods, veggr):
                 routine(s, EMERG)
-        balance(s)
+            if self.phosphorus is not None:
+                self.phosphorus.emerg(s)
+        balance(s, self.phosphorus, day.spi_avail)
         self.phenology.stages.mdate = s.mdate
         self.phenology.stages.cropstatus = s.cropstatus
 
-    def output(self, day: "PlantDay") -> tuple[dict[str, float], dict[str, float]]:
-        """Report daily dry matter, carbon and nitrogen from Opgrow.for."""
+    def output(self, day: "PlantDay") -> tuple[dict[str, float] | None, dict[str, float] | None]:
+        """Accumulate daily stresses and emit OPGROW records on its reporting dates."""
         from cropsimpy.core.dates import timdif
         from cropsimpy.core.fortran import nint
 
@@ -256,8 +305,12 @@ class Crgro:
         s.yrend = day.yrend
         if s.yrdoy == s.yrend:
             s.stgdoy[16] = s.yrend
-        if s.pest is not None:
-            self.pest_output = s.pest.output(s)
+        if self.phosphorus is not None:
+            self.phosphorus.output(s, self.setup.frop)
+        interval = s.das % self.setup.frop == 0
+        # OPPEST only writes on the regular interval. OPGROW also writes
+        # on planting and maturity, even if they fall between intervals.
+        self.pest_output = s.pest.output(s) if s.pest is not None and interval else {}
         active = s.yrplt <= s.yrdoy <= s.stgdoy[16]
         ps = self.plantstres
         if ps is not None:
@@ -270,11 +323,11 @@ class Crgro:
         self.opstress.output(
             active if ps is None else ps,
             w.tmax,
-            w.tmin,
+            single(w.tmin),
             w.rain,
-            w.dayl,
+            single(w.dayl),
             w.srad,
-            w.co2,
+            single(w.co2),
             day.et,
             day.ep,
             day.eo,
@@ -283,103 +336,113 @@ class Crgro:
         year, doy = divmod(s.yrdoy, 1000)
         dap = max(0, timdif(s.yrplt, s.yrdoy))
         date = {"YEAR": year, "DOY": doy, "DAS": s.das, "DAP": dap if dap <= s.das else 0}
-        self.cumulative[0] += s.senesce_reswt[0]
-        self.cumulative[2] += s.senesce_rese[0]
+        self.cumulative[0] = single(self.cumulative[0] + s.senesce_reswt[0])
+        self.cumulative[2] = single(self.cumulative[2] + s.senesce_rese[0])
         for l in range(1, s.nlayr + 1):
-            self.cumulative[1] += s.senesce_reswt[l]
-            self.cumulative[3] += s.senesce_rese[l]
+            self.cumulative[1] = single(self.cumulative[1] + s.senesce_reswt[l])
+            self.cumulative[3] = single(self.cumulative[3] + s.senesce_rese[l])
         # Even when printed every third day, DSSAT averages stress over all
         # days since the last record, including the planting and maturity days.
         stress = (
-            1 - s.swfac,
-            1 - s.turfac,
-            1 - s.nstres,
-            1 - s.pstres1,
-            1 - s.pstres2,
-            1 - s.kstres,
+            single(1 - s.swfac),
+            single(1 - s.turfac),
+            single(1 - s.nstres),
+            single(1 - s.pstres1),
+            single(1 - s.pstres2),
+            single(1 - s.kstres),
             s.satfac,
         )
         self.count += 1
         for i, v in enumerate(stress):
-            self.stresses[i] += v
+            self.stresses[i] = single(self.stresses[i] + v)
+        if not interval and s.yrdoy not in (s.yrplt, s.mdate):
+            self.plant_c = {}
+            return None, None
         means = dict(
             zip(
                 ("WSPD", "WSGD", "NSTD", "PST1A", "PST2A", "KSTD", "EWSD"),
-                (x / self.count for x in self.stresses),
+                (single(x / self.count) for x in self.stresses),
                 strict=True,
             )
         )
-        if s.das % self.setup.frop == 0 or s.yrdoy in (s.yrplt, s.mdate):
-            self.stresses = [0.0] * 7
-            self.count = 0
+        self.stresses = [0.0] * 7
+        self.count = 0
         growth = {
             **date,
             "L#SD": s.vstage,
             "GSTD": s.rstage,
             "LAID": s.xlai,
-            "LWAD": nint(s.wtlf * 10),
-            "SWAD": nint(s.stmwt * 10),
-            "GWAD": nint(s.sdwt * 10),
-            "RWAD": nint(s.rtwt * 10),
-            "VWAD": nint(s.wtlf * 10 + s.stmwt * 10),
-            "CWAD": nint(s.topwt * 10),
+            "LWAD": nint(single(s.wtlf * 10)),
+            "SWAD": nint(single(s.stmwt * 10)),
+            "GWAD": nint(single(s.sdwt * 10)),
+            "RWAD": nint(single(s.rtwt * 10)),
+            "VWAD": nint(single(single(s.wtlf * 10) + single(s.stmwt * 10))),
+            "CWAD": nint(single(s.topwt * 10)),
             "G#AD": nint(s.seedno),
-            "GWGD": s.sdwt / s.seedno * 1000 if s.seedno > 1e-4 else 0.0,
-            "HIAD": s.sdwt / s.topwt if s.topwt > 1e-4 and s.sdwt >= 1e-4 else 0.0,
-            "PWAD": nint(s.podwt * 10),
+            "GWGD": single(single(s.sdwt / s.seedno) * 1000) if s.seedno > single(0.0001) else 0.0,
+            "HIAD": single(s.sdwt / s.topwt)
+            if s.topwt > single(0.0001) and s.sdwt >= single(0.0001)
+            else 0.0,
+            "PWAD": nint(single(s.podwt * 10)),
             "P#AD": nint(s.podno),
             **means,
             "LN%D": s.pcnl,
-            "SH%D": min(s.sdwt * 100 / s.podwt, 99.99) if s.podwt > 0.1 else 0.0,
-            "HIPD": s.podwt / s.topwt if s.topwt > 1e-4 and s.podwt >= 1e-4 else 0.0,
+            "SH%D": min(single(single(s.sdwt * 100) / s.podwt), single(99.99))
+            if s.podwt > single(0.1)
+            else 0.0,
+            "HIPD": single(s.podwt / s.topwt)
+            if s.topwt > single(0.0001) and s.podwt >= single(0.0001)
+            else 0.0,
             "PWDD": 0,
-            "PWTD": nint(s.podwt * 10),
+            "PWTD": nint(single(s.podwt * 10)),
             "SLAD": s.sla,
             "CHTD": s.canht,
             "CWID": s.canwh,
-            "NWAD": s.dwnod * 10,
-            "RDPD": s.rtdep / 100,
+            "NWAD": single(s.dwnod * 10),
+            "RDPD": single(s.rtdep / 100),
             "RLAD": nint(s.trlv),
             **{f"RL{i}D": s.rlv[i] for i in range(1, min(10, max(4, s.nlayr)) + 1)},
             "SNW0C": nint(self.cumulative[0]),
             "SNW1C": nint(self.cumulative[1]),
         }
-        nveg = s.wtnlf + s.wtnst
-        npod = s.wtncan - nveg if s.podwt > 1e-4 else 0.0
+        nveg = single(s.wtnlf + s.wtnst)
+        npod = single(s.wtncan - nveg) if s.podwt > single(0.0001) else 0.0
         nitrogen = {
             **date,
-            "CNAD": s.wtncan * 10,
-            "GNAD": s.wtnsd * 10,
-            "VNAD": nveg * 10,
+            "CNAD": single(s.wtncan * 10),
+            "GNAD": single(s.wtnsd * 10),
+            "VNAD": single(nveg * 10),
             "GN%D": s.pcnsd,
-            "VN%D": nveg / (s.wtlf + s.stmwt) * 100 if s.wtlf + s.stmwt > 1e-4 else 0.0,
-            "NFXC": s.wtnfx * 10,
-            "NUPC": s.wtnup * 10,
-            "LNAD": s.wtnlf * 10,
-            "SNAD": s.wtnst * 10,
+            "VN%D": single(single(nveg / single(s.wtlf + s.stmwt)) * 100)
+            if single(s.wtlf + s.stmwt) > single(0.0001)
+            else 0.0,
+            "NFXC": single(s.wtnfx * 10),
+            "NUPC": single(s.wtnup * 10),
+            "LNAD": single(s.wtnlf * 10),
+            "SNAD": single(s.wtnst * 10),
             "LN%D": s.pcnl,
             "SN%D": s.pcnst,
             "SHND": s.pcnsh,
             "RN%D": s.pcnrt,
-            "NFXD": s.nfixn * 10,
+            "NFXD": single(s.nfixn * 10),
             "SNN0C": self.cumulative[2],
             "SNN1C": self.cumulative[3],
-            "RNAD": s.wtnrt * 10,
-            "SHNAD": s.wtnsh * 10,
-            "FRN%D": npod / s.podwt * 100 if s.podwt > 1e-4 else 0.0,
-            "FRNAD": npod * 10,
+            "RNAD": single(s.wtnrt * 10),
+            "SHNAD": single(s.wtnsh * 10),
+            "FRN%D": single(single(npod / s.podwt) * 100) if s.podwt > single(0.0001) else 0.0,
+            "FRNAD": single(npod * 10),
         }
         self.plant_c = {
             **date,
-            "TWAD": nint(s.totwt * 10),
+            "TWAD": nint(single(s.totwt * 10)),
             "PHAD": s.pg,
             "CMAD": s.cminea,
             "CGRD": s.growth,
             "GRAD": s.grwres,
             "MRAD": s.mainr,
-            "CHAD": s.cadlf + s.cadst,
-            "CL%D": s.rhol * 100,
-            "CS%D": s.rhos * 100,
+            "CHAD": single(s.cadlf + s.cadst),
+            "CL%D": single(s.rhol * 100),
+            "CS%D": single(s.rhos * 100),
             "TGNN": s.tgro[12],
             "TGAV": s.tgroav,
             "GN%D": s.pcnsd,
@@ -401,20 +464,22 @@ class Crgro:
             "MDAT": s.yrnr7,
             "HDAT": yrdoy,
             "DWAP": s.sdrate,
-            "CWAM": s.topwt * 10,
-            "HWAM": s.sdwt * 10,
-            "HWAH": s.sdwt * product * 10,
-            "BWAH": (s.topwt - s.podwt) * byproduct * 10,
-            "HWUM": s.sdwt / s.seedno if s.seedno > 1e-4 else 0.0,
+            "CWAM": single(s.topwt * 10),
+            "HWAM": single(s.sdwt * 10),
+            "HWAH": single(single(s.sdwt * product) * 10),
+            "BWAH": single(single(single(s.topwt - s.podwt) * byproduct) * 10),
+            "HWUM": single(s.sdwt / s.seedno) if s.seedno > single(0.0001) else 0.0,
             "H#AM": s.seedno,
-            "H#UM": s.seedno / s.podno if s.podno > 1e-4 else 0.0,
-            "NFXM": s.wtnfx * 10,
-            "NUCM": s.wtnup * 10,
-            "CNAM": s.wtncan * 10,
-            "GNAM": s.wtnsd * 10,
-            "PWAM": s.podwt * 10,
+            "H#UM": single(s.seedno / s.podno) if s.podno > single(0.0001) else 0.0,
+            "NFXM": single(s.wtnfx * 10),
+            "NUCM": single(s.wtnup * 10),
+            "CNAM": single(s.wtncan * 10),
+            "GNAM": single(s.wtnsd * 10),
+            "PWAM": single(s.podwt * 10),
             "LAIX": s.laimx,
-            "HIAM": s.sdwt / s.topwt if s.topwt > 1e-4 and s.sdwt >= 1e-4 else 0.0,
+            "HIAM": single(s.sdwt / s.topwt)
+            if s.topwt > single(0.0001) and s.sdwt >= single(0.0001)
+            else 0.0,
             "EYLDH": -99.0,
             "CRST": s.cropstatus,
         }

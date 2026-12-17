@@ -4,8 +4,8 @@ See `cropsimpy.soil.century` for what the model does. `Century` has the interfac
 module, `cropsimpy.soil.organic.SoilOrg`, so that the driver, the inorganic N, the soil
 dynamics, the methane and the balances use either.
 
-The element arrays hold nitrogen only (``N_ELEMS`` is 0 without the nitrogen balance and 1 with
-it): phosphorus is not simulated yet. Arrays keep their Fortran indices: index 0 is the soil
+The arrays with suffix ``_p`` hold phosphorus, with one stable pool for SOM2 and SOM3.
+Arrays keep their Fortran indices: index 0 is the soil
 surface and layer 1 is the top layer.
 
 Fortran source: ``Soil/CENTURY_OrganicMatter/CENTURY.for`` (``CENTURY``),
@@ -21,6 +21,8 @@ from cropsimpy.core.control import Control
 from cropsimpy.core.dates import incyd
 from cropsimpy.core.fortran import NL, f_fmt, i_fmt, single, single_buffer
 from cropsimpy.core.messages import warning
+from cropsimpy.core.precision import crop_real, soil_kernel
+from cropsimpy.core.precision import rounded as r32
 from cropsimpy.management.experiment import InitialConditions
 from cropsimpy.soil.century.decomposition import (
     ce_ratio_c,
@@ -29,7 +31,7 @@ from cropsimpy.soil.century.decomposition import (
     litdec_c,
     somdec_c,
 )
-from cropsimpy.soil.century.init import CnpInitSaved, soilcnpinit_c
+from cropsimpy.soil.century.init import CnpInitSaved, profile_carbon, soilcnpinit_c
 from cropsimpy.soil.century.parameters import SomFix, somfix
 from cropsimpy.soil.century.residues import RPlace, SenesAdd, incorpor_c
 from cropsimpy.soil.mulch import Mulch, mulchlayer
@@ -39,6 +41,7 @@ if TYPE_CHECKING:
     from cropsimpy.management.residue import OMAData
     from cropsimpy.management.tillage import TillVals
     from cropsimpy.soil.soildyn import SoilProp
+    from cropsimpy.soil.soilpi_init import HedleyFractions
 
 SRFC = 0
 SOIL = 1
@@ -51,11 +54,12 @@ _SUM = single_buffer()  # TSOMLIT_C's sums, in single precision
 
 @dataclass
 class Residues:
-    """A ``ResidueType`` of DSSAT-CSM: dry matter, lignin and N by layer (index 0 the surface)."""
+    """A ``ResidueType`` of DSSAT-CSM: dry matter, lignin, N and P by layer (index 0 the surface)."""
 
     reswt: list[float] = field(default_factory=lambda: [0.0] * (NL + 1))  # kg/ha
     reslig: list[float] = field(default_factory=lambda: [0.0] * (NL + 1))  # kg/ha
     rese: list[float] = field(default_factory=lambda: [0.0] * (NL + 1))  # kg N/ha
+    resp: list[float] = field(default_factory=lambda: [0.0] * (NL + 1))  # kg P/ha
 
 
 @dataclass
@@ -95,6 +99,8 @@ class Century:
         memory: CenturyMemory | None = None,
         nh4i: Sequence[float] = (),
         no3i: Sequence[float] = (),
+        iswpho: str = "N",
+        hedley: "HedleyFractions | None" = None,
     ) -> None:
         self.soilprop = soilprop
         self.crop = crop
@@ -104,7 +110,17 @@ class Century:
         self.control = control if control is not None else Control()
         self.field_history = field_history
         self.memory = memory if memory is not None else CenturyMemory()
-        self.n_elems = 1 if iswnit == "Y" else 0
+        self.iswpho = iswpho
+        self.hedley = hedley
+        self.n_elems = (2 if iswpho in ("Y", "H") else 1) if iswnit == "Y" else 0
+        self.sensum = self.cumsenp = 0.0
+        self.tlite_p = self.tsome_p = self.tsom1e_p = self.tsom23e_p = 0.0
+        self.tmetabe_p = self.tstruce_p = 0.0
+        for name in (
+            "metabe struce som1e som23e lite ssome somlite accmnr aminrl ces1 ces23 ces23l "
+            "dltmetabe dltstruce dltsom1e dltsom23e imm mnr"
+        ).split():
+            setattr(self, name + "_p", _zeros())
         # The initial ammonium and nitrate of the layers, mg/kg, as the input module wrote them
         self.nh4i = list(nh4i) if nh4i else _zeros()
         self.no3i = list(no3i) if no3i else _zeros()
@@ -150,6 +166,9 @@ class Century:
         self.tlitc = self.tlite = 0.0
         self.tmetabc = self.tmetabe = 0.0
         self.tstrucc = self.tstruce = 0.0
+        # TSOMC is a reporting stock. If initial organic C was estimated,
+        # integrate the same daily fluxes with SOILDYN's REAL starting values.
+        self.stock_pools: tuple[list[float], ...] | None = None
         self.tsomc = self.tsome = 0.0
         self.tsom1c = self.tsom1e = 0.0
         self.tsom2c = self.tsom2e = 0.0
@@ -217,7 +236,7 @@ class Century:
     @property
     def cumsenwt(self) -> float:
         """Dry matter shed by the crop since the start of the season, kg/ha."""
-        return self.senesadd.senessumc / 0.40
+        return r32(self.senesadd.senessumc / r32(0.40))
 
     @property
     def cumsenn(self) -> float:
@@ -227,6 +246,10 @@ class Century:
     @property
     def harvres_n(self) -> list[float]:
         return self.harvres.rese
+
+    @property
+    def harvres_p(self) -> list[float]:
+        return self.harvres.resp
 
     def runinit_sequence(self, crop: str, iswnit: str) -> None:
         """Start a run of a sequence after the first (``RUNINIT``, run mode ``Q`` or ``F``).
@@ -254,19 +277,28 @@ class Century:
         ).split():
             setattr(self, name, _zeros())
         self.accco2 = [0.0, 0.0]
+        self.sensum = self.cumsenp = 0.0
+        if r32(self.n_elems) > 1:
+            self._zero_p_changes()
 
+        self.stock_factor = [1.0] * (NL + 1)
+        if crop_real() and (r32(run) == 1 or rnmode not in ("Q", "F")):
+            # SOILDYN estimates missing organic C in REAL. The same mass initializes
+            # the nutrient pools and the reported stock. Keep carry-over pools intact.
+            for layer, value in self.soilprop.estimated_oc_real.items():
+                self.soilprop.oc[layer] = value
         soilcnpinit_c(self, mulch)
         self.round_pools()
         self.tsomlit_c(mulch)
 
         # SOMLIT1.OUT, with a verbosity of A or D: the first call in the first run only
         self.somlit1 = []
-        if self.idetl in ("A", "D") and run == 1:
+        if self.idetl in ("A", "D") and r32(run) == 1:
             self.somlit1.append(self.somlitprint_seasinit())
 
         self.senesadd.seasinit(self.crop)
 
-        if run == 1 or rnmode not in ("Q", "F"):
+        if r32(run) == 1 or rnmode not in ("Q", "F"):
             self.disturbdepthmax = 0.0
             self.disturbnum = 0
             self.disturbendmax = 0
@@ -281,21 +313,26 @@ class Century:
             self.disturbend = [0] * len(dend)
             self.disturbdepth = [0.0] * len(ddep)
             for i in range(1, dnum + 1):
-                if dend[i] > yrdoy:
-                    self.disturbnum = self.disturbnum + 1
+                if r32(dend[i]) > r32(yrdoy):
+                    self.disturbnum = r32(r32(self.disturbnum) + 1)
                     self.disturbend[self.disturbnum] = dend[i]
                     self.disturbdepth[self.disturbnum] = ddep[i]
 
         for layer in range(nlayr + 1):
-            self.metabc[layer] = self.metabc[layer] + self.dltmetabc[layer]
-            self.strucc[layer] = self.strucc[layer] + self.dltstrucc[layer]
-            self.ligc[layer] = min(self.ligc[layer] + self.dltligc[layer], self.strucc[layer])
-            if self.n_elems >= 1:
-                self.metabe[layer] = self.metabe[layer] + self.dltmetabe[layer]
-                self.struce[layer] = self.struce[layer] + self.dltstruce[layer]
-            if run == 1 or rnmode not in ("Q", "F"):
-                if self.strucc[layer] > 0.001:
-                    self.frlstr[layer] = self.ligc[layer] / self.strucc[layer]
+            self.metabc[layer] = r32(r32(self.metabc[layer]) + r32(self.dltmetabc[layer]))
+            self.strucc[layer] = r32(r32(self.strucc[layer]) + r32(self.dltstrucc[layer]))
+            self.ligc[layer] = r32(
+                min(r32(r32(self.ligc[layer]) + r32(self.dltligc[layer])), r32(self.strucc[layer]))
+            )
+            if r32(self.n_elems) >= 1:
+                self.metabe[layer] = r32(r32(self.metabe[layer]) + r32(self.dltmetabe[layer]))
+                self.struce[layer] = r32(r32(self.struce[layer]) + r32(self.dltstruce[layer]))
+            if r32(self.n_elems) > 1:
+                self.metabe_p[layer] = r32(r32(self.metabe_p[layer]) + r32(self.dltmetabe_p[layer]))
+                self.struce_p[layer] = r32(r32(self.struce_p[layer]) + r32(self.dltstruce_p[layer]))
+            if r32(run) == 1 or rnmode not in ("Q", "F"):
+                if r32(self.strucc[layer]) > r32(0.001):
+                    self.frlstr[layer] = r32(r32(self.ligc[layer]) / r32(self.strucc[layer]))
                 else:
                     self.frlstr[layer] = 0.0
 
@@ -304,6 +341,15 @@ class Century:
         if self.idetl in ("A", "D"):
             self.somlit1.append(self.somlitprint_seasinit())
 
+    def _zero_p_changes(self) -> None:
+        self.imm_p = _zeros()
+        self.mnr_p = _zeros()
+        self.dltmetabe_p = _zeros()
+        self.dltstruce_p = _zeros()
+        self.dltsom1e_p = _zeros()
+        self.dltsom23e_p = _zeros()
+
+    @soil_kernel
     def rate(
         self,
         senwt: Sequence[float],
@@ -319,6 +365,8 @@ class Century:
         flood: float = 0.0,
         algfon: float = 0.0,
         senlig: Sequence[float] = (),
+        senp: Sequence[float] | None = None,
+        spi_labile: Sequence[float] | None = None,
     ) -> None:
         """Compute today's flows and changes of the pools (``RATE``, before ``MethaneDynamics``).
 
@@ -355,11 +403,14 @@ class Century:
         self.dltstruce = _zeros()
 
         self.dltmetabe[1] = algfon
+        if r32(n_elems) > 1:
+            self._zero_p_changes()
+            self.aminrl_p = list(spi_labile) if spi_labile is not None else _zeros()
 
         for layer in range(1, nlayr + 1):
-            self.aminrl[layer] = (no3[layer] + nh4[layer]) / kg2ppm[layer]
+            self.aminrl[layer] = r32(r32(r32(no3[layer]) + r32(nh4[layer])) / r32(kg2ppm[layer]))
 
-        if omadata is not None and yrdoy == omadata.resdat:
+        if omadata is not None and r32(yrdoy) == r32(omadata.resdat):
             self.rplace.rate(self, omadata, mulch)
             # OMAData % ResDepth is an integer: the depth is truncated.
             resdepth = float(int(omadata.resdepth))
@@ -370,20 +421,20 @@ class Century:
 
         if not senlig:
             senlig = _zeros()
-        self.senesadd.rate(self, self.crop, senwt, senlig, sene, mulch)
+        self.senesadd.rate(self, self.crop, senwt, senlig, sene, mulch, senp)
 
-        if tillvals is not None and yrdoy == tillvals.tildate:
+        if tillvals is not None and r32(yrdoy) == r32(tillvals.tildate):
             tildep = tillvals.tildep
             tillmixperc = tillvals.tilresinc
         else:
             tildep = 0.0
             tillmixperc = 0.0
 
-        mixdep = max(tildep, resdepth)
-        mixpct = max(tillmixperc, resmixperc)
-        if mixdep > 1.0e-3:
-            self.disturbnum = self.disturbnum + 1
-            while len(self.disturbend) <= self.disturbnum:
+        mixdep = r32(max(r32(tildep), r32(resdepth)))
+        mixpct = r32(max(r32(tillmixperc), r32(resmixperc)))
+        if r32(mixdep) > r32(0.001):
+            self.disturbnum = r32(r32(self.disturbnum) + 1)
+            while len(self.disturbend) <= r32(self.disturbnum):
                 self.disturbend.append(0)
                 self.disturbdepth.append(0.0)
             self.disturbend[self.disturbnum] = incyd(yrdoy, 30)
@@ -392,37 +443,54 @@ class Century:
             incorpor_c(self, mixdep, mixpct)
 
             memory = s.mixing
+            if self.stock_pools is not None:
+                changes = self.dltsom1c, self.dltsom2c, self.dltsom3c
+                # SoilMix clears its changes. Keep the model's changes for the calls below.
+                for stock, change in zip(self.stock_pools, changes, strict=True):
+                    soilmix(stock, change.copy(), 1, dlayr, mixpct, nlayr, mixdep, memory)
+                    for layer in range(1, nlayr + 1):
+                        stock[layer] = single(stock[layer])
             soilmix(self.som1c, self.dltsom1c, 0, dlayr, mixpct, nlayr, mixdep, memory)
             soilmix(self.som2c, self.dltsom2c, 1, dlayr, mixpct, nlayr, mixdep, memory)
             soilmix(self.som3c, self.dltsom3c, 1, dlayr, mixpct, nlayr, mixdep, memory)
             soilmix(self.metabc, self.dltmetabc, 0, dlayr, mixpct, nlayr, mixdep, memory)
             soilmix(self.strucc, self.dltstrucc, 0, dlayr, mixpct, nlayr, mixdep, memory)
             soilmix(self.ligc, self.dltligc, 0, dlayr, mixpct, nlayr, mixdep, memory)
-            if n_elems >= 1:
+            if r32(n_elems) >= 1:
                 soilmix(self.som1e, self.dltsom1e, 0, dlayr, mixpct, nlayr, mixdep, memory)
                 soilmix(self.som2e, self.dltsom2e, 1, dlayr, mixpct, nlayr, mixdep, memory)
                 soilmix(self.som3e, self.dltsom3e, 1, dlayr, mixpct, nlayr, mixdep, memory)
                 soilmix(self.metabe, self.dltmetabe, 0, dlayr, mixpct, nlayr, mixdep, memory)
                 soilmix(self.struce, self.dltstruce, 0, dlayr, mixpct, nlayr, mixdep, memory)
+            if r32(n_elems) > 1:
+                for pool, delta, start in (
+                    (self.som1e_p, self.dltsom1e_p, 0),
+                    (self.som23e_p, self.dltsom23e_p, 1),
+                    (self.metabe_p, self.dltmetabe_p, 0),
+                    (self.struce_p, self.dltstruce_p, 0),
+                ):
+                    soilmix(pool, delta, start, dlayr, mixpct, nlayr, mixdep, memory)
             self.round_pools()
 
         for i in range(1, self.disturbnum + 1):
-            if yrdoy <= self.disturbend[i]:
-                self.disturbdepthmax = max(self.disturbdepthmax, self.disturbdepth[i])
-                self.disturbendmax = max(self.disturbendmax, self.disturbend[i])
-            elif yrdoy > self.disturbend[i] and self.disturbend[i] != 0:
+            if r32(yrdoy) <= r32(self.disturbend[i]):
+                self.disturbdepthmax = r32(
+                    max(r32(self.disturbdepthmax), r32(self.disturbdepth[i]))
+                )
+                self.disturbendmax = r32(max(r32(self.disturbendmax), r32(self.disturbend[i])))
+            elif r32(yrdoy) > r32(self.disturbend[i]) and r32(self.disturbend[i]) != 0:
                 self.disturbdepthmax = 0.0
-            elif self.disturbend[i] == 0:
+            elif r32(self.disturbend[i]) == 0:
                 break
 
         for layer in range(nlayr + 1):
-            if yrdoy <= self.disturbendmax:
-                if layer == SRFC:
+            if r32(yrdoy) <= r32(self.disturbendmax):
+                if r32(layer) == r32(SRFC):
                     self.depth = 0.0
                     self.docult[SRFC] = True
                 else:
-                    self.depth = self.depth + dlayr[layer]
-                    self.docult[layer] = self.depth <= self.disturbdepthmax
+                    self.depth = r32(r32(self.depth) + r32(dlayr[layer]))
+                    self.docult[layer] = r32(self.depth) <= r32(self.disturbdepthmax)
             else:
                 self.docult[layer] = False
 
@@ -433,26 +501,32 @@ class Century:
             somdec_c(self, layer)
 
         immoblimit_c(self)
-
         self.ncheck_rate()
 
         newco2 = self.newco2
-        newco2[SRFC] = (
-            self.co2fmet[SRFC]
-            + self.co2fstr[SRFC][LIG]
-            + self.co2fstr[SRFC][NONLIG]
-            + self.co2fs1[SRFC]
+        newco2[SRFC] = r32(
+            r32(
+                r32(r32(self.co2fmet[SRFC]) + r32(self.co2fstr[SRFC][LIG]))
+                + r32(self.co2fstr[SRFC][NONLIG])
+            )
+            + r32(self.co2fs1[SRFC])
         )
         for layer in range(1, nlayr + 1):
-            newco2[layer] = (
-                self.co2fmet[layer]
-                + self.co2fstr[layer][LIG]
-                + self.co2fstr[layer][NONLIG]
-                + self.co2fs1[layer]
-                + self.co2fs2[layer]
-                + self.co2fs3[layer]
+            newco2[layer] = r32(
+                r32(
+                    r32(
+                        r32(
+                            r32(r32(self.co2fmet[layer]) + r32(self.co2fstr[layer][LIG]))
+                            + r32(self.co2fstr[layer][NONLIG])
+                        )
+                        + r32(self.co2fs1[layer])
+                    )
+                    + r32(self.co2fs2[layer])
+                )
+                + r32(self.co2fs3[layer])
             )
 
+    @soil_kernel
     def integr(self, mulch: Mulch) -> None:
         """Integrate today's changes (``INTEGR``, before ``MethaneDynamics``)."""
         if self.iswwat == "N":
@@ -464,55 +538,100 @@ class Century:
         # daily change of the total carbon of the soil organic matter) follow their last bits.
         f = single
         for layer in range(nlayr + 1):
-            self.metabc[layer] = f(self.metabc[layer] + self.dltmetabc[layer])
-            self.strucc[layer] = f(self.strucc[layer] + self.dltstrucc[layer])
-            self.ligc[layer] = min(f(self.ligc[layer] + self.dltligc[layer]), self.strucc[layer])
-            self.som1c[layer] = f(self.som1c[layer] + self.dltsom1c[layer])
+            self.metabc[layer] = f(r32(r32(self.metabc[layer]) + r32(self.dltmetabc[layer])))
+            self.strucc[layer] = f(r32(r32(self.strucc[layer]) + r32(self.dltstrucc[layer])))
+            self.ligc[layer] = r32(
+                min(
+                    r32(f(r32(r32(self.ligc[layer]) + r32(self.dltligc[layer])))),
+                    r32(self.strucc[layer]),
+                )
+            )
+            self.som1c[layer] = f(r32(r32(self.som1c[layer]) + r32(self.dltsom1c[layer])))
 
-            if layer != SRFC:
-                self.som2c[layer] = f(self.som2c[layer] + self.dltsom2c[layer])
-                self.som3c[layer] = f(self.som3c[layer] + self.dltsom3c[layer])
-                self.som23c[layer] = f(self.som23c[layer] + self.dltsom23c[layer])
+            if r32(layer) != r32(SRFC):
+                self.som2c[layer] = f(r32(r32(self.som2c[layer]) + r32(self.dltsom2c[layer])))
+                self.som3c[layer] = f(r32(r32(self.som3c[layer]) + r32(self.dltsom3c[layer])))
+                self.som23c[layer] = f(r32(r32(self.som23c[layer]) + r32(self.dltsom23c[layer])))
                 # The lignin fraction of the surface is that of the start of the season.
-                if self.strucc[layer] > 0.0001:
-                    self.frlstr[layer] = self.ligc[layer] / self.strucc[layer]
+                if r32(self.strucc[layer]) > r32(0.0001):
+                    self.frlstr[layer] = r32(r32(self.ligc[layer]) / r32(self.strucc[layer]))
                 else:
                     self.frlstr[layer] = 0.0
 
-            if n_elems >= 1:
-                self.metabe[layer] = f(self.metabe[layer] + self.dltmetabe[layer])
-                self.struce[layer] = f(self.struce[layer] + self.dltstruce[layer])
-                self.som1e[layer] = f(self.som1e[layer] + self.dltsom1e[layer])
-                if layer != SRFC:
-                    self.som2e[layer] = f(self.som2e[layer] + self.dltsom2e[layer])
-                    self.som3e[layer] = f(self.som3e[layer] + self.dltsom3e[layer])
+            if r32(n_elems) >= 1:
+                self.metabe[layer] = f(r32(r32(self.metabe[layer]) + r32(self.dltmetabe[layer])))
+                self.struce[layer] = f(r32(r32(self.struce[layer]) + r32(self.dltstruce[layer])))
+                self.som1e[layer] = f(r32(r32(self.som1e[layer]) + r32(self.dltsom1e[layer])))
+                if r32(layer) != r32(SRFC):
+                    self.som2e[layer] = f(r32(r32(self.som2e[layer]) + r32(self.dltsom2e[layer])))
+                    self.som3e[layer] = f(r32(r32(self.som3e[layer]) + r32(self.dltsom3e[layer])))
+
+            if r32(n_elems) > 1:
+                self.metabe_p[layer] = f(
+                    r32(r32(self.metabe_p[layer]) + r32(self.dltmetabe_p[layer]))
+                )
+                self.struce_p[layer] = f(
+                    r32(r32(self.struce_p[layer]) + r32(self.dltstruce_p[layer]))
+                )
+                self.som1e_p[layer] = f(r32(r32(self.som1e_p[layer]) + r32(self.dltsom1e_p[layer])))
+                if layer:
+                    self.som23e_p[layer] = f(
+                        r32(r32(self.som23e_p[layer]) + r32(self.dltsom23e_p[layer]))
+                    )
+                self.accmnr_p[layer] = f(r32(r32(self.accmnr_p[layer]) + r32(self.mnr_p[layer])))
+                if r32(layer) == 1:
+                    self.accmnr_p[layer] = f(r32(r32(self.accmnr_p[layer]) - r32(self.mnr_p[SRFC])))
+
+        if self.stock_pools is not None:
+            # LITDEC_C and SOMDEC_C multiply each layer's transfers by DEFAC.
+            # Use the moisture factor for the reporting stock, keeping today's
+            # realized limitation by mineral nutrients from IMMOBLIMIT_C.
+            changes = self.dltsom1c, self.dltsom2c, self.dltsom3c
+            for stock, delta in zip(self.stock_pools, changes, strict=True):
+                for layer in range(1, nlayr + 1):
+                    stock[layer] = f(
+                        r32(
+                            r32(stock[layer])
+                            + r32(f(r32(r32(delta[layer]) * r32(self.stock_factor[layer]))))
+                        )
+                    )
 
         accmnr, mnr = self.accmnr, self.mnr
         for layer in range(nlayr + 1):
-            if n_elems >= 1:
-                if layer == SRFC:
-                    accmnr[SRFC] = accmnr[SRFC] + mnr[SRFC]
-                elif layer == 1:
-                    accmnr[1] = accmnr[1] + mnr[1] - mnr[SRFC]
+            if r32(n_elems) >= 1:
+                if r32(layer) == r32(SRFC):
+                    accmnr[SRFC] = r32(r32(accmnr[SRFC]) + r32(mnr[SRFC]))
+                elif r32(layer) == 1:
+                    accmnr[1] = r32(r32(r32(accmnr[1]) + r32(mnr[1])) - r32(mnr[SRFC]))
                 else:
-                    accmnr[layer] = accmnr[layer] + mnr[layer]
-            if layer == SRFC:
-                self.accco2[SRFC] = (
-                    self.accco2[SRFC]
-                    + self.co2fmet[SRFC]
-                    + self.co2fstr[SRFC][LIG]
-                    + self.co2fstr[SRFC][NONLIG]
-                    + self.co2fs1[SRFC]
+                    accmnr[layer] = r32(r32(accmnr[layer]) + r32(mnr[layer]))
+            if r32(layer) == r32(SRFC):
+                self.accco2[SRFC] = r32(
+                    r32(
+                        r32(
+                            r32(r32(self.accco2[SRFC]) + r32(self.co2fmet[SRFC]))
+                            + r32(self.co2fstr[SRFC][LIG])
+                        )
+                        + r32(self.co2fstr[SRFC][NONLIG])
+                    )
+                    + r32(self.co2fs1[SRFC])
                 )
             else:
-                self.accco2[SOIL] = (
-                    self.accco2[SOIL]
-                    + self.co2fmet[layer]
-                    + self.co2fstr[layer][LIG]
-                    + self.co2fstr[layer][NONLIG]
-                    + self.co2fs1[layer]
-                    + self.co2fs2[layer]
-                    + self.co2fs3[layer]
+                self.accco2[SOIL] = r32(
+                    r32(
+                        r32(
+                            r32(
+                                r32(
+                                    r32(r32(self.accco2[SOIL]) + r32(self.co2fmet[layer]))
+                                    + r32(self.co2fstr[layer][LIG])
+                                )
+                                + r32(self.co2fstr[layer][NONLIG])
+                            )
+                            + r32(self.co2fs1[layer])
+                        )
+                        + r32(self.co2fs2[layer])
+                    )
+                    + r32(self.co2fs3[layer])
                 )
 
         self.tsomlit_c(mulch)
@@ -526,10 +645,12 @@ class Century:
         for pool in (
             self.metabc, self.metabe, self.strucc, self.struce, self.ligc, self.som1c,
             self.som1e, self.som2c, self.som2e, self.som3c, self.som3e,
+            self.metabe_p, self.struce_p, self.som1e_p, self.som23e_p,
         ):  # fmt: skip
             for layer in range(NL + 1):
                 pool[layer] = f(pool[layer])
 
+    @soil_kernel
     def tsomlit_c(self, mulch: Mulch) -> None:
         """Add up the pools: by layer, in the profile, and the mulch (``TSOMLIT_C``)."""
         nlayr = self.soilprop.nlayr
@@ -558,79 +679,101 @@ class Century:
         # In single precision, operation by operation, as DSSAT adds them up: the pools are
         # REALs, and the totals are printed rounded (NINT) and carried to other modules.
         f = _SUM  # f[0] = x rounds x to single precision
-        f[0] = strucc[SRFC] + metabc[SRFC]
+        f[0] = r32(r32(strucc[SRFC]) + r32(metabc[SRFC]))
         litc[SRFC] = f[0]
         ssomc[SRFC] = som1c[SRFC]
-        f[0] = ssomc[SRFC] + litc[SRFC]
+        f[0] = r32(r32(ssomc[SRFC]) + r32(litc[SRFC]))
         somlitc[SRFC] = f[0]
-        if n_elems >= 1:
-            f[0] = struce[SRFC] + metabe[SRFC]
+        if r32(n_elems) >= 1:
+            f[0] = r32(r32(struce[SRFC]) + r32(metabe[SRFC]))
             lite[SRFC] = f[0]
             ssome[SRFC] = som1e[SRFC]
-            f[0] = ssome[SRFC] + lite[SRFC]
+            f[0] = r32(r32(ssome[SRFC]) + r32(lite[SRFC]))
             somlite[SRFC] = f[0]
 
         for layer in range(1, nlayr + 1):
-            f[0] = strucc[layer] + metabc[layer]
+            f[0] = r32(r32(strucc[layer]) + r32(metabc[layer]))
             litc[layer] = f[0]
-            f[0] = tmetabc + metabc[layer]
+            f[0] = r32(r32(tmetabc) + r32(metabc[layer]))
             tmetabc = f[0]
-            f[0] = tstrucc + strucc[layer]
+            f[0] = r32(r32(tstrucc) + r32(strucc[layer]))
             tstrucc = f[0]
-            f[0] = tlitc + litc[layer]
+            f[0] = r32(r32(tlitc) + r32(litc[layer]))
             tlitc = f[0]
-            if n_elems >= 1:
-                f[0] = struce[layer] + metabe[layer]
+            if r32(n_elems) >= 1:
+                f[0] = r32(r32(struce[layer]) + r32(metabe[layer]))
                 lite[layer] = f[0]
-                f[0] = tmetabe + metabe[layer]
+                f[0] = r32(r32(tmetabe) + r32(metabe[layer]))
                 tmetabe = f[0]
-                f[0] = tstruce + struce[layer]
+                f[0] = r32(r32(tstruce) + r32(struce[layer]))
                 tstruce = f[0]
-                f[0] = tlite + lite[layer]
+                f[0] = r32(r32(tlite) + r32(lite[layer]))
                 tlite = f[0]
 
         for layer in range(1, nlayr + 1):
-            f[0] = som1c[layer] + som2c[layer]
-            f[0] = f[0] + som3c[layer]
+            f[0] = r32(r32(som1c[layer]) + r32(som2c[layer]))
+            f[0] = r32(r32(f[0]) + r32(som3c[layer]))
             ssomc[layer] = f[0]
-            f[0] = tsomc + ssomc[layer]
+            f[0] = r32(r32(tsomc) + r32(ssomc[layer]))
             tsomc = f[0]
-            f[0] = tsom1c + som1c[layer]
+            f[0] = r32(r32(tsom1c) + r32(som1c[layer]))
             tsom1c = f[0]
-            f[0] = tsom2c + som2c[layer]
+            f[0] = r32(r32(tsom2c) + r32(som2c[layer]))
             tsom2c = f[0]
-            f[0] = tsom3c + som3c[layer]
+            f[0] = r32(r32(tsom3c) + r32(som3c[layer]))
             tsom3c = f[0]
-            f[0] = ssomc[layer] + litc[layer]
+            f[0] = r32(r32(ssomc[layer]) + r32(litc[layer]))
             somlitc[layer] = f[0]
-            f[0] = ssomc[layer] * _R1_9
+            f[0] = r32(r32(ssomc[layer]) * r32(_R1_9))
             part = f[0]
-            f[0] = litc[layer] * 2.5
-            f[0] = part + f[0]
+            f[0] = r32(r32(litc[layer]) * 2.5)
+            f[0] = r32(r32(part) + r32(f[0]))
             somlit[layer] = f[0]
-            if n_elems >= 1:
-                f[0] = som1e[layer] + som2e[layer]
-                f[0] = f[0] + som3e[layer]
+            if r32(n_elems) >= 1:
+                f[0] = r32(r32(som1e[layer]) + r32(som2e[layer]))
+                f[0] = r32(r32(f[0]) + r32(som3e[layer]))
                 ssome[layer] = f[0]
-                f[0] = tsom1e + som1e[layer]
+                f[0] = r32(r32(tsom1e) + r32(som1e[layer]))
                 tsom1e = f[0]
-                f[0] = tsom2e + som2e[layer]
+                f[0] = r32(r32(tsom2e) + r32(som2e[layer]))
                 tsom2e = f[0]
-                f[0] = tsom3e + som3e[layer]
+                f[0] = r32(r32(tsom3e) + r32(som3e[layer]))
                 tsom3e = f[0]
-                f[0] = tsome + ssome[layer]
+                f[0] = r32(r32(tsome) + r32(ssome[layer]))
                 tsome = f[0]
-                f[0] = ssome[layer] + lite[layer]
+                f[0] = r32(r32(ssome[layer]) + r32(lite[layer]))
                 somlite[layer] = f[0]
 
         self.tlitc, self.tmetabc, self.tstrucc = tlitc, tmetabc, tstrucc
+        if self.stock_pools is not None:
+            tsomc = profile_carbon(self.stock_pools, nlayr)
         self.tsomc, self.tsom1c, self.tsom2c, self.tsom3c = tsomc, tsom1c, tsom2c, tsom3c
         self.tlite, self.tmetabe, self.tstruce = tlite, tmetabe, tstruce
         self.tsome, self.tsom1e, self.tsom2e, self.tsom3e = tsome, tsom1e, tsom2e, tsom3e
 
-        mulch.mulchmass = ssomc[SRFC] * 1.9 + litc[SRFC] * 2.5
+        mulch.mulchmass = r32(r32(r32(ssomc[SRFC]) * r32(1.9)) + r32(r32(litc[SRFC]) * 2.5))
         mulch.mulchn = somlite[SRFC]  # kg[N]/ha
+        if r32(n_elems) > 1:
+            self._totals_p(mulch)
         mulchlayer(mulch)
+
+    def _totals_p(self, mulch: Mulch) -> None:
+        """Sum the P pools in single precision (TSOMLIT_C excludes surface from totals)."""
+        f = single
+        self.tlite_p = self.tsome_p = self.tsom1e_p = self.tsom23e_p = 0.0
+        self.tmetabe_p = self.tstruce_p = 0.0
+        for layer in range(self.soilprop.nlayr + 1):
+            self.lite_p[layer] = f(self.metabe_p[layer] + self.struce_p[layer])
+            self.ssome_p[layer] = f(self.som1e_p[layer] + self.som23e_p[layer])
+            self.somlite_p[layer] = f(self.lite_p[layer] + self.ssome_p[layer])
+            if layer:
+                self.tlite_p = f(self.tlite_p + self.lite_p[layer])
+                self.tsome_p = f(self.tsome_p + self.ssome_p[layer])
+                self.tsom1e_p = f(self.tsom1e_p + self.som1e_p[layer])
+                self.tsom23e_p = f(self.tsom23e_p + self.som23e_p[layer])
+                self.tmetabe_p = f(self.tmetabe_p + self.metabe_p[layer])
+                self.tstruce_p = f(self.tstruce_p + self.struce_p[layer])
+        mulch.mulchp = self.somlite_p[SRFC]
 
     def ncheck_rate(self) -> None:
         """The warnings of ``NCHECK_C`` in the rates: residues out of the usual ranges."""
@@ -659,34 +802,44 @@ class Century:
             )
             self.addmetabeflag = False
 
+    @soil_kernel
     def ncheck_integr(self) -> None:
         """The warnings of ``NCHECK_C`` in the integration: negative pools (``NWRITE_C``)."""
         nlayr = self.soilprop.nlayr
         for layer in range(nlayr + 1):
-            if self.metabc[layer] < -0.001:
+            if r32(self.metabc[layer]) < r32(-r32(0.001)):
                 _nwrite_c(layer, self.metabc[layer], 1)
-            if self.strucc[layer] < -0.001:
+            if r32(self.strucc[layer]) < r32(-r32(0.001)):
                 _nwrite_c(layer, self.strucc[layer], 2)
-            if self.frlstr[layer] < -0.001 or self.frlstr[layer] > 1.0:
+            if r32(self.frlstr[layer]) < r32(-r32(0.001)) or r32(self.frlstr[layer]) > 1.0:
                 _nwrite_c(layer, self.frlstr[layer], 3)
-            if self.som1c[layer] < -0.001:
+            if r32(self.som1c[layer]) < r32(-r32(0.001)):
                 _nwrite_c(layer, self.som1c[layer], 4)
-            if layer > SRFC:
-                if self.som2c[layer] < -0.001:
+            if r32(layer) > r32(SRFC):
+                if r32(self.som2c[layer]) < r32(-r32(0.001)):
                     _nwrite_c(layer, self.som2c[layer], 5)
-                if self.som3c[layer] < -0.001:
+                if r32(self.som3c[layer]) < r32(-r32(0.001)):
                     _nwrite_c(layer, self.som3c[layer], 6)
-            if self.metabe[layer] < -0.001:
+            if r32(self.metabe[layer]) < r32(-r32(0.001)):
                 _nwrite_c(layer, self.metabe[layer], 7)
-            if self.struce[layer] < -0.001:
+            if r32(self.struce[layer]) < r32(-r32(0.001)):
                 _nwrite_c(layer, self.struce[layer], 8)
-            if self.som1e[layer] < -0.001:
+            if r32(self.som1e[layer]) < r32(-r32(0.001)):
                 _nwrite_c(layer, self.som1e[layer], 9)
-            if layer > SRFC:
-                if self.som2e[layer] < -0.001:
+            if r32(layer) > r32(SRFC):
+                if r32(self.som2e[layer]) < r32(-r32(0.001)):
                     _nwrite_c(layer, self.som2e[layer], 10)
-                if self.som3e[layer] < -0.001:
+                if r32(self.som3e[layer]) < r32(-r32(0.001)):
                     _nwrite_c(layer, self.som3e[layer], 11)
+            if r32(self.n_elems) > 1:
+                if r32(self.metabe_p[layer]) < r32(-r32(0.001)):
+                    _nwrite_c(layer, self.metabe_p[layer], 12)
+                if r32(self.struce_p[layer]) < r32(-r32(0.001)):
+                    _nwrite_c(layer, self.struce_p[layer], 13)
+                if r32(self.som1e_p[layer]) < r32(-r32(0.001)):
+                    _nwrite_c(layer, self.som1e_p[layer], 14)
+                if layer and r32(self.som23e_p[layer]) < r32(-r32(0.001)):
+                    _nwrite_c(layer, self.som23e_p[layer], 15)
 
     # ------------------------------------------------------------------------------------------
     # What the other modules ask of the organic matter module
@@ -700,19 +853,24 @@ class Century:
             return {}
         values = {
             "RECM": cumres,
-            "OCTAM": self.somlitc[0] + self.tsomc + self.tlitc,
-            "OCAM": self.tsomc + self.tlitc,
+            "OCTAM": r32(r32(self.somlitc[0] + self.tsomc) + self.tlitc),
+            "OCAM": r32(self.tsomc + self.tlitc),
         }
         if self.iswnit == "Y":
-            values["ONTAM"] = self.somlite[0] + self.tsome + self.tlite
-            values["ONAM"] = self.tsome + self.tlite
+            values["ONTAM"] = r32(r32(self.somlite[0] + self.tsome) + self.tlite)
+            values["ONAM"] = r32(self.tsome + self.tlite)
+        if self.n_elems > 1:
+            values["OPTAM"] = r32(r32(self.somlite_p[0] + self.tsome_p) + self.tlite_p)
+            values["OPAM"] = r32(self.tsome_p + self.tlite_p)
         return values
 
-    def daily_output(self, cumres: float, cumresn: float, yrdoy: int, das: int) -> dict[str, Any]:
+    def daily_output(
+        self, cumres: float, cumresn: float, yrdoy: int, das: int, cumresp: float = 0.0
+    ) -> dict[str, Any]:
         """Return the values of a line of ``SoilOrg.OUT`` (``OpSoilOrg``), as `SoilOrg` does."""
         from cropsimpy.soil.organic import soilorg_line
 
-        return soilorg_line(self, self.dsnc, cumres, cumresn, yrdoy, das)
+        return soilorg_line(self, self.dsnc, cumres, cumresn, yrdoy, das, cumresp)
 
     def somlitprint_seasinit(self) -> str:
         """The text of ``SOMLIT1.OUT`` at the start of the season (see `outputs`)."""
@@ -734,6 +892,10 @@ _NWRITE = {
     9: ("NCHECK", "SOM1 Nitrogen (SOM1E(N)) = ", "kg[N]/ha"),
     10: ("NCHECK", "SOM2 Nitrogen (SOM2E(N)) = ", "kg[N]/ha"),
     11: ("NCHECK", "SOM3 Nitrogen (SOM3E(N)) = ", "kg[N]/ha"),
+    12: ("PCHECK", "Metabolic Phosphorus (METABE(P)) = ", "kg[P]/ha"),
+    13: ("PCHECK", "Structural Phosphorus (STRUCE(P)) = ", "kg[P]/ha"),
+    14: ("PCHECK", "SOM1 Phosphorus (SOM1E(P)) = ", "kg[P]/ha"),
+    15: ("PCHECK", "SOM2&3 Phosphorus (SOM23E(P)) = ", "kg[P]/ha"),
 }
 
 

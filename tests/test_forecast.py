@@ -326,28 +326,20 @@ G_DAILY = ["PlantGro.OUT", "PlantN.OUT", "SoilWat.OUT", "SoilNi.OUT", "Weather.O
            "Mulch.OUT", "PlantGr2.OUT", "PlantGrf.OUT"]  # fmt: skip
 
 
-# The values that do not agree at the printed precision: the nitrate leached by the end of
-# day 225 in the member of 2013, 1.0546 kg/ha against 1.06 (the leaching of days 225 and 226
-# shares the same total, 1.76 on day 226; the drainage agrees). See the README.
-G_DAILY_KNOWN = {"SoilNi.OUT": ["run 4 2020-225 NLCC"]}
-
-
 @pytest.mark.parametrize("name", G_DAILY)
 def test_every_day_of_a_forecast_matches_dssat(name):
     # Every member has the weather of 2020 to June 30 and that of its year from July 1 (the
     # WDATE of Weather.OUT); the crop of each member is the same up to the forecast date.
     results = cape("cape2002_forecast_g_daily")
     found = daily_differences("cape2002_forecast_g_daily", name, results)
-    assert found == G_DAILY_KNOWN.get(name, [])
+    assert found == []
 
 
 def test_the_reports_of_a_forecast_match_dssat():
     folder = "cape2002_forecast_g_daily"
     results = cape(folder)
     assert summary_differences(folder, results) == []
-    # The 2013 grain number falls on a print tie at 1846.5025 per m2, just under
-    # 1846.5 in DSSAT. The soil description keeps its leading blanks in every run.
-    assert overview_differences(folder, results) == [572]
+    assert overview_differences(folder, results) == []
     assert run_table_differences(folder, "Plantsum.OUT", "plant_sum", results) == []
     assert run_table_differences(folder, "Evaluate.OUT", "evaluate", results) == []
     # RunList.OUT has one line for the forecast, with its number of years
@@ -430,15 +422,11 @@ def test_a_forecast_of_maize_with_measured_weather_matches_dssat():
 def test_a_forecast_of_maize_with_weather_generated_beforehand_matches_dssat():
     # The forecast of 1984 from April 15 with WTHER = G: the observed weather of 1984 is
     # UFGA8401.WTH, the ensemble the weather generated for 1982 and 1983 (UFGA8201.WTG,
-    # UFGA8301.WTG). One day of water stress at a print boundary in the second member of
-    # treatment 4 (the stress factors of photosynthesis and growth, 0.0175 and 0.3455).
+    # UFGA8301.WTG).
     folder = "ufga8201_forecast_g"
     results = ufga(folder)
     assert summary_differences(folder, results) == []
-    assert daily_differences(folder, "PlantGro.OUT", results) == [
-        "run 4 1984-156 WSPD",
-        "run 4 1984-156 WSGD",
-    ]
+    assert daily_differences(folder, "PlantGro.OUT", results) == []
     assert daily_differences(folder, "Weather.OUT", results) == []
     assert overview_differences(folder, results) == []
     assert message_differences(folder, results) == {}
@@ -448,15 +436,13 @@ def test_a_forecast_of_maize_with_the_weather_generator_matches_dssat():
     # The forecast of 1987 from April 15 with WGEN (treatment 1) and SIMMETEO (treatment 4),
     # and with WGEN from the start (treatment 2: no observed weather). The generator is seeded
     # in the first member of each forecast, gives no weather before the forecast date, and
-    # goes on from member to member. Treatment 4's first member has two values of OVERVIEW.OUT
-    # at a print tie (its biomass, 18745.4965 against 18746 or more in DSSAT, on four lines,
-    # and its evapotranspiration).
+    # goes on from member to member.
     folder = "ufga8201_forecast_ws"
     results = ufga(folder)
     assert [result.trtnum for result in results] == [1] * 5 + [2] * 5 + [4] * 5
     assert summary_differences(folder, results) == []
     assert daily_differences(folder, "Weather.OUT", results) == []
-    assert overview_differences(folder, results) == [1551, 1552, 1553, 1566, 1742]
+    assert overview_differences(folder, results) == []
     assert message_differences(folder, results) == {}
 
 
@@ -472,25 +458,15 @@ def test_dssat_example_as_it_is_matches_dssat():
     assert summary_differences("cape2002_forecast", results) == []
 
 
-# The values of the July forecast over 2010 to 2019 with CENTURY that do not agree at the
-# printed precision. The nitrate leached by the end of day 189 in the member of 2013 is at a
-# print tie (1.1748 kg/ha against 1.18). The assimilation (AWAD, CARBOA) of the member of 2010
-# in the last days of the grain filling, when the N stress grows from 0.59 to 0.89 in four
-# days, is 0.02% above DSSAT's at the rounding of 0.05 kg/ha (30.5548 against 30.5, 21.9536
-# against 21.9), and its radiation use efficiency (PARUD) at a print tie: the N that CENTURY
-# mineralizes, in double against single precision. See the README.
+# The July forecast over 2010 to 2019 with CENTURY.
 CENTURY_DAILY = ["PlantGro.OUT", "SoilWat.OUT", "SoilNi.OUT"]
-CENTURY_DAILY_KNOWN = {
-    "PlantGro.OUT": ["run 1 2020-227 AWAD", "run 1 2020-229 AWAD", "run 1 2020-230 PARUD"],
-    "SoilNi.OUT": ["run 4 2020-189 NLCC"],
-}
 
 
 @pytest.mark.parametrize("name", CENTURY_DAILY)
 def test_every_day_of_dssat_example_matches_dssat(name):
     results = cape("cape2002_forecast_daily")
     found = daily_differences("cape2002_forecast_daily", name, results)
-    assert found == CENTURY_DAILY_KNOWN.get(name, [])
+    assert found == []
 
 
 def test_the_reports_and_messages_of_dssat_example_match_dssat():

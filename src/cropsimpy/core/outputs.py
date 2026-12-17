@@ -137,15 +137,16 @@ class OutputDays:
 
     | Rule                            | Routines (files)                                         |
     | ------------------------------- | -------------------------------------------------------- |
-    | `EVERY_FROP`                    | `OPSOILNI` (`SoilNi.OUT`), `OpN2O` (`N2O.OUT`), `OpGHG` (`GHG.OUT`), `OPSWBL` (`SoilWater.OUT`), `SOILCBAL` (`SoilCBal.OUT`), `OPSOILDYN` (`SoilDyn.OUT`, also on the days a layer settles after tillage) |
+    | `EVERY_FROP`                    | `OPPEST` (`Pest.OUT`), `OPSOILNI` (`SoilNi.OUT`), `OpN2O` (`N2O.OUT`), `OpGHG` (`GHG.OUT`), `OPSWBL` (`SoilWater.OUT`), `SOILCBAL` (`SoilCBal.OUT`), `OPSOILDYN` (`SoilDyn.OUT`, also on the days a layer settles after tillage) |
     | `EVERY_FROP_AND_FIRST_DAY`      | `OPFLOODN` (`FloodN.OUT`), `OpMgmt` (`MgmtOps.OUT`)       |
     | `EVERY_FROP_AND_LAST_DAY`       | `OPWBAL` (`SoilWat.OUT`), `OpFlood` (`FloodW.OUT`), `OPMULCH` (`Mulch.OUT`), `OpSoilOrg` (`SoilOrg.OUT`), `OPSOMLIT_C` (`SOMLITC.OUT`, `SOMLITN.OUT`) |
-    | `EVERY_FROP_FIRST_AND_LAST_DAY` | `OPWEATH` (`Weather.OUT`), `OPSPAM` (`ET.OUT`), `OpStemp` (`SoilTemp.OUT`) |
+    | `EVERY_FROP_FIRST_AND_LAST_DAY` | `OPETPHOT` (`ETPhot.OUT`), `OPWEATH` (`Weather.OUT`), `OPSPAM` (`ET.OUT`), `OpStemp` (`SoilTemp.OUT`) |
 
     The crop models have rules of their own: ``CER_Output`` (wheat and barley) writes every
     ``FROPT`` days of its own count of days, on the sowing day and on the harvest day, and
     also when it is called at the end of a season; ``MZ_OPGROW`` and ``MZ_OPNIT``
-    (CERES-Maize) every ``FROPT`` days, on the planting day and on the day of maturity.
+    (CERES-Maize) and ``OPGROW`` (CROPGRO) every ``FROPT`` days, on the planting day and on the day of maturity.
+    CROPGRO accumulates stress on intervening days and writes the interval means.
     ``OpMethane`` writes every day, but only with ``VBOSE = D``, which sets the frequency to 1.
     The line of the initial conditions that some files start with (``DAS`` 0, in the
     ``SEASINIT`` phase, only in the first run of a sequence) is not decided by the frequency.
@@ -552,6 +553,62 @@ register("SOMLITC.OUT", "som_carbon", False, _somlitc_written)
 register("SOMLITN.OUT", "som_nitrogen", False, _somlitn_written)
 register("SOMLIT1.OUT", "som_layers", False, _somlit1_written)
 
+
+# The files of the phosphorus model (cropsimpy.crops.plantp, cropsimpy.soil.soilpi,
+# cropsimpy.soil.pbalance, cropsimpy.soil.nbalance, cropsimpy.soil.century.outputs). The
+# rules are those of OpPlantP, OpSoilPi, SoilPiBal, SoilPBalSum, SoilNoPoBal, SoilPoBal_C and
+# OPSOMLIT_C; DSSAT writes none of them without the phosphorus model. The potassium model
+# writes SoilKi.OUT and SoilKBal.OUT, which DSSAT-CSM v4.8.6.4 never writes: it stops every
+# run that asks for potassium.
+def _phosphorus(land: Any) -> bool:
+    return getattr(land, "iswpho", "N") != "N"
+
+
+def _plantp_written(land: Any) -> bool:
+    # OpPlantP: not for a fallow, with the mineral outputs (MIOUT) and a verbosity other than
+    # 0 and N. PlantP.OUT in text format; PlantPBal.OUT in either.
+    s = land.switches
+    return _phosphorus(land) and not land.fallow and s.idetp != "N" and s.idetl not in "N0"
+
+
+def _soilpi_written(land: Any) -> bool:
+    # OpSoilPi: MIOUT = Y and a verbosity other than 0
+    s = land.switches
+    return _phosphorus(land) and s.idetp == "Y" and s.idetl != "0"
+
+
+def _soilpibal_written(land: Any) -> bool:
+    # SoilPiBal, which calls SoilPBalSum: MIOUT not N, a verbosity other than 0 and N
+    s = land.switches
+    return _phosphorus(land) and s.idetp != "N" and s.idetl not in "N0"
+
+
+def _soilpobal_written(land: Any) -> bool:
+    # SoilNoPoBal (the CERES organic matter, with the N balance: N_ELEMS 2), or SoilPoBal_C
+    # (CENTURY), with the same switches
+    return _soilpibal_written(land) and getattr(land, "n_elems", 0) > 1
+
+
+def _somlitp_written(land: Any) -> bool:
+    # OPSOMLIT_C, with phosphorus (N_ELEMS 2)
+    s = land.switches
+    return (
+        _century(land)
+        and getattr(land, "n_elems", 0) > 1
+        and s.idetl not in ("N", "0")
+        and s.idetp == "Y"
+        and s.fmopt in "A "
+    )
+
+
+register("PlantP.OUT", "plant_p", True, lambda land: _plantp_written(land) and not _csv(land))
+register("PlantPBal.OUT", "plant_p_balance", False, _plantp_written)
+register("SoilPi.OUT", "soil_p", True, lambda land: _soilpi_written(land) and not _csv(land))
+register("SoilPiBal.OUT", "inorganic_p_balance", False, _soilpibal_written)
+register("SoilPBalSum.OUT", "p_balance_summary", True, _soilpibal_written)
+register("SoilPoBal.OUT", "organic_p_balance", False, _soilpobal_written)
+register("SOMLITP.OUT", "som_phosphorus", False, _somlitp_written)
+
 register("PlantGr2.OUT", "plant_gr2", False, _cscer_daily_written)
 register("PlantGrf.OUT", "plant_grf", False, _cscer_daily_written)
 register("Plantsum.OUT", "plant_sum", True, _cscer_plantsum_written)
@@ -651,6 +708,9 @@ for _name, _attribute, _rule in (
     # OPSOMLIT_C writes both files with its N file, whatever the carbon outputs (CAOUT)
     ("somlitc.csv", "som_carbon", _csv_rule(_somlit_csv_written)),
     ("somlitn.csv", "som_nitrogen", _csv_rule(_somlit_csv_written)),
+    # OpPlantP and OpSoilPi (CsvOutPlantP, CsvOutSoilPi)
+    ("plantp.csv", "plant_p", _csv_rule(_plantp_written)),
+    ("soilpi.csv", "soil_p", _csv_rule(_soilpi_written)),
     # OPSUM writes the version and the date of the run there instead of Summary.OUT's header.
     ("Version.OUT", "summary", _csv_rule(_summary_written)),
 ):
@@ -687,6 +747,8 @@ CSV_SOURCES = {
     "n2o.csv": "N2O.OUT",
     "somlitc.csv": "SOMLITC.OUT",
     "somlitn.csv": "SOMLITN.OUT",
+    "plantp.csv": "PlantP.OUT",
+    "soilpi.csv": "SoilPi.OUT",
 }
 
 

@@ -143,7 +143,13 @@ class WthMod:
                 self.wmdate[i] = (yr + wyrdif) * 1000 + wdate
 
     def rate(
-        self, yyddd: int, v: "WeatherVars", fileww: str = "", control: "Control | None" = None
+        self,
+        yyddd: int,
+        v: "WeatherVars",
+        fileww: str = "",
+        control: "Control | None" = None,
+        *,
+        real: bool = False,
     ) -> int:
         """Change the weather of a day, before the variables derived from it are computed.
 
@@ -176,7 +182,12 @@ class WthMod:
             v.dayl = wthadj[0][0] + v.dayl * wthadj[0][1]
             v.snup = 12.0 - v.dayl / 2.0
             v.sndn = 12.0 + v.dayl / 2.0
-            v.dec = decl(v.dayl, v.xlat)
+            if real:
+                from cropsimpy.weather._real import decl_real
+
+                v.dec = decl_real(v.dayl, v.xlat)
+            else:
+                v.dec = decl(v.dayl, v.xlat)
             v.twilen = wthadj[0][0] + v.twilen * wthadj[0][1]
 
         # Radiation: PAR and SRAD are adjusted together.
