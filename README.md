@@ -14,10 +14,10 @@ executable, so it needs neither a DSSAT installation nor a Fortran compiler.
 <!-- --8<-- [start:status] -->
 ## Installation
 
-Install [cropsimpy 0.0.4 from PyPI](https://pypi.org/project/cropsimpy/0.0.4/) with Python 3.11 or newer.
+Install [cropsimpy 0.0.5 from PyPI](https://pypi.org/project/cropsimpy/0.0.5/) with Python 3.11 or newer.
 
 ```bash
-python -m pip install cropsimpy==0.0.4
+python -m pip install cropsimpy==0.0.5
 ```
 
 ## Status
