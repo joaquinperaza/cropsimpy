@@ -1534,8 +1534,10 @@ class Soildyn:
                 s.ds[1] = f(s.dlayr[1])
             else:
                 s.ds[layer] = f(s.ds[layer - 1] + f(s.dlayr[layer]))
-            # Available water capacity, mm
-            self.totaw = self.totaw + (s.dul[layer] - s.ll[layer]) * s.dlayr[layer] * 10.0
+            # SOILDYN accumulates each layer's available capacity in mm.
+            available = f(f(s.dul[layer]) - f(s.ll[layer]))
+            water_cm = f(available * f(s.dlayr[layer]))
+            self.totaw = f(self.totaw + f(water_cm * 10.0))
             if s.dul[layer] - s.sat[layer] > 0.0:
                 s.sat[layer] = s.dul[layer] + 0.01
                 text = i_fmt(layer, 1)
@@ -1591,8 +1593,8 @@ class Soildyn:
             ("LL", s.ll),
         ):
             for layer in range(1, 5):
-                record[f"{code}{layer}"] = values[layer]
+                record[f"{code}{layer}"] = r32(values[layer])
         for layer in range(1, 5):
-            record[f"DML{layer}"] = s.dul[layer] - s.ll[layer]
+            record[f"DML{layer}"] = r32(r32(s.dul[layer]) - r32(s.ll[layer]))
         self.print_today = False
         return record

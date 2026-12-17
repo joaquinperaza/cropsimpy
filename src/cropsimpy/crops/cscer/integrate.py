@@ -41,17 +41,7 @@ def integrate(s: State) -> None:
             - s.rtwtgrs
         )
 
-        # Reserves distribution.
-        # The maximum concentration in leaves increases through the life cycle.
-        life = f(s.cumdu / f(f(f(s.pd[1] + s.pd[2]) + s.pd[3]) + s.pd[4]))
-        s.llrswt = min(s.rswt, f(f(f(s.lfwt * f(1.0 - s.lshfr)) * s.rsclx) * life))
-        s.lshrswt = min(f(s.rswt - s.llrswt), f(f(f(s.lfwt * s.lshfr) * s.rsclx) * life))
-        if s.stwt > 0.0:
-            s.strswt = f(f(f(f(s.rswt - s.llrswt) - s.lshrswt) * f(s.stwt - s.chwt)) / s.stwt)
-            s.chrswt = f(f(f(f(s.rswt - s.llrswt) - s.lshrswt) * s.chwt) / s.stwt)
-        else:
-            s.strswt = f(f(s.rswt - s.llrswt) - s.lshrswt)
-            s.chrswt = 0.0
+        _distribute_reserves(s)
         if s.xstage >= s.lrets:
             s.deadwt = f(f(s.deadwt + s.senlfg) + s.senstg)
         else:
@@ -248,6 +238,24 @@ def integrate(s: State) -> None:
     s.dayltp = s.daylt
 
     _soil_water_summary(s)
+
+
+def _distribute_reserves(s: State) -> None:
+    """CER_Integrate assigns reserves to leaf blades, sheaths, stems and chaff."""
+    # The maximum concentration in leaves increases through the life cycle.
+    # Multiply by CUMDU before dividing. Rounding a development fraction
+    # first can move SWAD across the half-kg/ha threshold in CER_Output.
+    duration = f(f(f(s.pd[1] + s.pd[2]) + s.pd[3]) + s.pd[4])
+    blade = f(f(s.lfwt * f(1.0 - s.lshfr)) * s.rsclx)
+    sheath = f(f(s.lfwt * s.lshfr) * s.rsclx)
+    s.llrswt = min(s.rswt, f(f(blade * s.cumdu) / duration))
+    s.lshrswt = min(f(s.rswt - s.llrswt), f(f(sheath * s.cumdu) / duration))
+    if s.stwt > 0.0:
+        s.strswt = f(f(f(f(s.rswt - s.llrswt) - s.lshrswt) * f(s.stwt - s.chwt)) / s.stwt)
+        s.chrswt = f(f(f(f(s.rswt - s.llrswt) - s.lshrswt) * s.chwt) / s.stwt)
+    else:
+        s.strswt = f(f(s.rswt - s.llrswt) - s.lshrswt)
+        s.chrswt = 0.0
 
 
 def _nitrogen(s: State) -> None:

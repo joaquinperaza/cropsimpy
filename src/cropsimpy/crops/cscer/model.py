@@ -164,8 +164,10 @@ class Cscer:
         year, doy = divmod(s.yeardoy, 1000)
         slaout = -99.0
         if s.lfwt > 1.0e-6 and s.sla > 0.0:
-            slaout = (s.pla - s.senla) / (s.lfwt * (1.0 - s.lshfr) + s.llrswt)
-        saidout = s.said + s.lshai
+            leaf = single(single(s.lfwt * single(1.0 - s.lshfr)) + s.llrswt)
+            slaout = single(single(s.pla - s.senla) / leaf)
+        saidout = single(s.said + s.lshai)
+        stem = single(single(single(s.stwad + s.strswad) + s.lshwad) + s.lshrswad)
         return {
             "YEAR": year,
             "DOY": doy,
@@ -180,16 +182,16 @@ class Cscer:
             "AWAD": min(999.9, s.carboa),
             "LAID": s.lai,
             "SAID": saidout,
-            "CAID": s.lai + saidout,
+            "CAID": single(s.lai + saidout),
             "TWAD": s.twad,
             "SDWAD": s.sdwad,
             "RWAD": s.rwad,
             "CWAD": s.cwad,
-            "LWAD": max(0.0, s.llwad + s.llrswad),
-            "SWAD": max(0.0, s.stwad + s.strswad + s.lshwad + s.lshrswad),
+            "LWAD": max(0.0, single(s.llwad + s.llrswad)),
+            "SWAD": max(0.0, stem),
             "HWAD": s.gwad,
             "HIAD": s.hiad,
-            "CHWAD": max(0.0, s.chwad + s.chrswad),
+            "CHWAD": max(0.0, single(s.chwad + s.chrswad)),
             "EWAD": s.ewad,
             "RSWAD": s.rswad,
             "SNWPD": s.dwad,
@@ -254,8 +256,8 @@ class Cscer:
             "LN%RD": s.lcnf,
             "SN%RD": s.scnf,
             "RN%RD": s.rcnf,
-            "VCN%": s.vcnc * 100.0,
-            "VMN%": s.vmnc * 100.0,
+            "VCN%": single(s.vcnc * 100.0),
+            "VMN%": single(s.vmnc * 100.0),
             "NUPRD": min(2.0, s.nupr),
             "NDEMD": s.andem,
         }

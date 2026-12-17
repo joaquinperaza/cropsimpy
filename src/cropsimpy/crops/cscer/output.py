@@ -290,7 +290,7 @@ def daily_gr2(s: State) -> dict[str, float]:
     values are given unrounded.
     """
     year, doy = divmod(s.yeardoy, 1000)
-    laiprod = s.pla * s.pltpop * 0.0001
+    laiprod = single(single(s.pla * s.pltpop) * single(0.0001))
     row = {
         "YEAR": year,
         "DOY": doy,
@@ -300,7 +300,7 @@ def daily_gr2(s: State) -> dict[str, float]:
         "GSTD": s.zstage,  # Csopline
         "RSTD": s.rstage,
         "LAIPD": laiprod,  # Csopline
-        "LAISD": s.senla * s.pltpop * 0.0001,
+        "LAISD": single(single(s.senla * s.pltpop) * single(0.0001)),
         "LAID": s.lai,  # Csopline
         "CHTD": s.canht,  # Csopline
         "SDWAD": s.sdwad,
@@ -346,7 +346,7 @@ def daily_grf(s: State) -> dict[str, float]:
         "WUPRD": min(15.0, s.wupr),
         "SWXD": s.h2oa,
         "EOPD": s.eop,
-        "SNXD": s.snh4profile + s.sno3profile,
+        "SNXD": single(s.snh4profile + s.sno3profile),
         "LN%RD": s.lcnf,
         "SN%RD": s.scnf,
         "RN%RD": s.rcnf,
