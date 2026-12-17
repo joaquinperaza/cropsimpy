@@ -6,3 +6,7 @@
     {{ super() }}
   {% endif %}
 {% endblock %}
+{% block extrahead %}
+  {{ super() }}
+  {% include "partials/tag.html" %}
+{% endblock %}
