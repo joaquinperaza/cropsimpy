@@ -27,7 +27,8 @@ def signature(obj, name):
     if parameters and parameters[0].name in ("self", "cls"):
         sig = sig.replace(parameters=parameters[1:])
     text = re.sub(r"\bcropsimpy\.(?:\w+\.)+", "", str(sig))
-    text = re.sub(r" at 0x[0-9a-f]+>", ">", text)  # callable defaults include a process address
+    # Callable defaults include a process address, which Windows prints in upper case.
+    text = re.sub(r" at 0x[0-9a-fA-F]+>", ">", text)
     text = text.replace("pathlib._local.Path", "pathlib.Path")
     return name + re.sub(r"\b(?:typing\.)?Self\b", name.split(".")[0], text)
 
