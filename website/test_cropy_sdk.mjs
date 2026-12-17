@@ -267,9 +267,10 @@ test("published method bindings are based on real treatment records and SDK entr
     assert.ok(index.entries.some(e => e.name === "Experiment." + accessor[1]));
     assert.ok(index.entries.find(e => e.name === "Treatment").signature.includes(accessor[2] + ":"));
   }
-  assert.match(guide, /experiment\.cultivar\(t\.cu\)\.ingeno -> Cultivar\.from_cul cultivar_id/);
-  assert.match(guide, /cultivar\.eco -> Ecotype\.from_eco ecotype_id/);
-  assert.match(guide, /experiment\.field\(t\.fl\)\.id_soil -> Soil\.from_sol soil_id/);
+  assert.ok(guide.includes("Cultivar.from_cul(path=cul_path, cultivar_id=experiment.cultivar(t.cu).ingeno)"));
+  assert.ok(guide.includes("Ecotype.from_eco(path=eco_path, ecotype_id=cultivar.eco)"));
+  assert.ok(guide.includes("Soil.from_sol(path=sol_path, soil_id=experiment.field(t.fl).id_soil)"));
+  assert.ok(guide.includes("Species.from_spe(path=spe_path)"));
   assert.match(guide, /Weather \(mutable dataclass\), WeatherDay \(mutable dataclass\)/);
   assert.match(guide, /copy\.deepcopy.*station metadata.*assign fields/);
   assert.match(guide, /experiment\.planting\(t\.mp\) -> Planting \| None/);
@@ -284,8 +285,17 @@ test("the build indexes documented arithmetic and units from package source", as
   const files = workspace(t).files;
   const guide = await sdkContext({question: "Agua disponible en los primeros 60 cm del suelo, en mm", agent: true}, runtime, files);
   assert.ok(index.calculations.length > 10);
-  assert.match(guide, /Available water capacity, mm/);
-  assert.match(guide, /s\.dul\[layer\] - s\.ll\[layer\]/);
+  assert.match(guide, /Available water capacity.*mm/);
+  const source = guide.split("\n").find(line => line.startsWith("Related SDK source"));
+  const record = index.calculations.find(([path]) => source.includes(path));
+  assert.ok(record, "the formula must be retrieved from this build");
+  assert.ok(index.calculations.some(([path, note]) => path === record[0] && /each layer/i.test(note)),
+    "the local comment remains searchable alongside the result's units");
+  assert.ok(guide.includes(record[2]), "keep the complete chain through the output and unit conversion");
+  assert.match(guide, /s\.dul\[layer\].* - .*s\.ll\[layer\]/);
+  assert.match(guide, /s\.dlayr\[layer\]/);
+  assert.match(guide, /self\.totaw = .*10\.0/);
+  assert.doesNotMatch(guide, /sw_avail|swdelts/);
   assert.match(guide, /sdul: .*upper limit/i);
   assert.doesNotMatch(await sdkContext({question:"mm",agent:true}, runtime, files), /Related SDK source/);
 });

@@ -51,8 +51,14 @@ export async function sdkContext({ question, agent, history = [] }, runtime, wor
   const query = focus || question.slice(0, 200);
   if (query.trim()) {
     const { results } = await lookupReference({ query, limit: agent ? 2 : 4, includeExamples: false }, runtime);
-    for (const hit of results.filter(h => !seen.has(h.name))) {
-      add(clip(hit.signature || hit.name, 170) + " " + clip(compact(hit.text), agent && !calculation ? 170 : 450));
+    const matches = results.filter(h => !seen.has(h.name));
+    for (const [i, hit] of matches.entries()) {
+      // Keep a useful name or signature for each hit when a calculation or
+      // the treatment map has already consumed most of the context.
+      const budget = Math.floor(remaining / (matches.length - i)) - 1;
+      if (budget < 32) break;
+      const detail = clip(hit.signature || hit.name, 170) + " " + clip(compact(hit.text), agent && !calculation ? 170 : 450);
+      add(clip(detail, budget));
     }
   }
   return lines.join("\n");

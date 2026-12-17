@@ -38,6 +38,63 @@ class TestReviewScript(unittest.TestCase):
             self.assertIn(bad, issue)
             self.assertIn(fix, issue)
 
+    def test_genotype_fields_use_the_installed_public_records(self):
+        code = (
+            "from cropsimpy.crops.genotype import Cultivar as Variety\n"
+            "from cropsimpy.crops import genotype as g\n"
+            "c = Variety.from_cul('unopened.CUL', cultivar_id='ABC')\n"
+            "eco = g.Ecotype.from_eco('unopened.ECO', c.eco)\n"
+            "sp = g.Species.from_spe(path='unopened.SPE')\n"
+            "print(c.id, c.name, c.coefficients, eco.id, eco.coefficients, sp.name, sp.selectors)\n"
+        )
+        self.assertEqual(self.review(code), [])
+        issues = self.review(code + "print(c.eco_path, c.cultivar_id, eco.ecotype_id, sp.species_id)\n")
+        self.assertEqual(len(issues), 4)
+        for issue, field, alternative in zip(issues, ["eco_path", "cultivar_id", "ecotype_id", "species_id"],
+                                             ["c.eco", "c.id", "eco.id", "sp.name"]):
+            self.assertIn("Line 7", issue)
+            self.assertIn(field, issue)
+            self.assertIn(alternative, issue)
+
+    def test_reader_signatures_check_positional_and_named_arguments(self):
+        issues = self.review(
+            "import cropsimpy.crops.genotype as g\n"
+            "from cropsimpy.soil import Soil\n"
+            "from cropsimpy.management import Experiment\n"
+            "g.Species.from_spe(path, species_id)\n"
+            "g.Cultivar.from_cul(path)\n"
+            "g.Ecotype.from_eco(path, eco_id=identifier)\n"
+            "Soil.from_sol(path, soil_id, soil_id=other)\n"
+            "Experiment.from_json(source=path, extra=True)\n"
+        )
+        self.assertEqual(len(issues), 5)
+        expected = ["Species.from_spe(path)", "Cultivar.from_cul(path, cultivar_id)",
+                    "Ecotype.from_eco(path, ecotype_id)", "Soil.from_sol(path, soil_id)",
+                    "Experiment.from_json(source)"]
+        for line, (issue, signature) in enumerate(zip(issues, expected), 4):
+            self.assertIn(f"Line {line}", issue)
+            self.assertIn(signature, issue)
+
+    def test_reader_review_leaves_dynamic_calls_and_user_symbols_alone(self):
+        self.assertEqual(self.review(
+            "from cropsimpy.crops.genotype import Species, Cultivar, Ecotype\n"
+            "from cropsimpy.weather import Weather\n"
+            "from cropsimpy.management import Experiment\n"
+            "Species.from_spe(*args)\n"
+            "Cultivar.from_cul(**options)\n"
+            "Weather.from_wth(file1, file2, file3)\n"
+            "Experiment.from_filex(path=unknown())\n"
+        ), [])
+        self.assertEqual(self.review(
+            "from cropsimpy.crops.genotype import Species, Cultivar, Ecotype\n"
+            "Ecotype = local_class()\n"
+            "Ecotype.from_eco()\n"
+            "Species.from_spe = custom_reader\n"
+            "Species.from_spe(path, code)\n"
+            "def other(Cultivar): return Cultivar.from_cul()\n"
+            "external.Reader.from_dict(path, key)\n"
+        ), [])
+
     def test_only_broad_silent_handlers_are_reported(self):
         code = (
             "for item in items:\n"

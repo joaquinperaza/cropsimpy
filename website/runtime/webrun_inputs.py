@@ -424,11 +424,13 @@ def _difference(left, right, path="input"):
 def _review_script(text):
     """Read syntax only. Resolve imports against the installed SDK, never the script."""
     import ast
+    import inspect
     from collections import Counter
     from difflib import get_close_matches
     from typing import Self
 
     from cropsimpy import management, soil, weather
+    from cropsimpy.crops import genotype
 
     if not isinstance(text, str) or len(text) > 48000:
         return []
@@ -443,8 +445,12 @@ def _review_script(text):
     # Only use public dataclasses and their own type annotations. Do not import,
     # evaluate or resolve annotations, descriptors or names from user code.
     models = {}
-    for module in (management, soil, weather):
-        for name in module.__all__:
+    for module in (management, soil, weather, genotype):
+        exports = getattr(module, "__all__", None)
+        if exports is None:
+            exports = [name for name, cls in vars(module).items() if not name.startswith("_")
+                       and isinstance(cls, type) and cls.__module__ == module.__name__]
+        for name in exports:
             cls = vars(module)[name]
             if isinstance(cls, type) and is_dataclass(cls):
                 models[f"{module.__name__}.{name}"] = models[f"{cls.__module__}.{name}"] = cls
@@ -481,9 +487,35 @@ def _review_script(text):
             return ""
         if isinstance(node, ast.Name) and writes[node.id] == 1:
             return bindings.get(node.id, "")
-        if isinstance(node, ast.Attribute):
+        if isinstance(node, ast.Attribute) and node.attr not in dynamic:
             return model(node.value, depth + 1) + "." + node.attr
         return ""
+
+    def reader_issue(call):
+        # Only direct calls on a known imported class have a reliable signature.
+        # AST arguments serve as placeholders; never resolve their values.
+        fn = call.func
+        if (not isinstance(fn, ast.Attribute) or not fn.attr.startswith("from_")
+                or fn.attr in dynamic or None in dynamic
+                or any(isinstance(arg, ast.Starred) for arg in call.args)
+                or any(kw.arg is None for kw in call.keywords)):
+            return
+        cls = models.get(model(fn.value))
+        if cls is None:
+            return
+        reader = inspect.getattr_static(cls, fn.attr, None)
+        if not isinstance(reader, (classmethod, staticmethod)):
+            return
+        try:
+            sig = inspect.signature(getattr(cls, fn.attr))
+        except (TypeError, ValueError):
+            return
+        try:
+            sig.bind(*call.args, **{kw.arg: kw.value for kw in call.keywords})
+        except TypeError as error:
+            params = [p.replace(annotation=inspect.Parameter.empty) for p in sig.parameters.values()]
+            expected = sig.replace(parameters=params, return_annotation=inspect.Signature.empty)
+            return f"Line {call.lineno}: {cls.__name__}.{fn.attr}{expected}: {str(error)[:160]}."
 
     def record(hint):
         if type(None) in get_args(hint):
@@ -532,6 +564,9 @@ def _review_script(text):
             if broad and all(isinstance(s, (ast.Pass, ast.Continue)) for s in node.body):
                 issues.append(f"Line {node.lineno}: do not silently discard errors. "
                               "Report the affected input and error or let it propagate.")
+        elif isinstance(node, ast.Call):
+            if issue := reader_issue(node):
+                issues.append(issue)
         elif isinstance(node, (ast.Assign, ast.AnnAssign, ast.For)):
             targets = node.targets if isinstance(node, ast.Assign) else [node.target]
             for target in targets:

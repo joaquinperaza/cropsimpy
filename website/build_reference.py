@@ -207,7 +207,7 @@ def example_cultivars(cul, eco):
 def experiment_api():
     """Build the treatment access map from the installed public API, independent of the task."""
     from cropsimpy.core.simulation import simulate
-    from cropsimpy.crops.genotype import Cultivar, Ecotype
+    from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
     from cropsimpy.management import CultivarEntry, Experiment, Field, Treatment
     from cropsimpy.soil import Soil
     from cropsimpy.weather import Weather, WeatherDay
@@ -258,7 +258,10 @@ def experiment_api():
             continue
         params = list(inspect.signature(reader).parameters)
         if len(params) == 2 and params[0] == "path" and params[1].endswith("_id"):
-            identifiers.append(f"{accessors[record]}.{key} -> {reader.__qualname__} {params[1]}")
+            extension = reader.__name__.removeprefix("from_")
+            identifiers.append(f"{reader.__qualname__}(path={extension}_path, {params[1]}={accessors[record]}.{key})")
+    if list(inspect.signature(Species.from_spe).parameters) == ["path"]:
+        identifiers.append(f"{Species.from_spe.__qualname__}(path=spe_path)")
     weather = f"Weather ({dataclass_mode(Weather)} dataclass), WeatherDay ({dataclass_mode(WeatherDay)} dataclass)."
     if dataclass_mode(WeatherDay) == "mutable" and get_type_hints(Weather).get("days") == list[WeatherDay]:
         weather += (" Use copy.deepcopy on Weather to preserve station metadata"
@@ -268,7 +271,7 @@ def experiment_api():
             f"{call}\n"
             "t = experiment.treatment(n), t.n is treatment number. Level 0 = absent:\n"
             + ", ".join(links)
-            + "\nReader path = file. Record IDs (check for None): " + ", ".join(identifiers)
+            + "\nEach *_path is a workspace file with that extension. Check for missing IDs. Reader arguments: " + ", ".join(identifiers)
             + ".\n" + weather
             + "\nfrom cropsimpy.management import Experiment, FertilizerApplication, InitialLayer"
             + "\nfrom cropsimpy.weather import Weather\nfrom cropsimpy.soil import Soil"
@@ -319,26 +322,82 @@ def example_baselines():
     return baselines
 
 
+def calculated_attribute_docs(text, lines):
+    """Keep comments on state variables scoped to their declaring class."""
+    result = []
+    for cls in ast.parse(text).body:
+        if not isinstance(cls, ast.ClassDef):
+            continue
+        docs = {}
+        for method in cls.body:
+            if not isinstance(method, ast.FunctionDef) or method.name != "__init__":
+                continue
+            for node in method.body:
+                if not isinstance(node, (ast.Assign, ast.AnnAssign)):
+                    continue
+                target = node.targets[0] if isinstance(node, ast.Assign) else node.target
+                if not isinstance(target, ast.Attribute) or ast.unparse(target.value) != "self":
+                    continue
+                tail = lines[node.end_lineno - 1].encode()[node.end_col_offset:].decode().strip()
+                if tail.startswith("# ") and 8 <= len(tail) <= 120:
+                    docs[target.attr] = tail[2:]
+        if docs:
+            result.append((cls.lineno, cls.end_lineno, docs))
+    return result
+
+
 def calculations(root):
     """Index short, documented expressions from this wheel. No example or user code."""
     for path in sorted(root.rglob("*.py")):
         if path.name.startswith("_"):
             continue
-        lines = path.read_text(encoding="utf-8").splitlines()
+        text = path.read_text(encoding="utf-8")
+        lines = text.splitlines()
+        attribute_docs = None
         for i, line in enumerate(lines[1:], 1):
             comment = lines[i-1].strip()
             if not comment.startswith("# ") or not 8 <= len(comment) <= 120:
                 continue
-            source = line.strip()
-            if "=" not in source or len(source) > 200 or source.startswith("#"):
+            # An annotated calculation may be split across local intermediates.
+            # Follow only adjacent assignments that consume the previous result.
+            chain = []
+            indent = len(line) - len(line.lstrip())
+            for row in lines[i:i + 4]:
+                source = row.strip()
+                if "=" not in source or len(source) > 200 or len(row) - len(row.lstrip()) != indent:
+                    break
+                try:
+                    node, = ast.parse(source).body
+                except (SyntaxError, ValueError):
+                    break
+                if not isinstance(node, (ast.Assign, ast.AugAssign)):
+                    break
+                if chain:
+                    if not any(isinstance(n, ast.Name) and n.id == target.id for n in ast.walk(node.value)):
+                        break
+                elif isinstance(node, ast.Assign) and not any(isinstance(n, ast.BinOp) for n in ast.walk(node.value)):
+                    break
+                if len("\n".join([*chain, source])) > 440:
+                    break
+                chain.append(source)
+                target = node.targets[0] if isinstance(node, ast.Assign) else node.target
+                if not isinstance(target, ast.Name):
+                    break
+            if not chain:
                 continue
-            try:
-                node = ast.parse(source).body[0]
-            except (SyntaxError, IndexError):
-                continue
-            if isinstance(node, (ast.Assign, ast.AugAssign)) and (
-                    isinstance(node, ast.AugAssign) or any(isinstance(n, ast.BinOp) for n in ast.walk(node.value))):
-                yield [str(path.relative_to(root)) + ":" + str(i+1), comment[2:], source]
+            source = str(path.relative_to(root)) + ":" + str(i + 1)
+            expression = "\n".join(chain)
+            yield [source, comment[2:], expression]
+            # Index both labels independently: a declaration can identify the
+            # result and units, while the local comment explains the operation.
+            if isinstance(target, ast.Attribute) and ast.unparse(target.value) == "self":
+                if attribute_docs is None:
+                    attribute_docs = calculated_attribute_docs(text, lines)
+                for start, end, docs in attribute_docs:
+                    if start <= i + 1 <= end and target.attr in docs:
+                        if docs[target.attr] != comment[2:]:
+                            yield [source, docs[target.attr], expression]
+                        break
 
 
 def build(folder):
