@@ -195,7 +195,9 @@ CLARIFY = """The proposed approach required a mock model and was discarded.
 No reliable simulation results are available. Review the original request, the
 actual inventory and SDK. Return JSON with just one key, missing, containing
 one short question in the user's language about the essential unresolved
-choice. Distinguish available data from a matching experiment. Do not invent
+agronomic choice that would change the result. Use plain field terminology.
+Do not ask how to implement the code, select a file format or construct an object.
+Distinguish available data from a matching experiment. Do not invent
 choices, file paths, IDs, calibrations or results. Do not propose a different
 crop. Never claim that a script was saved or run."""
 
