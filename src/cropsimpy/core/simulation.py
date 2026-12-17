@@ -2112,6 +2112,7 @@ class Land:
                 self.authar.harvfrac,
                 result.summary.values.get("HWAH", -99.0),
                 plant.bwah_sent,
+                plant.harvres if self.control.sequence else (),
             )
         )
         if self.iswwat == "Y":

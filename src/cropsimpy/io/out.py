@@ -90,8 +90,8 @@ def read_mgmtevent(path: str | PathLike[str]) -> list[list[dict]]:
     ``CR``, ``STAGE`` and ``STNAME`` (a growth stage), ``OPERATION``, ``QUANTITY`` and ``UNIT``
     (an operation and its amount; a fertilizer application gives its P and K under
     ``QUANTITY_P`` and ``QUANTITY_K`` when those elements are simulated). The end of a season
-    has under ``HARVESTED`` the share of the
-    yield and of the by-product harvested (``PERCENT``, ``TEXT``, ``AMOUNT``). Every value is
+    has the yield and by-product harvested under ``HARVESTED`` (``PERCENT``, ``TEXT``, ``AMOUNT``).
+    Sequence residue lines are under ``CARRYOVER`` (``TEXT``, ``AMOUNT``). Every value is
     the text of the file, so that the decimals that DSSAT printed are known; the events are
     read in the fixed columns of the ``FORMAT`` statements of ``OpMgmt``.
     """
@@ -108,6 +108,12 @@ def read_mgmtevent(path: str | PathLike[str]) -> list[list[dict]]:
         if events is None or not line.strip() or line[0] in "!@":
             continue
         if not line[:4].strip():
+            label = line[45:71].strip()
+            if label in ("Surface residue carryover", "Root residue carryover"):
+                events[-1].setdefault("CARRYOVER", []).append(
+                    {"TEXT": label, "AMOUNT": line[71:78].strip()}
+                )
+                continue
             # The share of the yield or of the by-product harvested, at the end of the season
             harvested = {"PERCENT": line[44:50].strip(), "TEXT": line[50:68], "AMOUNT": ""}
             harvested["AMOUNT"] = line[71:78].strip()

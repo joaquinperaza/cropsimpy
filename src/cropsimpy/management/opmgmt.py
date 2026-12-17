@@ -23,6 +23,7 @@ from dataclasses import dataclass
 
 from cropsimpy.core.dates import timdif, yr_doy
 from cropsimpy.core.fortran import nint
+from cropsimpy.core.precision import rounded, total
 
 MONTHS = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
 
@@ -116,8 +117,7 @@ class OpMgmt:
             or iswche == "Y"
         )
         # OpMgmt computes the date and the days after planting only when it writes the daily
-        # file; otherwise the events are written with the values its SAVE variables start
-        # with, zero.
+        # file. These SAVE variables start at zero in the first run.
         self.year = 0
         self.doy = 0
         self.dap = 0
@@ -128,12 +128,17 @@ class OpMgmt:
         self.date_txt = " " * 12  # The date of the events, "MMM DD, YYYY"
 
     def keep_stage(self, previous: "OpMgmt") -> None:
-        """Carry the last OPVIEW entry of ModuleDefs' SAVE_data into this report.
+        """Carry OPVIEW's last stage and the saved OpMgmt report date.
 
-        MgmtOps reads it until another stage replaces it. A fallow can therefore
-        report the preceding crop's harvest if the same date is reached again.
-        Only the event is carried over, never the crop's state or harvest date.
+        A fallow can report the preceding harvest if it reaches that date again.
+        OpMgmt refreshes YEAR, DOY and DAP only with DPRINT. Without daily
+        operations, events use the previous report date and the current DAS.
+        This affects neither the simulation clock nor the crop's state.
         """
+        self.year = previous.year
+        self.doy = previous.doy
+        self.dap = previous.dap
+        self.date_txt = previous.date_txt
         self.istage = previous.istage
         self.istgdoy = previous.istgdoy
         self.istname = previous.istname
@@ -273,12 +278,20 @@ class OpMgmt:
             found.append(_event(day, "Irrigation", QUANTITY=depir, UNIT="mm"))
         return found
 
-    def seasend(self, das: int, harvfrac: Sequence[float], hwah: float, bwah: float) -> list[dict]:
+    def seasend(
+        self,
+        das: int,
+        harvfrac: Sequence[float],
+        hwah: float,
+        bwah: float,
+        harvres: Sequence[float] = (),
+    ) -> list[dict]:
         """Return the events of the end of the season: the end of the simulation and the harvest.
 
         ``harvfrac`` holds the fractions of the yield and of the by-product harvested, ``hwah``
         the yield harvested and ``bwah`` the by-product harvested, kg/ha, as ``OPSUM`` has them
-        (the by-product in tenths, which the line prints times 10).
+        (the by-product in tenths, which the line prints times 10). In sequence and
+        farm runs, ``harvres`` holds the residues in kg/ha at the surface and by layer.
         """
         # The date of the last daily output, as OpMgmt keeps it: blank if there was none.
         day = EventDay(self.run, self.date_txt, self.doy, das, self.dap, self.crop)
@@ -289,9 +302,18 @@ class OpMgmt:
                 {
                     "PERCENT": harvfrac[1] * 100.0,
                     "TEXT": " % by-product harv",
-                    "AMOUNT": bwah * 10.0,
+                    "AMOUNT": rounded(bwah * 10.0),
                 },
             ]
+            if harvres:
+                # OpMgmt sums the entire profile before subtracting layer zero.
+                surface = harvres[0]
+                roots = rounded(total(harvres) - surface)
+                for name, amount in (("Surface", surface), ("Root", roots)):
+                    if amount > 0:
+                        found[0].setdefault("CARRYOVER", []).append(
+                            {"TEXT": name + " residue carryover", "AMOUNT": amount}
+                        )
         return found
 
 
@@ -340,4 +362,6 @@ def format_event(event: dict) -> list[str]:
     for harvested in event.get("HARVESTED", []):
         line = f"{'':44s}{_f(harvested['PERCENT'], 6, 1)}{harvested['TEXT']}"
         lines.append(f"{line:71s}{_f(harvested['AMOUNT'], 7, 0)} kg/ha")
+    for residue in event.get("CARRYOVER", []):
+        lines.append(f"{'':45s}{residue['TEXT']:26s}{_f(residue['AMOUNT'], 7, 0)} kg/ha")
     return lines
