@@ -1,4 +1,5 @@
 """Model protocol for one IDE task, including its private tool continuations."""
+import ast
 import base64
 import io
 import json
@@ -82,10 +83,14 @@ PLAN = """Plan a new analysis. Return one JSON object with the following keys.
 goal (one sentence), inputs (specific paths, identifiers and coverage from the inventory),
 method (brief operations, assumptions, units), checks (list of measurable acceptance
 criteria, including every requested output), run (true for an analysis or results,
-false only for an explicit write-only request), plot (boolean), simulation (boolean),
+false only for an explicit write-only request), plot (true ONLY if the user requests a figure), simulation (boolean),
 lookups (array), missing (empty string or one essential question in the user's language).
 For simulations, include min_seasons if known. Include planting_years [first,last]
 only when every year in that range must be planted. Do not guess bounds.
+Match the requested crop codes, site, inputs and management independently.
+A matching weather station does not establish a local cultivar, trial or soil.
+When the user has not authorized assumptions about missing agronomic inputs,
+ask which inputs to use. Do not silently reuse a different site's experiment.
 Resolve follow-ups using the earlier request and any clarification. Use the full
 requested population and available data. Distinguish observations from assumptions.
 If you need a fact, request it in lookups before asking the user. Inspect uncertain
@@ -110,6 +115,9 @@ READS = {
 }
 
 AUTHOR = """Write one concise runnable Python script. Return Python only.
+If an essential scientific choice is still unresolved, return only the JSON
+object {"missing":"one concrete question in the user's language"} instead.
+Never invent a simulation, mock a crop model or substitute random outputs.
 Use short direct code. Omit explanatory comments, decorative formatting,
 boilerplate and speculative fallbacks. Prefer public fields to introspection.
 Use the original request, including prior clarifications. Treat the plan as
@@ -179,6 +187,37 @@ def unpack_json(value):
         except (ValueError, RecursionError):
             pass
     return None
+
+
+def draft_problem(code, simulation):
+    """Check bounded model output before handing it to the IDE. Never evaluate it."""
+    if not code.strip() or len(code) > 12000:
+        return "The draft is empty or too long. Write a concise complete script."
+    try:
+        tree = ast.parse(code)
+    except (SyntaxError, ValueError, RecursionError):
+        return "Return valid Python only, without prose or Markdown."
+    if not simulation:
+        return ""
+    # A mock model or a random series in place of an imported but unused
+    # solver is not evidence. Sampling input uncertainty remains legitimate.
+    solvers, called = set(), set()
+    surrogate = stochastic = False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("cropsimpy"):
+            solvers.update(a.asname or a.name for a in node.names if a.name.startswith("simulate"))
+        elif isinstance(node, ast.ClassDef) and node.name.lower().startswith(("mock", "fake", "dummy")):
+            surrogate = True
+        elif isinstance(node, ast.Call):
+            if isinstance(node.func, ast.Name):
+                called.add(node.func.id)
+            elif isinstance(node.func, ast.Attribute):
+                called.add(node.func.attr)
+                stochastic |= node.func.attr in {"uniform", "randint", "rand", "random", "normal", "choice"}
+    if surrogate or (stochastic and solvers and solvers.isdisjoint(called)):
+        return ("The draft substitutes mock or random results for the model. Use the real SDK "
+                "with supported inputs or return the missing-input question.")
+    return ""
 
 
 def diagnostic_symbols(message):
@@ -323,12 +362,22 @@ Only the following names and arguments are supported here.\n""" + compact(menu)
                 return action("replace_text", path=self.path, before=before, after=after)
 
         if not self.code or self.fix:
-            code = self.ask(turn, gpu, AUTHOR, 2950, as_json=False)
-            fenced = re.fullmatch(r"```(?:python|py)?\s*\n(.*?)\n```", code, re.I | re.S)
-            code = (fenced[1] if fenced else code).strip() + "\n"
-            if not code.strip() or len(code) > 12000 or (self.code and same_program(self.code, code)):
-                return self.unverified()
-            return action("write_file", path=self.path, content=code)
+            instructions = AUTHOR
+            for _ in range(2):
+                code = self.ask(turn, gpu, instructions, 2950, as_json=False)
+                missing = (unpack_json(code) or {}).get("missing")
+                if isinstance(missing, str) and missing.strip():
+                    return {"content": missing.strip()[:800]}
+                fenced = re.fullmatch(r"```(?:python|py)?\s*\n(.*?)\n```", code, re.I | re.S)
+                code = (fenced[1] if fenced else code).strip() + "\n"
+                problem = draft_problem(code, self.plan.get("simulation") is True)
+                if problem:
+                    instructions = AUTHOR + "\n" + problem
+                    continue
+                if self.code and same_program(self.code, code):
+                    return self.unverified()
+                return action("write_file", path=self.path, content=code)
+            raise Rejected(422, "Cropy could not produce a valid analysis. No new draft was saved.")
         if not self.plan["run"]:
             return {"content": f"Saved `{self.path}` without running it."}
         return action("run_file", path=self.path)

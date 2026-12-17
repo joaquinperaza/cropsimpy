@@ -403,6 +403,7 @@ def calculations(root):
 def build(folder):
     sys.path.insert(0, str(ROOT / "src"))
     import cropsimpy
+    from cropsimpy.core.overview import CROPD
 
     config = tomllib.loads((ROOT / "zensical.toml").read_text(encoding="utf-8"))["project"]
     entries = list(docs(cropsimpy))
@@ -440,7 +441,7 @@ def build(folder):
         entries.append(example)
 
     data = {"version": cropsimpy.__version__, "site": config["site_url"], "entries": entries,
-            "experimentApi": experiment_api(),
+            "experimentApi": experiment_api(), "cropNames": CROPD,
             "calculations": list(calculations(ROOT / "src" / "cropsimpy"))}
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode()
     # Package releases can lag API changes in a preview. Identify this exact set of entries.

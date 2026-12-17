@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import Mock
 
 from policy import Policy, Rejected
-from turn import Turn, unpack_json
+from turn import Turn, draft_problem, unpack_json
 
 
 def reply(value):
@@ -86,6 +86,23 @@ class TestAnalysis(unittest.TestCase):
         self.assertEqual(unpack_json(fenced), {"run": True})
         self.assertIsNone(unpack_json("preface " + fenced))
         self.assertIsNone(unpack_json(fenced + " more"))
+
+    def test_rejects_substitutes_before_saving_and_can_ask_for_inputs(self):
+        self.plan["simulation"] = True
+        fake = "from cropsimpy.core.simulation import simulate\nimport random\nprint(random.uniform(0, 1))"
+        self.assertEqual(self.step(self.plan, fake, {"missing": "¿Qué cultivar?"}), "¿Qué cultivar?")
+        self.assertFalse(self.turn.pending)
+        self.assertFalse(self.turn.saved)
+        self.assertTrue(draft_problem("class MockExperiment: pass", True))
+        self.assertFalse(draft_problem(fake + "\nsimulate(exp, 1, **kwargs)", True))
+        self.assertFalse(draft_problem(fake, False))
+
+    def test_malformed_or_mock_retries_never_reach_the_workspace(self):
+        self.plan["simulation"] = True
+        with self.assertRaises(Rejected):
+            self.step(self.plan, "bad syntax!", "class FakeTrial: pass")
+        self.assertFalse(self.turn.pending)
+        self.assertFalse(self.turn.saved)
 
     def test_reads_once_and_checks_evidence_in_a_fresh_context(self):
         query = {"name": "lookup_reference", "args": {"query": "A"}}

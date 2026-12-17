@@ -17,7 +17,7 @@ async function loadIndex(runtime) {
   if (cached?.reference !== reference) {
     const index = await readJSON(reference);
     const origin = /^https?:$/.test(base.protocol) ? base : index.site;
-    cached = { reference, version: index.version, origin, experimentApi: index.experimentApi ?? "", entries: index.entries, calculations: index.calculations ?? [] };
+    cached = { reference, version: index.version, origin, cropNames: index.cropNames ?? {}, experimentApi: index.experimentApi ?? "", entries: index.entries, calculations: index.calculations ?? [] };
   }
   if (!wheel?.startsWith("cropsimpy-" + cached.version + "-")) {
     throw new Error("The reference does not match the Python package. Reopen the IDE and retry.");
@@ -244,6 +244,12 @@ export async function rankedExamples(query, runtime) {
     .filter(m => m.score > 0).sort((a, b) => b.score - a.score).map(m => m.entry);
 }
 
+
+export async function cropCodes(terms, runtime) {
+  const { cropNames } = await loadIndex(runtime);
+  return Object.entries(cropNames).filter(([, name]) => terms.has(fold(name)))
+    .map(([code, name]) => name + "=" + code);
+}
 
 export async function experimentApi(runtime) {
   return (await loadIndex(runtime)).experimentApi;

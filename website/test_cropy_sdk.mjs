@@ -71,6 +71,9 @@ test("an analysis gets SDK facts without a bundled script, cultivar or baseline"
   const guide = await sdkContext({ question: canola, history: [], agent: true }, runtime, files);
   assert.ok(guide.length <= 4000 && !guide.includes(sample.setup));
   assert.ok(!guide.includes(sample.baseline));
+  const spanish = await sdkContext({question: "Simulá colza", agent: true}, runtime, files);
+  assert.ok(spanish.includes("Canola=CN"));
+  assert.ok(!spanish.includes("Wheat=WH"));
   assert.ok(guide.includes("analysis (2).py"));
   assert.match(guide, /FertilizerApplication|[Ff]ertilizer/);
   assert.doesNotMatch(guide, /apps\[0\]|assert abs|for i, app|data\/|sample IDs|template/);
