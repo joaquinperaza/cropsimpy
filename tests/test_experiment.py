@@ -235,6 +235,17 @@ def test_date_with_less_than_four_digits_is_days_after_planting(tmp_path):
     assert (application.fdate, application.fday) == (None, 0)
 
 
+@pytest.mark.parametrize("text", ["    0", "00000"])
+def test_application_at_planting_is_not_a_missing_date(tmp_path, text):
+    experiment = edited(
+        tmp_path, (" 2 81289 FE", f" 2 {text} FE"), (" 1 82096 IR001", " 1 00001 IR001")
+    )
+    application = experiment.fertilizer(2).applications[0]
+    assert (application.fdate, application.fday) == (None, 0)
+    assert experiment.irrigation(1).events[0].idate == date(2000, 1, 1)
+    assert " 2     0 FE" in experiment.to_filex()
+
+
 def test_columns_and_lines_that_a_file_lacks_are_none(tmp_path):
     experiment = edited(
         tmp_path,
