@@ -538,6 +538,16 @@ EXPERIMENTS = [
 ]
 
 
+# The same experiments with pests and diseases switched on (DISES = Y in every treatment).
+# CERES-Wheat and Barley simulate no damage (CSCER.for sets `cswdis = 'N'`), so DSSAT writes
+# the same files as with DISES = N, but for the options line of OVERVIEW.OUT (PESTS :Y).
+EXPERIMENTS += [
+    replace(whole, folder=f"{whole.folder}_dises_y")
+    for whole in EXPERIMENTS
+    if whole.folder in ("ksas8101_experiment", "iebr8201_experiment")
+]
+
+
 @pytest.fixture(scope="module", params=EXPERIMENTS, ids=lambda experiment: experiment.folder)
 def experiment_results(request):
     whole = request.param
@@ -620,6 +630,21 @@ def test_the_overview_of_every_treatment(experiment_results):
     for run, (expected, land) in enumerate(zip(parts, lands, strict=True), 1):
         lines = land.plant.cscer.overview_lines()
         assert line_differences(expected, lines) == whole.known.get(run, []), f"run {run}"
+
+
+def test_the_options_line_of_every_overview(experiment_results):
+    # The line of the simulation options in the header of each run of OVERVIEW.OUT, which
+    # shows the pest option (PESTS :Y in the *_dises_y experiments).
+    whole, results, _ = experiment_results
+    text = (FOLDER / whole.folder / "OVERVIEW.OUT").read_text(encoding="utf-8")
+    expected = [line for line in text.splitlines() if "SIMULATION OPT" in line]
+    produced = [
+        line
+        for result in results
+        for line in result.overview.splitlines()
+        if "SIMULATION OPT" in line
+    ]
+    assert produced == expected
 
 
 @pytest.mark.parametrize("name", ["KSAS8101.WHT", "SWSW7501.WHT"])

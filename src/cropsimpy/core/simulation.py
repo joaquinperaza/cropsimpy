@@ -677,8 +677,11 @@ class Land:
             )
         # Pest and disease option (IPSIM): in capitals. Y calls the pest module; O asks
         # CERES-Maize for the damage of ozone, which the other crop models ignore.
+        # CERES-Wheat and Barley (CSCER) take Y and simulate no damage: CSCER.for ends with
+        # `cswdis = 'N'` and its call of Disease is commented out. Only OVERVIEW.OUT shows the
+        # option (PESTS :Y).
         iswdis = (options.dises or "N").upper()
-        if iswdis == "Y" and crop_code != "SB":
+        if iswdis == "Y" and crop_code != "SB" and model != "CSCER":
             raise NotImplementedError("pests and diseases (DISES) are not simulated yet")
 
         field_ = experiment.field(trt.fl)

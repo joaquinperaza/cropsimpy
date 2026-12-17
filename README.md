@@ -125,7 +125,8 @@ What works today:
 
 Other CROPGRO crops, CERES-Rice, CROPSIM-CSCRP, IXIM, sweet corn, NWheat, phosphorus,
 potassium and the hourly energy balance (`EVAPO = Z`) are still unsupported. Pest and
-disease options outside the soybean implementation raise `NotImplementedError`.
+disease options outside the soybean implementation raise `NotImplementedError`, except in
+wheat and barley: CERES-Wheat and Barley take them and, as in DSSAT-CSM, simulate no damage.
 
 <!-- --8<-- [end:status] -->
 ## Example
