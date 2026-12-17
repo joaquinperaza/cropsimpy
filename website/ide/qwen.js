@@ -1,4 +1,4 @@
-// A Gemma turn uses the same validated MCP dispatcher as Gemini. Only the IDE
+// Hosted and direct chat use the same validated MCP dispatcher. Only the IDE
 // can execute tools. A continuation carries just the latest bounded results.
 import { contentsFor, proposal } from "./gemini.js";
 import { publicChat, webSession } from "./cropy-session.js";
@@ -64,7 +64,7 @@ function watchQueue(headers, signal, status) {
       if (active.signal.aborted) return;
       if (position === 0) {
         display("Processing…");
-        return; // This inference already owns the GPU.
+        return; // The request has left the queue.
       }
       if (position === null) display(previous);
       else if (Number.isSafeInteger(position) && position > 0 && position <= 10) {
@@ -79,6 +79,15 @@ function watchQueue(headers, signal, status) {
   let timer = setTimeout(poll, 1000);
   signal.addEventListener("abort", stop, { once: true });
   return stop;
+}
+
+// The service and the IDE can update independently. Preserve actionable
+// guidance from older gateways without surfacing their hardware or model.
+function serviceMessage(error) {
+  if (typeof error !== "string" || !error.trim()) return "Cropy is unavailable. Please retry.";
+  const text = error.replace(/\bGPU time limit\b/i, "time limit");
+  if (/\bGPU\b/i.test(text)) return "Cropy is busy. Try again shortly.";
+  return text.replace(/\b(?:Gemma|Qwen|Gemini)\b/gi, "Cropy");
 }
 
 export function qwenSession(endpoint, runtime, slot, status, workspace) {
@@ -123,7 +132,7 @@ export function qwenSession(endpoint, runtime, slot, status, workspace) {
       });
       return send(body, signal, retries - 1, renewed);
     }
-    if (!response.ok) throw Object.assign(new Error(result?.error || "Cropy is unavailable. Please retry."),
+    if (!response.ok) throw Object.assign(new Error(serviceMessage(result?.error)),
       { status: response.status, retryAfter: Number(response.headers.get("Retry-After")) });
     if (!result) throw new Error("Invalid response from Cropy.");
     return result;
@@ -139,7 +148,6 @@ export function qwenSession(endpoint, runtime, slot, status, workspace) {
       const answer = await send(body, signal);
       let data;
       try { data = JSON.parse(answer.text); } catch {
-        // Some llama.cpp templates return ordinary Markdown even in JSON mode.
         // Show it as inert text. Only structured responses can propose an edit.
         if (typeof answer.text === "string" && !/^\s*(?:\{|```json)/i.test(answer.text)) data = { text: answer.text };
       }

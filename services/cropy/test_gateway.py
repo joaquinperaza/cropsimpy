@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock
 
+from gemini import Gemini
 from gpu import GPUContextError, GPUBusy, GPUTransportError
 from policy import Corrections, Policy, Rejected, client_ip
 from server import Gateway
@@ -206,6 +207,51 @@ class TestGateway(unittest.TestCase):
         self.assertEqual([m["role"] for m in messages], ["system", "user", "assistant", "tool"])
         self.assertEqual(messages[-1]["tool_call_id"], call["id"])
         self.assertFalse(self.gateway.turns)
+
+    def test_gemini_signed_tool_rounds_stay_on_the_server(self):
+        def generated(parts):
+            return 200, None, json.dumps({"candidates": [{"content": {"parts": parts}}]}).encode()
+
+        names = ["list_files", "read_file"]
+        schemas = {name: {"function": {"name": name, "description": name,
+                                      "parameters": {"type": "object"}}} for name in names}
+        profile = dict(PROFILE, initial=schemas, tools=schemas, sdk={"agent": "Use the SDK."})
+        provider = Gemini(["fake-credential"])
+        self.addCleanup(provider.close)
+        gateway = Gateway(provider, self.policy, profile, public=True)
+        first = [{"text": "Inspecting the workspace."},
+                 {"thoughtSignature": "opaque-one", "functionCall": {
+                     "name": "list_files", "id": "upstream-one", "args": {"intent": "create_script"}}}]
+        second = [{"thoughtSignature": "opaque-two", "functionCall": {
+            "name": "read_file", "id": "upstream-two", "args": {"path": "weather.py"}}}]
+        provider._post = Mock(side_effect=[generated([{"text": "IN"}]), generated(first),
+                                           generated(second), generated([{"text": "Done."}])])
+        request = dict(ASK, chat="a"*32, agent=True, tools=names, sdk="SDK reference")
+        expected = []
+        for parts, result in ((first, {"new_script": True, "files": ["weather.py"]}),
+                              (second, {"content": "private file contents"})):
+            reply = gateway.request(IP, request, session="one")
+            self.assertEqual(set(reply), {"continuation", "calls"})
+            call, = reply["calls"]
+            original = parts[-1]["functionCall"]
+            self.assertEqual(call, {"id": call["id"], "name": original["name"], "args": original["args"]})
+            self.assertNotIn("opaque-", json.dumps(reply))
+            self.assertNotIn("upstream-", json.dumps(reply))
+            request = dict(continuation=reply["continuation"], tools=names,
+                           results=[dict(id=call["id"], name=call["name"], response=result)])
+            expected.extend([{"role": "model", "parts": parts}, {"role": "user", "parts": [
+                {"functionResponse": {"id": original["id"], "name": original["name"], "response": result}}
+            ]}])
+        self.assertEqual(gateway.request(IP, request, session="one"), {"text": "Done."})
+        self.assertEqual(provider._post.call_count, 4)  # one classification, three model responses
+        for i in (1, 2):
+            sent = json.loads(provider._post.call_args_list[i+1].args[1])
+            self.assertEqual(sent["contents"][1:], expected[:2*i])
+        self.assertFalse(gateway.turns)
+        database = "\n".join(self.policy.db.iterdump())
+        self.assertIn("Done.", database)
+        for private in ("opaque-", "upstream-", "private file contents", "gemini_parts"):
+            self.assertNotIn(private, database)
 
     def test_busy_continuation_never_replays_tool_or_accepts_modified_data(self):
         self.gpu.chat.side_effect = [answer("IN"), tool(intent="inspect"), GPUBusy(),

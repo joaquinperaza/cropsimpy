@@ -15,7 +15,9 @@ x-isolated: &isolated
     options: {max-size: 2m, max-file: "2"}
 
 services:
+  # Optional private preview only. The public API never starts the local model.
   gpu:
+    profiles: [local]
     <<: *isolated
     build: {context: ., target: gpu}
     user: "999:999"
@@ -47,14 +49,15 @@ services:
     build: {context: ., target: api}
     user: "10001:1001"
     depends_on:
-      gpu: {condition: service_healthy}
       verify: {condition: service_started}
     networks: [front, validation]
+    environment:
+      CROPY_GEMINI_MODEL: "${CROPY_GEMINI_MODEL:-gemini-3.1-flash-lite}"
     mem_limit: 1024m
     cpus: 2
     pids_limit: 128
     volumes:
-      - ./ipc:/run/cropy:ro
+      - ./config/gemini:/run/keys/gemini:ro
       - state:/data
       - ./config/turnstile:/run/keys/turnstile:ro
       - ./config/signing:/run/keys/signing:ro
@@ -65,7 +68,7 @@ services:
       start_period: 12s
       timeout: 8s
       retries: 3
-  # Only the fixed Siteverify endpoint is reachable from the API.
+  # Only Turnstile verification and Gemini generation may leave this network.
   verify:
     <<: *isolated
     image: nginx:stable-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3

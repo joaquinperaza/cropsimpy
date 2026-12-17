@@ -61,8 +61,9 @@ changes already made in place.
 Only use Agent with trusted files. Back up important work first. Native Python
 runs with your account’s permissions and can access files outside the workspace.
 In a private preview, `npm start -- --qwen-preview` opens an isolated test profile
-connected through the [Cropy SSH tunnel](../services/cropy/README.md). It never
-uses a Gemini key. Linked CSV and TSV inputs of at least 8 MiB stay out of backups.
+connected through the [Cropy SSH tunnel](../services/cropy/README.md). The private
+preview uses the service instead of a key on your device.
+Linked CSV and TSV inputs of at least 8 MiB stay out of backups.
 Allow enough space to stage a temporary copy for native Python on each run.
 
 In Gemini builds, Cropy sends your request, recent chat and selected excerpts directly to Google
@@ -73,14 +74,15 @@ The official desktop preview starts with shared access. If Cropy prompts you for
 personal Gemini key, you can wait or enter one. The IDE automatically remembers
 your personal key on this device. **Forget key** restores the preview defaults.
 Desktop uses Electron’s `safeStorage` with the operating system’s key store where available.
-The Web IDE separately encrypts the key in IndexedDB for each browser profile.
-Code running on the same site can still use it. If protected storage is
-unavailable, the key lasts only for the session. Chat history and keys stay out of workspace ZIPs and Drive shares.
+If protected storage is unavailable, the key lasts only for the session.
+Chat history and keys stay out of workspace ZIPs and Drive shares.
 
 ### Preview builds
 
 For a web-only deployment, include `[web-only]` in the head commit message
-on main to skip the desktop workflow. The public Web IDE uses Gemma 4 with Turnstile.
+on main to skip the desktop workflow. The public Web IDE connects to Cropy through
+Cloudflare and verifies sessions with Turnstile. When the service uses Gemini,
+the provider key stays on the server. The web build needs only the public widget sitekey for Cropy.
 
 Official 0.x desktop previews built on main include the shared keys from
 `GEMINI_APIKEYS` in the installers. Anyone can read and

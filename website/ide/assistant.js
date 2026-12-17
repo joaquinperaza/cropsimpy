@@ -6,7 +6,7 @@ import { qwenEndpoint, qwenSession } from "./qwen.js";
 import { publicChat } from "./cropy-session.js";
 import { vault } from "./cropy-vault.js";
 import { previewKeys } from "./cropy-access.js";
-import { MODEL, sessionKeys } from "./gemini.js";
+import { sessionKeys } from "./gemini.js";
 import { capture, checkText, excerpt, recentMessages, sensitive } from "./assistant-context.js";
 
 const button = (text, onclick, title = text) => el("button", { type: "button", text, title, onclick });
@@ -20,20 +20,34 @@ function showWarning(node, text) {
 export function createAssistant(params) {
   const { workspace, active, tabs, editor, inputs, isText } = params;
   const endpoint = qwenEndpoint(params.runtime, window.location);
-  const agent = el("input", { id: "cropy-agent", type: "checkbox" });
-  const permission = el("small", { text: "Allow file edits, Python runs and sharing excerpts and results with " +
-    (endpoint ? "the Cropy server." : "Google.") +
-    (window.cropsimpyDesktop ? " Native Python can access this computer. Only use trusted workspaces."
-      : endpoint === publicChat ? " Python can access the network. Only use trusted workspaces." : "") });
-  const agentMode = block("label", "chat-source chat-mode", agent, el("strong", { text: "Agent" }), permission);
+  const agent = el("input", { id: "cropy-agent", type: "checkbox", "aria-describedby": "cropy-agent-permissions" });
+  const agentMode = el("label", { class: "chat-source chat-mode", title: "Let Cropy edit files and run Python" },
+    agent, el("strong", { text: "Agent" }));
+  const info = el("section", { id: "cropy-info", "aria-label": "Cropy permissions and privacy", tabindex: 0, hidden: true },
+    el("strong", { text: "Permissions and privacy" }),
+    el("p", { id: "cropy-agent-permissions", text: "Agent can edit files, run Python and share workspace excerpts and results. " +
+      (window.cropsimpyDesktop ? "Native Python can access this computer." : "Python can access the network.") }),
+    el("p", { text: endpoint === publicChat
+      ? "Cropy can send your messages, images and context to Google Gemini. On the free tier, Google may review inputs and use them to improve its products."
+      : endpoint ? "Messages, images and context go to the Cropy server."
+      : "Google Gemini processes your messages, images and context. Google may review free-tier inputs and use them to improve its products." }),
+    endpoint === publicChat ? el("p", { text: "Cropy saves chat text and tool status for up to 30 days for troubleshooting. It does not store images or file excerpts separately." }) : null,
+    el("p", { text: "Use trusted workspaces and keep sensitive data out of chat." }));
+  function setInfo(open) {
+    info.hidden = !open;
+    infoToggle.setAttribute("aria-expanded", String(open));
+  }
+  const infoToggle = el("button", { id: "cropy-info-toggle", type: "button", title: "Cropy permissions and privacy",
+    "aria-label": "Cropy permissions and privacy", "aria-expanded": "false", "aria-controls": info.id,
+    onclick: () => setInfo(info.hidden) }, el("span", { "aria-hidden": "true", text: "i" }));
   agent.onchange = () => { if (!agent.checked) pending?.abort(); };
   const panel = document.querySelector("#assistant");
   const toggleButton = document.querySelector("#assistant-toggle");
   const history = [];
   const log = el("div", { class: "chat-log", role: "log", "aria-live": "polite" });
   const status = el("div", { class: "chat-status", role: "status" });
-  const input = el("textarea", { placeholder: "Ask a question, request an edit or paste an image…",
-    "aria-label": "Ask Cropy", rows: 3, maxlength: 4000 });
+  const input = el("textarea", { placeholder: "Ask Cropy or paste an image…",
+    "aria-label": "Ask Cropy", rows: 2, maxlength: 4000 });
   const photos = imageDraft(input);
   const send = button("Send", submit);
   send.className = "input-primary";
@@ -134,12 +148,14 @@ export function createAssistant(params) {
       refresh();
       input.focus();
     } else {
+      setInfo(false);
       hidePrompt();
       toggleButton.focus();
     }
   }
 
   function clear() {
+    setInfo(false);
     pending?.abort();
     pending = null;
     send.textContent = "Send";
@@ -215,9 +231,6 @@ export function createAssistant(params) {
     const question = tab?.form ? "Which fields are required in this " + tab.form.kind + " editor?"
       : tab?.model ? "Explain the selected text and suggest a check." : "How do I set up my first experiment?";
     suggestions.replaceChildren(el("strong", { text: "I’m Cropy, the cropsimpy assistant." }),
-      el("p", { text: "Ask about inputs or code. Turn on Agent to have me edit files and run simulations." }),
-      el("p", { text: "Click a form field or select text, then check Include to share it." }),
-      el("small", { text: endpoint ? "Gemma 4 runs on the Cropy server. Your Python code runs in this IDE." : "For professional use by adults in supported free-tier regions. Google may use chats to improve its products." }),
       button(question, () => { input.value = question; input.focus(); }));
     showPreview();
   }
@@ -227,7 +240,7 @@ export function createAssistant(params) {
     const field = tab?.form?.controls.focused();
     const scope = field ? " · " + field.input.getAttribute("aria-label") + " and related fields"
       : tab?.form ? " (form excerpt)" : " or selection";
-    label.textContent = tab?.path ? "Include " + tab.path + scope : "";
+    label.title = label.textContent = tab?.path ? "Include " + tab.path + scope : "";
     showPreview();
   }
   const page = document.querySelector("#page");
@@ -353,6 +366,7 @@ export function createAssistant(params) {
       checkText(question);
       request = context();
     } catch (error) { showWarning(status, error.message); return; }
+    setInfo(false);
     if (!keys.available || !setup.hidden) return promptKey();
     suggestion?.remove();
     suggestion = null;
@@ -425,14 +439,18 @@ export function createAssistant(params) {
       submit();
     }
   };
-  panel.onkeydown = event => { if (event.key === "Escape") toggle(); };
+  panel.onkeydown = event => {
+    if (event.key !== "Escape") return;
+    if (info.hidden) return toggle();
+    event.stopPropagation();
+    setInfo(false);
+    infoToggle.focus();
+  };
   panel.append(block("div", "chat-header", el("strong", { text: "Cropy" }),
-      forget, button("New chat", () => { reset(); refresh(); }), button("✕", toggle, "Close Cropy")),
-    setup, storageNote, log, block("div", "chat-compose", agentMode, source, attachments, files, details,
-      el("small", { text: endpoint === publicChat
-        ? "Cropy saves chat text and tool status for up to 30 days for troubleshooting. Images and file excerpts are processed only. Omit names and sensitive data."
-        : endpoint ? "Messages, pasted images and excerpts go to Cropy. Keep sensitive data out." : "Google may review messages and images. Keep sensitive data out." }),
-      status, verification, photos.note, block("div", "chat-draft", photos.row, input), block("div", "chat-actions", el("small", { text: endpoint ? "Gemma 4 · 26B A4B" : MODEL.replace("gemini-", "Gemini ").replace("flash-lite", "Flash-Lite") }), send)));
+      infoToggle, forget, button("New chat", () => { reset(); refresh(); }), button("✕", toggle, "Close Cropy")),
+    info, setup, storageNote, log, block("div", "chat-compose", source, attachments, details,
+      status, verification, photos.note, block("div", "chat-draft", photos.row, input),
+      block("div", "chat-actions", agentMode, files, send)));
   clear();
   return { refresh, toggle, reset, stopRun };
 }

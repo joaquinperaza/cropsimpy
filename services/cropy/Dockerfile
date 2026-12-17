@@ -17,7 +17,7 @@ RUN printf '%s\n' \
   'click==8.5.1 --hash=sha256:8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37' \
   'h11==0.16.0 --hash=sha256:63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86' \
   | pip install --disable-pip-version-check --no-cache-dir --require-hashes -r /dev/stdin
-COPY --chmod=0444 gpu.py policy.py turn.py server.py worker.py public_api.py smoke.py cropy-profile.json ./
+COPY --chmod=0444 gpu.py gemini.py policy.py turn.py server.py public_api.py smoke.py cropy-profile.json ./
 RUN install -d -m 0700 -o 10001 -g 1001 /data
 USER 10001:1001
 ENTRYPOINT ["python3","-B","-u","public_api.py"]

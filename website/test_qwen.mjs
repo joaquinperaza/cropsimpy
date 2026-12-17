@@ -18,7 +18,7 @@ test("private previews require loopback or same-origin HTTPS, never an imported 
     new URL("https://example.org/ide/")));
 });
 
-test("Gemma uses real MCP and sends an image only once across continuations", async t => {
+test("Hosted Cropy uses real MCP and sends an image only once across continuations", async t => {
   const requests = [];
   t.mock.method(globalThis, "fetch", async (url, options) => {
     assert.equal(url, endpoint);
@@ -85,6 +85,26 @@ test("a session pause never rotates a key or falls back to another provider", as
   await assert.rejects(qwenSession(endpoint, runtime).ask(payload, signal),
     { status: 429, retryAfter: 3600, message: "Session paused" });
   assert.equal(f.mock.callCount(), 1);
+});
+
+test("old and new gateways show short service errors without losing retry information", async t => {
+  const keys = qwenSession(endpoint, runtime);
+  const replies = [
+    [503, "The GPU is busy. Try again shortly.", "Cropy is busy. Try again shortly."],
+    [422, "Cropy reached its GPU time limit. Split this task into smaller steps.",
+      "Cropy reached its time limit. Split this task into smaller steps."],
+    [422, "Gemma reached its output limit. Split the task into smaller edits.",
+      "Cropy reached its output limit. Split the task into smaller edits."],
+    [429, "Cropy has reached its quota. Retry in 60 seconds.", "Cropy has reached its quota. Retry in 60 seconds."],
+    [503, { details: "upstream diagnostic" }, "Cropy is unavailable. Please retry."],
+  ];
+  let result;
+  const f = t.mock.method(globalThis, "fetch", async () => result);
+  for (const [status, error, message] of replies) {
+    result = Response.json({ error }, { status, headers: { "Retry-After": "60" } });
+    await assert.rejects(keys.ask(payload), { status, message, retryAfter: 60 });
+  }
+  assert.equal(f.mock.callCount(), replies.length);
 });
 
 test("local budget supports longer tasks but cuts repeated lookups short", async () => {
@@ -189,7 +209,7 @@ test("anonymous sessions refresh a continuation once, keeping its owner and tool
   assert.deepEqual(auth, [undefined, "Bearer signed.1", "Bearer signed.2", undefined]);
 });
 
-test("a second 401 stops rather than replaying the turn or falling back to Gemini", async t => {
+test("a second 401 ends the turn without opening a direct provider connection", async t => {
   const keys = browser(t);
   const f = t.mock.method(globalThis, "fetch", async url => url === publicEndpoint ?
     Response.json({}, { status: 401 }) : Response.json({ token: "signed", expires_in: 1800 }));

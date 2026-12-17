@@ -59,7 +59,7 @@ async function pasteImage() {
 }
 
 // Check persisted files in the browser using independent daily values, without
-// transferring the entire output to the test process or asking Gemma to grade it.
+// transferring the entire output to the test process or asking Cropy to grade it.
 async function verifyCsv(count) {
   const ws = await (await import("./workspace.js")).Workspace.open();
   if (ws.files().some(p => p.startsWith("linked/"))) throw Error("Source persisted in IndexedDB");
@@ -128,7 +128,15 @@ async function check(browser, mode, directory) {
       await $('#tree [data-path="linked/observaciones.csv"]').waitFor({ state: "attached" });
     }
     await $("#assistant-toggle").click();
-    assert.match(await $("#assistant").innerText(), /Gemma 4 · 26B A4B/);
+    const panel = await $("#assistant").innerText();
+    assert.match(panel, /Cropy/);
+    assert.doesNotMatch(panel, /Gemma|Qwen|GPU|26B A4B|Google may review/);
+    const info = $("#cropy-info");
+    assert.ok(await info.isHidden());
+    await $("#cropy-info-toggle").click();
+    assert.ok(await info.isVisible());
+    await $("#cropy-info-toggle").click();
+    assert.ok(await info.isHidden());
     if (!["chat", "stop"].includes(mode)) await $("#cropy-agent").check();
     await $("#assistant textarea").fill(questions[mode]);
     if (mode === "image") await page.evaluate(pasteImage);
@@ -140,9 +148,10 @@ async function check(browser, mode, directory) {
       assert.equal(await state(), "busy");
       await $(".chat-compose .input-primary").click();
       await page.waitForFunction(() => document.querySelector(".chat-status").textContent === "Request stopped.");
-      for (let i = 0; i < 100 && await state() !== "cold"; i++) await page.waitForTimeout(100);
-      assert.equal(await state(), "cold");
-      console.log("Stop cancelled inference and released Gemma.");
+      const idle = new Set(["ready", "cold"]);
+      for (let i = 0; i < 100 && !idle.has(await state()); i++) await page.waitForTimeout(100);
+      assert.ok(idle.has(await state()), "Cropy is available after cancellation");
+      console.log("Stop cancelled the active Cropy request.");
       return;
     }
     await page.waitForFunction(() => document.querySelector(".chat-compose .input-primary").textContent === "Send" &&

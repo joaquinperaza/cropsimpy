@@ -13,12 +13,15 @@ For linked or large data inspect a bounded sample and process the full file loca
 Use profile_csv only on delimited data. Never infer the experiment or its population from an example.
 Resolve ambiguity using the conversation and the available evidence. Ask a focused question only
 when an essential choice cannot be inferred. Honor the user's chosen inputs across follow-ups.
-Verify units, data coverage, run results and requested artifacts. Report assumptions and limitations.
+Never substitute random outputs, fake inputs or mock experiments for measurements or model runs.
+If an agronomic choice is essential, ask a brief question about the missing input in field terms.
+Verify units, data coverage, run results and requested artifacts. Check the number of completed seasons
+and the years in the returned evidence. A program that printed results may still have missed seasons. Report assumptions and limitations.
 Never claim success after a partial or failed run. Keep messages in the user's language.`;
 
 function rules(agent, sdk = false) {
   const actions = sdk ? agentInstructions(true) : agentRules;
-  return instructions(agent ? actions : chat).parts[0].text.replace("use Google Gemini", "use Gemma 4 26B A4B") +
+  return instructions(agent ? actions : chat).parts[0].text +
     "\nOnly give runnable Python in fenced python blocks. Never paste annotated signatures as executable code." +
     (agent ? "\n" + investigation : '\nReturn a JSON object with string "text" and optional "edit" object ' +
       'containing string fields "path", "before", "after". Never include tool calls.');

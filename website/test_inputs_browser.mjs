@@ -130,6 +130,26 @@ try {
   await click("#assistant-toggle");
   await shown(".chat-intro strong");
   assert.match(await $(".chat-intro strong").innerText(), /Cropy, the cropsimpy assistant/);
+  await page.setViewportSize({ width: 1079, height: 636 });
+  await hidden("#cropy-info");
+  const compact = await $("#assistant").evaluate(panel => ({
+    log: panel.querySelector(".chat-log").clientHeight,
+    panel: panel.clientHeight,
+    overflow: panel.scrollWidth > panel.clientWidth || panel.scrollHeight > panel.clientHeight,
+  }));
+  assert.ok(compact.log >= compact.panel * .6, JSON.stringify(compact));
+  assert.equal(compact.overflow, false);
+  assert.doesNotMatch(await $("#assistant").innerText(), /Gemma|30 days|Google may review/);
+  await screenshot("compact-chat");
+  await click("#cropy-info-toggle");
+  await shown("#cropy-info");
+  assert.equal(await $("#cropy-info-toggle").getAttribute("aria-expanded"), "true");
+  assert.match(await $("#cropy-info").innerText(), /Agent can edit files/);
+  await page.keyboard.press("Escape");
+  await hidden("#cropy-info");
+  await shown("#assistant");
+  assert.equal(await $("#cropy-info-toggle").getAttribute("aria-expanded"), "false");
+  await page.setViewportSize({ width: 1380, height: 880 });
   await click(".chat-source:not(.chat-mode) input");
   await hidden(".chat-setup");
   await $("#assistant textarea").fill("Update the description");

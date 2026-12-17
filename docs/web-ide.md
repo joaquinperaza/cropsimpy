@@ -114,11 +114,14 @@ DSSAT columns have fixed widths, so some values may need fewer digits.
 
 ## Ask Cropy
 
-Open **Cropy** on the right and choose how you want help.
+Open **Cropy** on the right. Leave **Agent** off for chat, or turn it on to
+work with files. The information button beside **Cropy** opens **Cropy permissions
+and privacy**. Close it to leave more room for the conversation.
 
 - **Chat** answers questions without running Python or changing files on its own.
-  Use **Include** to share selected text or a form record. Check **Preview context**
-  before sending. For a large table, select the rows you want to discuss.
+  Use **Include** to share selected text or a form record. Attach up to two other
+  files with **+ Reference file…**. Check **Preview context** before sending.
+  For a large table, select the rows you want to discuss.
 - **Agent** can read and edit workspace files, copy examples, create inputs and
   run Python. In the Web IDE, it can also look up the installed cropsimpy API
   and sample a large CSV. Review the proposed script before each run and choose
@@ -148,11 +151,16 @@ the task. Changes already made remain in the workspace.
 change files, and desktop scripts run with your computer account’s permissions.
 Check inputs, units and results before using them for field decisions.
 
-### Web IDE with Gemma 4
+### Cropy in the Web IDE
 
-The [Web IDE](https://cropsimpy.agronomia.uy/ide/) uses **Gemma 4 · 26B A4B**.
-You can ask a question without an account or API key. Complete the Cloudflare Turnstile check if prompted.
-A verified session lasts 30 minutes. The browser may ask you to verify again.
+The [Web IDE](https://cropsimpy.agronomia.uy/ide/) connects to the Cropy service
+through Cloudflare. You can ask a question without an account or a personal API key.
+Complete the Cloudflare Turnstile check if prompted. A verified session lasts
+30 minutes. Your browser may ask you to verify again.
+
+When the service uses Google Gemini, Cropy forwards the request to Google.
+The API key stays on the server. The IDE uses the same connection when the
+service changes providers.
 
 In **Agent**, Cropy can search the Python API that ships with your IDE.
 Expand **Search SDK** in the chat to see the matching classes and functions.
@@ -173,24 +181,30 @@ supply a starting point for management settings. Adapting those settings
 does not establish that the model has been calibrated for your site.
 A weather file's first and last dates alone cannot establish daily coverage.
 
-The Cropy server receives your question, recent chat, pasted images and selected
-excerpts. Agent may also send filenames, station coordinates and date ranges,
-soil profile identifiers, experiment metadata, data samples, tool results and errors.
-Simulation results may include counts of completed seasons and planting years.
-Python runs in your browser and can use the network. Keep sensitive data out of
-the chat and workspace.
+#### What Cropy receives and saves
 
-For troubleshooting, the Web IDE saves the text of your questions and Cropy’s
-answers, the outcome of each task and the names and status of tools used.
-The server groups messages by chat for up to 30 days. **New chat** starts a
-separate group. It does not erase earlier messages. The chat record excludes
-account details, IP addresses, attachments, tool arguments and tool output.
-Details you paste or that Cropy quotes in its reply can remain in the text.
-Please leave out names and sensitive information.
+Cropy receives your question, recent messages, pasted images and selected
+excerpts. **Agent** can also send filenames, station coordinates and date ranges,
+soil profile identifiers, experiment metadata, data samples, tool results and
+errors. It can inspect a sample of a large CSV and use Python in your browser
+to process the full file. Python can access the network.
+
+Google may use free-tier Gemini requests and replies to improve its products.
+Human reviewers may read them. Keep confidential information out of messages,
+images and the files you share with Cropy.
+
+For troubleshooting, the Cropy server keeps questions, answers, task outcomes
+and tool names and statuses for up to 30 days. **New chat** starts a separate
+conversation and leaves earlier records intact. The chat log excludes account
+details, IP addresses, attachments, tool arguments and tool output. Details
+you paste or that Cropy quotes in its reply can remain in the text. This
+retention period applies to Cropy’s own chat log.
 
 The server keeps an active task in memory for up to 20 minutes between steps.
 A successful correction can enable a shared tip from a reviewed list. Tips
 contain no user code or file names.
+
+#### Queue and limits
 
 Each verified session can send **5 new questions per minute and 40 per hour**.
 Across all sessions, Cropy accepts 60 new questions per minute. Tool calls
@@ -203,13 +217,14 @@ arrival order for up to 60 seconds. The chat shows your place in line.
 Use **Stop** to leave the queue. If the queue is full or the wait expires,
 try again in a moment. Each task has up to 210 seconds of model time across
 all its steps. Waiting in the queue and running Python locally do not use that
-budget. The model unloads after 30 seconds of inactivity.
+budget. The service can also reach a shared provider quota. If Cropy asks
+you to wait, try again after the indicated delay.
 
 ### Desktop previews with Gemini
 
 On desktop, Agent can run Python without a separate prompt for each script.
-If the panel shows **Gemini**, Cropy sends questions, recent chat and excerpts
-directly to Google. Agent may also send file names, tool results and errors.
+The official desktop preview sends questions, recent chat and excerpts
+directly to Google Gemini. Agent may also send file names, tool results and errors.
 Google may use free-tier requests and replies to improve its products, and
 human reviewers may read them.
 

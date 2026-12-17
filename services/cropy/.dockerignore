@@ -1,5 +1,6 @@
 **
 !gpu.py
+!gemini.py
 !policy.py
 !turn.py
 !server.py

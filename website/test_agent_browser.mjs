@@ -40,7 +40,7 @@ display([{"treatment": treatment, "yield": result.summary["HWAM"]}])
 plt.plot([day["DAP"] for day in result.daily], [day["LAID"] for day in result.daily])
 plt.show()
 `;
-const expected = "Plot 3 produced 4847 kg/ha"; // Independently checked with native cropsimpy.
+const expected = "Plot 3 produced 4848 kg/ha"; // Native cropsimpy 0.0.5 yields 4847.501953125.
 const calls = [
   ["list_files", { intent: "create_script" }],
   ["write_file", { path, content: source }],

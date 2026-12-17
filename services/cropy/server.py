@@ -38,7 +38,7 @@ class Slot:
             return self.current is not None
 
     def position(self, owner):
-        """Return only this session's place. Zero owns the GPU slot, one waits next."""
+        """Return only this session's place. Zero owns the inference slot, one waits next."""
         with self.condition:
             if self.current == owner:
                 return 0
@@ -80,10 +80,11 @@ class Slot:
 
 
 class Inference:
-    """Watch just the active request. Join before the next user can acquire the GPU."""
+    """Watch just the active request. Join before the next user can start an inference."""
 
     def __init__(self, gpu, connection, remaining=None):
         self.gpu = gpu
+        self.provider = getattr(gpu, "provider", None)
         self.connection = connection
         self.done = threading.Event()
         self.interrupted = threading.Event()
@@ -107,7 +108,7 @@ class Inference:
 
     def check(self):
         if self.deadline is not None and time.monotonic() >= self.deadline:
-            raise Rejected(422, "Cropy reached its GPU time limit. Split this task into smaller steps.")
+            raise Rejected(422, "Cropy reached its time limit. Split this task into smaller steps.")
         if self.interrupted.is_set() or self.disconnected():
             raise ConnectionAbortedError
 
@@ -133,7 +134,8 @@ class Inference:
             try:
                 response = self.gpu.chat(body)
             except GPUTransportError:
-                if attempt or self.interrupted.wait(0.5):
+                # The cloud transport owns its key attempts and deadline.
+                if self.provider == "gemini" or attempt or self.interrupted.wait(0.5):
                     self.check()
                     raise
             else:

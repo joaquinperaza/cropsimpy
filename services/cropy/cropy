@@ -21,7 +21,7 @@ def save(name, text):
     dest = CONFIG / name
     tmp = dest.with_suffix(".next")
     tmp.write_text(text+"\n", encoding="ascii")
-    tmp.chmod(0o640 if name in ("signing", "turnstile") else 0o600)
+    tmp.chmod(0o640 if name in ("signing", "turnstile", "gemini") else 0o600)
     tmp.replace(dest)
 
 
@@ -60,13 +60,49 @@ def compose(*args):
     return subprocess.run(["docker", "compose", "--project-name", "cropy", *args]).returncode
 
 
+def add_gemini():
+    if not sys.stdin.isatty() or not sys.stderr.isatty():
+        raise SystemExit("Usá una terminal interactiva (ssh -t).")
+    dest = CONFIG / "gemini"
+    previous = dest.read_text(encoding="ascii").splitlines() if dest.is_file() else []
+    keys = list(dict.fromkeys(k.strip() for k in previous if k.strip()))
+    count = len(keys)
+    print("Pegá una clave de Gemini por vez. Enter sin texto para terminar.")
+    while True:
+        key = getpass.getpass("Clave (oculta): ").strip()
+        if not key:
+            break
+        if not re.fullmatch(r"[A-Za-z0-9_.-]{16,256}", key):
+            print("Formato inválido. Volvé a pegar la clave completa.")
+        elif key not in keys:
+            keys.append(key)
+    if count == len(keys):
+        print("Sin cambios.")
+        return 0
+    running = subprocess.check_output(
+        ["docker", "compose", "--project-name", "cropy", "ps", "--status", "running", "-q", "api"],
+        text=True).strip()
+    save("gemini", "\n".join(keys))
+    print(f"Claves guardadas: {len(keys)}.", flush=True)
+    # Recreate to rebind the atomically replaced file. Leave the tunnel alone.
+    if running:
+        return compose("up", "-d", "--no-build", "--no-deps", "--force-recreate",
+                       "--wait", "--wait-timeout", "70", "api")
+    return 0
+
+
+def gemini_ready():
+    dest = CONFIG / "gemini"
+    return dest.is_file() and bool(dest.read_text(encoding="ascii").strip())
+
+
 def main():
     for folder in (CONFIG, DATA, IPC):
         folder.mkdir(exist_ok=True)
     IPC.chmod(0o770)
     if not (CONFIG/"signing").exists():
         save("signing", secrets.token_hex(32))
-    # UID 10001 in the API can read only the two individually mounted keys.
+    # UID 10001 in the API can read only the individually mounted keys.
     # The owner-only configuration directory stays inaccessible to other logins.
     CONFIG.chmod(0o700)
     if not (CONFIG/"turnstile").exists():
@@ -74,10 +110,15 @@ def main():
     for key in ("turnstile", "signing"):
         (CONFIG/key).chmod(0o640)
     action = sys.argv[1] if len(sys.argv) == 2 else "ayuda"
+    if action == "gemini":
+        return add_gemini()
+    if action in ("privado", "conectar") and not gemini_ready():
+        raise SystemExit("Primero ejecutá ./cropy gemini.")
     if action == "configurar":
         configure()
         return 0
     if action == "estado":
+        print("Gemini " + ("configurado" if gemini_ready() else "pendiente"), flush=True)
         print("Cloudflare " + ("configurado" if ready() else "pendiente"), flush=True)
         return compose("--profile", "tunnel", "ps", "--all", "--format", "{{.Service}}  {{.Status}}")
     if action == "apagar":
@@ -94,7 +135,7 @@ def main():
         return compose("exec", "-T", "api", "python3", "-B", "smoke.py")
     if action == "preparar":
         return compose("build")
-    print("Uso: ./cropy configurar | preparar | privado | probar | conectar | estado | apagar")
+    print("Uso: ./cropy configurar | gemini | preparar | privado | probar | conectar | estado | apagar")
     return 1
 
 

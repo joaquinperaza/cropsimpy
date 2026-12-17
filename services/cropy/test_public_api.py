@@ -3,6 +3,7 @@ import asyncio
 import json
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import Mock, patch
+from gemini import GeminiQuota
 from public_api import App, CHAT, HOST, IDE, ORIGIN, QUEUE, SESSION, Sessions, TTL, verify
 from policy import Rejected
 
@@ -53,6 +54,17 @@ class PublicAPI(IsolatedAsyncioTestCase):
         self.assertEqual((await self.call(path="/v1/chat/completions"))[0], 404)
         self.assertEqual((await self.call(method="GET"))[0], 405)
         self.gateway.request.assert_not_called()
+
+    async def test_gemini_quota_returns_provider_backoff_without_a_session_ban(self):
+        quota = GeminiQuota(12.3)
+        self.gateway.request.side_effect = [quota, {"text": "Ready."}]
+        auth = {"authorization": self.auth}
+        code, body, headers = await self.call(headers=auth)
+        self.assertEqual((code, body), (429, {"error": str(quota)}))
+        self.assertEqual(headers[b"retry-after"], b"13")
+        self.assertIn(b"retry-after", headers[b"access-control-expose-headers"].lower())
+        self.assertEqual((await self.call(headers=auth))[:2], (200, {"text": "Ready."}))
+        self.assertFalse(self.sessions.attempts)
 
     async def test_preflight_and_refresh_are_scoped(self):
         status, _, headers = await self.call(method="OPTIONS")

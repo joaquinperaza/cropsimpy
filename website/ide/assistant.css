@@ -7,20 +7,33 @@
 #assistant [hidden] { display: none; }
 #assistant button { padding: 5px 9px; }
 .chat-header, .chat-actions { display: flex; align-items: center; gap: 7px; }
-.chat-header { padding: 8px 12px; height: 46px; border-bottom: 1px solid var(--border); }
-.chat-header strong { margin-right: auto; font-size: 15px; }
+.chat-header { padding: 6px 10px; min-height: 42px; flex-wrap: wrap; border-bottom: 1px solid var(--border); }
+.chat-header strong { font-size: 15px; }
 .chat-header button { background: transparent !important; }
-.chat-log { overflow-y: auto; min-height: 96px; flex: 1; padding: 16px; background: var(--bg); }
+#assistant #cropy-info-toggle {
+  display: grid; place-items: center; width: 26px; height: 26px; padding: 0;
+  margin-inline: -4px auto; color: var(--fg-muted); border-color: transparent;
+}
+#assistant #cropy-info-toggle:is(:hover, [aria-expanded="true"]) { color: var(--accent); }
+#cropy-info-toggle span {
+  width: 16px; height: 16px; border: 1.5px solid currentColor; border-radius: 50%;
+  font: 600 12px/14px system-ui, sans-serif;
+}
+#cropy-info {
+  padding: 10px 12px; flex: none; max-height: 40vh; overflow: auto;
+  border-bottom: 1px solid var(--border); font-size: 12px; line-height: 1.45;
+}
+#cropy-info p { margin: 6px 0 0; }
+.chat-log { overflow-y: auto; min-height: 84px; flex: 1; padding: 14px; background: var(--bg); }
 .chat-intro { margin-block: 8px; }
-.chat-intro strong { font-size: 17px; color: var(--fg-strong); }
+.chat-intro strong { display: block; font-size: 15px; color: var(--fg-strong); }
 .chat-intro button { text-align: left; margin-top: 14px; }
-.chat-intro small { display: block; color: var(--fg-muted); font-size: 12px; }
-.chat-compose { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; border-top: 1px solid var(--border); padding: 12px; }
+.chat-compose { display: grid; grid-template-columns: minmax(0,1fr); gap: 7px; border-top: 1px solid var(--border); padding: 9px 10px; }
 .chat-compose small, .chat-preview summary { font-size: 12px; color: var(--fg-muted); }
 .chat-draft { background: var(--bg); border: 1px solid var(--border); border-radius: 7px; }
 .chat-draft:focus-within { outline: 1px solid var(--accent); }
 #assistant .chat-draft textarea { display: block; width: 100%; border: 0; outline: none; resize: vertical;
-  min-height: 66px; max-height: 32vh; }
+  field-sizing: content; min-height: 54px; max-height: 24vh; line-height: 1.4; }
 .chat-images { display: flex; flex-wrap: wrap; gap: 10px; margin-block: 6px; }
 .chat-draft .chat-images { margin: 12px 10px 4px; }
 .chat-images:empty, .chat-image-note:empty { display: none; }
@@ -33,9 +46,13 @@
   box-shadow: 0 1px 3px #0002; }
 .chat-image-error { max-width: 100%; }
 .chat-source { display: flex; gap: 5px; align-items: center; cursor: pointer; overflow-wrap: anywhere; }
-.chat-source input { accent-color: var(--accent-strong); }
+.chat-source input { flex: none; margin: 0; accent-color: var(--accent-strong); }
+.chat-source span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .chat-preview summary { cursor: pointer; }
 .chat-actions { justify-content: space-between; }
+#assistant .chat-actions select {
+  flex: 1; min-width: 0; padding: 5px 6px; text-overflow: ellipsis;
+}
 #assistant .chat-actions .input-primary { padding-inline: 16px; }
 .chat-message { white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 16px; font-size: 14px; }
 .chat-message > strong { display: block; font-size: 12px; margin-bottom: 5px; color: var(--fg-muted); }
@@ -69,7 +86,7 @@
 .chat-setup input { display: block; width: 100%; padding: 8px; border: 1px solid var(--border);
   border-radius: 6px; font: inherit; background: var(--bg-input); color: var(--fg); margin-bottom: 6px; }
 
-.chat-mode { gap: 7px; align-items: baseline; }
+.chat-mode { flex: none; min-height: 30px; }
 .chat-mode strong { flex: none; white-space: nowrap; color: var(--fg-strong); }
 .chat-mode:has(input:checked) strong { color: var(--accent); }
 .chat-tool { font-size: 12px; margin: 5px 0; overflow-wrap: anywhere; }

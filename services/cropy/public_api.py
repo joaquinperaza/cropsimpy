@@ -16,7 +16,7 @@ from urllib.parse import urlencode
 from gpu import GPUBusy, GPUError
 from policy import Policy, Rejected
 from server import Gateway
-from worker import RemoteGPU
+from gemini import DEFAULT_MODEL, Gemini, GeminiQuota
 
 IDE = "cropsimpy.agronomia.uy"
 ORIGIN = "https://" + IDE
@@ -224,8 +224,11 @@ class App:
             if exc.retry:
                 headers.append((b"retry-after", str(exc.retry).encode()))
         except GPUBusy:
-            status, result = 503, {"error": "The GPU is busy. Try again shortly."}
+            status, result = 503, {"error": "Cropy is busy. Try again shortly."}
             headers.append((b"retry-after", b"10"))
+        except GeminiQuota as exc:
+            status, result = 429, {"error": str(exc)}
+            headers.append((b"retry-after", str(exc.retry).encode()))
         except GPUError as exc:
             status, result = 502, {"error": str(exc)}
         except ConnectionAbortedError:
@@ -243,11 +246,20 @@ class App:
         await send({"type": "http.response.body", "body": raw})
 
 
+def configured_provider():
+    """Read the server-only credential file once at API startup."""
+    keys = (KEYS / "gemini").read_text(encoding="ascii")
+    client = Gemini(keys, model=os.environ.get("CROPY_GEMINI_MODEL") or DEFAULT_MODEL)
+    if client.status()["state"] != "ready":
+        raise RuntimeError("Configure at least one Gemini credential before starting Cropy.")
+    return client
+
+
 async def main():
     import uvicorn
     os.umask(0o077)
     profile = json.loads(Path("cropy-profile.json").read_text())
-    gateway = Gateway(RemoteGPU(), Policy("/data/cropy.sqlite3"), profile, public=True)
+    gateway = Gateway(configured_provider(), Policy("/data/cropy.sqlite3"), profile, public=True)
     app = App(gateway, Sessions(bytes.fromhex((KEYS/"signing").read_text().strip())))
     server = uvicorn.Server(uvicorn.Config(
         app, host="0.0.0.0", port=8080, http="h11", ws="none", lifespan="off",
