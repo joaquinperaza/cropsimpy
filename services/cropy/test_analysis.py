@@ -95,12 +95,15 @@ class TestAnalysis(unittest.TestCase):
         self.assertFalse(self.turn.saved)
         self.assertTrue(draft_problem("class MockExperiment: pass", True))
         self.assertFalse(draft_problem(fake + "\nsimulate(exp, 1, **kwargs)", True))
-        self.assertFalse(draft_problem(fake, False))
+        self.assertFalse(draft_problem("import random\nprint(random.random())", False))
+        self.assertTrue(draft_problem("from unittest.mock import MagicMock\ne = MagicMock()", True))
+        self.assertTrue(draft_problem("import unittest.mock as m\ne = m.Mock()", True))
+        self.assertNotIn("random.uniform", self.gpu.chat.call_args.args[0]["messages"][-1]["content"])
 
     def test_malformed_or_mock_retries_never_reach_the_workspace(self):
         self.plan["simulation"] = True
         with self.assertRaises(Rejected):
-            self.step(self.plan, "bad syntax!", "class FakeTrial: pass")
+            self.step(self.plan, "bad syntax!", "class FakeTrial: pass", {"missing": ""})
         self.assertFalse(self.turn.pending)
         self.assertFalse(self.turn.saved)
 

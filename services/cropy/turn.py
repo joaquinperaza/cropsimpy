@@ -189,6 +189,17 @@ def unpack_json(value):
     return None
 
 
+UNSUPPORTED_MODEL = "The draft would substitute a mock model or invented results."
+
+CLARIFY = """The proposed approach required a mock model and was discarded.
+No reliable simulation results are available. Review the original request, the
+actual inventory and SDK. Return JSON with just one key, missing, containing
+one short question in the user's language about the essential unresolved
+choice. Distinguish available data from a matching experiment. Do not invent
+choices, file paths, IDs, calibrations or results. Do not propose a different
+crop. Never claim that a script was saved or run."""
+
+
 def draft_problem(code, simulation):
     """Check bounded model output before handing it to the IDE. Never evaluate it."""
     if not code.strip() or len(code) > 12000:
@@ -197,14 +208,16 @@ def draft_problem(code, simulation):
         tree = ast.parse(code)
     except (SyntaxError, ValueError, RecursionError):
         return "Return valid Python only, without prose or Markdown."
-    if not simulation:
-        return ""
     # A mock model or a random series in place of an imported but unused
     # solver is not evidence. Sampling input uncertainty remains legitimate.
     solvers, called = set(), set()
     surrogate = stochastic = False
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("cropsimpy"):
+        if isinstance(node, ast.ImportFrom) and node.module in {"unittest.mock", "mock"}:
+            surrogate = True
+        elif isinstance(node, ast.Import) and any(a.name in {"unittest.mock", "mock"} for a in node.names):
+            surrogate = True
+        elif isinstance(node, ast.ImportFrom) and (node.module or "").startswith("cropsimpy"):
             solvers.update(a.asname or a.name for a in node.names if a.name.startswith("simulate"))
         elif isinstance(node, ast.ClassDef) and node.name.lower().startswith(("mock", "fake", "dummy")):
             surrogate = True
@@ -214,9 +227,10 @@ def draft_problem(code, simulation):
             elif isinstance(node.func, ast.Attribute):
                 called.add(node.func.attr)
                 stochastic |= node.func.attr in {"uniform", "randint", "rand", "random", "normal", "choice"}
-    if surrogate or (stochastic and solvers and solvers.isdisjoint(called)):
-        return ("The draft substitutes mock or random results for the model. Use the real SDK "
-                "with supported inputs or return the missing-input question.")
+    if (simulation or solvers) and surrogate:
+        return UNSUPPORTED_MODEL
+    if stochastic and solvers and solvers.isdisjoint(called):
+        return UNSUPPORTED_MODEL
     return ""
 
 
@@ -357,7 +371,9 @@ Only the following names and arguments are supported here.\n""" + compact(menu)
             if (isinstance(before, str) and before and isinstance(after, str) and before != after
                     and self.code.count(before) == 1 and max(len(before), len(after)) <= 6000
                     and "replace_text" in tools):
-                if same_program(self.code, self.code.replace(before, after, 1)):
+                updated = self.code.replace(before, after, 1)
+                if (same_program(self.code, updated)
+                        or draft_problem(updated, self.plan.get("simulation") is True)):
                     return self.unverified()
                 return action("replace_text", path=self.path, before=before, after=after)
 
@@ -371,6 +387,13 @@ Only the following names and arguments are supported here.\n""" + compact(menu)
                 fenced = re.fullmatch(r"```(?:python|py)?\s*\n(.*?)\n```", code, re.I | re.S)
                 code = (fenced[1] if fenced else code).strip() + "\n"
                 problem = draft_problem(code, self.plan.get("simulation") is True)
+                if problem == UNSUPPORTED_MODEL:
+                    # No rejected draft or invented values enter the workspace
+                    # or the clarification prompt.
+                    question = self.ask(turn, gpu, CLARIFY, 360).get("missing")
+                    if isinstance(question, str) and question.strip():
+                        return {"content": question.strip()[:800]}
+                    raise Rejected(422, "Cropy needs more information to run a supported simulation.")
                 if problem:
                     instructions = AUTHOR + "\n" + problem
                     continue
