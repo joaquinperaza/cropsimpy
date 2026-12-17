@@ -410,6 +410,17 @@ def build(folder):
     for _, name, _ in pkgutil.walk_packages(cropsimpy.__path__, "cropsimpy."):
         if not name.split(".")[-1].startswith("_"):
             entries.extend(docs(importlib.import_module(name)))
+    # GETDESC tables in this package are the source for the output glossary.
+    # Include both crop families, preserving the defining module of each entry.
+    from cropsimpy.crops.crgro.evaluate import _DESCRIPTIONS
+    from cropsimpy.crops.mzcer.opharv import DESCRIPTIONS
+    seen = set()
+    for module, table in (("crgro/evaluate", _DESCRIPTIONS), ("mzcer/opharv", DESCRIPTIONS)):
+        for code, description in table.items():
+            if (code, description) in seen:
+                continue
+            seen.add((code, description))
+            entries.append(entry(code, "output", description, "/reference/cropsimpy/crops/" + module + "/"))
     baselines = example_baselines()
     inputs = ROOT / "tests/data/inputs"
     catalog = {}

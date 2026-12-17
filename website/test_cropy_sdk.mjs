@@ -84,6 +84,16 @@ test("an analysis gets SDK facts without a bundled script, cultivar or baseline"
   assert.equal(guide, alternate);
 });
 
+test("Chat and Agent get the package output definitions with units", async t => {
+  mockFetch(t);
+  for (const agent of [false, true]) {
+    const text = await sdkContext({question: "¿Qué miden hwam y ADAT en DSSAT?", agent}, runtime);
+    assert.ok(text.includes("HWAM = Yield at harvest maturity (kg [dm]/ha)"));
+    assert.ok(text.includes("ADAT = Anthesis date (YrDoy)"));
+    assert.ok(!text.includes("HIAM = "));
+  }
+});
+
 test("SDK discovery separates exact imports, fields and return types from example search", async t => {
   mockFetch(t);
   for (const [query, name] of [["fecha de siembra", "Planting"], ["condiciones iniciales", "InitialConditions"],

@@ -155,6 +155,7 @@ function searchable(entry) {
 
 function rank(entry, { raw, terms }, crops) {
   const { name, signature, text, title, body, lead, owner, kind, symbols, site, fields, writes } = searchable(entry);
+  if (kind === "output") return raw.includes(name) ? 110 : 0;
   if (kind === "fortran" && !terms.some(t => t === "fortran" || /\.(for|f90)$/.test(t))) return 0;
   let score = 0;
   for (const term of raw) {
@@ -244,6 +245,12 @@ export async function rankedExamples(query, runtime) {
     .filter(m => m.score > 0).sort((a, b) => b.score - a.score).map(m => m.entry);
 }
 
+
+export async function outputDefinitions(question, runtime) {
+  const codes = new Set(question.toUpperCase().match(/\b[A-Z][A-Z0-9#%]{2,5}\b/g) ?? []);
+  return (await loadIndex(runtime)).entries.filter(e => e.kind === "output" && codes.has(e.name))
+    .slice(0, 6).map(e => e.name + " = " + e.text);
+}
 
 export async function cropCodes(terms, runtime) {
   const { cropNames } = await loadIndex(runtime);

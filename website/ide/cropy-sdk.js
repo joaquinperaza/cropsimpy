@@ -1,6 +1,6 @@
 // Retrieval is local to the IDE build. Never inspect user files here. Agent can
 // opt into workspace discovery with list_files, Chat gets only public facts.
-import { calculationFor, cropCodes, experimentApi, lookupReference, rankedExamples, sdkExamples, sdkTerms } from "./cropy-reference.js";
+import { calculationFor, cropCodes, experimentApi, lookupReference, outputDefinitions, rankedExamples, sdkExamples, sdkTerms } from "./cropy-reference.js";
 
 const compact = text => text.replace(/\s+/g, " ").trim();
 const clip = (text, n) => text.length > n ? text.slice(0, n - 1) + "…" : text;
@@ -30,6 +30,9 @@ export async function sdkContext({ question, agent, history = [] }, runtime, wor
       seen.add(hit.name);
     }
   }
+  const definitions = await outputDefinitions(question, runtime);
+  if (definitions.length) add("DSSAT output variables. dm = dry matter. " + definitions.join(". "));
+  for (const definition of definitions) seen.add(definition.split(" ")[0]);
   const codes = await cropCodes(terms, runtime);
   if (codes.length) add("Requested DSSAT crop codes: " + codes.join(", "));
   const calculation = await calculationFor(question, runtime);
