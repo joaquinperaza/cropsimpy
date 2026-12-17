@@ -123,3 +123,49 @@ def test_opwbal_extractable_water_at_maturity():
         return Watbal(profile, sw, "Y").pesw()
 
     assert nint(extractable(SimpleNamespace(crop_code="WH")) * 10.0) == 89
+
+
+def test_soildyn_capacity_and_saturation_at_half_hundredths():
+    """UYLECM31, run 41 on 2020/116. SOILDYN updates the profile after changes in SOM."""
+    from types import SimpleNamespace
+
+    from cropsimpy.core.precision import land_precision
+    from cropsimpy.soil.soildyn import Soildyn, SoilProp
+
+    @land_precision
+    def profile_output(land):
+        soil = SoilProp()
+        soil.nlayr = 8
+        soil.dlayr[1:9] = [5.94203329, 10, 15, 15, 15.0178642, 30.0353661, 30.0003147, 30]
+        soil.dul[1:9] = [
+            0.36153388,
+            0.329,
+            0.351,
+            0.385,
+            0.386403054,
+            0.384419709,
+            0.3730039,
+            0.373,
+        ]
+        soil.ll[1:9] = [
+            0.184689045,
+            0.181,
+            0.209,
+            0.252,
+            0.253984511,
+            0.254976451,
+            0.244999737,
+            0.245,
+        ]
+        soil.sat[1:9] = [0.525, 0.525, 0.51, 0.488, 0.482, 0.462, 0.451, 0.451]
+        soil.bd[1:9] = [1.2] * 8
+        dynamics = Soildyn(soil, "Y", "S")
+        dynamics.seasinit()
+        dynamics.integr([0.0] * 9)
+        return dynamics.daily_output(2020116, 1, 1)
+
+    # With double-precision layer products, TOTAW is just above the half-unit.
+    row = profile_output(SimpleNamespace(crop_code="WH"))
+    assert row["TOTAW"] == 202.125
+    assert f"{row['TOTAW']:.2f}" == "202.12"
+    assert f"{row['SAT1']:.2f}" == f"{row['SAT2']:.2f}" == "0.52"

@@ -1,8 +1,13 @@
-"""CERES wheat in UYLETM33, rainfed Yw, mode Q with DSSAT-CSM 4.8.6.4."""
+"""CERES wheat in sequences and mixed sessions with DSSAT-CSM 4.8.6.4."""
 
 from types import SimpleNamespace
 
-from cropsimpy.core.fortran import single
+import pytest
+from conftest import DATA, INPUTS, arguments
+
+from cropsimpy.core.fortran import nint, single
+from cropsimpy.core.session import Session
+from cropsimpy.crops.cscer.integrate import _distribute_reserves, _per_area
 from cropsimpy.crops.cscer.model import Cscer
 from cropsimpy.crops.cscer.state import State
 from cropsimpy.crops.csuts import yvalxy
@@ -36,3 +41,72 @@ def test_root_depth_at_the_bottom_of_the_profile_on_day_287_of_2002():
     layers.depmax = None
     Cscer.update_soil(SimpleNamespace(state=state), layers)
     assert state.depmax == single(150.139709)
+
+
+def test_intervening_maize_preserves_the_wheat_module_only_within_its_session():
+    # CER_First_Trans_m is saved for the program lifetime. Neither maize nor
+    # the next CER_Init resets wheat's cold hardening and shoot partition.
+    def wheat():
+        return arguments(
+            DATA / "ksas8101_experiment" / "KSAS8101.WHX",
+            3,
+            ("KSAS8101.WTH", "KSAS8201.WTH"),
+            "SOIL.SOL",
+            "WHCER048",
+        )
+
+    session = Session("A", outputs={"PlantGro.OUT"})
+    (first,) = session.run(**wheat())
+    session.run(**arguments(INPUTS / "UFGA8201.MZX", 1, ("UFGA8201.WTH",), "MZ.SOL", "MZCER048"))
+    (after_maize,) = session.run(**wheat())
+    (independent,) = Session("A", outputs={"PlantGro.OUT"}).run(**wheat())
+
+    def initial(result):
+        row = result.daily[0]
+        return round(row["TKILL"], 1), round(row["PTFD"], 2)
+
+    assert initial(first) == initial(independent) == (-6.0, 0.0)
+    assert initial(after_maize) == (-9.7, 0.98)
+
+
+@pytest.mark.parametrize(
+    "lfwt,rswt,stwt,chwt,pltpop,cumdu,llrswt,swad",
+    [
+        pytest.param(
+            0.945075273513794,
+            1.2628934383392334,
+            1.058990240097046,
+            0.2728891372680664,
+            270.0,
+            1385.412841796875,
+            0.16320817172527313,
+            5224.5,
+            id="UYLETM22-2009312",
+        ),
+        pytest.param(
+            0.6549558639526367,
+            0.2717680037021637,
+            0.05824093148112297,
+            0.0,
+            150.0,
+            356.98272705078125,
+            0.029144426807761192,
+            775.5,
+            id="UYLESM33-2007236",
+        ),
+    ],
+)
+def test_wheat_leaf_reserves_and_stem_weight(lfwt, rswt, stwt, chwt, pltpop, cumdu, llrswt, swad):
+    # Exact REAL values traced in CER_Integrate and CER_Output. Dividing
+    # CUMDU by the stage duration first lowers both printed SWADs by 1 kg/ha.
+    state = State()
+    state.pd[1:5] = [400.0, 285.0, 190.0, 200.0]
+    state.lshfr, state.rsclx = single(0.33), single(0.2)
+    state.lfwt, state.rswt, state.stwt, state.chwt = lfwt, rswt, stwt, chwt
+    state.pltpop, state.cumdu = pltpop, cumdu
+    _distribute_reserves(state)
+    assert state.llrswt == llrswt
+    _per_area(state)
+    row = Cscer.daily_output(SimpleNamespace(state=state))
+    assert row["SWAD"] == swad
+    assert nint(row["SWAD"]) == int(swad) + 1

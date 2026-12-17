@@ -3,15 +3,19 @@
 Each SQX uses a batch with TRTNO=RP=1, SQ=1 then 2 and OP=CO=0. The weather
 and WI_PHUY047 soil come from the IDE data (use WI.SOL in DSSAT). Give the
 station its four-letter code UYLE and the TAV/AMP below in both WTH headers.
-For CENTURY, set MESOM=P in both control blocks. The references are from
-Summary.OUT, SoilNBalSum.OUT, SoilCBalSum.OUT, SWBalSum.OUT and SoilNoBal.OUT.
+For CENTURY, set MESOM=P, VBOSE=D and FROPT=1 in both control blocks.
+daily_plants.txt joins the listed PlantGro, PlantN, PlantC, PlantGr2 and
+PlantGrf columns on the run and date. A dash marks a field DSSAT does
+not print for the crop.
 """
 
+import csv
 from pathlib import Path
 
 import pytest
 from test_runs import genotype
 
+from cropsimpy.core.fortran import nint
 from cropsimpy.core.session import simulate_sequence
 from cropsimpy.management import Experiment
 from cropsimpy.soil import Soil
@@ -40,6 +44,11 @@ def _run(experiment, crop, model):
             "SoilNoBal.OUT",
             "SoilCBalSum.OUT",
             "MgmtEvent.OUT",
+            "PlantGro.OUT",
+            "PlantN.OUT",
+            "PlantC.OUT",
+            "PlantGr2.OUT",
+            "PlantGrf.OUT",
         },
     )
 
@@ -147,7 +156,9 @@ def test_century_harvest_and_fertilized_wheat(
     experiment = Experiment.from_filex(TESTS / "data" / "uyle80_sequence" / filex)
     for control in experiment.simulation_controls:
         control.methods.mesom = "P"
+        control.outputs.vbose = "D"
     prior, wheat = _run(experiment, crop, model)
+    _check_daily_plants(Path(filex).stem, (prior, wheat))
     assert round(prior.summary["HWAM"]) == prior_yield
     # SoilNoBal_C subtracts last-day senescence. HRes_CGRO transfers it at harvest.
     # Check DSSAT's reported residual instead of assuming a zero balance.
@@ -164,6 +175,37 @@ def test_century_harvest_and_fertilized_wheat(
     assert round(wheat.carbon_balance_summary["CUMBAL"], 4) == c_bal
     assert round(wheat.water_balance_summary["CUMWBAL"], 4) == w_bal
     assert round(wheat.summary["HWAM"]) == wheat_yield
+
+
+def _check_daily_plants(filex, runs):
+    with (TESTS / "data/uyle80_sequence/daily_plants.txt").open() as source:
+        reference = [row for row in csv.DictReader(source, delimiter=" ") if row["FILEX"] == filex]
+    for n, result in enumerate(runs, 1):
+        days = [row for row in reference if int(row["RUN"]) == n]
+        assert days
+        for table, fields in (
+            (result.daily, ("CWAD", "RWAD", "LAID", "PTFD", "TKILL")),
+            (result.plant_n, ("CNAD", "NFXD", "NFXC")),
+            (result.plant_c, ("TWAD",)),
+            (result.plant_gr2, ("LAIPD",)),
+            (result.plant_grf, ("SNXD",)),
+        ):
+            if days[0][fields[0]] == "-":
+                assert not table
+                continue
+            for ref, actual in zip(days, table, strict=True):
+                date = ("YEAR", "DOY", "DAS", "DAP")
+                assert [actual[k] for k in date] == [int(ref[k]) for k in date]
+                for code in fields:
+                    text = ref[code]
+                    if text == "-":
+                        assert code not in actual
+                        continue
+                    value = actual[code]
+                    shown = (
+                        round(value, len(text.partition(".")[2])) if "." in text else nint(value)
+                    )
+                    assert shown == float(text), (filex, n, ref["DOY"], code, value)
 
 
 @pytest.mark.parametrize(
