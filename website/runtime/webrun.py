@@ -102,6 +102,66 @@ async def pip_install(requirements: list[str]) -> None:
     print("Installed, until Python restarts or the page is reloaded.", flush=True)
 
 
+def observe_simulations():
+    """Observe completed seasons until the caller invokes the returned function.
+
+    Both simulate and Session finish each season in Land._seasend. Watch only
+    its successful returns, without tracing daily steps or changing the SDK.
+    """
+    from cropsimpy.core.simulation import Land
+
+    monitor = getattr(sys, "monitoring", None)
+    if monitor is None:  # Python 3.11
+        return None
+    code = Land._seasend.__code__
+    # Leave the debugger, coverage, profiler and optimizer slots untouched.
+    slot = next((i for i in (3, 4) if monitor.get_tool(i) is None), None)
+    if slot is None:
+        return None
+
+    years = set()
+    seasons = unplanted = 0
+    incomplete = False
+
+    def observe(_code, _offset, _value):
+        nonlocal seasons, unplanted, incomplete
+        try:
+            result = sys._getframe(1).f_locals["result"]
+            planted = result.summary["PDAT"]
+            seasons += 1
+            if type(planted) is int and 1001 <= planted <= 9999366 and 1 <= planted % 1000 <= 366:
+                years.add(planted // 1000)
+            else:
+                unplanted += 1
+        except Exception:
+            # Instrumentation must never turn a valid simulation into a failure.
+            incomplete = True
+
+    def finish_observation():
+        if monitor.get_tool(slot) != "cropy-seasons":
+            return "null"
+        try:
+            monitor.set_local_events(slot, code, 0)
+            monitor.register_callback(slot, monitor.events.PY_RETURN, None)
+        finally:
+            monitor.free_tool_id(slot)
+        if incomplete:
+            return "null"
+        result = {"seasons": seasons, "plantingYears": sorted(years)[:128], "unplanted": unplanted}
+        if len(years) > 128:
+            result["truncated"] = True
+        return json.dumps(result)
+
+    monitor.use_tool_id(slot, "cropy-seasons")
+    try:
+        monitor.register_callback(slot, monitor.events.PY_RETURN, observe)
+        monitor.set_local_events(slot, code, monitor.events.PY_RETURN)
+    except BaseException:
+        finish_observation()
+        raise
+    return finish_observation
+
+
 def finish(value=None) -> None:
     """Show what a run left: its open figures, and the value of its last expression."""
     flush_figures()

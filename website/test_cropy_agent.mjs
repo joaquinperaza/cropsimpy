@@ -279,7 +279,7 @@ async function qwenSteps(handlers, steps, activePath = "main.py") {
   return requests;
 }
 
-test("Qwen keeps complete script revisions local, scoped to path and consumed by edits", async () => {
+test("Gemma keeps complete script revisions local, scoped to path and consumed by edits", async () => {
   const a = "main.py", b = "other.py", writes = [];
   const revision = crypto.randomUUID();
   const requests = await qwenSteps({
@@ -298,7 +298,7 @@ test("Qwen keeps complete script revisions local, scoped to path and consumed by
   for (const i of [2, 4]) assert.match(responses(requests[i])[0].response.error, /read_file/);
 });
 
-test("Qwen cannot authorize a rewrite from excerpts, withheld reads or another file", async () => {
+test("Gemma cannot authorize a rewrite from excerpts, withheld reads or another file", async () => {
   for (const change of [{ truncated: true }, { start_line: 2 }, { path: "different.py" },
     { content: "API_KEY=credential-kept-private" }, { content: "x".repeat(9000) }]) {
     let writes = 0;
@@ -317,7 +317,7 @@ test("Qwen cannot authorize a rewrite from excerpts, withheld reads or another f
   }
 });
 
-test("a new Qwen script never overwrites a read example or the active file, even after saving", async () => {
+test("a new Gemma script never overwrites a read example or the active file, even after saving", async () => {
   const path = "main.py", writes = [];
   const requests = await qwenSteps({
     read_file: ({ path }) => ({ path, start_line: 1, truncated: false, content: "pass", revision: "local" }),
@@ -344,7 +344,7 @@ test("a new Qwen script never overwrites a read example or the active file, even
   for (const i of [1, 2, 3, 5, 7]) assert.match(responses(requests[i])[0].response.error, /new, unused .py/);
 });
 
-test("Qwen has two targeted recovery reads after ten lookups without reopening general browsing", async () => {
+test("Gemma has two targeted recovery reads after ten lookups without reopening general browsing", async () => {
   const reads = [];
   const requests = await qwenSteps({
     list_files: () => ({ files: [] }),
@@ -363,16 +363,18 @@ test("Qwen has two targeted recovery reads after ten lookups without reopening g
   assert.deepEqual(reads, ["main.py", "site.txt"]);
 });
 
-test("Qwen reuses SDK context and local revisions while Gemini keeps its exact revision workflow", () => {
+test("Gemma reuses SDK context and local revisions while Gemini keeps its exact revision workflow", () => {
   assert.equal(agent, agentInstructions());
   assert.match(agent, /exact\s+revision from read_file/);
-  assert.match(agent, /first list_examples/);
+  assert.match(agent, /Use list_files/);
   assert.doesNotMatch(agentInstructions(true), /revision|first list_examples/);
   assert.match(agentInstructions(true), /use the SDK/);
-  assert.match(agentInstructions(true), /read_example directly/);
+  assert.match(agentInstructions(true), /search_sdk/);
+  assert.match(agentInstructions(true), /inspect_sdk/);
+  assert.match(agentInstructions(true), /read_example are available on demand/);
 });
 
-test("Qwen can adapt a new script copy, but copying alone cannot enable execution", async () => {
+test("Gemma can adapt a new script copy, but copying alone cannot enable execution", async () => {
   for (const destination of ["demo.py", undefined]) {
     const source = "scripts/example.py";
     const path = destination ?? "scripts/example (2).py";
@@ -393,7 +395,7 @@ test("Qwen can adapt a new script copy, but copying alone cannot enable executio
   }
 });
 
-test("Qwen cannot preplan a rewrite in the same batch as the read", async () => {
+test("Gemma cannot preplan a rewrite in the same batch as the read", async () => {
   const path = "main.py", writes = [];
   const requests = await qwenSteps({
     read_file: () => ({ path, content: "original", start_line: 1, truncated: false, revision: "local" }),
@@ -407,21 +409,42 @@ test("Qwen cannot preplan a rewrite in the same batch as the read", async () => 
   assert.deepEqual(writes, [{ path, content: "updated", revision: "local" }]);
 });
 
-test("Cropy can finish its own draft on the next round without sending a revision to Qwen", async () => {
-  const path = "draft.py", revision = crypto.randomUUID(), written = [];
+test("Cropy can finish its own draft on the next round without sending a revision to Gemma", async () => {
+  const path = "draft.py", revision = crypto.randomUUID(), next = crypto.randomUUID(), written = [];
   const requests = await qwenSteps({
     write_file(args) {
       written.push(args);
-      return written.length === 1 ? { path, revision } : { path };
+      return written.length === 1 ? { path, revision } : written.length === 2 ? { path, revision: next } : { path };
     },
   }, [
     [call("new", "write_file", { intent: "create_script", path, content: "pass" }),
       call("batch", "write_file", { path, content: "print(0)" })],
     call("complete", "write_file", { path, content: "print(1)" }),
-    call("duplicate", "write_file", { path, content: "print(2)" }),
+    call("repair", "write_file", { path, content: "print(2)" }),
+    call("duplicate", "write_file", { path, content: "print(3)" }),
   ]);
-  assert.deepEqual(written, [{ path, content: "pass" }, { path, content: "print(1)", revision }]);
+  assert.deepEqual(written, [{ path, content: "pass" }, { path, content: "print(1)", revision },
+    { path, content: "print(2)", revision: next }]);
+  assert.ok(!JSON.stringify(requests).includes(next));
   assert.ok(!JSON.stringify(requests).includes(revision));
   assert.match(responses(requests[1])[1].response.error, /read_file/);
-  assert.match(responses(requests[3])[0].response.error, /read_file/);
+  assert.match(responses(requests[4])[0].response.error, /read_file/);
+});
+
+test("Gemma can inspect the SDK before creating a script, but must save a real file", async () => {
+  const events = [];
+  const requests = await qwenSteps({
+    run_python: () => { events.push("diagnose"); return { ok: true, output: "signature" }; },
+    write_file: ({ path }) => { events.push("save"); return { path }; },
+    run_file: () => { events.push("execute"); return { ok: true }; },
+  }, [
+    call("a", "run_python", { intent: "create_script", code: "print('info')" }),
+    call("b", "run_python", { code: "print('more')" }),
+    call("c", "write_file", { path: "study.py", content: "print(1)" }),
+    call("d", "run_file", { path: "study.py" }),
+  ]);
+  const names = i => requests[i].tools[0].functionDeclarations.map(t => t.name);
+  assert.ok(!names(2).includes("run_python") && !names(2).includes("run_file"));
+  assert.ok(names(3).includes("run_file") && !names(3).includes("run_python"));
+  assert.deepEqual(events, ["diagnose", "diagnose", "save", "execute"]);
 });

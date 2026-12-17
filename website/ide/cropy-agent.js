@@ -16,16 +16,12 @@ revision from read_file for a complete rewrite. For new files omit the revision.
 Save an initial working version early. Use run_file on the saved script to verify it when
 appropriate. Fix errors in that same file and rerun. Never substitute a temporary cell or
 code in chat for a requested workspace edit. Only claim a save after its tool succeeded.
-${qwen ? `For simulations, use the SDK and paths from the initial context. If you need more detail,
-use read_example directly on a known scripts/*.py path. Only check missing facts with lookup_reference.
-If the setup and data paths are present, your first action for a new simulation should be write_file.
-For a complex workflow use the matching script instead. Only inspect files for user-specific inputs.` :
-`For simulations, first list_examples by experiment ID or crop, then read_example on a matching scripts/*.py
-for the complete working setup. Match requested treatment and settings. Avoid unnecessary copies of
-data files which already exist. Search lookup_reference for exact signatures, units, file formats and inherited methods in the current IDE build.
-Use list_files and read_file for workspace inputs. Search list_examples and read_example
-for working API calls, units and filenames. Adapt the relevant example. Check that necessary
-data is in the workspace.`} Use copy_example for missing assets. Identify any assumptions.
+For a new analysis, investigate before coding. Use list_files to discover the user's data,
+then use the SDK for the actual version in this IDE. When available, search concepts
+with search_sdk and check imports, arguments, fields and return types with inspect_sdk.
+Use lookup_reference for documentation, file formats or if those tools are unavailable. Do not guess names or silently
+substitute inputs. If useful, list_examples and read_example are available on demand.
+Treat examples as independent illustrations. Use copy_example only for missing assets.
 Prefer narrow reads and short summaries over dumping datasets, objects or source code.
 A run starts fresh. Report measured values, units and paths only when verified by tool results.
 If blocked, name the exact missing information. Never manufacture results or placeholder files.
@@ -65,7 +61,7 @@ export async function runAgent({ keys, mcp, payload, signal, onTool, onSaved, ac
   });
   const tools = await mcp.list();
   let intent, round = 0, reads = 0, probes = 0, refusals = 0, reminded = false, saved = false;
-  // Keep MCP's single-use revisions inside this turn. Qwen sees only file contents.
+  // Keep MCP's single-use revisions inside this turn. The model sees only file contents.
   const revisions = new Map();
   const newScripts = new Set();
   const newScript = "Use write_file with a new, unused .py path distinct from the active file. Send the complete script without revision.";
@@ -78,7 +74,11 @@ export async function runAgent({ keys, mcp, payload, signal, onTool, onSaved, ac
 
   function allowed(name) {
     if (!intent) return true;
-    if (name === "run_python") return (intent === "inspect" || intent === "run") && probes < 2;
+    if (name === "run_python") {
+      // A diagnostic can inform a new analysis but cannot fulfill it.
+      return probes < 2 && (intent === "inspect" || intent === "run" ||
+        (keys.qwen && intent === "create_script" && !saved));
+    }
     if (name === "run_file") return !writePending();
     if (edits.has(name)) {
       if (intent === "edit_active" && !saved) return name === "write_file" || name === "replace_text";
@@ -146,10 +146,10 @@ export async function runAgent({ keys, mcp, payload, signal, onTool, onSaved, ac
     }
     if (result.ok !== false && edits.has(name) && result.path) {
       revisions.delete(result.path);
-      if (keys.qwen && name === "write_file") {
+      if (keys.qwen && (name === "write_file" || name === "replace_text")) {
         const { revision, ...publicResult } = result;
         result = publicResult;
-        if (creating && result.path === path && typeof revision === "string") {
+        if (newFileTask && result.path === path && typeof revision === "string") {
           revisions.set(path, { revision, round });
         }
       }
@@ -172,7 +172,7 @@ export async function runAgent({ keys, mcp, payload, signal, onTool, onSaved, ac
       result.next = revisions.has(path)
         ? "Complete script. Edit this exact path with write_file or replace_text, then run_file."
         : "Excerpt only. Use replace_text with a unique match on this path. Do not rewrite the whole file.";
-    } else if (writePending() && reads >= (keys.qwen ? 3 : 4)) result.next = savePrompt();
+    } else if (writePending() && reads >= (keys.qwen ? 8 : 4)) result.next = savePrompt();
     return result;
   }
 

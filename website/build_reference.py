@@ -1,6 +1,7 @@
 """Build Cropy's offline search index from the same Python source as this IDE's wheel."""
 
 import ast
+from dataclasses import fields as dataclass_fields, is_dataclass
 import hashlib
 import importlib
 import inspect
@@ -15,6 +16,10 @@ ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "website/ide/examples"
 
 
+def compact_type(text):
+    return re.sub(r"\bcropsimpy\.(?:\w+\.)+", "", text).replace("pathlib._local.Path", "pathlib.Path")
+
+
 def signature(obj, name):
     """Show call syntax, omitting the bound receiver and redundant module qualifiers."""
     if isinstance(obj, property):
@@ -26,10 +31,9 @@ def signature(obj, name):
     parameters = list(sig.parameters.values())
     if parameters and parameters[0].name in ("self", "cls"):
         sig = sig.replace(parameters=parameters[1:])
-    text = re.sub(r"\bcropsimpy\.(?:\w+\.)+", "", str(sig))
+    text = compact_type(str(sig))
     # Callable defaults include a process address, which Windows prints in upper case.
     text = re.sub(r" at 0x[0-9a-fA-F]+>", ">", text)
-    text = text.replace("pathlib._local.Path", "pathlib.Path")
     return name + re.sub(r"\b(?:typing\.)?Self\b", name.split(".")[0], text)
 
 
@@ -45,6 +49,10 @@ def fields(cls):
 
 def entry(name, kind, text, path, call=""):
     return dict(name=name, kind=kind, signature=call, text=text.strip()[:3500], path=path)
+
+
+def dataclass_mode(cls):
+    return "frozen" if cls.__dataclass_params__.frozen else "mutable"
 
 
 def docs(module):
@@ -72,8 +80,15 @@ def docs(module):
         kind = "function" if inspect.isfunction(obj) else "class"
         if kind == "class":
             description = "\n".join([description, *fields(obj)])
-        yield entry(symbol, kind, use + description, url + "#" + mod + "." + symbol,
-                    signature(obj, symbol))
+        record = entry(symbol, kind, use + description, url + "#" + mod + "." + symbol,
+                       signature(obj, symbol))
+        if kind == "class" and is_dataclass(obj):
+            # Preserve optionality, containers and inherited fields, without
+            # trying to recover a class schema by parsing formatted signatures.
+            record["dataclass"] = dataclass_mode(obj)
+            record["fields"] = {f.name: compact_type(inspect.formatannotation(f.type)).strip("'")
+                                for f in dataclass_fields(obj) if not f.name.startswith("_")}
+        yield record
         if kind != "class":
             continue
         for method, bound in inspect.getmembers(obj):
@@ -92,10 +107,32 @@ def docs(module):
             kind = "property" if isinstance(bound, property) else "method"
             if inspect.isfunction(bound) and "self" in inspect.signature(bound).parameters:
                 kind = "instance method"
-            yield entry(label, kind, use + (inspect.getdoc(impl) or ""), link, signature(bound, label))
+            call = signature(bound, label)
+            if isinstance(bound, property):
+                annotation = inspect.signature(impl).return_annotation
+                if annotation is not inspect.Signature.empty:
+                    call += " -> " + compact_type(inspect.formatannotation(annotation)).strip("'")
+            yield entry(label, kind, use + (inspect.getdoc(impl) or ""), link, call)
 
 
-def example_setup(source):
+def example_symbols(tree):
+    """Index the attributes, calls, and output codes used by each bundled script."""
+    symbols = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and not node.attr.startswith("_"):
+            symbols.add(node.attr)
+            if isinstance(node.value, ast.Name):
+                symbols.add(f"{node.value.id}.{node.attr}")
+        elif isinstance(node, ast.keyword) and node.arg:
+            symbols.add(node.arg)
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+            # Summary keys, daily output columns and DSSAT filenames.
+            if re.fullmatch(r"[A-Z][A-Z0-9#_]{1,19}|[A-Za-z0-9_]+\.OUT", node.value):
+                symbols.add(node.value)
+    return sorted(symbols)
+
+
+def example_setup(tree):
     """Index concrete SDK calls from a runnable example, without executing its code."""
     names = {
         "Experiment.from_filex": "experiment", "Weather.from_wth": "weather",
@@ -103,7 +140,7 @@ def example_setup(source):
         "Ecotype.from_eco": "ecotype", "Species.from_spe": "species",
     }
     calls = {}
-    for node in ast.walk(ast.parse(source)):
+    for node in ast.walk(tree):
         if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
             continue
         name = ast.unparse(node.func)
@@ -167,19 +204,93 @@ def example_cultivars(cul, eco):
     return result
 
 
+def experiment_api():
+    """Build the treatment access map from the installed public API, independent of the task."""
+    from cropsimpy.core.simulation import simulate
+    from cropsimpy.crops.genotype import Cultivar, Ecotype
+    from cropsimpy.management import CultivarEntry, Experiment, Field, Treatment
+    from cropsimpy.soil import Soil
+    from cropsimpy.weather import Weather, WeatherDay
+
+    from datetime import date
+    from typing import get_args, get_origin, get_type_hints
+
+    def date_paths(hint, prefix="", depth=2):
+        """Discover dated management records, including nested controls and applications."""
+        if type(None) in get_args(hint):
+            hint = next(t for t in get_args(hint) if t is not type(None))
+        if hint is date:
+            yield prefix
+        elif get_origin(hint) is list:
+            yield from date_paths(get_args(hint)[0], prefix + "[i]", depth)
+        elif depth and is_dataclass(hint):
+            for key, child in get_type_hints(hint).items():
+                yield from date_paths(child, prefix + "." + key, depth - 1)
+
+    links = []
+    accessors = {Cultivar: "cultivar"}
+    for field in fields(Treatment):
+        code, _, description = field.partition(": ")
+        if not description.endswith(" level"):
+            continue
+        name = description.removesuffix(" level").replace(" ", "_")
+        for candidate in (name, name.removesuffix("s"), name.partition("_")[0]):
+            method = getattr(Experiment, candidate, None)
+            if callable(method) and "level" in inspect.signature(method).parameters:
+                hint = get_type_hints(method)["return"]
+                for record in get_args(hint):
+                    if is_dataclass(record):
+                        accessors[record] = f"experiment.{candidate}(t.{code})"
+                dates = list(date_paths(hint))
+                note = " [dates: " + ", ".join(dates) + "]" if dates else ""
+                result_type = compact_type(inspect.formatannotation(hint))
+                links.append(f"experiment.{candidate}(t.{code}) -> {result_type}" + note)
+                break
+    # The relationship between two identifiers is domain knowledge. Resolve
+    # the source record, access path and reader arguments from this wheel.
+    identifiers = []
+    for record, key, reader in (
+        (CultivarEntry, "ingeno", Cultivar.from_cul),
+        (Cultivar, "eco", Ecotype.from_eco),
+        (Field, "id_soil", Soil.from_sol),
+    ):
+        if record not in accessors or key not in get_type_hints(record):
+            continue
+        params = list(inspect.signature(reader).parameters)
+        if len(params) == 2 and params[0] == "path" and params[1].endswith("_id"):
+            identifiers.append(f"{accessors[record]}.{key} -> {reader.__qualname__} {params[1]}")
+    weather = f"Weather ({dataclass_mode(Weather)} dataclass), WeatherDay ({dataclass_mode(WeatherDay)} dataclass)."
+    if dataclass_mode(WeatherDay) == "mutable" and get_type_hints(Weather).get("days") == list[WeatherDay]:
+        weather += (" Use copy.deepcopy on Weather to preserve station metadata"
+                    " and file boundaries, assign fields on copied days. No _replace.")
+    call = signature(simulate, simulate.__name__).replace("collections.abc.", "").replace("typing.", "")
+    return (f"from {simulate.__module__} import {simulate.__name__}\n"
+            f"{call}\n"
+            "t = experiment.treatment(n), t.n is treatment number. Level 0 = absent:\n"
+            + ", ".join(links)
+            + "\nReader path = file. Record IDs (check for None): " + ", ".join(identifiers)
+            + ".\n" + weather
+            + "\nfrom cropsimpy.management import Experiment, FertilizerApplication, InitialLayer"
+            + "\nfrom cropsimpy.weather import Weather\nfrom cropsimpy.soil import Soil"
+            + "\nfrom cropsimpy.crops.genotype import Cultivar, Ecotype, Species"
+            + "\nresult.summary['HWAM'] yield kg/ha, IRCM irrigation mm, NICM applied N kg/ha, "
+              "PDAT planting, ADAT anthesis, MDAT maturity, HDAT harvest: convert positive date codes "
+              "with cropsimpy.core.dates.from_yrdoy. Weather.days: day.date, rain (mm), tmax, tmin, srad.")
+
+
 def example_baselines():
     """Summarize the bundled FileX records before any script modifies them."""
     from cropsimpy.core.dates import from_yrdoy
     from cropsimpy.core.simulation import simulation_start
     from cropsimpy.management import Experiment
 
-    files = (
-        "inputs/KSAS8101.WHX", "inputs/IEBR8201.BAX", "inputs/UFGA8201.MZX",
-        "soybean/CLMO8501/CLMO8501.SBX", "canola/NOTH1201/NOTH1201.CNX",
-    )
+    manifest = (ROOT / "desktop/examples.txt").read_text(encoding="utf-8")
     baselines = {}
-    for relative in files:
-        path = ROOT / "tests/data" / relative
+    for line in manifest.splitlines():
+        files = line.split()
+        if not files or not re.search(r"\.[A-Za-z]{2}X$", files[0], re.I):
+            continue
+        path = ROOT / files[0]
         exp = Experiment.from_filex(path)
         t = exp.treatments[0]
         general = exp.simulation_control(t.sm).general
@@ -204,8 +315,30 @@ def example_baselines():
         )
         if len(text) > 420:
             raise ValueError(f"Shorten the FileX summary for {path.name}.")
-        baselines[f"data/{path.name}"] = text
+        baselines[f"data/{Path(files[-1]).name}"] = (text, exp.general.site.strip())
     return baselines
+
+
+def calculations(root):
+    """Index short, documented expressions from this wheel. No example or user code."""
+    for path in sorted(root.rglob("*.py")):
+        if path.name.startswith("_"):
+            continue
+        lines = path.read_text(encoding="utf-8").splitlines()
+        for i, line in enumerate(lines[1:], 1):
+            comment = lines[i-1].strip()
+            if not comment.startswith("# ") or not 8 <= len(comment) <= 120:
+                continue
+            source = line.strip()
+            if "=" not in source or len(source) > 200 or source.startswith("#"):
+                continue
+            try:
+                node = ast.parse(source).body[0]
+            except (SyntaxError, IndexError):
+                continue
+            if isinstance(node, (ast.Assign, ast.AugAssign)) and (
+                    isinstance(node, ast.AugAssign) or any(isinstance(n, ast.BinOp) for n in ast.walk(node.value))):
+                yield [str(path.relative_to(root)) + ":" + str(i+1), comment[2:], source]
 
 
 def build(folder):
@@ -229,7 +362,12 @@ def build(folder):
             summary += "\n" + ", ".join(assets)
         example = entry(f"scripts/{filename}", "example", summary, "/ide/examples/" + filename)
         example["crop"] = sample["crop"]
-        if setup := example_setup(source):
+        example["heading"] = sample["topic"] + " " + sample["title"]
+        tree = ast.parse(source)
+        example["symbols"] = example_symbols(tree)
+        example["writes"] = sorted({node.attr for node in ast.walk(tree)
+                                    if isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Store)})
+        if setup := example_setup(tree):
             example["setup"] = setup
             genotypes = {Path(a).suffix: a for a in assets if repr("data/" + a) in setup}
             pair = (inputs / genotypes[".CUL"], inputs / genotypes[".ECO"])
@@ -238,11 +376,13 @@ def build(folder):
             example["cultivars"] = catalog[pair]
             for path, baseline in baselines.items():
                 if f"Experiment.from_filex({path!r})" in setup:
-                    example["baseline"] = baseline
+                    example["baseline"], example["site"] = baseline
                     break
         entries.append(example)
 
-    data = {"version": cropsimpy.__version__, "site": config["site_url"], "entries": entries}
+    data = {"version": cropsimpy.__version__, "site": config["site_url"], "entries": entries,
+            "experimentApi": experiment_api(),
+            "calculations": list(calculations(ROOT / "src" / "cropsimpy"))}
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode()
     # Package releases can lag API changes in a preview. Identify this exact set of entries.
     filename = f"cropy-reference-{hashlib.sha256(payload).hexdigest()[:20]}.json"

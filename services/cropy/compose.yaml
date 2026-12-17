@@ -29,7 +29,12 @@ services:
     stop_grace_period: 20s
     volumes:
       - ./ipc:/run/cropy
-      - weights:/models:ro
+      - type: bind
+        source: /srv/ml-data/cropy/gemma
+        target: /weights
+        read_only: true
+        bind:
+          create_host_path: false
     healthcheck:
       test: ["CMD", "python3", "-B", "-c", "from worker import RemoteGPU; RemoteGPU().status()"]
       interval: 20s
@@ -86,4 +91,3 @@ networks:
   edge: {}
 volumes:
   state: {}
-  weights: {external: true, name: docker-model-runner-models}

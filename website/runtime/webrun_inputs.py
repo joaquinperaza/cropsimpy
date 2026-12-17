@@ -421,8 +421,152 @@ def _difference(left, right, path="input"):
     return path
 
 
+def _review_script(text):
+    """Read syntax only. Resolve imports against the installed SDK, never the script."""
+    import ast
+    from collections import Counter
+    from difflib import get_close_matches
+    from typing import Self
+
+    from cropsimpy import management, soil, weather
+
+    if not isinstance(text, str) or len(text) > 48000:
+        return []
+    try:
+        # The IDE handles pip magics separately, preserving their line numbers.
+        tree = ast.parse(re.sub(r"(?m)^([ \t]*)[%!]pip[ \t]+install\b.*$", r"\1pass", text))
+    except SyntaxError as error:
+        return [f"Line {error.lineno}: invalid Python syntax."]
+    except (ValueError, RecursionError):
+        return []
+
+    # Only use public dataclasses and their own type annotations. Do not import,
+    # evaluate or resolve annotations, descriptors or names from user code.
+    models = {}
+    for module in (management, soil, weather):
+        for name in module.__all__:
+            cls = vars(module)[name]
+            if isinstance(cls, type) and is_dataclass(cls):
+                models[f"{module.__name__}.{name}"] = models[f"{cls.__module__}.{name}"] = cls
+    nodes = sorted(ast.walk(tree), key=lambda n: getattr(n, "lineno", 0))
+    bindings, objects = {}, {}
+    writes = Counter()
+    dynamic = set()
+    for node in nodes:
+        if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            writes[node.id] += 1
+        elif isinstance(node, ast.arg):
+            writes[node.arg] += 1
+        elif isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            writes[node.name] += 1
+        elif isinstance(node, ast.ExceptHandler) and node.name:
+            writes[node.name] += 1
+        elif isinstance(node, (ast.ImportFrom, ast.Import)):
+            for alias in node.names:
+                name = alias.asname or alias.name.split(".")[0]
+                writes[name] += 1
+                if isinstance(node, ast.ImportFrom) and not node.level:
+                    bindings[name] = f"{node.module}.{alias.name}"
+                elif isinstance(node, ast.Import):
+                    bindings[name] = alias.name if alias.asname else name
+        elif isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Store):
+            dynamic.add(node.attr)
+        elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+              and node.func.id == "setattr" and len(node.args) >= 2):
+            key = node.args[1]
+            dynamic.add(key.value if isinstance(key, ast.Constant) else None)
+
+    def model(node, depth=0):
+        if depth > 8:
+            return ""
+        if isinstance(node, ast.Name) and writes[node.id] == 1:
+            return bindings.get(node.id, "")
+        if isinstance(node, ast.Attribute):
+            return model(node.value, depth + 1) + "." + node.attr
+        return ""
+
+    def record(hint):
+        if type(None) in get_args(hint):
+            parts = [arg for arg in get_args(hint) if arg is not type(None)]
+            hint = parts[0] if len(parts) == 1 else None
+        if isinstance(hint, type) and is_dataclass(hint) and hint.__module__.startswith("cropsimpy."):
+            return hint
+        if get_origin(hint) is list:
+            return hint
+        return None
+
+    def infer(node, depth=0):
+        if depth > 8:
+            return None
+        if isinstance(node, ast.Name):
+            return objects.get(node.id)
+        if isinstance(node, ast.Attribute):
+            owner = infer(node.value, depth + 1)
+            if is_dataclass(owner):
+                return record(_hints(owner).get(node.attr))
+        if isinstance(node, ast.Subscript) and not isinstance(node.slice, ast.Slice):
+            seq = infer(node.value, depth + 1)
+            if get_origin(seq) is list:
+                return record(get_args(seq)[0])
+        if isinstance(node, ast.Call):
+            if cls := models.get(model(node.func)):
+                return cls
+            if isinstance(node.func, ast.Attribute) and not node.func.attr.startswith("_"):
+                base = node.func.value
+                owner = models.get(model(base)) or infer(base, depth + 1)
+                if is_dataclass(owner):
+                    method = getattr(owner, node.func.attr, None)
+                    if callable(method):
+                        hint = _hints(method).get("return")
+                        return owner if hint is Self else record(hint)
+        return None
+
+    issues = []
+    for node in nodes:
+        if len(issues) >= 5:
+            break
+        if isinstance(node, ast.ExceptHandler):
+            broad = node.type is None or (
+                isinstance(node.type, ast.Name) and node.type.id in {"Exception", "BaseException"}
+            )
+            if broad and all(isinstance(s, (ast.Pass, ast.Continue)) for s in node.body):
+                issues.append(f"Line {node.lineno}: do not silently discard errors. "
+                              "Report the affected input and error or let it propagate.")
+        elif isinstance(node, (ast.Assign, ast.AnnAssign, ast.For)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            for target in targets:
+                if not isinstance(target, ast.Name) or writes[target.id] != 1:
+                    continue
+                if isinstance(node, ast.For):
+                    seq = infer(node.iter)
+                    if get_origin(seq) is list:
+                        objects[target.id] = record(get_args(seq)[0])
+                else:
+                    objects[target.id] = infer(node.value)
+        elif (isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Load)
+              and not node.attr.startswith("_") and node.attr not in dynamic and None not in dynamic):
+            cls = infer(node.value)
+            if not is_dataclass(cls) or hasattr(cls, node.attr) or hasattr(cls, "__getattr__"):
+                continue
+            fields = _hints(cls)
+            if node.attr in fields:
+                continue
+            paths = [f"{key}.{node.attr}" for key, hint in fields.items()
+                     if is_dataclass(child := record(hint)) and node.attr in _hints(child)]
+            if not paths:
+                close = get_close_matches(node.attr, fields, n=3, cutoff=0.35)
+                paths = list(dict.fromkeys([*close, *fields]))[:6]
+            name = node.value.id[:40] if isinstance(node.value, ast.Name) else cls.__name__
+            options = ", ".join(f"{name}.{path}" for path in paths[:6])
+            issues.append(f"Line {node.lineno}: {cls.__name__} has no field {node.attr[:60]}. "
+                          f"Check {options}.")
+    return issues
+
+
 def edit(request):
     action = request.get("action")
+    if action == "review_script":
+        return {"issues": _review_script(request.get("text"))}
     if action not in {"parse", "new", "format"}:
         raise ValueError("Unknown input editor action.")
     kind = request.get("kind")
@@ -508,5 +652,5 @@ def reply(request):
 
 
 def edit_json(request):
-    """Pyodide receives and returns strings, never source code or workspace objects."""
+    """Pyodide receives and returns JSON strings, never executable objects."""
     return json.dumps(reply(json.loads(request)), ensure_ascii=False)

@@ -1,4 +1,4 @@
-// Explicit opt-in only. Uses an isolated profile and a real SSH-forwarded Qwen service.
+// Explicit opt-in only. Uses an isolated profile and a real SSH-forwarded Gemma 4 service.
 module.exports = async contents => {
   const assert = require("node:assert/strict");
   const evaluate = fn => contents.executeJavaScript("(" + fn.toString() + ")()");
@@ -7,7 +7,7 @@ module.exports = async contents => {
       if (await evaluate(fn)) return;
       await new Promise(done => setTimeout(done, 500));
     }
-    throw new Error("Timed out waiting for native IDE or Qwen.");
+    throw new Error("Timed out waiting for native IDE or Gemma 4.");
   }
   await until(() => document.querySelector("#app:not(.loading) #python-status.python-ready") !== null);
   await evaluate(() => {
@@ -31,5 +31,5 @@ module.exports = async contents => {
   assert.match(result.output, /cpython/);
   assert.match(result.output, /(?:^|\D)92(?!\d)/);
   assert.ok(result.tools.some(name => name.includes("Lookup reference")));
-  console.log("Qwen and native Python passed.");
+  console.log("Gemma 4 and native Python passed.");
 };

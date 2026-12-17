@@ -1,6 +1,8 @@
 import { createCropyMcp, validTool } from "./cropy-mcp.js";
 import { checkText, sensitive } from "./assistant-context.js";
-import { exampleMatcher, exampleSources, lookupReference } from "./cropy-reference.js";
+import { calculationFor, dataReaders, exampleMatcher, exampleSources, inspectSdk, lookupReference, searchSdk } from "./cropy-reference.js";
+import { errorReference } from "./cropy-sdk.js";
+import { workspaceInventory } from "./cropy-inventory.js";
 import { folderOf } from "./workspace.js";
 
 const decoder = new TextDecoder();
@@ -73,6 +75,18 @@ export function workspaceTools({ workspace, tabs, active, openFile, inputs, pyth
   // Only a full read or a newly created, exact draft can bind a revision.
   // A partial excerpt or a changed buffer must never authorize a whole-file rewrite.
   const reads = new Map();
+  // A repair may target a still-matching fragment after the user has edited
+  // another line. Never treat that mixed file as the agent's own revision.
+  const authored = new Map();
+  function checkDraft(path) {
+    if (!authored.has(path)) return;
+    const expected = authored.get(path);
+    const tab = tabFor(path);
+    if ((tab && tab.model.getValue() !== expected) || workspace.readText(path) !== expected) {
+      throw new Error("The script changed outside Cropy. Start a new request to use the latest version.");
+    }
+  }
+
   function readScript(path, source, args) {
     // Compact scripts often exceed 120 lines. Let the existing 5000-character
     // cap bound a default script read, while honoring explicit excerpts.
@@ -88,6 +102,7 @@ export function workspaceTools({ workspace, tabs, active, openFile, inputs, pyth
   async function applyEdit(tab, index, length, text, signal) {
     idle(signal);
     const { path, model } = tab;
+    checkDraft(path);
     const start = model.getPositionAt(index);
     const end = model.getPositionAt(index + length);
     const range = { startLineNumber: start.lineNumber, startColumn: start.column,
@@ -102,7 +117,13 @@ export function workspaceTools({ workspace, tabs, active, openFile, inputs, pyth
     if (tabFor(path) !== tab || model.getValue() !== edited || workspace.readText(path) !== edited) {
       throw new Error("The editor changed during save. Read the latest file before continuing.");
     }
-    return { path, line: start.lineNumber, replacements: 1 };
+    const result = { path, line: start.lineNumber, replacements: 1 };
+    if (authored.has(path)) {
+      authored.set(path, edited);
+      result.revision = crypto.randomUUID();
+      reads.set(path, { revision: result.revision, content: edited });
+    }
+    return result;
   }
 
   function available(path) {
@@ -170,30 +191,53 @@ export function workspaceTools({ workspace, tabs, active, openFile, inputs, pyth
 
   async function execute(path, code, signal) {
     idle(signal);
+    checkDraft(path);
     await saveAll();
     idle(signal);
     if (path) {
       const tab = await open(path, "text", signal);
+      checkDraft(path);
       code = tab.model.getValue();
     }
     idle(signal);
-    const result = await runCode(checkText(code), path || workspace.freePath("cropy-cell.py"), true, { signal });
+    checkText(code);
+    if (runtime.cropyEndpoint && (!path || authored.get(path) === code)) {
+      const { issues } = await python.input({ action: "review_script", text: code });
+      idle(signal);
+      checkDraft(path);
+      if (path && tabFor(path)?.model.getValue() !== code) {
+        throw new Error("Script changed during review. Read the latest file before running.");
+      }
+      if (issues?.length) return { path, ok: false, error: safeOutput(
+        "Local checks found problems before execution. Fix these and retry:\n" + issues.join("\n"), 1600) };
+    }
+    const result = await runCode(code, path || workspace.freePath("cropy-cell.py"), true, { signal, agent: true });
     signal.throwIfAborted();
     if (!result) throw new Error("Python could not start this run.");
     const { ok, output, error, seconds, figures, tables, changed = [] } = result;
-    return { path, ok, output: safeOutput(output, 3200), error: safeOutput(error, 1200),
+    const diagnostic = safeOutput(error, 1200);
+    const reference = !ok && await errorReference(diagnostic, runtime).catch(() => undefined);
+    return { path, ok, output: safeOutput(output, 3200), error: diagnostic,
+      ...(reference ? { reference } : {}),
+      ...(result.evidence ? { evidence: result.evidence } : {}),
       seconds, figures, tables, changed: changed.filter(permitted).slice(0, 12) };
   }
 
   const handlers = {
-    lookup_reference: args => lookupReference(args, runtime),
+    search_sdk: args => searchSdk(args, runtime),
+    inspect_sdk: args => inspectSdk(args, runtime),
+    async lookup_reference(args) {
+      const reference = await lookupReference(args, runtime);
+      const calculation = await calculationFor(args.query, runtime);
+      return calculation ? { ...reference, relatedSdkSource: calculation } : reference;
+    },
     async profile_csv({ path }) {
       requirePath(path);
       const profile = await workspace.profileCsv(path);
       checkText(JSON.stringify(profile));
       return profile;
     },
-    list_files({ prefix = "", offset = 0 }) {
+    async list_files({ prefix = "", offset = 0 }) {
       const paths = workspace.files().filter(path => path.startsWith(prefix) && permitted(path));
       const files = [];
       let budget = 2700;
@@ -204,7 +248,11 @@ export function workspaceTools({ workspace, tabs, active, openFile, inputs, pyth
       }
       const next = offset + files.length;
       const current = active()?.path;
-      return { files, linked: paths.filter(path => workspace.isLinked?.(path)).slice(0, 8), total: paths.length, next_offset: next < paths.length ? next : null,
+      const inventory = workspaceInventory(workspace, { prefix, offset }, permitted);
+      const readers = await dataReaders(files, runtime).catch(() => []);
+      return { inventory, readers, files,
+        ...(runtime.cropyEndpoint && !prefix && !offset ? { new_script: workspace.freePath("analysis.py") } : {}),
+        linked: paths.filter(path => workspace.isLinked?.(path)).slice(0, 8), total: paths.length, next_offset: next < paths.length ? next : null,
         active: permitted(current) ? current : null };
     },
 
@@ -250,6 +298,7 @@ export function workspaceTools({ workspace, tabs, active, openFile, inputs, pyth
       // draft, never a copied example, pre-existing file or changed editor.
       if (runtime.cropyEndpoint && /\.py$/i.test(path) && tab?.model?.getValue() === content &&
           workspace.readText(path) === content) {
+        authored.set(path, content);
         result.revision = crypto.randomUUID();
         reads.set(path, { revision: result.revision, content });
       }

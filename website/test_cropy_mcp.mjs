@@ -5,6 +5,8 @@ import { createCropyMcp, validTool } from "./ide/cropy-mcp.js";
 const rpc = (method, id, params) => ({ jsonrpc: "2.0", method, id, params });
 const script = "my studies/season 1.py";
 const inputs = {
+  search_sdk: { query: "soil water", limit: 5 },
+  inspect_sdk: { symbol: "SoilLayer.sdul" },
   lookup_reference: { query: "Weather.from_json", limit: 2 },
   profile_csv: { path: "linked/series.csv" },
   list_files: { prefix: "my studies/", offset: 0 },

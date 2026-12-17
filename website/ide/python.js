@@ -7,7 +7,7 @@
  * code does not respond, the worker is restarted.
  */
 
-const WORKER = new URL("../_runtime/worker.js?v=4", import.meta.url);
+const WORKER = new URL("../_runtime/worker.js?v=5", import.meta.url);
 const EXPERIMENTS = new Map([
   ["WH", "KSAS8101.WHX"], ["BA", "IEBR8201.BAX"], ["MZ", "UFGA8201.MZX"],
   ["SB", "CLMO8501.SBX"], ["CN", "NOTH1201.CNX"],
@@ -110,9 +110,9 @@ export class Python extends EventTarget {
 
   /**
    * Run code. Resolves with the worker's "done" or "error" message.
-   * @param {{code: string, filename: string, files: object, fresh: boolean}} run
+   * @param {{code: string, filename: string, files: object, fresh: boolean, agent?: boolean}} run
    */
-  run({ code, filename, files, linked = [], fresh }) {
+  run({ code, filename, files, linked = [], fresh, agent = false }) {
     this.start();
     const id = this.nextId;
     this.nextId += 1;
@@ -124,7 +124,7 @@ export class Python extends EventTarget {
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject, kind: "run" });
       try {
-        this.worker.postMessage({ type: "run", id, code, filename, cwd: "workspace", files, linked, fresh });
+        this.worker.postMessage({ type: "run", id, code, filename, cwd: "workspace", files, linked, fresh, agent });
       } catch (error) {
         this.#receive({ type: "error", id, text: String(error.message || error) });
       }

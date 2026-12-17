@@ -19,7 +19,7 @@
  */
 
 import { loadPyodide } from "./pyodide/pyodide.mjs";
-import { Session } from "./session.mjs?v=4";
+import { Session } from "./session.mjs?v=5";
 
 const BASE = new URL("./", self.location.href);
 

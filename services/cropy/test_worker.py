@@ -69,6 +69,8 @@ class WorkerTests(unittest.TestCase):
     def test_never_accepts_model_controls_or_remote_media(self):
         for invalid in ({"model": "/tmp/test"}, {"stream": True}, {"max_tokens": -1},
                         {"max_tokens": 4609}, {"grammar": "x"}, {"chat_template": "x"},
+                        {"seed": 123}, {"top_p": 1}, {"top_k": 100}, {"temperature": 0.7},
+                        {"chat_template_kwargs": {"enable_thinking": False}},
                         {"tools": [{"type": "function", "function": {
                            "name": "shell", "description": "", "parameters": {}}}]}):
             with self.subTest(invalid=invalid), self.assertRaises(GPUError):
@@ -149,7 +151,10 @@ class WorkerTests(unittest.TestCase):
         self.addCleanup(gpu.close)
         gpu.chat(BODY)
         check.assert_called_once_with(23552)
-        self.assertEqual(popen.call_args.args[0][0], "sh")
+        launch = popen.call_args.args[0]
+        self.assertEqual(launch[0], "sh")
+        self.assertEqual(launch[4], "/weights")
+        self.assertEqual(launch[-1], "/app/llama-server")
         for call in run.call_args_list:
             self.assertEqual(call.args[0][0], "curl")
             self.assertIn("--unix-socket", call.args[0])

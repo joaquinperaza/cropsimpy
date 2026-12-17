@@ -1579,7 +1579,7 @@ async function runPath(path) {
   }
 }
 
-async function runCode(code, filename, fresh, { signal } = {}) {
+async function runCode(code, filename, fresh, { signal, agent = false } = {}) {
   if (python.state === "running") {
     logInfo("A run is in progress: wait for it to end, or stop it.");
     return;
@@ -1621,7 +1621,7 @@ async function runCode(code, filename, fresh, { signal } = {}) {
   signal?.addEventListener("abort", stop, { once: true });
   const checkOutputs = signal ? workspace.guardAgentRun(tabs) : null;
   try {
-    result = await python.run({ code, filename, files: workspace.snapshot(), linked: workspace.linkedFiles(), fresh });
+    result = await python.run({ code, filename, files: workspace.snapshot(), linked: workspace.linkedFiles(), fresh, agent });
   } finally {
     python.removeEventListener("table", onTable);
     python.removeEventListener("output", onOutput);
@@ -1685,7 +1685,8 @@ async function runCode(code, filename, fresh, { signal } = {}) {
   }
   if (signal && result.stopped) throw new DOMException("Stopped.", "AbortError");
   return { ok: result.type === "done", seconds: result.seconds, output, error: result.text?.slice(-2500) ?? "",
-    figures: figureCount - before.figures, tables, changed: Object.keys(result.changed ?? {}) };
+    figures: figureCount - before.figures, tables, changed: Object.keys(result.changed ?? {}),
+    ...(agent && result.evidence ? { evidence: result.evidence } : {}) };
 }
 
 function highlightError(text, filename) {

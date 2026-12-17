@@ -12,11 +12,15 @@ function tool(name, description, properties, required = Object.keys(properties))
 }
 
 const tools = [
+  tool("search_sdk", "Discover public Python classes, methods and functions by topic, field, keyword or name. Use inspect_sdk on a returned symbol.",
+    { query: string(200, 1), limit: integer(1, 8) }, ["query"]),
+  tool("inspect_sdk", "Inspect an exact Python symbol, Class.member or qualified name for imports, signatures, field types, units and related symbols.",
+    { symbol: string(200, 1) }),
   tool("lookup_reference", "Search this IDE build's actual cropsimpy Python API, DSSAT/Fortran format notes and examples. Query a symbol like Weather.from_json or WeatherDay.",
     { query: string(200, 1), limit: integer(1, 5) }, ["query"]),
-  tool("profile_csv", "Inspect CSV/TSV size, header, delimiter and bounded first/last samples. Python open(path) can stream the full local file.",
+  tool("profile_csv", "Only for CSV/TSV. Inspect size, header, delimiter and bounded first/last samples. Python open(path) can stream the full local file.",
     { path }),
-  tool("list_files", "List workspace paths. Filter by an optional prefix and page with a zero-based offset.",
+  tool("list_files", "Discover saved workspace paths, station coverage, soil profiles and experiment metadata. Optional path prefix and zero-based offset.",
     { prefix: string(512), offset: integer(0, 1000000) }, []),
   tool("read_file", "Read workspace text including unsaved edits. A complete Python file includes a revision for write_file. Lines start at 1.",
     readRange, ["path"]),
@@ -24,7 +28,7 @@ const tools = [
     { path, content: string(12000), revision: string(36, 1) }, ["path", "content"]),
   tool("replace_text", "Replace exactly one unique occurrence of before in a workspace text file. Read it first.",
     { path, before: string(6000, 1), after: string(6000) }),
-  tool("run_python", "Temporary diagnostic only. No variables survive between calls. For a simulation or edit use write_file or replace_text, then run_file.",
+  tool("run_python", "Short diagnostic to inspect SDK attributes, data, or assumptions. No variables survive between calls. For a simulation or edit use write_file or replace_text, then run_file.",
     { code: string(6000, 1) }),
   tool("run_file", "Execute a saved workspace .py script from scratch. Returns output, errors, figure and table counts and generated paths.", { path }),
   tool("list_examples", "Search the bundled scripts and data catalog. Use the returned paths with read_example or copy_example.",

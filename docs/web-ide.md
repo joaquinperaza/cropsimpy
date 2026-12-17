@@ -148,21 +148,35 @@ the task. Changes already made remain in the workspace.
 change files, and desktop scripts run with your computer account’s permissions.
 Check inputs, units and results before using them for field decisions.
 
-### Web IDE with Qwen
+### Web IDE with Gemma 4
 
-The [Web IDE](https://cropsimpy.agronomia.uy/ide/) uses **Qwen 3.6 · 27B**.
+The [Web IDE](https://cropsimpy.agronomia.uy/ide/) uses **Gemma 4 · 26B A4B**.
 You can ask a question without an account or API key. Complete the Cloudflare Turnstile check if prompted.
 A verified session lasts 30 minutes. The browser may ask you to verify again.
 
-Cropy looks up relevant Python APIs and examples from this IDE build before
-asking Qwen. In Agent mode, a new simulation goes in a separate Python script.
-Cropy can change planting dates and fertilizer rates in memory while preserving
-the original inputs. For crop sequences, see **Crop rotation at La Estanzuela**
-in Examples. Check the site, season and initial soil assumptions before using
-a simulation for comparisons.
+In **Agent**, Cropy can search the Python API that ships with your IDE.
+Expand **Search SDK** in the chat to see the matching classes and functions.
+**Inspect SDK** shows how to import a specific item, which arguments it
+accepts and what it returns. Cropy can look up an example separately when
+it helps with your request.
+
+For a new analysis, Cropy checks the available inputs, plans the work and
+saves a Python script. Review the code before each run. The IDE checks for
+some incorrect field names and silently ignored errors. After execution,
+Cropy compares the output with your request and can try to correct mistakes.
+If Cropy cannot verify the result, inspect the saved file and the console.
+Check the units, assumptions and results before making a management decision.
+
+When you ask about a particular location or season, check the selected weather
+station, dates, soil profile and cultivar. An experiment from another site may
+supply a starting point for management settings. Adapting those settings
+does not establish that the model has been calibrated for your site.
+A weather file's first and last dates alone cannot establish daily coverage.
 
 The Cropy server receives your question, recent chat, pasted images and selected
-excerpts. Agent may also send file names, data samples, tool results and errors.
+excerpts. Agent may also send filenames, station coordinates and date ranges,
+soil profile identifiers, experiment metadata, data samples, tool results and errors.
+Simulation results may include counts of completed seasons and planting years.
 Python runs in your browser and can use the network. Keep sensitive data out of
 the chat and workspace.
 
@@ -183,9 +197,9 @@ Across all sessions, Cropy accepts 60 new questions per minute. Tool calls
 within a task do not count as new questions. An eleventh unrelated question
 within an hour pauses only that session for one hour.
 
-Qwen processes one request at a time. Up to 10 more requests can wait in
+Cropy processes one request at a time. Up to 10 more requests can wait in
 arrival order for up to 60 seconds. The chat shows your place in line.
-**#1** means you are next. **Processing** means Qwen has started your turn.
+**#1** means you are next. **Processing** means Cropy has started your turn.
 Use **Stop** to leave the queue. If the queue is full or the wait expires,
 try again in a moment. Each task has up to 210 seconds of model time across
 all its steps. Waiting in the queue and running Python locally do not use that

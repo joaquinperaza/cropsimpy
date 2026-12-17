@@ -18,7 +18,7 @@ test("private previews require loopback or same-origin HTTPS, never an imported 
     new URL("https://example.org/ide/")));
 });
 
-test("Qwen uses real MCP and sends an image only once across continuations", async t => {
+test("Gemma uses real MCP and sends an image only once across continuations", async t => {
   const requests = [];
   t.mock.method(globalThis, "fetch", async (url, options) => {
     assert.equal(url, endpoint);
@@ -103,7 +103,7 @@ const publicEndpoint = "https://cropy.agronomia.uy/v1/chat";
 const hosted = { ...runtime, cropyEndpoint: publicEndpoint, cropySitekey: "0x" + "A".repeat(22) };
 const site = new URL("https://cropsimpy.agronomia.uy/ide/");
 
-test("public Qwen requires the exact IDE origin, gateway and widget sitekey", () => {
+test("public Cropy requires the exact IDE origin, gateway and widget sitekey", () => {
   assert.equal(qwenEndpoint(hosted, site), publicEndpoint);
   for (const url of ["https://example.com", "https://cropy.agronomia.uy", "app://cropsimpy", "http://cropsimpy.agronomia.uy"]) {
     assert.throws(() => qwenEndpoint(hosted, new URL(url)));

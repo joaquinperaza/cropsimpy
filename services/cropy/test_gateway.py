@@ -131,6 +131,10 @@ class TestGateway(unittest.TestCase):
         gateway.expire()
         self.assertEqual(self.policy.db.execute("SELECT outcome FROM exchanges").fetchone(), ("incomplete",))
         turn.task = "create_script"
+        turn.trace = [("run_python", "ok")]
+        self.assertEqual(turn.result_status(), "incomplete")
+        turn.trace.append(("run_python", "failed"))
+        self.assertEqual(turn.result_status(), "failed")
         turn.trace = [("write_file", "ok")]
         self.assertEqual(turn.result_status(), "incomplete")
         turn.trace.append(("run_file", "ok"))
@@ -245,6 +249,34 @@ class TestGateway(unittest.TestCase):
         with self.assertRaises(Rejected):
             self.gateway.request(IP, dict(ASK, agent=True, tools=SCHEMA))
         self.assertFalse(self.gateway.turns)
+
+    def test_trimmed_inventory_is_ephemeral_untrusted_and_scoped_to_one_turn(self):
+        turn = Turn(dict(ASK, agent=True), self.policy, PROFILE)
+        gpu = Mock()
+        gpu.chat.return_value = tool(intent="inspect")
+        call = turn.reply(gpu, SCHEMA)["calls"][0]
+        turn.accept([dict(id=call["id"], name="list_files",
+                          response={"inventory": "SITE_RANGE", "files": ["omit.py"]})])
+        self.assertEqual(json.dumps(turn.messages()).count("SITE_RANGE"), 1)
+        turn.steps.append([{"role": "assistant", "content": "x" * 20000}])
+        messages = turn.messages()
+        self.assertIn("SITE_RANGE", messages[1]["content"])
+        self.assertNotIn("SITE_RANGE", messages[0]["content"])
+        self.assertNotIn("omit.py", json.dumps(messages))
+        self.assertNotIn("SITE_RANGE", json.dumps(Turn(ASK, self.policy, PROFILE).messages()))
+
+    def test_script_guidance_tracks_actual_tool_results(self):
+        turn = Turn(dict(ASK, agent=True), self.policy, PROFILE)
+        turn.task = "create_script"
+        turn.saved.append("test.py")
+        turn.trace = [("write_file", "ok")]
+        self.assertIn("Use run_file next", turn.messages()[0]["content"])
+        for step in (("run_python", "ok"), ("run_file", "failed"), ("run_file", "ok")):
+            turn.trace.append(step)
+            self.assertEqual("saved script ran successfully" in turn.messages()[0]["content"],
+                             step == ("run_file", "ok"))
+        turn.trace.append(("replace_text", "ok"))
+        self.assertNotIn("saved script ran successfully", turn.messages()[0]["content"])
 
     def test_context_retry_preserves_original_and_last_pair(self):
         self.gpu.chat.side_effect = [GPUContextError("Full"), answer("ok")]

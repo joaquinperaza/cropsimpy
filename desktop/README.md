@@ -53,7 +53,7 @@ uses an ad hoc signature for Apple silicon.
 ## Cropy
 
 Use **Chat** for advice about selected text or input fields. **Agent** can use
-13 local MCP tools to search examples, inspect workspace files, create or edit
+local MCP tools to search examples, inspect workspace files, create or edit
 inputs and scripts, run Python and check results. One request can trigger several
 actions without a prompt for each step. **Stop** interrupts the task and leaves
 changes already made in place.
@@ -61,7 +61,7 @@ changes already made in place.
 Only use Agent with trusted files. Back up important work first. Native Python
 runs with your account’s permissions and can access files outside the workspace.
 In a private preview, `npm start -- --qwen-preview` opens an isolated test profile
-connected through the [Qwen SSH tunnel](../services/cropy/README.md). It never
+connected through the [Cropy SSH tunnel](../services/cropy/README.md). It never
 uses a Gemini key. Linked CSV and TSV inputs of at least 8 MiB stay out of backups.
 Allow enough space to stage a temporary copy for native Python on each run.
 
@@ -80,7 +80,7 @@ unavailable, the key lasts only for the session. Chat history and keys stay out 
 ### Preview builds
 
 For a web-only deployment, include `[web-only]` in the head commit message
-on main to skip the desktop workflow. The public Web IDE uses Qwen with Turnstile.
+on main to skip the desktop workflow. The public Web IDE uses Gemma 4 with Turnstile.
 
 Official 0.x desktop previews built on main include the shared keys from
 `GEMINI_APIKEYS` in the installers. Anyone can read and

@@ -16,6 +16,21 @@ const decoder = new TextDecoder();
 /* Packages that a module needs without importing them by name in the user's code. */
 const ALSO_NEEDS = { pandas: ["matplotlib"], seaborn: ["matplotlib", "pandas"] };
 
+// Keep a closed numeric schema at the worker boundary, even when a script
+// modifies objects in its own interpreter. This is a cross-check, not attestation.
+function collectEvidence(observer) {
+  let raw;
+  try { raw = observer(); } finally { observer.destroy(); }
+  if (typeof raw !== "string" || raw.length > 1024) return;
+  const { seasons, plantingYears, unplanted, truncated } = JSON.parse(raw);
+  if (!Number.isSafeInteger(seasons) || seasons < 0 || !Number.isSafeInteger(unplanted) ||
+      unplanted < 0 || unplanted > seasons || !Array.isArray(plantingYears) ||
+      plantingYears.length > Math.min(128, seasons - unplanted) ||
+      !plantingYears.every((year, i) => Number.isInteger(year) && year >= 1 && year <= 9999 &&
+        (!i || year > plantingYears[i - 1]))) return;
+  return { seasons, plantingYears, unplanted, ...(truncated === true ? { truncated } : {}) };
+}
+
 export class Session {
   /**
    * @param {object} options
@@ -175,9 +190,10 @@ export class Session {
    * @param {Record<string, Uint8Array>|null} [run.files] - The workspace (Web IDE), or null
    *   to put the example files in the working directory (documentation).
    * @param {boolean} [run.fresh] - Start from an empty namespace.
-   * @returns {Promise<{seconds: number, changed: object|null, deleted: string[]}>}
+   * @param {boolean} [run.agent] - Include aggregate season evidence for an agent task.
+   * @returns {Promise<{seconds: number, changed: object|null, deleted: string[], evidence?: object}>}
    */
-  async run({ id, code, filename = "<exec>", cwd = "", files = null, linked = [], fresh = true }) {
+  async run({ id, code, filename = "<exec>", cwd = "", files = null, linked = [], fresh = true, agent = false }) {
     await this.start();
     const { pyodide } = this;
     const directory = cwd ? `${HOME}/${cwd}` : HOME;
@@ -222,8 +238,12 @@ export class Session {
     this.current = id;
     this.#status("Running…");
     const started = performance.now();
-    let restore;
+    let restore, observer, evidence;
     try {
+      if (files !== null && agent) {
+        // Set up before adding workspace directories to the import path.
+        try { observer = this.webrun.observe_simulations(); } catch { /* optional on older builds */ }
+      }
       if (files !== null) {
         // A new globals dict alone does not invalidate imported workspace helpers.
         // Keep installed packages warm. Match the native script path and argv.
@@ -260,6 +280,10 @@ _prepare_script`);
       throw new RunError(error, filename);
     } finally {
       this.current = null;
+      if (observer) {
+        // Never mask a script error or skip restoring the workspace.
+        try { evidence = collectEvidence(observer); } catch { /* evidence unavailable */ }
+      }
       if (restore) {
         try { restore(); } finally { restore.destroy(); }
       }
@@ -283,7 +307,7 @@ _prepare_script`);
       }
     }
     const deleted = Object.keys(files).filter((path) => !(path in after));
-    return { seconds, changed, deleted };
+    return { seconds, changed, deleted, ...(evidence ? { evidence } : {}) };
   }
 
   async input({ request }) {

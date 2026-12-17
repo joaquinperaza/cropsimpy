@@ -15,7 +15,7 @@ EXCHANGE_LIMIT = 10_000
 OUTCOMES = {"pending", "answered", "executed", "saved", "recovered", "incomplete", "failed", "timeout", "cancelled"}
 TOOLS = {"list_files", "read_file", "write_file", "replace_text", "run_file", "run_python",
          "list_examples", "read_example", "copy_example", "create_input", "open_file",
-         "lookup_reference", "profile_csv"}
+         "lookup_reference", "profile_csv", "search_sdk", "inspect_sdk"}
 
 # Best-effort masking, not anonymization. Only visible chat text goes through here.
 # These patterns are deliberately conservative around dates and scientific data.

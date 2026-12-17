@@ -59,7 +59,7 @@ async function pasteImage() {
 }
 
 // Check persisted files in the browser using independent daily values, without
-// transferring the entire output to the test process or asking Qwen to grade it.
+// transferring the entire output to the test process or asking Gemma to grade it.
 async function verifyCsv(count) {
   const ws = await (await import("./workspace.js")).Workspace.open();
   if (ws.files().some(p => p.startsWith("linked/"))) throw Error("Source persisted in IndexedDB");
@@ -128,7 +128,7 @@ async function check(browser, mode, directory) {
       await $('#tree [data-path="linked/observaciones.csv"]').waitFor({ state: "attached" });
     }
     await $("#assistant-toggle").click();
-    assert.match(await $("#assistant").innerText(), /Qwen/);
+    assert.match(await $("#assistant").innerText(), /Gemma 4 · 26B A4B/);
     if (!["chat", "stop"].includes(mode)) await $("#cropy-agent").check();
     await $("#assistant textarea").fill(questions[mode]);
     if (mode === "image") await page.evaluate(pasteImage);
@@ -142,7 +142,7 @@ async function check(browser, mode, directory) {
       await page.waitForFunction(() => document.querySelector(".chat-status").textContent === "Request stopped.");
       for (let i = 0; i < 100 && await state() !== "cold"; i++) await page.waitForTimeout(100);
       assert.equal(await state(), "cold");
-      console.log("Stop cancelled inference and released Qwen.");
+      console.log("Stop cancelled inference and released Gemma.");
       return;
     }
     await page.waitForFunction(() => document.querySelector(".chat-compose .input-primary").textContent === "Send" &&

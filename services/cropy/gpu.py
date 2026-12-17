@@ -1,7 +1,7 @@
-"""Single-slot Qwen inference using the existing Docker Model Runner weights.
+"""Single-slot Gemma 4 26B A4B inference with a local llama.cpp server.
 
-The isolated GPU worker runs llama.cpp and curl locally without Docker access.
-The private SSH preview can still run those commands via Docker Model Runner.
+The isolated worker reads the GGUF and vision projector from a read-only
+mount. A standalone preview can use llama-server installed on the host.
 """
 from contextlib import suppress
 import errno
@@ -12,21 +12,18 @@ import subprocess
 import threading
 import time
 
-_CONTAINER = "docker-model-runner"
-_MODEL = "ai/qwen3.6:27B"
-_BUNDLE = (
-    "/models/bundles/sha256/"
-    "8ca73612fabb6cee112df9529ddea96a745dc157dc8c7a25d22133ce2949b7d0/model"
-)
+_MODEL = "gemma"
+_HOST_WEIGHTS = "/srv/ml-data/cropy/gemma"
 
 # The parent keeps a pipe open for the lifetime of the private model process.
 # EOF on shutdown or worker death also closes this lease.
 _LAUNCH = r"""
 umask 077
 export CUDA_VISIBLE_DEVICES=0
-/app/llama-server -m "$1/model.gguf" --mmproj "$1/model.mmproj" --host "$2" \
+command -v "$3" >/dev/null && test -r "$1/model.gguf" && test -r "$1/model.mmproj" || exit 1
+"$3" -m "$1/model.gguf" --mmproj "$1/model.mmproj" --host "$2" \
     --ctx-size 16384 --parallel 1 --no-webui --jinja -ngl 99 -fa on \
-    --reasoning off </dev/null >/dev/null 2>&1 &
+    --reasoning on --reasoning-budget 512 --reasoning-format deepseek </dev/null >/dev/null 2>&1 &
 child=$!
 owned() {
     test -r "/proc/$child/cmdline" &&
@@ -95,15 +92,11 @@ def _reserve():
     return lease
 
 
-def _command(local, *args):
-    return list(args) if local else ["docker", "exec", "-i", _CONTAINER, *args]
-
-
-def _api(path, address, timeout, payload=None, *, local=False):
-    args = _command(local, "curl", "-q", "-sS",
-        "--max-filesize", "1048576",
+def _api(path, address, timeout, payload=None):
+    args = [
+        "curl", "-q", "-sS", "--max-filesize", "1048576",
         "--noproxy", "*", "--unix-socket", address, "--max-time", str(timeout),
-    )
+    ]
     if payload is not None:
         args.extend(["-H", "Content-Type: application/json", "--data-binary", "@-"])
     args.append("http://localhost" + path)
@@ -117,19 +110,19 @@ def _api(path, address, timeout, payload=None, *, local=False):
     except (OSError, subprocess.SubprocessError, ValueError) as exc:
         elapsed = time.monotonic() - started
         if isinstance(exc, subprocess.TimeoutExpired) or getattr(exc, "returncode", None) == 28:
-            raise GPUError("Qwen timed out. Try a smaller task.") from exc
+            raise GPUError("Gemma timed out. Try a smaller task.") from exc
         kind = type(exc).__name__
         if isinstance(exc, subprocess.CalledProcessError):
             kind = f"exit {exc.returncode}"
         problem = GPUTransportError if elapsed < 15 else GPUError
-        raise problem(f"Qwen connection interrupted ({kind}, {elapsed:.1f}s).") from exc
+        raise problem(f"Gemma connection interrupted ({kind}, {elapsed:.1f}s).") from exc
     if not isinstance(result, dict):
-        raise GPUError("Invalid response from Qwen.")
+        raise GPUError("Invalid response from Gemma.")
     if "error" in result:
         error = str(result["error"]).lower()
         if "context" in error or "n_ctx" in error:
             raise GPUContextError("Context full. Shorten the conversation and retry.")
-        raise GPUError("Qwen rejected the request.")
+        raise GPUError("Gemma rejected the request.")
     return result
 
 
@@ -149,7 +142,7 @@ class GPU:
                 "minimum_mib": self.minimum_mib}
 
     def _request(self, *args):
-        return _api(*args, local=True) if self._local else _api(*args)
+        return _api(*args)
 
     def _load(self, cancelled):
         self._state = "loading"
@@ -158,22 +151,25 @@ class GPU:
         _check_gpu(self.minimum_mib)
         try:
             self._process = subprocess.Popen(
-                _command(self._local, "sh", "-c", _LAUNCH, "cropy", _BUNDLE, self._address),
+                ["sh", "-c", _LAUNCH, "cropy", "/weights" if self._local else _HOST_WEIGHTS,
+                 self._address, "/app/llama-server" if self._local else "llama-server"],
                 stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             )
         except OSError as exc:
-            raise GPUError("Cannot start Qwen.") from exc
+            raise GPUError("Cannot start Gemma.") from exc
 
         deadline = time.monotonic() + 45
         while time.monotonic() < deadline and not self._closed.wait(0.25):
-            if self._process.poll() is not None or (cancelled and cancelled.is_set()):
+            if self._process.poll() is not None:
+                raise GPUError("Cannot launch Gemma. Check llama-server and both model files.")
+            if cancelled and cancelled.is_set():
                 break
             try:
                 if self._request("/health", self._address, 2).get("status") == "ok":
                     return
             except GPUError:
                 continue
-        raise GPUError("Qwen did not become ready.")
+        raise GPUError("Gemma did not become ready.")
 
     def _stop(self):
         self._state = "stopping"
@@ -211,7 +207,7 @@ class GPU:
             raise GPUBusy("GPU is busy. Try again shortly.")
         try:
             if self._closed.is_set():
-                raise GPUError("Qwen gateway closed.")
+                raise GPUError("Gemma gateway closed.")
             if self._state == "busy":
                 raise GPUBusy("GPU is busy. Try again shortly.")
             if self._timer:
@@ -234,10 +230,22 @@ class GPU:
             self._lock.release()
 
         try:
-            payload = dict(body, model=_MODEL, stream=False, chat_template_kwargs={"enable_thinking": False})
+            # Keep the six-token topic classifier deterministic. For other calls,
+            # reserve space for the capped reasoning budget and template tokens.
+            thinking = body.get("max_tokens", 0) > 6
+            payload = dict(body, model=_MODEL, stream=False, seed=1226,
+                           chat_template_kwargs={"enable_thinking": thinking})
+            if thinking:
+                payload.update(max_tokens=body["max_tokens"] + 600, temperature=0.7,
+                               top_p=0.95, top_k=64)
             response = self._request("/v1/chat/completions", address, self.timeout, payload)
             if not response.get("choices"):
-                raise GPUError("Empty response from Qwen.")
+                raise GPUError("Empty response from Gemma.")
+            # Only answers and tool calls may cross the private worker socket.
+            for choice in response["choices"]:
+                message = choice.get("message") or {}
+                message.pop("reasoning_content", None)
+                message.pop("reasoning", None)
             return response
         except GPUContextError:
             raise

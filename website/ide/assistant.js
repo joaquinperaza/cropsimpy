@@ -217,7 +217,7 @@ export function createAssistant(params) {
     suggestions.replaceChildren(el("strong", { text: "I’m Cropy, the cropsimpy assistant." }),
       el("p", { text: "Ask about inputs or code. Turn on Agent to have me edit files and run simulations." }),
       el("p", { text: "Click a form field or select text, then check Include to share it." }),
-      el("small", { text: endpoint ? "Qwen runs on the Cropy server. Your Python code runs in this IDE." : "For professional use by adults in supported free-tier regions. Google may use chats to improve its products." }),
+      el("small", { text: endpoint ? "Gemma 4 runs on the Cropy server. Your Python code runs in this IDE." : "For professional use by adults in supported free-tier regions. Google may use chats to improve its products." }),
       button(question, () => { input.value = question; input.focus(); }));
     showPreview();
   }
@@ -308,8 +308,10 @@ export function createAssistant(params) {
   }
 
   function showTool(name, args) {
-    const title = name.charAt(0).toUpperCase() + name.slice(1).replaceAll("_", " ") +
-      (args?.path ? " · " + args.path : "");
+    const action = name === "search_sdk" ? "Search SDK" : name === "inspect_sdk" ? "Inspect SDK"
+      : name.charAt(0).toUpperCase() + name.slice(1).replaceAll("_", " ");
+    const detail = name === "search_sdk" ? args?.query : name === "inspect_sdk" ? args?.symbol : args?.path;
+    const title = action + (detail ? " · " + detail : "");
     const summary = el("summary", { text: "… " + title });
     const step = block("details", "chat-tool", summary, el("pre", { text: JSON.stringify(args, null, 2) }));
     log.append(step);
@@ -430,7 +432,7 @@ export function createAssistant(params) {
       el("small", { text: endpoint === publicChat
         ? "Cropy saves chat text and tool status for up to 30 days for troubleshooting. Images and file excerpts are processed only. Omit names and sensitive data."
         : endpoint ? "Messages, pasted images and excerpts go to Cropy. Keep sensitive data out." : "Google may review messages and images. Keep sensitive data out." }),
-      status, verification, photos.note, block("div", "chat-draft", photos.row, input), block("div", "chat-actions", el("small", { text: endpoint ? "Qwen 3.6 · 27B" : MODEL.replace("gemini-", "Gemini ").replace("flash-lite", "Flash-Lite") }), send)));
+      status, verification, photos.note, block("div", "chat-draft", photos.row, input), block("div", "chat-actions", el("small", { text: endpoint ? "Gemma 4 · 26B A4B" : MODEL.replace("gemini-", "Gemini ").replace("flash-lite", "Flash-Lite") }), send)));
   clear();
   return { refresh, toggle, reset, stopRun };
 }

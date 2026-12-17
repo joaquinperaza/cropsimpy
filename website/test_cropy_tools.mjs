@@ -257,21 +257,65 @@ test("rewrite only a fully read, still current script and keep one undo step", a
   await assert.rejects(call("replace_text", { path, before: "sqrt(81)", after: "sqrt(81)" }), /would not change/);
 });
 
-test("Qwen can replace only an unchanged new draft, even if the draft exceeds the read limit", async () => {
+test("Cropy can replace only an unchanged new draft, even if the draft exceeds the read limit", async () => {
   const { call, runtime, openFile } = fixture();
   runtime.cropyEndpoint = "http://127.0.0.1:18766/v1/chat";
   const script = "print(1)\n".repeat(900);
   const path = "new.py";
   const { revision } = await call("write_file", { path, content: script });
   assert.ok(revision);
-  await call("write_file", { path, content: "print(2)", revision });
+  const next = await call("write_file", { path, content: "print(2)", revision });
+  assert.ok(next.revision && next.revision !== revision);
   assert.equal(openFile(path).source, "print(2)");
+  await call("write_file", { path, content: "print(3)", revision: next.revision });
+  const patch = await call("replace_text", { path, before: "print(3)", after: "print(4)" });
+  openFile(path).source = "concurrent edit";
+  await assert.rejects(call("write_file", { path, content: "print(5)", revision: patch.revision }), /changed since/);
+  assert.equal(openFile(path).source, "concurrent edit");
   await assert.rejects(call("write_file", { path, content: "print(3)", revision }));
   const other = await call("write_file", { path: "another.py", content: script });
   openFile(other.path).source = "user change";
   await assert.rejects(call("write_file", { path: other.path, content: "print(4)", revision: other.revision }),
     /changed since/);
   assert.equal(openFile(other.path).source, "user change");
+});
+
+test("repairs and runs cannot adopt a concurrent user edit to a script Cropy just wrote", async () => {
+  const { call, options, active, workspace, runs } = fixture();
+  options.runtime.cropyEndpoint = "https://example.invalid";
+  const path = "analysis.py", content = "print(1)\n", edited = content + "print('my addition')\n";
+  const { revision } = await call("write_file", { path, content });
+  const tab = active();
+  tab.source = edited;
+  tab.dirty = true;
+  // The requested patch still matches, but a later rewrite would erase the addition.
+  await assert.rejects(call("replace_text", { path, before: "print(1)", after: "print(2)" }), /changed/);
+  await assert.rejects(call("run_file", { path }), /changed/);
+  await assert.rejects(call("write_file", { path, content: "print(3)", revision }), /changed/);
+  assert.equal(tab.source, edited);
+  assert.equal(tab.dirty, true);
+  assert.deepEqual(tab.undo, []);
+  assert.equal(workspace.readText(path), content);
+  assert.equal(runs.length, 0);
+  // A fresh task explicitly running this file uses the user's latest version.
+  await workspaceTools(options).call("run_file", { path });
+  assert.equal(runs[0].code, edited);
+});
+
+test("a workspace change during local review cannot be run or silently overwritten", async () => {
+  const { call, options, workspace, runs } = fixture();
+  options.runtime.cropyEndpoint = "https://example.invalid";
+  const path = "analysis.py", content = "print(1)", updated = "print(4)";
+  const { revision } = await call("write_file", { path, content });
+  options.python.input = async () => {
+    await workspace.write(path, updated);
+    return { issues: [] };
+  };
+  await assert.rejects(call("run_file", { path }), /changed/);
+  await assert.rejects(call("replace_text", { path, before: "print(1)", after: "print(2)" }), /changed/);
+  await assert.rejects(call("write_file", { path, content: "print(3)", revision }), /changed/);
+  assert.equal(workspace.readText(path), updated);
+  assert.equal(runs.length, 0);
 });
 
 test("a compact Python script can be read in full without relaxing explicit ranges or the size cap", async () => {
@@ -287,4 +331,26 @@ test("a compact Python script can be read in full without relaxing explicit rang
   assert.equal(large.truncated, true);
   assert.ok(large.content.length <= 5000);
   assert.equal(large.revision, undefined);
+});
+
+test("local SDK diagnostics reach the agent before execution and an edited draft can pass", async () => {
+  const { call, options, runs } = fixture({ "existing.py": "print(0)" });
+  options.runtime.cropyEndpoint = "https://example.invalid";
+  const reviews = [];
+  options.python.input = async ({action, text}) => {
+    assert.equal(action, "review_script");
+    reviews.push(text);
+    return { issues: text.includes("wrong") ? ["line 1: wrong attribute"] : [] };
+  };
+  await call("write_file", {path:"new.py", content:"print(wrong)"});
+  const bad = await call("run_file", {path:"new.py"});
+  assert.equal(bad.ok, false);
+  assert.match(bad.error, /line 1: wrong attribute/);
+  assert.equal(runs.length, 0);
+  await call("replace_text", {path:"new.py", before:"wrong", after:"1"});
+  assert.equal((await call("run_file", {path:"new.py"})).ok, true);
+  assert.equal((await call("run_file", {path:"existing.py"})).ok, true);
+  assert.equal((await call("run_python", {code:"print(wrong)"})).ok, false);
+  assert.deepEqual(reviews, ["print(wrong)", "print(1)", "print(wrong)"]);
+  assert.equal(runs.length, 2);
 });

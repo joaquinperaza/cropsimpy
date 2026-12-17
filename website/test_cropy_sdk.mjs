@@ -8,7 +8,8 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { declaration, runAgent } from "./ide/cropy-agent.js";
 import { createCropyMcp } from "./ide/cropy-mcp.js";
-import { sdkContext } from "./ide/cropy-sdk.js";
+import { errorReference, sdkContext } from "./ide/cropy-sdk.js";
+import { dataReaders, inspectSdk, searchSdk } from "./ide/cropy-reference.js";
 import { qwenSession } from "./ide/qwen.js";
 
 const endpoint = "http://127.0.0.1:18766/v1/chat";
@@ -63,41 +64,59 @@ function workspace(t, missing) {
   return { files, paths };
 }
 
-test("Spanish scenarios use the real experiment, loader calls and recorded fertilizer baseline", async t => {
+test("an analysis gets SDK facts without a bundled script, cultivar or baseline", async t => {
   mockFetch(t);
   const { files, paths } = workspace(t);
   const sample = index.entries.find(e => e.name === "scripts/canola_nitrogen_response.py");
   const guide = await sdkContext({ question: canola, history: [], agent: true }, runtime, files);
-  assert.ok(guide.length <= 4000 && guide.includes(sample.setup));
-  assert.ok(guide.includes(sample.baseline));
-  assert.match(sample.baseline, /2012-04-10/);
-  assert.match(sample.baseline, /\b4 kg N\/ha/);
+  assert.ok(guide.length <= 4000 && !guide.includes(sample.setup));
+  assert.ok(!guide.includes(sample.baseline));
   assert.ok(guide.includes("analysis (2).py"));
-  for (const field of ["sdate", "pdate", "fdate", "famn", "NICM", "HWAM"]) {
-    assert.ok(guide.toLowerCase().includes(field.toLowerCase()), field);
-  }
-  assert.deepEqual(new Set(paths), new Set(sample.setup.match(/data\/[\w.-]+/g)));
+  assert.match(guide, /FertilizerApplication|[Ff]ertilizer/);
+  assert.doesNotMatch(guide, /apps\[0\]|assert abs|for i, app|data\/|sample IDs|template/);
+  assert.deepEqual(paths, []);
   const missing = "data/NOTH1201.WTH";
   const alternate = await sdkContext({ question: canola, history: [], agent: true },
     runtime, workspace(t, missing).files);
-  assert.notEqual(guide, alternate);
-  assert.ok(alternate.includes(missing));
+  assert.equal(guide, alternate);
 });
 
-test("rotations and preceding crops use a continuous session, with bounded context for many inputs", async t => {
+test("SDK discovery separates exact imports, fields and return types from example search", async t => {
+  mockFetch(t);
+  for (const [query, name] of [["fecha de siembra", "Planting"], ["condiciones iniciales", "InitialConditions"],
+    ["fecha juliana", "from_yrdoy"], ["fertilización", "FertilizerApplication"],
+    ["cropsimpy.core.dates.from_yrdoy", "from_yrdoy"], ["SoilLayer.sdul", "SoilLayer"]]) {
+    const {results} = await searchSdk({ query, limit: 8 }, runtime);
+    assert.ok(results.some(r => r.symbol === name), JSON.stringify(results));
+    assert.ok(results.every(r => !/example|fortran/i.test(r.kind)));
+  }
+  const inspect = symbol => inspectSdk({symbol}, runtime);
+  const planting = await inspect("cropsimpy.management.Experiment.planting");
+  assert.equal(planting.import, "from cropsimpy.management import Experiment");
+  assert.match(planting.signature, /level: int\) -> Planting \| None/);
+  assert.ok(planting.related.includes("Planting"));
+  assert.equal((await inspect("Planting")).fields.pdate, "datetime.date | None");
+  assert.match((await inspect("SoilLayer.sdul")).documentation, /upper limit/i);
+  for (const symbol of ["Weather", "WeatherDay", "Cultivar", "Field"]) {
+    assert.equal((await inspect(symbol)).dataclass, "mutable");
+  }
+  assert.equal((await inspect("OutputDays")).dataclass, "frozen");
+  assert.match((await inspect("from_yrdoy")).signature, /-> datetime\.date/);
+  assert.ok((await inspect("Experiment")).members.includes("initial_condition"));
+  assert.equal((await inspect("Experiment.nonexistent")).found, false);
+  const ambiguous = await inspect("Inputs");
+  assert.equal(ambiguous.found, false);
+  for (const { symbol } of ambiguous.suggestions.filter(r => r.symbol.endsWith(".Inputs"))) {
+    assert.equal((await inspect(symbol)).symbol, "Inputs");
+  }
+  await assert.rejects(searchSdk({query:"x", limit:11}, runtime), /short SDK/);
+  await assert.rejects(inspect(""), /exact SDK/);
+});
+
+test("retrieval keeps named SDK methods first in a crowded query", async t => {
   mockFetch(t);
   const { files } = workspace(t);
   const guide = question => sdkContext({ question, history: [], agent: true }, runtime, files);
-  for (const question of ["Rotación de cultivos", "Compará trigo con soja o maíz como antecesores",
-    "Quiero sembrar trigo después de soja"]) {
-    const text = await guide(question);
-    assert.match(text, /Session\(["']Q["']\)/);
-    assert.match(text, /session\.run\(/i);
-    assert.ok(text.includes("scripts/crop_sequence.py"));
-    assert.doesNotMatch(text, /Experiment\.from_filex\(['"]data\/(?:KSAS|CLMO|UFGA)/,
-      "a continuous sequence cannot use independent example sites");
-    assert.ok(text.length <= 4000);
-  }
   const many = await guide("Simulá trigo, cebada, maíz, soja y canola por fecha de siembra y dosis de N. " +
     "Consultá Experiment.from_filex, FertilizerApplication, WeatherDay y Soil.from_sol.");
   assert.ok(many.length > 0 && many.length <= 4000);
@@ -112,7 +131,7 @@ test("rotations and preceding crops use a continuous session, with bounded conte
   }
 });
 
-test("Qwen sends local SDK context on the first Agent call only, and exact signatures in Chat", async t => {
+test("Cropy sends local SDK context on the first Agent call only, and exact signatures in Chat", async t => {
   const requests = mockFetch(t, n => n === 1 ? { continuation: "step2", calls: [
     { id: "1", name: "list_examples", args: { intent: "inspect", query: "canola" } },
   ] } : { text: "ok" });
@@ -123,7 +142,7 @@ test("Qwen sends local SDK context on the first Agent call only, and exact signa
   await runAgent({ keys, mcp, payload: payload(canola), signal });
   assert.equal(requests.length, 2);
   assert.equal(requests[0].question, canola);
-  assert.ok(requests[0].sdk.includes("NOTH1201.CNX") && requests[0].sdk.length <= 4000);
+  assert.ok(!requests[0].sdk.includes("NOTH1201.CNX") && requests[0].sdk.length <= 4000);
   assert.deepEqual(Object.keys(requests[1]).sort(), ["continuation", "results", "tools"]);
   assert.equal(requests[1].continuation, "step2");
   const checks = paths.length;
@@ -133,7 +152,7 @@ test("Qwen sends local SDK context on the first Agent call only, and exact signa
   assert.equal(paths.length, checks);
 });
 
-test("old manifests and an unavailable index still allow a Qwen question without stale API data", async t => {
+test("old manifests and an unavailable index still allow a Cropy question without stale API data", async t => {
   const unavailable = "cropy-reference-" + "0".repeat(20) + ".json";
   const requests = mockFetch(t, () => ({ text: "ok" }), unavailable);
   for (const reference of [undefined, unavailable]) {
@@ -146,7 +165,7 @@ test("old manifests and an unavailable index still allow a Qwen question without
   assert.equal(requests.length, 2);
 });
 
-test("exported Qwen profiles preserve legacy MCP schemas and keep SDK edit revisions local", async () => {
+test("exported Cropy profiles preserve legacy MCP schemas and keep SDK edit revisions local", async () => {
   const exporter = fileURLToPath(new URL("../services/cropy/export-profile.mjs", import.meta.url));
   const profile = JSON.parse(execFileSync(process.execPath, [exporter], { encoding: "utf8" }));
   const tools = await createCropyMcp({}).list();
@@ -167,88 +186,106 @@ test("exported Qwen profiles preserve legacy MCP schemas and keep SDK edit revis
   }
 });
 
-test("weeks after sowing use independent weather windows, while a preceding crop still uses a sequence", async t => {
+test("new operations on the same crop retrieve different code and classes", async t => {
   mockFetch(t);
   const { files } = workspace(t);
   const guide = question => sdkContext({ question, agent: true }, runtime, files);
-  for (const question of [
-    "Compare 50% shade in weeks after sowing until harvest on wheat / miaze and canola. Mark anthesis.",
-    "Compará el sombreo en trigo, maíz y colza cada semana después de la siembra.",
-  ]) {
-    const sdk = await guide(question);
-    assert.ok(sdk.length <= 4000);
-    assert.doesNotMatch(sdk, /crop_sequence|Session\("Q"\)/);
-    for (const item of ["KSAS8101.WHX", "UFGA8201.MZX", "NOTH1201.CNX", "srad", "from_yrdoy",
-      "PDAT", "ADAT", "HDAT", "deepcopy", "range(0,D,7)", "plt.subplots", "(a-p).days/7"]) assert.ok(sdk.includes(item), item);
-  }
-  for (const question of ["Compare wheat after maize and soybean", "Soja y maíz, comparar el trigo siguiente",
-    "Compará trigo tras la soja", "Maize followed by wheat"]) {
-    assert.match(await guide(question), /Session\("Q"\)/);
-  }
-});
-
-test("weather follow-ups inherit the previous crops and date logic without copying previous replies", async t => {
-  mockFetch(t);
-  const history = [
-    { text: "Rendimiento del trigo con reducciones de radiación en cada tercio" }, { text: "private previous result" },
-    { text: "Ahora lo mismo para maíz y canola en el mismo panel" }, { text: "private previous result" },
+  const queries = [
+    ["Simulá trigo con riego automático", /Irrigation/],
+    ["Mostrá la humedad del suelo por capa en trigo", /SoilLayer/],
+    ["Graficá el índice de área foliar del trigo", /leaf area/i],
+    ["Aumentá la temperatura durante el primer tercio del ciclo del trigo", /WeatherDay|warming/],
+    ["Compará tres escenarios de precipitación en trigo", /rain/i],
+    ["Rotación de soja maíz y trigo", /Session|simulate_sequence/],
   ];
-  const { files } = workspace(t);
-  const sdk = await sdkContext({ question: "Ahora usaste el largo del clima como largo del ciclo", history, agent: true }, runtime, files);
-  assert.doesNotMatch(sdk, /private previous|crop_sequence|Available new Python path/);
-  assert.match(sdk, /edit_active/);
-  assert.match(sdk, /radiation reduction/);
-  assert.doesNotMatch(sdk, /\(a-p\).days\/7/);
-  for (const item of ["KSAS8101.WHX", "UFGA8201.MZX", "NOTH1201.CNX", "(h-p).days+1", "i*D//k", "day.date-p"]) {
-    assert.ok(sdk.includes(item), item);
+  const answers = new Set();
+  for (const [query, expected] of queries) {
+    const sdk = await guide(query);
+    assert.match(sdk, expected);
+    assert.ok(sdk.length <= 4000);
+    assert.doesNotMatch(sdk, /day\.srad \*=|control\.general\.sdate =|app\.famn =|plt\.subplots|session\.run\(/);
+    answers.add(sdk);
   }
-  const fresh = await sdkContext({ question: "Simulá cebada", history, agent: true }, runtime, files);
-  assert.match(fresh, /IEBR8201.BAX/);
-  assert.match(fresh, /Available new Python path/);
-  assert.doesNotMatch(fresh, /KSAS8101|NOTH1201|UFGA8201/);
+  assert.equal(answers.size, queries.length);
 });
 
-test("open cultivar comparisons select a usable crop and expose SDK-verified IDs with their ecotypes", async t => {
+test("only explicit catalog requests surface other experiments and their date ranges", async t => {
   mockFetch(t);
   const { files } = workspace(t);
   const guide = question => sdkContext({ question, agent: true }, runtime, files);
-  const sdk = await guide("Compare the response to N for 3 cultivars of whatever crop you have");
-  const example = index.entries.find(e => e.crop === "maize" && e.setup);
-  assert.ok(sdk.includes(example.setup));
-  for (const {id, name, eco} of example.cultivars.slice(0, 3)) {
-    for (const field of [id, name, eco]) assert.ok(sdk.includes(field), field);
-  }
-  assert.ok(sdk.length <= 4000);
-  assert.match(sdk, /famn/);
-  assert.match(sdk, /University of Florida/);
-  assert.match(sdk, /Recorded irrigation 13 mm/);
-  assert.match(sdk, /app.famn = target - applied/);
-  assert.match(sdk, /NICM/);
-  assert.match(sdk, /sum\(original\[:i\+1\]\)\/total/);
-  assert.match(sdk, /assert abs\(s\["NICM"\] - rate\)/);
-  assert.doesNotMatch(sdk, /control.general.sdate = min/);
-  const explicit = await guide("Simulá la respuesta al N de cualquier variedad de colza");
-  assert.match(explicit, /NOTH1201.CNX/);
-  assert.doesNotMatch(explicit, /UFGA8201/);
+  const local = await guide("Compará dos dosis de N en colza en Uruguay");
+  const unrelated = await guide("Compará dos dosis de N en colza en Noruega");
+  assert.doesNotMatch(local, /La Estanzuela|26 seasons|1966-1991/);
+  const examples = await guide("Ejemplos de clima en La Estanzuela Uruguay");
+  assert.match(examples, /La Estanzuela/);
+  assert.match(examples, /scripts\//);
+  assert.doesNotMatch(local, /scripts\/.*\.py/);
+  assert.doesNotMatch(local, /NOTH1201.CNX/);
+  assert.doesNotMatch(local, /from_filex\('data\/KSAS/);
+  assert.doesNotMatch(unrelated, /La Estanzuela/);
+  const unspecified = await guide("Compará tres cultivares de cualquier cultivo");
+  assert.doesNotMatch(unspecified, /Source template|experiment = /);
+  assert.doesNotMatch(await guide("Simulá arroz en Uruguay"), /Source template/);
 });
 
-test("new tasks, weekly planting dates and flowering-time fertilizer stay independent of shade and rotations", async t => {
+test("history may rank references but is never pasted into the guide", async t => {
+  mockFetch(t);
+  const history = [{ text: "private previous question about barley" }, { text: "private previous result" }];
+  const { files } = workspace(t);
+  const sdk = await sdkContext({question:"Ahora hacelo con trigo",agent:true,history},runtime,files);
+  assert.doesNotMatch(sdk, /private previous|IEBR8201.BAX/);
+  assert.doesNotMatch(sdk, /KSAS8101.WHX/);
+});
+
+test("Python diagnostics find actual build signatures without guessing external APIs", async t => {
+  mockFetch(t);
+  const method = await errorReference("TypeError: Cultivar.from_cul() missing 1 required positional argument: 'cultivar_id'", runtime);
+  assert.match(method.signature, /cultivar_id/);
+  assert.match((await errorReference("AttributeError: 'Ecotype' object has no attribute 'xyz'", runtime)).signature, /^Ecotype\(/);
+  assert.equal(await errorReference("TypeError: UnrelatedLibrary.wrong() missing arguments", runtime), undefined);
+  assert.equal(await errorReference("ValueError: not valid", runtime), undefined);
+  assert.equal(await errorReference("TypeError: Cultivar.from_cul() missing arguments", {}), undefined);
+});
+
+test("an inventory exposes only real reader signatures for the formats present", async t => {
+  mockFetch(t);
+  const functions = await dataReaders(["field/trial.MZX", "field/my-site.SOL", "inputs/A.wth", "B.WTH", "script.py"], runtime);
+  assert.ok(functions.some(f => f.includes("Experiment.from_filex(")));
+  assert.equal(functions.filter(f => f.includes("from_wth")).length, 1);
+  assert.ok(functions.some(f => f.includes("read_sol_ids(")));
+  assert.ok(functions.some(f => f.includes("Soil.from_sol(") && f.includes("soil_id")));
+  assert.ok(!functions.some(f => /my-site|Cultivar|\.py\b/.test(f)));
+  assert.deepEqual(await dataReaders(["unrecognized.ABC"], runtime), []);
+  assert.deepEqual(await dataReaders(["file.sol"], {}), []);
+});
+
+test("published method bindings are based on real treatment records and SDK entry points", async t => {
   mockFetch(t);
   const { files } = workspace(t);
-  const guide = (question, history = []) => sdkContext({ question, history, agent: true }, runtime, files);
-  const history = [{ text: "Rotación de soja y trigo" }, { text: "OK" }];
-  const maize = await guide("Ahora simulá solo maíz con distintas dosis de N", history);
-  assert.match(maize, /UFGA8201.MZX/);
-  assert.doesNotMatch(maize, /Session\("Q"\)|CLMO8501|KSAS8101/);
-  for (const prompt of ["Soja y luego trigo", "Primero maíz y después trigo"]) {
-    assert.match(await guide(prompt), /Session\("Q"\)/);
+  const guide = await sdkContext({ question: "Estudiá la densidad de siembra de la cebada", agent: true }, runtime, files);
+  for (const accessor of guide.matchAll(/experiment\.(\w+)\(t\.(\w+)\)/g)) {
+    assert.ok(index.entries.some(e => e.name === "Experiment." + accessor[1]));
+    assert.ok(index.entries.find(e => e.name === "Treatment").signature.includes(accessor[2] + ":"));
   }
-  const dates = await guide("Compará una fecha de siembra por semana en maíz");
-  assert.match(dates, /control.general.sdate = min/);
-  assert.doesNotMatch(dates, /day.srad/);
-  const flowers = await guide("Tres dosis de N en la semana de la floración del maíz");
-  assert.match(flowers, /sum\(original\[:i\+1\]\)\/total/);
-  assert.doesNotMatch(flowers, /day.srad/);
-  assert.doesNotMatch(await guide("Tres cultivares de arroz, elegí cualquier variedad, con distintas dosis de N"), /UFGA8201/);
-  assert.match(await guide("Tres cultivares de soja con distintas dosis de N"), /no fertilizer level/);
+  assert.match(guide, /experiment\.cultivar\(t\.cu\)\.ingeno -> Cultivar\.from_cul cultivar_id/);
+  assert.match(guide, /cultivar\.eco -> Ecotype\.from_eco ecotype_id/);
+  assert.match(guide, /experiment\.field\(t\.fl\)\.id_soil -> Soil\.from_sol soil_id/);
+  assert.match(guide, /Weather \(mutable dataclass\), WeatherDay \(mutable dataclass\)/);
+  assert.match(guide, /copy\.deepcopy.*station metadata.*assign fields/);
+  assert.match(guide, /experiment\.planting\(t\.mp\) -> Planting \| None/);
+  assert.match(guide, /experiment\.initial_condition\(t\.ic\) -> InitialConditions \| None/);
+  assert.match(guide, /experiment\.fertilizer\(t\.mf\) -> Fertilizer \| None/);
+  assert.match(guide, /experiment\.environment\(t\.me\) -> EnvironmentModifications \| None/);
+  assert.match(guide, /simulate\(experiment: Experiment, treatment: int/);
+});
+
+test("the build indexes documented arithmetic and units from package source", async t => {
+  mockFetch(t);
+  const files = workspace(t).files;
+  const guide = await sdkContext({question: "Agua disponible en los primeros 60 cm del suelo, en mm", agent: true}, runtime, files);
+  assert.ok(index.calculations.length > 10);
+  assert.match(guide, /Available water capacity, mm/);
+  assert.match(guide, /s\.dul\[layer\] - s\.ll\[layer\]/);
+  assert.match(guide, /sdul: .*upper limit/i);
+  assert.doesNotMatch(await sdkContext({question:"mm",agent:true}, runtime, files), /Related SDK source/);
 });

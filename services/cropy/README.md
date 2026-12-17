@@ -1,9 +1,50 @@
-# Cropy with Qwen
+# Cropy with Gemma 4
 
-The Debian service and the IDE can be released separately. Python and the 13
-workspace tools execute in the IDE. The GPU host receives bounded context,
-pasted images and tool results.
-It never gets a workspace mount, a Python executor or a URL to fetch.
+The Debian service runs Gemma 4 26B A4B. Python and the MCP tools run in the
+IDE. The server receives bounded context, pasted images and tool results.
+It has no workspace mount or Python executor for user code. The model and
+the IDE can be updated separately.
+
+## How Agent discovers inputs
+
+The IDE searches an index generated from the package in the current build.
+Use `search_sdk` to find classes, methods and functions. Use `inspect_sdk`
+to check a symbol's import path, signature, documented fields and return type.
+`lookup_reference` can also retrieve DSSAT format notes and source excerpts.
+A source expression may use internal variables. Check their units and how
+they map to public fields before applying that expression.
+
+The agent can search and read examples when needed. The initial analysis
+context does not prescribe an example script or a particular experiment.
+
+A call to `list_files` includes a bounded summary of the saved workspace.
+It reads small sections of station, experiment and soil files, omits linked
+content, and matches reader signatures to the current SDK. The summary
+shows file endpoints, which cannot establish continuous daily coverage.
+Only an active turn can retain this inventory after an old tool message is
+trimmed. Neither the inventory nor Python diagnostics go into the chat log.
+For a new Python analysis, the IDE includes a free filename in the first
+inventory. Gemma plans measurable checks and can request additional facts
+through read-only tools before writing the script. Every run still requires
+review in the public client. Each edit is bound to the last saved text.
+A concurrent edit stops the rewrite.
+
+After a run, the browser can report the completed season count, distinct planting
+years (up to 128) and number of seasons without a planting date. These counts
+come from the SDK's end-of-season callback, independent of the script's printed
+claims. They are optional when the runtime lacks Python monitoring support.
+The service checks errors, figure counts and planned coverage when available.
+A separate call to the same model reviews the question, code and measurements.
+It can request a repair. Each repair requires a fresh run.
+An inconclusive review leaves the task incomplete. It never certifies the
+agronomic validity of a result. Plans and reviews live only for the active turn.
+
+Before running a diagnostic or a new script that Cropy authored in this
+turn, the IDE checks its Python syntax and identifiable SDK attributes. It
+flags broad exception handlers that silently skip failures. The check uses
+the installed SDK's annotations and does not execute the submitted source.
+These checks cannot verify every dynamic attribute or the scientific validity
+of a calculation. Pre-existing scripts still use the regular Run behavior.
 
 ## Debian operations
 
@@ -26,21 +67,34 @@ proxy allows only the Turnstile verification request over verified TLS. The
 outbound tunnel is the sole ingress. Protect the Cloudflare account and restrict
 its administrators because they control the connector's routes.
 
-The GPU weights and the public SQLite database are Docker volumes named
-`docker-model-runner-models` and `cropy_state`. The target host stores Docker
-data under `/srv/docker`. Keep these volumes when updating. The installation
-directory contains the application, private configuration, a transient IPC
-socket and small SSH preview state. No OS services or global Python packages
-are required. The previous general-purpose model runner should stay stopped
-with restart disabled to avoid publishing its port.
+The host stores the two Gemma files in `/srv/ml-data/cropy/gemma` and the
+public SQLite database in the `cropy_state` Docker volume. Preserve both on
+updates. The installation under `~/cropy` holds the application, private
+configuration, IPC socket and small SSH preview state. The production stack
+does not require a separate Docker Model Runner service.
 
 ## Install or update
 
-The checked-in Compose project targets Debian with Docker Compose v5, NVIDIA
-Container Toolkit and the existing Qwen bundle identified in `gpu.py`.
-The installer account and group are 1001. The API runs as UID 10001, and the
-GPU image uses 999 and supplemental GPU device groups 44 and 992. Check IDs
-when adapting the files for another machine.
+The checked-in Compose project targets Debian with Docker Compose v5 and
+NVIDIA Container Toolkit. The installer account and group are 1001. The API
+runs as UID 10001. The GPU worker uses UID 999 and supplemental groups 1001,
+44 and 992. Check IDs when adapting the files for another machine.
+
+For a new installation, use the [pinned Gemma 4 GGUF files](https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/tree/c099eb48e663fd284577b04978a94ffccb261841).
+Place `gemma-4-26B-A4B-it-UD-Q4_K_M.gguf` at
+`/srv/ml-data/cropy/gemma/model.gguf` and `mmproj-F16.gguf` at
+`/srv/ml-data/cropy/gemma/model.mmproj`. The second file supports images.
+Allow group 1001 to traverse the model directory and read both files.
+Compose mounts that directory read-only at `/weights`. Verify the files on
+Debian before starting the worker.
+
+```sh
+cd /srv/ml-data/cropy/gemma
+sha256sum -c - <<'HASHES'
+f2c28b3dc4776931ac6f879e11f203dec637ea0f14267a86ec8f6165f63f293f  model.gguf
+418a6d8723067cd712235facbbc5cba6c8fbbd413fc1292d2aace5a027d5a42f  model.mmproj
+HASHES
+```
 
 Build the profile from the same source as the IDE. Copy just the runtime files
 to the owner-only directory on the host. Set `HOST` to the trusted SSH alias.
@@ -92,7 +146,7 @@ has 210 seconds of cumulative GPU time across all model rounds and each HTTP
 call has a 105-second deadline. During a chat request the IDE can POST `{}` to
 `/v1/queue` with the same bearer to check its position. A positive integer
 is the place in line, zero means processing and null means no pending request.
-The check does not load Qwen or count against the question limit.
+The check does not load Gemma or count against the question limit.
 Tool continuations require the same session and IP. They do not consume new
 question credits. The eleventh unrelated question in a rolling hour pauses
 only that session for one hour. The IP address binds the bearer and tool
@@ -117,8 +171,8 @@ best-effort basis. There is no public read endpoint or feedback into the model.
 
 `answered` records a reply without a run, `saved` records an edit and
 `executed` records a successful run. `recovered` means a successful run
-followed an action failure. These report technical results, not scientific
-validity. Other outcomes are `pending`, `failed`, `timeout`, `cancelled`
+followed an action failure. These outcomes describe the actions taken. They cannot establish
+scientific validity. Other outcomes are `pending`, `failed`, `timeout`, `cancelled`
 and `incomplete`. For example, a pending tool without a reply becomes
 incomplete when its continuation expires. To check counts without disclosing
 any chat text, run this from the service directory.
@@ -142,38 +196,39 @@ node services/cropy/export-profile.mjs > "$RUNTIME/cropy-profile.json"
 python3 -B services/cropy/preview.py "$RUNTIME" --ssh your-ssh-alias --installed --open
 ```
 
-Use an existing SSH login with a verified host key. With `--installed` the
-launcher uses the code, private database and GPU socket in `~/cropy` directly.
+Use an existing SSH login with a verified host key. With `--installed`, the
+launcher uses the code, profile, private database and GPU socket in `~/cropy`.
+Update the installed profile first if tool schemas or instructions changed.
 The SSH lease stops the preview when disconnected. The shared GPU worker
 retains its own idle timeout.
 
-The legacy mode without `--installed` requires a running Docker Model Runner.
-In that mode the launcher copies the four
-service modules and trusted profile into a private versioned cache in the SSH
-account. Its SQLite database is in `~/.cache/cropsimpy/qwen-preview/preview.sqlite3`.
-Stop the session with Ctrl+C. There is no system service, startup task or external
-listener. A lost tunnel closes the model lease. The launcher's SSH mode requires
-OpenSSH and Python 3.9+ on the client and Python 3.11+ on Debian.
+The standalone mode without `--installed` requires `llama-server`, `curl` and
+`nvidia-smi` on the Debian host's PATH and the same Gemma files under
+`/srv/ml-data/cropy/gemma`. It copies the service modules and trusted profile
+into the SSH account's versioned cache. The existing preview database path
+remains `~/.cache/cropsimpy/qwen-preview/preview.sqlite3` for compatibility.
+Stop the session with Ctrl+C. A lost tunnel closes the model lease. The launcher
+requires OpenSSH and Python 3.9+ on the client and Python 3.11+ on Debian.
 
 The local page is at `http://127.0.0.1:18765/ide/`. Its runtime manifest points
 to `http://127.0.0.1:18766/v1/chat` over the SSH tunnel. With the same tunnel
 active, run `npm start -- --qwen-preview` in `desktop/` after preparing the desktop
 build. This option opens a temporary desktop profile and is disabled in packaged
-apps. Check that the panel identifies Qwen before using it. There is no Gemini
+apps. Check that the panel identifies Gemma 4 before using it. There is no Gemini
 fallback or personal-key prompt in this mode.
 
 The reference index is rebuilt from the package source, signatures, examples,
 field descriptions and documented Fortran references. It does not contain the
 complete DSSAT Fortran sources. The IDE searches this index locally and returns
-short excerpts. A new IDE release does not require retraining or replacing Qwen.
+short excerpts. A new IDE release does not require retraining or replacing Gemma.
 Regenerate the profile when changing the IDE's tool schemas or instructions.
 
 ## Private preview limits and shared data boundaries
 
-- The legacy preview needs `nvidia-smi` and the existing `docker-model-runner`
-  container with the Qwen 3.6 27B GGUF and its vision projector specified in
-  `gpu.py`. Only the private llama.cpp process started by this gateway is stopped.
-  The model uses a Unix socket, a 16,384-token context and one inference slot.
+- The model uses a Unix socket, a 16,384-token context and one inference slot.
+  Gemma has a 512-token reasoning budget for generation. The short topic
+  classifier runs without reasoning. The worker drops private reasoning
+  fields before returning a response to the gateway.
 - Before every cold load, reserve GPU 0, require 23 GiB of free VRAM, check that
   there are no other compute clients and require utilization at or below 1%.
   Unload after 30 seconds without inference. A long Python step may release
@@ -207,7 +262,7 @@ PYTHONPATH=src python3 -B website/test_weather_stream.py
 ```
 
 With an active private preview, a local installation of Playwright and Chrome,
-the following checks use real Qwen. Omit `--large` to use seven stations.
+the following checks use the running Gemma service. Omit `--large` to use seven stations.
 The large test generates 299,686,801 synthetic bytes and checks all 160,089
 station-days in both formats. Run the tests serially on the single GPU slot.
 

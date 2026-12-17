@@ -89,17 +89,20 @@ class LifecycleTests(unittest.TestCase):
         self.check.assert_called_once_with(23552)
         self.popen.assert_called_once()
         launch = self.popen.call_args.args[0]
-        self.assertIn("--ctx-size 16384 --parallel 1", launch[6])
-        self.assertIn("--mmproj", launch[6])
-        self.assertIn("--reasoning off", launch[6])
-        address = launch[-1]
+        self.assertEqual(launch[:2], ["sh", "-c"])
+        self.assertEqual(launch[4], "/srv/ml-data/cropy/gemma")
+        self.assertEqual(launch[-1], "llama-server")
+        self.assertIn("--ctx-size 16384 --parallel 1", launch[2])
+        self.assertIn('--mmproj "$1/model.mmproj"', launch[2])
+        self.assertIn("--reasoning on --reasoning-budget 512 --reasoning-format deepseek", launch[2])
+        address = launch[-2]
         self.assertRegex(address, r"^/tmp/cropy-[0-9a-f]{32}\.sock$")
         for call in self.api.call_args_list[1:]:
             path, socket, _, payload = call.args
             self.assertEqual(path, "/v1/chat/completions")
             self.assertEqual(socket, address)
             self.assertFalse(payload["stream"])
-            self.assertEqual(payload["model"], "ai/qwen3.6:27B")
+            self.assertEqual(payload["model"], "gemma")
             self.assertFalse(payload["chat_template_kwargs"]["enable_thinking"])
         self.model.close()
         self.model.close()
@@ -107,6 +110,34 @@ class LifecycleTests(unittest.TestCase):
         self.assertRaises(gpu.GPUError, self.chat, {})
         self.popen.return_value.stdin.close.assert_called_once()
         self.reserve.return_value.close.assert_called_once()
+
+    def test_classifier_keeps_its_six_token_limit(self):
+        self.chat({"temperature": 0, "max_tokens": 6})
+        payload = self.api.call_args.args[-1]
+        self.assertEqual(payload["max_tokens"], 6)
+        self.assertEqual(payload["temperature"], 0)
+        self.assertFalse(payload["chat_template_kwargs"]["enable_thinking"])
+
+    def test_reasoning_budget_and_response_boundary(self):
+        self.reply["choices"] = [
+            {"message": {"content": "hola", "reasoning_content": "private"}},
+            {"message": {"tool_calls": [{"id": "lookup"}], "reasoning": "private"}},
+        ]
+        source = {"max_tokens": 4608, "temperature": 0.1, "tools": [{"type": "function"}]}
+        result = self.chat(source)
+        payload = self.api.call_args.args[-1]
+        self.assertEqual(source["max_tokens"], 4608)
+        self.assertEqual(payload["max_tokens"], 5208)
+        self.assertEqual(payload["tools"], source["tools"])
+        self.assertEqual(payload["temperature"], 0.7)
+        self.assertEqual(payload["top_p"], 0.95)
+        self.assertEqual(payload["top_k"], 64)
+        self.assertEqual(payload["seed"], 1226)
+        self.assertTrue(payload["chat_template_kwargs"]["enable_thinking"])
+        self.assertEqual(result["choices"], [
+            {"message": {"content": "hola"}},
+            {"message": {"tool_calls": [{"id": "lookup"}]}},
+        ])
 
     def test_dead_process_is_never_reused(self):
         self.chat({})
@@ -126,7 +157,7 @@ class LifecycleTests(unittest.TestCase):
         self.chat({})
         self.assertEqual(self.check.call_count, 2)
         self.assertEqual(self.popen.call_count, 2)
-        self.assertNotEqual(*[call.args[0][-1] for call in self.popen.call_args_list])
+        self.assertNotEqual(*[call.args[0][-2] for call in self.popen.call_args_list])
 
     def test_recoverable_overflow_rearms_idle_timer(self):
         self.chat({})

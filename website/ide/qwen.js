@@ -1,4 +1,4 @@
-// A Qwen turn uses the same validated MCP dispatcher as Gemini. Only the IDE
+// A Gemma turn uses the same validated MCP dispatcher as Gemini. Only the IDE
 // can execute tools. A continuation carries just the latest bounded results.
 import { contentsFor, proposal } from "./gemini.js";
 import { publicChat, webSession } from "./cropy-session.js";
@@ -101,7 +101,7 @@ export function qwenSession(endpoint, runtime, slot, status, workspace) {
       result = await response.json().catch(() => null);
     } catch {
       signal?.throwIfAborted();
-      throw new Error("Could not reach Cropy on the Qwen server. Check the connection and retry.");
+      throw new Error("Could not reach Cropy. Check the connection and retry.");
     } finally {
       stopQueue?.();
     }

@@ -1,4 +1,4 @@
-"""Serve the local web IDE with the SSH-only Qwen endpoint, without changing build files."""
+"""Serve the local web IDE with the SSH-only Cropy endpoint, without changing build files."""
 import argparse
 from contextlib import contextmanager
 import hashlib

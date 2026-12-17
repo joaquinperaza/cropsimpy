@@ -1,4 +1,4 @@
-"""Local Qwen RPC. One bounded JSON request per Unix connection.
+"""Local Gemma RPC. One bounded JSON request per Unix connection.
 
 The API has no GPU, model files or Docker access. The worker has no network or
 Docker access. Closing the chat connection is the cancel operation, including
@@ -27,8 +27,8 @@ DEADLINE = 180
 ERRORS = {
     "busy": (GPUBusy, "GPU in use or insufficient free video memory. Try again later."),
     "context": (GPUContextError, "Context full. Shorten the conversation and retry."),
-    "transport": (GPUTransportError, "Qwen connection interrupted."),
-    "error": (GPUError, "Qwen could not complete this request."),
+    "transport": (GPUTransportError, "Gemma connection interrupted."),
+    "error": (GPUError, "Gemma could not complete this request."),
 }
 
 
@@ -84,7 +84,7 @@ class RemoteGPU:
                 reply = _receive(conn, REPLY_LIMIT, DEADLINE + 10 if chat else 5)
             except (OSError, ValueError, RecursionError):
                 # Do not retry a cancelled call as a transient model error.
-                raise GPUError("Qwen worker unavailable.") from None
+                raise GPUError("Gemma worker unavailable.") from None
             finally:
                 if chat:
                     with self._lock:

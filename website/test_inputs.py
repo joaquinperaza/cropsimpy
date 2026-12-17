@@ -17,6 +17,87 @@ WHEAT = (EXAMPLES / "KSAS8101.WHX").read_text(encoding="utf-8")
 WEATHER = (EXAMPLES / "KSAS8101.WTH").read_text(encoding="utf-8")
 
 
+class TestReviewScript(unittest.TestCase):
+    def review(self, source):
+        request = {"action": "review_script", "text": source}
+        return json.loads(edit_json(json.dumps(request)))["value"]["issues"]
+
+    def test_sdk_fields_and_paths_are_inferred_from_the_real_types(self):
+        issues = self.review(
+            "from cropsimpy.management import Experiment as Trial\n"
+            "experiment = Trial.from_filex('unopened.WHX')\n"
+            "t = experiment.treatment(1)\n"
+            "sm = experiment.simulation_control(t.sm)\n"
+            "mp = experiment.planting(t.mp)\n"
+            "print(t.tnum, sm.sdate, mp.pdays)\n"
+        )
+        self.assertEqual(len(issues), 3)
+        for issue, bad, fix in zip(issues, ["tnum", "sdate", "pdays"],
+                                   ["t.n", "sm.general.sdate", "mp.pdate"]):
+            self.assertIn("Line 6", issue)
+            self.assertIn(bad, issue)
+            self.assertIn(fix, issue)
+
+    def test_only_broad_silent_handlers_are_reported(self):
+        code = (
+            "for item in items:\n"
+            "    try: check(item)\n"
+            "    except ValueError: continue\n"
+            "    except Exception as err: report(err)\n"
+            "    try: process(item)\n"
+            "    except Exception: continue\n"
+            "    try: save(item)\n"
+            "    except: pass\n"
+        )
+        issues = self.review(code)
+        self.assertEqual(len(issues), 2)
+        self.assertIn("Line 6", issues[0])
+        self.assertIn("Line 8", issues[1])
+
+    def test_no_execution_or_dynamic_import_and_only_known_objects(self):
+        with tempfile.TemporaryDirectory() as folder:
+            sentinel = Path(folder) / "not-created"
+            issues = self.review(
+                f"open({str(sentinel)!r}, 'w').close()\n"
+                "from private_unknown_module import Trial\n"
+                "t = Trial().treatment(1)\n"
+                "print(t.tnum)\n"
+                "def f(t): return t.missing\n"
+            )
+            self.assertEqual(issues, [])
+            self.assertFalse(sentinel.exists())
+
+    def test_public_members_dynamic_attributes_and_rebindings(self):
+        code = (
+            "%pip install example\n"
+            "!pip install some_other_example\n"
+            "import cropsimpy.management as mg\n"
+            "e = mg.Experiment.from_json('experiment.json')\n"
+            "t = e.treatments[0]\n"
+            "t.new_label = 'first'\n"
+            "setattr(t, 'memo', 'ok')\n"
+            "print(t.n, t.new_label, t.memo, t.to_dict())\n"
+            "print(e.simulation_control(t.sm).general.sdate)\n"
+            "p = e.planting(t.mp)\n"
+            "p = custom_record()\n"
+            "print(p.pdays)\n"
+        )
+        self.assertEqual(self.review(code), [])
+        issues = self.review(code + "print(e.treatments[0].bad_field)\n")
+        self.assertEqual(len(issues), 1)
+        self.assertIn("Treatment", issues[0])
+
+    def test_large_sources_and_reports_are_bounded(self):
+        self.assertEqual(self.review("#" * 50000), [])
+        self.assertEqual(len(self.review("try: check()\nexcept Exception: pass\n" * 20)), 5)
+        self.assertIn("Line 1", self.review("if )")[0])
+
+    def test_bundled_scripts_pass_review(self):
+        for path in (ROOT / "website/ide/examples").glob("*.py"):
+            with self.subTest(script=path.name):
+                self.assertEqual(self.review(path.read_text(encoding="utf-8")), [])
+
+
 class TestInputs(unittest.TestCase):
     def round_trip(self, parsed, original=None):
         for fmt in ("json", "dssat"):

@@ -36,7 +36,7 @@ def configure(target, value):
 
 
 def configure_qwen(public, sitekey):
-    """Opt in to Qwen only in a fresh Web IDE export. Pass the public widget sitekey."""
+    """Opt in to hosted Cropy only in a fresh Web IDE export. Pass the public widget sitekey."""
     if not re.fullmatch(r"0x[\w-]{20,26}", sitekey, re.ASCII):
         raise SystemExit("Expected a public Cloudflare Turnstile sitekey.")
     manifest = public / "_runtime/runtime.json"

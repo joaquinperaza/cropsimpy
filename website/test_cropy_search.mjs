@@ -1,6 +1,11 @@
 // node --test website/test_cropy_search.mjs
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { lookupReference, rankedExamples, sdkExamples, sdkTerms } from "./ide/cropy-reference.js";
 import test from "node:test";
 import { workspaceTools } from "./ide/cropy-tools.js";
 
@@ -48,4 +53,56 @@ test("catalog limits and truncation still apply after ranking, including the las
   assert.equal(part.data.length, 80);
   assert.equal(part.data[0], "data/field89.WTH");
   assert.equal(part.truncated, true);
+});
+
+test("a transposed letter is resolved from vocabulary rather than named exceptions", () => {
+  for (const [typo, word] of [["miaze", "maize"], ["trgio", "trigo"], ["braley", "barley"],
+    ["nitroegn", "nitrogen"]]) {
+    assert.deepEqual(sdkTerms(typo), sdkTerms(word));
+  }
+  assert.deepEqual([...sdkTerms("WeatherDay.tmxa")], ["weatherday.tmxa"]);
+});
+
+test("rank transferable operations, matching site and real SDK symbols from this build", async t => {
+  const folder = mkdtempSync(join(tmpdir(), "cropy-ranked-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const script = fileURLToPath(new URL("./build_reference.py", import.meta.url));
+  const python = process.env.PYTHON || (process.platform === "win32" ? "python" : "python3");
+  const reference = execFileSync(python, ["-B", script, folder], { encoding: "utf8" }).trim();
+  const index = JSON.parse(readFileSync(join(folder, reference), "utf8"));
+  const runtime = { reference, wheel: "cropsimpy-" + index.version + "-py3-none-any.whl" };
+  const fetch = t.mock.method(globalThis, "fetch", async url => {
+    assert.equal(url.href, new URL("./_runtime/" + reference, import.meta.url).href);
+    return Response.json(index);
+  });
+  const original = await sdkExamples(runtime);
+  for (const [query, expected] of [
+    ["población en trigo", "maize_plant_population"],
+    ["cambiar temperaturas en maíz", "barley_rain_and_warming"],
+    ["WeatherDay.tmax", "barley_rain_and_warming"],
+    ["riego en trigo", "maize_irrigation_scenarios"],
+    ["agua por capa en cebada", "wheat_soil_water"],
+    ["nitratos en el perfil de trigo", "maize_soil_nitrogen"],
+    ["season rain in Uruguay", "wheat_uruguay_seasons"],
+    ["LWAD SWAD CHWAD", "wheat_growth_partitioning"],
+  ]) {
+    const [best] = await rankedExamples(query, runtime);
+    assert.equal(best?.name, "scripts/" + expected + ".py", query);
+    assert.ok(original.includes(best));
+  }
+  assert.match((await rankedExamples("Ashland", runtime))[0].site, /ASHLAND/);
+  const [weather] = await rankedExamples("TMIN TMAX", runtime);
+  assert.ok(weather.writes.includes("tmax") && weather.writes.includes("tmin"));
+  assert.ok(weather.symbols.includes("day.rain"));
+  assert.deepEqual(await rankedExamples("nonexistent_xyz", runtime), []);
+  assert.deepEqual(await rankedExamples("", runtime), original);
+  assert.deepEqual(await rankedExamples("wheat", {}), []);
+  const find = async query => (await lookupReference({ query }, runtime)).results[0];
+  assert.match((await find("SoilLayer.wcres")).text, /wcres: residual water content/);
+  assert.match((await find("SimulationResult.soil_water")).text, /soil_water: SoilWat.OUT/);
+  assert.equal((await find("TMAX")).name, "WeatherDay");
+  const api = await lookupReference({ query: "soil_water", limit: 1, includeExamples: false }, runtime);
+  assert.equal(api.results[0].name, "SimulationResult");
+  assert.equal((await find("soil_water")).kind, "example");
+  assert.equal(fetch.mock.callCount(), 1);
 });
