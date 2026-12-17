@@ -53,10 +53,13 @@ def configure_qwen(public, sitekey):
     runtime.update(cropyEndpoint="https://cropy.agronomia.uy/v1/chat", cropySitekey=sitekey)
     policy = (
         "base-uri 'self'; object-src 'none'; worker-src 'self' blob:; "
-        "script-src 'self' https://accounts.google.com https://challenges.cloudflare.com; "
+        "script-src 'self' https://accounts.google.com https://challenges.cloudflare.com "
+        "https://www.googletagmanager.com; "
         "frame-src 'self' https://accounts.google.com https://challenges.cloudflare.com; "
         "connect-src 'self' https://accounts.google.com https://www.googleapis.com "
-        "https://*.googleusercontent.com https://challenges.cloudflare.com https://cropy.agronomia.uy"
+        "https://*.googleusercontent.com https://challenges.cloudflare.com https://cropy.agronomia.uy "
+        "https://*.googletagmanager.com https://*.google-analytics.com "
+        "https://*.analytics.google.com"
     )
     meta = f'<meta http-equiv="Content-Security-Policy" content="{policy}" />'
     html.write_text(content.replace("<head>", "<head>\n    " + meta), encoding="utf-8")
