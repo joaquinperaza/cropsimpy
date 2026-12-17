@@ -3,6 +3,15 @@ name: Build package and publish releases
 on:
   push:
     branches: [main]
+    # Keep these paths in sync with the source distribution in pyproject.toml.
+    paths:
+      - 'src/cropsimpy/**'
+      - 'native/**'
+      - 'hatch_build.py'
+      - 'pyproject.toml'
+      - 'README.md'
+      - 'LICENSE'
+      - 'NOTICE'
   workflow_dispatch:
   release:
     types: [published]
