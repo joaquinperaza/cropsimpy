@@ -22,21 +22,11 @@ from os import PathLike
 from pathlib import Path
 
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
+from cropsimpy.io.genotype_table import genotype_table
+from cropsimpy.io.genotype_table import is_cropgro as _is_cropgro
+from cropsimpy.io.genotype_table import real as _real
 
 MISSING = -99.0
-
-# Columns of the text part of a cultivar line: VAR#, VAR-NAME, EXP#, ECO#.
-_CUL_ID = slice(0, 6)
-_CUL_NAME = slice(7, 23)
-_CUL_EXPNO = slice(23, 29)
-_CUL_ECO = slice(29, 36)
-_CUL_TEXT_COLUMNS = 4
-
-# An ecotype file with the name of the ecotype in its second column (MZCER) is read by
-# columns: the name ends at column 23 and each coefficient takes six columns from column 25.
-_ECO_NAME = "ECONAME"
-_ECO_VALUES_START = 24
-_ECO_VALUE_WIDTH = 6
 
 # The evapotranspiration section of a species file: the first six characters of its heading,
 # as READ_ASCE_KT looks for it, and the codes of the two values of each of its three lines.
@@ -68,131 +58,31 @@ def _numbers(tokens: list[str]) -> list[float]:
     return values
 
 
+def _record(path, extension, identifier):
+    text = Path(path).read_bytes().removeprefix(b"\xef\xbb\xbf").decode("latin-1")
+    return genotype_table(text, extension, path, identifier=identifier)
+
+
 def read_cul(path: str | PathLike[str], cultivar_id: str) -> Cultivar:
     """Read one cultivar from a ``.CUL`` file. Raises ``KeyError`` if it is not there."""
-    codes: list[str] = []
-    for line in _lines(path):
-        if line.startswith("@"):
-            codes = _without_comment(line).split()[_CUL_TEXT_COLUMNS:]
-        elif _is_data(line) and line[_CUL_ID].strip() == cultivar_id:
-            text = _without_comment(line[_CUL_ECO.stop :])
-            if codes[:2] == ["CSDL", "PPSEN"]:
-                # IPVAR format 800: two adjacent F6.0 values need not have a blank between,
-                # a blank inside a field is ignored ("   12.0 20.5" in BGGRO048.CUL gives 12.
-                # and 020.5) and a blank field is zero.
-                text = text.ljust(6 * len(codes))
-                values = [_real(text[i : i + 6]) for i in range(0, 6 * len(codes), 6)]
-            else:
-                values = _numbers(text.split())
-            return Cultivar(
-                id=cultivar_id,
-                name=line[_CUL_NAME].strip(),
-                expno=line[_CUL_EXPNO].strip() or None,
-                eco=line[_CUL_ECO].strip() or None,
-                coefficients=dict(zip(codes, values)),
-            )
-    raise KeyError(f"cultivar {cultivar_id!r} not found in {path}")
+    row = _record(path, "CUL", cultivar_id)
+    return Cultivar(
+        id=row["id"],
+        name=row["name"],
+        expno=row["expno"] or None,
+        eco=row["eco"] or None,
+        coefficients=row["coefficients"],
+    )
 
 
 def read_eco(path: str | PathLike[str], ecotype_id: str) -> Ecotype:
-    """Read one ecotype from a ``.ECO`` file. Raises ``KeyError`` if it is not there.
-
-    A file whose second column is the name of the ecotype (``ECONAME``, as in ``MZCER048.ECO``)
-    is read by columns, as its Fortran reader does, because the name may hold blanks.
-    In CROPGRO, IPPHENOL uses the DFAULT ecotype if the requested code is absent.
-    """
-    codes: list[str] = []
-    coefficients: dict[str, float] = {}
-    found = False
-    named = False
-    lines = _lines(path)
-    if _is_cropgro(path, lines):
-        ecotype = _read_eco_cropgro(lines, ecotype_id)
-        if ecotype.id != ecotype_id:
-            # A file may be read once for many runs. IPPLNT reports the fallback
-            # at crop initialization, when the run and its date are known.
-            ecotype._fallback = (ecotype_id, str(path))
-        return ecotype
-    for line in lines:
-        if line.startswith("@"):
-            codes = _without_comment(line).split()[1:]
-            named = bool(codes) and codes[0].startswith(_ECO_NAME)
-            if named:
-                codes = codes[1:]
-        elif _is_data(line):
-            if named:
-                identifier = line[:6].strip()
-                text = _without_comment(line)[_ECO_VALUES_START:]
-                tokens = [
-                    text[start : start + _ECO_VALUE_WIDTH].strip()
-                    for start in range(0, len(text), _ECO_VALUE_WIDTH)
-                ]
-            else:
-                identifier, *tokens = _without_comment(line).split()
-            if identifier == ecotype_id:
-                found = True
-                for code, value in zip(codes, _numbers(tokens)):
-                    coefficients.setdefault(code, value)
-    if not found:
-        raise KeyError(f"ecotype {ecotype_id!r} not found in {path}")
-    return Ecotype(id=ecotype_id, coefficients=coefficients)
-
-
-# The columns of a CROPGRO ecotype record after its name: the maturity group and the
-# temperature adaptation in three columns each (A2), then six columns per coefficient. The
-# routines of CROPGRO read them by position, whatever the header of the file calls them:
-# IPPHENOL (format 3100), IPDMND and IPPODS (LNGSH, XFPHT, XFINT, XMAGE), IPCANOPY (RWDTH,
-# RHGHT), IPPLNT (FOZ1, SFOZ1, OBASE). LTGROW reads PCTLT in the columns of XMAGE.
-_ECO_CROPGRO_CODES = (
-    "THVAR", "PL-EM", "EM-V1", "V1-JU", "JU-R0", "PM06", "PM09", "LNGSH", "R7-R8", "FL-VS",
-    "TRIFL", "RWDTH", "RHGHT", "R1PPO", "OPTBI", "SLOBI", "XMAGE", "XFPHT", "XFINT", "FOZ1",
-    "SFOZ1", "OBASE",
-)  # fmt: skip
-
-
-def _is_cropgro(path: str | PathLike[str], lines: list[str]) -> bool:
-    """Whether a genotype file is one of CROPGRO: its title names the model (CRGRO048)."""
-    title = next((line for line in lines if line.startswith("*")), "")
-    return "CRGRO" in title.upper() or Path(path).stem.upper()[2:5] == "GRO"
-
-
-def _real(field: str, decimals: int = 0) -> float:
-    """A Fortran ``Fw.d`` input field: blanks are ignored and a blank field is zero."""
-    # An Fw.d input with no decimal point has d implied fractional digits.
-    # Fortran ignores embedded blanks, e.g. "0  20." in CNGRO048.SPE (XSLATM).
-    value = float(field.replace(" ", "") or "0")
-    return value if "." in field else value / 10**decimals
-
-
-def _read_eco_cropgro(lines: list[str], ecotype_id: str) -> Ecotype:
-    """Read MG and TM in three columns each, then six columns per coefficient, by position."""
-    records = {}
-    for line in lines:
-        if _is_data(line) and line[0] != " ":
-            records.setdefault(line[:6], line)
-    # ECOTYP and ECONO are six characters: a shorter code ("DESI" in CHGRO048.ECO) matches
-    # the record that has it followed by blanks.
-    key = f"{ecotype_id:6.6s}"
-    if key not in records and "DFAULT" not in records:
-        raise KeyError(f"CROPGRO ecotype {ecotype_id!r} and DFAULT are both missing")
-    if key not in records:
-        ecotype_id = key = "DFAULT"
-    # The record is read from a blank-padded buffer (C255): a field beyond the end of the line,
-    # or a blank one, is zero. The fields are not cut at a "!": the formats read by column.
-    row = records[key].ljust(30 + 6 * len(_ECO_CROPGRO_CODES))
-    coefficients = {}
-    for code, text in (("MG", row[24:27]), ("TM", row[27:30])):
-        try:
-            coefficients[code] = float(text)
-        except ValueError:
-            pass  # IVRGRP and IVRTEM are text (A2) that the model does not use.
-    for index, code in enumerate(_ECO_CROPGRO_CODES):
-        field = row[30 + 6 * index : 36 + 6 * index]
-        # A blank field, which Fortran reads as zero, is left out: the routines that take it
-        # give it its zero (`cropsimpy.crops.crgro.inputs`).
-        if field.strip() not in ("", "."):
-            coefficients[code] = _real(field)
-    return Ecotype(id=ecotype_id, coefficients=coefficients)
+    """Read an ecotype, falling back to DFAULT for CROPGRO as in IPPHENOL."""
+    row = _record(path, "ECO", ecotype_id)
+    ecotype = Ecotype(id=row["id"], coefficients=row["coefficients"])
+    if ecotype.id != ecotype_id:
+        # Report this at crop initialization, when the run and its date are known.
+        ecotype._fallback = (ecotype_id, str(path))
+    return ecotype
 
 
 def read_spe(path: str | PathLike[str]) -> Species:
