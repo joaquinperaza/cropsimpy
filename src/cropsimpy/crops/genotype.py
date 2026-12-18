@@ -94,7 +94,7 @@ class Species(JsonMixin):
 
     @classmethod
     def from_spe(cls, path: str | PathLike[str]) -> Self:
-        """Read a species file (CSCER, CSCRP, MZCER or CROPGRO soybean and canola)."""
+        """Read a species file from the CROPSIM, CERES or CROPGRO family."""
         from cropsimpy.io.genotype import read_spe
 
         return read_spe(path)

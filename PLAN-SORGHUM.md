@@ -51,9 +51,8 @@ lists as pending, never a decision. Sorghum is finished only when:
   does not stop the run. DSSAT writes the warning `MODELN`, "Invalid model specified. Crop: SG;
   Model: MZCER048. Use default model from DSSATPRO.", and runs `SGCER`.
 
-cropsimpy raises `NotImplementedError` in that last case (`crops/plant.py`, `crop_model`), for
-every crop. Fix it for all crops in milestone 1, together with the `model` argument that the
-IXIM plan proposes, so that only one branch changes `crop_model`.
+Use the crop/model compatibility list from DSSAT. An incompatible sorghum model triggers
+`MODELN` and selects `SGCER`. Keep a valid unported model such as maize `MZIXM` explicit.
 
 ### 2.3 Calling sequence
 
@@ -63,8 +62,9 @@ after the soil and SPAM have integrated the day. Inside `INTEGR` the order is `P
 `SG_PHENOL` (which calls `SG_PHASEI`), `SG_GROSUB` (only if `ISTAGE < 6`) and `SG_ROOTGR` (only
 with the water balance). `SG_GROSUB` calls `SG_NFACT`, `SG_NUPTAK` and `P_Ceres`.
 
-`OUTPUT` computes the masses and the nitrogen per square metre. `P_Ceres` therefore sees the
-masses of the day before in `INTEGR`.
+On most days `P_Ceres` receives masses from the preceding OUTPUT. At emergence,
+`SG_GROSUB` recomputes `WTLF`, `STMWTO` and `RTWTO` before `P_Ceres(EMERG)`. With P active,
+also trace `P_Ceres(INTEGR)` later that day.
 
 `PLANT` sets `KTRANS = KSEVAP = KEP` in `SEASINIT`, with `KEP = KCAN/(1-0.07)*(1-0.25)`, and
 `XHLAI = XLAI` in `INTEGR`. The crop leaves water uptake to SPAM.
@@ -176,9 +176,9 @@ Reproduce these; do not fix them. Say so in a comment where the code does it.
 
 **Verified in runs**
 
-1. **The optional photoperiod method never ends stage 2.** With `PBASE` and `PSAT` the code
-   computes `SIND` but then tests `CUMP2 < RATEIN`, and that method never increases `CUMP2`. In
-   `ITHY8001` the crop stays in stage 2 for 20 years, until a weather file is missing.
+1. **Optional photoperiod can stall in stage 2.** The test is `CUMP2 < RATEIN` with
+   `CUMP2 = 0`. In ITHY8001 treatment 1, PBASE/PSAT of 16/12.5 stalled. With 12/11,
+   `RATEIN` allowed progression, anthesis was 1980230 and maturity was 1980272.
 2. **N uptake and root growth go on after maturity.** `SG_GROSUB` is not called from stage 6
    on, so `UNO3`, `UNH4`, `TRNU` and `GRORT` keep their last values. With harvest 140 days after
    planting (maturity at 109) `NUPC` rises about 0.75 kg/ha a day and the soil loses that N,
@@ -218,7 +218,8 @@ Reproduce these; do not fix them. Say so in a comment where the code does it.
 15. `SG_PHASEI` moves the first panicle mass out of the stem without setting `Stem2Ear`, so
     `P_Ceres` does not move its P.
 16. `BIOMAS` at emergence is the mass of one plant, not of a square metre.
-17. `CANHT`, `CANWH`, `WTCO`, `WTLO`, `WTSO`, `EARWT`, `SHELPC` and `KSTRES` are constant.
+17. Check canopy height outside the crop routine. With `EVAPO=D` the plant driver changes
+    `CHTD` from 0.00 to 0.50 on day 174 in ITHY8001 treatment 1.
 
 The reference executable stops on invalid floating-point operations. Where the Fortran
 would divide by zero, cropsimpy must raise an error, not return a number.
@@ -262,6 +263,17 @@ The `OVERVIEW.OUT` header prints `P1 P2O P2R P5` (format 902) and `G1 G2 PHINT P
 then `PBASE PSAT` (1010) if both are given. It does not print `P2` or `PANTH`.
 
 ## 7. Milestones
+
+**In progress.** Shared CERES routines, selection, input validation, crop initialization,
+leaf appearance, daily phenology, root growth and the N stress factor are in place. The
+Cultivar Editor reads the original CUL and ECO files. All 22 experimental and three seasonal
+treatment definitions initialize. Twenty potential runs match 2,468 daily records for stage,
+leaf number and thermal time. See `tests/data/sgcer_phenology` for the reference conditions.
+
+Use `sgcer.inputs_from_experiment` with a reported planting date and pass the resulting
+inputs and a Weather object to `sgcer.potential_phenology`. This requires water, nutrients
+and pests switched off. Growth, yield and coupling to the soil are pending. Full-season
+`simulate` still raises `NotImplementedError` for sorghum.
 
 Each milestone is one or more commits and closes only when its reference runs, under
 `tests/data/`, pass every day and every column at DSSAT's printed precision. Do not loosen a
@@ -367,12 +379,12 @@ file (`SGCER048 N BATCH.v48`, `Q BATCH.v48`). Genotype variants mount a changed 
 | `itsa1415_godwin/`, `itsa1415_hedley/` | `MESOM = G`; `PHOSP = H` | Soil P paths |
 | `ithy8001_pest_*/` | `DISES = Y`, own FileT | 13 pests, alone and combined |
 | `ithy8001_seasons_pest/` | `NYERS = 3`, plants destroyed | Behaviour 3 |
-| `ithy8001_harvest140/`, `ithy8001_harvest60/` | `HARVS = D` | Behaviours 2 and 4 |
+| `ithy8001_harvest140/`, `ithy8001_harvest60/`, `ithy8001_harvest90/` | `HARVS = D` | At 90 days compare daily GWAD 4752 with summary HWAM and HWAH 0, MDAT -99 and CRST 2 |
 | `ithy8001_harvest_g/`, `_harvest_a/`, `_plant_a/`, `_plant_a_fail/`, `_plant_f/` | Management options | Shared modules with the stages of sorghum |
 | `csku8201_dry/` | No irrigation, soil at the lower limit | The seed never germinates |
 | `ithy8001_stress_end/` | Water withheld in stage 5; find the dates that trigger it | Behaviour 12 |
 | `ithy8001_evapo_*/`, `_mesev_s/`, `_metmp_e/`, `_meghg_1/`, `_infil_n/`, `_flood/`, `_wt/` | One method each | Coupling |
-| `ithy7501_seasonal/` | none | 69 seasons of `Summary.OUT` |
+| `ithy7501_seasonal/` | Original and separate daily variant, with ITHY7501.WTH through ITHY9701.WTH | 69 rows of ITHY7501.OSU in the original, daily records in the variant |
 | `ebaf1101_sorghum_sequence/` | `EBAF1101.SQX` of `tests/data` with `SG IB0026` instead of maize | Sorghum and fallow, `HRes_Ceres` (it runs) |
 | `ithy8001_forecast/` | Mode `Y` | Forecast |
 | `ithy8001_csv/`, `ithy8001_fropt5/` | `FMOPT = C`; `FROPT = 5` | Formats |
@@ -404,10 +416,10 @@ Tests: `tests/test_sgcer_genotype.py`, `_potential.py`, `_water.py`, `_nitrogen.
   calls `P2` a delay "per hour above the critical day length" in days/h (it is thermal time) and
   `G2` the "maximum number of kernels per plant" (it scales the panicle), and it has nothing for
   eight of the 13 codes. In the `.ECO`, `STPC`, `RTPC`, `TILFC` and `PLAM` have no description.
-  Add a `sorghum` table, recognized by `PANTH` or `P2R`, before the maize test, and a `sorghumEco`
+  Add a `sorghum` table, recognized by `PANTH`, before the maize test, and a `sorghumEco`
   table, recognized by `TILFC` or `PLAM`.
-- `form-cultivar.js` needs no change of its own beyond the optional cells. Warn there about the
-  decimals that the crop receives (section 4.1): an edit of `G2` from 5.95 to 5.98 changes nothing.
+- Check the single-precision conversion before F6.1. A G2 of 5.95 becomes 5.9 while
+  5.954 and 5.98 both become 6.0. Compare the exported record and the parsed value.
 
 ### 9.2 Other places
 
@@ -456,8 +468,8 @@ under `~/development` hold other sessions' work.
    whole days. Write the arithmetic as REAL from the start.
 5. **Few examples.** Three experiments cover neither pests, nor potential production, nor
    management options, nor crop failures. The runs of section 8.2 are the validation, not an extra.
-6. **The unused photoperiod method.** Its result in DSSAT is a crop that never flowers. Document
-   it where a user would set `PBASE` and `PSAT`, so that it does not look like a bug of cropsimpy.
+6. **Optional photoperiod.** Warn that some pairs can stall development. Include both
+   the stalled and the maturing cases in section 5.
 
 ## 12. Open questions
 

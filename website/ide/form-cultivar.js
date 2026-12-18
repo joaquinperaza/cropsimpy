@@ -18,12 +18,15 @@ export function cultivarForm(root, { extension, codes, named, records }, ui, onC
   const cultivar = extension === "CUL";
   const type = cultivar ? "Cultivar" : "Ecotype";
   const optional = !cultivar && codes[0] === "MG" && codes[1] === "TM";
+  const photoperiod = cultivar && ["PANTH", "PBASE", "PSAT"].every(code => codes.includes(code));
+  const originalDays = photoperiod && records.map(({ coefficients: c }) => [c.PBASE, c.PSAT]);
   const fields = [text("id", type + " ID", { required: true, empty: "" })];
   if (named) fields.push(text("name", "Name", { empty: "" }));
   if (cultivar) fields.push(text("eco", "Ecotype ID", { empty: "" }), text("expno", "Experiment no.", { empty: "" }));
   const coefficients = codes.map(code => {
     const { description, unit } = coefficientInfo(code, codes, extension);
-    return { ...num(code, code, unit), description, required: !optional };
+    const dayLength = photoperiod && (code === "PBASE" || code === "PSAT");
+    return { ...num(code, code, unit), description, required: !optional && !dayLength };
   });
   let selected = Math.max(0, records.findIndex(r => !special.has(r.id)));
   let compare = null;
@@ -79,7 +82,9 @@ export function cultivarForm(root, { extension, codes, named, records }, ui, onC
     const body = el("tbody");
     for (const field of coefficients) {
       const { key, description, unit } = field;
-      const info = el("th", "", el("strong", "", key), el("small", "", unit), el("span", "", description));
+      const hint = photoperiod && key === "PBASE" ?
+        " Leave PBASE and PSAT blank for the standard photoperiod method." : "";
+      const info = el("th", "", el("strong", "", key), el("small", "", unit), el("span", "", description + hint));
       info.scope = "row";
       const tr = el("tr", "", info, el("td", "", ui.control(record.coefficients, field)));
       if (other) {
@@ -138,6 +143,14 @@ export function cultivarForm(root, { extension, codes, named, records }, ui, onC
     for (const [i, record] of records.entries()) {
       const issue = check(record, fields) || check(record.coefficients, coefficients);
       if (issue) return { ...issue, show: () => select(i) };
+      if (photoperiod) {
+        const { PBASE, PSAT } = record.coefficients;
+        const [base, sat] = originalDays[i] ?? [];
+        if ((PBASE == null) !== (PSAT == null) && (PBASE !== base || PSAT !== sat)) {
+          return { record: record.coefficients, key: PBASE == null ? "PBASE" : "PSAT",
+            show: () => select(i), message: "Enter both PBASE and PSAT or leave both blank." };
+        }
+      }
       if (!/^[A-Za-z0-9_-]{1,6}$/.test(record.id) || (optional && record.id.length !== 6)) {
         return { record, key: "id", show: () => select(i),
           message: type + " ID needs " + (optional ? "6" : "1–6") + " letters, numbers, hyphens or underscores." };

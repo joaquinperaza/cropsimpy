@@ -17,6 +17,7 @@ from typing import get_args, get_origin, get_type_hints
 
 from cropsimpy.core.dates import expand_year
 from cropsimpy.io import filex, sol, wth
+from cropsimpy.io.genotype import _fixed_real
 from cropsimpy.management import Experiment
 from cropsimpy.soil import Soil, SoilLayer
 from cropsimpy.weather import Weather, WeatherDay
@@ -421,21 +422,24 @@ def _difference(left, right, path="input"):
     return path
 
 
+def _fixed_cultivar(columns):
+    """IPVAR format 800. P2R alone does not distinguish rice from sorghum."""
+    return columns[:3] in (["P1", "P2R", "P5"], ["P1", "P2", "P2O"])
+
+
 def _separated(cul, named, columns):
     """Whether a genotype table is read as whitespace-separated values.
 
-    cropsimpy.io.genotype splits CERES cultivar rows and unnamed ecotype rows
-    on blanks, so each value needs a blank before it. The other tables are read
-    by column, and adjacent values are valid there.
+    Match the SDK reader. Cultivars read by IPVAR format 800 can have
+    adjacent six-character values. Older readers still split on whitespace.
     """
-    return not named or (cul and columns[:2] != ["CSDL", "PPSEN"])
+    return not named or (cul and columns[:2] != ["CSDL", "PPSEN"] and not _fixed_cultivar(columns))
 
 
 def _genotype_table(text, extension):
     """Parse all rows once, keeping line offsets to patch only changed cells.
 
-    Match cropsimpy.io.genotype. CERES reads whitespace-separated values in
-    six-column slots. CROPGRO also accepts adjacent values and empty ECO cells.
+    Preserve fixed-width values, optional cells and the original line endings.
     """
     lines = text.splitlines(keepends=True)
     cul = extension == "CUL"
@@ -467,9 +471,15 @@ def _genotype_table(text, extension):
                 raise ValueError("Incompatible genotype tables. Use the text editor.")
             offset = start
             fields = {}
+            # SG_CERES format 3100 uses 1X,F5.0. The leading character of
+            # each six-column slot is skipped, even for a full-width value.
+            sorghum_eco = not cul and named and columns[-2:] == ["TILFC", "PLAM"]
+            fixed = sorghum_eco or (cul and _fixed_cultivar(columns))
+            name_end = 23 if cul or sorghum_eco else 24
+            optional = {"PBASE", "PSAT"} if cul and "PANTH" in columns else set()
             for key in columns:
                 width = 3 if cropgro and key in ("MG", "TM") else 6
-                fields[key] = slice(offset, offset + width)
+                fields[key] = slice(offset + int(sorghum_eco), offset + width)
                 offset += width
             codes.extend(columns)
             rows = {}
@@ -484,7 +494,7 @@ def _genotype_table(text, extension):
         if len(blocks) == 1:
             index = len(records)
             lookup[ident] = index
-            records.append({"id": ident, "name": line[7:23 if cul else 24].strip() if named else "",
+            records.append({"id": ident, "name": line[7:name_end].strip() if named else "",
                             "expno": line[23:29].strip() if cul else "",
                             "eco": line[29:36].strip() if cul else "", "coefficients": {}})
         else:
@@ -498,12 +508,12 @@ def _genotype_table(text, extension):
             raise ValueError(f"Expected {len(columns)} separate coefficients on line {number + 1}.")
         for key, span in fields.items():
             cell = line[span].strip()
-            if cropgro and cell in ("", "."):
+            if (cropgro and cell in ("", ".")) or (key in optional and not cell):
                 value = None
             else:
                 try:
-                    value = float(cell)
-                    if not math.isfinite(value):
+                    value = _fixed_real(cell) if fixed else float(cell)
+                    if not math.isfinite(value) or (sorghum_eco and key == "PLAM" and value <= 0):
                         raise ValueError
                 except ValueError:
                     raise ValueError(f"Check {key} on line {number + 1}.") from None
@@ -518,7 +528,7 @@ def _genotype_line(line, before, after, fields, extension, named):
     """Keep the original spelling and alignment of every untouched field."""
     def put(line, span, value):
         width = span.stop - span.start
-        # Optional CROPGRO coefficients can be missing at the end of a short row.
+        # Optional coefficients can be missing at the end of a short row.
         if len(line.rstrip("\r\n").split("!", 1)[0]) < span.stop:
             body, marker, comment = line.rstrip("\r\n").partition("!")
             line = body.ljust(span.stop) + marker + comment + line[len(line.rstrip("\r\n")):]
@@ -527,8 +537,15 @@ def _genotype_line(line, before, after, fields, extension, named):
     columns = {"id": slice(0, 6)}
     if extension == "CUL":
         columns.update(name=slice(7, 23), expno=slice(23, 29), eco=slice(29, 36))
+        if {"PANTH", "PBASE", "PSAT"} <= fields.keys():
+            # Preserve legacy rows with one value but never introduce a lone
+            # optional day length. DSSAT only uses the two as a pair.
+            pair = ("PBASE", "PSAT")
+            values = [after["coefficients"][key] for key in pair]
+            if values != [before["coefficients"][key] for key in pair] and values.count(None) == 1:
+                raise ValueError("Enter both PBASE and PSAT or leave both blank.")
     elif named:
-        columns["name"] = slice(7, 24)
+        columns["name"] = slice(7, 23 if list(fields)[-2:] == ["TILFC", "PLAM"] else 24)
     for key, span in columns.items():
         value = after[key]
         if value != before[key]:

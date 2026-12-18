@@ -5,13 +5,15 @@ run asks for and hands its results to the soil, the soil-plant-atmosphere and th
 modules in a common form: leaf area index, root length density, extinction coefficients,
 uptake of nitrogen, senesced matter, residues left at harvest and the date of maturity.
 
-Three models are ported:
+Three models support full-season simulation:
 
 | Model   | Crops         | Fortran interface                                    |
 | ------- | ------------- | ---------------------------------------------------- |
 | `CSCER` | wheat, barley | ``CSCERES_Interface`` and ``CSCER``                    |
 | `MZCER` | maize         | ``MZ_CERES``                                           |
 | `CRGRO` | soybean, canola | ``CROPGRO``                                           |
+
+Input processing and early development are also available for ``SGCER``.
 
 They differ in more than their equations. CSCER computes its rates in the ``RATE`` phase and
 integrates them in ``INTEGR``; it decides the harvest itself and gives its senesced matter and
@@ -52,12 +54,19 @@ from cropsimpy.soil.soildyn import SoilProp
 from cropsimpy.weather.weathr import WeatherVars
 
 # The crop model that simulates each crop when the experiment does not name one.
-DEFAULT_MODELS = {"WH": "CSCER", "BA": "CSCER", "MZ": "MZCER", "SB": "CRGRO", "CN": "CRGRO"}
+DEFAULT_MODELS = {
+    "WH": "CSCER",
+    "BA": "CSCER",
+    "MZ": "MZCER",
+    "SB": "CRGRO",
+    "CN": "CRGRO",
+    "SG": "SGCER",
+}
 # Crops that each model simulates.
-MODEL_CROPS = {"CSCER": ("WH", "BA"), "MZCER": ("MZ",), "CRGRO": ("SB", "CN")}
+MODEL_CROPS = {"CSCER": ("WH", "BA"), "MZCER": ("MZ",), "CRGRO": ("SB", "CN"), "SGCER": ("SG",)}
 
 
-def crop_model(crop_code: str, smodel: str | None) -> str:
+def crop_model(crop_code: str, smodel: str | None, *, warn: bool = True) -> str:
     """Return the crop model (its five-letter code) for a crop.
 
     ``smodel`` is the model that the simulation controls of the experiment name, if any.
@@ -71,6 +80,20 @@ def crop_model(crop_code: str, smodel: str | None) -> str:
         model = DEFAULT_MODELS.get(crop_code)
         if model is None:
             raise NotImplementedError(f"crop {crop_code!r} is not simulated yet")
+    # MODELN (InputModule/PATH.for). These crops each have only one compatible
+    # model in SIMULATION.CDE. A valid alternative such as maize IXIM must never
+    # be replaced merely because it has not been ported.
+    if crop_code in ("SG",) and model != DEFAULT_MODELS[crop_code]:
+        if warn:
+            warning(
+                "MODELN",
+                [
+                    "Invalid model specified.",
+                    f"Crop: {crop_code}; Model: {model}048",
+                    "Use default model from DSSATPRO.",
+                ],
+            )
+        return DEFAULT_MODELS[crop_code]
     if model not in MODEL_CROPS:
         raise NotImplementedError(f"crop model {model!r} is not ported yet")
     if crop_code not in MODEL_CROPS[model]:

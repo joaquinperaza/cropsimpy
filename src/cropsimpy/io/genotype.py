@@ -68,6 +68,15 @@ def _numbers(tokens: list[str]) -> list[float]:
     return values
 
 
+def _fixed_real(field: str, decimals: int = 0) -> float:
+    """Fortran Fw.d with blank padding and implied decimal places (IPVAR, RI_IPCROP)."""
+    value = field.replace(" ", "").replace("D", "E").replace("d", "e") or "0"
+    if "." not in value and decimals:
+        mantissa, _, exponent = value.lower().partition("e")
+        return float(f"{mantissa}e{int(exponent or 0) - decimals}")
+    return float(value)
+
+
 def read_cul(path: str | PathLike[str], cultivar_id: str) -> Cultivar:
     """Read one cultivar from a ``.CUL`` file. Raises ``KeyError`` if it is not there."""
     codes: list[str] = []
@@ -79,6 +88,10 @@ def read_cul(path: str | PathLike[str], cultivar_id: str) -> Cultivar:
             if codes[:2] == ["CSDL", "PPSEN"]:
                 # IPVAR format 800: two adjacent F6.0 values need not have a blank between.
                 values = [float(text[i : i + 6]) for i in range(0, 6 * len(codes), 6)]
+            elif codes[:3] in (["P1", "P2R", "P5"], ["P1", "P2", "P2O"]):
+                # RICER and SGCER use IPVAR format 800. A blank (even between
+                # coefficients) reads as zero and never shifts the following field.
+                values = [_fixed_real(text[i : i + 6]) for i in range(0, 6 * len(codes), 6)]
             else:
                 values = _numbers(text.split())
             return Cultivar(
@@ -120,6 +133,17 @@ def read_eco(path: str | PathLike[str], ecotype_id: str) -> Ecotype:
             if named:
                 identifier = line[:6].strip()
                 text = _without_comment(line)[_ECO_VALUES_START:]
+                if codes[-2:] == ["TILFC", "PLAM"]:
+                    # SG_CERES.for, format 3100 (10(1X,F5.0)). The model
+                    # validates each row up to and including the requested ecotype.
+                    values = [_fixed_real(text[i + 1 : i + 6]) for i in range(0, 60, 6)]
+                    if values[-1] <= 0:
+                        raise ValueError(f"SGCER ecotype {identifier} requires positive PLAM")
+                    if identifier == ecotype_id:
+                        return Ecotype(
+                            id=identifier, coefficients=dict(zip(codes, values, strict=True))
+                        )
+                    continue
                 tokens = [
                     text[start : start + _ECO_VALUE_WIDTH].strip()
                     for start in range(0, len(text), _ECO_VALUE_WIDTH)

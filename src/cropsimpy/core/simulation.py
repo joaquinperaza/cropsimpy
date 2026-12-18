@@ -264,6 +264,9 @@ def simulate(
     options. The weather, the soil and the genotype are given as objects, so any of them can be
     changed before the run.
 
+    Sorghum development routines are available in ``cropsimpy.crops.sgcer``.
+    Full-season sorghum runs raise ``NotImplementedError``.
+
     With the phosphorus model (simulation option ``PHOSP = Y``) the soil needs its extractable
     P, from the soil file or from the soil analysis of the experiment; with ``PHOSP = H`` the
     Hedley fractionation of the soil P (``hedley``, from the file ``.??H`` of the experiment,
@@ -486,7 +489,7 @@ def model_name(crop: str, smodel: str | None) -> str:
         # A fallow: the model that the simulation controls name, or CROPGRO, with which IPSIM
         # associates a fallow
         return f"{smodel.strip()[:5]}048" if smodel and smodel.strip() else "CRGRO048"
-    return f"{crop_model(crop, smodel)}048"
+    return f"{crop_model(crop, smodel, warn=False)}048"
 
 
 def _switches(
@@ -681,6 +684,10 @@ class Land:
         if iswwat == "N":
             iswpho = "N"
         _check_phosphorus_potassium(iswpho, iswpot, model, crop_code)
+        if model in ("SGCER",) and not fallow:
+            raise NotImplementedError(
+                f"{model} growth is not yet implemented for full-season simulations"
+            )
         if iswpho == "H" and hedley is None and iswnit == "Y":
             from cropsimpy.io.hedley import read_hedley
 
@@ -2233,7 +2240,7 @@ def _check_water_options(meevp: str, mesom: str) -> None:
 _P_MODELS = ("CRGRO", "MZCER", "SGCER")
 _P_CROPS = ("SB", "FA", "MZ", "PN", "SG", "TM", "GB")
 _K_MODELS = ("MZCER", "RICER")
-_CROP_NAMES = {"MZ": "Maize", "WH": "Wheat", "BA": "Barley", "FA": "Fallow"}
+_CROP_NAMES = {"MZ": "Maize", "WH": "Wheat", "BA": "Barley", "FA": "Fallow", "SG": "Sorghum"}
 
 
 def _check_phosphorus_potassium(iswpho: str, iswpot: str, model: str, crop: str) -> None:

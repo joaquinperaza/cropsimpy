@@ -1,0 +1,103 @@
+"""Potential development of CERES-Sorghum from observed daily weather.
+
+Fortran sources: Plant/CERES-Sorghum/SG_CERES.for, SG_PHENOL.for,
+SG_GROSUB.for and Weather/WEATHR.for.
+"""
+
+from dataclasses import dataclass
+from datetime import timedelta
+
+from cropsimpy.core.dates import from_yrdoy, to_yrdoy
+from cropsimpy.core.fortran import single
+from cropsimpy.crops.ceres.inputs import Inputs
+from cropsimpy.crops.sgcer.grosub import leaf_development
+from cropsimpy.crops.sgcer.init import init
+from cropsimpy.crops.sgcer.nitrogen import nfact_seasinit
+from cropsimpy.crops.sgcer.phenol import phenol, phenol_seasinit
+from cropsimpy.crops.sgcer.state import State
+from cropsimpy.weather import Weather
+from cropsimpy.weather._real import daylen_real, twilight_real
+
+
+@dataclass(frozen=True)
+class PhenologyDay:
+    """Daily developmental stage, leaf number and thermal time."""
+
+    yrdoy: int  # Year times 1000 plus day of year
+    istage: int  # Internal stage after SG_PHENOL
+    gstd: int  # Stage reported in PlantGro.OUT, zero before the first full leaf
+    xn: float  # Leaf number (L#SD)
+    dtt: float  # Daily thermal time (DTTD), degree days
+
+
+@dataclass(frozen=True)
+class PhenologyResult:
+    """Stage dates and daily development, with -99 for dates not reached."""
+
+    stgdoy: tuple[int, ...]  # One-based stage dates, in YRDOY
+    isdate: int  # Anthesis date, in YRDOY
+    mdate: int  # Maturity or crop failure date, in YRDOY
+    cropstatus: int  # 1 at maturity, 12 on emergence failure, -99 while developing
+    daily: tuple[PhenologyDay, ...]  # Planting through the final day, inclusive
+
+
+def initialize(inputs: Inputs) -> State:
+    """Initialize the coefficients and development state of a new sorghum run."""
+    state = State()
+    init(state, inputs)
+    phenol_seasinit(state)
+    nfact_seasinit(state)
+    return state
+
+
+def potential_phenology(inputs: Inputs, weather: Weather) -> PhenologyResult:
+    """Run potential sorghum development from a fixed planting date and observed weather.
+
+    Supply daily solar radiation and maximum and minimum temperature from planting
+    onward. This calculation assumes no snow cover, no pests and no water or nutrient
+    stress. It predicts stages and leaf appearance only. It stops at maturity,
+    failure to emerge or the last weather record, leaving unreached dates at -99.
+
+    The dates in `stgdoy` include sowing (7), germination (8), emergence (9),
+    end of the juvenile period (1), panicle initiation (2), end of leaf growth (3),
+    anthesis (16), start of grain filling (4) and maturity (6).
+    """
+    if any(
+        flag != "N"
+        for flag in (inputs.iswwat, inputs.iswnit, inputs.iswpho, inputs.iswpot, inputs.iswdis)
+    ):
+        raise NotImplementedError(
+            "Potential sorghum phenology requires water, nutrient and pest simulation off"
+        )
+    if inputs.yrplt <= 0 or inputs.yrplt < inputs.yrsim:
+        raise ValueError("Supply a fixed planting date on or after the start of the simulation")
+    date = from_yrdoy(inputs.yrplt)
+    if to_yrdoy(date) != inputs.yrplt:
+        raise ValueError("Supply a valid planting date as YYYYDDD")
+    last = weather.last_date
+    if last is None or last < date:
+        raise ValueError("Weather data must include the planting date")
+    s = initialize(inputs)
+    daily = []
+    while date <= last:
+        try:
+            record = weather.day(date)
+        except KeyError:
+            raise ValueError(f"Missing weather on {date}") from None
+        if record.srad is None or record.tmax is None or record.tmin is None:
+            raise ValueError(f"SRAD, TMAX and TMIN are required on {date}")
+        s.yrdoy = to_yrdoy(date)
+        doy = s.yrdoy % 1000
+        s.srad = single(record.srad)
+        s.tmax = single(record.tmax)
+        s.tmin = single(record.tmin)
+        s.dayl = daylen_real(doy, weather.lat)[0]
+        s.twilen = twilight_real(doy, weather.lat)
+        phenol(s)
+        leaf_development(s)
+        gstd = s.istage if s.leafno > 0 else 0
+        daily.append(PhenologyDay(s.yrdoy, s.istage, gstd, s.xn, s.dtt))
+        if s.mdate != -99:
+            break
+        date += timedelta(days=1)
+    return PhenologyResult(tuple(s.stgdoy), s.isdate, s.mdate, s.cropstatus, tuple(daily))
