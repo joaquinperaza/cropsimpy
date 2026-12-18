@@ -68,6 +68,15 @@ def _numbers(tokens: list[str]) -> list[float]:
     return values
 
 
+def _fixed_real(field: str, decimals: int = 0) -> float:
+    """Fortran Fw.d with blank padding and implied decimal places (IPVAR, RI_IPCROP)."""
+    value = field.replace(" ", "").replace("D", "E").replace("d", "e") or "0"
+    if "." not in value and decimals:
+        mantissa, _, exponent = value.lower().partition("e")
+        return float(f"{mantissa}e{int(exponent or 0) - decimals}")
+    return float(value)
+
+
 def read_cul(path: str | PathLike[str], cultivar_id: str) -> Cultivar:
     """Read one cultivar from a ``.CUL`` file. Raises ``KeyError`` if it is not there."""
     codes: list[str] = []
@@ -79,6 +88,10 @@ def read_cul(path: str | PathLike[str], cultivar_id: str) -> Cultivar:
             if codes[:2] == ["CSDL", "PPSEN"]:
                 # IPVAR format 800: two adjacent F6.0 values need not have a blank between.
                 values = [float(text[i : i + 6]) for i in range(0, 6 * len(codes), 6)]
+            elif codes[:3] in (["P1", "P2R", "P5"], ["P1", "P2", "P2O"]):
+                # RICER and SGCER use IPVAR format 800. A blank (even between
+                # coefficients) reads as zero and never shifts the following field.
+                values = [_fixed_real(text[i : i + 6]) for i in range(0, 6 * len(codes), 6)]
             else:
                 values = _numbers(text.split())
             return Cultivar(
@@ -160,7 +173,8 @@ def _read_eco_cropgro(lines: list[str], ecotype_id: str) -> Ecotype:
 def read_spe(path: str | PathLike[str]) -> Species:
     """Read a species file, including the growth and phenology tables of CROPGRO.
 
-    A file with header lines (``@``) has the CSCER/CSCRP layout. When a code heads more than
+    CERES-Rice uses fixed-width rows with the coefficient code in columns 10–13.
+    Other files with header lines (``@``) use CSCER/CSCRP tables. When a code heads more than
     one table, the first table is the one that counts, as in ``SPREADR``.
 
     A CROPGRO file has positional tables for plant composition and growth responses.
@@ -177,13 +191,45 @@ def read_spe(path: str | PathLike[str]) -> Species:
         species = _read_spe_cropgro(lines, "SBGRO048")
     elif any(line.upper().startswith("*CANOLA SPECIES") for line in lines):
         species = _read_spe_cropgro(lines, "CNGRO048")
+    elif any(
+        line.upper().startswith("*RICE SPECIES") or line.startswith("RI OPT") for line in lines
+    ):
+        species = _read_spe_rice(lines)
     elif not any(line.startswith("@") for line in lines):
         species = _read_spe_ceres(lines)
     else:
         species = _read_spe_cropsim(lines)
+    if not any(species.coefficients.values()):
+        raise ValueError(f"unrecognized or empty species file: {path}")
     for code, value in _read_spe_evap(lines).items():
         species.coefficients.setdefault(code, [value])
     return species
+
+
+def _read_spe_rice(lines: list[str]) -> Species:
+    """Read the acronym and value fields of Plant/CERES-Rice/RI_Ipcrop.for."""
+    # PHIN is recognized but ignored by RI_IPCROP. PHINT comes from the cultivar.
+    codes = ("SHME", "SHFC", "CO2X", "CO2Y", "RWEP", "PORM", "RWMX", "RLWR")
+    values: dict[str, list[float]] = {}
+    for number, row in enumerate(lines, 1):
+        code = row[9:13]
+        if code not in codes:
+            continue
+        try:
+            if code == "SHME":  # I5
+                values[code] = [float(int(row[15:20].replace(" ", "") or "0"))]
+            else:
+                count = 10 if code in ("CO2X", "CO2Y") else 1
+                decimals = 0 if code in ("SHFC", "CO2X") else 2
+                values[code] = [
+                    _fixed_real(row[i : i + 5], decimals) for i in range(15, 15 + count * 5, 5)
+                ]
+        except ValueError as exc:
+            raise ValueError(f"invalid {code} on line {number} of rice species file") from exc
+    missing = [key for key in codes if key not in values]
+    if missing:
+        raise ValueError(f"missing rice species coefficients: {', '.join(missing)}")
+    return Species(name="RICER048", coefficients=values)
 
 
 def _read_spe_cropgro(lines: list[str], species_name: str) -> Species:

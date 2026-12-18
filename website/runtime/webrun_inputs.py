@@ -17,6 +17,7 @@ from typing import get_args, get_origin, get_type_hints
 
 from cropsimpy.core.dates import expand_year
 from cropsimpy.io import filex, sol, wth
+from cropsimpy.io.genotype import _fixed_real
 from cropsimpy.management import Experiment
 from cropsimpy.soil import Soil, SoilLayer
 from cropsimpy.weather import Weather, WeatherDay
@@ -421,21 +422,24 @@ def _difference(left, right, path="input"):
     return path
 
 
+def _fixed_cultivar(columns):
+    """IPVAR format 800. P2R alone does not distinguish rice from sorghum."""
+    return columns[:3] in (["P1", "P2R", "P5"], ["P1", "P2", "P2O"])
+
+
 def _separated(cul, named, columns):
     """Whether a genotype table is read as whitespace-separated values.
 
-    cropsimpy.io.genotype splits CERES cultivar rows and unnamed ecotype rows
-    on blanks, so each value needs a blank before it. The other tables are read
-    by column, and adjacent values are valid there.
+    Match the SDK reader. Cultivars read by IPVAR format 800 can have
+    adjacent six-character values. Older readers still split on whitespace.
     """
-    return not named or (cul and columns[:2] != ["CSDL", "PPSEN"])
+    return not named or (cul and columns[:2] != ["CSDL", "PPSEN"] and not _fixed_cultivar(columns))
 
 
 def _genotype_table(text, extension):
     """Parse all rows once, keeping line offsets to patch only changed cells.
 
-    Match cropsimpy.io.genotype. CERES reads whitespace-separated values in
-    six-column slots. CROPGRO also accepts adjacent values and empty ECO cells.
+    Preserve fixed-width values, optional cells and the original line endings.
     """
     lines = text.splitlines(keepends=True)
     cul = extension == "CUL"
@@ -467,6 +471,7 @@ def _genotype_table(text, extension):
                 raise ValueError("Incompatible genotype tables. Use the text editor.")
             offset = start
             fields = {}
+            fixed = cul and _fixed_cultivar(columns)
             for key in columns:
                 width = 3 if cropgro and key in ("MG", "TM") else 6
                 fields[key] = slice(offset, offset + width)
@@ -502,7 +507,7 @@ def _genotype_table(text, extension):
                 value = None
             else:
                 try:
-                    value = float(cell)
+                    value = _fixed_real(cell) if fixed else float(cell)
                     if not math.isfinite(value):
                         raise ValueError
                 except ValueError:

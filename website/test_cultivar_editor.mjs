@@ -26,6 +26,16 @@ test("all bundled genotype headers have model-specific descriptions and units", 
   assert.equal(candidate("myfile.SPE"), null);
 });
 
+test("rice coefficients describe grain weight and temperature thresholds without an ECO", () => {
+  const file = readFileSync(new URL("../tests/data/inputs/RICER048.CUL", import.meta.url), "utf8");
+  const codes = file.match(/^@[^!\r\n]+/m)[0].trim().split(/\s+/).slice(4);
+  for (const code of codes) assert.notEqual(coefficientInfo(code, codes, "CUL").unit, "—", code);
+  assert.equal(coefficientInfo("G2", codes, "CUL").unit, "g/grain");
+  assert.equal(coefficientInfo("TCLDP", codes, "CUL").unit, "°C");
+  assert.equal(coefficientInfo("P2R", codes, "CUL").unit, "°C·d/h");
+  assert.equal(coefficientInfo("G2", ["P2R", "G2"], "CUL").unit, "—");
+});
+
 test("new catalogs keep the selected DSSAT type and never overwrite an existing file", async () => {
   const writes = [];
   const workspace = { freePath: name => name, exists: p => p === "old.CUL", write: p => writes.push(p) };

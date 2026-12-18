@@ -20,7 +20,11 @@ export function cultivarForm(root, { extension, codes, named, records }, ui, onC
   const optional = !cultivar && codes[0] === "MG" && codes[1] === "TM";
   const fields = [text("id", type + " ID", { required: true, empty: "" })];
   if (named) fields.push(text("name", "Name", { empty: "" }));
-  if (cultivar) fields.push(text("eco", "Ecotype ID", { empty: "" }), text("expno", "Experiment no.", { empty: "" }));
+  if (cultivar) {
+    // Rice keeps the legacy ECO# in the file but does not use an ecotype.
+    if (!codes.includes("TCLDP") || !codes.includes("TCLDF")) fields.push(text("eco", "Ecotype ID", { empty: "" }));
+    fields.push(text("expno", "Experiment no.", { empty: "" }));
+  }
   const coefficients = codes.map(code => {
     const { description, unit } = coefficientInfo(code, codes, extension);
     return { ...num(code, code, unit), description, required: !optional };

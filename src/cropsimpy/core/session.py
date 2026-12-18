@@ -87,7 +87,7 @@ from cropsimpy.weather.climate import Climate
 from cropsimpy.weather.co2 import Co2Table
 from cropsimpy.weather.weather import Weather
 
-Genotype = tuple[Cultivar, Ecotype, Species]
+Genotype = tuple[Cultivar, Ecotype | None, Species]
 # The genotype of each crop: by crop code ("MZ"), or a function of the cultivar entry
 Genotypes = Mapping[str, Genotype] | Callable[[CultivarEntry], Genotype]
 
@@ -159,7 +159,7 @@ class Session:
         climate: Climate | None = None,
         soil: Soil,
         cultivar: Cultivar | None,
-        ecotype: Ecotype | None,
+        ecotype: Ecotype | None = None,
         species: Species | None,
         co2: Co2Table | None = None,
         observed: Sequence[Mapping[str, Any]] | None = None,
@@ -349,7 +349,7 @@ def simulate_seasons(
     climate: Climate | None = None,
     soil: Soil,
     cultivar: Cultivar,
-    ecotype: Ecotype,
+    ecotype: Ecotype | None = None,
     species: Species,
     co2: Co2Table | None = None,
     outputs: Collection[str] | None = None,
@@ -430,7 +430,7 @@ def simulate_forecast(
     generated: Weather | None = None,
     soil: Soil,
     cultivar: Cultivar,
-    ecotype: Ecotype,
+    ecotype: Ecotype | None = None,
     species: Species,
     co2: Co2Table | None = None,
     outputs: Collection[str] | None = None,

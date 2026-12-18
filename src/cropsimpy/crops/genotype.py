@@ -1,7 +1,7 @@
 """Genotype coefficients: cultivar, ecotype and species.
 
 DSSAT-CSM describes a genotype at three levels, each in its own file: the cultivar (``.CUL``),
-the ecotype it belongs to (``.ECO``) and the species (``.SPE``). The coefficients differ from one
+the ecotype, when used (``.ECO``) and the species (``.SPE``). The coefficients differ from one
 crop model to the next, so the classes keep them in dictionaries keyed by DSSAT's own codes
 (``P1V``, ``PHINT``, ``PARUE``...).
 """
@@ -83,6 +83,7 @@ class Ecotype(JsonMixin):
 class Species(JsonMixin):
     """The coefficients of a species (a ``.SPE`` file).
 
+    CERES-Rice reads species and cultivar data without an ecotype file.
     Each code maps to the list of values found below it (CROPSIM family of models: CSCER) or
     beside it (CERES models: MZCER) in the file. For CROPGRO, the file layout
     determines each code and the selectors hold the names of the response functions.
@@ -94,7 +95,7 @@ class Species(JsonMixin):
 
     @classmethod
     def from_spe(cls, path: str | PathLike[str]) -> Self:
-        """Read a species file (CSCER, CSCRP, MZCER or CROPGRO soybean and canola)."""
+        """Read a species file from the CROPSIM, CERES or CROPGRO family."""
         from cropsimpy.io.genotype import read_spe
 
         return read_spe(path)

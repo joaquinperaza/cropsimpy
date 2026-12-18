@@ -310,6 +310,28 @@ class TestCultivars(unittest.TestCase):
         self.assertEqual(self.parse("soy.ECO", saved), parsed)
         self.assertIn("33.12312.345", saved)
 
+    def test_rice_cultivars_keep_adjacent_fields_and_unused_ecotype(self):
+        from cropsimpy.crops.genotype import Cultivar
+
+        name = "RICER048.CUL"
+        text = (EXAMPLES / name).read_bytes().decode("utf-8")
+        parsed = self.parse(name, text)
+        save = dict(**parsed, action="format", text=text)
+        self.assertEqual(edit(save)["text"], text)
+        rows = parsed["data"]["records"]
+        self.assertEqual(len(rows), 57)
+        row = next(r for r in rows if r["id"] == "IB0020")
+        row["coefficients"].update(P1=528.75, P2R=156.25)
+        saved = edit(save)["text"]
+        self.assertEqual(saved, text.replace(" 528.6 156.5", "528.75156.25"))
+        self.assertEqual(self.parse("renamed.cul", saved), parsed)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "renamed.cul"
+            path.write_bytes(saved.encode("utf-8"))
+            variety = Cultivar.from_cul(path, row["id"])
+            self.assertEqual(variety.eco, "IB0001")
+            self.assertEqual(variety.coefficients, row["coefficients"])
+
     def test_split_ecotype_tables_and_source_only_duplicate_ids(self):
         text = "@ECO#     P1\nAAA001    10\nBBB001    20\n@ECO#     P2\nBBB001    40\nAAA001    30\n"
         parsed = self.parse("trial.ECO", text)

@@ -5,7 +5,7 @@
 > lasting documentation; this file only guides the work.
 
 Written on 2026-12-18 against `main` at `5d712c7` (the merge of PR 13), DSSAT-CSM v4.8.6.4
-(`25c93b9`) and `dssat-csm-data` v4.8.6.0. No code is changed on this branch yet.
+(`25c93b9`) and `dssat-csm-data` v4.8.6.0. Section 11 tracks implementation progress.
 
 ## 1. Goal and definition of done
 
@@ -112,13 +112,13 @@ change.
 | Fortran routine | What it does | cropsimpy target | Status |
 | --------------- | ------------ | ---------------- | ------ |
 | `plant.for`, `CASE('RICER')` | Calls `RICE`; `XHLAI = XLAI` at `INTEGR`; hands `FLOODWAT`, `FLOODN`, `OZON7` | `crops/plant.py`: `DEFAULT_MODELS["RI"] = "RICER"`, `MODEL_CROPS["RICER"] = ("RI",)`, set-up, daily exchange and flood N | adapt |
-| `RICE` | All growth in `INTEGR`, as CERES-Maize; calls `RI_ROOTGR` only with `ISWWAT = Y`; `EDATE` by planting method; `PHEFAC` from `TRWUP/EP1` below 3.25 when there is no flood | `crops/ricer/model.py` (`Ricer`) | new |
+| `RICE` | All growth in `INTEGR`, as CERES-Maize; calls `RI_ROOTGR` at every SEASINIT and during INTEGR with `ISWWAT = Y`; `EDATE` by planting method; `PHEFAC` from `TRWUP/EP1` below 3.25 when there is no flood | `crops/ricer/model.py` (`Ricer`) | new |
 | `RI_PHENOL` | Stages 1 to 9 and 20; thermal time from soil temperature up to leaf 10, hourly beyond it outside 9–28 °C; photoperiod (`P2O`, `P2R`); panicle initiation held back by cold nights (`TCLDP`); sterility by cold (`TCLDF`) and heat (`THOT`); crop failure | `crops/ricer/phenol.py` | new |
 | `RiceInit` | `PLME` to `ITRANS`: `S` 1, `N` 2, `T` and any other code 3, `P` 4; `S` with a seedling age between 0 and 5 days becomes `P`; sowing date from the age | `crops/ricer/phenol.py` | new |
 | `RI_Stress`, `PhaseInit`, `StnameFill` | Mean stresses of a phase, counters, stage names | `crops/ricer/phenol.py` | new |
 | `RI_GROSUB`, `PlantInit` | Photosynthesis (`RUEA*PAR**RUEX`), CO2, temperature, ozone, shock; leaf, stem, tiller, panicle and grain growth by stage; grain number; grain N; senescence; hills and row spacing | `crops/ricer/grosub.py` | new |
 | `RI_TILLSUB` | Tillers and their leaf, stem and grain | `crops/ricer/tillsub.py` | new |
-| `CALCSHK` | Shock: method 1 (7 to 14 days after transplanting) or 2 (degree-days, with `CARBO = 0` while the leaf shock lasts) | `crops/ricer/transplant.py` | new |
+| `CALCSHK` | Shock: method 1 (7 to 14 days after transplanting) or 2 (degree-days, `RI_GROSUB` recomputes `CARBO` with `TSHOCK` after the call) | `crops/ricer/transplant.py` | new |
 | `TRNSPL_PHENOL`, `TRNSPL_GROSUB`, `GNURSE` | Age and biomass of the seedlings, losses at transplanting | `crops/ricer/transplant.py` | new |
 | `RI_ROOTGR` | Root depth and length density; the flood N of layer 1 counts for root growth | `crops/ricer/roots.py` | new |
 | `RI_NUPTAK` | Uptake by layer with soil temperature; uptake from the flood water; root N losses | `crops/ricer/nitrogen.py` | new |
@@ -160,7 +160,7 @@ src/cropsimpy/crops/ricer/
     roots.py         # RI_ROOTGR
     nitrogen.py      # RI_NUPTAK, RI_NFACTO
     opharv.py        # RI_OPHARV
-src/cropsimpy/crops/ceres.py   # HRes_Ceres, SenLig_Ceres and K uptake, shared with maize
+src/cropsimpy/crops/ceres/     # Shared inputs, lignin, residues and daily records
 ```
 
 ## 5. Everything CERES-Rice can use
@@ -175,7 +175,7 @@ src/cropsimpy/crops/ceres.py   # HRes_Ceres, SenLig_Ceres and K uptake, shared w
 | `PAGE` | Seedling age (`TAGE`): sowing date, thermal time, biomass and shock. A planting after day 200 adds its days past 200 to the age, as the Fortran does |
 | `PENV` | Mean temperature of the nursery (`ATEMP`) |
 | `PLWT` | Dry weight of the transplants; 0 or less uses the regression |
-| `PLRS`, `PLDP` | Row spacing and depth; a depth of 0 or less becomes 2 cm |
+| `PLRS`, `PLDP` | Row spacing and depth. IPPLNT rejects depths outside (0, 100] cm. The internal 2 cm default can apply after rounding. |
 | `PLANT` | `R`, `A` and `F`, with the branch for puddled fields |
 
 ### 5.2 Management and environment
@@ -229,8 +229,8 @@ With `FNAME = Y`, as in the seasonal example, the files take the name of the exp
 
 Found while reading; each needs a comment naming the Fortran, and most need a test:
 
-- `PHEFAC` slows development only when the field has bunds. The Fortran comment says the
-  opposite ("drought stress applies only to upland rice").
+- With bunds, `PHEFAC` reduces thermal time in stages 1–3. In stages 4–5 stress can
+  accelerate development when `PHEFAC < 0.5`. Check the unbunded control separately.
 - `RI_GROSUB` calls `MZ_KUPTAK`, not `RI_KUPTAK`, in `INTEGR`.
 - `SLFK = (1 - FSLFP) + FSLFK*KSTRES` uses the P coefficient in the K factor.
 - `RTWT` is updated twice a day (`RTWT + 0.5*GRORT - 0.005*RTWT`), before and after the N
@@ -258,9 +258,9 @@ Found while reading; each needs a comment naming the Fortran, and most need a te
 
 ### 5.6 Code DSSAT-CSM does not reach
 
-`IPSIM` stops a rice run with `PHOSP` or `POTAS` other than `N` (cropsimpy already raises
-`ValueError`, but names the crop `RI` where DSSAT writes `Rice`: add it to `_CROP_NAMES`). The
-code is still there: `P_Ceres` calls with rice's
+With `WATER = N`, `IPSIM` disables phosphorus before validating the model. It rejects
+active phosphorus for rice and rejects potassium even without a water balance.
+The routines for further testing include `P_Ceres` calls with rice's
 tissue pools, `KSTRES` and `PSTRES` in growth, senescence and tillering. `RICER048.SPE` has no
 `*PHOSPHORUS` section either.
 
@@ -349,7 +349,7 @@ dscsm048 RICER048 A DTSP8502.RIX     # the whole experiment, one session
 | M3 | All seven experiments, `A` mode | None | The 69 treatments: daily files and `Summary.OUT` |
 | M3 | `DTSP8502` 4, `IRPI8001` 5 | `PLME` `N` and `P` with N | N in the nursery |
 | M4 | `DTSP8502` 4 | Output switches, `FMOPT = C`, `FROPT = 5`, `FNAME = Y`, no FileA | Which files are written, and their format |
-| M5 | `DTSP8502` 4 | `PLANT` `A` and `F`, flood before and after the window | Planting 5 days after puddling |
+| M5 | `DTSP8502` 4 | Set `PFRST=85246`, `PLAST=85253`. A separate test supplies flood above 25 mm. | A leaves PDAT missing without flood. F plants on 1985253. Check the five-day puddling interval with flood. |
 | M5 | `IRPI8001` 5 | `IRRIG = A`, other `EVAPO` methods (Meyer's with rice albedo), every `HARVS` | Upland management |
 | M5 | `DTSP8502` 4 | `MESOM = P`, `MEGHG = 1`, `NSWIT` values, residues, tillage | Flooded soil methods |
 | M5 | `DTSP8502` 4 | `DISES = O`, `OZON7` in the weather, `FOZ1` and `SFOZ1` above 0 | Ozone, as `ufga8201_ozone_trt4` for maize |
@@ -362,9 +362,9 @@ The weather, soil and FileA and FileT of each experiment come from `dssat-csm-da
 
 ## 8. Validation criteria
 
-- Every day and every column of every daily file, and every value of the one-line files, at the
-  precision DSSAT printed (`tests/conftest.py`: half a unit of the last printed digit). Dates,
-  identifiers and missing values exactly; messages and `OVERVIEW.OUT` text exactly.
+- Compare the printed values of every daily and summary column exactly, including missing
+  values, text and overflow markers. Pin the reference build. In UAFD7465 run 1161 the
+  image prints 8804 kg/ha while a local build prints 8803. The general tolerance hides this.
 - The files of the soil, flood, methane and balances of the same run are compared too: an error
   in the crop often shows there first.
 - No loosened tolerance. Find the first day and variable that differ. A difference that cannot
@@ -391,10 +391,8 @@ The weather, soil and FileA and FileT of each experiment come from `dssat-csm-da
   uses (`PLME`, `PAGE`, `PENV`, `PLPH`) with their units; the flood operations `IR006` to
   `IR011`. An input template for a flooded transplanted field, with puddling and bunds, because
   an incomplete one stops the run.
-- **Cultivar Editor** (`cultivar-coefficients.js`): a `rice` table for the 14 coefficients, with
-  the definitions and ranges of the header of `RICER048.CUL`, chosen when the columns include
-  `P2R` or `TCLDP`. Today rice falls through to "Model-specific coefficient". The editor must
-  work without an ecotype tab.
+- **Cultivar Editor** uses `TCLDP` and `TCLDF` to distinguish the 14 rice coefficients
+  from those of sorghum, which also uses `P2R`. Rice works without an ecotype tab.
 - **`docs/web-ide.md`**: the rice examples.
 
 ## 10. Risks and open questions
@@ -427,13 +425,17 @@ The weather, soil and FileA and FileT of each experiment come from `dssat-csm-da
 
 | Milestone | State | PR |
 | --------- | ----- | -- |
-| M0 Groundwork | not started | |
-| M1 Potential production | not started | |
-| M2 Water, upland and flooded | not started | |
+| M0 Groundwork | in progress | Model selection, REAL arithmetic, genotype input, shared CERES utilities and editor. All 69 experiment and 52 seasonal treatment definitions initialize. |
+| M1 Potential production | in progress | Establishment, transplanting and development through harvest. Six cycles, 618 days checked in `tests/data/ricer_establishment`. Growth, tillering and yield remain open. |
+| M2 Water, upland and flooded | in progress | Stress factors and shock methods tested using externally supplied soil and growth states. Root and soil coupling remains open. |
 | M3 Nitrogen, upland and flooded | not started | |
 | M4 Outputs | not started | |
-| M5 Management, methods and environment | not started | |
+| M5 Management, methods and environment | in progress | Automatic planting and puddling timing tested separately. |
 | M6 Run modes | not started | |
 | M7 Unreached code and closure | not started | |
 
 Open `NotImplementedError` on rice paths: none yet (no code).
+
+See `tests/test_ricer_development.py` for the daily calculation. It reads treatment 4 of
+`DTSP8502.RIX` and `DTSP8501.WTH`. The test supplies daily growth and soil variables from
+DSSAT. Until those processes are coupled, `simulate` raises `NotImplementedError` for rice.

@@ -67,6 +67,21 @@ const ozone = {
 
 // The MZCER048 file spells P2O with a zero. The model accepts both spellings.
 const dayLength = ["Day length above which development can slow", "h"];
+const rice = {
+  P1: ["Emergence to the end of the juvenile phase, base 9 °C", thermalTime],
+  P2R: ["Delay in panicle initiation per hour above P2O", "°C·d/h"],
+  P5: ["Start of grain filling to maturity, base 9 °C", thermalTime],
+  P2O: dayLength,
+  G1: ["Potential spikelets per gram of main culm dry matter at anthesis", "spikelets/g"],
+  G2: ["Single grain weight under optimum conditions", "g/grain"],
+  G3: ["Tillering relative to IR64 under optimum conditions", "factor"],
+  PHINT: phint,
+  THOT: ["Temperature above which heat increases spikelet sterility", "°C"],
+  TCLDP: ["Temperature below which cold delays panicle initiation", "°C"],
+  TCLDF: ["Temperature below which cold increases spikelet sterility", "°C"],
+  ...ozone,
+};
+
 const maizeEco = {
   TBASE: ["Base temperature for development", "°C"],
   TOPT: ["Optimum temperature for vegetative development", "°C"],
@@ -137,6 +152,7 @@ export function coefficientInfo(code, codes, extension) {
   if (extension === "CUL") {
     if (has("P1V") || has("P1D")) definitions = smallGrain;
     else if (has("CSDL") || has("PPSEN")) definitions = cropgro;
+    else if (has("TCLDP") && has("TCLDF")) definitions = rice;
     else if (has("P1") && has("P2") && has("G2")) definitions = maize;
   } else if (extension === "ECO") {
     if (has("P2FR1") || has("VEFF")) definitions = smallGrainEco;

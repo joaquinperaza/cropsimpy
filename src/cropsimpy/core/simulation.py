@@ -247,7 +247,7 @@ def simulate(
     weather: Weather | None = None,
     soil: Soil,
     cultivar: Cultivar,
-    ecotype: Ecotype,
+    ecotype: Ecotype | None = None,
     species: Species,
     co2: Co2Table | None = None,
     path_t: str | Path | None = None,
@@ -263,6 +263,9 @@ def simulate(
     The experiment says what was done: planting, fertilizer, irrigation and the simulation
     options. The weather, the soil and the genotype are given as objects, so any of them can be
     changed before the run.
+
+    Rice has no ecotype file. Its establishment routines are available in
+    ``cropsimpy.crops.ricer``. Full-season rice runs raise ``NotImplementedError``.
 
     With the phosphorus model (simulation option ``PHOSP = Y``) the soil needs its extractable
     P, from the soil file or from the soil analysis of the experiment; with ``PHOSP = H`` the
@@ -486,7 +489,7 @@ def model_name(crop: str, smodel: str | None) -> str:
         # A fallow: the model that the simulation controls name, or CROPGRO, with which IPSIM
         # associates a fallow
         return f"{smodel.strip()[:5]}048" if smodel and smodel.strip() else "CRGRO048"
-    return f"{crop_model(crop, smodel)}048"
+    return f"{crop_model(crop, smodel, warn=False)}048"
 
 
 def _switches(
@@ -565,7 +568,7 @@ class Land:
         weather: Weather | None = None,
         soil: Soil,
         cultivar: Cultivar,
-        ecotype: Ecotype,
+        ecotype: Ecotype | None = None,
         species: Species,
         co2: Co2Table | None = None,
         path_t: str | Path | None = None,
@@ -681,6 +684,12 @@ class Land:
         if iswwat == "N":
             iswpho = "N"
         _check_phosphorus_potassium(iswpho, iswpot, model, crop_code)
+        if ecotype is None and model != "RICER" and not fallow:
+            raise ValueError(f"{model} requires an ecotype")
+        if model in ("RICER",) and not fallow:
+            raise NotImplementedError(
+                f"{model} growth is not yet implemented for full-season simulations"
+            )
         if iswpho == "H" and hedley is None and iswnit == "Y":
             from cropsimpy.io.hedley import read_hedley
 
@@ -943,7 +952,7 @@ class Land:
             # initialization does not set again (see `_carry_over`).
             self._carry_over(previous, carry)
         self._prior_omplace = previous.omplace if previous is not None else None
-        self._init_management()
+        self._init_management(previous.autplt.pudltime if previous is not None else 0)
         self.yrend = -99  # Last day of the season, once it is known
         # What CER_Output (CSCER) keeps from one run of the session to the next
         self.cer_memory = getattr(previous, "cer_memory", None) or CerOutputMemory()
@@ -964,7 +973,7 @@ class Land:
         self.wvars: WeatherVars = self.weathr.vars
         self._zeros1 = [0.0] * (NL + 1)
 
-    def _init_management(self) -> None:
+    def _init_management(self, pudltime: int) -> None:
         """Read the management of the season (``MGMTOPS``, ``INIT``).
 
         DSSAT-CSM's management modules read their inputs every season, check them against the
@@ -1004,7 +1013,15 @@ class Land:
             if (controls.general.start or "").upper() == "E":
                 pdate = planting.edate  # IPEXP: the crop is planted on its emergence date
             reported = to_yrdoy(pdate) if pdate is not None else -99
-        self.autplt = AutPlt(controls.planting, iplti, crop_code, reported, yrsim)
+        self.autplt = AutPlt(
+            controls.planting,
+            iplti,
+            crop_code,
+            reported,
+            yrsim,
+            plme=planting.plme if planting else None,
+            pudltime=pudltime,
+        )
         self.autplt.move_dates(control)
         self.yrplt = self.autplt.yrplt
         if self.yrplt < self.yrsim and not self.fallow and iplti not in ("A", "F"):
@@ -1311,7 +1328,7 @@ class Land:
         self.yrdoy = to_yrdoy(self.day)
         self.das = 0
         self.ended = False
-        self._init_management()
+        self._init_management(self.autplt.pudltime)
         self.yrend = -99
         old = self.plant
         if isinstance(self.soilorg, Century):
@@ -1495,7 +1512,14 @@ class Land:
         if self.autplt.iplti in ("A", "F") and not self.fallow:
             s = self.soilprop
             self.yrplt = self.autplt.rate(
-                yrdoy, self.iswwat, s.dlayr, s.dul, s.ll, spam.st, watbal.sw
+                yrdoy,
+                self.iswwat,
+                s.dlayr,
+                s.dul,
+                s.ll,
+                spam.st,
+                watbal.sw,
+                flood=self.floodwat.flood,
             )
             plant.set_yrplt(self.yrplt)
             if self.autplt.mdate == yrdoy:
@@ -2233,7 +2257,7 @@ def _check_water_options(meevp: str, mesom: str) -> None:
 _P_MODELS = ("CRGRO", "MZCER", "SGCER")
 _P_CROPS = ("SB", "FA", "MZ", "PN", "SG", "TM", "GB")
 _K_MODELS = ("MZCER", "RICER")
-_CROP_NAMES = {"MZ": "Maize", "WH": "Wheat", "BA": "Barley", "FA": "Fallow"}
+_CROP_NAMES = {"MZ": "Maize", "WH": "Wheat", "BA": "Barley", "FA": "Fallow", "RI": "Rice"}
 
 
 def _check_phosphorus_potassium(iswpho: str, iswpot: str, model: str, crop: str) -> None:
