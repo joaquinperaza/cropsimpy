@@ -135,6 +135,10 @@ class PlantSetup:
     # The outputs of the plant P model (cropsimpy.crops.plantp.OpPlantP), if asked for
     plantp_outputs: OpPlantP | None = None
     runinit_yrdoy: int | None = None  # CSCER reads YEARDOY at RUNINIT
+    # The run, for the dates of the pest observations of FileT (IPPROG)
+    multi: int = 1  # Season of a seasonal run, from 1 (MULTI)
+    rnmode: str = "B"  # Run mode (RNMODE)
+    yrdif: int = 0  # Years between the experiment and a run of a sequence (YRDIF)
 
 
 @dataclass
@@ -393,6 +397,9 @@ class Plant:
                     plantp_outputs=setup.plantp_outputs,
                     path_t=setup.path_t,
                     treatment_number=setup.treatment_number,
+                    multi=setup.multi,
+                    rnmode=setup.rnmode,
+                    yrdif=setup.yrdif,
                 ),
                 self._mzcer_layers(),
             )

@@ -111,7 +111,14 @@ class Mzcer:
         self.update_soil(soil)
         self.pest = None
         if inputs.iswdis == "Y":
-            self.pest = MaizePest(inputs.path_t, inputs.treatment_number, s)
+            self.pest = MaizePest(
+                inputs.path_t,
+                inputs.treatment_number,
+                s,
+                multi=inputs.multi,
+                rnmode=inputs.rnmode,
+                yrdif=inputs.yrdif,
+            )
         # The plant phosphorus model (P_Ceres), with the root zone that it shares with the soil
         rootsoilvol = inputs.rootsoilvol if inputs.rootsoilvol is not None else RootSoilVol()
         s.pceres = PCeres(rootsoilvol, inputs.species, inputs.plantp_outputs)

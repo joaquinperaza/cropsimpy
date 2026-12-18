@@ -1,24 +1,40 @@
-"""Cumulative leaf and stem damage from the soybean FileT observations.
+"""Pest and disease damage of a CROPGRO crop: the calls of ``PEST`` in ``CROPGRO``.
 
-Fortran sources: `Plant/Generic-Pest/PEST.for`, `IPPARM.for`, `IPPROG.for`, `LINDM.for`,
-`PESTCP.for`, `VEGDM.for` and `OPPEST.for`. These are the type 2 coupling points of
-`SBGRO048.PST`. The soybean experiments use CEW6 (corn earworm) and PCLA (defoliation).
+Fortran sources: ``Plant/CROPGRO/CROPGRO.for`` (the calls of ``PEST`` and what they pass) and
+``Plant/Generic-Pest`` (`cropsimpy.crops.pest`, which holds the routines themselves).
+
+CROPGRO calls ``PEST`` with its own variables, so the state of the crop is the argument list:
+the generic module reads the canopy, the roots and the cohorts of seeds and shells from it and
+leaves there the damage that the other routines of CROPGRO take: ``GROW`` the losses of leaf,
+stem, root, shell and seed mass, of diseased leaf area and of plants (``WLIDOT``, ``WSIDOT``,
+``WRIDOT``, ``WSHIDT``, ``SWIDOT``, ``DISLA``, ``NPLTD``, ``PPLTD``), ``PODS`` and ``DEMAND``
+the seeds eaten out of their shells (``SDDES``), ``CROPGRO`` itself the loss of assimilate
+(``ASMDOT``), the leaf photosynthesis of ``ETPHOT`` the diseased leaf area (``PDLA``,
+``BETALS``). ``PEST`` itself lowers the root length density (``RLV``), the seeds and shells of
+each cohort (``WTSD``, ``SDNO``, ``WTSHE``, ``SHELN``) and the number of nodes (``VSTAGE``).
+
+Any CROPGRO crop has pests as soon as its pest coefficient file exists: ``PNGRO048.PST`` for
+peanut, and so on (`cropsimpy.crops.pest.pest_file`). DSSAT-CSM has no such file for canola
+and stops when pests are asked for; so does cropsimpy.
 """
 
 from os import PathLike
+from pathlib import Path
+from typing import Any
 
-from cropsimpy.core.dates import timdif, yr_doy
-from cropsimpy.core.fortran import nint, single
-from cropsimpy.crops.pest import ipprog
+from cropsimpy.crops import pest as generic
+from cropsimpy.crops.pest import pest_file
 
-from .state import NCOHORTS, State
+from .state import State
 
 
-class Pest:
-    """Observed cumulative damage to the soybean canopy in one growing season.
+class Pest(generic.Pest):
+    """The pests of one season of a CROPGRO crop.
 
-    The dates in FileT are converted to days after planting. Call `rate` once per
-    day from planting, followed by `integrate` on days when the plant is growing.
+    Call `seasinit` once, `rate` once per day from planting, after the phenology, and
+    `integrate` where CROPGRO integrates the pests, after the maintenance respiration.
+    ``stages`` is where the phenology keeps the number of nodes (``VSTAGE``), which pests may
+    lower: CROPGRO and ``PHENOL`` share that variable.
     """
 
     def __init__(
@@ -28,103 +44,33 @@ class Pest:
         yrplt: int,
         *,
         path_p: str | PathLike[str] | None = None,
+        crop: str = "SB",
+        model: str = "CRGRO",
+        multi: int = 1,
+        rnmode: str = "B",
+        yrdif: int = 0,
+        stages: Any = None,
     ) -> None:
-        if path_t is None:
-            raise ValueError("soybean pest simulation requires a FileT (.SBT) observation file")
-        self.yrplt = yrplt
-        self.curves = ipprog(path_t, treatment_number, yrplt, "SBGRO048.PST", path_p)
-        for curve in self.curves:
-            for pctid, pcpid, _ in curve.points:
-                if pctid != 2 or pcpid not in ("LAD", "LMD", "SMD"):
-                    raise NotImplementedError(f"soybean pest (type {pctid}, {pcpid})")
-        self.pclmt = self.pcstmd = 0.0
-        self.clsen = self.clfrz = 0.0
-        self.clai = self.clfm = self.cstem = 0.0
-        self.laidot = 0.0
+        if path_p is None:
+            path_p = pest_file(crop, model, Path(path_t).parent if path_t is not None else None)
+        super().__init__(
+            path_p, path_t, treatment_number, yrplt, multi=multi, rnmode=rnmode, yrdif=yrdif
+        )
+        self.stages = stages
 
-    @staticmethod
-    def seasinit(s: State) -> None:
-        """Initialize damage variables shared with CROPGRO, also when pests are disabled."""
-        s.asmdot = s.disla = s.npltd = s.ppltd = 0.0
-        s.wlidot = s.wridot = s.wsidot = 0.0
-        s.swidot = s.wshidt = s.sdidot = 0.0
-        s.sddes = [0.0] * (NCOHORTS + 1)
-
-    def rate(self, s: State) -> None:
-        """Compute today's additional loss after senescence and freezing (PESTCP and VEGDM)."""
-        if not self.curves:
-            return
-        dap = max(0, timdif(self.yrplt, s.yrdoy))
-        self.pclmt = self.pcstmd = 0.0
-        for curve in self.curves:
-            pl = curve.lindm(dap)
-            for _, pcpid, pdcf1 in curve.points:
-                dam = single(pl * pdcf1)
-                if pcpid in ("LMD", "LAD"):
-                    self.pclmt = single(self.pclmt + dam)
-                if pcpid == "SMD":
-                    self.pcstmd = single(self.pcstmd + dam)
-
-        # SEEDDM and ROOTDM have no seed, shell or root damage for these coupling points.
-        s.swidot = s.wshidt = s.wridot = 0.0
-        s.wsidot = s.wlidot = s.disla = self.laidot = 0.0
-        if self.pcstmd > 0.0:
-            dstem = single(s.csw * single(1.0 - single(self.pcstmd / 100.0)))
-            sdam = single(single(s.stmwt - s.ssdot) - dstem)
-            s.wsidot = min(max(0.0, sdam), s.stmwt)
-        if self.pclmt >= single(0.0001):
-            pwtlf = single(s.clw * single(1.0 - single(self.pclmt / 100.0)))
-            ldam = single(single(single(s.wtlf - s.sldot) - s.wlfdot) - pwtlf)
-            if ldam > 0.0:
-                s.wlidot = ldam
-                self.laidot = single(single(ldam * s.sla) / 10000.0)
+    def seasinit(self, s: State) -> None:
+        """Read the FileT of the season and zero the damage."""
+        # IPPEST reads PHTHRS8 from the cultivar line, where IPPHENOL reads PHTHRS(8).
+        self.phthrs8 = s.phthrs[8]
+        super().seasinit(s)
 
     def integrate(self, s: State) -> None:
-        """Update accumulated losses. GROW subtracts the daily rates from plant mass."""
-        if not self.curves:
-            return
-        s.asmdot = 0.0
-        if s.sldot > 0.0:
-            self.clsen = single(self.clsen + s.sldot)
-        if s.wlfdot > 0.0:
-            self.clfrz = single(self.clfrz + s.wlfdot)
-        self.clfm = single(self.clfm + s.wlidot)
-        self.clai = single(self.clai + self.laidot)
-        self.cstem = single(self.cstem + s.wsidot)
-        s.vstage = max(0.0, s.vstage)
+        """Integrate the damage. ``GROW`` subtracts the daily rates from the plant mass."""
+        self.integr(s)
+        if self.stages is not None:
+            # VSTAGES adds tomorrow's nodes to the number that the pests left.
+            self.stages.vstage = s.vstage
 
-    def output(self, s: State) -> dict[str, float]:
-        """Return OPPEST output codes for a reporting day, converting mass to kg/ha."""
-        year, doy = yr_doy(s.yrdoy)
-        return {
-            "YEAR": year,
-            "DOY": doy,
-            "DAS": s.das,
-            "DAP": max(0, timdif(self.yrplt, s.yrdoy)),
-            "DLA": nint(s.disla),
-            "DLA%": 0.0,
-            "DLAI": self.laidot,
-            "DLFM": nint(single(s.wlidot * 10.0)),
-            "DSTM": nint(single(s.wsidot * 10.0)),
-            "DSDM": nint(single(s.swidot * 10.0)),
-            "DSD#": 0.0,
-            "DSHM": single(s.wshidt * 10.0),
-            "DSH#": 0.0,
-            "DRTM": single(s.wridot * 10.0),
-            "DRLV": 0.0,
-            "DRLF": 0.0,
-            "DASM": s.asmdot,
-            "DPO%": s.ppltd,
-            "CLAI": self.clai,
-            "CLFM": nint(single(self.clfm * 10.0)),
-            "CSTM": nint(single(self.cstem * 10.0)),
-            "CSDM": 0.0,
-            "CSD#": 0.0,
-            "CSHM": 0.0,
-            "CSH#": 0.0,
-            "CRTM": 0.0,
-            "CRLV": 0.0,
-            "CRLF": 0.0,
-            "CASM": 0.0,
-            "CPO%": 0.0,
-        }
+    def output(self, s: State, yrdoy: int | None = None, das: int | None = None) -> dict:
+        """Return the line of ``Pest.OUT`` of a day, by default the day of the state."""
+        return super().output(s, s.yrdoy if yrdoy is None else yrdoy, s.das if das is None else das)
