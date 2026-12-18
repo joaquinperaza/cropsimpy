@@ -489,7 +489,10 @@ class Spam:
             "DAS": das,
             "KCAA": _ieee_ratio(self.et, refet),
             "KBSA": _ieee_ratio(self.ep, refet),
-            "KEAA": _ieee_ratio(self.es + self.em + self.ef, refet),
+            # (ES+EM+EF)/REFET: the sum is REAL before the division
+            "KEAA": _ieee_ratio(
+                rounded(rounded(rounded(self.es) + rounded(self.em)) + rounded(self.ef)), refet
+            ),
             "TRWUD": self.trwu,
             "TWUPD": self.trwup,
             "ES": es,

@@ -137,6 +137,26 @@ def variant(reference: Path, name: str, crop: str) -> None:
     pack(experiments, target / "reports.zip", NUMERIC)
 
 
+def csv_variant(reference: Path, name: str, crop: str) -> None:
+    """Store a run with ``FMOPT = C`` (``crgro_csv/<name>``): see the README.
+
+    ``reference`` is the folder in which DSSAT ran one experiment: its files, ``OUTPUT.LST``
+    and every comma-separated file that DSSAT wrote (``csv.zip``).
+    """
+    target = DATA / "crgro_csv" / name
+    shutil.rmtree(target, ignore_errors=True)
+    target.mkdir(parents=True)
+    (filex,) = sorted(reference.glob(f"*.{crop}X"))
+    for suffix in "XAT":
+        source = filex.with_suffix(f".{crop}{suffix}")
+        if source.is_file():
+            shutil.copyfile(source, target / source.name)
+    shutil.copyfile(reference / "OUTPUT.LST", target / "OUTPUT.LST")
+    with ZipFile(target / "csv.zip", "x", compression=ZIP_LZMA) as archive:
+        for report in sorted(reference.glob("*.csv")):
+            archive.writestr(ZipInfo(report.name), report.read_bytes(), compress_type=ZIP_LZMA)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reference", type=Path)
@@ -144,9 +164,13 @@ if __name__ == "__main__":
     parser.add_argument("genotype", type=Path, nargs="?")
     parser.add_argument("--crops", nargs="+")
     parser.add_argument("--variant", nargs=2, metavar=("NAME", "CROP"))
+    parser.add_argument("--csv", nargs=2, metavar=("NAME", "CROP"))
     args = parser.parse_args()
     if args.variant:
         variant(args.reference, *args.variant)
+        raise SystemExit
+    if args.csv:
+        csv_variant(args.reference, *args.csv)
         raise SystemExit
     crops = args.crops or sorted(
         p.name for p in args.reference.iterdir() if p.is_dir() and p.name not in ("SB", "CN")

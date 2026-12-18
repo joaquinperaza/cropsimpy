@@ -1892,6 +1892,11 @@ class Land:
                 result.daily.append(growth)
                 if self.plant.crgro is not None:
                     result.plant_c.append(self.plant.crgro.plant_c)
+                    if self.csv:
+                        # CsvOut_crgro: what plantgro.csv has and PlantGro.OUT does not
+                        result.csv_values.setdefault("plantgro.csv", []).append(
+                            self.plant.crgro.csv_growth
+                        )
             if self.plant.crgro is not None and self.plant.crgro.fresh_output:
                 result.fresh_weight.append(self.plant.crgro.fresh_output)
             # CERES-Maize writes PlantN.OUT, full of zeros, without a nitrogen balance too.
@@ -1938,6 +1943,9 @@ class Land:
         """
         run = {
             "EXPNAME": self._inputs[0].name[:8],
+            # CONTROL % TRTNUM, which the daily lines have: the position of the treatment
+            # in the experiment in modes A and I, not its number (cropsimpy.core.session)
+            "TRTNUM": self.control.trtnum,
             "NLAYR": self.soilprop.nlayr,
             "FROP": self.frop,
         }
@@ -1949,7 +1957,7 @@ class Land:
         result.csv_values["run"] = run
         if self.wants("summary.csv"):
             values = dict(result.summary.values)
-            mz = self.plant.mzcer
+            mz = self.plant.mzcer or self.plant.crgro
             if mz is not None:
                 # OPSTRESS: the productivities as it sends them, and the environment of the
                 # season as OPSUM takes it from ESData

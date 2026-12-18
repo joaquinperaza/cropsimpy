@@ -14,7 +14,6 @@ from conftest import DATA, INPUTS
 from reference.validate_soybean import Inputs, open_reports, validate
 
 from cropsimpy.core.session import Session
-from cropsimpy.io.csvout import write_csv
 from cropsimpy.management import Experiment
 
 CASES = DATA / "crgro_options"
@@ -78,13 +77,6 @@ def _soybean(outputs, **changes):
     inputs.start_experiment(filex)
     inputs.session = Session("A", outputs=outputs)
     return inputs.run(experiment, 1)
-
-
-def test_comma_separated_crop_files_of_cropgro_stop():
-    """OPGROW's plantgro.csv, plantn.csv and plantc.csv (FMOPT = C) are not ported."""
-    result = _soybean({"PlantGro.OUT", "Summary.OUT", "plantgro.csv"})
-    with pytest.raises(NotImplementedError, match="comma-separated"):
-        write_csv(result, "plantgro.csv")
 
 
 def test_ozone_with_leaf_photosynthesis_stops():
