@@ -278,6 +278,10 @@ def simulate(
     output files to produce (see `cropsimpy.core.outputs`); by default, those of
     `cropsimpy.core.outputs.default_outputs`.
 
+    With ``DISES = Y``, ``path_t`` can supply the pest observations instead of the FileT
+    beside the FileX. The crop model looks for its .PST coefficients beside the FileX,
+    then beside the FileT, then in the package.
+
     The simulation option ``WTHER`` says where the weather comes from: ``M`` and ``G`` read it
     from ``weather`` (a `Weather`, from a ``.WTH`` or a ``.WTG`` file), ``W`` and ``S`` generate
     it from ``climate`` (a `Climate`, from a ``.CLI`` file; see `cropsimpy.weather.wgen`). The
@@ -667,6 +671,8 @@ class Land:
             self.mulch_warned = getattr(previous, "mulch_warned", False)
         # OM_Place's notes on the default N and P of residues, once a session (see OmPlace)
         self.residue_note = getattr(previous, "residue_note", False)
+        # The pest codes that PEST keeps from the last pest file read in the session (PID)
+        self.pest_pid = getattr(previous, "pest_pid", None)
         self.residue_p_note = getattr(previous, "residue_p_note", False)
         # The phosphorus and potassium switches (IPSIM): in capitals. A switch the experiment
         # does not give (None) is N here; without the water balance there is no phosphorus.
@@ -739,11 +745,15 @@ class Land:
                 "which has no !*PHOT section: DSSAT-CSM stops with a floating point exception "
                 "(a power of a negative number in LFANGD)"
             )
-        # Pest and disease option (IPSIM): in capitals. Y calls the pest module; O asks
-        # CERES-Maize for the damage of ozone, which the other crop models ignore.
+        # Pest and disease option (IPSIM): in capitals. Y calls the generic pest module in
+        # CERES-Maize and in CROPGRO, whatever the crop: it needs the pest coefficient file of
+        # the crop model and the FileT of the experiment (`cropsimpy.crops.pest`), also in a
+        # fallow, for which CROPGRO reads the FileT and does nothing else. O asks CERES-Maize
+        # and CROPGRO for the damage of ozone.
+        # CERES-Wheat and Barley (CSCER) take Y and simulate no damage: CSCER.for ends with
+        # `cswdis = 'N'` and its call of Disease is commented out. Only OVERVIEW.OUT shows the
+        # option (PESTS :Y).
         iswdis = (options.dises or "N").upper()
-        if iswdis == "Y" and crop_code not in ("SB", "MZ"):
-            raise NotImplementedError("pests and diseases (DISES) require maize or soybean")
 
         field_ = experiment.field(trt.fl)
         initial = experiment.initial_condition(trt.ic)
@@ -1076,6 +1086,30 @@ class Land:
             run=control.run,
         )
 
+    def _seasinit_multi(self) -> int:
+        """Return the season number that the crop model sees in its ``SEASINIT`` (``MULTI``).
+
+        The crop of the first season is created while the run starts (``RUNINIT``), when CSM
+        has ``MULTI`` at zero; CSM sets it to one before ``SEASINIT``, but for the members of
+        a forecast ensemble (mode ``Y`` with several years), which keep the zero. IPPROG moves
+        the dates of the pest observations by ``MULTI - 1`` years.
+        """
+        control = self.control
+        if control.multi == 0 and not (control.rnmode == "Y" and control.nyrs > 1):
+            return 1
+        return control.multi
+
+    def _pest(self):
+        """Return the pest module of the crop model, if the crop has one this season."""
+        plant = getattr(self, "plant", None)
+        if plant is None:
+            return None
+        if plant.mzcer is not None:
+            return plant.mzcer.pest
+        if plant.crgro is not None:
+            return plant.crgro.state.pest
+        return None
+
     def _init_plant(self) -> None:
         """Create the crop model of the season (``PLANT``, ``RUNINIT`` and ``SEASINIT``)."""
         experiment, trt, controls, cultivar, ecotype, species = self._inputs
@@ -1085,7 +1119,25 @@ class Land:
         path_t = self.path_t
         source = getattr(experiment, "_source_path", None)
         if self.iswdis == "Y" and path_t is None and source is not None:
-            path_t = source.with_suffix(f".{self.crop_code}T")
+            from cropsimpy.crops.pest import observation_file
+
+            path_t = observation_file(source, self.crop_code)
+        if self.iswdis == "Y" and self.fallow and self.model == "CRGRO":
+            # CROPGRO starts the pest module of a fallow too: IPPROG stops DSSAT-CSM if there
+            # is no FileT, and otherwise finds no pest in it, because no pest file was read
+            # (it warns "No valid pest types found in T file"). After a crop with pests in the
+            # same session PEST still has the pests of that crop, and IPPROG compares the
+            # headers with them: no warning if one matches. A fallow has no crop to damage.
+            from cropsimpy.crops.pest import MAXPEST, ipprog
+
+            pid = self.pest_pid if self.pest_pid is not None else ["     "] * (MAXPEST + 1)
+
+            if path_t is None or not Path(path_t).is_file():
+                raise ValueError(
+                    "pests and diseases (DISES = Y) in a fallow: DSSAT-CSM stops when it "
+                    "cannot open the FileT of the experiment (IPPROG)"
+                )
+            ipprog(path_t, pid, self.yrplt, trt.n)
         mepho = "C"
         if self.model == "CRGRO" and not self.fallow:
             mepho = (controls.methods.photo or "L").upper()
@@ -1125,7 +1177,11 @@ class Land:
                 initial=experiment.initial_condition(trt.ic),
                 latitude=self.latitude,
                 path_t=Path(path_t) if path_t is not None else None,
+                experiment_dir=source.parent if source is not None else None,
                 treatment_number=trt.n,
+                multi=self._seasinit_multi(),
+                rnmode=self.control.rnmode,
+                yrdif=self.control.yrdif,
                 frop=self.frop,
                 harvfrac=self.authar.harvfrac,
                 automatic_planting=controls.planting,
@@ -1146,6 +1202,9 @@ class Land:
             # HRes_Ceres leaves residues to the next crop only in a sequence
             self.plant.mzcer.rnmode = self.control.rnmode
         self.crop = self.plant.cscer or self.plant.mzcer or self.plant.crgro
+        pest = self._pest()
+        if pest is not None:
+            self.pest_pid = pest.pid
         self.etphot = None
         if self.plant.crgro is not None and mepho == "L":
             from cropsimpy.crops.crgro.inputs import planting_inputs
@@ -1318,6 +1377,11 @@ class Land:
         # sequence: the runs of a sequence are one block of daily records.
         first_record = self.control.rnmode != "Q" or self.control.run == 1
         self.soildyn.seasinit(self.till.tillvals.ntil, self.iswtil, carry)
+        pest = self._pest()
+        if pest is not None:
+            # ROOTDM adds up the depth of the profile in its SEASINIT, after SOILDYN set the
+            # layers again: not the layers that tillage left in the season before.
+            pest.profile(self.soilprop.nlayr, self.soilprop.dlayr)
         if self.soilorg is not None:
             if self.century is not None:
                 self.century.seasinit(self.mulch, self.yrsim)
@@ -1779,23 +1843,20 @@ class Land:
         if self.floodwat.nbund > 0 and self.iswwat == "Y" and every:
             # PADDY_MGMT and OpFlood: FloodW.OUT
             result.flood.append(self._flood_record())
-        # Generic-Pest starts on the first day, including days before planting.
-        if (
-            self.plant.mzcer is not None
-            and self.iswdis == "Y"
-            and self.switches.idetd == "Y"
-            and self.wants("Pest.OUT")
-            and every
-        ):
-            result.pest.append(self.plant.mzcer.pest_output(self.yrdoy, das))
+        # OPPEST writes from the first day, including the days before planting: LAND calls
+        # the crop model for its outputs every day, unless it is a fallow.
+        if self.iswdis == "Y" and self.switches.idetd == "Y" and self.wants("Pest.OUT") and every:
+            if self.plant.mzcer is not None:
+                result.pest.append(self.plant.mzcer.pest_output(self.yrdoy, das))
+            elif self.plant.crgro is not None:
+                state = self.plant.crgro.state
+                result.pest.append(state.pest.output(state, self.yrdoy, das))
         if self.planted:
             growth, nitrogen = self.plant.output(self._plant_day(), frop)
             if growth is not None:
                 result.daily.append(growth)
                 if self.plant.crgro is not None:
                     result.plant_c.append(self.plant.crgro.plant_c)
-            if self.plant.crgro is not None and self.plant.crgro.pest_output:
-                result.pest.append(self.plant.crgro.pest_output)
             # CERES-Maize writes PlantN.OUT, full of zeros, without a nitrogen balance too.
             if nitrogen is not None and (self.iswnit == "Y" or self.model != "CSCER"):
                 result.plant_n.append(nitrogen)
@@ -2032,6 +2093,20 @@ class Land:
                 if self.iswnit == "Y":
                     result.plant_n.append(plant.cscer.daily_output_n())
             self._cscer_outputs(result, seasend=True, prints=prints)
+        if (
+            self.control.rnmode == "Q"
+            and self.iswdis == "Y"
+            and self.switches.idetd == "Y"
+            and self.wants("Pest.OUT")
+            and plant.crgro is not None
+        ):
+            # OPPEST ends the Pest.OUT of each run of a sequence with a line of zeros dated
+            # the day after, so that the daily data of a long sequence graph correctly.
+            # CROPGRO calls PEST at the end of the season; MZ_CERES does not, and writes no
+            # such line.
+            from cropsimpy.crops.pest import sequence_end_output
+
+            result.pest.append(sequence_end_output(incyd(self.yrdoy, 1)))
         result.summary = plant.seasend(
             self.yrdoy, self.totir, self.irrig.totir, self.spam.cep, self.fertdata.amtfer
         )
