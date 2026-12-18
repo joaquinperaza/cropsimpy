@@ -26,10 +26,13 @@ Following the project rule, nothing of `MZIXM` is out of scope. The port is done
   in `IPSIM` when either is on with `MZIXM`;
 - inputs, outputs, documentation, Web IDE and Cropy know the model.
 
-## Blocker: DSSAT-CSM 4.8.6.4 does not run `MZIXM` with its own files
+## Reference: DSSAT-CSM 4.8.6.4 runs `MZIXM` only with a corrected ecotype file
 
-**Phases 2 to 6 wait for a decision of the project owner on the reference** (the end of this
-section). Phase 1 and the stock failures below do not.
+**Decided by the project owner on 2026-12-18: the reference for IXIM is DSSAT-CSM 4.8.6.4
+with the corrected ecotype file described below.** Phases 2 to 6 are no longer blocked. The
+runs with the distributed files stay as regression cases of the failure.
+
+### What the distributed files do
 
 All 12 maize experiments were run unmodified on 2026-12-18 with
 `dscsm048 MZIXM048 A <exp>.MZX` in `dssat-csm-ref:4.8.6.4`. None wrote a line of
@@ -55,30 +58,58 @@ columns under their headers:
 The `develop` and `master` branches of `DSSAT/dssat-csm-os` had the same read and the same
 ecotype file on 2026-12-18, so no newer DSSAT gives a stock reference either.
 
-**What a corrected file does.** With the integer 15 written in columns 86-90 of the four
-ecotypes (a scratch copy of the genotype folder, mounted over `/opt/dssat/Genotype`), all
-six treatments of `UFGA8201` finish. A standalone gfortran program that reads those lines
-with the statements of `MZ_IX_PHENOL` gives, for `IB0001`: `PSTM = 0.75`, `PEAR = 0.15`,
-`TSEN = 0.75` and `CDAY = 15`. `PEAR` keeps its value only because `F5.2` reads a field
-without a decimal point with two implied decimals: 15 happens to be 0.15, and any other
-`CDAY` would change `PEAR`. These yields are not an unmodified baseline.
+### The corrected file
 
-Rules for the port, whatever the decision:
+The correction is the smallest one that lets the read succeed: in the four ecotype lines of
+`MZIXM048.ECO` (`IB0001` to `IB0004`, lines 27 to 30), columns 86-90 hold the integer 15,
+right-aligned (`   15`), in place of ` 0.15`. Nothing else in the file and no other
+genotype file changes:
+
+```bash
+awk '/^IB000/{ $0 = sprintf("%-85s%5d", substr($0, 1, 85), 15) } { print }' \
+    MZIXM048.ECO > corrected/MZIXM048.ECO
+```
+
+It changes no coefficient that the stock code computes before it stops. A standalone
+gfortran program with the `READ` statements of `MZ_IX_PHENOL` gives, for each ecotype:
+
+| File      | `PSTM`             | `PEAR` | `TSEN`      | `CDAY`                                   |
+| --------- | ------------------ | ------ | ----------- | ---------------------------------------- |
+| Stock     | 0.75/0.10/0.50/0.40 | 0.15  | = `PSTM`    | Read error: set to 15, then `ERROR` stops |
+| Corrected | 0.75/0.10/0.50/0.40 | 0.15  | = `PSTM`    | 15                                       |
+
+`PEAR` keeps its value only because `F5.2` reads a field without a decimal point with two
+implied decimals: 15 is read as 0.15. Any other `CDAY` in those columns would change
+`PEAR`, so 15 is the only value this correction allows.
+
+With that file mounted over the image's genotype folder, 11 of the 12 experiments finish,
+all of their 67 treatments (run on 2026-12-18): `BRPI0202` 8, `EBPL8501` 4, `FLSC8101` 2,
+`GAGR0201` 6, `IBWA8301` 6, `IUAF9901` 4, `IUAF9902` 7, `IUAF9903` 7, `SIAZ9501` 8,
+`SIAZ9601` 9 and `UFGA8201` 6. `GHWA0401` still stops in `IPSIM` on phosphorus.
+
+### Rules for the port
 
 - Keep the stock failures as regression cases. With the distributed `MZIXM048.ECO`,
   cropsimpy stops where DSSAT-CSM stops, with its message. It does not apply the defaults
   and go on.
-- Any reference that validates growth or yield comes from an explicitly versioned corrected
-  ecotype file. Keep that file with the reference, and record in `tests/data/README.md`
-  what was changed, why, and the command that made the run.
-- Before comparing yields from such a file, verify the four effective coefficients
-  (`PSTM`, `PEAR`, `TSEN`, `CDAY`) of every ecotype against an instrumented Fortran run.
+- Every reference that validates growth or yield is run with the corrected file. Keep it
+  in the repository as `MZIXM048.ECO` in a folder of its own, apart from the stock inputs
+  (for example `tests/data/inputs/mzixm_corrected/`), and list it in `NOTICE` as a modified
+  DSSAT file. Record in `tests/data/README.md` what was changed, why, the command above and
+  the command of each run.
+- The outputs of those runs are not outputs of an unmodified DSSAT-CSM. Say so wherever
+  they are described: the tests, `tests/data/README.md`, the package docstring and
+  `README.md`.
+- Before comparing yields, confirm the four effective coefficients (`PSTM`, `PEAR`,
+  `TSEN`, `CDAY`) of every ecotype in an instrumented Fortran run. The table above comes
+  from a standalone read, not from DSSAT itself.
 - Reproduce the column overlap: `TSEN` and `CDAY` come from the fields of `PSTM` and
   `PEAR`. Do not read them from the columns under their headers.
+- Tell the user of the package what happens with a stock IXIM ecotype file and how the
+  corrected one differs (package docstring).
 
-**Decision needed** from the project owner before phase 2: whether a corrected ecotype file
-is an acceptable reference for cropsimpy, which correction (15 in columns 86-90 is the only
-one tried), and whether to report the defect to the DSSAT developers first.
+Still open: whether to report the defect to the DSSAT developers. It does not hold up the
+port.
 
 ## How DSSAT runs IXIM
 
@@ -171,7 +202,7 @@ routine.
   columns and no `DFAULT` entry. The four ecotypes, `IB0001` to `IB0004`, leave the columns
   under the `TSEN` and `CDAY` headers blank, but `MZ_IX_PHENOL` does not read those columns:
   it reads `TSEN` from columns 80-84 and `CDAY` from columns 86-90, which hold `PSTM` and
-  `PEAR`. With the distributed file that stops the run (see the blocker section above).
+  `PEAR`. With the distributed file that stops the run (see the reference section above).
   `Ecotype.from_eco` reads the first eleven values and leaves the two blank ones out; the
   model must take `TSEN` and `CDAY` from the text of the line, as the Fortran does.
 - **SPE**: the MZCER sections plus `ASMAX`, `XC`, `CANH` (photosynthesis), `*LEAF AREA
@@ -236,10 +267,11 @@ order of the Fortran statements and keep the Fortran names in lowercase, 1-based
    This phase also brings the stock failures as regression cases, each with the console and
    `ERROR.OUT` text of DSSAT: the ecotype stop of the eleven experiments, and the four
    outcomes of `GHWA0401` and the potassium stop listed after phase 7. They need no growth
-   code, so they do not wait for the decision on the reference.
+   code. The phase also adds the corrected ecotype file of the reference section to the
+   repository.
 
-Phases 2 to 6 need the decision of the blocker section: until then there is no DSSAT output
-to compare growth with.
+Phases 2 to 6 compare with DSSAT-CSM run with the corrected ecotype file (the reference
+section).
 
 2. **Potential production** (`WATER = N`, `NITRO = N`): `MZ_IX_PHENOL`, `MZ_IX_LEAFAREA`,
    `MZ_IX_PHOTSYNT` with `RADABS`, `PLANTG`, `RESPIR`, `MZ_IX_KNUMBER` and the growth of
@@ -271,7 +303,7 @@ checks them in this order (runs of 2026-12-18 with `MZIXM048` and the stock geno
 | Original                              | `IPSIM`        | "Phosphorus model not enabled for this crop"  |
 | Cultivar `GH0010` changed to `IB0035` | `IPSIM`        | The same: phosphorus is checked first         |
 | `PHOSP = N`, cultivar `GH0010`        | `IPVAR`        | "Error in Cultivar entry", `MZIXM048.CUL`     |
-| `PHOSP = N` and cultivar `IB0035`     | `MZ_IX_PHENOL` | The ecotype stop of the blocker section       |
+| `PHOSP = N` and cultivar `IB0035`     | `MZ_IX_PHENOL` | The ecotype stop of the reference section     |
 
 Each row is its own expected outcome, and so is `UFGA8201` with `POTAS = Y` (`IPSIM`,
 "Potassium model not enabled for this crop"). A cultivar that exists does not give a
@@ -283,9 +315,9 @@ that calls it directly apart from the tests of what a run does.
 ## Reference runs
 
 With the genotype files of the image, this command gives only the stock failures of the
-blocker section. A run that is meant to finish also mounts the versioned corrected genotype
-folder over the image's (`-v "$GENOTYPE:/opt/dssat/Genotype:ro"`), once the reference is
-decided.
+reference section. A run that is meant to finish also mounts a genotype folder that holds
+the corrected `MZIXM048.ECO` over the image's (`-v "$GENOTYPE:/opt/dssat/Genotype:ro"`).
+That folder is a copy of `/opt/dssat/Genotype` from the image with that one file replaced.
 
 Generate them with the existing image `dssat-csm-ref:4.8.6.4`, one clean directory per
 run, as the MZCER references were:
@@ -322,7 +354,7 @@ already does and must not gain model equations.
   without `AX` and `ALL`) and `MZIXM048.ECO` with "Check TSEN on line 27" (blank `TSEN`).
   Both still fail on `main` at `5d712c7`. Accept the blank `AX` and `ALL` cells and show the
   defaults of `IPVAR`. For the ecotype, keep the blank cells under `TSEN` and `CDAY` blank
-  and show no default: `MZ_IX_PHENOL` does not read those columns (the blocker section).
+  and show no default: `MZ_IX_PHENOL` does not read those columns (the reference section).
   Test the round trip of both files, byte for byte when nothing is edited.
 - Cropy: once the package documents the model, refresh the shared service profile so the
   assistant offers it.
@@ -340,9 +372,10 @@ project mounted at its own path).
 ## Review of 2026-12-18
 
 The review comments of PR 16 are worked into this plan: the ecotype read that stops the
-stock model (the blocker section), the order of the `GHWA0401` stops, the integer `LFN`,
+stock model (the reference section), the order of the `GHWA0401` stops, the integer `LFN`,
 the hourly `AMTRH` and the pest table. Reproduced in `dssat-csm-ref:4.8.6.4`: the twelve
-stock runs, the four `GHWA0401` variants, `UFGA8201` with `POTAS = Y`, and `UFGA8201` with
+stock runs, the four `GHWA0401` variants, `UFGA8201` with `POTAS = Y`, and all twelve
+experiments with
 15 in columns 86-90 of the ecotypes. The effective coefficients of that corrected file come
 from a standalone gfortran read, not from an instrumented DSSAT. The `LFN`, `AMTRH` and pest
 points were read from the Fortran and from cropsimpy on `main` (`5d712c7`), not run. The
@@ -357,6 +390,7 @@ macOS runs of the review were not repeated.
   phosphorus on, so this matters only for what is read at initialisation.
 - Which hours does `FRACD` leave `AMTRH` untouched (it sets it only between sunrise and
   sunset), and what does `MZ_IX_PHOTSYNT` then read for them?
-- Does a corrected ecotype file change anything besides `CDAY`? (The blocker section.)
+- Do the four effective ecotype coefficients of an instrumented DSSAT run agree with the
+  standalone read of the reference section?
 - Which IXIM saved variables carry between runs of a sequence or an `A`-mode experiment
   without being reset (reproduce them; do not fix them)?
