@@ -12,7 +12,7 @@ from cropsimpy.core.dates import from_yrdoy
 from cropsimpy.core.fortran import single
 from cropsimpy.crops.genotype import Cultivar, Species
 from cropsimpy.soil.soildyn import SoilProp
-from cropsimpy.spam.etphot import ETPhot, pgind
+from cropsimpy.spam.etphot import ETPhot, _disease_factor, pgind
 from cropsimpy.spam.etphr import canopg, pgleaf
 from cropsimpy.spam.radabs import radabs
 from cropsimpy.weather.weather import Weather, WeatherDay
@@ -153,6 +153,16 @@ def test_seed_filling_water_stress_carries_over_and_resets(evans):
     evans.rate(das=1, iswwat="Y", xhlai=0.0, **inputs)
     assert evans.pg == 0.0
     assert evans.tgon == weather.tairhr[12]
+
+
+def test_diseased_leaf_fraction_uses_a_real_exponent():
+    # GHWA0305 peanut, treatment 7: the PDLA from DOY 247 enters PGLFEQ on DOY 248.
+    # The Fortran reference evaluates BETAMX as 0x3F43EE9E. A double power rounded
+    # to REAL gives 0x3F43EE9D, changing GL%D in PlantC.OUT from DOY 258 onward.
+    assert _disease_factor(6.466668128967285, 4.0) == single(0.7653597593307495)
+    assert _disease_factor(0.0, 4.0) == 1.0
+    assert _disease_factor(100.0, 4.0) == 0.0
+    assert _disease_factor(100.0, 0.0) == 1.0
 
 
 def test_dry_soil_albedo_and_leaf_light_limits():

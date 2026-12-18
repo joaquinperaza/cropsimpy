@@ -2365,8 +2365,9 @@ def _field_history(field_: Any) -> tuple[str, float]:
     """
     if field_ is None or field_.fhdur is None:
         return "ERROR", -99.0
-    code = field_.flhst if field_.flhst is not None else "-99"
-    return f"{code[:5]:>5s}" if len(code) < 5 else code[:5], float(field_.fhdur)
+    # A blank A5 with a nonnegative duration is looked up as five blanks.
+    code = field_.flhst or ""
+    return code[:5].rjust(5), float(field_.fhdur)
 
 
 def _harvres(plant: Plant) -> Residues:

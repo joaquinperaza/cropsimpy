@@ -2,12 +2,8 @@
 
 Each crop runs all the treatments of its experiments in one session per experiment, in the
 order of the file (mode A), and every value of every report must agree with DSSAT at the
-precision DSSAT printed: the numeric reports of ``validate_soybean`` (including ``FreshWt.OUT``
-for crops sold fresh and ``SoilDyn.OUT`` for sunflower) and, line by line, ``OVERVIEW.OUT``, ``RunList.OUT``, ``OUTPUT.LST``,
-the warnings and notes, the management events and the four detailed balances.
-
-The brachiaria and peanut experiments with pests or diseases (``DISES = Y``) require
-coefficient files distributed separately. We check which file the pest module requests.
+precision DSSAT printed. This includes the daily pest and phosphorus tables, the detailed
+balances and the overview, file lists, warnings, notes and management events.
 """
 
 import re
@@ -19,6 +15,8 @@ from zipfile import ZipFile
 
 import pytest
 from conftest import DATA, INPUTS, event_differences
+from reference.phosphorus import BALANCES as P_BALANCES
+from reference.phosphorus import check_balance, check_session
 from reference.supplemental_reports import message_fields
 from reference.validate_soybean import Inputs, difference, open_reports, validate
 
@@ -32,7 +30,7 @@ CASES = DATA / "crgro"
 DRIVERS = INPUTS / "crgro"
 BALANCES = ("SoilNiBal.OUT", "SoilNoBal.OUT", "SoilWatBal.OUT", "SoilCBal.OUT")
 SUPPLEMENTAL = {"RunList.OUT", "OVERVIEW.OUT", "OUTPUT.LST", "MgmtEvent.OUT", "WARNING.OUT"}
-SUPPLEMENTAL |= {"INFO.OUT", *BALANCES}
+SUPPLEMENTAL |= {"INFO.OUT", *BALANCES, *P_BALANCES, "SoilPBalSum.OUT"}
 STAMP = re.compile(r"\b[A-Z]{3} \d\d, \d{4} \d\d:\d\d:\d\d$")
 
 # Crop: experiments, treatments, numeric fields compared and lines of OVERVIEW.OUT
@@ -41,6 +39,7 @@ CROPS = {
     "BC": (6, 18, 1_669_608, 2_860),
     "BG": (2, 8, 501_688, 1_281),
     "BN": (6, 65, 2_337_790, 10_361),
+    "BR": (7, 28, 11_614_456, 3_967),
     "CB": (4, 33, 246_442, 3_380),
     "CH": (6, 60, 1_866_174, 9_594),
     "CI": (3, 9, 628_419, 1_399),
@@ -52,7 +51,7 @@ CROPS = {
     "GY": (5, 39, 2_062_980, 6_109),
     "HM": (4, 15, 1_616_671, 2_354),
     "LT": (10, 92, 12_198_955, 13_980),
-    "PN": (13, 59, 3_334_248, 9_239),
+    "PN": (21, 111, 6_152_007, 17_052),
     "PP": (2, 3, 274_232, 472),
     "PR": (1, 5, 285_025, 724),
     "QU": (2, 16, 594_456, 2_322),
@@ -62,14 +61,6 @@ CROPS = {
     "TM": (10, 10, 203_076, 1_172),
     "VB": (3, 12, 911_330, 1_739),
 }
-# These experiments require BRGRO048.PST or PNGRO048.PST beside the FileX or FileT.
-EXTERNAL_PEST_FILES = {
-    "BR": ("CBAN8401", "CCCA8001", "CCCA8091", "CCQU7901", "CCYU8101", "CNCH8201", "SAUR9001"),
-    "PN": (
-        "GHNY9701", "GHNY9801", "GHWA0205", "GHWA0305", "UFGA7602", "UFGA8601", "UFGA8602",
-        "UFGA8701",
-    ),
-}  # fmt: skip
 
 
 class Recording(Inputs):
@@ -142,6 +133,12 @@ def compare_texts(reference, results, found, counts):
             issues = event_differences(events, result.management_events)
             if issues:
                 differ("MgmtEvent.OUT", result.run, issues[:3])
+    if (reference / "SoilPBalSum.OUT").is_file():
+        # One initial soil inventory followed by one closing record per treatment.
+        check_session(reference, results, count=1 + len(results))
+        for balance in P_BALANCES:
+            check_balance(reference, results, balance)
+        counts["P balances"] += len(results)
     for balance in BALANCES:
         path = reference / balance
         if not path.is_file():
@@ -167,8 +164,7 @@ def comparison(request, tmp_path_factory):
     """Run a crop once: the numeric comparison of `validate` and that of the text reports."""
     crop = request.param
     folder = CASES / crop
-    external = EXTERNAL_PEST_FILES.get(crop, ())
-    names = sorted(p.stem for p in folder.glob(f"*/*.{crop}X") if p.stem not in external)
+    names = sorted(p.stem for p in folder.glob(f"*/*.{crop}X"))
     out = tmp_path_factory.mktemp(f"crgro-{crop}")
     with ZipFile(folder / "supplemental.zip") as archive:
         archive.extractall(out / "supplemental")
@@ -196,12 +192,17 @@ def test_every_numeric_report_agrees_with_dssat(comparison):
         for kind in ("mismatches", "large", "missing_rows", "extra_rows", "unavailable"):
             assert not counts[kind], (crop, report, kind, counts[kind])
     assert sum(counts["compared"] for counts in totals.values()) == fields
+    if crop in ("BR", "PN"):
+        # Include the untreated control in UFGA7602 exactly as its FileX specifies.
+        assert totals["Pest"]["reference_rows"] == {"BR": 21_748, "PN": 6_186}[crop]
 
 
 def test_every_text_report_agrees_with_dssat(comparison):
     crop, _, _, _, recording = comparison
     assert not recording.differences, recording.differences[:5]
     assert recording.counts["overview"] == CROPS[crop][3]
+    if crop == "PN":
+        assert recording.counts["P balances"] == 16
 
 
 def _first_treatment(crop, name, outputs):
@@ -242,15 +243,3 @@ def test_somini_keeps_the_field_history_file_name_in_a_deep_install(tmp_path, mo
         if line.startswith("File: ")
     ]
     assert files == ["File: SOMFR048.SDA"]
-
-
-@pytest.mark.parametrize(
-    "crop,name", [(crop, name) for crop, names in EXTERNAL_PEST_FILES.items() for name in names]
-)
-def test_pest_module_identifies_the_missing_coefficient_file(crop, name):
-    filex = CASES / crop / name / f"{name}.{crop}X"
-    experiment = Experiment.from_filex(filex)
-    inputs = Inputs(DRIVERS, INPUTS, crop)
-    inputs.start_experiment(filex)
-    with pytest.raises(NotImplementedError, match=rf"pest coefficient file {crop}GRO048\.PST"):
-        inputs.run(experiment, experiment.treatments[0].n)

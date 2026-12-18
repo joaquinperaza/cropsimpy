@@ -25,7 +25,7 @@ OPTIONS = {
     # DETACH = Y in the species file of peanut: pod detachment (PODDET).
     "detach": ("PN", "crgro", 9, 490_509),
     # The phosphorus experiments of peanut without their pests (DISES = N).
-    "phosphorus": ("PN", "crgro", 16, 992_496),
+    "phosphorus": ("PN", "crgro", 16, 1_215_152),
 }
 
 
@@ -85,6 +85,14 @@ def test_comma_separated_crop_files_of_cropgro_stop():
     result = _soybean({"PlantGro.OUT", "Summary.OUT", "plantgro.csv"})
     with pytest.raises(NotImplementedError, match="comma-separated"):
         write_csv(result, "plantgro.csv")
+
+
+@pytest.mark.parametrize("photo", ["L", "C", "R"])
+def test_only_leaf_photosynthesis_writes_and_lists_etphot(photo):
+    """CAOUT = Y requests carbon outputs, but only PHOTO = L calls OPETPHOT."""
+    result = _soybean({"ETPhot.OUT", "OUTPUT.LST"}, methods={"photo": photo})
+    assert "PlantC.OUT" in result.output_list
+    assert bool(result.etphot) == ("ETPhot.OUT" in result.output_list) == (photo == "L")
 
 
 def test_ozone_with_leaf_photosynthesis_stops():

@@ -526,6 +526,8 @@ class Plant:
             self.xhlai = state.xhlai
             self.rlv = state.rlv
         elif self.crgro is not None:
+            if self.crgro.phosphorus is not None:
+                self.crgro.phosphorus.seasinit(self.crgro.state)
             self._crgro_canopy()
 
     def _crgro_canopy(self) -> None:

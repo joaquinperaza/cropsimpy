@@ -83,7 +83,7 @@ napier grass and pea have neither, and every bahia experiment and two of brachia
 FORAGE model (`SMODEL` PRFRM), which is another model. `crgro/<crop>/` holds, for each of the
 124 experiments that DSSAT runs with CROPGRO, its FileX, FileA and FileT as distributed and
 DSSAT's `Summary.OUT`; `reports.zip` and `supplemental.zip` hold the other outputs of the same
-runs. `inputs/crgro/Weather` has the 157 weather files and `inputs/crgro/Soil` the soil profiles
+runs. `inputs/crgro/Weather` has the 165 weather files and `inputs/crgro/Soil` the soil profiles
 they use (each profile as it is in its file of the data repository, under the name of that
 file); the genotype files are in `inputs/`.
 
@@ -93,6 +93,7 @@ file); the genotype files are in `inputs/`.
 | BC carinata | 6 | 18 | 1,669,608 | 2,860 |
 | BG bambara groundnut | 2 | 8 | 501,688 | 1,281 |
 | BN dry bean | 6 | 65 | 2,337,790 | 10,361 |
+| BR brachiaria | 7 | 28 | 11,614,456 | 3,967 |
 | CB cabbage | 4 | 33 | 246,442 | 3,380 |
 | CH chickpea | 6 | 60 | 1,866,174 | 9,594 |
 | CI chia | 3 | 9 | 628,419 | 1,399 |
@@ -104,7 +105,7 @@ file); the genotype files are in `inputs/`.
 | GY guar | 5 | 39 | 2,062,980 | 6,109 |
 | HM hemp | 4 | 15 | 1,616,671 | 2,354 |
 | LT lentil | 10 | 92 | 12,198,955 | 13,980 |
-| PN peanut | 13 | 59 | 3,334,248 | 9,239 |
+| PN peanut | 21 | 111 | 6,152,007 | 17,052 |
 | PP pigeon pea | 2 | 3 | 274,232 | 472 |
 | PR bell pepper | 1 | 5 | 285,025 | 724 |
 | QU quinoa | 2 | 16 | 594,456 | 2,322 |
@@ -113,9 +114,9 @@ file); the genotype files are in `inputs/`.
 | SU sunflower | 9 | 117 | 7,522,155 | 18,353 |
 | TM tomato | 10 | 10 | 203,076 | 1,172 |
 | VB velvet bean | 3 | 12 | 911,330 | 1,739 |
-| Total | 109 | 641 | 39,216,709 | 96,816 |
+| Total | 124 | 721 | 53,648,924 | 108,596 |
 
-`tests/test_crgro_crops.py` runs every treatment of those 109 experiments, one session per
+`tests/test_crgro_crops.py` runs every treatment of those 124 experiments, one session per
 experiment in the order of its file (mode A), from the inputs of the checkout alone, and
 requires every value to agree with DSSAT at the precision DSSAT printed: the numeric reports
 of `validate_soybean.py` (`Summary.OUT`, `PlantGro.OUT`, `PlantN.OUT`, `PlantC.OUT`,
@@ -123,19 +124,33 @@ of `validate_soybean.py` (`Summary.OUT`, `PlantGro.OUT`, `PlantN.OUT`, `PlantC.O
 `FreshWt.OUT` for tomato, bell pepper, strawberry and green bean and `SoilDyn.OUT` for sunflower
 (TRKO1501 and TRKO1601)), and line by line
 `OVERVIEW.OUT`, `RunList.OUT`, `OUTPUT.LST`, the messages of `WARNING.OUT` and `INFO.OUT`, the
-events of `MgmtEvent.OUT` and the four detailed balances. No difference is tolerated or
-listed. A value that DSSAT printed as asterisks (a canopy temperature below -10 in
+events of `MgmtEvent.OUT` and the detailed water, carbon and nutrient balances. The tests
+require a match for every field. A value that DSSAT printed as asterisks (a canopy temperature below -10 in
 `PlantC.OUT` of WASP0201.LTX) must not fit its field in cropsimpy either.
 
-Fifteen more experiments use the generic pest module (`DISES = Y`) and require coefficient
-files from DSSAT's `Data/Pest` directory. The seven brachiaria experiments of CROPGRO
-(28 treatments) need `BRGRO048.PST`. Eight peanut experiments (GHNY9701, GHNY9801,
-GHWA0205, GHWA0305, UFGA7602, UFGA8601, UFGA8602 and UFGA8701, 52 treatments) need
-`PNGRO048.PST`. Place the file beside FileX or FileT. The checkout includes the experiment
-inputs and DSSAT reports but neither coefficient file. For these 15 experiments the tests
-check that the pest module identifies the missing file in its `NotImplementedError`.
-The 80 treatments are outside the comparison above. GHWA0205 and GHWA0305 also simulate
-phosphorus, which CROPGRO takes for peanut, tomato and green bean as `IPSIM` does.
+The table includes all 80 treatments in the 15 experiments that use the generic pest
+module. The files `BRGRO048.PST` and `PNGRO048.PST` in `src/cropsimpy/data` come unchanged
+from `/opt/dssat/Pest` in the reference image. They agree byte for byte with
+`Data/Pest` in dssat-csm-os v4.8.6.4. The original FileX controls and FileT observations
+are used for all treatments, including the control with `DISES = N` (UFGA7602, treatment 2).
+
+| Experiments | Treatments | Daily rows in `Pest.OUT` | Fields across numeric reports |
+| --- | ---: | ---: | ---: |
+| Seven brachiaria experiments | 28 | 21,748 | 11,614,456 |
+| Eight peanut experiments | 52 | 6,186 | 2,817,759 |
+| Total | 80 | 27,934 | 14,432,215 |
+
+- Brachiaria uses `MOW` for the target aboveground mass after cutting. Six experiments
+  need weather beyond the second calendar year. The fixture collector and the tests
+  load annual files through the last scheduled harvest, starting in the simulation year.
+- The peanut experiments GHNY9701, GHNY9801, GHWA0205, GHWA0305, UFGA7602, UFGA8601,
+  UFGA8602 and UFGA8701 use `PCLA` (defoliation) and `PDLA` (diseased leaf area).
+  In GHWA0305 treatment 7 the REAL exponent in PGLFEQ on day 248 affects the seed
+  composition printed in `PlantC.OUT` from day 258.
+- The 16 Ghana treatments in GHWA0205 and GHWA0305 also simulate phosphorus. The field
+  counts include `PlantP.OUT`, `SoilPi.OUT` and `SOMLITP.OUT`. Separate checks cover
+  `PlantPBal.OUT`, `SoilPiBal.OUT`, `SoilPoBal.OUT` and `SoilPBalSum.OUT` including the
+  opening soil inventory.
 
 What the examples show of DSSAT-CSM, which cropsimpy reproduces:
 
@@ -229,7 +244,7 @@ require every field to agree at the printed precision.
 | --- | --- | ---: | ---: |
 | `photo_r` | UFGA7801.SBX with `PHOTO = R` | 2 | 88,376 |
 | `detach` | UFGA7901, UFGA8101 and UFGA9002.PNX with `DETACH = Y` in `PNGRO048.SPE` | 9 | 490,509 |
-| `phosphorus` | GHWA0205 and GHWA0305.PNX with `DISES = N` | 16 | 992,496 |
+| `phosphorus` | GHWA0205 and GHWA0305.PNX with `DISES = N` | 16 | 1,215,152 |
 
 - `photo_r`: `IPSIM` accepts any letter as photosynthesis method, and CROPGRO takes
   assimilation only from ETPHOT (`L`) or PHOTO (`C`): with another letter the crop emerges
@@ -244,7 +259,7 @@ require every field to agree at the printed precision.
   would leave the arrays of the routine.
 - `phosphorus`: the two phosphorus experiments of peanut (Wa, Ghana) simulate pests in every
   treatment. Setting `DISES` to N in the two lines of their simulation controls tests plant
-  and soil phosphorus without requiring `PNGRO048.PST`.
+  and soil phosphorus in isolation from the effects of defoliation and disease.
 
 To regenerate them, after the commands of the section above (for each variant, edit the copy
 of the file as said, run the same `docker run`, then

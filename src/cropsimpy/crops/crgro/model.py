@@ -160,7 +160,7 @@ class Crgro:
         if s.iswpho in ("Y", "H"):
             from .phosphorus import PCgro
 
-            self.phosphorus = PCgro(s, setup)
+            self.phosphorus = PCgro(setup)
         self.opstress = opstress.OpStress()
         # OPSTRESS in the phase-aware driver accepts a PlStresType record.
         self.plantstres = None

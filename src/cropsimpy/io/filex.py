@@ -220,6 +220,12 @@ def read_filex(path: str | PathLike[str]) -> Experiment:
         elif section == "TREAT" or section in _SECTIONS:
             try:
                 cells = _cells(line, columns, section == "TREAT")
+                if section == "FIELD" and "slas" in cells:
+                    # IPFLD format 80 reads the last A5,I6 even when an old header
+                    # ends at SLAS. A blank duration is zero, an explicit -99 is missing.
+                    cells.setdefault("flhst", line[81:86].strip())
+                    if not cells.get("fhdur"):
+                        cells["fhdur"] = line[86:92].replace(" ", "") or "0"
                 if section == "IRRIG" and "irop" in cells and "iirv" not in cells:
                     # The fourth value of an irrigation event of an old file, which has no
                     # header: IPIRR reads it in the fixed columns of its FORMAT 60.
