@@ -264,16 +264,17 @@ then `PBASE PSAT` (1010) if both are given. It does not print `P2` or `PANTH`.
 
 ## 7. Milestones
 
-**In progress.** Shared CERES routines, selection, input validation, crop initialization,
-leaf appearance, daily phenology, root growth and the N stress factor are in place. The
-Cultivar Editor reads the original CUL and ECO files. All 22 experimental and three seasonal
-treatment definitions initialize. Twenty potential runs match 2,468 daily records for stage,
-leaf number and thermal time. See `tests/data/sgcer_phenology` for the reference conditions.
+**Coupled model implemented.** The full-season `simulate` driver now runs root and shoot
+growth, grain filling, biomass and yield with water, nitrogen, phosphorus and pest damage.
+The 22 original treatments run independently and in batches. ITHY7501 adds 69 seasonal
+runs from 1975 to 1997. See `tests/test_ceres_coupled.py` and `tests/data/README.md`
+for the comparisons against DSSAT-CSM. Additional tests cover six simultaneous pest
+damage variables, partial harvest and a cold day during grain filling.
 
-Use `sgcer.inputs_from_experiment` with a reported planting date and pass the resulting
-inputs and a Weather object to `sgcer.potential_phenology`. This requires water, nutrients
-and pests switched off. Growth, yield and coupling to the soil are pending. Full-season
-`simulate` still raises `NotImplementedError` for sorghum.
+For weather-only development, `sgcer.potential_phenology` still requires a reported
+planting date with water, nutrient and pest switches off. The separate potential runs
+in `tests/data/sgcer_phenology` cover 2,468 daily records. The milestones below describe
+the original plan. Coverage of options outside the tested matrix remains open.
 
 Each milestone is one or more commits and closes only when its reference runs, under
 `tests/data/`, pass every day and every column at DSSAT's printed precision. Do not loosen a

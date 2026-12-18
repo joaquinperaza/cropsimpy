@@ -4,7 +4,9 @@ Fortran sources: Plant/CERES-Rice/RI_Grosub.for (PlantInit), RI_Phenol.for,
 RI_Transpl_p.for, RI_Transpl_g.for, RI_Nfacto.for and RI_Calcshk.for.
 """
 
-from cropsimpy.core.dates import incyd, timdif
+from calendar import isleap
+
+from cropsimpy.core.dates import timdif
 from cropsimpy.core.fortran import single as r
 from cropsimpy.core.messages import warning
 from cropsimpy.crops.crgro._power import exp_real, pow_real
@@ -191,6 +193,25 @@ def transplant(s: State, *, tmax: float) -> None:
         s.trlos = r(r(s.plants * 10.0) * r(r(yplantn - s.rootn) - s.stovn))
 
 
+def _incdat(yrdoy: int, delta: int) -> int:
+    """Advance even the negative YRSOW placeholder (Utilities/DATES.for, INCDAT).
+
+    With automatic transplanting, AUTPLT has not chosen a date at SEASINIT.
+    RICE keeps that placeholder in YRSOW when YRPLT is set later. CALCSHK
+    compares the resulting date as a Fortran integer, outside datetime's range.
+    """
+    year = int(yrdoy / 1000)
+    doy = yrdoy - year * 1000 + delta
+    days = 366 if isleap(year) else 365
+    while doy > days:
+        year += 1
+        doy -= days
+    while doy <= 0:
+        year -= 1
+        doy += 366 if isleap(year) else 365
+    return year * 1000 + doy
+
+
 def calcshk(s: State, yrdoy: int, *, tmax: float, tmin: float) -> None:
     """Advance CALCSHK. RI_GROSUB recalculates CARBO after this returns."""
     tmax, tmin = r(tmax), r(tmin)
@@ -202,7 +223,7 @@ def calcshk(s: State, yrdoy: int, *, tmax: float, tmin: float) -> None:
             s.tshock = 1.0
             if s.ltrans:
                 dshock = r(7.0 * r(s.p1 / s.p1t))
-                s.lyrdoy = incyd(s.yrsow, int(dshock))
+                s.lyrdoy = _incdat(s.yrsow, int(dshock))
                 if s.yrsow <= yrdoy <= s.lyrdoy:
                     _shock_factor(s, yrdoy, dshock, tmax, tmin)
         if s.tage <= 10.0:
@@ -217,7 +238,7 @@ def calcshk(s: State, yrdoy: int, *, tmax: float, tmin: float) -> None:
             s.shock = r(r(shockage * s.shockfac) - s.dtt)
             s.shkinit = False
             s.shockd = r(s.shock / r(r(r(tmax + tmin) / 2.0) - 8.0))
-            s.lyrdoy = incyd(s.yrsow, int(r(s.shockd + 0.5)))
+            s.lyrdoy = _incdat(s.yrsow, int(r(s.shockd + 0.5)))
             s.shocklai = r(0.25 * shockage)
             s.cumdtt = r(s.cumdtt - s.shock)
         else:

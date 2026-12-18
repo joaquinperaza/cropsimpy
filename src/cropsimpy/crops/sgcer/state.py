@@ -1,7 +1,7 @@
 """Inputs and saved variables of CERES-Sorghum.
 
 Fortran sources: Plant/CERES-Sorghum/SG_CERES.for, SG_PHENOL.for,
-SG_PHASEI.for, SG_NFACT.for, SG_ROOTGR.for and SG_GROSUB.for.
+SG_PHASEI.for, SG_NFACT.for, SG_NUPTAK.for, SG_ROOTGR.for, SG_OPHARV.for and SG_GROSUB.for.
 Arrays use the original one-based indices.
 """
 
@@ -22,6 +22,11 @@ seedrv senla sind skerwt slan stmwt stover stovn stovwt sumdtt sumdtt_2 sumdtt_3
 swfac swmax swmin swsd tanc tcarbo tcnp tdur tgrolf tgropan tgrostm tiln tlfwt tlno
 tmnc tpanwt tpsm tsize tstmwt turfac vanc vegfrac vmnc xgnp xnti xstage yield_ yieldb
 depmax rlnew rnfac rnlf swdf trldf nfac ndef3 rcnp
+arealf asmdot bwah canht canwh carbo cumsensurf cumsensoil cumsensurfn cumsensoiln dm
+ep1 grf gropan hi hip laidot lifac nsink ozon7 par pcarb pcngrn pcnl pcnrt pcnst pcnveg
+pco2 pdwi pgrort plag podno podwt ppltd prft rgfill rmnc rtwto sdsize sdwt sdwtah seedno
+shelpc sla stmwto sumex sumrl swidot temf tempm topwt trnu vstage wlidot wridot wsidot
+wtco wtlf wtlo wtnlf wtnsd wtnst wtnveg wtso xhlai xlai
 xn ti slw xtn gcs rtr stem2ear cumleafsenes satfac wtnup wtncan earwt
 """)
 
@@ -43,6 +48,8 @@ class State:
         self.istage = self.icsdur = self.idur1 = self.iprint = self.leafno = 0
         self.mdate = self.isdate = self.cropstatus = -99
         self.nlayr = self.l0 = 0
+        self.rstage = self.das = self.count_opgrow = 0
+        self.yremrg = self.yrend = -99
         self.stgdoy = [-99] * 21
         self.harvfrac = [0.0, 1.0, 0.0]
         self.prftc = [0.0] * 5
@@ -54,6 +61,23 @@ class State:
         self.si3 = [0.0] * 7
         self.si4 = [0.0] * 7
         for name in (
+            "kg2ppm",
+            "tss",
+            "uno3",
+            "unh4",
+            "kuptake",
+            "puptake",
+            "fracrts",
+            "ski_avail",
+            "spi_avail",
+            "senesce_reswt",
+            "senesce_reslig",
+            "senesce_rese",
+            "senesce_resp",
+            "harvres_reswt",
+            "harvres_reslig",
+            "harvres_rese",
+            "harvres_resp",
             "dlayr",
             "ds",
             "dul",

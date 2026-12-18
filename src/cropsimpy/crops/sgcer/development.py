@@ -7,16 +7,17 @@ SG_GROSUB.for and Weather/WEATHR.for.
 from dataclasses import dataclass
 from datetime import timedelta
 
-from cropsimpy.core.dates import from_yrdoy, to_yrdoy
-from cropsimpy.core.fortran import single
+from cropsimpy.core.dates import from_yrdoy, timdif, to_yrdoy
+from cropsimpy.crops.ceres.environment import Environment, SoilLayers
 from cropsimpy.crops.ceres.inputs import Inputs
-from cropsimpy.crops.sgcer.grosub import leaf_development
 from cropsimpy.crops.sgcer.init import init
+from cropsimpy.crops.sgcer.model import Sgcer
 from cropsimpy.crops.sgcer.nitrogen import nfact_seasinit
-from cropsimpy.crops.sgcer.phenol import phenol, phenol_seasinit
+from cropsimpy.crops.sgcer.phenol import phenol_seasinit
 from cropsimpy.crops.sgcer.state import State
 from cropsimpy.weather import Weather
 from cropsimpy.weather._real import daylen_real, twilight_real
+from cropsimpy.weather.co2 import standard_co2
 
 
 @dataclass(frozen=True)
@@ -55,8 +56,10 @@ def potential_phenology(inputs: Inputs, weather: Weather) -> PhenologyResult:
 
     Supply daily solar radiation and maximum and minimum temperature from planting
     onward. This calculation assumes no snow cover, no pests and no water or nutrient
-    stress. It predicts stages and leaf appearance only. It stops at maturity,
-    failure to emerge or the last weather record, leaving unreached dates at -99.
+    stress. It uses the standard monthly CO2 series. Daily growth determines
+    leaf appearance and whether zero photosynthesis cuts grain filling short.
+    The result contains stage dates and leaf appearance through maturity,
+    emergence failure or the last weather record. Unreached dates stay at -99.
 
     The dates in `stgdoy` include sowing (7), germination (8), emergence (9),
     end of the juvenile period (1), panicle initiation (2), end of leaf growth (3),
@@ -77,7 +80,11 @@ def potential_phenology(inputs: Inputs, weather: Weather) -> PhenologyResult:
     last = weather.last_date
     if last is None or last < date:
         raise ValueError("Weather data must include the planting date")
-    s = initialize(inputs)
+    # With water and nutrients switched off there are no soil layers to supply.
+    soil = SoilLayers(dlayr=(), ds=(), ll=(), dul=(), sat=(), shf=(), kg2ppm=())
+    crop = Sgcer(inputs, soil)
+    s = crop.state
+    co2 = standard_co2()
     daily = []
     while date <= last:
         try:
@@ -86,15 +93,20 @@ def potential_phenology(inputs: Inputs, weather: Weather) -> PhenologyResult:
             raise ValueError(f"Missing weather on {date}") from None
         if record.srad is None or record.tmax is None or record.tmin is None:
             raise ValueError(f"SRAD, TMAX and TMIN are required on {date}")
-        s.yrdoy = to_yrdoy(date)
-        doy = s.yrdoy % 1000
-        s.srad = single(record.srad)
-        s.tmax = single(record.tmax)
-        s.tmin = single(record.tmin)
-        s.dayl = daylen_real(doy, weather.lat)[0]
-        s.twilen = twilight_real(doy, weather.lat)
-        phenol(s)
-        leaf_development(s)
+        yrdoy = to_yrdoy(date)
+        doy = yrdoy % 1000
+        env = Environment(
+            yrdoy=yrdoy,
+            das=timdif(s.yrsim, yrdoy) + 1,
+            srad=record.srad,
+            tmax=record.tmax,
+            tmin=record.tmin,
+            rain=record.rain or 0.0,
+            co2=co2.on(yrdoy),
+            dayl=daylen_real(doy, weather.lat)[0],
+            twilen=twilight_real(doy, weather.lat),
+        )
+        crop.integrate(env)
         gstd = s.istage if s.leafno > 0 else 0
         daily.append(PhenologyDay(s.yrdoy, s.istage, gstd, s.xn, s.dtt))
         if s.mdate != -99:

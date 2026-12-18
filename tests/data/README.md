@@ -23,6 +23,66 @@ record the current comparisons and any exclusions for unavailable fields.
 DSSAT-CSM was compiled with gfortran 13 (`cmake -DCMAKE_BUILD_TYPE=RELEASE`). The official
 Windows release is compiled with another compiler, so its outputs may differ in the last digit.
 
+## CERES-Rice and CERES-Sorghum
+
+Run `python -m pytest -q tests/test_ceres_coupled.py` to reproduce the comparisons
+without a Fortran installation. Each simulation starts from FileX, weather, soil
+and genotype inputs. The Python crop model supplies its own growth, root uptake
+and soil states throughout the run. Reference outputs enter only the assertions.
+
+| Model | Experiments | Treatments | PlantGro days | Daily values per mode |
+| --- | --- | ---: | ---: | ---: |
+| RICER | DTSP8502, IRMZ8601, IRPI8001, IRPL8501, PULU0001, UAFD0011, UAFD0012 | 69 | 6,995 | 1,230,888 |
+| SGCER | CSKU8201, ITHY8001, ITSA1415 | 22 | 2,688 | 759,784 |
+
+Mode C runs each treatment independently. Mode A runs each experiment as a batch
+and exercises the state that DSSAT retains between treatments. Each mode checks all
+83 fields from SDAT onward in Summary.OUT, plus every printed field in PlantGro,
+PlantN, SoilWat, SoilNi, SoilTemp and ET. The tests also check FloodW and FloodN
+where printed for rice, and PlantP and SoilPi where printed for sorghum.
+Integers use Fortran NINT and fixed-point values use the precision of each printed field.
+
+Seasonal mode N adds 1,560 rice seasons (UAFD7465, 52 treatments over 1974–2003)
+and 69 sorghum seasons (ITHY7501, three treatments over 1975–1997). The tests check
+treatment identity and 20 fields per season from the OSU file, including grain
+yield, aboveground biomass, stage dates, water balance and nitrogen uptake.
+The seasonal tests request summary output only.
+
+The reference is the Linux build of DSSAT-CSM 4.8.6.4. In an independent macOS
+build the grain yield of UAFD7465 treatment 39 in 1994 printed as 8,803 kg/ha.
+The Linux reference prints 8,804 and the Python result of 8,803.5009765625 rounds
+to 8,804. The regression uses the Linux value without a special tolerance.
+
+### Regenerating the coupled references
+
+Use the source and data versions above. The two CERES soil files in `inputs/`
+contain the ten profiles used from SOIL.SOL, IC.SOL, PU.SOL and UA.SOL. The
+weather archive holds the original 53 annual ITHY and UAFD files. Fortran reads
+the distribution's complete soils, weather and genotype files. Use a separate
+working directory for each run so DSSAT cannot append to an earlier report.
+
+1. Copy each experiment and the matching FileA and FileT, if present, from `inputs/`
+   to a directory named `<experiment>_base` under a fresh output root. Run
+   `dscsm048 RICER048 A DTSP8502.RIX` for DTSP8502. Substitute the corresponding
+   FileX for each experiment and use `SGCER048` for sorghum.
+2. For each TRNO, place the same inputs in `<experiment>_C<TRNO>` and run
+   `dscsm048 RICER048 C DTSP8502.RIX 4` for treatment 4, for example.
+3. In `ITHY7501_base` and `UAFD7465_base`, use the respective SNX file and a
+   seasonal BATCH.v48 containing one entry per treatment in ascending order,
+   with RP 1 and SQ, OP and CO 0. Run `dscsm048 SGCER048 N BATCH.v48` for ITHY7501
+   and `dscsm048 RICER048 N BATCH.v48` for UAFD7465. Keep both OSU files.
+4. From the repository root run
+   `PYTHONPATH=src python tests/data/ceres_coupled/pack.py <output-root> <DSSAT48/Weather>`.
+   The script preserves the printed fields as text and stores a separate batch table only
+   when it differs from the independent output.
+
+Additional rice tests cover sowing methods, transplant shock, cultivar and seedling
+age, puddling, automatic and forced planting and a three-year run. Regenerate those
+variants with `python tests/data/ricer_growth/generate.py <DSSAT48>`. See
+[the rice root driver](ricer_roots/README.md) for the isolated soil-layer tests
+and [the sorghum report fixtures](sgcer_reports/README.md) for the cold day,
+partial harvest and six simultaneous pest damage variables.
+
 ## Canola seasons
 
 The five original `.CNX` experiments in `canola/` have 14 treatments. The three Ontario

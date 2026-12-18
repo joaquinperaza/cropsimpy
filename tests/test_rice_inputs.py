@@ -9,6 +9,7 @@ from cropsimpy.crops import ricer
 from cropsimpy.crops.genotype import Cultivar, Species
 from cropsimpy.management import Experiment
 from cropsimpy.soil import Soil
+from cropsimpy.weather import Weather
 
 
 @pytest.mark.parametrize(
@@ -77,18 +78,21 @@ def test_rice_model_without_ecotype_and_ipsim_guard_order():
     options = experiment.simulation_control(experiment.treatment(4).sm).options
 
     def run():
-        simulate(
-            experiment, 4, soil=Soil("IBRI910024"), cultivar=inputs.cultivar, species=inputs.species
+        return simulate(
+            experiment,
+            4,
+            weather=Weather.from_wth(INPUTS / "DTSP8501.WTH"),
+            soil=Soil.from_sol(INPUTS / "CERES-RI.SOL", "IBRI910024"),
+            cultivar=inputs.cultivar,
+            species=inputs.species,
         )
 
-    with pytest.raises(NotImplementedError, match="RICER growth"):
-        run()
+    assert round(run().summary["HWAM"]) == 4695
     options.phosp = "Y"
     with pytest.raises(ValueError, match="phosphorus"):
         run()
     options.water = "N"
-    with pytest.raises(NotImplementedError, match="RICER growth"):
-        run()
+    assert round(run().summary["HWAM"]) == 5053
     options.potas = "Y"
     with pytest.raises(ValueError, match="potassium"):
         run()

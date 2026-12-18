@@ -22,7 +22,7 @@ python -m pip install cropsimpy==0.0.5
 
 ## Status
 
-**Early development.** The package supports wheat, barley, maize, soybean and canola.
+**Early development.** This source tree supports wheat, barley, maize, rice, sorghum, soybean and canola.
 
 CROPGRO runs all [189 soybean treatments](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#soybean-seasons) and
 [14 canola treatments](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#canola-seasons) from the original DSSAT inputs.
@@ -31,6 +31,11 @@ CROPGRO runs all [189 soybean treatments](https://github.com/joaquinperaza/crops
   (`.CLI`), soils (`.SOL`), genotypes (`.CUL`, `.ECO`, `.SPE`) and daily outputs (`PlantGro.OUT`
   and the like); writing experiment files that DSSAT-CSM reads and simulates as the originals
   (`Experiment.to_filex()`).
+- **Rice and sorghum** (`RICER` and `SGCER`) simulate root and shoot growth, grain filling,
+  aboveground biomass and grain yield with the daily soil water and nitrogen balances.
+  Rice includes direct seeding, transplanting and flooded fields. Sorghum supports phosphorus
+  uptake and pest damage. The [coupled tests](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/test_ceres_coupled.py) compare 69 rice
+  and 22 sorghum treatments plus 1,629 seasonal runs with DSSAT-CSM 4.8.6.4.
 - **Wheat, barley and maize** (the CERES models, DSSAT modules `CSCER` and `MZCER`), with the
   soil water balance and the nitrogen balance:
   - water: runoff, infiltration, drainage, soil evaporation, transpiration, root water uptake,
@@ -132,9 +137,9 @@ CROPGRO runs all [189 soybean treatments](https://github.com/joaquinperaza/crops
   in `Summary.OUT`, `PlantGro.OUT`, `PlantN.OUT` and `PlantC.OUT`. The [canola tests](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#canola-seasons)
   cover 706,517 fields and the printed overview, including 210 stage records.
 - **Pests and diseases** (`DISES = Y`): DSSAT's generic pest module (`cropsimpy.crops.pest`),
-  in CROPGRO and in CERES-Maize. The levels of the pests are the columns of the experiment's
+  in CROPGRO, CERES-Maize and CERES-Sorghum. The levels of the pests are the columns of the experiment's
   FileT, and what each pest damages comes from the pest coefficient file of the crop model
-  (`SBGRO048.PST` or `MZCER048.PST`). The model looks beside FileX first, then beside
+  (`SBGRO048.PST`, `MZCER048.PST` or `SGCER048.PST`). The model looks beside FileX first, then beside
   FileT, then in the package. All four
   damage types (absolute and percentage daily rates, observed cumulative damage, and rates
   with preference and competition) act on every coupling point of DSSAT: leaf area and mass,
@@ -150,7 +155,7 @@ CROPGRO runs all [189 soybean treatments](https://github.com/joaquinperaza/crops
   for canola and stops, and so does cropsimpy. CERES-Wheat and Barley take the option and,
   as in DSSAT-CSM, simulate no damage; a fallow reads the FileT and nothing else.
 
-Other CROPGRO crops, CERES-Rice, CROPSIM-CSCRP, IXIM, sweet corn, NWheat,
+Other CROPGRO crops, CROPSIM-CSCRP, IXIM, sweet corn, NWheat,
 canola phosphorus, potassium and the hourly energy balance (`EVAPO = Z`) are still unsupported.
 
 <!-- --8<-- [end:status] -->
@@ -260,7 +265,7 @@ weather.to_wth("UFGA8201.WTH")  # legacy format
 | FileA, FileT (observed)  | list of dictionaries             | yes  | no   | no           |
 
 The `.SPE` reader handles the layouts of the CROPSIM family of models (`CSCER`, `CSCRP`),
-CERES-Maize and CROPGRO soybean and canola.
+CERES-Maize, CERES-Rice, CERES-Sorghum and CROPGRO soybean and canola.
 
 ## Package layout
 
@@ -278,15 +283,21 @@ Each package corresponds to a part of DSSAT-CSM:
 
 ## Roadmap
 
-The first crops are wheat, barley, maize, soybean and canola.
+The table summarizes the crop models in this source tree.
 
 | Crop    | DSSAT-CSM model           | State                                         |
 | ------- | ------------------------- | --------------------------------------------- |
 | Wheat   | CERES-Wheat (`CSCER`)     | Validated: potential, water and nitrogen      |
 | Barley  | CERES-Barley (`CSCER`)    | Validated: potential, water and nitrogen      |
 | Maize   | CERES-Maize (`MZCER`)     | Validated: potential, water and nitrogen      |
+| Rice    | CERES-Rice (`RICER`)      | 69 coupled treatments and 1,560 seasonal runs |
+| Sorghum | CERES-Sorghum (`SGCER`)   | 22 coupled treatments and 69 seasonal runs    |
 | Soybean | CROPGRO-Soybean (`CRGRO`) | Coupled validation on 189 treatments         |
 | Canola  | CROPGRO-Canola (`CRGRO`)  | Coupled validation on 14 treatments          |
+
+For rice, pass `cultivar` and `species` to `simulate` with the soil, weather, experiment and
+treatment. Rice has no ecotype file. Sorghum also requires `ecotype`. Read grain yield from
+`result.summary["HWAM"]` and aboveground biomass from `result.summary["CWAM"]`, both in kg/ha.
 
 For soybean, pass the experiment, treatment, soil, weather, cultivar, ecotype and species
 to `simulate`. The [season tests](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/test_crgro_seasons.py) provide a runnable example.

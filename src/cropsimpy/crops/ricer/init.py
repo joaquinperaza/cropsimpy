@@ -52,6 +52,9 @@ class Inputs:
     yrplt: int
     iswwat: str = "N"
     iswnit: str = "N"
+    slpf: float = 1.0
+    iswdis: str = "N"
+    harvfrac: tuple[float, float] = (1.0, 0.0)
 
 
 def cultivar_as_read(cultivar: Cultivar) -> dict[str, float]:
@@ -127,6 +130,9 @@ def initialize(inputs: Inputs) -> State:
         yrsow=inputs.yrplt,
         yrnurse=inputs.yrsim,
         iswwat=inputs.iswwat,
+        iswdis=inputs.iswdis,
+        slpf=r(inputs.slpf),
+        harvfrac=[0.0, *map(r, inputs.harvfrac)],
         iswnit="N" if inputs.iswwat == "N" else inputs.iswnit,
         plants=plants,
         pltpop=pltpop,

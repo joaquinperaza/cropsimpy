@@ -1,13 +1,9 @@
-"""CERES-Rice establishment and phenology from DSSAT-CSM Plant/CERES-Rice/.
+"""CERES-Rice crop simulation, DSSAT-CSM model RICER."""
 
-Use `inputs_from_experiment` and `initialize` to prepare the crop. Each call to
-`develop` takes the day's weather, soil water and crop growth inputs. The
-phenology routines track stages through harvest. A complete growth and yield
-simulation is still pending.
-"""
-
+from cropsimpy.crops.ceres.environment import SoilLayers
 from cropsimpy.crops.ricer.development import DevelopmentDay, develop, water_stress
 from cropsimpy.crops.ricer.init import Inputs, cultivar_as_read, initialize
+from cropsimpy.crops.ricer.model import Environment, Ricer
 from cropsimpy.crops.ricer.phenol import rice_init, seedling, thermal_time
 from cropsimpy.crops.ricer.state import State
 from cropsimpy.crops.ricer.transplant import calcshk, plant_init, transplant, transplant_phenol
@@ -15,7 +11,10 @@ from cropsimpy.crops.ricer.treatment import inputs_from_experiment
 
 __all__ = [
     "DevelopmentDay",
+    "Environment",
     "Inputs",
+    "Ricer",
+    "SoilLayers",
     "State",
     "calcshk",
     "cultivar_as_read",

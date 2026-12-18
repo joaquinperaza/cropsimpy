@@ -15,12 +15,13 @@ by ``MZ_OPGROW.for``, ``MZ_OPNIT.for`` and ``MZ_OPHARV.for``, and
 """
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
 from typing import Any
 
 from cropsimpy.core.dates import timdif
-from cropsimpy.core.fortran import NL, one_based
+from cropsimpy.core.fortran import NL
 from cropsimpy.core.fortran import single as f
+from cropsimpy.crops.ceres.environment import Environment, SoilLayers
+from cropsimpy.crops.ceres.model import CeresModel
 from cropsimpy.crops.ceres.output import opgrow, opnit
 from cropsimpy.crops.ceres.residues import hres_ceres
 from cropsimpy.crops.mzcer.grosub import grosub, grosub_output, grosub_seasend, grosub_seasinit
@@ -57,52 +58,7 @@ STNAME = (
 )
 
 
-@dataclass
-class Environment:
-    """What the other modules tell the crop on a given day.
-
-    Per-layer values are lists with one item per soil layer, top layer first.
-    """
-
-    yrdoy: int
-    das: int  # Days from the day before the start of the simulation
-    srad: float  # Solar radiation, MJ m-2 d-1
-    tmax: float  # deg C
-    tmin: float  # deg C
-    rain: float  # mm
-    co2: float  # vpm
-    dayl: float  # Day length, h
-    twilen: float  # Day length including civil twilight, h
-    snow: float = 0.0  # Snow on the ground, mm
-    sw: Sequence[float] = ()  # Soil water, cm3/cm3
-    no3: Sequence[float] = ()  # Nitrate, mg N per kg soil
-    nh4: Sequence[float] = ()  # Ammonium, mg N per kg soil
-    eo: float = 0.0  # Potential evapotranspiration, mm/d
-    eop: float = 0.0  # Potential plant transpiration, mm/d
-    ep: float = 0.0  # Plant transpiration, mm/d
-    et: float = 0.0  # Evapotranspiration, mm/d
-    evap: float = 0.0  # Evaporation from the soil and the mulch, mm/d
-    trwup: float = 0.0  # Potential root water uptake, cm/d
-    ozon7: float = -99.0  # Mean ozone concentration from 9:00 to 16:00, ppb
-    yrend: int = -99  # Date on which the season ends, once the management module knows it
-    spi_avail: Sequence[float] = ()  # Soil P available for uptake, kg/ha
-    ski_avail: Sequence[float] = ()  # Soil K available for uptake, kg/ha
-
-
-@dataclass
-class SoilLayers:
-    """Properties of the soil layers that the crop needs. One item per layer, top first."""
-
-    dlayr: Sequence[float]  # Thickness, cm
-    ds: Sequence[float]  # Depth of the base, cm
-    ll: Sequence[float]  # Lower limit, cm3/cm3
-    dul: Sequence[float]  # Drained upper limit, cm3/cm3
-    sat: Sequence[float]  # Saturation, cm3/cm3
-    shf: Sequence[float]  # Root growth (soil hospitality) factor, 0-1
-    kg2ppm: Sequence[float]  # Conversion from kg/ha to mg/kg
-
-
-class Mzcer:
+class Mzcer(CeresModel):
     """CERES-Maize."""
 
     def __init__(self, inputs: Inputs, soil: SoilLayers) -> None:
@@ -182,52 +138,6 @@ class Mzcer:
             s.wtncan, s.istage, header,
         )  # fmt: skip
 
-    def update_soil(self, soil: SoilLayers) -> None:
-        """Take the properties of the soil layers, which the soil module may change daily."""
-        s = self.state
-        s.dlayr = one_based(map(f, soil.dlayr))
-        s.ds = one_based(map(f, soil.ds))
-        s.ll = one_based(map(f, soil.ll))
-        s.dul = one_based(map(f, soil.dul))
-        s.sat = one_based(map(f, soil.sat))
-        s.shf = one_based(map(f, soil.shf))
-        s.kg2ppm = one_based(map(f, soil.kg2ppm))
-
-    def _take(self, env: Environment) -> None:
-        s = self.state
-        s.yrdoy = env.yrdoy
-        s.das = env.das
-        s.srad = f(env.srad)
-        s.tmax = f(env.tmax)
-        s.tmin = f(env.tmin)
-        s.co2 = f(env.co2)
-        s.ozon7 = f(env.ozon7)
-        s.dayl = f(env.dayl)
-        s.twilen = f(env.twilen)
-        s.snow = f(env.snow)
-        s.sw = one_based(map(f, env.sw))
-        s.no3 = one_based(map(f, env.no3))
-        s.nh4 = one_based(map(f, env.nh4))
-        s.eop = f(env.eop)
-        s.trwup = f(env.trwup)
-        s.yrend = env.yrend
-        if env.spi_avail:
-            s.spi_avail = one_based(map(f, env.spi_avail))
-        if env.ski_avail:
-            s.ski_avail = one_based(map(f, env.ski_avail))
-
-    def rate(self) -> None:
-        """Nothing is computed in the ``RATE`` phase; yesterday's senescence is forgotten.
-
-        The driver (``PLANT``) sets the senesced matter to zero when the day starts, once the
-        soil has taken it.
-        """
-        s = self.state
-        s.senesce_reswt = [0.0] * (NL + 1)
-        s.senesce_reslig = [0.0] * (NL + 1)
-        s.senesce_rese = [0.0] * (NL + 1)
-        s.senesce_resp = [0.0] * (NL + 1)
-
     def integrate(self, env: Environment) -> None:
         """Develop and grow the crop for a day (the ``INTEGR`` phase).
 
@@ -256,16 +166,6 @@ class Mzcer:
         if s.iswwat == "Y":
             s.depmax = s.ds[s.nlayr]
             rootgr(s)
-
-    def pest_output(self, yrdoy: int, das: int) -> dict[str, float]:
-        """Return the Pest.OUT row, including the days before planting."""
-        assert self.pest is not None
-        return self.pest.output(self.state, yrdoy, das)
-
-    @property
-    def mature(self) -> bool:
-        """True once the crop has reached maturity or has failed."""
-        return self.state.mdate > 0
 
     def output(
         self, env: Environment, frop: int = 1

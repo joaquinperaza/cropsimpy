@@ -12,6 +12,7 @@ from cropsimpy.crops.genotype import Cultivar, Ecotype
 from cropsimpy.crops.plant import crop_model
 from cropsimpy.management import Experiment
 from cropsimpy.soil import Soil
+from cropsimpy.weather import Weather
 
 
 @pytest.mark.parametrize(
@@ -88,18 +89,19 @@ def test_modeln_fallback_preserves_an_unported_maize_model():
         crop_model("MZ", "MZIXM048")
 
 
-def test_growth_requires_the_sorghum_model():
+def test_growth_requires_the_sorghum_ecotype():
     experiment = Experiment.from_filex(INPUTS / "ITHY8001.SGX")
     inputs = sgcer.inputs_from_experiment(experiment, 1, genotype_dir=INPUTS)
-    with pytest.raises(NotImplementedError, match="SGCER growth"):
-        simulate(
-            experiment,
-            1,
-            soil=Soil("IBSG910085"),
-            cultivar=inputs.cultivar,
-            ecotype=inputs.ecotype,
-            species=inputs.species,
-        )
+    kwargs = {
+        "soil": Soil.from_sol(INPUTS / "CERES-SG.SOL", "IBSG910085"),
+        "weather": Weather.from_wth(INPUTS / "ITHY8001.WTH"),
+        "cultivar": inputs.cultivar,
+        "species": inputs.species,
+    }
+    with pytest.raises(ValueError, match="SGCER requires an ecotype"):
+        simulate(experiment, 1, **kwargs)
+    result = simulate(experiment, 1, ecotype=inputs.ecotype, **kwargs)
+    assert round(result.summary["HWAM"]) == 5465
 
 
 def test_treatment_checks_switches_before_loading_genotypes():

@@ -423,19 +423,17 @@ The weather, soil and FileA and FileT of each experiment come from `dssat-csm-da
 
 ## 11. Progress
 
-| Milestone | State | PR |
-| --------- | ----- | -- |
-| M0 Groundwork | in progress | Model selection, REAL arithmetic, genotype input, shared CERES utilities and editor. All 69 experiment and 52 seasonal treatment definitions initialize. |
-| M1 Potential production | in progress | Establishment, transplanting and development through harvest. Six cycles, 618 days checked in `tests/data/ricer_establishment`. Growth, tillering and yield remain open. |
-| M2 Water, upland and flooded | in progress | Stress factors and shock methods tested using externally supplied soil and growth states. Root and soil coupling remains open. |
-| M3 Nitrogen, upland and flooded | not started | |
-| M4 Outputs | not started | |
-| M5 Management, methods and environment | in progress | Automatic planting and puddling timing tested separately. |
-| M6 Run modes | not started | |
-| M7 Unreached code and closure | not started | |
+| Milestone | State | Evidence |
+| --------- | ----- | -------- |
+| M0 Groundwork | implemented | Selection, REAL arithmetic, genotype input and editor. All 69 experiment and 52 seasonal treatments initialize. |
+| M1 Potential production | implemented | Establishment, transplanting, tillering, organ growth, biomass and grain filling through harvest. |
+| M2 Water, upland and flooded | coupled | Daily root growth, layer water uptake, soil and flood balances and transplant shock. |
+| M3 Nitrogen, upland and flooded | coupled | Root uptake, soil and flood nitrogen, stress, senescence and grain N. |
+| M4 Outputs | validated on the reference set | Daily plant and soil reports, Summary, Evaluate, EnvSum and Overview. |
+| M5 Management, methods and environment | tested variants | Direct and pregerminated seed, nursery, transplanting, automatic and forced planting, puddling and two shock methods. |
+| M6 Run modes | C, A and N validated | 69 independent treatments, the same 69 in batches and 52 treatments over 30 seasons. |
+| M7 Unreached code and closure | open | Options and combinations beyond the reference matrix still need independent coverage. |
 
-Open `NotImplementedError` on rice paths: none yet (no code).
-
-See `tests/test_ricer_development.py` for the daily calculation. It reads treatment 4 of
-`DTSP8502.RIX` and `DTSP8501.WTH`. The test supplies daily growth and soil variables from
-DSSAT. Until those processes are coupled, `simulate` raises `NotImplementedError` for rice.
+See `tests/test_ceres_coupled.py` for runs from original inputs, and
+`tests/data/README.md` for the reference generation procedure. The separate development
+tests still replay daily inputs to isolate phenology from growth and soil feedback.

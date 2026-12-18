@@ -467,6 +467,7 @@ class Weathr:
         self.lastfilew: object = None  # The file read last (LastFileW)
         self.current: WeatherSource | None = None  # The file of the records being read
         self.fileww = ""  # Its path, as the messages give it (FILEWW)
+        self.initial_station = ""  # An explicit eight-character WSTA overrides the start year
         self.wsta = ""  # The name of the weather file read last, without its extension (WSTA)
         self.recnum = 0  # Line of the last record looked at (RecNum)
         self.lastrec = -1  # Position in the series of the last record used (LastRec)
@@ -671,7 +672,20 @@ class Weathr:
         weather = self.weather
         yrsim = to_yrdoy(start)
         yrdoy = control.yrdoy if control.yrdoy > 0 else yrsim
-        records = self._batch(start)
+        # MAKEFILEW preserves a full station filename. IPWTH opens that file
+        # before looking for the day preceding SDAT. If the day is absent, it
+        # initializes from the last record in that file. RATE then advances
+        # into the next annual file for the simulation itself.
+        station = self.initial_station.upper()
+        if (
+            len(station) == 8
+            and station[4:].isdigit()
+            and control.multi > 1
+            and station[6:] == "01"
+        ):
+            year = (int(station[4:6]) + control.multi - 1) % 100
+            station = f"{station[:4]}{year:02d}01"
+        records = self._batch(start, station=station)
         source = Weather.source_of(records[0])[0] if records else None
         filew = source if source is not None else weather
         # WSTAT = WFile(1:8): the name of the file of the season
@@ -789,7 +803,12 @@ class Weathr:
         return days
 
     def _batch(
-        self, start: date, year: int | None = None, series: Weather | None = None
+        self,
+        start: date,
+        year: int | None = None,
+        series: Weather | None = None,
+        *,
+        station: str = "",
     ) -> list[WeatherDay]:
         """Return the records that IPWTH has read when the season starts (``IpWRec``).
 
@@ -799,7 +818,13 @@ class Weathr:
         record is not before the start, or the last batch.
         """
         series = series if series is not None else self.weather
-        days = self._file_days(start, start.year if year is None else year, series)
+        named = None
+        if len(station) == 8:
+            named = next((src for src in series.sources if _station(src).upper() == station), None)
+        if named is not None:
+            days = [day for day in series.days if Weather.source_of(day)[0] is named]
+        else:
+            days = self._file_days(start, start.year if year is None else year, series)
         first = 0
         while len(days) - first > MAXRECORDS and days[first + MAXRECORDS - 1].date < start:
             first = first + MAXRECORDS

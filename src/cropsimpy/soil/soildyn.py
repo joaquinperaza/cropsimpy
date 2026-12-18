@@ -283,7 +283,8 @@ def read_soil(
         )
 
     def matched(values: Sequence[float]) -> list[float]:
-        return lmatch(profile, values, depths)
+        # LMATCH stores each weighted sum in REAL before the input file rounds it.
+        return lmatch(profile, values, depths, real=crop_real())
 
     ll = matched(ll)
     dul = matched(dul)

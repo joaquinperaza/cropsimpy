@@ -1,0 +1,80 @@
+*SOILS: Profiles from dssat-csm-data v4.8.6.0
+
+*IBRI910001  IBSNAT      -99      50 Andaqueptic Haplaquoll
+@SITE        COUNTRY          LAT     LONG SCS FAMILY
+ -99         -99              -99      -99 UNKNOWN
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE
+   -99  0.13   7.5  0.00  87.0  1.00  1.00 IB001 IB001 IB001
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC
+     5   -99 0.289 0.415 0.700 1.000   -99  0.75  2.45   -99   -99   -99   -99   6.2   -99  40.0   -99
+    20   -99 0.289 0.415 0.650 0.850   -99  0.90  2.45   -99   -99   -99   -99   6.2   -99   -99   -99
+    35   -99 0.289 0.415 0.600 0.200   -99  0.90  1.45   -99   -99   -99   -99   6.4   -99   -99   -99
+    50   -99 0.289 0.415 0.600 0.050   -99  0.88  1.45   -99   -99   -99   -99   6.4   -99   -99   -99
+
+*IBRI910002  IBSNAT      -99      50 Vertic Tropaquept
+@SITE        COUNTRY          LAT     LONG SCS FAMILY
+ -99         -99              -99      -99 UNKNOWN
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE
+   -99  0.13   7.5  0.00  87.0  1.50  1.00 IB001 IB001 IB001
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC
+     5   -99 0.258 0.389 0.650 1.000   -99  0.85  1.30   -99   -99   -99   -99   -99   -99  40.0   -99
+    20   -99 0.258 0.389 0.600 0.850   -99  0.90  1.20   -99   -99   -99   -99   -99   -99   -99   -99
+    35   -99 0.267 0.396 0.550 0.200   -99  0.90  0.65   -99   -99   -99   -99   -99   -99   -99   -99
+    50   -99 0.267 0.396 0.550 0.050   -99  0.90  0.50   -99   -99   -99   -99   -99   -99   -99   -99
+
+*IBRI910023  IRRI        -99     135 Upland Soil
+@SITE        COUNTRY          LAT     LONG SCS FAMILY
+ -99         -99              -99      -99 FINE, MIXED,ISOHYPERTHERMIC, ANDAQUEPTIC HAPLAQUOL
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE
+   -99  0.13  12.0  0.60  67.0  0.90  1.00 IB001 IB001 IB001
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC
+     5   -99 0.280 0.397 0.412 1.000   -99  1.00  2.45   -99   -99   -99   -99   6.0   -99  25.0   -99
+    15   -99 0.280 0.397 0.412 1.000   -99  1.00  2.45   -99   -99   -99   -99   6.0   -99   -99   -99
+    29   -99 0.275 0.392 0.407 1.000   -99  1.00  1.48   -99   -99   -99   -99   6.5   -99   -99   -99
+    38   -99 0.198 0.264 0.412 0.200   -99  0.93  0.52   -99   -99   -99   -99   7.0   -99   -99   -99
+    47   -99 0.198 0.264 0.412 0.200   -99  0.93  0.52   -99   -99   -99   -99   7.0   -99   -99   -99
+    58   -99 0.174 0.235 0.373 0.100   -99  0.78  0.31   -99   -99   -99   -99   6.9   -99   -99   -99
+    69   -99 0.174 0.235 0.373 0.050   -99  0.78  0.31   -99   -99   -99   -99   6.9   -99   -99   -99
+    96   -99 0.152 0.213 0.366 0.000   -99  0.74  0.25   -99   -99   -99   -99   7.0   -99   -99   -99
+   123   -99 0.152 0.213 0.366 0.000   -99  0.74  0.25   -99   -99   -99   -99   7.0   -99   -99   -99
+   135   -99 0.172 0.238 0.364 0.000   -99  0.55  0.06   -99   -99   -99   -99   7.0   -99   -99   -99
+
+*IBRI910024  IBSNAT      -99      51 Suphan Lowland
+@SITE        COUNTRY          LAT     LONG SCS FAMILY
+ -99         -99              -99      -99 Fine, Mixed, Non-acid, Isohyper., Aeric Tropaquept
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE
+   -99  0.10   7.5  0.00  60.0  1.00  1.00 IB001 IB001 IB001
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC
+     5   -99 0.245 0.332 0.398 1.000   -99  1.41  1.81   -99   -99   -99   -99   -99   -99   5.0   -99
+     8   -99 0.245 0.332 0.398 1.000   -99  1.41  1.81   -99   -99   -99   -99   -99   -99   -99   -99
+    19   -99 0.210 0.341 0.402 0.361   -99  1.49  0.79   -99   -99   -99   -99   -99   -99   -99   -99
+    28   -99 0.242 0.369 0.404 0.200   -99  1.39  0.54   -99   -99   -99   -99   -99   -99   -99   -99
+    38   -99 0.242 0.369 0.404 0.100   -99  1.39  0.54   -99   -99   -99   -99   -99   -99   -99   -99
+    51   -99 0.218 0.344 0.388 0.100   -99  1.34  0.32   -99   -99   -99   -99   -99   -99   -99   -99
+
+*PULU010001  SOILSPAU    SL      150 Silty loam
+@SITE        COUNTRY          LAT     LONG SCS FAMILY
+ LUDHIANA    INDIA         30.900   75.800 Typic Ustochrept
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE
+   -99  0.15  10.0  0.60  60.0  1.00  0.90 SA001 SA001 SA006
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC
+    15   -99 0.060 0.250 0.350 1.000   -99  1.60  0.39  10.0  20.0   0.0   -99   8.0   -99  10.3   -99
+    30   -99 0.080 0.270 0.360 0.900   -99  1.55  0.14  12.0  23.0   0.0   -99   8.1   -99   9.8   -99
+    45   -99 0.100 0.300 0.380 0.750   -99  1.50  0.21  18.0  22.0   0.0   -99   8.1   -99   8.4   -99
+    60   -99 0.100 0.300 0.380 0.500   -99  1.50  0.13  18.0  22.0   0.0   -99   8.2   -99   7.7   -99
+    75   -99 0.100 0.300 0.380 0.250   -99  1.50  0.11  18.0  22.0   0.0   -99   8.2   -99   7.2   -99
+    90   -99 0.100 0.300 0.380 0.000   -99  1.50  0.10  18.0  22.0   0.0   -99   8.0   -99   5.1   -99
+   105   -99 0.100 0.300 0.380 0.000   -99  1.50  0.10  19.0  23.0   0.0   -99   8.0   -99   -99   -99
+   120   -99 0.100 0.300 0.380 0.000   -99  1.50  0.10  18.0  23.0   0.0   -99   8.0   -99   -99   -99
+   150   -99 0.100 0.300 0.380 0.000   -99  1.50  0.10  18.0  23.0   0.0   -99   8.0   -99   -99   -99
+
+*UAFDLY0001  SSOP        SIL      190  SANDY CLAY LOAM (Experimental site 3)
+@SITE        COUNTRY          LAT     LONG SCS FAMILY
+ Faisalabad  Pakistan       31.42    73.07 Coarse-silty,mixed,hyperthermic,Typic Calciargids
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE
+    BN   .13     9   .23    61     1     1 IB001 IB001 IB001
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC
+    15    AP  .146  .294  .422     1   .68   1.5   .89    26    56     0   .07   7.8   -99   9.6   -99
+    92    B2  .152  .293  .414  .343   .15  1.51   .69    28    53     0   .03   7.9   -99  10.4   -99
+   127  B3Ca  .158  .293  .409  .112   .23  1.51   .46    30    50     0   .04   8.8   -99  14.4   -99
+   152     C  .165  .313  .423  .061   .15  1.53   .42    32    54     0   .04   8.2   -99  15.2   -99
