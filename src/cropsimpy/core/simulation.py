@@ -278,6 +278,10 @@ def simulate(
     output files to produce (see `cropsimpy.core.outputs`); by default, those of
     `cropsimpy.core.outputs.default_outputs`.
 
+    With ``DISES = Y``, ``path_t`` can supply the pest observations instead of the FileT
+    beside the FileX. The crop model looks for its .PST coefficients beside the FileX,
+    then beside the FileT, then in the package.
+
     The simulation option ``WTHER`` says where the weather comes from: ``M`` and ``G`` read it
     from ``weather`` (a `Weather`, from a ``.WTH`` or a ``.WTG`` file), ``W`` and ``S`` generate
     it from ``climate`` (a `Climate`, from a ``.CLI`` file; see `cropsimpy.weather.wgen`). The
@@ -1115,9 +1119,9 @@ class Land:
         path_t = self.path_t
         source = getattr(experiment, "_source_path", None)
         if self.iswdis == "Y" and path_t is None and source is not None:
-            # IPEXP: the FileT has the name of the FileX, whatever the crop (`.SQT` beside a
-            # sequence file `.SQX`, `.MZT` for a fallow of a maize experiment).
-            path_t = source.with_suffix(source.suffix[:3] + "T")
+            from cropsimpy.crops.pest import observation_file
+
+            path_t = observation_file(source, self.crop_code)
         if self.iswdis == "Y" and self.fallow and self.model == "CRGRO":
             # CROPGRO starts the pest module of a fallow too: IPPROG stops DSSAT-CSM if there
             # is no FileT, and otherwise finds no pest in it, because no pest file was read
@@ -1173,6 +1177,7 @@ class Land:
                 initial=experiment.initial_condition(trt.ic),
                 latitude=self.latitude,
                 path_t=Path(path_t) if path_t is not None else None,
+                experiment_dir=source.parent if source is not None else None,
                 treatment_number=trt.n,
                 multi=self._seasinit_multi(),
                 rnmode=self.control.rnmode,

@@ -134,16 +134,17 @@ CROPGRO runs all [189 soybean treatments](https://github.com/joaquinperaza/crops
 - **Pests and diseases** (`DISES = Y`): DSSAT's generic pest module (`cropsimpy.crops.pest`),
   in CROPGRO and in CERES-Maize. The levels of the pests are the columns of the experiment's
   FileT, and what each pest damages comes from the pest coefficient file of the crop model
-  (`SBGRO048.PST`, `MZCER048.PST`, or a file of that name beside the experiment). All four
+  (`SBGRO048.PST` or `MZCER048.PST`). The model looks beside FileX first, then beside
+  FileT, then in the package. All four
   damage types (absolute and percentage daily rates, observed cumulative damage, and rates
   with preference and competition) act on every coupling point of DSSAT: leaf area and mass,
   diseased leaf area, stem, root mass and length, the seeds and shells of each cohort by size
   class, nodes, whole plants, assimilate and mowing, with the nitrogen (and, compared in
   maize only, the phosphorus) of the organs removed and `Pest.OUT` day by day. The
   [pest runs](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#pests-and-diseases-pest_soybean-pest_maize-teststest_pest_variantspy)
-  have one pest per treatment: 1,608,832 values of 104 soybean runs and 572,915 of 35 maize
-  runs agree with DSSAT-CSM at the printed precision, as do a seasonal run, two sequences
-  and a run with phosphorus. Where DSSAT-CSM itself stops (damage to the shell mass of a
+  cover individual pests and up to six attacking together. The 14 trials with simultaneous
+  observations match DSSAT-CSM in all 223,776 fields at the printed precision. Other tests
+  cover automatic planting, seasonal runs, sequences and phosphorus. Where DSSAT-CSM itself stops (damage to the shell mass of a
   cohort without shells, a pest with too many coupling points), cropsimpy raises the error
   on the same day. A CROPGRO crop has pests as soon as its pest file exists; DSSAT has none
   for canola and stops, and so does cropsimpy. CERES-Wheat and Barley take the option and,

@@ -1,7 +1,7 @@
 """Every damage type and coupling point of the pest module against DSSAT-CSM 4.8.6.4.
 
-The reference runs are variants of a soybean and of a maize experiment in which each treatment
-has one pest (`tests/reference/pest_variants.py` writes their inputs): `tests/data/README.md`
+The reference runs are variants of a soybean and a maize experiment with individual and
+simultaneous pests (`tests/reference/pest_variants.py` writes their inputs): `tests/data/README.md`
 says how DSSAT-CSM ran them. Every value of ``Pest.OUT``, ``PlantGro.OUT``, ``PlantN.OUT``,
 ``PlantC.OUT`` (CROPGRO) and ``Summary.OUT`` must agree at the printed precision.
 """
@@ -17,6 +17,7 @@ from conftest import DATA, INPUTS, arguments, differences, printed_tolerance, re
 from test_crgro_seasons import genotype, soil, weather
 
 from cropsimpy.core.dates import from_yrdoy, to_yrdoy
+from cropsimpy.core.fortran import f_fmt, nint
 from cropsimpy.core.simulation import simulate
 from cropsimpy.crops.pest import ipparm, ipprog, pest_file
 from cropsimpy.io.out import read_out_text
@@ -98,6 +99,23 @@ def _maize(treatment: int, file_t: Path | None = None) -> dict:
     return inputs
 
 
+# Field widths and decimals for overflows in Opgrow, MZ_OPGROW and MZ_OPNIT.
+OVERFLOW_FORMATS = {
+    ("PlantC.OUT", "GC%D"): (7, 4),
+    ("PlantGro.OUT", "LN%D"): (6, 2),
+    ("PlantN.OUT", "VN%D"): (6, 2),
+    ("PlantN.OUT", "LN%D"): (6, 1),
+    ("PlantN.OUT", "SN%D"): (6, 2),
+}
+
+
+def _printed(value: float, text: str) -> float:
+    """Round as in the DSSAT reports. Integer counts and masses use NINT."""
+    if "." not in text:
+        return nint(value)
+    return round(value, len(text.partition(".")[2]))
+
+
 def _compare(folder: Path, treatment: int, result) -> int:
     """Compare the daily files and the summary of a run and return the number of values."""
     compared = 0
@@ -109,9 +127,24 @@ def _compare(folder: Path, treatment: int, result) -> int:
         assert run == treatment
         assert len(rows) == len(expected), file
         assert list(rows[0]) == codes, file
-        found = differences(expected, rows, codes)
-        assert not found, f"{file}: {len(found)} differences: " + "; ".join(found[:5])
-        compared += len(expected) * len(codes)
+        for day, (reference, row) in enumerate(zip(expected, rows, strict=True), 1):
+            for code in codes:
+                text = reference[code]
+                if text.startswith("*"):
+                    assert f_fmt(row[code], *OVERFLOW_FORMATS[file, code]) == text, (
+                        file,
+                        day,
+                        code,
+                    )
+                else:
+                    assert _printed(row[code], text) == float(text), (
+                        file,
+                        day,
+                        code,
+                        row[code],
+                        text,
+                    )
+                compared += 1
     summary = read_summary(_unpack(folder / "Summary.OUT.gz"), treatment - 1)
     assert int(summary["TRNO"]) == treatment
     codes = [code for code in summary if code in result.summary.values]
@@ -122,7 +155,7 @@ def _compare(folder: Path, treatment: int, result) -> int:
             number = float(value)
         except ValueError:
             continue
-        assert result.summary[code] == pytest.approx(number, abs=printed_tolerance(value)), code
+        assert _printed(result.summary[code], value) == number, (code, result.summary[code], value)
         compared += 1
     return compared
 
@@ -163,6 +196,107 @@ def test_maize_pests(variant, treatment):
     folder = MAIZE / variant
     result = simulate(**_maize(treatment, folder / "IUAF9902.MZT"), run=treatment)
     assert _compare(folder, treatment, result) > 9000
+
+
+@pytest.mark.parametrize("crop", ["SB", "MZ"])
+@pytest.mark.parametrize("treatment", range(1, 8))
+def test_simultaneous_pests(crop, treatment):
+    if crop == "SB":
+        folder = SOYBEAN / "simultaneous"
+        file_t = folder / "UFGA7802.SBT"
+        inputs = _soybean(treatment, file_t)
+        expected_count = 15497 if treatment == 3 else 15616
+    else:
+        folder = MAIZE / "simultaneous"
+        file_t = folder / "IUAF9902.MZT"
+        inputs = _maize(treatment, file_t)
+        expected_count = 16369
+
+    # Multiple positive observations on the SAME date, including two maize
+    # pests attacking the same organ. The last treatment has all six at once.
+    observations = [line.split() for line in file_t.read_text().splitlines()[3:]]
+    peak = max(
+        sum(float(v) > 0 for v in row[2:]) for row in observations if int(row[0]) == treatment
+    )
+    assert peak >= 2
+    result = simulate(**inputs, run=treatment)
+    assert _compare(folder, treatment, result) == expected_count
+    if treatment == 7:
+        assert peak == 6
+        organs = ("DLFM", "DSTM", "DRTM", "DSDM", "DASM")
+        assert any(all(row[key] > 0 for key in organs) for row in result.pest)
+
+
+@pytest.mark.parametrize("treatment", range(1, 8))
+@pytest.mark.parametrize("pest_columns", [True, False])
+def test_maize_automatic_planting_uses_current_planting_date(treatment, pest_columns):
+    folder = MAIZE / "autoplant"
+    observations = (
+        DATA / "iuaf9902_experiment" / "IUAF9902.MZT" if pest_columns else INPUTS / "UFGA8201.MZT"
+    )
+    inputs = _maize(treatment, observations)
+    inputs["experiment"] = Experiment.from_filex(folder / "IUAF9902.MZX")
+    result = simulate(**inputs, run=treatment)
+    # Both Fortran runs give the same tables. Without pest columns there
+    # is no call to the damage routines to refresh the planting date.
+    assert result.summary["PDAT"] == 1999119
+    assert [row["DAP"] for row in result.pest] == [0] * 4 + list(range(186))
+    assert _compare(folder, treatment, result) == 18245
+
+
+@pytest.mark.parametrize("crop", ["SB", "MZ"])
+@pytest.mark.parametrize("conflicting_file", [False, True])
+def test_local_pest_coefficients_follow_filex(tmp_path, crop, conflicting_file):
+    # Keep the custom PST with FileX. Moving just FileT must not change any output.
+    if crop == "SB":
+        folder = SOYBEAN / "absolute_1"
+        file_x = SOYBEAN / "UFGA7802.SBX"
+        file_t = folder / "UFGA7802.SBT"
+        default = pest_file("SB", "CRGRO")
+        inputs = _soybean(6, file_t)
+    else:
+        folder = MAIZE / "added_1"
+        file_x = DATA / "iuaf9902_experiment" / "IUAF9902.MZX"
+        file_t = folder / "IUAF9902.MZT"
+        default = pest_file("MZ", "MZCER")
+        inputs = _maize(5)
+
+    external = tmp_path / "observations"
+    external.mkdir()
+    if conflicting_file:
+        (external / default.name).write_bytes(default.read_bytes())
+    (tmp_path / default.name).write_bytes((folder / default.name).read_bytes())
+    (tmp_path / file_x.name).write_bytes(file_x.read_bytes())
+    (external / file_t.name).write_bytes(file_t.read_bytes())
+    inputs["experiment"] = Experiment.from_filex(tmp_path / file_x.name)
+    inputs["path_t"] = external / file_t.name
+    result = simulate(**inputs, run=inputs["treatment"])
+    assert result.pest[-1]["CASM"] > 0
+    assert _compare(folder, inputs["treatment"], result) > 9000
+
+
+@pytest.mark.parametrize("suffix", ["", ".filex", ".mzx", ".MZX"])
+def test_infer_file_t_from_filex_or_crop(tmp_path, suffix):
+    file_x = DATA / "iuaf9902_experiment" / "IUAF9902.MZX"
+    folder = MAIZE / "simultaneous"
+    source = tmp_path / ("IUAF9902" + suffix)
+    source.write_bytes(file_x.read_bytes())
+    (tmp_path / "IUAF9902.MZT").write_bytes((folder / "IUAF9902.MZT").read_bytes())
+    inputs = _maize(7)
+    inputs["experiment"] = Experiment.from_filex(source)
+    assert _compare(folder, 7, simulate(**inputs, run=7)) == 16369
+
+
+@pytest.mark.parametrize("header", ["@", "@   "])
+@pytest.mark.parametrize("before_data", [True, False])
+def test_empty_file_t_header_does_not_loop(tmp_path, header, before_data):
+    path = tmp_path / "UFGA7802.SBT"
+    valid = "@TRNO   DATE  PDLA\n     1 78206   5.0\n"
+    empty = header + "\n"
+    path.write_text(empty + valid if before_data else valid + empty)
+    pid = ipparm(pest_file("SB", "CRGRO"))[0]
+    with pytest.raises(ValueError, match="UFGA7802.SBT: empty FileT header"):
+        ipprog(path, pid, 1978166, 1)
 
 
 def test_maize_pests_with_phosphorus(tmp_path):

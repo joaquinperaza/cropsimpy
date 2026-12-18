@@ -1,11 +1,12 @@
 """Write the inputs of the pest reference runs: FileT and pest files for every damage type.
 
 DSSAT's own examples exercise a few pests. This script writes, for soybean (CROPGRO) and for
-maize (CERES-Maize), variants of one experiment in which each treatment has one pest: every
+maize (CERES-Maize), variants with individual and simultaneous pests covering every
 damage type (1 to 4) with every coupling point that ``PESTCP`` knows. A variant is a folder
 with a FileT of at most six pest columns (the limit of ``IPPROG``) and, when DSSAT's own pest
 file lacks the pests, a pest coefficient file with them, which DSSAT-CSM takes from the folder
-in which it runs. The last treatment of each variant has all its pests at once.
+in which it runs. The last treatment of each regular variant has all its pests at once.
+The simultaneous variants have several pests in each treatment, on the same dates.
 
     python tests/reference/pest_variants.py OUT
 
@@ -443,6 +444,60 @@ def soybean_filex() -> str:
     return text.replace(old, " 1 OU              N     Y     Y     1     Y")
 
 
+def simultaneous(out: Path) -> None:
+    """Write two to six positive observations per treatment on the same dates."""
+    folder = out / "soybean" / "simultaneous"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "UFGA7802.SBX").write_text(soybean_filex(), encoding="latin-1")
+    codes = ("VBC5", "PSTM", "PRTM", "PRP", "SGSB", "CCCC")
+    masks = ("110000", "101000", "001100", "100001", "000011", "010110", "111111")
+    curves = (
+        (70, ("4.0", "15.0", "0.4", "4.0", "0.5", "2.0")),
+        (82, ("7.0", "21.0", "0.7", "10.0", "1.0", "3.0")),
+        (94, ("3.0", "28.0", "0.3", "6.0", "0.6", "1.5")),
+    )
+    lines = [
+        "*EXP. DATA (T): UFGA7802SB pest variant simultaneous",
+        "",
+        "@TRNO   DATE" + "".join(f"{code:>6}" for code in codes),
+    ]
+    for trt, mask in enumerate(masks, 1):
+        for dap, values in curves:
+            row = "".join(
+                f"{(value if on == '1' else '-99'):>6}"
+                for on, value in zip(mask, values, strict=True)
+            )
+            lines.append(f"{trt:6d}{78166 + dap:6d}{row}")
+    (folder / "UFGA7802.SBT").write_text("\n".join(lines) + "\n")
+
+    folder = out / "maize" / "simultaneous"
+    folder.mkdir(parents=True, exist_ok=True)
+    maize = DATA / "iuaf9902_experiment"
+    filex = (maize / "IUAF9902.MZX").read_bytes()
+    (folder / "IUAF9902.MZX").write_bytes(filex)
+    codes = ("ALMD", "PLMD", "PSMD", "PRTD", "PSDD", "PASM")
+    peaks = [
+        (2, 3, 0, 0, 0, 0),
+        (0, 4, 3, 0, 0, 0),
+        (0, 3, 0, 4, 0, 0),
+        (1, 0, 2, 4, 0, 0),
+        (0, 0, 2, 0, 4, 0),
+        (0, 3, 0, 0, 2, 25),
+        (2, 3, 2, 3, 4, 20),
+    ]
+    lines = [
+        "*EXP. DATA (T): IUAF9902MZ pest variant simultaneous",
+        "",
+        "@TRNO   DATE" + "".join(f"{code:>6}" for code in codes),
+    ]
+    for trt, peak in enumerate(peaks, 1):
+        center = 195 + 8 * trt
+        for day, factor in [(center - 3, 0), (center, 1), (center + 3, 0)]:
+            levels = [v * factor if v else -99 for v in peak]
+            lines.append(f"{trt:6d}{99000 + day:6d}" + "".join(f"{v:6d}" for v in levels))
+    (folder / "IUAF9902.MZT").write_text("\n".join(lines) + "\n")
+
+
 def main(out: Path) -> None:
     filex = soybean_filex()
     standard = (PACKAGE / "SBGRO048.PST").read_text(encoding="latin-1")
@@ -479,6 +534,7 @@ def main(out: Path) -> None:
         (folder / "MZCER048.PST").write_text(
             standard.rstrip("\n") + "\n" + pest_lines(MAIZE_PESTS), encoding="latin-1"
         )
+    simultaneous(out)
     sessions(out)
 
 
@@ -513,6 +569,24 @@ def sessions(out: Path) -> None:
     )
     title = "UFGA7802SB pest variant standard_2"
     (folder / "UFGA7802.SBT").write_text(file_t(title, 1978, 166, SOYBEAN["standard_2"][1], 7))
+
+    # Maize with automatic planting, with and without matching pest columns.
+    maize = DATA / "iuaf9902_experiment"
+    automatic = changed(
+        (maize / "IUAF9902.MZX").read_text(encoding="latin-1"),
+        (" 1 MA              R", " 1 MA              A"),
+        ("00120 00200", "99119 99199"),
+    )
+    for name, observations in (
+        ("autoplant", maize / "IUAF9902.MZT"),
+        ("autonone", DATA / "inputs" / "UFGA8201.MZT"),
+    ):
+        folder = out / "maize" / name
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "IUAF9902.MZX").write_text(
+            "\n".join(line.rstrip() for line in automatic.split("\n")), encoding="latin-1"
+        )
+        (folder / "IUAF9902.MZT").write_bytes(observations.read_bytes())
 
     # Automatic planting, with the pests of `standard_2`
     folder = out / "soybean" / "autoplant"

@@ -127,6 +127,7 @@ class Crgro:
                 setup.yrplt,
                 crop=setup.crop_code,
                 model=setup.model,
+                experiment_dir=setup.experiment_dir,
                 multi=setup.multi,
                 rnmode=setup.rnmode,
                 yrdif=setup.yrdif,

@@ -115,6 +115,7 @@ class Mzcer:
                 inputs.path_t,
                 inputs.treatment_number,
                 s,
+                experiment_dir=inputs.experiment_dir,
                 multi=inputs.multi,
                 rnmode=inputs.rnmode,
                 yrdif=inputs.yrdif,

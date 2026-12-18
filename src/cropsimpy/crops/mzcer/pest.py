@@ -52,6 +52,7 @@ class MaizePest(Pest):
         treatment: int,
         s: State,
         *,
+        experiment_dir: Path | None = None,
         multi: int = 1,
         rnmode: str = "B",
         yrdif: int = 0,
@@ -61,7 +62,7 @@ class MaizePest(Pest):
         # IPPEST reads PHTHRS8 from columns 55 to 60 of the cultivar line. SEEDDM compares the
         # age of the cohorts with it, and CERES-Maize has none: its value has no effect.
         super().__init__(
-            pest_file("MZ", "MZCER", Path(path_t).parent),
+            pest_file("MZ", "MZCER", Path(path_t).parent, experiment_dir=experiment_dir),
             path_t,
             treatment,
             s.yrplt,
@@ -99,4 +100,7 @@ class MaizePest(Pest):
 
     def output(self, s: State, yrdoy: int, das: int) -> dict[str, float]:
         """Return the line of ``Pest.OUT`` of a day (``OPPEST``)."""
+        # OPPEST sees today's YRPLT even before the first call to damage() and
+        # when IPPROG found no pest columns. Automatic planting can change it.
+        self.a.yrplt = s.yrplt
         return super().output(self.a, yrdoy, das)

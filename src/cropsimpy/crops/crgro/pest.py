@@ -46,13 +46,15 @@ class Pest(generic.Pest):
         path_p: str | PathLike[str] | None = None,
         crop: str = "SB",
         model: str = "CRGRO",
+        experiment_dir: Path | None = None,
         multi: int = 1,
         rnmode: str = "B",
         yrdif: int = 0,
         stages: Any = None,
     ) -> None:
         if path_p is None:
-            path_p = pest_file(crop, model, Path(path_t).parent if path_t is not None else None)
+            folder = Path(path_t).parent if path_t is not None else None
+            path_p = pest_file(crop, model, folder, experiment_dir=experiment_dir)
         super().__init__(
             path_p, path_t, treatment_number, yrplt, multi=multi, rnmode=rnmode, yrdif=yrdif
         )
