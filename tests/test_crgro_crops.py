@@ -2,12 +2,12 @@
 
 Each crop runs all the treatments of its experiments in one session per experiment, in the
 order of the file (mode A), and every value of every report must agree with DSSAT at the
-precision DSSAT printed: the 25 numeric reports of ``validate_soybean`` (with ``FreshWt.OUT``
-for the crops sold fresh) and, line by line, ``OVERVIEW.OUT``, ``RunList.OUT``, ``OUTPUT.LST``,
+precision DSSAT printed: the numeric reports of ``validate_soybean`` (including ``FreshWt.OUT``
+for crops sold fresh and ``SoilDyn.OUT`` for sunflower) and, line by line, ``OVERVIEW.OUT``, ``RunList.OUT``, ``OUTPUT.LST``,
 the warnings and notes, the management events and the four detailed balances.
 
-The experiments with pests or diseases (``DISES = Y``) wait for the coupling of the pest module
-with these crops: until then they stop with ``NotImplementedError``, which is tested too.
+The brachiaria and peanut experiments with pests or diseases (``DISES = Y``) require
+coefficient files distributed separately. We check which file the pest module requests.
 """
 
 import re
@@ -26,6 +26,7 @@ from cropsimpy.core.outputs import OUTPUT_FILES
 from cropsimpy.core.session import Session
 from cropsimpy.io.out import read_balance_report, read_messages, read_mgmtevent
 from cropsimpy.management import Experiment
+from cropsimpy.soil.century import init as century_init
 
 CASES = DATA / "crgro"
 DRIVERS = INPUTS / "crgro"
@@ -57,12 +58,12 @@ CROPS = {
     "QU": (2, 16, 594_456, 2_322),
     "SF": (5, 28, 988_761, 4_149),
     "SR": (4, 7, 206_185, 720),
-    "SU": (9, 117, 7_498_307, 18_353),
+    "SU": (9, 117, 7_522_155, 18_353),
     "TM": (10, 10, 203_076, 1_172),
     "VB": (3, 12, 911_330, 1_739),
 }
-# The experiments with a treatment that simulates pests or diseases (DISES = Y)
-WAITING_FOR_PESTS = {
+# These experiments require BRGRO048.PST or PNGRO048.PST beside the FileX or FileT.
+EXTERNAL_PEST_FILES = {
     "BR": ("CBAN8401", "CCCA8001", "CCCA8091", "CCQU7901", "CCYU8101", "CNCH8201", "SAUR9001"),
     "PN": (
         "GHNY9701", "GHNY9801", "GHWA0205", "GHWA0305", "UFGA7602", "UFGA8601", "UFGA8602",
@@ -166,8 +167,8 @@ def comparison(request, tmp_path_factory):
     """Run a crop once: the numeric comparison of `validate` and that of the text reports."""
     crop = request.param
     folder = CASES / crop
-    waiting = WAITING_FOR_PESTS.get(crop, ())
-    names = sorted(p.stem for p in folder.glob(f"*/*.{crop}X") if p.stem not in waiting)
+    external = EXTERNAL_PEST_FILES.get(crop, ())
+    names = sorted(p.stem for p in folder.glob(f"*/*.{crop}X") if p.stem not in external)
     out = tmp_path_factory.mktemp(f"crgro-{crop}")
     with ZipFile(folder / "supplemental.zip") as archive:
         archive.extractall(out / "supplemental")
@@ -203,14 +204,53 @@ def test_every_text_report_agrees_with_dssat(comparison):
     assert recording.counts["overview"] == CROPS[crop][3]
 
 
+def _first_treatment(crop, name, outputs):
+    """Use the public session without supplying any measurements to the model."""
+    filex = CASES / crop / name / f"{name}.{crop}X"
+    experiment = Experiment.from_filex(filex)
+    inputs = Inputs(DRIVERS, INPUTS, crop)
+    inputs.session = Session("A", outputs=outputs)
+    inputs.options = {}
+    return inputs.run(experiment, experiment.treatments[0].n)
+
+
 @pytest.mark.parametrize(
-    "crop,name", [(crop, name) for crop, names in WAITING_FOR_PESTS.items() for name in names]
+    "crop,name,measured",
+    [
+        # The tomato FileA has XDAT = 0.88, not a date. Only treatment 4 is active.
+        ("TM", "UFGA9602", {"CWAMM": 7260, "R8APM": 84}),
+        # The peanut FileA rows contain extra fields after the last header.
+        ("PN", "UFMA8301", {"HWAMM": 4646, "CWAMM": 12595, "ADAPM": 33}),
+    ],
 )
-def test_experiments_with_pests_stop_until_the_pest_module_is_coupled(crop, name):
+def test_discovers_filea_beside_filex(crop, name, measured):
+    """DSSAT's measured values in Evaluate.OUT, including its yearless dates."""
+    result = _first_treatment(crop, name, {"Evaluate.OUT"})
+    assert {code: result.evaluate[code] for code in measured} == measured
+
+
+def test_somini_keeps_the_field_history_file_name_in_a_deep_install(tmp_path, monkeypatch):
+    # Only the path printed by SOMINI changes. CENTURY still reads the packaged SOMFR table.
+    deep = tmp_path / ("x" * 80) / "cropsimpy"
+    monkeypatch.setattr(century_init, "resources", SimpleNamespace(files=lambda name: deep))
+    result = _first_treatment("PR", "UFBR9601", {"INFO.OUT"})
+    files = [
+        line
+        for message in result.messages
+        if message.errkey == "SOMINI"
+        for line in message.lines
+        if line.startswith("File: ")
+    ]
+    assert files == ["File: SOMFR048.SDA"]
+
+
+@pytest.mark.parametrize(
+    "crop,name", [(crop, name) for crop, names in EXTERNAL_PEST_FILES.items() for name in names]
+)
+def test_pest_module_identifies_the_missing_coefficient_file(crop, name):
     filex = CASES / crop / name / f"{name}.{crop}X"
     experiment = Experiment.from_filex(filex)
     inputs = Inputs(DRIVERS, INPUTS, crop)
     inputs.start_experiment(filex)
-    with pytest.raises(NotImplementedError, match="pests and diseases"):
-        for treatment in experiment.treatments:
-            inputs.run(experiment, treatment.n)
+    with pytest.raises(NotImplementedError, match=rf"pest coefficient file {crop}GRO048\.PST"):
+        inputs.run(experiment, experiment.treatments[0].n)

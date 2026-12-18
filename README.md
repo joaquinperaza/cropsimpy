@@ -157,7 +157,7 @@ CROPGRO runs all [189 soybean treatments](https://github.com/joaquinperaza/crops
   pigeon pea, bell pepper, quinoa, safflower, strawberry, sunflower, tomato and velvet bean,
   each from its species, ecotype and cultivar files as DSSAT reads them. All 641 treatments
   of their 109 example experiments without pests agree with DSSAT-CSM at the printed
-  precision in every numeric report (39,192,861 fields) and, line by line, in the overview,
+  precision in every numeric report (39,216,709 fields) and, line by line, in the overview,
   the messages, the management events and the balances. That includes the fresh weight of
   tomato, bell pepper, strawberry and green bean with its multiple harvests (`FreshWt.OUT`),
   the lint of cotton, crops that start at emergence or as transplants, pod detachment and

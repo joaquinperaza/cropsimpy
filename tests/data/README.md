@@ -110,30 +110,32 @@ file); the genotype files are in `inputs/`.
 | QU quinoa | 2 | 16 | 594,456 | 2,322 |
 | SF safflower | 5 | 28 | 988,761 | 4,149 |
 | SR strawberry | 4 | 7 | 206,185 | 720 |
-| SU sunflower | 9 | 117 | 7,498,307 | 18,353 |
+| SU sunflower | 9 | 117 | 7,522,155 | 18,353 |
 | TM tomato | 10 | 10 | 203,076 | 1,172 |
 | VB velvet bean | 3 | 12 | 911,330 | 1,739 |
-| Total | 109 | 641 | 39,192,861 | 96,816 |
+| Total | 109 | 641 | 39,216,709 | 96,816 |
 
 `tests/test_crgro_crops.py` runs every treatment of those 109 experiments, one session per
 experiment in the order of its file (mode A), from the inputs of the checkout alone, and
 requires every value to agree with DSSAT at the precision DSSAT printed: the numeric reports
 of `validate_soybean.py` (`Summary.OUT`, `PlantGro.OUT`, `PlantN.OUT`, `PlantC.OUT`,
 `Evaluate.OUT`, the soil, weather and gas reports and the balance summaries, with
-`FreshWt.OUT` for tomato, bell pepper, strawberry and green bean), and line by line
+`FreshWt.OUT` for tomato, bell pepper, strawberry and green bean and `SoilDyn.OUT` for sunflower
+(TRKO1501 and TRKO1601)), and line by line
 `OVERVIEW.OUT`, `RunList.OUT`, `OUTPUT.LST`, the messages of `WARNING.OUT` and `INFO.OUT`, the
 events of `MgmtEvent.OUT` and the four detailed balances. No difference is tolerated or
 listed. A value that DSSAT printed as asterisks (a canopy temperature below -10 in
 `PlantC.OUT` of WASP0201.LTX) must not fit its field in cropsimpy either.
 
-Fifteen experiments wait for the coupling of the pest module with these crops: the seven
-brachiaria experiments of CROPGRO (28 treatments) and eight of peanut (GHNY9701, GHNY9801,
-GHWA0205, GHWA0305, UFGA7602, UFGA8601, UFGA8602 and UFGA8701, 52 treatments) simulate pests
-or diseases (`DISES = Y`) in at least one treatment, and a treatment without them follows one
-with them in the same session. Their inputs and DSSAT outputs are stored with the others;
-until the coupling they stop with `NotImplementedError`, which the tests check. GHWA0205 and
-GHWA0305 also simulate phosphorus, which CROPGRO takes for peanut, tomato and green bean as
-`IPSIM` does.
+Fifteen more experiments use the generic pest module (`DISES = Y`) and require coefficient
+files from DSSAT's `Data/Pest` directory. The seven brachiaria experiments of CROPGRO
+(28 treatments) need `BRGRO048.PST`. Eight peanut experiments (GHNY9701, GHNY9801,
+GHWA0205, GHWA0305, UFGA7602, UFGA8601, UFGA8602 and UFGA8701, 52 treatments) need
+`PNGRO048.PST`. Place the file beside FileX or FileT. The checkout includes the experiment
+inputs and DSSAT reports but neither coefficient file. For these 15 experiments the tests
+check that the pest module identifies the missing file in its `NotImplementedError`.
+The 80 treatments are outside the comparison above. GHWA0205 and GHWA0305 also simulate
+phosphorus, which CROPGRO takes for peanut, tomato and green bean as `IPSIM` does.
 
 What the examples show of DSSAT-CSM, which cropsimpy reproduces:
 
@@ -241,9 +243,8 @@ require every field to agree at the printed precision.
   number of days only within a year: cropsimpy raises `ValueError` where that difference
   would leave the arrays of the routine.
 - `phosphorus`: the two phosphorus experiments of peanut (Wa, Ghana) simulate pests in every
-  treatment, so the unmodified files wait for the pest module. With `DISES` changed from Y to
-  N in the two lines of their simulation controls, plant and soil phosphorus run for a crop
-  other than soybean.
+  treatment. Setting `DISES` to N in the two lines of their simulation controls tests plant
+  and soil phosphorus without requiring `PNGRO048.PST`.
 
 To regenerate them, after the commands of the section above (for each variant, edit the copy
 of the file as said, run the same `docker run`, then
@@ -1083,8 +1084,9 @@ Other runs of the same test file:
   IPPROG", treatment 4 of `EBPL8501.MZX`); with it, `IPPROG` warns "No valid pest types found
   in T file:" and the run is that of `DISES = N` (the same `Summary.OUT` as
   `ebpl8501_fallow_g_trt4`).
-- **Wheat and barley**: see `ksas8101_experiment_dises_y`. `CSCER.for` sets `cswdis = 'N'`
-  and its call of `Disease` is commented out.
+- **Wheat and barley**: see `ksas8101_experiment_dises_y` and `iebr8201_experiment_dises_y`.
+  `CSCER.for` sets `cswdis = 'N'` and its call of `Disease` is commented out. Even with
+  `DISES = Y` and `VBOSE = A`, `Pest.OUT` has no rows and does not appear in `OUTPUT.LST`.
 
 ## Methods of potential evapotranspiration and infiltration options (`tests/test_options_pet.py`)
 

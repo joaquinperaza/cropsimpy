@@ -36,7 +36,6 @@ from pathlib import Path
 
 from cropsimpy.core.outputs import OUTPUT_FILES
 from cropsimpy.core.session import Session
-from cropsimpy.crops.crgro.evaluate import read_filea
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
 from cropsimpy.io.observed import read_observed_text
 from cropsimpy.management import Experiment
@@ -63,6 +62,7 @@ DAILY = {
     "N2O": "n2o",
     "Mulch": "mulch",
     "SoilOrg": "soil_organic",
+    "SoilDyn": "soil_dynamics",
     "SoilWater": "soil_water_layers",
     "GHG": "ghg",
     "MgmtOps": "management",
@@ -181,12 +181,10 @@ class Inputs:
         outputs = {name + ".OUT" for name in DAILY | SEASONAL if name + ".OUT" in OUTPUT_FILES}
         self.session = Session("A", outputs=outputs)
         self.options = {}
-        for key, ext in (("observed", f".{self.crop}A"), ("observed_daily", f".{self.crop}T")):
-            path = filex.with_suffix(ext)
-            if path.is_file():
-                self.options[key] = (
-                    read_filea(path) if key == "observed" else read_observed_text(path)
-                )
+        # Leave FileA to the same CROPGRO discovery path used by simulate() and Session.
+        file_t = filex.with_suffix(f".{self.crop}T")
+        if file_t.is_file():
+            self.options["observed_daily"] = read_observed_text(file_t)
 
     def run(self, experiment, number):
         trt = experiment.treatment(number)

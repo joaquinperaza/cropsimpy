@@ -1176,9 +1176,11 @@ class Land:
             if source is not None:
                 file_a = source.with_suffix(f".{self.crop_code}A")
                 if not self.observed and file_a.is_file():
-                    from cropsimpy.io.observed import read_observed_text
+                    # READA_Y4K takes measurements by position. Only OPHARV knows
+                    # which fields are dates and which season a bare day belongs to.
+                    from cropsimpy.crops.crgro.evaluate import read_filea
 
-                    self.observed = read_observed_text(file_a)
+                    self.observed = read_filea(file_a)
         self.plant = Plant(
             PlantSetup(
                 model=self.model,
@@ -1943,6 +1945,7 @@ class Land:
         """
         run = {
             "EXPNAME": self._inputs[0].name[:8],
+            "TRTNUM": self.control.trtnum,
             "NLAYR": self.soilprop.nlayr,
             "FROP": self.frop,
         }

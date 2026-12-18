@@ -200,7 +200,7 @@ def _run(result: Any) -> dict[str, Any]:
 def _ids(result: Any) -> list[str]:
     """``RUN, EXPNAME, CONTROL%TRTNUM, CONTROL%ROTNUM, CONTROL%REPNO`` of a daily line."""
     run = _run(result)
-    return [str(result.run), run["EXPNAME"], str(result.trtnum), str(result.rotnum),
+    return [str(result.run), run["EXPNAME"], str(run["TRTNUM"]), str(result.rotnum),
             str(result.repno)]  # fmt: skip
 
 
