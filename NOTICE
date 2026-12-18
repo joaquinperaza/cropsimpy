@@ -29,6 +29,7 @@ its Fortran source files in its docstring) and these files copied from it:
     tests/data/inputs/CNGRO048.CUL, CNGRO048.ECO, CNGRO048.SPE
     tests/data/inputs/MZCER048.CUL, MZCER048.ECO, MZCER048.SPE
     tests/data/inputs/RICER048.CUL, RICER048.SPE
+    tests/data/inputs/SGCER048.CUL, SGCER048.ECO, SGCER048.SPE
     tests/data/ufga8201_ozone_trt4/MZCER048.ECO (MZCER048.ECO with the ozone
         parameters of ecotype IB0001 changed)
     tests/data/pest_soybean/*/SBGRO048.PST and tests/data/pest_maize/*/MZCER048.PST
@@ -78,7 +79,8 @@ Test data
 ---------
 
 The experiment, observed-data, weather, climate and soil files in tests/data/inputs
-(including the rice .RIX files and DTSP8501.WTH)
+(including the rice .RIX and sorghum .SGX files, ITHY7501.SNX, DTSP8501.WTH,
+CSKU8201.WTH, ITHY8001.WTH, SMKO1401.WTH and SMKO1501.WTH)
 and website/data, the .MZX and .MZT files in tests/data/iuaf9902_experiment
 and tests/data/iuaf9903_experiment, the .SBX, .SBA and .SBT files in tests/data/soybean, and
 the .CNX, .CNA and .CNT files in tests/data/canola

@@ -13,7 +13,7 @@ Three models support full-season simulation:
 | `MZCER` | maize         | ``MZ_CERES``                                           |
 | `CRGRO` | soybean, canola | ``CROPGRO``                                           |
 
-Input processing and early development are also available for ``RICER``.
+Input processing and early development are also available for ``RICER`` and ``SGCER``.
 
 They differ in more than their equations. CSCER computes its rates in the ``RATE`` phase and
 integrates them in ``INTEGR``; it decides the harvest itself and gives its senesced matter and
@@ -61,9 +61,16 @@ DEFAULT_MODELS = {
     "SB": "CRGRO",
     "CN": "CRGRO",
     "RI": "RICER",
+    "SG": "SGCER",
 }
 # Crops that each model simulates.
-MODEL_CROPS = {"CSCER": ("WH", "BA"), "MZCER": ("MZ",), "CRGRO": ("SB", "CN"), "RICER": ("RI",)}
+MODEL_CROPS = {
+    "CSCER": ("WH", "BA"),
+    "MZCER": ("MZ",),
+    "CRGRO": ("SB", "CN"),
+    "RICER": ("RI",),
+    "SGCER": ("SG",),
+}
 
 
 def crop_model(crop_code: str, smodel: str | None, *, warn: bool = True) -> str:
@@ -83,7 +90,14 @@ def crop_model(crop_code: str, smodel: str | None, *, warn: bool = True) -> str:
     # MODELN (InputModule/PATH.for). These crops each have only one compatible
     # model in SIMULATION.CDE. A valid alternative such as maize IXIM must never
     # be replaced merely because it has not been ported.
-    if crop_code in ("RI",) and model != DEFAULT_MODELS[crop_code]:
+    if (
+        crop_code
+        in (
+            "RI",
+            "SG",
+        )
+        and model != DEFAULT_MODELS[crop_code]
+    ):
         if warn:
             warning(
                 "MODELN",

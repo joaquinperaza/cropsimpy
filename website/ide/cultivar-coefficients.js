@@ -98,6 +98,35 @@ const maizeEco = {
   ...ozone,
 };
 
+const sorghum = {
+  P1: ["Emergence to the end of the juvenile phase", thermalTime],
+  P2: ["End of the juvenile phase to panicle initiation under short days", thermalTime],
+  P2O: dayLength,
+  P2R: ["Delay in panicle initiation per hour above P2O", "°C·d/h"],
+  PANTH: ["Panicle initiation to anthesis", thermalTime],
+  P3: ["End of flag leaf expansion to anthesis", thermalTime],
+  P4: ["Anthesis to the start of grain filling", thermalTime],
+  P5: ["Start of grain filling to physiological maturity", thermalTime],
+  PHINT: phint,
+  G1: ["Relative leaf size", "factor"],
+  G2: ["Allocation of assimilates to the panicle", "factor"],
+  PBASE: ["Day length above which development is delayed indefinitely", "h"],
+  PSAT: ["Day length below which development is not delayed", "h"],
+};
+
+const sorghumEco = {
+  TBASE: maizeEco.TBASE,
+  TOPT: maizeEco.TOPT,
+  ROPT: maizeEco.ROPT,
+  GDDE: maizeEco.GDDE,
+  RUE: maizeEco.RUE,
+  KCAN: kcan,
+  STPC: ["Stem growth relative to potential leaf growth", "ratio"],
+  RTPC: ["Share of available carbohydrates allocated to roots", "fraction"],
+  TILFC: ["Tillering from none (0) to full (1)", "factor"],
+  PLAM: ["Maximum leaf area per plant", "cm²/plant"],
+};
+
 const cropgro = {
   CSDL: ["Critical day length for reproductive development", "h"],
   PPSEN: ["Slope of the development response to day length", "1/h"],
@@ -153,10 +182,12 @@ export function coefficientInfo(code, codes, extension) {
     if (has("P1V") || has("P1D")) definitions = smallGrain;
     else if (has("CSDL") || has("PPSEN")) definitions = cropgro;
     else if (has("TCLDP") && has("TCLDF")) definitions = rice;
+    else if (has("PANTH")) definitions = sorghum;
     else if (has("P1") && has("P2") && has("G2")) definitions = maize;
   } else if (extension === "ECO") {
     if (has("P2FR1") || has("VEFF")) definitions = smallGrainEco;
     else if (has("THVAR") || has("TRIFL")) definitions = cropgroEco;
+    else if (has("TILFC") && has("PLAM")) definitions = sorghumEco;
     else if (has("DJTI") || has("GDDE")) definitions = maizeEco;
   }
   const key = code.toUpperCase();

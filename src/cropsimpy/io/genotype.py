@@ -133,6 +133,17 @@ def read_eco(path: str | PathLike[str], ecotype_id: str) -> Ecotype:
             if named:
                 identifier = line[:6].strip()
                 text = _without_comment(line)[_ECO_VALUES_START:]
+                if codes[-2:] == ["TILFC", "PLAM"]:
+                    # SG_CERES.for, format 3100 (10(1X,F5.0)). The model
+                    # validates each row up to and including the requested ecotype.
+                    values = [_fixed_real(text[i + 1 : i + 6]) for i in range(0, 60, 6)]
+                    if values[-1] <= 0:
+                        raise ValueError(f"SGCER ecotype {identifier} requires positive PLAM")
+                    if identifier == ecotype_id:
+                        return Ecotype(
+                            id=identifier, coefficients=dict(zip(codes, values, strict=True))
+                        )
+                    continue
                 tokens = [
                     text[start : start + _ECO_VALUE_WIDTH].strip()
                     for start in range(0, len(text), _ECO_VALUE_WIDTH)

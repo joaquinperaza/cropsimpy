@@ -332,6 +332,83 @@ class TestCultivars(unittest.TestCase):
             self.assertEqual(variety.eco, "IB0001")
             self.assertEqual(variety.coefficients, row["coefficients"])
 
+    def test_sorghum_day_lengths_keep_their_positions_and_blank_fields(self):
+        from cropsimpy.crops.genotype import Cultivar
+
+        name = "SGCER048.CUL"
+        text = (EXAMPLES / name).read_bytes().decode("utf-8")
+        parsed = self.parse(name, text)
+        save = dict(**parsed, action="format", text=text)
+        self.assertEqual(edit(save)["text"], text)
+        rows = parsed["data"]["records"]
+        self.assertEqual(len(rows), 57)
+        for r in rows:
+            self.assertIsNone(r["coefficients"]["PBASE"])
+            self.assertIsNone(r["coefficients"]["PSAT"])
+        index = next(i for i, r in enumerate(rows) if r["id"] == "IB0026")
+        original = next(line for line in text.splitlines() if line.startswith("IB0026 "))
+        coefficients = rows[index]["coefficients"]
+        coefficients["P2"] = 102.35
+        changed = original[:42] + "102.35" + original[48:]
+        self.assertEqual(edit(save)["text"], text.replace(original, changed))
+        coefficients["PBASE"] = 16
+        with self.assertRaisesRegex(ValueError, "PBASE and PSAT"):
+            edit(save)
+        coefficients["PSAT"] = 12.5
+        rows.append(dict(rows[index], id="NEW001", copyOf=index, coefficients=coefficients.copy()))
+        saved = edit(save)["text"]
+        self.assertIn(changed + "    16  12.5\r\n", saved)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "renamed.cul"
+            path.write_bytes(saved.encode("utf-8"))
+            self.assertEqual(Cultivar.from_cul(path, "NEW001").coefficients, coefficients)
+        opened = self.parse(name, saved)
+        opened["data"]["records"][index]["coefficients"].update(PBASE=None, PSAT=None)
+        cleared = edit(dict(**opened, action="format", text=saved))["text"]
+        self.assertIn(changed + " " * 12 + "\r\n", cleared)
+
+    def test_sorghum_legacy_row_with_only_psat_keeps_every_blank(self):
+        name = "SGCER048.CUL"
+        text = (EXAMPLES / name).read_bytes().decode("utf-8")
+        original = next(line for line in text.splitlines() if line.startswith("IB0026 "))
+        # A blank P2 is zero. A blank PBASE must not shift PSAT to its left.
+        line = original[:42] + "      " + original[48:] + "        12.5 ! keep"
+        text = text.replace(original, line)
+        parsed = self.parse(name, text)
+        row = next(r for r in parsed["data"]["records"] if r["id"] == "IB0026")
+        values = row["coefficients"]
+        self.assertEqual((values["P2"], values["P2O"]), (0, 13.6))
+        self.assertEqual((values["PBASE"], values["PSAT"]), (None, 12.5))
+        values["G2"] = 5.9
+        saved = edit(dict(**parsed, action="format", text=text))["text"]
+        self.assertEqual(saved, text.replace(line, line.replace(" 5.982", "   5.9")))
+
+    def test_sorghum_ecotypes_use_five_characters_after_the_skipped_column(self):
+        from cropsimpy.crops.genotype import Ecotype
+
+        name = "SGCER048.ECO"
+        text = (EXAMPLES / name).read_bytes().decode("utf-8")
+        parsed = self.parse(name, text)
+        save = dict(**parsed, action="format", text=text)
+        self.assertEqual(edit(save)["text"], text)
+        rows = parsed["data"]["records"]
+        self.assertEqual(len(rows), 3)
+        values = rows[0]["coefficients"]
+        values["PLAM"] = 0
+        with self.assertRaisesRegex(ValueError, "PLAM"):
+            edit(save)
+        values["PLAM"] = 6500
+        values["TBASE"] = 10.123
+        with self.assertRaisesRegex(ValueError, "TBASE must fit in 5 characters"):
+            edit(save)
+        values["TBASE"] = 10.25
+        saved = edit(save)["text"]
+        self.assertEqual(saved, text.replace("   8.0", " 10.25", 1).replace(" 6000.", "  6500", 1))
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "renamed.eco"
+            path.write_bytes(saved.encode("utf-8"))
+            self.assertEqual(Ecotype.from_eco(path, rows[0]["id"]).coefficients, values)
+
     def test_split_ecotype_tables_and_source_only_duplicate_ids(self):
         text = "@ECO#     P1\nAAA001    10\nBBB001    20\n@ECO#     P2\nBBB001    40\nAAA001    30\n"
         parsed = self.parse("trial.ECO", text)
