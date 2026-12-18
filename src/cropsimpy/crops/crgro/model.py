@@ -121,7 +121,17 @@ class Crgro:
         if s.iswdis == "Y":
             from .pest import Pest
 
-            s.pest = Pest(setup.path_t, setup.treatment_number, setup.yrplt)
+            s.pest = Pest(
+                setup.path_t,
+                setup.treatment_number,
+                setup.yrplt,
+                crop=setup.crop_code,
+                model=setup.model,
+                multi=setup.multi,
+                rnmode=setup.rnmode,
+                yrdif=setup.yrdif,
+                stages=self.phenology.stages,
+            )
             s.pest.seasinit(s)
         demand(s, Phase.SEASINIT)
         for key, value in incomp(inputs["incomp"], s.frlf, s.frrt, s.frstm).items():
