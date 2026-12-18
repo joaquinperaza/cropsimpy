@@ -11,6 +11,7 @@ from collections.abc import Sequence
 
 from cropsimpy.core.fortran import as_written
 from cropsimpy.core.fortran import single as f32
+from cropsimpy.crops.crgro._power import pow_real
 from cropsimpy.crops.genotype import Cultivar, Species
 from cropsimpy.soil.soildyn import SoilProp
 from cropsimpy.spam.etphr import CanopyHour, LeafParameters, canopg
@@ -32,6 +33,18 @@ def pgind(palbw: float, dul: Sequence[float], sw: Sequence[float]) -> float:
         return palbw
     palbd = palbw * 1.25
     return palbd - (palbd - palbw) / dul2 * sw2
+
+
+def _disease_factor(pdla: float, betals: float) -> float:
+    """BETAMX in PGLFEQ (SPAM/ETPHR.for), shared by all leaf classes and hours."""
+    if pdla == 0.0 or betals == 0.0:
+        return 1.0
+    healthy = f32(1.0 - f32(f32(pdla) / 100.0))
+    # BETALS is a REAL exponent, even when the pest file supplies a whole number.
+    # DSSAT calls powf, whose last bit can affect the seed composition in GROW.
+    if healthy > 0.0:
+        return pow_real(healthy, betals)
+    return f32(healthy ** f32(betals))
 
 
 class ETPhot:
@@ -119,7 +132,7 @@ class ETPhot:
         else:
             betn = 0.0
         palb = pgind(self.palbw, self.soilprop.dul, sw)
-        betamx = f32(f32(1.0 - f32(f32(pdla) / 100.0)) ** f32(betals))
+        betamx = _disease_factor(pdla, betals)
         daypar = dyabsp = dyintp = pgday = 0.0
         tincr = 24.0 / TS
         for h in range(1, TS + 1):

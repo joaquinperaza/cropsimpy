@@ -2065,6 +2065,19 @@ def _thomas(a: list[float], b: list[float], c: list[float], d: list[float]) -> l
     return e
 
 
+# The variables of MethaneDynamics that a run without nitrogen leaves as the run before had them
+_STALE = (
+    "co2emission",
+    "ch4emission",
+    "ch4leaching",
+    "ch4consumption",
+    "ch4stored",
+    "cumco2emission",
+    "cumch4leaching",
+    "cumch4consumpt",
+)
+
+
 class Methane:
     """The methane module: one method per phase (``MethaneDynamics``).
 
@@ -2101,6 +2114,17 @@ class Methane:
         self.cumch4consumpt = 0.0
         self.cumch4leaching = 0.0
         self.cum_ch4_bal = 0.0
+        # Without the nitrogen balance the routine computes nothing, and its output phase
+        # hands SOILCBAL the variables that the last run with nitrogen left (zero if none).
+        self.stale = dict.fromkeys(_STALE, 0.0)
+
+    def inherit(self, previous: "Methane") -> None:
+        """Take what the routine keeps (``SAVE``) from the run before of the session."""
+        if self.iswnit == "N":
+            if previous.iswnit == "N":
+                self.stale = dict(previous.stale)
+            else:
+                self.stale = {name: getattr(previous, name) for name in _STALE}
 
     def seasinit(self, carry: bool = False) -> None:
         """Start a season (the ``INIT`` phase): the buffer of every layer, from ``SAEA``.

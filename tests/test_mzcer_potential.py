@@ -240,8 +240,12 @@ def test_the_crop_model_follows_the_crop_or_the_experiment():
     with pytest.raises(NotImplementedError, match="MZIXM"):
         crop_model("MZ", "MZIXM048")  # The other maize model of DSSAT
     assert crop_model("SB", None) == crop_model("SB", "CRGRO048") == "CRGRO"
-    with pytest.raises(NotImplementedError, match="PN"):
-        crop_model("PN", None)
+    assert crop_model("PN", None) == crop_model("BR", "CRGRO048") == "CRGRO"
+    with pytest.raises(NotImplementedError, match="RI"):
+        crop_model("RI", None)
+    # DSSATPRO.L48 gives bahia and brachiaria to the FORAGE model unless the experiment names one.
+    with pytest.raises(NotImplementedError, match="PRFRM"):
+        crop_model("BR", None)
     with pytest.raises(NotImplementedError, match="does not simulate"):
         crop_model("WH", "MZCER048")
 

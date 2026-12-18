@@ -200,7 +200,7 @@ def _run(result: Any) -> dict[str, Any]:
 def _ids(result: Any) -> list[str]:
     """``RUN, EXPNAME, CONTROL%TRTNUM, CONTROL%ROTNUM, CONTROL%REPNO`` of a daily line."""
     run = _run(result)
-    return [str(result.run), run["EXPNAME"], str(result.trtnum), str(result.rotnum),
+    return [str(result.run), run["EXPNAME"], str(run["TRTNUM"]), str(result.rotnum),
             str(result.repno)]  # fmt: skip
 
 
@@ -285,6 +285,20 @@ def _cscer_ids(result: Any, excode_length: int = 10) -> list[str]:
             str(run["SN"]), str(run["ON"]), str(run["REP"]), str(run["CN"])]  # fmt: skip
 
 
+def _cropgro_csv(results: list) -> None:
+    """Stop where a crop of CROPGRO would write its comma-separated files.
+
+    OPGROW writes ``plantgro.csv``, ``plantn.csv`` and ``plantc.csv`` with ``FMOPT = C``
+    (``CsvOut_crgro``, ``CsvOutPlNCrGro`` and ``CsvOutPlCCrGro`` of Utilities/CsvOuts), which are
+    not ported: only a fallow, which writes no line, goes through.
+    """
+    if any(_model(result) == "CRGRO" and result.daily for result in results):
+        raise NotImplementedError(
+            "the comma-separated files of the CROPGRO crops (plantgro.csv, plantn.csv and "
+            "plantc.csv with FMOPT = C) are not ported: use the text outputs (FMOPT = A)"
+        )
+
+
 def _plantgro(results: list) -> tuple[str, list[str]]:
     model = _model(results[-1])
     lines = []
@@ -312,6 +326,7 @@ def _plantgro(results: list) -> tuple[str, list[str]]:
                 fields += [g0(record.get(f"RL{layer}D", 0.0)) for layer in range(1, n_lyr + 1)]
                 lines.append(",".join(fields))
         return header, lines
+    _cropgro_csv(results)
     return "", []  # CROPGRO (a fallow) writes no line
 
 
@@ -356,6 +371,7 @@ def _plantn(results: list) -> tuple[str, list[str]]:
                 fields += [g0(record[code]) for code in codes]
                 lines.append(",".join(fields))
         return header, lines
+    _cropgro_csv(results)
     return "", []
 
 

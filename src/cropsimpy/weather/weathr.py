@@ -49,6 +49,7 @@ from cropsimpy.core.control import Control
 from cropsimpy.core.dates import from_yrdoy, incyd, to_yrdoy, yr_doy
 from cropsimpy.core.messages import warning
 from cropsimpy.core.phases import Phase
+from cropsimpy.crops.codes import CRGRO_CROPS
 from cropsimpy.weather.climate import Climate
 from cropsimpy.weather.co2 import Co2Val
 from cropsimpy.weather.forecast import Forecast, incdat
@@ -1340,7 +1341,7 @@ class Weathr:
         v.radhr[1:] = radhr[1:]
         # Standalone weather runs also use hourly light quality. Keep these
         # independent of the cached temperatures and total solar radiation.
-        if self.control.crop in ("", "SB", "CN"):
+        if self.control.crop == "" or self.control.crop in CRGRO_CROPS:
             for h, hs, _ in _HOURS:
                 v.azzon[h], v.beta[h] = hang(v.dec, hs, v.xlat)
                 v.frdifp[h], v.frdifr[h] = fracd(
