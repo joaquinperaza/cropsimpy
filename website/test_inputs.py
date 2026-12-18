@@ -340,6 +340,30 @@ class TestCultivars(unittest.TestCase):
             with self.subTest(key=key, value=value), self.assertRaises(ValueError):
                 edit({**parsed, "action": "format", "text": text})
 
+    def test_whitespace_separated_tables_keep_a_blank_before_each_value(self):
+        from cropsimpy.crops.genotype import Cultivar, Ecotype
+
+        for name, key in (("WHCER048.CUL", "P5"), ("MZCER048.CUL", "P5"), ("WHCER048.ECO", "P1")):
+            text = (EXAMPLES / name).read_bytes().decode("utf-8")
+            for value, written in ((500.25, None), (0.1234, ".1234"), (500.5, "500.5")):
+                parsed = self.parse(name, text)
+                row = next(row for row in parsed["data"]["records"]
+                           if row["id"] not in ("999991", "999992", "DFAULT"))
+                row["coefficients"][key] = value
+                request = {**parsed, "action": "format", "text": text}
+                with self.subTest(file=name, value=value):
+                    if written is None:
+                        with self.assertRaisesRegex(ValueError, f"{key} must fit in 5 characters"):
+                            edit(request)
+                        continue
+                    saved = edit(request)["text"]
+                    self.assertIn(" " + written, saved)
+                    with tempfile.TemporaryDirectory() as folder:
+                        path = Path(folder) / name
+                        path.write_bytes(saved.encode("utf-8"))
+                        read = Cultivar.from_cul if name.endswith("CUL") else Ecotype.from_eco
+                        self.assertEqual(read(path, row["id"]).coefficients[key], value)
+
 
 class TestInputs(unittest.TestCase):
     def round_trip(self, parsed, original=None):
