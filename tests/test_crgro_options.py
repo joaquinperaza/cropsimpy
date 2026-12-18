@@ -11,18 +11,22 @@ from types import SimpleNamespace
 
 import pytest
 from conftest import DATA, INPUTS
+from reference.phosphorus import BALANCES, check_balance, check_session
 from reference.validate_soybean import (
     DAILY,
     Inputs,
     compare_daily,
+    difference,
     open_reports,
     read_reference,
     validate,
 )
 
+from cropsimpy.core.outputs import default_outputs
 from cropsimpy.core.phases import Phase
+from cropsimpy.core.session import Session
 from cropsimpy.core.simulation import Land
-from cropsimpy.io.out import read_summary_text
+from cropsimpy.io.out import read_out_text, read_summary_text
 from cropsimpy.management import Experiment
 from cropsimpy.weather import Weather
 
@@ -40,7 +44,15 @@ OPTIONS = {
     # with the canopy photosynthesis (PHOTO).
     "ozone": ("SB", "soybean", 2, 98_888),
     "ozone_canopy": ("SB", "soybean", 2, 94_360),
+    # The insect damage of UFGA7802.SBX with phosphorus (a synthetic soil analysis).
+    "pests_phosphorus": ("SB", "soybean", 4, 72_304),
 }
+
+
+PHOSPHORUS_REPORTS = {
+    "PlantP.OUT", "SoilPi.OUT", "PlantPBal.OUT", "SoilPBalSum.OUT", "SoilPiBal.OUT",
+    "SoilPoBal.OUT",
+}  # fmt: skip
 
 
 class OzoneInputs(Inputs):
@@ -147,3 +159,45 @@ def test_pod_detachment_stops_on_the_first_day_of_the_next_year(tmp_path, monkey
                 assert not totals[kind], (table, kind, totals[kind])
             compared += totals["compared"]
     assert compared == 95_529
+
+
+def test_phosphorus_reports_of_soybean_with_pests(tmp_path):
+    """The P of a soybean crop that insects eat: every P report of the four treatments.
+
+    UFGA7802.SBX (leaf and seed damage of corn earworm in treatments 3 and 4) with the
+    phosphorus model on. The reports that every case compares are those of
+    `test_option_agrees_with_dssat`; these are the daily plant and soil P, the three P
+    balances and the summary of the soil P balance, which DSSAT writes for the first and
+    the third run only.
+    """
+    folder = CASES / "pests_phosphorus"
+    with zipfile.ZipFile(folder / "phosphorus.zip") as archive:
+        archive.extractall(tmp_path)
+    ref = tmp_path / "UFGA7802"
+    filex = folder / "UFGA7802" / "UFGA7802.SBX"
+    experiment = Experiment.from_filex(filex)
+    inputs = Inputs(INPUTS / "soybean", INPUTS, "SB")
+    inputs.start_experiment(filex)
+    inputs.session = Session("A", outputs=default_outputs() | PHOSPHORUS_REPORTS)
+    results = [inputs.run(experiment, treatment.n) for treatment in experiment.treatments]
+    assert len(results) == 4
+    compared = 0
+    for name, attribute in (("PlantP.OUT", "plant_p"), ("SoilPi.OUT", "soil_p")):
+        tables = read_out_text(ref / name)
+        for n, (table, result) in enumerate(zip(tables, results, strict=True), 1):
+            run, _, _, rows = table
+            assert n == run and rows
+            for expected, actual in zip(rows, getattr(result, attribute), strict=True):
+                for key, text in expected.items():
+                    if key not in actual:
+                        # OpSoilPi leaves the labile P of the layers out of its last line
+                        assert text in ("", None) and key.startswith("PLAB"), (name, n, key)
+                        continue
+                    compared += 1
+                    assert difference(text, actual[key], key)[0] == "match", (name, n, key, text)
+    assert compared == 11_030
+    assert max(row["PST1A"] for result in results for row in result.plant_p) > 0.1
+    for name in BALANCES:
+        check_balance(ref, results, name)
+    assert [len(result.p_balance_summary) for result in results] == [1, 0, 1, 0]
+    check_session(ref, results, count=2)

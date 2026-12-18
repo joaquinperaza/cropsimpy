@@ -33,6 +33,11 @@ from cropsimpy.management import Experiment
 
 DATA = Path(__file__).resolve().parents[1] / "data"
 NUMERIC = {name + ".OUT" for name in (DAILY.keys() | SEASONAL.keys()) - {"Summary"}}
+# The reports of the phosphorus model, which a variant with phosphorus keeps apart
+PHOSPHORUS = {
+    "PlantP.OUT", "SoilPi.OUT", "PlantPBal.OUT", "SoilPBalSum.OUT", "SoilPiBal.OUT",
+    "SoilPoBal.OUT",
+}  # fmt: skip
 
 
 def cropgro_experiments(folder: Path, crop: str) -> list[Path]:
@@ -136,6 +141,8 @@ def variant(reference: Path, name: str, crop: str) -> None:
         if (filex.parent / "Summary.OUT").is_file():  # none of a run that stopped DSSAT
             shutil.copyfile(filex.parent / "Summary.OUT", folder / "Summary.OUT")
     pack(experiments, target / "reports.zip", NUMERIC)
+    if name.endswith("_phosphorus"):
+        pack(experiments, target / "phosphorus.zip", PHOSPHORUS)
 
 
 def csv_variant(reference: Path, name: str, crop: str) -> None:
