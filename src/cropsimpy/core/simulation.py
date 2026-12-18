@@ -1991,8 +1991,7 @@ class Land:
         if not result.overview and files.overview:
             # The part of OVERVIEW.OUT that CSCER writes after the header of the run
             # (`Cscer.overview_lines`): until the overview of the run is assembled here.
-            result.overview = "
-".join(files.overview)
+            result.overview = "\n".join(files.overview)
 
     def _seasend(self, result: SimulationResult) -> None:
         plant = self.plant
