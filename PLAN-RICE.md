@@ -1,0 +1,439 @@
+# Plan: port CERES-Rice
+
+> **Working plan.** This file is the working plan of the branch `claude/arroz-ceres-rice`. It
+> will be deleted before the branch is merged into `main`. The code and the docstrings are the
+> lasting documentation; this file only guides the work.
+
+Written on 2026-12-18 against `main` at `5d712c7` (the merge of PR 13), DSSAT-CSM v4.8.6.4
+(`25c93b9`) and `dssat-csm-data` v4.8.6.0. No code is changed on this branch yet.
+
+## 1. Goal and definition of done
+
+Port DSSAT-CSM's rice model, CERES-Rice (module `RICER`, genotype files `RICER048`), to Python
+as a new crop model package, `cropsimpy.crops.ricer`. It is a port, not a wrapper, and follows
+`CLAUDE.md`: a literal translation that keeps the Fortran names, statement order and 1-based
+arrays, reproduces DSSAT's quirks, and is validated at the precision DSSAT prints.
+
+Nothing of CERES-Rice is out of scope. The port is finished only when:
+
+- every routine of section 3 is translated, including the code that DSSAT-CSM cannot reach
+  today (section 5.6);
+- every planting method, management option, switch, coefficient, output file and output variable
+  of section 5 is ported and validated;
+- the rice branches of the shared modules (automatic planting after puddling, flood water
+  chemistry, potential evapotranspiration) run and are validated with rice;
+- no `NotImplementedError` is left on a rice path. It is allowed only as an interim state
+  between milestones, and each one is tracked in section 11.
+
+CERES-Rice is the only rice model to port: ORYZA2000 (`RIORZ`) is commented out in
+`Plant/plant.for` of v4.8.6.4. `DSSATPRO.v48` names `RICER048` for `MRI`, so `RICER` becomes
+the default model of crop `RI`.
+
+## 2. What was learned from DSSAT before planning
+
+Read: the code of `RICE.for` and the 14 `RI_*.for` files of `Plant/CERES-Rice/`, and the places
+that treat rice apart in `Plant/plant.for`, `Management/AUTPLT.for`, `Management/Paddy_Mgmt.for`,
+`Soil/FloodN/Flood_Chem.for`, `SPAM/PET.for`, `InputModule/IPSIM.for`, `IPVAR.for`,
+`optempy2k.for` and `ipexp.for`.
+
+### Exploratory runs (2026-12-18)
+
+Run with `dscsm048 RICER048` in the `dssat-csm-ref:4.8.6.4` image, in a scratch folder. Nothing
+was kept; section 7 says which runs to regenerate and commit.
+
+- **All 69 treatments of the seven distributed experiments run**: `DTSP8502` 6, `IRMZ8601` 10,
+  `IRPI8001` 9, `IRPL8501` 10, `PULU0001` 4, `UAFD0011` 15 and `UAFD0012` 15. The seasonal
+  example `UAFD7465.SNX` (52 treatments, 30 seasons each, automatic irrigation, `FNAME = Y`)
+  runs too: its treatment 1 gives 30 lines, in `UAFD7465.OSU` because of `FNAME`.
+- Variants of `DTSP8502` treatment 4 (base yield 4695 kg/ha):
+
+  | Change                                 | Result                                                      |
+  | -------------------------------------- | ----------------------------------------------------------- |
+  | `PLME = N` (nursery)                   | 4113 kg/ha, other dates                                      |
+  | `PLME = P` (pregerminated seed)        | 3944 kg/ha, other dates                                      |
+  | `PLME = S` (dry seed)                  | 3977 kg/ha, other dates                                      |
+  | `PLME = R` (ratoon)                    | Same as `T`: the `CASE DEFAULT` of `RiceInit`                |
+  | `SHME = 2` in a local `RICER048.SPE`   | 4998 kg/ha: the second transplanting shock method            |
+  | `MESOM = P` (CENTURY)                  | 4623 kg/ha                                                   |
+  | `DISES = O` (ozone)                    | No change: every cultivar has `FOZ1 = SFOZ1 = 0`              |
+  | `FMOPT = C`                            | `plantgro.csv` written by `CsvOut_RICER`                     |
+  | `PHOSP = Y`                            | DSSAT stops: "Phosphorus model has not been enabled for RICER model" |
+  | `POTAS = Y`                            | DSSAT stops: "Potassium model has not been tested for RICER Rice" |
+
+- The distributed experiments only use transplanting (`T`) and dry seeding (`S`, in
+  `IRPI8001`), `MESOM = G`, `IRRIG = R`, and no CENTURY, ozone, P, K, nursery or pregerminated
+  seed. Those paths need runs made for this port.
+- Flooded irrigation codes used: `IR006`, `IR008`, `IR009`, `IR010`, `IR011` (and `IR001`,
+  `IR003`). cropsimpy already simulates all of them for wheat, barley and maize.
+
+### What cropsimpy reads today
+
+Checked with the current readers in a container:
+
+- `Experiment.from_filex` reads the seven `.RIX` files (69 treatments) and `UAFD7465.SNX` (52).
+- `Cultivar.from_cul` reads `RICER048.CUL` with its 14 coefficients.
+- **`Species.from_spe` misreads `RICER048.SPE` without any error.** It takes the file for the
+  table layout of the CROPSIM models and keeps only the evapotranspiration values: `SHME`,
+  `SHFC`, `CO2X`, `CO2Y`, `RWEP`, `PORM`, `RWMX` and `RLWR` are lost. This is the first thing
+  to fix (M0), and the reader must refuse a layout that it does not recognize.
+- There is no `RICER048.ECO`: the `.CUL` points to ecotypes (`IB0001`) that no file defines,
+  and the Fortran reads none. `simulate` must accept rice without an ecotype.
+
+## 3. Fortran sources and their mapping
+
+### 3.1 Files
+
+| File (v4.8.6.4, `Plant/CERES-Rice/`) | Lines | Contents |
+| ------------------- | ----: | -------- |
+| `RICE.for`          |   450 | `RICE`: phase dispatch, water stresses (`SWFAC`, `TURFAC`, `PHEFAC`), harvest residues |
+| `RI_Phenol.for`     | 1,175 | `RI_PHENOL`, `RI_Stress`, `PhaseInit`, `RiceInit`, `StnameFill`, `RI_IPPHEN` |
+| `RI_Grosub.for`     | 1,517 | `RI_GROSUB`, `PlantInit`, `RI_IPGROSUB` |
+| `RI_Tillsub.for`    |   193 | `RI_TILLSUB`: tiller number, leaf, stem and grain of the tillers |
+| `RI_Rootgr.for`     |   227 | `RI_ROOTGR`, `RI_IPROOTGR` |
+| `RI_Nuptak.for`     |   346 | `RI_NUPTAK`: uptake from the soil and from the flood water |
+| `RI_Nfacto.for`     |   116 | `RI_NFACTO`: N stress factors |
+| `RI_KUPTAK.for`     |    52 | `RI_KUPTAK` |
+| `RI_Calcshk.for`    |   196 | `CALCSHK`: transplanting shock, two methods |
+| `RI_Transpl_p.for`  |    89 | `TRNSPL_PHENOL` |
+| `RI_Transpl_g.for`  |   153 | `TRNSPL_GROSUB` |
+| `RI_GNURSE.for`     |    38 | `GNURSE` |
+| `RI_Ipcrop.for`     |   190 | `RI_IPCROP`: species file |
+| `RI_Opgrow.for`     |   401 | `RI_OPGROW`: `PlantGro.OUT`, `PlantN.OUT`, CSV |
+| `RI_Opharv.for`     |   490 | `RI_OPHARV`: `Summary.OUT`, `OVERVIEW.OUT`, `Evaluate.OUT` |
+
+5,633 lines. For scale, `Plant/CERES-Maize/` has 6,400 lines and became 2,914 lines of Python in
+`crops/mzcer/`, the closest model to follow.
+
+### 3.2 Crop model routines
+
+"New" is code to write, "reuse" exists and is called as it is, "adapt" exists and needs a
+change.
+
+| Fortran routine | What it does | cropsimpy target | Status |
+| --------------- | ------------ | ---------------- | ------ |
+| `plant.for`, `CASE('RICER')` | Calls `RICE`; `XHLAI = XLAI` at `INTEGR`; hands `FLOODWAT`, `FLOODN`, `OZON7` | `crops/plant.py`: `DEFAULT_MODELS["RI"] = "RICER"`, `MODEL_CROPS["RICER"] = ("RI",)`, set-up, daily exchange and flood N | adapt |
+| `RICE` | All growth in `INTEGR`, as CERES-Maize; calls `RI_ROOTGR` only with `ISWWAT = Y`; `EDATE` by planting method; `PHEFAC` from `TRWUP/EP1` below 3.25 when there is no flood | `crops/ricer/model.py` (`Ricer`) | new |
+| `RI_PHENOL` | Stages 1 to 9 and 20; thermal time from soil temperature up to leaf 10, hourly beyond it outside 9–28 °C; photoperiod (`P2O`, `P2R`); panicle initiation held back by cold nights (`TCLDP`); sterility by cold (`TCLDF`) and heat (`THOT`); crop failure | `crops/ricer/phenol.py` | new |
+| `RiceInit` | `PLME` to `ITRANS`: `S` 1, `N` 2, `T` and any other code 3, `P` 4; `S` with a seedling age between 0 and 5 days becomes `P`; sowing date from the age | `crops/ricer/phenol.py` | new |
+| `RI_Stress`, `PhaseInit`, `StnameFill` | Mean stresses of a phase, counters, stage names | `crops/ricer/phenol.py` | new |
+| `RI_GROSUB`, `PlantInit` | Photosynthesis (`RUEA*PAR**RUEX`), CO2, temperature, ozone, shock; leaf, stem, tiller, panicle and grain growth by stage; grain number; grain N; senescence; hills and row spacing | `crops/ricer/grosub.py` | new |
+| `RI_TILLSUB` | Tillers and their leaf, stem and grain | `crops/ricer/tillsub.py` | new |
+| `CALCSHK` | Shock: method 1 (7 to 14 days after transplanting) or 2 (degree-days, with `CARBO = 0` while the leaf shock lasts) | `crops/ricer/transplant.py` | new |
+| `TRNSPL_PHENOL`, `TRNSPL_GROSUB`, `GNURSE` | Age and biomass of the seedlings, losses at transplanting | `crops/ricer/transplant.py` | new |
+| `RI_ROOTGR` | Root depth and length density; the flood N of layer 1 counts for root growth | `crops/ricer/roots.py` | new |
+| `RI_NUPTAK` | Uptake by layer with soil temperature; uptake from the flood water; root N losses | `crops/ricer/nitrogen.py` | new |
+| `RI_NFACTO` | `NFAC`, `NSTRES`, `AGEFAC`, `NDEF3` from a table of critical N | `crops/ricer/nitrogen.py` | new |
+| `RI_KUPTAK` | K uptake | `kuptak` of `crops/mzcer/nitrogen.py`: the two Fortran routines are identical | reuse (move to a shared module) |
+| `P_Ceres` | Plant P | `PCeres` of `crops/plantp.py` | reuse |
+| `SenLig_Ceres`, `HRes_Ceres` | Lignin, harvest residues | `crops/mzcer/` | reuse (move to a shared module) |
+| `RI_OPGROW` | `PlantGro.OUT` (36 columns), `PlantN.OUT` (18), `plantgro.csv` | `crops/ricer/model.py`, `io/csvout.py` | new |
+| `RI_OPHARV` | `Summary.OUT` (18 values), 19 measured variables for `Evaluate.OUT` and `OVERVIEW.OUT`, `STRESS` phases | `crops/ricer/opharv.py`, with `opview.py` and `opstress.py` | new |
+| `RI_IPPHEN`, `RI_IPGROSUB`, `RI_IPROOTGR`, `RI_IPCROP` | Inputs from `DSSAT48.INP` and the species file | `crops/ricer/init.py` (`Inputs`), `io/genotype.py` | new and adapt |
+
+### 3.3 Shared modules
+
+| Module | State in cropsimpy today | Work for rice |
+| ------ | ------------------------ | ------------- |
+| `management/planting.py` (`AUTPLT`) | "The delay of five days after puddling of transplanted rice is not translated" | Port it: with `PLME` `T` or `N`, once the soil temperature is right, the date is 5 days after the flood first passes 25 mm, whatever the soil water |
+| `management/flood.py` (`PADDY_MGMT`) | Ported, including the note that its `RATE` section is never called | Validate with rice; keep the `RATE` section uncalled, as in DSSAT |
+| `soil/floodn.py` (`Flood_Chem` and the rest) | Holds `ndat`, `frnh4u`, `frno3u`, marked "rice only" and always 0 | Feed them from the crop every day. `ndat` changes the bulk density of the puddled layers over 65 days |
+| `management/irrigation.py` | Every flood operation and the old rice codes | Validate with the rice files |
+| `soil/methane.py`, `soil/ghg.py` | Validated with flooded wheat, barley and maize | Validate with rice: root mass and transport through the plant |
+| `spam/pet.py` | Already has the albedo of rice in the method of Meyer (`crop == "RI"`) | Validate |
+| `spam/rootwu.py`, `trans.py` | Root water uptake with the crop's `RWUMX` and `PORMIN` | `PORM = 0.00` in the species file: check the excess-water branch |
+| `crops/opstress.py`, `opview.py`, `summary.py` | Used by maize and CROPGRO | The five phases and 20 stage names of rice |
+| `core/simulation.py`, `core/reports.py`, `core/overview.py`, `core/outputs.py`, `io/csvout.py` | These, with `crops/plant.py`, name `mzcer` or `"MZCER"` in about 60 lines | Give the CERES models a common interface instead of adding a third branch to each |
+| `core/session.py` | Seasonal, sequence and forecast runs | What rice keeps between runs (`SAVE` variables) |
+
+## 4. Package layout
+
+```text
+src/cropsimpy/crops/ricer/
+    __init__.py      # docstring: CERES-Rice, Fortran sources, a pyrun example
+    state.py         # the variables RICE and its routines share and SAVE
+    init.py          # Inputs, RI_IPPHEN, RI_IPGROSUB, RI_IPROOTGR
+    model.py         # RICE and RI_OPGROW
+    phenol.py        # RI_PHENOL, RiceInit, PhaseInit, RI_Stress
+    grosub.py        # RI_GROSUB, PlantInit
+    tillsub.py       # RI_TILLSUB
+    transplant.py    # TRNSPL_PHENOL, TRNSPL_GROSUB, CALCSHK, GNURSE
+    roots.py         # RI_ROOTGR
+    nitrogen.py      # RI_NUPTAK, RI_NFACTO
+    opharv.py        # RI_OPHARV
+src/cropsimpy/crops/ceres.py   # HRes_Ceres, SenLig_Ceres and K uptake, shared with maize
+```
+
+## 5. Everything CERES-Rice can use
+
+### 5.1 Planting
+
+| Field | Use |
+| ----- | --- |
+| `PLME` | `S`, `N`, `T`, `P` and the default (as `T`) |
+| `PPOP`, `PPOE` | Plants or hills per m2. With `T` and `N`, plants = hills × `PLPH` |
+| `PLPH` | Plants per hill; below 0.001 it becomes 3 |
+| `PAGE` | Seedling age (`TAGE`): sowing date, thermal time, biomass and shock. A planting after day 200 adds its days past 200 to the age, as the Fortran does |
+| `PENV` | Mean temperature of the nursery (`ATEMP`) |
+| `PLWT` | Dry weight of the transplants; 0 or less uses the regression |
+| `PLRS`, `PLDP` | Row spacing and depth; a depth of 0 or less becomes 2 cm |
+| `PLANT` | `R`, `A` and `F`, with the branch for puddled fields |
+
+### 5.2 Management and environment
+
+Every option that CERES-Maize supports in cropsimpy must also run with rice and match DSSAT:
+
+- water and nitrogen switches, including potential production;
+- flooded and upland fields: bunds, puddling, percolation, flood depths, permanent floods,
+  alternating wet and dry periods;
+- reported and automatic irrigation, every fertilizer and application method, urease and
+  nitrification inhibitors (`IRMZ8601` and `IRPL8501` are titled "urease inhibitors", but as
+  distributed they only apply plain urea, `FE005`), green manure and residues, tillage;
+- every harvest option; `HARVFRAC` for grain and straw;
+- `MESOM` `G` and `P`, `MESEV`, `INFIL`, every `EVAPO` method, `METMP`, `MEGHG`, `NSWIT`;
+- CO2, environmental modifications, ozone (`DISES = O` with `OZON7` in the weather file),
+  generated weather, incomplete weather files, water tables, tile drains, plastic mulch, `FROPT`.
+
+`DISES = Y` (FileT damage): CERES-Rice has no call to the pest module. Run it in DSSAT and
+reproduce what it does.
+
+### 5.3 Coefficients
+
+- **Cultivar** (14): `P1`, `P2R`, `P5`, `P2O`, `G1`, `G2`, `G3`, `PHINT`, `THOT`, `TCLDP`,
+  `TCLDF`, `FOZ1`, `SFOZ1`, `OBASE`. They reach the model rounded by FORMAT 1985 of
+  `optempy2k.for` (`5F6.1, F6.3, 2F6.2, 3F6.1, 2F6.2, F6.1`). That changes real cultivars:
+  `P2O = 12.87` of IR 36 becomes 12.9, and `G1 = 77.03` of IR 58 becomes 77.0 (checked in the
+  `DSSAT48.INP` of the exploratory runs).
+- **Ecotype**: none.
+- **Species** (`RICER048.SPE`): `SHME` (shock method 1 or 2), `SHFC`, `CO2X`, `CO2Y`, `RWEP`,
+  `PORM`, `RWMX`, `RLWR`, read in fixed columns by their acronym, and the evapotranspiration
+  section that `PLANT` reads. `PHIN` is recognized and ignored.
+
+### 5.4 Output files
+
+| File | Contents |
+| ---- | -------- |
+| `PlantGro.OUT` | 36 columns, from the planting day, every `FROPT` days and at maturity |
+| `PlantN.OUT` | 18 columns, with `NITRO = Y` |
+| `plantgro.csv` | `CsvOut_RICER`. Its header repeats the root columns after `DTTC`, one per soil layer in the run made (`RL1D` to `RL6D`), but its lines repeat only five values |
+| `Summary.OUT` | 18 values: `ADAT`, `MDAT`, `DWAP`, `CWAM`, `HWAM`, `HWAH`, `BWAH`, `HWUM`, `H#AM`, `H#UM`, `NFXM`, `NUCM`, `CNAM`, `GNAM`, `PWAM`, `LAIX`, `HIAM`, `EDAT` |
+| `Evaluate.OUT` | 19 pairs of simulated and measured values, among them panicle initiation (`IDAT`) and panicles per m2 (`P#AM`) |
+| `OVERVIEW.OUT` | Stages, main variables, the five phases (emergence to end of juvenile, panicle initiation, end of leaf growth, beginning of grain filling, grain filling), yield, and the messages that `RI_PHENOL` writes to it directly |
+| `EnvSum.OUT` | Environment and stress of the five phases |
+| `FloodW.OUT`, `FloodN.OUT`, `Methane.OUT` | Flooded fields, with the crop's uptake in them |
+| `WARNING.OUT` | The `RIPHEN` messages: late transplanting, tray seedlings, deep sowing, crop failure |
+
+With `FNAME = Y`, as in the seasonal example, the files take the name of the experiment
+(`UAFD7465.OSU`, `.OEV`, `.OES`).
+
+### 5.5 Quirks to reproduce
+
+Found while reading; each needs a comment naming the Fortran, and most need a test:
+
+- `PHEFAC` slows development only when the field has bunds. The Fortran comment says the
+  opposite ("drought stress applies only to upland rice").
+- `RI_GROSUB` calls `MZ_KUPTAK`, not `RI_KUPTAK`, in `INTEGR`.
+- `SLFK = (1 - FSLFP) + FSLFK*KSTRES` uses the P coefficient in the K factor.
+- `RTWT` is updated twice a day (`RTWT + 0.5*GRORT - 0.005*RTWT`), before and after the N
+  uptake.
+- `LFWT` loses the accumulated senescence, not the day's. In the last 10 % of grain filling it
+  is not recomputed from its parts first, so the same senescence is taken off again each day,
+  unless the biomass would fall (then `LFWT` goes back to its value before senescence).
+- Senesced leaves go to `SENESCE` as the accumulated amount, not the day's, and
+  `RI_OPGROW` accumulates it again for `SNW0C`.
+- `PLAS` above 2.5 % of the leaf area becomes 1.5 % of it.
+- The stage logic returns early on many days, so `PhaseInit` runs only on the days a stage ends.
+- Up to leaf 10 the temperatures of the soil above the optimum are folded back by a block that
+  the Fortran calls "mystery code".
+- In stage 3 no branch sets `TI` once `SUMDTT` passes `P3 - 20 - PHINT` (the second condition
+  repeats the first with `.LE.`), so `TI` keeps the value of the last day that set it.
+- `TRNSPL_PHENOL` and `TRNSPL_GROSUB` use different limits for tray seedlings (260 and
+  240 °C·d), and a transplanting after day 200 raises `TAGE` between the two calls.
+- `PLME = R` is ratoon in `DETAIL.CDE`, and rice runs it as a transplanted crop.
+- `PUDLTIME = 5 + YRDOY` adds to a year and day number, so a flood in the last five days of the
+  year gives a date that never comes.
+- The flood N uptake needs `RLV(1) > 1.0`.
+- Only `RI_NUPTAK` writes the flood N uptake (`FRNH4U`, `FRNO3U`). On the days when it returns
+  early (a supply below 0.0001) or is not called (after maturity, for one), `Flood_Chem` uses the
+  last value again.
+
+### 5.6 Code DSSAT-CSM does not reach
+
+`IPSIM` stops a rice run with `PHOSP` or `POTAS` other than `N` (cropsimpy already raises
+`ValueError`, but names the crop `RI` where DSSAT writes `Rice`: add it to `_CROP_NAMES`). The
+code is still there: `P_Ceres` calls with rice's
+tissue pools, `KSTRES` and `PSTRES` in growth, senescence and tillering. `RICER048.SPE` has no
+`*PHOSPHORUS` section either.
+
+Port this code as written. To validate it, build DSSAT in a scratch image with the two checks
+of `IPSIM` removed, and give the run a species file with a phosphorus section; commit only the
+inputs, the outputs and the patch, and say in `tests/data/README.md` that they come from a
+modified DSSAT-CSM. cropsimpy keeps raising where v4.8.6.4 stops.
+
+## 6. Order of work and milestones
+
+Each milestone ends with its reference runs committed, its tests green with the native extension
+and with `CROPSIMPY_DISABLE_NATIVE=1`, `ruff check` and `ruff format` clean, and the README
+status updated. All commands run in containers (`python:3.13-slim` and the DSSAT image), never
+on the host.
+
+### M0. Groundwork
+
+1. `.SPE` reader: the rice layout, and an error for an unknown layout instead of a silent
+   misread.
+2. Model selection: `RI` and `RICER` in `crops/plant.py`; rice without an ecotype in
+   `simulate`; `NotImplementedError` until M1.
+3. Rounding of the cultivar coefficients as `DSSAT48.INP` carries them.
+4. Shared CERES code moved out of `crops/mzcer/` (`HRes_Ceres`, `SenLig_Ceres`, K uptake), and a
+   common interface in place of the checks on `plant.mzcer`. Maize results do not change.
+5. Copy `RICER048.CUL` and `.SPE` and the rice experiments to `tests/data/inputs/`; update
+   `NOTICE`.
+
+### M1. Potential production (`WATER = N`, `NITRO = N`)
+
+Phenology with the four planting methods, transplanting, growth, tillering, grain filling,
+senescence, `PlantGro.OUT` and `Summary.OUT`. `CALCSHK` returns 1 without the water balance, so
+the shock waits for M2.
+
+### M2. Water: upland, then flooded (`WATER = Y`, `NITRO = N`)
+
+Roots, `SWFAC`, `TURFAC`, `PHEFAC`, both shock methods, uptake through SPAM. First fields without
+bunds (`IRPI8001`, `UAFD0011`, `UAFD0012`), then flooded ones (`DTSP8502`, `IRMZ8601`,
+`IRPL8501`, `PULU0001`). Validate `SoilWat.OUT`, `ET.OUT`, `FloodW.OUT` and the balances.
+
+### M3. Nitrogen: upland, then flooded (`WATER = Y`, `NITRO = Y`)
+
+`RI_NFACTO`, `RI_NUPTAK`, grain N, uptake from the flood water and `NDAT` in `Flood_Chem`,
+senesced roots and harvest residues to the soil. Then the **69 treatments** with every daily file,
+and `Summary.OUT` for each. This is the milestone that makes rice usable.
+
+### M4. Outputs
+
+`OVERVIEW.OUT`, `Evaluate.OUT`, `EnvSum.OUT`, the management events with the rice stages,
+`plantgro.csv`, every output switch, `FROPT`, `FNAME = Y`, FileA and FileT, messages.
+
+### M5. Management, methods and environment
+
+Automatic planting after puddling, all options of section 5.2, ozone with cultivars that respond
+to it, CENTURY, methane and greenhouse gases.
+
+### M6. Run modes
+
+`UAFD7465.SNX` (52 treatments, 30 seasons), rice in sequences and after other crops (flooded rice
+followed by wheat, with the puddled soil and its organic matter carried over), forecasts,
+several treatments in a session, and what rice keeps between runs.
+
+### M7. Unreached code and closure
+
+P and K (section 5.6), a sweep for `NotImplementedError`, documentation and Web IDE (section 9),
+removal of this file.
+
+## 7. DSSAT reference runs
+
+Generated with the `dssat-csm-ref:4.8.6.4` image as `tests/data/README.md` ("Regenerating")
+says, with `dssat-csm-data` v4.8.6.0 on `/data`. They go in `tests/data/rice/`, one subfolder per
+run, with the experiment file that was run, the outputs compared, `DSSAT48.INP`, and a row in a
+new "Rice" section of `tests/data/README.md`: origin, changes, command, purpose.
+
+```bash
+dscsm048 RICER048 C DTSP8502.RIX 4   # one treatment
+dscsm048 RICER048 A DTSP8502.RIX     # the whole experiment, one session
+```
+
+| Milestone | Runs | Change | Exercises |
+| --------- | ---- | ------ | --------- |
+| M1 | `DTSP8502` 4, `IRPI8001` 5, `PULU0001` 1, `UAFD0011` 5 | `WATER = N`, `NITRO = N` | Transplants and dry seed, four cultivars |
+| M1 | `DTSP8502` 4 | Potential, with `PLME` `N`, `P`, `S`; `PLWT` given; `PLPH` 0 | Every planting method and seedling option |
+| M2 | `IRPI8001` 1 and 6, `UAFD0012` 1 | `NITRO = N` | Upland water balance, water stress |
+| M2 | `DTSP8502` 4, `IRMZ8601` 1, `PULU0001` 1 to 4 | `NITRO = N` | Puddling, flood to a depth, permanent flood, intermittent flood |
+| M2 | `DTSP8502` 4 | `NITRO = N`, `SHME = 2`, two values of `SHFC` | Second shock method |
+| M3 | All seven experiments, `A` mode | None | The 69 treatments: daily files and `Summary.OUT` |
+| M3 | `DTSP8502` 4, `IRPI8001` 5 | `PLME` `N` and `P` with N | N in the nursery |
+| M4 | `DTSP8502` 4 | Output switches, `FMOPT = C`, `FROPT = 5`, `FNAME = Y`, no FileA | Which files are written, and their format |
+| M5 | `DTSP8502` 4 | `PLANT` `A` and `F`, flood before and after the window | Planting 5 days after puddling |
+| M5 | `IRPI8001` 5 | `IRRIG = A`, other `EVAPO` methods (Meyer's with rice albedo), every `HARVS` | Upland management |
+| M5 | `DTSP8502` 4 | `MESOM = P`, `MEGHG = 1`, `NSWIT` values, residues, tillage | Flooded soil methods |
+| M5 | `DTSP8502` 4 | `DISES = O`, `OZON7` in the weather, `FOZ1` and `SFOZ1` above 0 | Ozone, as `ufga8201_ozone_trt4` for maize |
+| M5 | `DTSP8502` 4 | `DISES = Y` with a FileT | What DSSAT does with damage in rice |
+| M6 | `UAFD7465.SNX` 1 in full, all 52 in `Summary.OUT` | None | Seasonal runs, automatic irrigation |
+| M6 | Rice and wheat sequence, rice forecast | Built for this port | Carry-over and run modes |
+| M7 | `DTSP8502` 4 | `PHOSP = Y`, `POTAS = Y` in a modified DSSAT | Section 5.6 |
+
+The weather, soil and FileA and FileT of each experiment come from `dssat-csm-data`.
+
+## 8. Validation criteria
+
+- Every day and every column of every daily file, and every value of the one-line files, at the
+  precision DSSAT printed (`tests/conftest.py`: half a unit of the last printed digit). Dates,
+  identifiers and missing values exactly; messages and `OVERVIEW.OUT` text exactly.
+- The files of the soil, flood, methane and balances of the same run are compared too: an error
+  in the crop often shows there first.
+- No loosened tolerance. Find the first day and variable that differ. A difference that cannot
+  be removed is listed in the test by run, day and variable, and explained in
+  `tests/data/README.md`.
+- REAL arithmetic at DSSAT's assignment boundaries with the helpers of `cropsimpy.core.fortran`,
+  from the first line, as in `crops/mzcer/`. Loops instead of `sum()`.
+- Both engines, Python 3.11 and 3.13.
+- Maize, wheat, barley, soybean and canola tests stay green, and the flooded runs of
+  `tests/test_options_flood.py` do not change.
+
+## 9. Web IDE and documentation
+
+- **Docstrings**: each module names its Fortran source; a short `pyrun` example in
+  `crops/ricer/__init__.py`.
+- **`README.md`**: status, roadmap table, and the list of unsupported models; the statement that
+  wheat, barley and maize are the CERES models. **`CLAUDE.md`**: the "Scope and release" line.
+- **`website/Dockerfile`**: copy `RICER048.CUL`, `RICER048.SPE` and the rice example inputs. The
+  editor and the examples must accept a crop without an `.ECO`.
+- **Examples** (`website/ide/examples/`, `examples.json`): a first simulation of transplanted
+  flooded rice; water saving (permanent against intermittent flood, with water use and methane);
+  N rates; seedling age.
+- **Input forms** (`form-experiment.js`): `RI` and `RICER048`; the planting fields that only rice
+  uses (`PLME`, `PAGE`, `PENV`, `PLPH`) with their units; the flood operations `IR006` to
+  `IR011`. An input template for a flooded transplanted field, with puddling and bunds, because
+  an incomplete one stops the run.
+- **Cultivar Editor** (`cultivar-coefficients.js`): a `rice` table for the 14 coefficients, with
+  the definitions and ranges of the header of `RICER048.CUL`, chosen when the columns include
+  `P2R` or `TCLDP`. Today rice falls through to "Model-specific coefficient". The editor must
+  work without an ecotype tab.
+- **`docs/web-ide.md`**: the rice examples.
+
+## 10. Risks and open questions
+
+- **`claude/cropgro-completo`** is not merged. It changes `io/genotype.py`, `crops/plant.py`
+  (with a new `crops/codes.py` for `DEFAULT_MODELS`), `opstress.py`, `opview.py`,
+  `management/opmgmt.py`, `io/csvout.py` and `spam/spam.py`, all of which rice touches. Merge it
+  first or keep the rice changes there to a few lines.
+- **`claude/cscrp-trigo-cebada`** (the CSCRP plan) also changes the `.SPE` reader and the model
+  tables. The stricter reader of M0 should land once, in one of the two branches.
+- **Coupling.** This is the first crop that takes N from the flood water and changes the puddled
+  soil. The flood modules were validated with crops that do neither, so a difference in
+  `FloodN.OUT` can come from either side. Compare the flooded runs with N switched off first.
+- **Order of calls.** `FRNH4U` and `FRNO3U` are computed by the crop and used by `Flood_Chem` on
+  the day DSSAT's call order says. Check it against `FloodN.OUT` on the first days with roots.
+- **Knife-edges.** Stage changes compare sums of thermal time with thresholds, `IFIX(TAGE)` and
+  `INT(SHOCKD + 0.5)` truncate, and the daily hourly loop of `DTT` adds 24 REAL terms. One wrong
+  rounding moves a stage by a day.
+- **Saved variables.** Every routine has `SAVE`, so values survive between treatments. Runs after
+  the first in a session need their own test, as for maize.
+- **The refactor of M0** (shared CERES code) touches validated maize code. Do it in its own
+  commit with no change in results.
+- **Modified DSSAT** for P and K (section 5.6): the results are not those of the official model.
+  Label them so in the README and the tests.
+- **Licensing.** The genotype files come from `dssat-csm-os` (BSD 3-Clause) and go in `NOTICE`.
+  `dssat-csm-data` states no license; the rice experiments are in the same situation as the ones
+  already in `tests/data/inputs/`.
+
+## 11. Progress
+
+| Milestone | State | PR |
+| --------- | ----- | -- |
+| M0 Groundwork | not started | |
+| M1 Potential production | not started | |
+| M2 Water, upland and flooded | not started | |
+| M3 Nitrogen, upland and flooded | not started | |
+| M4 Outputs | not started | |
+| M5 Management, methods and environment | not started | |
+| M6 Run modes | not started | |
+| M7 Unreached code and closure | not started | |
+
+Open `NotImplementedError` on rice paths: none yet (no code).
