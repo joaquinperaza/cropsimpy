@@ -364,7 +364,9 @@ export function workspaceTools({ workspace, tabs, active, openFile, inputs, pyth
       available(path);
       const format = /\.json$/i.test(path) ? "json" : "dssat";
       if (kind === "experiment" && !crop) throw new Error("Choose a crop for the experiment.");
-      if (format === "dssat") {
+      if (kind === "cultivar") {
+        if (!crop || !/\.(cul|eco)$/i.test(path)) throw new Error("Choose a crop and a .CUL or .ECO path.");
+      } else if (format === "dssat") {
         const valid = kind === "soil" ? /\.sol$/i.test(path) : kind === "weather" ? /\.wt[hg]$/i.test(path)
           : path.toUpperCase().endsWith("." + crop + "X");
         if (!valid) throw new Error("Use the DSSAT extension for this input type or .json.");

@@ -1,0 +1,44 @@
+// node --test website/test_cultivar_editor.mjs
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { coefficientInfo } from "./ide/cultivar-coefficients.js";
+import { candidate, newInput } from "./ide/inputs.js";
+
+test("all bundled genotype headers have model-specific descriptions and units", () => {
+  for (const model of ["WHCER", "BACER", "MZCER", "SBGRO", "CNGRO"]) {
+    for (const ext of ["CUL", "ECO"]) {
+      const name = model + "048." + ext;
+      assert.equal(candidate(name.toLowerCase()), "cultivar");
+      const file = readFileSync(new URL("../tests/data/inputs/" + name, import.meta.url), "utf8");
+      const header = file.match(/^@[^!\r\n]+/m)[0].trim().split(/\s+/);
+      const codes = header.slice(ext === "CUL" ? 4 : header[1].startsWith("ECONAME") ? 2 : 1);
+      for (const code of codes) {
+        const { description, unit } = coefficientInfo(code, codes, ext);
+        assert.ok(description && unit && unit !== "—", name + " " + code);
+      }
+      if (codes.includes("G2")) {
+        assert.equal(coefficientInfo("G2", codes, ext).unit, model === "MZCER" ? "kernels/plant" : "mg/kernel");
+      }
+    }
+  }
+  assert.equal(coefficientInfo("P1", ["P1", "OTHER"], "CUL").unit, "—");
+  assert.equal(candidate("myfile.SPE"), null);
+});
+
+test("new catalogs keep the selected DSSAT type and never overwrite an existing file", async () => {
+  const writes = [];
+  const workspace = { freePath: name => name, exists: p => p === "old.CUL", write: p => writes.push(p) };
+  const python = { input: async request => {
+    assert.equal(request.crop, "SB");
+    assert.equal(request.format, "dssat");
+    return { text: "sample" };
+  } };
+  const create = name => newInput({ kind: "cultivar", crop: "SB", extension: "CUL",
+    workspace, python, ask: async () => name });
+  for (const invalid of ["old.CUL", "test.ECO", "test.json", "test.WHX"]) {
+    await assert.rejects(create(invalid));
+  }
+  await create("custom.cul");
+  assert.deepEqual(writes, ["custom.cul"]);
+});
