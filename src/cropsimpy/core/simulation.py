@@ -767,18 +767,6 @@ class Land:
         # `cswdis = 'N'` and its call of Disease is commented out. Only OVERVIEW.OUT shows the
         # option (PESTS :Y).
         iswdis = (options.dises or "N").upper()
-        if (
-            iswdis == "O"
-            and model == "CRGRO"
-            and not fallow
-            and (controls.methods.photo or "L").upper() == "L"
-        ):
-            # ETPHOT reduces the leaf photosynthesis with the ozone (FO3 and PRFO3 after its
-            # water stress factor); only PHOTO, the canopy method, has it here.
-            raise NotImplementedError(
-                "ozone damage (DISES = O) with the leaf photosynthesis of CROPGRO (PHOTO = L) "
-                "is not ported: ETPHOT's ozone factor"
-            )
 
         field_ = experiment.field(trt.fl)
         initial = experiment.initial_condition(trt.ic)
@@ -1239,7 +1227,10 @@ class Land:
             from cropsimpy.spam.etphot import ETPhot
 
             rows = planting_inputs(planting)
-            self.etphot = ETPhot(cultivar, species, rows["rowspc"], rows["azir"], self.soilprop)
+            self.etphot = ETPhot(
+                cultivar, species, rows["rowspc"], rows["azir"], self.soilprop,
+                ecotype=ecotype, iswdis=self.iswdis,
+            )  # fmt: skip
         self.plant.set_yrplt(self.yrplt)
         # The crop coefficients of the species for the ASCE evapotranspiration methods.
         self.spam.petstate.skc = self.plant.skc

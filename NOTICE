@@ -59,6 +59,10 @@ its Fortran source files in its docstring) and these files copied from it:
     tests/data/inputs/MZCER048.CUL, MZCER048.ECO, MZCER048.SPE
     tests/data/ufga8201_ozone_trt4/MZCER048.ECO (MZCER048.ECO with the ozone
         parameters of ecotype IB0001 changed)
+    tests/data/crgro_options/ozone/SBGRO048.ECO (SBGRO048.ECO with the ozone
+        parameters of ecotype SB0701 changed)
+    tests/data/crgro_options/detach/PNGRO048.SPE (PNGRO048.SPE with the pod
+        detachment switch on)
     tests/data/pest_soybean/*/SBGRO048.PST and tests/data/pest_maize/*/MZCER048.PST
         (SBGRO048.PST and MZCER048.PST with pests added for the reference runs)
 
