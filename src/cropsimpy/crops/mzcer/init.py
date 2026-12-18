@@ -61,6 +61,11 @@ class Inputs:
     plantp_outputs: Any = None
     path_t: Path | None = None  # FileT observations of pest damage
     treatment_number: int = 1
+    # The run, for the dates of the pest observations (IPPROG)
+    multi: int = 1  # Season of a seasonal run, from 1 (MULTI)
+    rnmode: str = "B"  # Run mode (RNMODE)
+    yrdif: int = 0  # Years between the experiment and a run of a sequence (YRDIF)
+    experiment_dir: Path | None = None  # Run directory for local pest coefficients (IPEXP)
 
 
 def cultivar_as_read(cultivar: Cultivar) -> dict[str, float]:

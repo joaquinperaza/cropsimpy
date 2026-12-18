@@ -261,3 +261,42 @@
   .if-editor > .if-row > .if-add { margin-left: 0; }
   .if-form .if-button { padding-inline: 7px; }
 }
+
+/* Cultivar and ecotype coefficients share a comparison column and live delta. */
+.if-filter { flex: 1 1 150px; }
+.if-identity { grid-template-columns: 1fr 2fr 1fr 1fr; }
+.if-identity:has(> :only-child) { grid-template-columns: minmax(120px, 180px); }
+.if-genes {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.if-genes :is(th, td) { padding: 8px 12px; }
+.if-genes thead { background: var(--table-head); color: var(--fg-muted); font-size: 12px; }
+.if-genes th:first-child { text-align: left; width: 100%; }
+.if-genes tbody tr { border-top: 1px solid var(--border); }
+.if-genes tbody th { min-width: 147px; font-weight: 400; }
+.if-genes strong { color: var(--fg-strong); }
+.if-genes small { margin-left: 8px; color: var(--if-ink); font-size: 12px; }
+.if-genes th span { display: block; line-height: 1.4; color: var(--fg-muted); margin-top: 3px; }
+.if-genes td { min-width: 85px; }
+.if-genes .if-control { width: 110px; }
+.if-genes input { text-align: right; }
+.if-genes .if-delta { color: var(--fg-muted); }
+.if-genes .if-different .if-delta { color: var(--if-ink); font-weight: 600; background: var(--if-tint); }
+.if-genes tr:focus-within { background: var(--if-tint); }
+
+@container (max-width: 600px) {
+  .if-identity { grid-template-columns: 1fr 1.6fr; }
+  .if-genes :is(th, td) { padding: 7px 6px; }
+  .if-genes .if-control { width: 80px; }
+  .if-genes td { min-width: 62px; }
+}
+@container (max-width: 400px) {
+  .if-genes:has(.if-delta) :is(thead, tbody) { display: block; }
+  .if-genes:has(.if-delta) tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; }
+  .if-genes:has(.if-delta) th:first-child { grid-column: 1 / -1; }
+  .if-genes:has(.if-delta) thead th:first-child { display: none; }
+  .if-genes .if-control { width: 100%; }
+}

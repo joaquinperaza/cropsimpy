@@ -19,18 +19,20 @@ module.exports = async (contents) => {
   await evaluate(() => document.querySelector(".activity[data-command=showWelcome]").click());
   assert.ok(await evaluate(panelHidden), "Home must hide output and its controls");
 
-  // Use the gallery, name dialog and real Python readers/writers for all three forms.
+  // Use the gallery, name dialog and real Python readers/writers for all input forms.
   for (const sample of [
+    { kind: "cultivar", path: "Native.CUL", template: "WH.CUL", field: "name", value: "Native wheat" },
+    { kind: "cultivar", path: "Native.ECO", template: "SB.ECO", field: "name", value: "Native ecotype" },
     { kind: "soil", path: "Native.SOL", field: "description", value: "Native loam" },
     { kind: "weather", path: "Native.WTH", field: "title", value: "Native station" },
-    { kind: "experiment", path: "Native.SBX", field: "description", value: "Native soybean" },
+    { kind: "experiment", path: "Native.SBX", template: "SB", field: "description", value: "Native soybean" },
   ]) {
     await evaluate(() => document.querySelector(".activity[data-command=showInputs]").click());
     assert.ok(await evaluate(panelHidden), "Inputs must hide output");
-    assert.equal(await evaluate(() => document.querySelectorAll(".input-card").length), 3);
-    await evaluate(({ kind, path }) => {
+    assert.equal(await evaluate(() => document.querySelectorAll(".input-card").length), 4);
+    await evaluate(({ kind, path, template }) => {
       const card = document.querySelector(".input-card." + kind);
-      if (kind === "experiment") card.querySelector("select").value = "SB";
+      if (template) card.querySelector("select").value = template;
       card.querySelector("button").click();
       document.querySelector("#dialog-input").value = path;
       document.querySelector("#dialog-ok").click();
@@ -56,7 +58,7 @@ module.exports = async (contents) => {
     assert.equal(await evaluate(field =>
       document.querySelector(".input-host input[name=" + field + "]").value, sample.field), sample.value);
   }
-  console.log("Native soil, weather and experiment forms passed.");
+  console.log("Native cultivar, soil, weather and experiment forms passed.");
   await evaluate(() => {
     document.querySelector('#tree [data-path="main.py"]').click();
     document.querySelector("#panel [data-command=togglePanel]").click();

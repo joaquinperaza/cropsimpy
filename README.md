@@ -106,6 +106,8 @@ CROPGRO runs all [189 soybean treatments](https://github.com/joaquinperaza/crops
   `Summary.OUT` agree with DSSAT-CSM v4.8.6.4 at the printed precision used by the tests.
   This includes the nine Ghana nitrogen × phosphorus treatments and 14 Iowa treatments
   with pest, disease or hail damage. Maize reads the daily damage from FileT (`.MZT`).
+  With pests DSSAT-CSM stops on day 301 of a maize simulation (an array of the pest module
+  overflows): cropsimpy raises the same error on that day.
   Both undamaged controls reproduce the daily root N concentration (`RN%D`) of
   IUAF9901 treatment 4 at the printed precision.
 - **Phosphorus in maize** couples root uptake, plant demand and partitioning, fertilizer,
@@ -131,6 +133,24 @@ CROPGRO runs all [189 soybean treatments](https://github.com/joaquinperaza/crops
   fixation as DSSAT does. All 14 treatments in five experiments agree at printed precision
   in `Summary.OUT`, `PlantGro.OUT`, `PlantN.OUT` and `PlantC.OUT`. The [canola tests](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#canola-seasons)
   cover 706,517 fields and the printed overview, including 210 stage records.
+- **Pests and diseases** (`DISES = Y`): DSSAT's generic pest module (`cropsimpy.crops.pest`),
+  in CROPGRO and in CERES-Maize. The levels of the pests are the columns of the experiment's
+  FileT, and what each pest damages comes from the pest coefficient file of the crop model
+  (`SBGRO048.PST` or `MZCER048.PST`). The model looks beside FileX first, then beside
+  FileT, then in the package. All four
+  damage types (absolute and percentage daily rates, observed cumulative damage, and rates
+  with preference and competition) act on every coupling point of DSSAT: leaf area and mass,
+  diseased leaf area, stem, root mass and length, the seeds and shells of each cohort by size
+  class, nodes, whole plants, assimilate and mowing, with the nitrogen (and, compared in
+  maize only, the phosphorus) of the organs removed and `Pest.OUT` day by day. The
+  [pest runs](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#pests-and-diseases-pest_soybean-pest_maize-teststest_pest_variantspy)
+  cover individual pests and up to six attacking together. The 14 trials with simultaneous
+  observations match DSSAT-CSM in all 223,776 fields at the printed precision. Other tests
+  cover automatic planting, seasonal runs, sequences and phosphorus. Where DSSAT-CSM itself stops (damage to the shell mass of a
+  cohort without shells, a pest with too many coupling points), cropsimpy raises the error
+  on the same day. A CROPGRO crop has pests as soon as its pest file exists; DSSAT has none
+  for canola and stops, and so does cropsimpy. CERES-Wheat and Barley take the option and,
+  as in DSSAT-CSM, simulate no damage; a fallow reads the FileT and nothing else.
 
 - **The other CROPGRO crops**: amaranth, carinata, bambara groundnut, dry bean, cabbage,
   chickpea, chia, cotton, cowpea, faba bean, flax, green bean, guar, hemp, lentil, peanut,
@@ -143,16 +163,14 @@ CROPGRO runs all [189 soybean treatments](https://github.com/joaquinperaza/crops
   the lint of cotton, crops that start at emergence or as transplants, pod detachment and
   the phosphorus of peanut ([validation notes](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#the-other-cropgro-crops-crgro-teststest_crgro_cropspy)).
   Brachiaria runs on CROPGRO when the experiment asks for it. Its seven experiments and
-  eight of peanut (80 treatments) simulate pests and wait for the pest module.
+  eight of peanut (80 treatments) require pest coefficient files distributed separately.
 
 CERES-Rice, CROPSIM-CSCRP, IXIM, sweet corn, NWheat, the FORAGE model (bahia, alfalfa and
 the brachiaria experiments that name it), the phosphorus of crops that DSSAT-CSM has not
-linked, potassium and the hourly energy balance (`EVAPO = Z`) are still unsupported, and so
-are two outputs and options of CROPGRO, which stop with `NotImplementedError`: its
-comma-separated crop files (`plantgro.csv`, `plantn.csv` and `plantc.csv` with `FMOPT = C`) and
-ozone damage with the leaf photosynthesis (`DISES = O` with `PHOTO = L`). Pest and
-disease options outside soybean and maize raise `NotImplementedError`, except in wheat and
-barley: CERES-Wheat and Barley take them and, as in DSSAT-CSM, simulate no damage.
+linked, potassium and the hourly energy balance (`EVAPO = Z`) are still unsupported.
+CROPGRO does not yet implement the comma-separated crop files (`plantgro.csv`, `plantn.csv`
+and `plantc.csv` with `FMOPT = C`) or ozone damage with leaf photosynthesis
+(`DISES = O` with `PHOTO = L`).
 
 <!-- --8<-- [end:status] -->
 ## Example

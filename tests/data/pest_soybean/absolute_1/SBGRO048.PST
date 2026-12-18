@@ -1,0 +1,118 @@
+*SOYBEAN PEST COEFFICIENTS: CRGRO048 MODEL
+
+01 CEW6  Corn Earworm         2 LAD   1.00000000     0.0000    no./larva/d  Batchelor et al., 1989
+99 CCCC  Corn Earworm         4 SDNL  2.50000000     0.0000    no./larva/d  Batchelor et al., 1989
+                                LAD   0.00505000     0.0000    no./larva/d  Batchelor et al., 1989
+02 VBC5  5 Instar Velvetbean  1 LAD   0.00081000     0.0000    m2/larva/d   Reid, 1975
+                                SDNL  2.50000000     0.0000    no./larva/d  Szmedra et al., 1988
+                                LAD   0.00505000     0.0000    m2/larva/d   Szmedra et al., 1988
+03 VBC6  6 Instar Velvetbean  1 LAD   0.00144000     0.0000    m2/larva/d   Reid, 1975
+04 SL4   Soybean Looper       1 LAD   0.00044000     0.0000    m2/larva/d   Reid and Green, 1975
+05 SL5   Soybean Looper       1 LAD   0.00071000     0.0000    m2/larva/d   Reid and Green, 1975
+06 SL6   Soybean Looper       1 LAD   0.00124000     0.0000    m2/larva/d   Reid and Green, 1975
+07 SGSB  Stinkbug             4 SDNS  15.0000000     0.0000    no./m2/d     Batchelor et al., 1989
+                                SDNM  5.00000000     0.0000    no./m2/d     Batchelor et al., 1989
+08 FAW   Fall Armyworm        1 LMD   2.00000000     0.0000    g/larva/day  estimated
+09 RTWM  rootworm             1 RLV   1.00000000     0.0000    cm/cm2/lar/d estimated
+10 PCLA  Obs.% defoliation    2 LAD   1.00000000     0.0000    %            estimated
+11 PSTM  Obs.% Stem damage    2 SMD   1.00000000     0.0000    %            estimated
+12 PDLA  % Diseased Leaf Area 3 PDLA  1.00000000     0.0000    %/day        estimated
+13 PRP   % Reduction in Photo 3 ASM   1.00000000     0.0000    %/day        estimated
+14 PLAI  % daily LAI dest.    3 LAD   1.00000000     0.0000    %/day        estimated
+15 PLM   % daily Leaf Mass    3 LMD   1.00000000     0.0000    %/day        estimated
+16 PWP   % Whole Plants       3 WPD   1.00000000     0.0000    %/day        estimated
+17 PSDN  % All Seed Dest.     3 SDNL  1.00000000     0.0000    %/day        estimated
+                                SDNS  1.00000000     0.0000    %/day        estimated
+                                SDNM  1.00000000     0.0000    %/day        estimated
+18 PSHN  % All Shell Dest.    3 SHNL  1.00000000     0.0000    %/day        estimated
+                                SHNS  1.00000000     0.0000    %/day        estimated
+                                SHNM  1.00000000     0.0000    %/day        estimated
+19 PPDN  % All Pod Dest.      3 PPDN  1.00000000     0.0000    %/day        estimated
+20 PRTM  % Root mass dest.    3 RMD   1.00000000     0.0000    %/day        estimated
+23 MOW   Top weight left.     3 TOPWT 1.00000000     0.0000    kg/ha top weight left
+24 A1PD  Abs. diseased area   1 PDLA  1.00000000     0.0000
+25 A1SM  Abs. stem mass       1 SMD   1.00000000     0.0000
+26 A1RM  Abs. root mass       1 RMD   1.00000000     0.0000
+27 A1RF  Abs. root flux       1 RLF   1.00000000     0.0000
+28 A1VS  Abs. nodes           1 VSTG  1.00000000     0.0000
+29 A1AS  Abs. assimilate      1 ASM   1.00000000     0.0000
+30 A1WP  Abs. whole plants    1 WPD   1.00000000     0.0000
+31 A1WM  Abs. plants only     1 WPDM  1.00000000     0.0000
+32 A1WL  Abs. weed leaf area  1 WLA   1.00000000     0.0000
+33 A1DN  Abs. small seed no.  1 SDNS  1.00000000     0.0000
+34 A1DL  Abs. large seed no.  1 SDNL  1.00000000     0.0000
+35 A1DM  Abs. mature seed no. 1 SDNM  1.00000000     0.0000
+36 A1SD  Abs. seed mass       1 SDM   1.00000000     0.0000
+37 A1MS  Abs. small seed mass 1 SDMS  1.00000000     0.0000
+38 A1ML  Abs. large seed mass 1 SDML  1.00000000     0.0000
+39 A1MM  Abs. mature seed mas 1 SDMM  1.00000000     0.0000
+40 A1HS  Abs. small shell no. 1 SHNS  1.00000000     0.0000
+41 A1HL  Abs. large shell no. 1 SHNL  1.00000000     0.0000
+42 A1HM  Abs. mature shell no 1 SHNM  1.00000000     0.0000
+43 A1XS  Abs. small shell mas 1 SHMS  1.00000000     0.0000
+44 A1XL  Abs. large shell mas 1 SHML  1.00000000     0.0000
+45 A1XM  Abs. mature shell ma 1 SHMM  1.00000000     0.0000
+46 B2LM  Obs.% leaf mass      2 LMD   1.00000000     0.0000
+47 A1CM  Abs. six organs      1 LMD   1.00000000     0.0000
+                                SMD   0.50000000     0.0000
+                                RMD   0.30000000     0.0000
+                                SDNL  5.00000000     0.0000
+                                SHNL  2.00000000     0.0000
+                                ASM   0.50000000     0.0000
+48 C3SM  % stem mass          3 SMD   1.00000000     0.0000
+49 C3RV  % root length vol.   3 RLV   1.00000000     0.0000
+50 C3RF  % root length flux   3 RLF   1.00000000     0.0000
+51 C3SD  % seed mass          3 SDM   1.00000000     0.0000
+52 C3MS  % small seed mass    3 SDMS  1.00000000     0.0000
+53 C3ML  % large seed mass    3 SDML  1.00000000     0.0000
+54 C3MM  % mature seed mass   3 SDMM  1.00000000     0.0000
+55 C3XS  % small shell mass   3 SHMS  1.00000000     0.0000
+56 C3XL  % large shell mass   3 SHML  1.00000000     0.0000
+57 C3XM  % mature shell mass  3 SHMM  1.00000000     0.0000
+58 C3VS  % nodes              3 VSTG  1.00000000     0.0000
+59 C3PP  % plants only        3 PPLD  1.00000000     0.0000
+60 C3WL  % weed leaf area     3 WLA   1.00000000     0.0000
+61 C3PD  % diseased, beta 4   3 PDLA  4.00000000     0.0000
+62 C3DS  % small seed no.     3 SDNS  1.00000000     0.0000
+63 C3DL  % large seed no.     3 SDNL  1.00000000     0.0000
+64 C3DM  % mature seed no.    3 SDNM  1.00000000     0.0000
+65 C3HS  % small shell no.    3 SHNS  1.00000000     0.0000
+66 C3HL  % large shell no.    3 SHNL  1.00000000     0.0000
+67 C3HM  % mature shell no.   3 SHNM  1.00000000     0.0000
+68 C3AL  % six organs         3 LAD   1.00000000     0.0000
+                                LMD   0.50000000     0.0000
+                                SMD   1.00000000     0.0000
+                                RMD   1.00000000     0.0000
+                                VSTG  1.00000000     0.0000
+                                ASM   2.00000000     0.0000
+69 C3MW  Half mowing          3 TOPWT 0.50000000     0.0000
+70 D4LM  Pref. leaf mass      4 LMD   1.00000000     0.0000
+71 D4SM  Pref. stem mass      4 SMD   1.00000000     0.0000
+72 D4RM  Pref. root mass      4 RMD   1.00000000     0.0000
+73 D4VS  Pref. nodes          4 VSTG  0.02000000     0.0000
+74 D4CH  Pref. leaf stem root 4 LMD   2.00000000     0.0000
+                                SMD   1.00000000     0.0000
+                                RMD   0.50000000     0.0000
+75 D4SH  Pref. shell numbers  4 SHNS  5.00000000     0.0000
+                                SHNL  5.00000000     0.0000
+                                SHNM  5.00000000     0.0000
+76 D4SW  Pref. seed masses    4 SDMS  1.00000000     0.0000
+                                SDML  1.00000000     0.0000
+                                SDMM  1.00000000     0.0000
+77 D4XW  Pref. shell masses   4 SHMS  0.50000000     0.0000
+                                SHML  0.50000000     0.0000
+                                SHMM  0.50000000     0.0000
+78 D4NF  Pref. no food source 4 LAD   0.01000000     0.0000
+                                RLV   1.00000000     0.0000
+                                ASM   1.00000000     0.0000
+                                WPD   1.00000000     0.0000
+                                LMD   1.00000000     0.0000
+79 D4VL  Pref. nodes leaf     4 VSTG  0.05000000     0.0000
+                                LAD   0.01000000     0.0000
+80 D4DN  Pref. seed numbers   4 SDNS  10.0000000     0.0000
+                                SDNL  10.0000000     0.0000
+                                SDNM  10.0000000     0.0000
+81 E5XX  Invalid type 5       5 LMD   1.00000000     0.0000
+82 E0XX  Invalid type 0       0 LMD   1.00000000     0.0000
+83 D4XS  Pref. small shell ma 4 SHMS  0.50000000     0.0000
+84 D4XL  Pref. large shell ma 4 SHML  0.50000000     0.0000

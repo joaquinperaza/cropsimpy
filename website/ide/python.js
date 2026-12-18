@@ -13,6 +13,11 @@ const EXPERIMENTS = new Map([
   ["SB", "CLMO8501.SBX"], ["CN", "NOTH1201.CNX"],
 ]);
 
+const GENOTYPES = new Map([
+  ["WH", "WHCER048"], ["BA", "BACER048"], ["MZ", "MZCER048"],
+  ["SB", "SBGRO048"], ["CN", "CNGRO048"],
+]);
+
 export class Python extends EventTarget {
   constructor() {
     super();
@@ -189,9 +194,13 @@ export class Python extends EventTarget {
   /** Use cropsimpy's input readers and writers without running a cell or changing the workspace. */
   async input(request) {
     this.start();
-    if (request.action === "new" && request.kind === "experiment") {
-      const name = EXPERIMENTS.get(request.crop || "WH");
-      if (!name) throw new Error("Choose a supported crop for the experiment.");
+    if (request.action === "new" && ["experiment", "cultivar"].includes(request.kind)) {
+      const genotype = request.kind === "cultivar";
+      const template = (genotype ? GENOTYPES : EXPERIMENTS).get(request.crop || "WH");
+      if (!template) throw new Error("Choose a supported crop.");
+      const suffix = request.path?.match(/\.(cul|eco)$/i)?.[0].toUpperCase();
+      if (genotype && !suffix) throw new Error("Choose a .CUL or .ECO file.");
+      const name = genotype ? template + suffix : template;
       const file = await fetch(new URL(`../_runtime/files/${name}`, import.meta.url));
       if (!file.ok) throw new Error(`Could not load the ${name} example.`);
       request = { ...request, text: await file.text() };
