@@ -15,6 +15,21 @@ from cropsimpy.crops.utils import tabex_real as tabex
 from .state import EMERG, State
 
 
+def ltgrow(s: State) -> None:
+    """Net lint growth rate of cotton, from Plant/CROPGRO/LTGROW.for (daily integration).
+
+    The seed growth of the day gives lint in the proportion of the ecotype (PCTLT), changed
+    by the mean temperature and by the water and nitrogen stress.
+    """
+    c = s.grow
+    temlt = tabex(c.ylttm, c.xlttm, s.tavg, 5)
+    swflt = tabex(c.ylswfac, c.xlswfac, s.turfac, 4)
+    nsflt = tabex(c.ylnfac, c.xlnfac, s.nstres, 4)
+    c.ltdot = single(
+        single(single(single(c.wsddot * single(c.pctlt * single(0.01))) * temlt) * swflt) * nsflt
+    )
+
+
 def seed_cost(s: State, sdpror: float) -> float:
     """GROW, RUNINIT. INCOMP updates SDPROR later, at SEASINIT."""
     c = s.grow
@@ -405,6 +420,11 @@ def grow(s: State, phase: Phase | int) -> None:
             c.wsddot = max(c.wsddot, -s.sdwt)
         c.wtlsd = single(c.wtlsd + single(c.wsddot * s.potlip))
         c.wtcsd = single(c.wtcsd + single(c.wsddot * s.potcar))
+        # Net lint growth rate
+        if s.crop == "CO":
+            ltgrow(s)
+            if c.ltdot < 0.0:
+                c.ltdot = max(c.ltdot, -s.lintw)
         c.wndot = single(s.nodgr - s.ndth)
         c.wpdot = single(single(c.wshdot + c.wsddot) - s.hpodwt)
         if c.wpdot < 0.0:

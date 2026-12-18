@@ -36,7 +36,8 @@ def comparison(tmp_path_factory, daily_states):
     assert not errors, errors[0]
     assert len({run["experiment"] for run in runs}) == 36
     assert len({(run["experiment"], run["treatment"]) for run in runs}) == len(runs) == 189
-    assert set(totals) == set(DAILY) | set(SEASONAL)
+    # Soybean has no fresh weight report (FreshWt.OUT).
+    assert set(totals) == (set(DAILY) | set(SEASONAL)) - {"FreshWt"}
     for report, counts in totals.items():
         assert not counts["missing_rows"] and not counts["unavailable"], (report, counts)
         assert not counts["extra_rows"], (report, counts)
@@ -63,7 +64,9 @@ def test_reference_inventory():
         assert len(members) == len(set(members)) == 631
         assert {p.split("/")[0] for p in members} == {p.stem for p in CASES.glob("*/*.SBX")}
         assert {p.split("/")[1] for p in members} == {
-            f"{report}.OUT" for report in set(DAILY) | set(SEASONAL) if report != "Summary"
+            f"{report}.OUT"
+            for report in set(DAILY) | set(SEASONAL)
+            if report not in ("Summary", "FreshWt")
         }
         assert archive.testzip() is None
 

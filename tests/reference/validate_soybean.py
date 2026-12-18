@@ -54,6 +54,7 @@ DAILY = {
     "PlantC": "plant_c",
     "ETPhot": "etphot",
     "Pest": "pest",
+    "FreshWt": "fresh_weight",
     "Weather": "weather",
     "ET": "et",
     "SoilWat": "soil_water",
@@ -423,7 +424,8 @@ def validate(args, writers, *, reports=None):
                             summary = result.summary
                             actual = {
                                 "Run": summary["RUNNO"],
-                                "TN": summary["TRNO"],
+                                # CONTROL % TRTNUM: the position of the treatment (mode A)
+                                "TN": run,
                                 "CR": summary["CR"],
                                 "FILEX": f"{summary['EXNAME']}.{summary['CR']}X",
                                 **actual,

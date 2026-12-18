@@ -119,6 +119,7 @@ class PlantSetup:
     path_t: Path | None = None  # FileT pest observations
     treatment_number: int = 1
     frop: int = 1  # CROPGRO output interval and averaging period for stress factors
+    idetl: str = "Y"  # Switch of the detailed outputs (FreshWt.OUT of CROPGRO)
     # The run, which the outputs of CSCER name
     excode: str = ""  # Experiment code and crop, e.g. "KSAS8101WH"
     ename: str = ""  # Experiment description
@@ -165,6 +166,7 @@ class PlantDay:
     pcinpd: float = 0.0  # Percentage of PAR intercepted
     tgro: list[float] = field(default_factory=lambda: [0.0] * 25)  # Hourly growth temperatures
     tgroav: float = 0.0  # Mean growth temperature, deg C
+    harvf: int = 0  # A reported harvest date was reached (AUTHAR, MHARVEST % HARVF)
 
 
 def _or_missing(value: float | None) -> float:
@@ -709,7 +711,9 @@ class Plant:
 
             if self.crgro.phosphorus is not None:
                 self.crgro.phosphorus.seasend(self.crgro.state)
-            self.evaluation = evaluate(self.crgro.state, **self.evaluate_inputs)
+            self.evaluation = evaluate(
+                self.crgro.state, **self.evaluate_inputs, note=self.crgro.compares_measured
+            )
             summary = self.crgro.summary(yrdoy, totir, cep, cumnit)
             self.bwah_sent = summary["BWAH"] / 10.0
             if self.control is not None and self.control.sequence:

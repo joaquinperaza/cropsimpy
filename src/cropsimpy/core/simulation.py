@@ -38,8 +38,7 @@ from cropsimpy.core.phases import Phase
 from cropsimpy.core.precision import add, crop_real, land_precision, rounded, total
 from cropsimpy.core.reports import Reports, input_messages
 from cropsimpy.crops.codes import NFIX_CROPS
-from cropsimpy.crops.crgro.stages import STNAME as SB_STNAME
-from cropsimpy.crops.crgro.stages import TRANSPLANT_STNAME
+from cropsimpy.crops.crgro.stages import stnames
 from cropsimpy.crops.cscer.output import CerOutputMemory
 from cropsimpy.crops.cscer.saved import carry_over as cscer_carry_over
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
@@ -162,6 +161,7 @@ class SimulationResult:
     soil_water: list[dict[str, float]] = field(default_factory=list)  # SoilWat.OUT
     plant_c: list[dict[str, float]] = field(default_factory=list)  # PlantC.OUT
     pest: list[dict[str, float]] = field(default_factory=list)  # Pest.OUT
+    fresh_weight: list[dict[str, float]] = field(default_factory=list)  # FreshWt.OUT
     plant_n_balance: dict[str, float] = field(default_factory=dict)  # PlantNBal.OUT
     etphot: list[dict[str, float]] = field(default_factory=list)  # ETPhot.OUT
     et: list[dict[str, float]] = field(default_factory=list)  # ET.OUT
@@ -436,7 +436,8 @@ def start_run(
         result.run_list = {
             "NREP": control.run,
             "EXP": expno,
-            "TRT": treatment,
+            # CSM's TRTNUM: the position of the treatment in modes A and I, else its number
+            "TRT": control.trtnum,
             "NYR": control.nyrs,
             "FILEX": f"{experiment.name[:8]}.{experiment.name[8:10]}X",
         }
@@ -455,7 +456,7 @@ def csm_note(control: Control, experiment: Experiment, entry: Treatment) -> None
         "FILEB  =",
         "FILEIO = DSSAT48.INP",
         f"MODEL  = {model_name(crop, smodel)}",
-        f"TRTNUM = {entry.n:5d}",
+        f"TRTNUM = {control.trtnum:5d}",
     ]
     if control.rnmode in ("F", "Q"):
         lines.append(f"ROTNUM = {control.rotnum:5d}")
@@ -628,7 +629,10 @@ class Land:
         # Planting option (IPSIM): in capitals. A is automatic and F forced planting; any other
         # value is planting on the reported date.
         iplti = (management.plant or " ").upper()
-        if not fallow and iplti not in ("A", "F") and planting.pdate is None:
+        # IPEXP: a run that starts at emergence (START = E) is planted on its emergence date
+        # (EDATE), so its planting date may be missing (TXTE8401.COX).
+        at_emergence = (controls.general.start or "").upper() == "E" and planting.edate is not None
+        if not fallow and iplti not in ("A", "F") and planting.pdate is None and not at_emergence:
             raise ValueError("the planting date is missing")
 
         # Methods, with the defaults of the input module (IPSIM).
@@ -1008,6 +1012,7 @@ class Land:
         # or on a date of its own (AUTHAR). CSCER also ends it itself, when it harvests.
         self.authar = AutHar(harvest, controls.harvest, ihari, yrsim, controls.planting)
         self.authar.move_dates(control)
+        self.authar.harvf = getattr(self, "_prior_harvf", 0)
         # Chemical option (IPSIM): in capitals. The applications change nothing (Chemical).
         iswche = (options.chem or "N").upper()
         chemicals = None
@@ -1131,6 +1136,7 @@ class Land:
                 path_t=Path(path_t) if path_t is not None else None,
                 treatment_number=trt.n,
                 frop=self.frop,
+                idetl=self.switches.idetl,
                 harvfrac=self.authar.harvfrac,
                 automatic_planting=controls.planting,
                 automatic_harvest=controls.harvest,
@@ -1190,6 +1196,8 @@ class Land:
         # LAND keeps the soil temperature (ST) of the last day of the run before: SoilNi's
         # initialization, which comes before SPAM's, takes yesterday's temperature factor of
         # the nitrification from it.
+        # ModuleData keeps MHARVEST % HARVF from the run before.
+        self._prior_harvf = previous.authar.harvf
         old, new = previous.spam.stemp, self.spam.stemp
         if carry and type(new) is type(old):
             self.spam.stemp = old
@@ -1650,6 +1658,7 @@ class Land:
             trwup=spam.trwup,
             yrend=self.yrend,
             spi_avail=self.soilpi.spi_avail,
+            harvf=self.authar.harvf,
         )
 
     def _integr(self) -> None:
@@ -1800,6 +1809,8 @@ class Land:
                     result.plant_c.append(self.plant.crgro.plant_c)
             if self.plant.crgro is not None and self.plant.crgro.pest_output:
                 result.pest.append(self.plant.crgro.pest_output)
+            if self.plant.crgro is not None and self.plant.crgro.fresh_output:
+                result.fresh_weight.append(self.plant.crgro.fresh_output)
             # CERES-Maize writes PlantN.OUT, full of zeros, without a nitrogen balance too.
             if nitrogen is not None and (self.iswnit == "Y" or self.model != "CSCER"):
                 result.plant_n.append(nitrogen)
@@ -1905,7 +1916,7 @@ class Land:
             opmgmt.opview(self.yrdoy, stgdoy, MZ_STNAME)
         elif self.plant.crgro is not None:
             planting = self.plant.crgro.setup.planting
-            names = TRANSPLANT_STNAME if planting.plme == "T" else SB_STNAME
+            names = stnames(self.crop_code, planting.plme or "S")
             opmgmt.opview(self.yrdoy, self.plant.stgdoy, names)
         fertdata = self.fertdata
         fert_n = fert_p = fert_k = 0.0
@@ -1931,7 +1942,15 @@ class Land:
             self.irrig.depir,
             fert_p,
             fert_k,
+            *self._in_season_harvest(),
         )
+
+    def _in_season_harvest(self) -> tuple[int, float]:
+        """Return the date and the weight of the last in-season harvest (``MHARVEST``)."""
+        crgro = self.plant.crgro
+        if crgro is None:
+            return -99, -99.0
+        return crgro.state.fresh.ish_date, crgro.state.fresh.ish_weight
 
     def _mulch_record(self, yrdoy: int, das: int) -> dict[str, float]:
         """Return the values of the variables DSSAT writes to ``Mulch.OUT`` (``OPMULCH``)."""
@@ -2117,6 +2136,8 @@ class Land:
                 result.summary.values.get("HWAH", -99.0),
                 plant.bwah_sent,
                 plant.harvres if self.control.sequence else (),
+                self.yrdoy,
+                *self._in_season_harvest(),
             )
         )
         if self.iswwat == "Y":

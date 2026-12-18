@@ -34,6 +34,8 @@ from datetime import datetime
 
 from cropsimpy.core.dates import from_yrdoy, yr_doy
 from cropsimpy.core.fortran import a_fmt, f_fmt, fit, i_fmt, nint, single
+from cropsimpy.crops.codes import CROP_NAMES
+from cropsimpy.io.sol import texture_field
 
 VERSION = (4, 8, 6, 4)  # The version of DSSAT-CSM that cropsimpy reproduces
 VBRANCH = (
@@ -42,14 +44,7 @@ VBRANCH = (
 MONTHS = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
 
 # Crop names, from DETAIL.CDE (GET_CROPD)
-CROPD = {
-    "WH": "Wheat",
-    "BA": "Barley",
-    "MZ": "Maize",
-    "SB": "Soybean",
-    "CN": "Canola",
-    "FA": "Fallow",
-}
+CROPD = CROP_NAMES
 
 
 # ----------------------------------------------------------------------------------------------
@@ -341,10 +336,22 @@ def input_soil(soil, mesol: str, iswwat: str, iswnit: str, initial, analysis, sl
                 if oc[layer] > 1.0e-6:
                     s.tsoc = s.tsoc + oc[layer] * 1000.0 * bd[layer] * dlayr[layer]
     # INSOIL returns before filling missing field texture when water is disabled.
-    texture = (sltx or "-99").strip()
-    textures = (soil.texture or "-99").strip()
-    if iswwat == "Y" and (texture[:2] == "-9" or not texture) and textures:
-        texture = textures
+    texture = f"{sltx or '-99':5.5s}"
+    textures = f"{texture_field(soil) or '-99':5.5s}"
+    if iswwat == "Y":
+        # INSOIL moves each text to the left from its first two characters without a blank.
+        # A texture of one letter that is not in the first column of its field stays where
+        # it is ("   L " in TX.SOL): the test below then takes the field for a blank.
+        for start in range(4):
+            if " " not in texture[start : start + 2]:
+                texture = f"{texture[start:]:5s}"
+                break
+        for start in range(4):
+            if " " not in textures[start : start + 2]:
+                textures = f"{textures[start:]:5s}"
+                break
+        if (texture[:2] == "-9" or texture[:1] == " ") and textures[:1] != " ":
+            texture = textures
     s.sltx = texture
     return s
 
@@ -648,19 +655,28 @@ def _opsoil(inputs: HeaderInputs) -> list[str]:
             f" G2     :{f_fmt(c['G2'], 7, 2)}  G3     :{f_fmt(c['G3'], 7, 3)}"
             f"  PHINT  :{f_fmt(c['PHINT'], 7, 3)}"
         )
-    elif model == "CRGRO" and inputs.crop in ("SB", "CN"):
-        # OPHEAD uses format 851 for soybean and 852 for canola.
-        seed_digits = 1 if inputs.crop == "CN" else 2
-        lines.append(
-            f" CSDVAR :{f_fmt(c['CSDL'], 5, 2)}  PPSEN  :{f_fmt(c['PPSEN'], 5, 2)}"
-            f"  EMG-FLW :{f_fmt(c['EM-FL'], 5, 2)}  FLW-FSD:{f_fmt(c['FL-SD'], 5, 2)}"
-            f"  FSD-PHM :{f_fmt(c['SD-PM'], 6, 2)}"
-        )
-        lines.append(
-            f" WTPSD  :{f_fmt(c['WTPSD'], 5, 3)}  SDPDVR :{f_fmt(c['SDPDV'], 5, seed_digits)}"
-            f"  SDFDUR  :{f_fmt(c['SFDUR'], 5, 2)}  PODDUR :{f_fmt(c['PODUR'], 5, 2)}"
-            f"  XFRUIT  :{f_fmt(c['XFRT'], 6, 2)}"
-        )
+    elif model == "CRGRO" and inputs.crop != "FA":
+        # OPHEAD: format 851 (SDPDVR with two decimals) for the grain legumes, 852 (one
+        # decimal) for the other crops of CROPGRO; a crop in neither list has only the last
+        # line. The lists are searched as text (INDEX), as OPHEAD does.
+        if inputs.crop in "BG,BN,CH,CP,FB,GB,LT,PE,PN,PP,SB,VB":
+            seed_digits = 2
+        elif inputs.crop in "AM,BC,BH,BM,BR,CB,CI,CN,CO,CU,FX,GY,NP,PR,QU,SF,SR,SU,TM,CV,HM,CM":
+            seed_digits = 1
+        else:
+            seed_digits = None
+        if seed_digits is not None:
+            lines.append(
+                f" CSDVAR :{f_fmt(c['CSDL'], 5, 2)}  PPSEN  :{f_fmt(c['PPSEN'], 5, 2)}"
+                f"  EMG-FLW :{f_fmt(c['EM-FL'], 5, 2)}  FLW-FSD:{f_fmt(c['FL-SD'], 5, 2)}"
+                f"  FSD-PHM :{f_fmt(c['SD-PM'], 6, 2)}"
+            )
+            lines.append(
+                f" WTPSD  :{f_fmt(c['WTPSD'], 5, 3)}"
+                f"  SDPDVR :{f_fmt(c['SDPDV'], 5, seed_digits)}"
+                f"  SDFDUR  :{f_fmt(c['SFDUR'], 5, 2)}  PODDUR :{f_fmt(c['PODUR'], 5, 2)}"
+                f"  XFRUIT  :{f_fmt(c['XFRT'], 6, 2)}"
+            )
         lines.append(
             f" THRESH :{f_fmt(c['THRSH'], 5, 1)}  SDPRO  :{f_fmt(c['SDPRO'], 5, 3)}"
             f"  SDLIP   :{f_fmt(c['SDLIP'], 5, 3)}"

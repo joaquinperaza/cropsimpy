@@ -182,6 +182,12 @@ class Session:
         c.rotnum, c.trtnum = rotation, treatment
         c.errcode, c.cropstatus = 0, -99
         entry = treatment_entry(experiment, treatment, rotation)
+        if c.rnmode in ("A", "I"):
+            # In these modes the input module counts the lines of the treatments (TRTN) and
+            # CSM takes CONTROL % TRTNUM from that counter: the position of the treatment in
+            # the experiment, not its number. The balance summaries (SWBalSum.OUT,
+            # SoilCBalSum.OUT, SoilNBalSum.OUT, SoilPBalSum.OUT) print it as TN.
+            c.trtnum = next(i for i, line in enumerate(experiment.treatments, 1) if line is entry)
         controls = experiment.simulation_control(entry.sm)
         if controls is None:
             raise ValueError(f"treatment {treatment} needs simulation controls")

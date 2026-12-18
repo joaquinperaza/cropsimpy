@@ -15,6 +15,8 @@ from cropsimpy.crops.summary import Summary
 
 from .allocation import demand, mobil
 from .balance import balance
+from .evaluate import economic_yield
+from .freshwt import freshwt
 from .growth import grow, seed_cost, senes
 from .inputs import growth_inputs, incomp
 from .parameters import ipphenol
@@ -81,8 +83,9 @@ class Crgro:
         # IPPLNT, IPGROW and the other crop-specific sections of the genotype files.
         for name, value in inputs["ipplnt"].items():
             setattr(s, name, value)
-        if s.detach == "Y" or inputs["pods"]["iswfwt"] == "Y":
-            raise NotImplementedError("CROPGRO requires dry seed weight without pod detachment")
+        if s.detach == "Y":
+            raise NotImplementedError("CROPGRO pod detachment (DETACH = Y) is not ported")
+        s.idetl, s.frop = setup.idetl, setup.frop
         s.ktrans, s.ksevap = s.kep, -99.0
         for name in (
             "demand",
@@ -153,6 +156,9 @@ class Crgro:
         self.count = 0
         self.plant_c = {}
         self.pest_output = {}
+        self.fresh_output = None
+        # OPHARV compares with the measurements (IDETO, IDETS and the run mode decide)
+        self.compares_measured = True
 
     def carry_over(self, old: "Crgro", season: bool = False) -> None:
         """Preserve the CROPGRO variables retained between DSSAT runs.
@@ -181,6 +187,13 @@ class Crgro:
             "potlip",
         ):
             setattr(self.state, name, getattr(old.state, name))
+        if self.state.pods.iswfwt == "Y" and self.state.idetl in ("N", "0"):
+            # FRESHWT leaves the season initialization before its assignments when the
+            # detailed outputs are off: its totals, the last in-season harvest and the
+            # weights harvested (HPODWT, HSDWT, HSHELWT) keep the values of the run before.
+            self.state.fresh = old.state.fresh
+            for name in ("hpodwt", "hsdwt", "hshelwt"):
+                setattr(self.state, name, getattr(old.state, name))
 
     def _soil(self) -> None:
         s, soil = self.state, self.setup.soilprop
@@ -282,6 +295,7 @@ class Crgro:
         self._soil()
         s = self.state
         s.yrend = day.yrend
+        s.harvf = getattr(day, "harvf", 0)
         s.st, s.sw, s.nh4, s.no3 = (
             list(map(single, a)) if a else a for a in (day.st, day.sw, day.nh4, day.no3)
         )
@@ -308,6 +322,10 @@ class Crgro:
         if self.phosphorus is not None:
             self.phosphorus.output(s, self.setup.frop)
         interval = s.das % self.setup.frop == 0
+        # PODS, OUTPUT phase: FRESHWT writes its record once the first seed has been reached.
+        self.fresh_output = None
+        if s.yrdoy >= s.yrnr2 > 0:
+            self.fresh_output = freshwt(s, Phase.OUTPUT, idetl=s.idetl, frop=s.frop)
         # OPPEST only writes on the regular interval. OPGROW also writes
         # on planting and maturity, even if they fall between intervals.
         self.pest_output = s.pest.output(s) if s.pest is not None and interval else {}
@@ -352,6 +370,8 @@ class Crgro:
             single(1 - s.kstres),
             s.satfac,
         )
+        if s.crop == "CO" and s.sdwt > 0.0:
+            s.lintp = single(single(s.lintw * 100.0) / s.sdwt)
         self.count += 1
         for i, v in enumerate(stress):
             self.stresses[i] = single(self.stresses[i] + v)
@@ -375,6 +395,8 @@ class Crgro:
             "LWAD": nint(single(s.wtlf * 10)),
             "SWAD": nint(single(s.stmwt * 10)),
             "GWAD": nint(single(s.sdwt * 10)),
+            # Cotton: the lint and its percentage of the seed cotton
+            **({"LIWAM": nint(single(s.lintw * 10)), "LINTP": s.lintp} if s.crop == "CO" else {}),
             "RWAD": nint(single(s.rtwt * 10)),
             "VWAD": nint(single(single(s.wtlf * 10) + single(s.stmwt * 10))),
             "CWAD": nint(single(s.topwt * 10)),
@@ -457,6 +479,16 @@ class Crgro:
 
         s = self.state
         product, byproduct = self.setup.harvfrac
+        fresh_fruit = s.crop in ("TM", "PR", "CU", "SR")
+        if self.compares_measured:
+            # OPHARV, where it reads the measured data: a stage that was not reached after
+            # planting has no date (-99). A transplant emerges on its planting day, so it has
+            # no emergence date in Summary.OUT.
+            for name in ("yrnr1", "yrnr3", "yrnr5", "yrnr7"):
+                if timdif(s.yrplt, getattr(s, name)) <= 0:
+                    setattr(s, name, -99)
+            if timdif(s.yrplt, s.yremrg) <= 0 or s.yrplt <= 0:
+                s.yremrg = -99
         values = {
             "PDAT": s.yrplt,
             "EDAT": s.yremrg,
@@ -465,8 +497,9 @@ class Crgro:
             "HDAT": yrdoy,
             "DWAP": s.sdrate,
             "CWAM": single(s.topwt * 10),
-            "HWAM": single(s.sdwt * 10),
-            "HWAH": single(single(s.sdwt * product) * 10),
+            # OPHARV: the pods are the harvested product of the fruits sold fresh.
+            "HWAM": single(s.podwt * 10) if fresh_fruit else single(s.sdwt * 10),
+            "HWAH": single(s.podwt * 10) if fresh_fruit else single(single(s.sdwt * product) * 10),
             "BWAH": single(single(single(s.topwt - s.podwt) * byproduct) * 10),
             "HWUM": single(s.sdwt / s.seedno) if s.seedno > single(0.0001) else 0.0,
             "H#AM": s.seedno,
@@ -480,7 +513,7 @@ class Crgro:
             "HIAM": single(s.sdwt / s.topwt)
             if s.topwt > single(0.0001) and s.sdwt >= single(0.0001)
             else 0.0,
-            "EYLDH": -99.0,
+            "EYLDH": economic_yield(s)[0],
             "CRST": s.cropstatus,
         }
         for date in ("EDAT", "ADAT", "MDAT"):

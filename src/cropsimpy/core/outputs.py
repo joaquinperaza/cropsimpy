@@ -237,6 +237,17 @@ def _plantn_written(land: Any) -> bool:
     return s.idetg != "N" and s.idetn != "N"
 
 
+def _freshwt_written(land: Any) -> bool:
+    # FRESHWT opens the file when the season starts, for a species with the fresh weight switch.
+    crgro = getattr(land.plant, "crgro", None)
+    return (
+        not land.fallow
+        and crgro is not None
+        and crgro.state.pods.iswfwt == "Y"
+        and land.switches.idetl not in ("N", "0")
+    )
+
+
 def _soilwat_written(land: Any) -> bool:  # OPWBAL
     s = land.switches
     return _water(land) and s.idetw != "N" and s.idetl != "0"
@@ -319,6 +330,7 @@ for _name, _attribute, _rule in (
         lambda land: land.crop_code in CRGRO_CROPS and land.switches.idetc == "Y",
     ),
     ("Pest.OUT", "pest", lambda land: land.iswdis == "Y" and land.switches.idetd == "Y"),
+    ("FreshWt.OUT", "fresh_weight", _freshwt_written),
     ("SoilWat.OUT", "soil_water", _soilwat_written),
     ("ET.OUT", "et", _et_written),
     ("SoilTemp.OUT", "soil_temperature", _soiltemp_written),

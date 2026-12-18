@@ -374,6 +374,24 @@ def _read_spe_cropgro(lines: list[str], species_name: str) -> Species:
                     selectors["ISWFWT"] = ["Y"]
                 break
 
+    # LTGROW (cotton) finds "*LINT " and reads six records with IGNORE.
+    start = next((i for i, line in enumerate(lines) if line[:6].upper() == "*LINT "), None)
+    if start is not None:
+        rows = []
+        for line in lines[start + 1 :]:
+            if line.startswith(("*", "$")):
+                break
+            if _is_data(line):
+                rows.append(line)
+        if len(rows) < 6:
+            raise ValueError("missing or incomplete CROPGRO species section *LINT")
+        vector(rows[0], "XLTTM", 5)
+        vector(rows[1], "YLTTM", 5)
+        vector(rows[2], "XLSWFAC", 4)
+        vector(rows[3], "YLSWFAC", 4)
+        vector(rows[4], "XLNFAC", 4)
+        vector(rows[5], "YLNFAC", 4)
+
     rows = section("!*PHEN", 16)
     for index, key in enumerate(("TB", "TO1", "TO2", "TM")):
         coefficients[key] = [real(line[index * 6 : index * 6 + 6]) for line in rows[:3]]

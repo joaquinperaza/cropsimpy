@@ -12,7 +12,8 @@ from pathlib import Path
 from typing import Any
 
 from cropsimpy.core.dates import expand_year, timdif, to_yrdoy
-from cropsimpy.core.fortran import nint, single
+from cropsimpy.core.fortran import anint, nint, single
+from cropsimpy.core.messages import info
 
 from .state import State
 
@@ -103,6 +104,28 @@ def _write(value: float, decimals: int | None = None) -> str:
     return text.rjust(8) if len(text) <= 8 else "*" * 8
 
 
+def economic_yield(s: State) -> tuple[float, str]:
+    """Return the economic yield (EYLDH) and its text in Evaluate.OUT (OPHARV).
+
+    Only cotton has one: its lint, in t/ha. The format follows the size of the value, and
+    from 1000 on the value itself is rounded to tens or hundreds.
+    """
+    eyldh = -99.0
+    if s.crop == "CO":
+        eyldh = single(s.lintw / 100)  # From g/m2 to t/ha
+    if eyldh < single(0.999):
+        return eyldh, _write(eyldh, 3)
+    if eyldh < 10.0:
+        return eyldh, _write(eyldh, 2)
+    if eyldh < 100.0:
+        return eyldh, _write(eyldh, 1)
+    if eyldh >= 1000.0:
+        # ROUND(EYLDH, -1) below 10000, ROUND(EYLDH, -2) above
+        factor = single(10.0 ** (-1 if eyldh < 10000.0 else -2))
+        eyldh = single(anint(single(eyldh * factor)) / factor)
+    return eyldh, _write(int(eyldh))
+
+
 @dataclass
 class Evaluation:
     """One-based arrays sent by OPHARV to OPVIEW and EvaluateDat."""
@@ -145,13 +168,19 @@ def evaluate(
     trtnum: int = 1,
     iplti: str = "R",
     isens: int = 0,
+    note: bool = True,
 ) -> Evaluation:
     """Compare the final crop state with FileA for this treatment.
 
     Use `read_filea` for the original text of the measurement fields. Numeric rows
     and rows containing datetime.date objects are accepted too.
     """
-    row = next((r for r in observed if r.get("TRNO") == trtnum), {})
+    row = next((r for r in observed if r.get("TRNO") == trtnum), None)
+    if row is None:
+        if observed and note:
+            # READA_Y4K reaches the end of a FileA that has no line for the treatment.
+            info("READA ", [" Error in FILEA-Measured data not used"])
+        row = {}
     x = {_ALIASES.get(k.upper(), k.upper()): _field(v)[:12] for k, v in row.items()}
     olap = ["", *_DESCRIPTIONS]
     descrip = ["", *_DESCRIPTIONS.values()]
@@ -169,7 +198,8 @@ def evaluate(
 
     for code in olap[7:]:
         measured.append(x.get(code, "-99").strip()[:8].rjust(8))
-    measured[9] = _write(-99)  # Percent lint is specific to cotton.
+    if s.crop != "CO":
+        measured[9] = _write(-99)  # Percent lint is specific to cotton.
 
     threshold = single(1.0e-4)
     psdwt = s.sdwt / s.seedno if s.seedno > threshold else 0.0
@@ -182,8 +212,8 @@ def evaluate(
 
     simulated += [
         kg_ha(s.sdwt),
-        _write(-99.0, 3),  # Economic yield
-        _write(-99),  # Percent lint
+        economic_yield(s)[1],
+        _write(s.lintp, 1) if s.crop == "CO" else _write(-99),  # Percent lint
         kg_ha(s.podwt),
         kg_ha(s.canwaa),
         kg_ha(s.topwt),

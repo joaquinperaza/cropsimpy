@@ -28,7 +28,7 @@ from typing import Any
 
 from cropsimpy.core import overview
 from cropsimpy.core.dates import to_yrdoy
-from cropsimpy.core.fortran import nint
+from cropsimpy.core.fortran import nint, single
 from cropsimpy.core.messages import current_log
 from cropsimpy.core.outputs import dssat_outputs
 from cropsimpy.core.overview import CROPD, HeaderInputs, environment_text, input_soil
@@ -41,6 +41,16 @@ CSCER_PLACEHOLDER = "*** The part of OVERVIEW.OUT that CSCER writes is not produ
 
 def _upper(value: str | None, default: str = " ") -> str:
     return (value or default)[:1].upper()
+
+
+def _planting_date(planting, controls) -> int:
+    """The planting date of the experiment: the emergence date when the run starts on it."""
+    if planting is None:
+        return -99
+    day = planting.pdate
+    if (controls.general.start or "").upper() == "E" and planting.edate is not None:
+        day = planting.edate
+    return to_yrdoy(day) if day else -99
 
 
 class Reports:
@@ -65,6 +75,15 @@ class Reports:
             "iplti": land.autplt.iplti,
         }
         mz, crgro = plant.mzcer, plant.crgro
+        if crgro is not None:
+            # OPHARV: the block that reads the measurements, which also drops the dates of the
+            # stages that were not reached after planting
+            s = land.switches
+            crgro.compares_measured = (
+                s.ideto in ("Y", "E")
+                or control.rnmode in "IAEBCGDT"
+                or (s.idets in ("A", "Y") and control.crop != "FA")
+            )
         self.opview: OpView | None = None
         if self.wants_overview or (mz is not None and land.wants("EnvSum.OUT")):
             # OPVIEW reads the name of the treatment from the temporary file one column to
@@ -75,9 +94,9 @@ class Reports:
                 mz.report("Y" if self.wants_overview else "N", titlet, control.run)
                 self.opview = mz.opview
             elif crgro is not None:
-                from cropsimpy.crops.crgro.stages import STNAME, TRANSPLANT_STNAME
+                from cropsimpy.crops.crgro.stages import stnames
 
-                names = TRANSPLANT_STNAME if crgro.setup.planting.plme == "T" else STNAME
+                names = stnames(crgro.setup.crop_code, crgro.setup.planting.plme or "S")
                 crgro.opstress.seasinit(crgro.plantstres, "Y")
                 self.opview = OpView(list(names), control.crop, titlet, control.run)
         # OVERVIEW.OUT, which the modules write to while the run goes on: OPVIEW opens it for
@@ -220,7 +239,7 @@ class Reports:
             varty=cultivar.id if cultivar is not None else "",
             econo=(cultivar.eco or "") if cultivar is not None else "",
             yrsim=land.yrsim,
-            yrplt=to_yrdoy(planting.pdate) if planting is not None and planting.pdate else -99,
+            yrplt=_planting_date(planting, controls),
             pltpop=_population(planting),
             rowspc=_row_spacing(planting),
             hdate=hdate,
@@ -280,7 +299,7 @@ class Reports:
                 crgro = land.plant.crgro
                 s = crgro.state
                 self.opview.output(
-                    land.yrdoy, s.yrplt, s.yrsim, crgro.plantstres, s.stgdoy, s.topwt * 10.0,
+                    land.yrdoy, s.yrplt, s.yrsim, crgro.plantstres, s.stgdoy, single(s.topwt * 10.0),
                     s.xlai, s.vstage, s.wtncan, s.rstage, self.header,
                 )  # fmt: skip
 
