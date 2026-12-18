@@ -133,7 +133,8 @@ def variant(reference: Path, name: str, crop: str) -> None:
             source = filex.with_suffix(f".{crop}{suffix}")
             if source.is_file():
                 shutil.copyfile(source, folder / source.name)
-        shutil.copyfile(filex.parent / "Summary.OUT", folder / "Summary.OUT")
+        if (filex.parent / "Summary.OUT").is_file():  # none of a run that stopped DSSAT
+            shutil.copyfile(filex.parent / "Summary.OUT", folder / "Summary.OUT")
     pack(experiments, target / "reports.zip", NUMERIC)
 
 

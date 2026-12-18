@@ -11,9 +11,19 @@ from types import SimpleNamespace
 
 import pytest
 from conftest import DATA, INPUTS
-from reference.validate_soybean import Inputs, open_reports, validate
+from reference.validate_soybean import (
+    DAILY,
+    Inputs,
+    compare_daily,
+    open_reports,
+    read_reference,
+    validate,
+)
 
+from cropsimpy.core.phases import Phase
+from cropsimpy.core.simulation import Land
 from cropsimpy.io.out import read_summary_text
+from cropsimpy.management import Experiment
 from cropsimpy.weather import Weather
 
 CASES = DATA / "crgro_options"
@@ -93,3 +103,47 @@ def test_ozone_lowers_the_yield(name):
     assert len(clean) == len(ozone) == 2
     for without, damaged in zip(clean, ozone):
         assert int(damaged["HWAM"]) < 0.8 * int(without["HWAM"])
+
+
+def test_pod_detachment_stops_on_the_first_day_of_the_next_year(tmp_path, monkeypatch):
+    """PODDET leaves its arrays after the year of the stage R2, and DSSAT-CSM stops.
+
+    GHWA0305.PNX without pests, sown on October 1, with the pod detachment on: the first peg
+    (R2) is on November 3, and on January 1 DSSAT stops with "Index '301' of dimension 1 of array
+    'wtshe' above upper bound of 300" (PODDET.for, line 170). It leaves the daily files of
+    the first treatment up to December 31, which must agree, and no summary.
+    """
+    folder = CASES / "detach_year_end"
+    genotypes = tmp_path / "genotype"
+    genotypes.mkdir()
+    for suffix in ("CUL", "ECO"):
+        shutil.copyfile(INPUTS / f"PNGRO048.{suffix}", genotypes / f"PNGRO048.{suffix}")
+    shutil.copyfile(CASES / "detach" / "PNGRO048.SPE", genotypes / "PNGRO048.SPE")
+    filex = folder / "GHWA0305" / "GHWA0305.PNX"
+    inputs = Inputs(INPUTS / "crgro", genotypes, "PN")
+    inputs.start_experiment(filex)
+    reached = {}
+    run = Land.run
+
+    def recording(land, phase, result):
+        reached.update(result=result, yrdoy=land.yrdoy, phase=phase)
+        return run(land, phase, result)
+
+    monkeypatch.setattr(Land, "run", recording)
+    with pytest.raises(IndexError, match="on 2004001, with the stage R2 on 2003307"):
+        inputs.run(Experiment.from_filex(filex), 1)
+    assert (reached["yrdoy"], reached["phase"]) == (2004001, Phase.INTEGR)
+
+    with zipfile.ZipFile(folder / "reports.zip") as archive, ExitStack() as stack:
+        tables = read_reference(folder / "GHWA0305", zipfile.Path(archive) / "GHWA0305")[1]
+        writers = open_reports(stack, tmp_path)
+        assert "Summary" not in tables and len(tables) == 17
+        compared = 0
+        for table, expected in tables.items():
+            assert (expected[-1]["YEAR"], expected[-1]["DOY"]) == ("2003", "365"), table
+            simulated = getattr(reached["result"], DAILY[table])
+            totals = compare_daily(writers, ("GHWA0305", 1, 1, table), expected, simulated)
+            for kind in ("mismatches", "large", "missing_rows", "extra_rows", "unavailable"):
+                assert not totals[kind], (table, kind, totals[kind])
+            compared += totals["compared"]
+    assert compared == 95_529
