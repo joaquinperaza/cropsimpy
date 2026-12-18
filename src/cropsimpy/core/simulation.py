@@ -37,6 +37,7 @@ from cropsimpy.core.outputs import (
 from cropsimpy.core.phases import Phase
 from cropsimpy.core.precision import add, crop_real, land_precision, rounded, total
 from cropsimpy.core.reports import Reports, input_messages
+from cropsimpy.crops.codes import NFIX_CROPS
 from cropsimpy.crops.crgro.stages import STNAME as SB_STNAME
 from cropsimpy.crops.crgro.stages import TRANSPLANT_STNAME
 from cropsimpy.crops.cscer.output import CerOutputMemory
@@ -1124,7 +1125,7 @@ class Land:
                 mepho=mepho,
                 isimi=controls.general.start or "S",
                 # IPSIM disables fixation for non-legumes even when FileX requests it.
-                iswsym=(options.symbi or "N").upper() if self.crop_code == "SB" else "N",
+                iswsym=(options.symbi or "N").upper() if self.crop_code in NFIX_CROPS else "N",
                 initial=experiment.initial_condition(trt.ic),
                 latitude=self.latitude,
                 path_t=Path(path_t) if path_t is not None else None,
@@ -1991,8 +1992,7 @@ class Land:
         if not result.overview and files.overview:
             # The part of OVERVIEW.OUT that CSCER writes after the header of the run
             # (`Cscer.overview_lines`): until the overview of the run is assembled here.
-            result.overview = "
-".join(files.overview)
+            result.overview = "\n".join(files.overview)
 
     def _seasend(self, result: SimulationResult) -> None:
         plant = self.plant

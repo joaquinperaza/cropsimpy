@@ -36,6 +36,7 @@ from cropsimpy.core.dates import to_yrdoy
 from cropsimpy.core.fortran import NL, as_written, single
 from cropsimpy.core.messages import warning
 from cropsimpy.crops import cscer, mzcer
+from cropsimpy.crops.codes import CRGRO_CROPS, FORAGE_DEFAULT_CROPS
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
 from cropsimpy.crops.plantp import OpPlantP, RootSoilVol
 from cropsimpy.crops.summary import Summary
@@ -52,9 +53,15 @@ from cropsimpy.soil.soildyn import SoilProp
 from cropsimpy.weather.weathr import WeatherVars
 
 # The crop model that simulates each crop when the experiment does not name one.
-DEFAULT_MODELS = {"WH": "CSCER", "BA": "CSCER", "MZ": "MZCER", "SB": "CRGRO", "CN": "CRGRO"}
+DEFAULT_MODELS = {
+    "WH": "CSCER",
+    "BA": "CSCER",
+    "MZ": "MZCER",
+    **{crop: "CRGRO" for crop in CRGRO_CROPS if crop not in FORAGE_DEFAULT_CROPS},
+    **{crop: "PRFRM" for crop in FORAGE_DEFAULT_CROPS},
+}
 # Crops that each model simulates.
-MODEL_CROPS = {"CSCER": ("WH", "BA"), "MZCER": ("MZ",), "CRGRO": ("SB", "CN")}
+MODEL_CROPS = {"CSCER": ("WH", "BA"), "MZCER": ("MZ",), "CRGRO": CRGRO_CROPS}
 
 
 def crop_model(crop_code: str, smodel: str | None) -> str:

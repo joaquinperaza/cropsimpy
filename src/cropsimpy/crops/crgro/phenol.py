@@ -13,6 +13,7 @@ from typing import Self
 
 from cropsimpy.core.dates import to_yrdoy
 from cropsimpy.core.fortran import single
+from cropsimpy.crops.codes import CRGRO_CROPS
 from cropsimpy.crops.crgro.parameters import PhenologyParameters, ipphenol
 from cropsimpy.crops.crgro.stages import Stages
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
@@ -74,7 +75,7 @@ class Phenology:
         entry = experiment.cultivar(trt.cu)
         planting = experiment.planting(trt.mp)
         controls = experiment.simulation_control(trt.sm)
-        if entry is None or entry.cr not in ("SB", "CN") or not entry.ingeno:
+        if entry is None or entry.cr not in CRGRO_CROPS or not entry.ingeno:
             raise ValueError("a soybean or canola cultivar is required")
         if not controls or not planting or not planting.pdate or not controls.general.sdate:
             raise ValueError("a simulation start date and planting date are required")

@@ -39,7 +39,7 @@ from importlib import resources
 from math import exp
 
 from cropsimpy.core.control import Control
-from cropsimpy.core.dates import add_years, incyd, timdif, to_yrdoy
+from cropsimpy.core.dates import add_years, expand_year, incyd, timdif, to_yrdoy
 from cropsimpy.core.fortran import NL, as_written, f_fmt, nint
 from cropsimpy.core.fortran import single as f
 from cropsimpy.core.messages import warning
@@ -239,9 +239,16 @@ class FertPlace:
         types = fertilizer_types()
         for application in level.applications if level is not None else []:
             if iferi == "R":
-                if application.fdate is None:
+                if application.fdate is not None:
+                    fday = to_yrdoy(application.fdate)
+                elif application.fday is not None:
+                    # IPFERT: with reported dates, a number of fewer than four digits is a
+                    # date too (Y4K_DOY): "1" is day 1 of year 00, which Y4K_DOY places in
+                    # the century after the first day of the weather (2000001 for weather of
+                    # the 1900s). The application is never made (UCCO9301.SUX).
+                    fday = expand_year(application.fday)
+                else:
                     raise ValueError("a fertilizer application has no date")
-                fday = to_yrdoy(application.fdate)
                 if fday < yrsim:
                     raise ValueError(
                         "a fertilizer application is dated before the simulation starts"
