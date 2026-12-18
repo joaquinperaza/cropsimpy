@@ -28,6 +28,7 @@ SOYBEAN_VARIANTS = [
     "standard_1",
     "standard_2",
     "standard_3",
+    "canopy",
     "absolute_1",
     "absolute_2",
     "absolute_3",
@@ -46,6 +47,7 @@ FILES = {
     "PlantGro.OUT": "daily",
     "PlantN.OUT": "plant_n",
     "PlantC.OUT": "plant_c",
+    "PlantP.OUT": "plant_p",
 }
 _UNPACKED = tempfile.TemporaryDirectory()
 
@@ -64,7 +66,9 @@ def _reports(path: Path):
 
 
 def _soybean(treatment: int, file_t: Path) -> dict:
-    experiment = Experiment.from_filex(SOYBEAN / "UFGA7802.SBX")
+    # The experiment of the variants, but for those that have one of their own
+    own = file_t.with_suffix(".SBX")
+    experiment = Experiment.from_filex(own if own.is_file() else SOYBEAN / "UFGA7802.SBX")
     level = experiment.treatment(treatment)
     controls = experiment.simulation_control(level.sm)
     field = experiment.field(level.fl)
@@ -159,6 +163,20 @@ def test_maize_pests(variant, treatment):
     folder = MAIZE / variant
     result = simulate(**_maize(treatment, folder / "IUAF9902.MZT"), run=treatment)
     assert _compare(folder, treatment, result) > 9000
+
+
+def test_maize_pests_with_phosphorus(tmp_path):
+    # The phosphorus that leaves the plant with the organs that pests remove: PlantP.OUT
+    folder = MAIZE / "phosphorus"
+    weather = tmp_path / "GHWA0401.WTH"
+    packed = DATA / "ghwa0401_century" / "GHWA0401.WTH.gz"
+    weather.write_bytes(gzip.decompress(packed.read_bytes()))
+    inputs = arguments(
+        folder / "GHWA0401.MZX", 1, (str(weather),), "../../ghwa0401_century/GH.SOL", "MZCER048"
+    )
+    result = simulate(**inputs)
+    assert result.pest[-1]["CLFM"] > 0 and len(result.plant_p[0]) == 37
+    assert _compare(folder, 1, result) > 18000
 
 
 def test_the_variants_damage_every_part_of_the_crop():
@@ -340,3 +358,102 @@ def test_a_fallow_with_pests_needs_the_file_t_and_finds_no_pest_in_it(tmp_path):
         assert result.summary[code] == pytest.approx(
             float(reference[code]), abs=printed_tolerance(reference[code])
         ), code
+
+
+def _compare_runs(folder: Path, results, files=("Pest.OUT", "PlantGro.OUT", "PlantN.OUT")) -> int:
+    """Compare the daily files and the summary of the runs of a session."""
+    compared = 0
+    for file in files:
+        reports = _reports(folder / (file + ".gz"))
+        for run, _, codes, expected in reports:
+            if not expected:
+                # The header of a run without lines: the fallow of a sequence in Pest.OUT
+                assert not getattr(results[run - 1], FILES[file]) if run <= len(results) else True
+                continue
+            rows = getattr(results[run - 1], FILES[file])
+            assert len(rows) == len(expected), (file, run)
+            assert list(rows[0]) == codes, (file, run)
+            found = differences(expected, rows, codes)
+            assert not found, f"{file}, run {run}: {len(found)} differences: {found[:5]}"
+            compared += len(expected) * len(codes)
+    for run, result in enumerate(results):
+        summary = read_summary(_unpack(folder / "Summary.OUT.gz"), run)
+        for code in ("PDAT", "MDAT", "HDAT", "CWAM", "HWAM", "LAIX", "CNAM", "GNAM"):
+            value = summary[code]
+            assert result.summary[code] == pytest.approx(
+                float(value), abs=printed_tolerance(value)
+            ), (run, code)
+            compared += 1
+    return compared
+
+
+def test_soybean_pests_over_two_seasons():
+    # `dscsm048 CRGRO048 N BATCH.v48`: treatment 7 of the variant `standard_1` (its six pests)
+    # with NYERS = 2. IPPROG moves the dates of the FileT by a year in the second season
+    # (MULTI), and ROOTDM takes the depth of the profile after SOILDYN sets the layers again.
+    from cropsimpy.core.session import simulate_seasons
+    from cropsimpy.weather import Weather
+
+    folder = SOYBEAN / "seasonal"
+    inputs = _soybean(7, folder / "UFGA7802.SBT")
+    inputs["experiment"] = Experiment.from_filex(folder / "UFGA7802.SBX")
+    del inputs["path_t"]  # The FileT beside the FileX
+    stations = INPUTS / "soybean" / "Weather"
+    inputs["weather"] = Weather.from_wth(stations / "UFGA7801.WTH", stations / "UFGA7901.WTH")
+    results = simulate_seasons(**inputs)
+    assert [result.summary["PDAT"] for result in results] == [1978166, 1979166]
+    assert [result.pest[-1]["CLFM"] for result in results] == [954, 955]
+    assert _compare_runs(folder, results) > 27000
+
+
+def test_soybean_pests_in_a_sequence():
+    # `dscsm048 CRGRO048 Q BATCH.v48`: the first treatment of the pest experiment as the only
+    # crop of a sequence, with the six pests of the variant `standard_3` in `UFGA7802.SQT`
+    # (the FileT has the name of the FileX). The second run is a year later: IPPROG moves
+    # the dates by YRDIF. OPPEST ends each run of CROPGRO with a line of zeros.
+    from cropsimpy.core.session import simulate_sequence
+    from cropsimpy.weather import Weather
+
+    folder = SOYBEAN / "sequence"
+    inputs = _soybean(1, folder / "UFGA7802.SQT")
+    stations = INPUTS / "soybean" / "Weather"
+    results = simulate_sequence(
+        Experiment.from_filex(folder / "UFGA7802.SQX"),
+        1,
+        weather=Weather.from_wth(stations / "UFGA7801.WTH", stations / "UFGA7901.WTH"),
+        soil=inputs["soil"],
+        genotypes={"SB": (inputs["cultivar"], inputs["ecotype"], inputs["species"])},
+    )
+    assert [len(result.pest) for result in results] == [145, 367]
+    for result in results:
+        *_, last, end = result.pest
+        assert (end["DOY"], end["DAS"], end["CLFM"]) == (last["DOY"] + 1, 0, 0)
+        assert last["CSDM"] > 0
+    assert _compare_runs(folder, results) > 33000
+
+
+def test_maize_pests_in_a_sequence():
+    # `dscsm048 Q BATCH.v48`: EBAF1101.SQX (maize, then a fallow) with NYERS = 3, NREPS = 1 and
+    # DISES = Y in both, and three pests of the maize in `EBAF1101.SQT`. The planting of 2011
+    # is simulated in 2001, and AUTPLT's YRDIF moves the pest dates with it. MZ_CERES does
+    # not call PEST at the end of the season: no line of zeros. The fallow reads the FileT
+    # with the pests that PEST kept from the maize, finds them and does not warn.
+    from test_runs import genotype as genotype_of
+
+    from cropsimpy.core.session import simulate_sequence
+    from cropsimpy.soil import Soil
+    from cropsimpy.weather import Climate
+
+    folder = MAIZE / "sequence"
+    results = simulate_sequence(
+        Experiment.from_filex(folder / "EBAF1101.SQX"),
+        1,
+        climate=Climate.from_cli(INPUTS / "EBAF.CLI"),
+        soil=Soil.from_sol(DATA / "ebaf1101_sequence" / "SOIL.SOL", "IBMZ910032"),
+        genotypes={"MZ": genotype_of("MZCER048", "IB0058")},
+    )
+    assert [(r.summary["CR"], len(r.pest)) for r in results] == [("MZ", 178), ("FA", 0)]
+    assert results[0].pest[-1]["CLFM"] == 254
+    assert b"IPPROG" not in gzip.decompress((folder / "WARNING.OUT.gz").read_bytes())
+    assert not [m for result in results for m in result.messages if m.errkey == "IPPROG"]
+    assert _compare_runs(folder, results[:1]) > 13000

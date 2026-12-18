@@ -16,6 +16,12 @@ writes ``OUT/soybean/<variant>/`` (``UFGA7802.SBX``, ``UFGA7802.SBT`` and maybe
 The soybean experiment is ``UFGA7802.SBX`` with seven treatments like its first one, the
 simulation started two weeks before planting and a line of output every day. The maize
 experiment is ``IUAF9902.MZX`` as it is, with its seven treatments.
+
+It also writes the inputs of the other pest runs (`sessions`): the soybean pests with the
+canopy photosynthesis (``soybean/canopy``), over two seasons (``soybean/seasonal``) and in a
+sequence (``soybean/sequence``), and the maize pests in DSSAT's maize and fallow sequence
+(``maize/sequence``) and with phosphorus (``maize/phosphorus``), these three with their batch
+file.
 """
 
 import sys
@@ -472,6 +478,150 @@ def main(out: Path) -> None:
         (folder / "MZCER048.PST").write_text(
             standard.rstrip("\n") + "\n" + pest_lines(MAIZE_PESTS), encoding="latin-1"
         )
+    sessions(out)
+
+
+BATCH = (
+    "$BATCH({kind})\n@FILEX" + " " * 88 + "TRTNO     RP     SQ     OP     CO\n"
+)  # A batch file of DSSAT-CSM: its lines follow
+
+
+def batch(kind: str, *runs: tuple[str, int, int]) -> str:
+    """Return a batch file: the FileX, the treatment and the sequence number of each run."""
+    lines = [f"{filex:<92s}{trt:7d}      1{sq:7d}      0      0\n" for filex, trt, sq in runs]
+    return BATCH.format(kind=kind) + "".join(lines)
+
+
+def changed(text: str, *changes: tuple[str, str]) -> str:
+    """Return a FileX with parts of its lines replaced, each of which must be there."""
+    for old, new in changes:
+        assert old in text, old
+        text = text.replace(old, new)
+    return text
+
+
+def sessions(out: Path) -> None:
+    """Write the runs over seasons, in sequences and with phosphorus."""
+    filex = soybean_filex()
+    # The canopy photosynthesis, with the pests of `standard_2`
+    folder = out / "soybean" / "canopy"
+    folder.mkdir(parents=True, exist_ok=True)
+    photo = " 1 ME              M     M     E     R     S     {}     R"
+    (folder / "UFGA7802.SBX").write_text(
+        changed(filex, (photo.format("L"), photo.format("C"))), encoding="latin-1"
+    )
+    title = "UFGA7802SB pest variant standard_2"
+    (folder / "UFGA7802.SBT").write_text(file_t(title, 1978, 166, SOYBEAN["standard_2"][1], 7))
+
+    # Two seasons of treatment 7 of `standard_1` (mode N)
+    folder = out / "soybean" / "seasonal"
+    folder.mkdir(parents=True, exist_ok=True)
+    start = " 1 GE              {}     1     S 78152  2150"
+    (folder / "UFGA7802.SBX").write_text(
+        changed(filex, (start.format(1), start.format(2))), encoding="latin-1"
+    )
+    title = "UFGA7802SB pest variant standard_1"
+    (folder / "UFGA7802.SBT").write_text(file_t(title, 1978, 166, SOYBEAN["standard_1"][1], 7))
+    (folder / "BATCH.v48").write_text(batch("SEASONAL", ("UFGA7802.SBX", 7, 0)))
+
+    # A sequence of one crop (mode Q): the first treatment, with the lines of treatments 1
+    # and 7 of `standard_3` as its pests (those of 7 after those of 1: not in order of date)
+    folder = out / "soybean" / "sequence"
+    folder.mkdir(parents=True, exist_ok=True)
+    lines = [
+        line for line in filex.splitlines() if line[:9] not in [f" {n} 1 0 0 " for n in range(2, 8)]
+    ]
+    text = changed("\n".join(lines) + "\n", (" 1 1 0 0 PEST COLUMN 1", " 1 1 1 0 PEST COLUMN 1"))
+    (folder / "UFGA7802.SQX").write_text(text, encoding="latin-1")
+    title = "UFGA7802SB pest variant standard_3"
+    rows = file_t(title, 1978, 166, SOYBEAN["standard_3"][1], 7).splitlines()
+    rows = [
+        row.replace("     7 ", "     1 ", 1)
+        for row in rows
+        if row[:7] not in [f"     {n} " for n in range(2, 7)]
+    ]
+    (folder / "UFGA7802.SQT").write_text("\n".join(rows) + "\n")
+    (folder / "BATCH.v48").write_text(batch("SEQUENCE", ("UFGA7802.SQX", 1, 1)))
+
+    # DSSAT's sequence of maize and fallow, three years, with pests in both components
+    folder = out / "maize" / "sequence"
+    folder.mkdir(parents=True, exist_ok=True)
+    text = (DATA / "ebaf1101_sequence" / "EBAF1101.SQX").read_text(encoding="latin-1")
+    options = " {} OP              Y     Y     Y     N     N     {}     N     Y     D"
+    outputs = " {} OU              N     N     Y     1     Y     N     Y     Y     N     {}     Y"
+    text = changed(
+        text,
+        (
+            " 1 GE             12     2    S 11244  3517",
+            " 1 GE              3     1    S 11244  3517",
+        ),
+        (
+            " 2 GE             12     2     S 11244  2150",
+            " 2 GE              3     1     S 11244  2150",
+        ),
+        *(
+            (line.format(n, "N"), line.format(n, "Y"))
+            for n in (1, 2)
+            for line in (options, outputs)
+        ),
+    )
+    (folder / "EBAF1101.SQX").write_text(text, encoding="latin-1")
+    columns = [
+        ("PLMD", [(30, "2.0"), (50, "2.0")]),
+        ("PWPD", [(70, "1.0"), (80, "1.0")]),
+        ("ARTD", [(90, "2.0"), (100, "2.0")]),
+    ]
+    # One treatment with the three pests: the lines of the "all pests" treatment, as the first
+    rows = file_t("EBAF1101SQ pests in the maize of a sequence", 2011, 305, columns, 0)
+    rows += "".join(
+        f"     1 {2011 % 100 + (305 + dap > 365):02d}{(305 + dap - 1) % 365 + 1:03d}"
+        + "".join(f"{value if k == index else '-99':>6s}" for k in range(3))
+        + "\n"
+        for index, (_, observations) in enumerate(columns)
+        for dap, value in observations
+    )
+    (folder / "EBAF1101.SQT").write_text(rows)
+    (folder / "BATCH.v48").write_text(
+        batch("SEQUENCE", ("EBAF1101.SQX", 1, 1), ("EBAF1101.SQX", 1, 2))
+    )
+
+    # Maize with phosphorus (Wa, Ghana), started less than 300 days before its harvest
+    folder = out / "maize" / "phosphorus"
+    folder.mkdir(parents=True, exist_ok=True)
+    text = (DATA / "ghwa0401_experiment" / "GHWA0401.MZX").read_text(encoding="latin-1")
+    text = changed(
+        text,
+        (
+            " 1 GE              1     1     S 03283  5242",
+            " 1 GE              1     1     S 04100  5242",
+        ),
+        (
+            " 1 OP              Y     Y     N     Y     N     N     N     N     M",
+            " 1 OP              Y     Y     N     Y     N     Y     N     N     M",
+        ),
+        (
+            " 1 OU              N     Y     Y     1     Y     Y     Y     Y     Y     N     Y",
+            " 1 OU              N     Y     Y     1     Y     Y     Y     Y     Y     Y     Y",
+        ),
+    )
+    (folder / "GHWA0401.MZX").write_text(text, encoding="latin-1")
+    columns = [
+        ("PLMD", [(30, "2.0"), (45, "2.0")]),
+        ("ARTD", [(30, "1.0"), (40, "1.0")]),
+        ("ASDD", [(80, "2.0"), (90, "2.0")]),
+        ("PSMD", [(40, "2.0"), (50, "2.0")]),
+        ("PWPD", [(50, "1.0"), (60, "1.0")]),
+        ("PASM", [(60, "10.0"), (70, "10.0")]),
+    ]
+    rows = file_t("GHWA0401MZ pests with phosphorus", 2004, 169, columns, 0)
+    rows += "".join(
+        f"     1 04{169 + dap:03d}"
+        + "".join(f"{value if k == index else '-99':>6s}" for k in range(6))
+        + "\n"
+        for index, (_, observations) in enumerate(columns)
+        for dap, value in observations
+    )
+    (folder / "GHWA0401.MZT").write_text(rows)
 
 
 if __name__ == "__main__":

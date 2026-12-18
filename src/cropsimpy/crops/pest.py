@@ -420,19 +420,6 @@ def ipprog(
     return idap, pcn, pno, pobs, psthd, ypl
 
 
-def zero_damage(a: Any) -> None:
-    """Set to zero the damage that a crop model takes from ``PEST`` (its ``SEASINIT``).
-
-    CROPGRO calls ``PEST`` at the start of every season, also without pests, to zero the
-    values of the season before.
-    """
-    a.asmdot = a.disla = a.npltd = a.ppltd = 0.0
-    a.wlidot = a.wridot = a.wsidot = 0.0
-    a.swidot = a.wshidt = 0.0
-    a.sddes = [0.0] * (NCOHORTS + 1)
-    a.pdla = 0.0  # CALL PUT('PDLABETA','PDLA',0.0)
-
-
 class Pest:
     """Subroutine ``PEST`` and the routines it calls, with the variables they keep (``SAVE``).
 
