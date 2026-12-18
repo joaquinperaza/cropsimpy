@@ -170,13 +170,16 @@ def _read_eco_cropgro(lines: list[str], ecotype_id: str) -> Ecotype:
     for line in lines:
         if _is_data(line) and line[0] != " ":
             records.setdefault(line[:6], line)
-    if ecotype_id not in records and "DFAULT" not in records:
+    # ECOTYP and ECONO are six characters: a shorter code ("DESI" in CHGRO048.ECO) matches
+    # the record that has it followed by blanks.
+    key = f"{ecotype_id:6.6s}"
+    if key not in records and "DFAULT" not in records:
         raise KeyError(f"CROPGRO ecotype {ecotype_id!r} and DFAULT are both missing")
-    if ecotype_id not in records:
-        ecotype_id = "DFAULT"
+    if key not in records:
+        ecotype_id = key = "DFAULT"
     # The record is read from a blank-padded buffer (C255): a field beyond the end of the line,
     # or a blank one, is zero. The fields are not cut at a "!": the formats read by column.
-    row = records[ecotype_id].ljust(30 + 6 * len(_ECO_CROPGRO_CODES))
+    row = records[key].ljust(30 + 6 * len(_ECO_CROPGRO_CODES))
     coefficients = {}
     for code, text in (("MG", row[24:27]), ("TM", row[27:30])):
         try:

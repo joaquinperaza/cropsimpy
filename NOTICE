@@ -27,6 +27,31 @@ its Fortran source files in its docstring) and these files copied from it:
     tests/data/inputs/BACER048.CUL, BACER048.ECO, BACER048.SPE
     tests/data/inputs/SBGRO048.CUL, SBGRO048.ECO, SBGRO048.SPE
     tests/data/inputs/CNGRO048.CUL, CNGRO048.ECO, CNGRO048.SPE
+    tests/data/inputs/AMGRO048.CUL, AMGRO048.ECO, AMGRO048.SPE
+    tests/data/inputs/BCGRO048.CUL, BCGRO048.ECO, BCGRO048.SPE
+    tests/data/inputs/BGGRO048.CUL, BGGRO048.ECO, BGGRO048.SPE
+    tests/data/inputs/BNGRO048.CUL, BNGRO048.ECO, BNGRO048.SPE
+    tests/data/inputs/BRGRO048.CUL, BRGRO048.ECO, BRGRO048.SPE
+    tests/data/inputs/CBGRO048.CUL, CBGRO048.ECO, CBGRO048.SPE
+    tests/data/inputs/CHGRO048.CUL, CHGRO048.ECO, CHGRO048.SPE
+    tests/data/inputs/CIGRO048.CUL, CIGRO048.ECO, CIGRO048.SPE
+    tests/data/inputs/COGRO048.CUL, COGRO048.ECO, COGRO048.SPE
+    tests/data/inputs/CPGRO048.CUL, CPGRO048.ECO, CPGRO048.SPE
+    tests/data/inputs/FBGRO048.CUL, FBGRO048.ECO, FBGRO048.SPE
+    tests/data/inputs/FXGRO048.CUL, FXGRO048.ECO, FXGRO048.SPE
+    tests/data/inputs/GBGRO048.CUL, GBGRO048.ECO, GBGRO048.SPE
+    tests/data/inputs/GYGRO048.CUL, GYGRO048.ECO, GYGRO048.SPE
+    tests/data/inputs/HMGRO048.CUL, HMGRO048.ECO, HMGRO048.SPE
+    tests/data/inputs/LTGRO048.CUL, LTGRO048.ECO, LTGRO048.SPE
+    tests/data/inputs/PNGRO048.CUL, PNGRO048.ECO, PNGRO048.SPE
+    tests/data/inputs/PPGRO048.CUL, PPGRO048.ECO, PPGRO048.SPE
+    tests/data/inputs/PRGRO048.CUL, PRGRO048.ECO, PRGRO048.SPE
+    tests/data/inputs/QUGRO048.CUL, QUGRO048.ECO, QUGRO048.SPE
+    tests/data/inputs/SFGRO048.CUL, SFGRO048.ECO, SFGRO048.SPE
+    tests/data/inputs/SRGRO048.CUL, SRGRO048.ECO, SRGRO048.SPE
+    tests/data/inputs/SUGRO048.CUL, SUGRO048.ECO, SUGRO048.SPE
+    tests/data/inputs/TMGRO048.CUL, TMGRO048.ECO, TMGRO048.SPE
+    tests/data/inputs/VBGRO048.CUL, VBGRO048.ECO, VBGRO048.SPE
     tests/data/inputs/MZCER048.CUL, MZCER048.ECO, MZCER048.SPE
     tests/data/ufga8201_ozone_trt4/MZCER048.ECO (MZCER048.ECO with the ozone
         parameters of ecotype IB0001 changed)
@@ -77,7 +102,8 @@ Test data
 The experiment, observed-data, weather, climate and soil files in tests/data/inputs
 and website/data, the .MZX and .MZT files in tests/data/iuaf9902_experiment
 and tests/data/iuaf9903_experiment, the .SBX, .SBA and .SBT files in tests/data/soybean, and
-the .CNX, .CNA and .CNT files in tests/data/canola
+the .CNX, .CNA and .CNT files in tests/data/canola, and the experiment files with
+their observed data (FileX, FileA and FileT of 25 crops) in tests/data/crgro
 come from the DSSAT data repository
 (https://github.com/DSSAT/dssat-csm-data, v4.8.6.0), which does not state a
 license, and so do the variants of them in the folders of the reference runs

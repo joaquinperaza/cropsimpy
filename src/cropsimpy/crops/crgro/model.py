@@ -1,4 +1,4 @@
-"""CROPGRO soybean and canola, from Plant/CROPGRO/CROPGRO.for in DSSAT-CSM.
+"""CROPGRO, from Plant/CROPGRO/CROPGRO.for, Opgrow.for and OPHARV.for in DSSAT-CSM.
 
 The plant integrates after water and soil nitrogen. SPAM provides the canopy
 temperature and hourly leaf photosynthesis (PHOTO=L). For PHOTO=C, CROPGRO
@@ -22,6 +22,7 @@ from .inputs import growth_inputs, incomp
 from .parameters import ipphenol
 from .phenol import Phenology, SeedbedLayer
 from .photo import CanopyPhotosynthesis
+from .poddet import PoddetState, poddet
 from .reproductive import pods
 from .root import nfix, nuptak, roots
 from .state import EMERG, State
@@ -42,12 +43,18 @@ class Crgro:
 
     def __init__(self, setup: "PlantSetup") -> None:
         self.setup = setup
-        if setup.mepho not in ("C", "L"):
-            raise NotImplementedError(f"Unsupported CROPGRO photosynthesis method {setup.mepho!r}")
+        # Photosynthesis option: CROPGRO takes PG from ETPHOT with L and from PHOTO with C.
+        # IPSIM accepts any other letter, and the crop then assimilates nothing.
+        # Phosphorus and potassium: IPSIM stops the runs that ask for the phosphorus of a
+        # crop other than soybean, peanut, tomato and green bean, and every run that asks for
+        # potassium (`cropsimpy.core.simulation._check_phosphorus_potassium`).
         if setup.iswpot != "N":
-            raise NotImplementedError("CROPGRO potassium balance is not enabled")
-        if setup.iswpho != "N" and setup.crop_code != "SB":
-            raise NotImplementedError("CROPGRO phosphorus balance requires soybean")
+            raise ValueError("the potassium model is not enabled for CROPGRO: DSSAT-CSM stops")
+        if setup.iswpho != "N" and setup.crop_code not in ("SB", "PN", "TM", "GB"):
+            raise ValueError(
+                f"the phosphorus model has not been tested for CROPGRO {setup.crop_code}: "
+                "DSSAT-CSM stops"
+            )
         plant = setup.planting
         if not plant or plant.pldp is None:
             raise ValueError("CROPGRO requires planting depth")
@@ -90,7 +97,8 @@ class Crgro:
         for name, value in inputs["ipplnt"].items():
             setattr(s, name, value)
         if s.detach == "Y":
-            raise NotImplementedError("CROPGRO pod detachment (DETACH = Y) is not ported")
+            s.poddet = PoddetState(**inputs["poddet"])
+            poddet(s, Phase.RUNINIT)
         s.idetl, s.frop = setup.idetl, setup.frop
         s.ktrans, s.ksevap = s.kep, -99.0
         for name in (
@@ -206,6 +214,9 @@ class Crgro:
             "potlip",
         ):
             setattr(self.state, name, getattr(old.state, name))
+        if self.state.poddet is not None and old.state.poddet is not None:
+            # PODDET never sets the leaf mass of its last ten days to zero.
+            self.state.poddet.tdlm = list(old.state.poddet.tdlm)
         if self.state.pods.iswfwt == "Y" and self.state.idetl in ("N", "0"):
             # FRESHWT leaves the season initialization before its assignments when the
             # detailed outputs are off: its totals, the last in-season harvest and the
@@ -325,6 +336,8 @@ class Crgro:
                 routine(s, EMERG)
             if self.phosphorus is not None:
                 self.phosphorus.emerg(s)
+        if s.detach == "Y" and s.das <= s.nveg0 + 1:
+            poddet(s, EMERG)
         balance(s, self.phosphorus, day.spi_avail)
         self.phenology.stages.mdate = s.mdate
         self.phenology.stages.cropstatus = s.cropstatus
@@ -440,8 +453,8 @@ class Crgro:
             "HIPD": single(s.podwt / s.topwt)
             if s.topwt > single(0.0001) and s.podwt >= single(0.0001)
             else 0.0,
-            "PWDD": 0,
-            "PWTD": nint(single(s.podwt * 10)),
+            "PWDD": nint(single(s.podwtd * 10)),
+            "PWTD": nint(single(single(s.podwtd + s.podwt) * 10)),
             "SLAD": s.sla,
             "CHTD": s.canht,
             "CWID": s.canwh,

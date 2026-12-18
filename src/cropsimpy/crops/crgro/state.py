@@ -6,7 +6,7 @@ are interleaved and preserves distinct local variables that share a Fortran name
 """
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from .pest import Pest
@@ -818,7 +818,9 @@ class State:
     poasd: float = 0.0
     poash: float = 0.0
     podno: float = 0.0
+    poddet: Any = None  # PoddetState, with pod detachment (DETACH = Y)
     podwt: float = 0.0
+    podwtd: float = 0.0
     pormin: float = 0.0
     potcar: float = 0.0
     potlip: float = 0.0

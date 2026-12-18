@@ -114,6 +114,20 @@ DETAIL = ("variable", "reference", "python", "status", "absolute_error", "percen
 DEFAULT_GENOTYPES = Path(__file__).resolve().parents[1] / "data/inputs"
 
 
+@cache
+def _dates(path):
+    """The first and last dates of a weather file, as YYYYDDD."""
+    days = []
+    for line in path.read_text(encoding="latin-1").splitlines():
+        token = line[:7].split()[0] if line[:7].strip() else ""
+        if token.isdigit() and len(token) in (5, 7) and line[:1] != "@":
+            day = int(token)
+            if len(token) == 5:
+                day += (1900 if day // 1000 > 35 else 2000) * 1000
+            days.append(day)
+    return days[0], days[-1]
+
+
 class Inputs:
     """Resolve FileX fields using the DSSAT data distribution."""
 
@@ -147,7 +161,11 @@ class Inputs:
                 for following in range(1, 4):
                     yy = (int(station[4:6]) + following) % 100
                     later = root / f"{station[:4]}{yy:02d}{station[6:]}.WTH"
-                    if not later.is_file():
+                    # A file that goes on into the next year (IBMC9601) needs no other.
+                    if (
+                        not later.is_file()
+                        or _dates(later)[0] <= _dates(more[-1] if more else path)[1]
+                    ):
                         break
                     more.append(later)
             return Weather.from_wth(path, *more)
@@ -405,8 +423,9 @@ def open_reports(stack, out):
     return writers
 
 
-def validate(args, writers, *, reports=None):
-    inputs = Inputs(args.data, args.genotypes, getattr(args, "crop", "SB"))
+def validate(args, writers, *, reports=None, inputs=None):
+    if inputs is None:
+        inputs = Inputs(args.data, args.genotypes, getattr(args, "crop", "SB"))
     runs = []
     totals = defaultdict(Counter)
     selected = set(args.only or ())
@@ -480,7 +499,7 @@ def validate(args, writers, *, reports=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--crop", choices=("SB", "CN"), default="SB")
+    parser.add_argument("--crop", default="SB", help="crop code of a CROPGRO crop")
     parser.add_argument("--reference", type=Path, required=True, help="DSSAT results by experiment")
     parser.add_argument("--data", type=Path, required=True, help="DSSAT data with Weather and Soil")
     parser.add_argument("--genotypes", type=Path, default=DEFAULT_GENOTYPES)

@@ -764,6 +764,18 @@ class Land:
         iswdis = (options.dises or "N").upper()
         if iswdis == "Y" and crop_code not in ("SB", "MZ") and model != "CSCER":
             raise NotImplementedError("pests and diseases (DISES): crop not linked yet")
+        if (
+            iswdis == "O"
+            and model == "CRGRO"
+            and not fallow
+            and (controls.methods.photo or "L").upper() == "L"
+        ):
+            # ETPHOT reduces the leaf photosynthesis with the ozone (FO3 and PRFO3 after its
+            # water stress factor); only PHOTO, the canopy method, has it here.
+            raise NotImplementedError(
+                "ozone damage (DISES = O) with the leaf photosynthesis of CROPGRO (PHOTO = L) "
+                "is not ported: ETPHOT's ozone factor"
+            )
 
         field_ = experiment.field(trt.fl)
         initial = experiment.initial_condition(trt.ic)
