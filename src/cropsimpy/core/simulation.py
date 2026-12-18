@@ -231,13 +231,18 @@ class SimulationResult:
 
 
 def _run_experiment(experiment: Experiment) -> Experiment:
-    """IPEXP reads EXPER and CG from FILEX when the experiment title is blank."""
-    if not experiment.name:
-        source = getattr(experiment, "_source_path", None)
-        if source is not None and source.match("????????.??[Xx]"):
+    """IPEXP takes EXPER and CG from the name of the experiment file, not from its title.
+
+    The code in the title of a file (``*EXP.DETAILS: SWIF0607LT``) may be another one than
+    its name (``SWIF0002.LTX``): every output of DSSAT-CSM names the file.
+    """
+    source = getattr(experiment, "_source_path", None)
+    if source is not None and source.match("????????.??[Xx]"):
+        name = source.stem + source.suffix[1:3]
+        if experiment.name != name:
             # Keep the input object and its FileX serialization unchanged.
             experiment = copy(experiment)
-            experiment.name = source.stem + source.suffix[1:3]
+            experiment.name = name
     return experiment
 
 
@@ -672,6 +677,8 @@ class Land:
             self.mulch_warned = getattr(previous, "mulch_warned", False)
         # OM_Place's notes on the default N and P of residues, once a session (see OmPlace)
         self.residue_note = getattr(previous, "residue_note", False)
+        # The output files written so far in the session (OUTPUT.LST lists those that exist)
+        self.files_written: set[str] = set(getattr(previous, "files_written", ()))
         self.residue_p_note = getattr(previous, "residue_p_note", False)
         # The phosphorus and potassium switches (IPSIM): in capitals. A switch the experiment
         # does not give (None) is N here; without the water balance there is no phosphorus.
@@ -697,9 +704,14 @@ class Land:
         # balances, the phosphorus and potassium, the CO2 and the weather sources and every
         # method but the photosynthesis (the management, the tillage, the chemicals, the pests
         # and the symbiosis are those of the run).
+        # CO2 option (IPSIM): any value but W, M and D is the static default in seasonal and
+        # sequence runs and the measured values of the table (M) in the other run modes.
+        ico2 = (options.co2 or " ").upper()
+        if ico2 not in ("W", "M", "D"):
+            ico2 = "D" if self.control.rnmode in "FNQS" else "M"
         self.iswitch = {
             "iswwat": iswwat, "iswnit": iswnit, "iswpho": iswpho, "iswpot": iswpot,
-            "ico2": options.co2, "mewth": methods.wther, "mesom": mesom, "meinf": meinf,
+            "ico2": ico2, "mewth": methods.wther, "mesom": mesom, "meinf": meinf,
             "mesev": mesev, "mesol": mesol, "metmp": metmp, "meghg": meghg,
             "nswit": methods.nswit, "meevp": meevp,
         }  # fmt: skip
@@ -885,6 +897,8 @@ class Land:
             # Methane, which SoilOrg calls. A run after the first of a DSSAT-CSM session
             # starts its steady-state model without the buffer of the first (see ArahModel).
             self.methane = Methane(self.soilprop, iswnit, first_run=control.run == 1)
+            if previous is not None and getattr(previous, "methane", None) is not None:
+                self.methane.inherit(previous.methane)
             self.soilni = (
                 SoilNi(self.soilprop, initial, iswwat, self.iswitch["nswit"] or 0, self.yrsim)
                 if iswnit == "Y"
@@ -1207,13 +1221,17 @@ class Land:
             new.continue_from(old)
         else:
             new.st = list(old.st)
-        if self.soilni is not None and previous.soilni is not None and not carry:
+        # The last soil N module of the session: a run without the nitrogen balance does not
+        # call SOILNI, which then still has what the run before it left.
+        last_soilni = previous.soilni or getattr(previous, "_last_soilni", None)
+        self._last_soilni = last_soilni
+        if self.soilni is not None and last_soilni is not None and not carry:
             # SOILNI keeps the N2O and the NO of the nitrification of the last day, which the
             # integration at the start of the next season adds to their cumulative totals.
-            self.soilni.n2onitrif = list(previous.soilni.n2onitrif)
-            self.soilni.tnofluxd = previous.soilni.tnofluxd
+            self.soilni.n2onitrif = list(last_soilni.n2onitrif)
+            self.soilni.tnofluxd = last_soilni.tnofluxd
             # Denit_DayCent keeps its results of the last day (see DenitDayCent).
-            self.soilni.denit_daycent.keep(previous.soilni.denit_daycent)
+            self.soilni.denit_daycent.keep(last_soilni.denit_daycent)
         if isinstance(self.soilorg, Century):
             # HARVRES as SOIL sees it when the season starts: the residues that the crop of
             # the run before left at harvest (PLANT sets it to zero after the soil has used it),

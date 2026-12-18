@@ -783,12 +783,12 @@ def read_soil(
         msg.append(
             i_fmt(layer, 3)
             + i_fmt(nint(s.ds[layer]), 4)
-            + f_fmt(s.swcn[layer], 6, 2)
-            + f_fmt(s.wcr[layer], 6, 3)
-            + f_fmt(hb, 6, 1)
-            + f_fmt(lambda_, 6, 3)
+            + f_fmt(r32(s.swcn[layer]), 6, 2)
+            + f_fmt(r32(s.wcr[layer]), 6, 3)
+            + f_fmt(r32(hb), 6, 1)
+            + f_fmt(r32(lambda_), 6, 3)
             + " "
-            + "".join(f_fmt(v, 6, 3) for v in (s.alphavg[layer], s.mvg[layer], s.nvg[layer]))
+            + "".join(f_fmt(r32(v), 6, 3) for v in (s.alphavg[layer], s.mvg[layer], s.nvg[layer]))
             + " "
             + s.texture[layer]
         )
@@ -988,11 +988,12 @@ def _print_soilprop(
             + i_fmt(nint(s.ds[layer]), 4)
             + i_fmt(nint(s.dlayr[layer]), 6)
             + "".join(
-                f_fmt(v, 6, 3) for v in (s.ll[layer], s.dul[layer], s.sat[layer], s.wr[layer])
+                f_fmt(r32(v), 6, 3) for v in (s.ll[layer], s.dul[layer], s.sat[layer], s.wr[layer])
             )
-            + f_fmt(s.bd[layer], 6, 2)
-            + f_fmt(s.oc[layer], 6, 2)
-            + "".join(f_fmt(v, 6, 1) for v in (s.clay[layer], s.silt[layer], s.sand[layer]))
+            # The values are REAL: an organic carbon read as 1.655 is written 1.65.
+            + f_fmt(r32(s.bd[layer]), 6, 2)
+            + f_fmt(r32(s.oc[layer]), 6, 2)
+            + "".join(f_fmt(r32(v), 6, 1) for v in (s.clay[layer], s.silt[layer], s.sand[layer]))
             + f_fmt(single(s.ph[layer]), 6, 1)
         )
     info(ERRKEY, [line[:78] for line in msg])

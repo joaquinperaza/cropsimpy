@@ -408,6 +408,9 @@ class Reports:
                 written.add(name)
             else:
                 written.discard(name)
+        # OPNAMES lists the files that exist: those of the runs before of the session too.
+        written |= self.land.files_written
+        self.land.files_written = set(written)
         return written
 
 

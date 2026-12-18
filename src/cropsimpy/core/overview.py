@@ -334,7 +334,12 @@ def input_soil(soil, mesol: str, iswwat: str, iswnit: str, initial, analysis, sl
                 s.aino3 = single(s.aino3 + single(single(s.ino3[layer]) / kg2ppm))
                 s.ainh4 = single(s.ainh4 + single(single(s.inh4[layer]) / kg2ppm))
                 if oc[layer] > 1.0e-6:
-                    s.tsoc = s.tsoc + oc[layer] * 1000.0 * bd[layer] * dlayr[layer]
+                    # HUM(L) = OC(L)*1000.0 * BD(L)*DLAYR(L), added in REAL
+                    hum = single(
+                        single(single(single(oc[layer]) * 1000.0) * single(bd[layer]))
+                        * single(dlayr[layer])
+                    )
+                    s.tsoc = single(s.tsoc + hum)
     # INSOIL returns before filling missing field texture when water is disabled.
     texture = f"{sltx or '-99':5.5s}"
     textures = f"{texture_field(soil) or '-99':5.5s}"
