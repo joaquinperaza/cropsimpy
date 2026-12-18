@@ -47,9 +47,14 @@ The model is finished only when all of the following hold:
   `spam/_et_real.py`). Until now `PLANT` always passed zeros (`plant.py`: "left to SPAM by
   both models").
 
-  In `LAND.for`, SPAM runs before PLANT in both `RATE` and `INTEGR`. Step 3 must establish on
-  which call `rwu_nw` is computed and which SPAM call consumes it. If XTRACT uses the uptake
-  computed the day before, the port must reproduce that one-day lag, not fix it.
+  In `LAND.for`, SPAM runs before PLANT in both `RATE` and `INTEGR`, and SPAM calls `XTRACT`
+  in `RATE` (`SPAM.for:435`). `WH_GROSUB` computes the uptake in `INTEGR`
+  (`WH_GROSUB.for:2332-2339`: `nwheats_watup_new`, then `rwu_nw = prwu`), after SPAM has run.
+  So `XTRACT` extracts on day t+1 the uptake that the plant computed on day t. The port must
+  reproduce that one-day lag, not fix it. `XTRACT` divides `UH2O` by 10 (mm to cm) and uses
+  it only when its sum exceeds `1.E-6` (`SPSUBS.for:444-449`). Otherwise it falls back to
+  SPAM's own extraction. Potential production cannot show a one-day shift or a factor of
+  ten here: step 4 has the test for both.
 - **Inputs.**
   - **CUL.** `IPVAR.for` reads it with format 850: `VARTY, VRNAME, ECONO, VSEN, PPSEN, P2,
     P5, PHINT, GRNO, MXFIL, STMMX, SLAP1`. The file's header says `P1` where the variable is
@@ -69,9 +74,15 @@ The model is finished only when all of the following hold:
     them.
   - `HEADER`, `YR_DOY` and DSSAT's messages, which also exist already.
   - The call to `WTDEPT` in `WH_GROSUB` is commented out, so it does not need porting.
-- **Outputs.** `WH_OPGROW` writes `PlantGro.OUT` with 51 columns, among them `DCCD`, `GSTD`,
-  `G#AD2`, `KSTD`, `TPSM` and `CWID`. `WH_OPNIT` writes `PlantN.OUT` with 22 columns, among
-  them `NFact1` to `NFact4`, `RootN` and `lfshthN`. `WH_OPHARV` writes `Summary.OUT`, `OVERVIEW.OUT` and `Evaluate.OUT`.
+- **Outputs.** `WH_OPGROW` writes `PlantGro.OUT`, among its columns `DCCD`, `GSTD`, `G#AD2`,
+  `KSTD`, `TPSM` and `CWID`. Its width depends on the soil. It writes
+  `MIN(10, MAX(4, NLAYR))` root-density columns (`RL1D`...) before `CDAD`
+  (`WH_OPGROW.for:113-138`). The trial runs have 51 fields for KSAS8101 and SWSW7501 (nine
+  `RL` columns) and 52 for RORO7401 (ten). Derive the header and the rows from that count.
+  Assert the whole header for both widths, so that the last seven fields (`CDAD` to
+  `SUMDTT`) stay aligned. `WH_OPNIT` writes `PlantN.OUT` with 22 columns, among them
+  `NFact1` to `NFact4`, `RootN` and `lfshthN`. `WH_OPHARV` writes `Summary.OUT`,
+  `OVERVIEW.OUT` and `Evaluate.OUT`.
 
   DSSAT writes warnings to `WARNING.OUT`. In the trial runs, KSAS8101 gave "pnout bound check
   >navl error" 7 times and RORO7401 2 times. They come from `bound_check_real_var` and must be
@@ -130,14 +141,18 @@ Each step ends with its tests passing and one commit. The checks of step 6 run f
 onwards.
 
 1. **Selection and inputs.**
-   - Add `"WHAPS": ("WH",)` to `MODEL_CROPS`. Make `model_name()` write `WHAPS048` to
-     `DSSAT48.INP`.
+   - Add `"WHAPS": ("WH",)` to `MODEL_CROPS`, so that `model_name()` returns `WHAPS048`.
    - Read the CUL by IPVAR's format 850 and the ECO by format 3100, with the optional `TSEN`
      and `CDAY`. Make sure `read_spe` reads every row of `WHAPS048.SPE` as the Fortran reads it
      (by position where DSSAT does), including `rootfr`, the text row and the phosphorus table.
    - Copy `WHAPS048.{CUL,ECO,SPE}` to `tests/data/inputs/` and `WHAPS048.PST` to the pest
      data, and add them to `NOTICE`.
-   - Test: `DSSAT48.INP` from cropsimpy matches DSSAT's for the three experiments.
+   - Test: cropsimpy does not write `DSSAT48.INP`. `model_name()` returns a string and the
+     simulation passes its inputs in memory. So the test compares the resolved model and the
+     input values, rounded as DSSAT's formats round them, with the same fields of the
+     `DSSAT48.INP` that the Fortran wrote for the three experiments (`read_inp` in
+     `tests/conftest.py`, as the CSCER and MZCER tests do). A writer of that file is not part
+     of this port. If it is ever wanted byte for byte, it is a deliverable of its own.
 2. **Phenology without stress.** `WH_PHENOL`, `WH_COLD` and the driver in potential
    production (`WATER = N`, `NITRO = N`), with growth stubbed only as far as phenology needs.
    Compare `GSTD`, `DCCD` and the stage dates of `Summary.OUT` (`ADAT`, `MDAT`, `EDAT`).
@@ -148,13 +163,20 @@ onwards.
 4. **Water balance.** `set_swdef_new`, `nwheats_watup_new`, the aeration deficit
    (`nwheats_set_adf`, `ad_rtloss`) and XTRACT receiving the plant's uptake. Compare
    `SoilWat.OUT`, `ET.OUT` and `PlantGro.OUT` (`WSPD`, `WSGD`).
+
+   Add a `WATER = Y` test of the hand-over of the uptake to SPAM. Take a run with a sharp
+   change in uptake from one day to the next, and compare each layer on days t and t+1
+   with a Fortran trace of `rwu_nw` and of the `RWU` of `XTRACT`. Include a day on which the
+   sum of `UH2O` is not above `1.E-6`, so that the fallback to SPAM's own extraction is
+   covered. The test must fail with a shift of one day and with a factor of ten.
 5. **Nitrogen.** `WH_NFACTO`, `nwheats_set_nconc`/`set_nfact`, demand (`ndmd`, `gndmd`),
    supply and uptake (`nsupply`, `nuptk`, `GrN_Ptl`), grain N (`grnit`), and senesced N to the
    soil (SENESCE, with lignin). Compare `PlantN.OUT`, `SoilNi.OUT` and the balances
    (`SoilNiBal.OUT`, `SoilNBalSum.OUT`).
 6. **Options.** Each option gets a reference run and a test. These are the switches NWheat
    has, beyond those CSCER already covers:
-   - phosphorus (`PHOSP = Y`, `P_Ceres`) and potassium (`POTAS = Y`, `WH_KUPTAK`);
+   - phosphorus (`PHOSP = Y`) and potassium (`POTAS = Y`): DSSAT does not run either with
+     WHAPS, so these are negative reference cases (see "Phosphorus and potassium" below);
    - pests and diseases (FileT damage with `WHAPS048.PST`);
    - snow and frost: the `SNOW` switch (1), `TTHLD`/`FRSTF` turned on, and cold kill (a crop
      failure must set `MDATE` and `CropStatus` as DSSAT does);
@@ -171,10 +193,41 @@ onwards.
    - Run the suite with and without the compiled extension.
    - Write the package docstring with a short `pyrun` example (KSAS8101 with NEWTON, one
      treatment), and update the model table in `plant.py` and `README.md`.
+   - Make the Cultivar Editor open the WHAPS files. On `main` (`5d712c7`) it reads
+     `WHAPS048.CUL` and refuses `WHAPS048.ECO` with "Check TSEN on line 59":
+     `_genotype_table` in `website/runtime/webrun_inputs.py` accepts empty cells only on its
+     CROPGRO path. The editor also picks its descriptions from the column names
+     (`website/ide/cultivar-coefficients.js`): `PPSEN` means CROPGRO and `GDDE` means maize,
+     and the WHAPS files have both. Identify WHAPS explicitly, keep the blank optional `TSEN`
+     and `CDAY` cells blank on export, and test opening, editing and reloading the official
+     files with the same effective defaults as `WH_PHENOL` (6 and 15).
    - In the Web and desktop IDE, add WHAPS coefficient descriptions and units to
      `website/ide/cultivar-coefficients.js`, a WHAPS choice for new wheat cultivar files, and
      the WHAPS files in `website/Dockerfile` and `desktop/examples.txt`.
    - Cropy's SDK reference is regenerated by the build.
+
+### Phosphorus and potassium
+
+DSSAT does not run WHAPS with either. `IPSIM.for:899-989` enables phosphorus only for
+`CRGRO`, `MZCER` and `SGCER`, and potassium only for `MZCER` and `RICER`. Any other model
+stops there. Checked on 2026-12-18 with `KSAS8101.WHX` and `WHAPS048` in the reference image:
+
+| `WATER` | `PHOSP` | `POTAS` | DSSAT                                                            |
+| ------- | ------- | ------- | ---------------------------------------------------------------- |
+| Y       | Y       | N       | Stops in `IPSIM`, error 6: "Phosphorus model not enabled for this crop" |
+| Y       | N       | Y       | Stops in `IPSIM`, error 7: "Potassium model not enabled for this crop"  |
+| Y       | Y       | Y       | Stops on phosphorus, which `IPSIM` checks first                  |
+| N       | Y       | N       | `IPSIM.for:635-639` resets `PHOSP` and `NITRO` to `N`: all six treatments finish |
+| N       | N       | Y       | Stops on potassium: `WATER = N` does not reset `POTAS`           |
+
+Each row is a reference case. cropsimpy must end the same way, with the same message, and
+check the switches in the same order.
+
+`WH_GROSUB` still calls `P_Ceres` (`WH_GROSUB.for:1500` and `1742`), and the call to
+`WH_KUPTAK` is commented out (`WH_GROSUB.for:1496`). Translate what the Fortran has, but no
+WHAPS run reaches that code with phosphorus or potassium on. Keep any test that calls those
+routines directly apart from the tests of what a WHAPS run does, and say in it that
+DSSAT-CSM cannot reach that code.
 
 ## Reference runs
 
@@ -201,10 +254,20 @@ List any irreducible single-precision tie by run, day and variable.
   species, ecotype and cultivar file by position") and touches `plant.py`, `simulation.py`
   and `spam/spam.py`. Rebase this branch on `main` after it merges, before step 1 is
   finished.
-- `claude/plagas-completas` ports the whole generic pest module for CROPGRO and CERES-Maize.
-  Reuse it for NWheat's pests in step 6 instead of duplicating it.
-- The Cultivar Editor (PR 12) reads named ECO files by 6-column slots from column 24. That
-  matches format 3100, so `WHAPS048.ECO` should open in it. Check this in step 8.
+- The generic pest module for CROPGRO and CERES-Maize is on `main` since PR 13. Reuse it for
+  NWheat's pests in step 6 instead of duplicating it.
+- The Cultivar Editor (PR 12) does not open `WHAPS048.ECO` today. Step 8 says why and what
+  to change.
+
+## Review of 2026-12-18
+
+The review comments of PR 15 are worked into this plan: the one-day lag of the water uptake
+and its test (step 4), the width of `PlantGro.OUT`, the test of the inputs against
+`DSSAT48.INP` (step 1), phosphorus and potassium as negative cases, and the Cultivar Editor
+(step 8). Their facts were reproduced in `dssat-csm-ref:4.8.6.4`: the 28 treatments of the
+three experiments finish with `WHAPS048`, the `PlantGro.OUT` headers have 51 and 52 fields,
+and the five switch runs end as the table above says. The editor's parser was run on `main`
+(`5d712c7`). The call order of the water uptake was read from the Fortran, not traced.
 
 ## Afterwards
 
