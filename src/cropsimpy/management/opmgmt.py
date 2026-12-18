@@ -207,9 +207,10 @@ class OpMgmt:
             bdavg3 = 0.0
             cumdep = 0.0
             for layer in range(1, 4):
-                bdavg3 = bdavg3 + bd[layer] * dlayr[layer]
-                cumdep = cumdep + dlayr[layer]
-            bdavg3 = bdavg3 / cumdep
+                # In REAL (for the crops simulated so): 1.3995 prints as 1.400 or 1.399.
+                bdavg3 = rounded(bdavg3 + rounded(rounded(bd[layer]) * rounded(dlayr[layer])))
+                cumdep = rounded(cumdep + rounded(dlayr[layer]))
+            bdavg3 = rounded(bdavg3 / cumdep)
             record["TL#C"] = tillno
             record["TLDD"] = nint(depth)
             record["DLYR3"] = nint(cumdep)

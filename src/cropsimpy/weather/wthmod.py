@@ -176,50 +176,66 @@ class WthMod:
         def changed(vnum: int) -> bool:
             return abs(wthadj[vnum][0]) > 0.001 or abs(wthadj[vnum][1] - 1.0) > 0.0001
 
+        def adjust(vnum: int, value: float) -> float:
+            # WTHADJ(1,I) + X * WTHADJ(2,I), in REAL for the crops simulated in REAL: 19.7
+            # minus 4 is then 15.700001, not the REAL nearest to 15.7.
+            if real:
+                return single(
+                    single(wthadj[vnum][0]) + single(single(value) * single(wthadj[vnum][1]))
+                )
+            return wthadj[vnum][0] + value * wthadj[vnum][1]
+
         # Day length. The declination is the one that gives it, so that sunrise, sunset and
         # the hourly values agree with it; the day length with twilight changes likewise.
         if changed(0):
-            v.dayl = wthadj[0][0] + v.dayl * wthadj[0][1]
-            v.snup = 12.0 - v.dayl / 2.0
-            v.sndn = 12.0 + v.dayl / 2.0
+            v.dayl = adjust(0, v.dayl)
+            if real:
+                v.snup = single(12.0 - single(v.dayl / 2.0))
+                v.sndn = single(12.0 + single(v.dayl / 2.0))
+            else:
+                v.snup = 12.0 - v.dayl / 2.0
+                v.sndn = 12.0 + v.dayl / 2.0
             if real:
                 from cropsimpy.weather._real import decl_real
 
                 v.dec = decl_real(v.dayl, v.xlat)
             else:
                 v.dec = decl(v.dayl, v.xlat)
-            v.twilen = wthadj[0][0] + v.twilen * wthadj[0][1]
+            v.twilen = adjust(0, v.twilen)
 
         # Radiation: PAR and SRAD are adjusted together.
         if changed(1):
-            hold = wthadj[1][0] + v.srad * wthadj[1][1]
+            hold = adjust(1, v.srad)
             hold = max(0.05, hold)
             if v.par > 0.0:
-                v.par = v.par * hold / v.srad
+                if real:
+                    v.par = single(single(single(v.par) * hold) / single(v.srad))
+                else:
+                    v.par = v.par * hold / v.srad
             v.srad = hold
 
         # Maximum and minimum temperature
         if changed(2):
-            v.tmax = wthadj[2][0] + v.tmax * wthadj[2][1]
+            v.tmax = adjust(2, v.tmax)
         if changed(3):
-            v.tmin = wthadj[3][0] + v.tmin * wthadj[3][1]
+            v.tmin = adjust(3, v.tmin)
 
         # Precipitation
         if changed(4):
-            v.rain = wthadj[4][0] + v.rain * wthadj[4][1]
+            v.rain = adjust(4, v.rain)
             v.rain = max(v.rain, 0.0)
 
         # CO2
         if changed(5):
-            v.co2 = wthadj[5][0] + v.co2 * wthadj[5][1]
+            v.co2 = adjust(5, v.co2)
 
         # Humidity (dew point)
         if changed(6):
-            v.tdew = wthadj[6][0] + v.tdew * wthadj[6][1]
+            v.tdew = adjust(6, v.tdew)
 
         # Wind speed
         if changed(7):
-            v.windsp = wthadj[7][0] + v.windsp * wthadj[7][1]
+            v.windsp = adjust(7, v.windsp)
 
         # DailyWeatherCheck: an error (WeatherError 72 to 76) ends the season today.
         if control is None:

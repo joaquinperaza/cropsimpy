@@ -140,7 +140,17 @@ class Inputs:
         root = self.data / "Weather"
         path = root / f"{station}.WTH"
         if path.is_file():
-            return Weather.from_wth(path)
+            # A station given as the name of its file (CORD8601): DSSAT opens the file of the
+            # next year when the season goes past the end of the year.
+            more = []
+            if re.fullmatch(r"[A-Z0-9]{4}\d{4}", station):
+                for following in range(1, 4):
+                    yy = (int(station[4:6]) + following) % 100
+                    later = root / f"{station[:4]}{yy:02d}{station[6:]}.WTH"
+                    if not later.is_file():
+                        break
+                    more.append(later)
+            return Weather.from_wth(path, *more)
         paths = [root / f"{station}{y % 100:02d}01.WTH" for y in (year, year + 1)]
         return Weather.from_wth(paths[0], *[p for p in paths[1:] if p.is_file()])
 
@@ -283,6 +293,16 @@ def compare_daily(writers, key, expected, simulated):
             by_day[int(row["YEAR"]) * 1000 + int(row["DOY"])].append(row)
     stats = {code: Stats() for code in expected[0]}
     totals = Counter(reference_rows=len(expected), python_rows=len(simulated))
+
+    @cache
+    def decimals(code):
+        """The decimals of a column, from the first record that shows a number."""
+        for record in expected:
+            text = record[code]
+            if set(text) != {"*"} and "." in text:
+                return len(text.partition(".")[2])
+        return None
+
     for reference in expected:
         date = int(reference["YEAR"]) * 1000 + int(reference["DOY"])
         if not by_day[date]:
@@ -303,6 +323,14 @@ def compare_daily(writers, key, expected, simulated):
             stat = stats[code]
             value = row.get(code)
             status, error, percent = difference(text, value, code)
+            if status == "overflow" and value is not None:
+                # DSSAT printed asterisks: the value did not fit its field (-10.123 in F6.3).
+                # The Python value must not fit either, written with the decimals that the
+                # other records of the column show.
+                digits = decimals(code)
+                if digits is not None:
+                    fits = len(f"{float(value):.{digits}f}") <= len(text)
+                    status = "overflow_fits" if fits else "match"
             if status in ("absent", "overflow"):
                 stat.unavailable += 1
                 continue

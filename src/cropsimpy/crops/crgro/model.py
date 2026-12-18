@@ -30,6 +30,12 @@ from .vegetative import veggr
 if TYPE_CHECKING:
     from cropsimpy.crops.plant import PlantDay, PlantSetup
 
+# The crops whose environment and stress summary has the phases of flowering and seed (OPHARV)
+_FLOWERING_CROPS = (
+    "AM", "BC", "BG", "BN", "CH", "CI", "CM", "CN", "CO", "CP", "CU", "FB", "FX", "GB", "GY",
+    "HM", "LT", "ON", "PE", "PN", "PP", "PR", "RD", "QU", "SB", "SF", "SR", "SU", "TM", "VB",
+)  # fmt: skip
+
 
 class Crgro:
     """One independent CROPGRO crop, from run initialization to harvest."""
@@ -140,14 +146,27 @@ class Crgro:
         # OPSTRESS in the phase-aware driver accepts a PlStresType record.
         self.plantstres = None
         if hasattr(opstress, "PlantStres"):
-            self.plantstres = opstress.PlantStres(nstages=4)
-            self.plantstres.stage_name[:5] = [
-                "Planting to Harvest ...",
-                "Emergence -First Flower",
-                "First Flower-First Seed",
-                "First Seed - Phys. Mat.",
-                "Emergence  - Phys. Mat.",
-            ]
+            # OPHARV: the number and the names of the phases of the environment and stress
+            # summary depend on the crop. Cabbage has four phases without names, of which
+            # only the first (planting to harvest) is ever active; the grasses have one.
+            ps = self.plantstres = opstress.PlantStres()
+            ps.stage_name = ["......................."] * len(ps.stage_name)
+            if s.crop in _FLOWERING_CROPS:
+                ps.nstages = 4
+                ps.stage_name[1:5] = [
+                    "Emergence -First Flower",
+                    "First Flower-First Seed",
+                    "First Seed - Phys. Mat.",
+                    "Emergence  - Phys. Mat.",
+                ]
+            elif s.crop == "CB":
+                ps.nstages = 4
+            elif s.crop in ("BM", "BH", "BR", "C3", "C4", "NP", "CV"):
+                ps.nstages = 1
+                ps.stage_name[1] = "Emergence  - Phys. Mat."
+            else:
+                ps.nstages = 0
+            ps.stage_name[0] = "Planting to Harvest ..."
             self.opstress.seasinit(self.plantstres)
         else:
             self.opstress.seasinit()
@@ -332,9 +351,15 @@ class Crgro:
         active = s.yrplt <= s.yrdoy <= s.stgdoy[16]
         ps = self.plantstres
         if ps is not None:
+            ps.active = [False] * len(ps.active)
             ps.active[0] = active
-            for i, (first, last) in enumerate(((1, 5), (5, 8), (8, 10), (1, 10)), 1):
-                ps.active[i] = s.stgdoy[first] < s.yrdoy <= s.stgdoy[last]
+            if s.crop in _FLOWERING_CROPS:
+                for i, (first, last) in enumerate(((1, 5), (5, 8), (8, 10), (1, 10)), 1):
+                    ps.active[i] = s.stgdoy[first] < s.yrdoy <= s.stgdoy[last]
+            elif s.crop == "CB":
+                ps.active[1] = s.stgdoy[15] < s.yrdoy <= s.stgdoy[16]
+            elif s.crop in ("BM", "BH", "BR", "NP", "CV"):
+                ps.active[1] = s.stgdoy[1] < s.yrdoy <= s.stgdoy[16]
             ps.w_grow, ps.w_phot = s.turfac, s.swfac
             ps.n_grow, ps.n_phot = s.nstres, s.agefac
             ps.p_grow, ps.p_phot = s.pstres2, s.pstres1

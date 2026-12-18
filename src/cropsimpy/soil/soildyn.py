@@ -664,6 +664,10 @@ def read_soil(
             texture = single(single(s.clay[layer]) + single(s.silt[layer]))
             stable_c = single(single(0.15) * texture)
             s.estimated_oc_real[layer] = single(single(stable_c + single(0.69)) / 10.0)
+            if crop_real():
+                # The estimate is REAL in SOILDYN: 1.5090001 for 96% of clay and silt, not
+                # the REAL nearest to 1.509. The stable organic carbon starts from it.
+                s.oc[layer] = s.estimated_oc_real[layer]
             msg.append(
                 i_fmt(layer, 5)
                 + i_fmt(nint(s.ds[layer]), 6)

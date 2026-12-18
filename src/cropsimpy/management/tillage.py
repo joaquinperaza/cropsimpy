@@ -28,6 +28,7 @@ from importlib import resources
 from cropsimpy.core.control import Control
 from cropsimpy.core.dates import add_years, to_yrdoy
 from cropsimpy.core.fortran import NL, as_written, f_fmt, one_based, single
+from cropsimpy.core.precision import rounded
 from cropsimpy.core.messages import info, warning
 from cropsimpy.management.experiment import Tillage
 from cropsimpy.soil.layers import lmatch
@@ -231,9 +232,11 @@ class Till:
                         f"User-specified depth of {f_fmt(self.tdep[i], 5, 1)} cm will be used.",
                     ],
                 )
-                factor = self.tdep[i] / dep[nlyrs]
+                # FACTOR and the scaled depths are REAL: 5 cm of an implement of 15 cm used to
+                # 10 cm is 3.3333335, which decides the bulk density of the tilled layers.
+                factor = rounded(rounded(self.tdep[i]) / rounded(dep[nlyrs]))
                 for j in range(1, nlyrs + 1):
-                    dep[j] = dep[j] * factor
+                    dep[j] = rounded(rounded(dep[j]) * factor)
             elif self.tdep[i] - dep[nlyrs] > 0.5:
                 # It is greater: the depth of the implement is used.
                 warning(
