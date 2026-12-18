@@ -93,7 +93,10 @@ Genotypes = Mapping[str, Genotype] | Callable[[CultivarEntry], Genotype]
 
 
 class Session:
-    """A call of DSSAT-CSM: the runs it makes one after the other, and what they share.
+    """One call of DSSAT-CSM, including the state shared between runs.
+
+    In a crop rotation (mode ``Q``), the session carries the soil state from each run into the
+    next. See `simulate_sequence` for the components of a rotation.
 
     ``rnmode`` is the run mode (see the table of the module). `run` makes one pass of the run
     loop of ``CSM``: the input module, the ``RUNINIT`` phase and the seasons of a treatment (or
