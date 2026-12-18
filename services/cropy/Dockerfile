@@ -15,7 +15,7 @@ WORKDIR /srv/cropy
 COPY --chmod=0444 requirements.lock ./
 RUN pip install --disable-pip-version-check --no-cache-dir \
     --only-binary=:all: --require-hashes -r requirements.lock
-COPY --chmod=0444 gpu.py gemini.py adk_agent.py policy.py turn.py server.py public_api.py smoke.py cropy-profile.json ./
+COPY --chmod=0444 gpu.py gemini.py adk_agent.py sdk_memory.py policy.py turn.py server.py public_api.py smoke.py cropy-profile.json ./
 RUN install -d -m 0700 -o 10001 -g 1001 /data
 USER 10001:1001
 ENTRYPOINT ["python3","-B","-u","public_api.py"]

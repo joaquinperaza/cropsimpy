@@ -1245,7 +1245,7 @@ function appendWebHelp(page) {
     }),
     element("p", {
       text:
-        "Install other packages with a line like %pip install tqdm in your code: pure-Python " +
+        "Install other packages with a line like %pip install humanize in your code: pure-Python " +
         "packages from PyPI, and the packages Pyodide compiles for the browser (scikit-learn, " +
         "statsmodels, xarray…). They are installed only for this session, until Python restarts " +
         "or the page is reloaded; leave the line in the file and it installs them again.",
@@ -1676,7 +1676,7 @@ async function runCode(code, filename, fresh, { signal, agent = false } = {}) {
           ? `Included packages are ${["cropsimpy", ...(runtime.packages ?? [])].join(", ")}. ` +
             "To add another package, put a line like %pip install humanize before the import.\n"
           : `Available packages: ${(runtime.packages ?? []).join(", ")}, and the standard library. ` +
-            "Install others for this session with a line like %pip install tqdm.\n",
+            "Install others for this session with a line like %pip install humanize.\n",
         "console-stderr",
       );
     }

@@ -34,6 +34,19 @@ function buildIndex() {
 const { index, runtime } = buildIndex();
 const signature = index.entries.find(e => e.name === "Weather.from_json").signature;
 
+test("hosted memory matches the IDE reference and agents request console progress", () => {
+  const exporter = fileURLToPath(new URL("../services/cropy/export-profile.mjs", import.meta.url));
+  const profile = JSON.parse(execFileSync(process.execPath, [exporter], {
+    encoding: "utf8", maxBuffer: 4 * 1024 * 1024,
+  }));
+  assert.equal(profile.catalog.reference, runtime.reference);
+  assert.equal(profile.catalog.version, index.version);
+  assert.ok(profile.catalog.items.some(([name, sig]) => name === "Weather.from_json" && sig === signature));
+  for (const rules of [profile.agent, profile.sdk.agent]) {
+    assert.match(rules, /from tqdm import tqdm/);
+  }
+});
+
 function mockFetch(t, chat, reference = runtime.reference) {
   const requests = [];
   t.mock.method(globalThis, "fetch", async (url, options) => {
@@ -63,6 +76,15 @@ function workspace(t, missing) {
   t.after(() => assert.deepEqual(unexpected, [], "SDK retrieval must never read file contents"));
   return { files, paths };
 }
+
+test("the agent receives the console progress API only in builds that include it", async t => {
+  mockFetch(t);
+  const request = { question: canola, agent: true };
+  const guide = await sdkContext(request, { ...runtime, packages: ["tqdm"] });
+  assert.ok(guide.length <= 4000);
+  assert.match(guide, /from tqdm import tqdm/);
+  assert.doesNotMatch(await sdkContext(request, runtime), /from tqdm import tqdm/);
+});
 
 test("an analysis gets SDK facts without a bundled script, cultivar or baseline", async t => {
   mockFetch(t);

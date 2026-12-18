@@ -18,6 +18,10 @@ export async function sdkContext({ question, agent, history = [] }, runtime, wor
     lines.push(text);
     remaining -= text.length + 1;
   }
+  if (agent && runtime.packages?.includes("tqdm")) {
+    add("IDE console progress for simulation loops and multi-stage scripts: from tqdm import tqdm " +
+      "(bundled, no install). A single tqdm bar updates in place as work completes.");
+  }
   if (agent && workspace) add("Unused path for a NEW script only: " + workspace.freePath("analysis.py"));
   // Search exact identifiers separately so an explicit API question doesn't
   // lose its method signature to a high-frequency topic or an unrelated crop.

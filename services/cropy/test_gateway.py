@@ -7,7 +7,7 @@ from unittest.mock import Mock
 
 from gemini import Gemini
 from gpu import GPUContextError, GPUBusy, GPUTransportError
-from policy import Corrections, Policy, Rejected, client_ip
+from policy import Policy, Rejected, client_ip
 from server import Gateway
 from turn import Turn, image_part
 
@@ -371,39 +371,16 @@ class TestGateway(unittest.TestCase):
         with self.assertRaisesRegex(Rejected, "1/10"):
             self.policy.check(IP, True)
 
-    def test_cross_chat_memory_requires_matching_edit_and_rerun(self):
-        events = Corrections()
-        path = "private-station-123.py"
-
-        def observe(name, result, **kw):
-            events.observe(name, {"path": path, **kw}, result, self.policy, BUILD)
-
-        observe("run_file", {"ok": False, "error": "TypeError: unexpected keyword argument 'lon'"})
-        observe("replace_text", {"path": path}, after="Weather(long=private_coordinates)")
-        observe("run_file", {"ok": True}, path="another.py")
-        self.assertEqual(self.policy.hints(BUILD), [])
-        observe("run_file", {"ok": True})
-        self.assertEqual(self.policy.hints("other-build"), [])
-        msg = Turn(ASK, self.policy, PROFILE).messages()[0]["content"]
-        self.assertIn("long=", msg)
-        self.assertNotIn("private", msg)
-        self.assertNotIn("private", "\n".join(self.policy.db.iterdump()))
-        self.now += 91*86400
-        self.assertEqual(self.policy.hints(BUILD), [])
-
-    def test_private_database_persists_only_hashes_and_lesson_ids(self):
+    def test_private_database_persists_only_hashes_for_off_topic_counts(self):
         with tempfile.TemporaryDirectory() as tmp:
             db = Path(tmp) / "state"
             first = Policy(db)
             with self.assertRaises(Rejected):
                 first.check(IP, True)
-            first.learn(BUILD, "bad text")
-            first.learn(BUILD, "weather_counts")
             first.db.close()
             second = Policy(db)
             with self.assertRaisesRegex(Rejected, "2/10"):
                 second.check(IP, True)
-            self.assertEqual(len(second.hints(BUILD)), 1)
             second.db.close()
             self.assertNotIn(IP.encode(), db.read_bytes())
 

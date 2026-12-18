@@ -1,6 +1,7 @@
 **
 !requirements.lock
 !adk_agent.py
+!sdk_memory.py
 !gpu.py
 !gemini.py
 !policy.py

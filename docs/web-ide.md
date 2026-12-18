@@ -202,8 +202,13 @@ you paste or that Cropy quotes in its reply can remain in the text. This
 retention period applies to Cropy’s own chat log.
 
 The server keeps an active task in memory for up to 20 minutes between steps.
-A successful correction can enable a shared tip from a reviewed list. Tips
-contain no user code or file names.
+On servers with shared SDK memory, Cropy can reuse API details across chats.
+When a script fails, Cropy edits it and the next run succeeds, Cropy checks
+the change against the public API for that version. For up to 90 days after
+a successful repair, a related chat can receive the relevant import, field
+or argument from the SDK reference. This shared memory excludes chat text,
+code, file names, data and results. A successful run alone cannot establish
+that the simulation makes agronomic sense.
 
 #### Queue and limits
 
@@ -365,15 +370,28 @@ import them in the script.
 
 ### Progress bars
 
-The Web IDE and desktop preview 0.0.4 or later redraw a `tqdm` bar on one console
-line. Use the default output stream or `file=sys.stdout`. A custom writer that calls
+The Web IDE (0.0.15+) and desktop IDE include `tqdm`. For a batch of simulations
+or an analysis with several stages, wrap the iterable in `tqdm` so the console
+shows how much work is complete. Cropy also uses this pattern when writing
+multi-step scripts.
+
+```python
+from tqdm import tqdm
+
+for treatment in tqdm(treatments, desc="Simulating treatments"):
+    results.append(run_treatment(treatment))
+```
+
+Here `treatments`, `results` and `run_treatment` stand for your own list of
+treatments, output list and simulation function. The console updates one line
+as the loop runs. Use the default output stream or `file=sys.stdout`. A custom writer that calls
 `print()` for every update adds a new line each time. In **About**, check the desktop
 IDE version separately from the cropsimpy package version.
 
 ### Web IDE
 
-Besides the standard library and cropsimpy, the code can import numpy, pandas, matplotlib and
-scipy. A package is downloaded from this site the first time a file imports it, which takes a
+Besides the standard library and cropsimpy, the code can import NumPy, pandas, Matplotlib,
+SciPy and tqdm. A package is downloaded from this site the first time a file imports it, which takes a
 few seconds.
 
 - **What can be installed:** packages written only in Python, from PyPI, and the packages that

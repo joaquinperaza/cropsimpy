@@ -41,14 +41,15 @@ runtime files. Preserve `~/cropy/config` and the `cropy_state` volume on updates
   node export-profile.mjs > cropy-profile.json
   ssh "$HOST" 'umask 077 && mkdir -p ~/cropy && chmod 700 ~/cropy'
   scp .dockerignore Dockerfile compose.yaml verify.conf cropy cropy-profile.json \
-    requirements.lock adk_agent.py gemini.py gpu.py worker.py turn.py policy.py server.py public_api.py smoke.py "$HOST:cropy/"
+    requirements.lock adk_agent.py sdk_memory.py gemini.py gpu.py worker.py turn.py policy.py server.py public_api.py smoke.py "$HOST:cropy/"
   ssh "$HOST" 'cd ~/cropy && chmod 700 cropy && ./cropy preparar'
 )
 ```
 
-Regenerate the profile when tool schemas or instructions change. The IDE
-builds its searchable SDK index from the installed package. Updating that
-index alone requires no server change.
+Generate the profile with Node.js and Python 3.13 available on PATH. Regenerate
+and deploy it when the SDK reference, tool schemas or instructions change.
+If the server catalog and IDE reference differ, Cropy can still consult the
+IDE's index, but shared memory stays off for that request.
 
 ### Credentials and quotas
 
@@ -141,6 +142,23 @@ docker compose exec -T api python3 -B -c 'import sqlite3
 db = sqlite3.connect("file:/data/cropy.sqlite3?mode=ro", uri=True)
 print(db.execute("SELECT outcome, count(*) FROM exchanges GROUP BY outcome").fetchall())'
 ```
+
+### Shared SDK memory
+
+The ADK runner uses `SdkMemory` and the existing SQLite `lessons` table.
+During a task Cropy observes a failed file run, a saved edit and a successful
+rerun of that file. It compares Python syntax trees and checks the changed
+API names against the diagnostic and the server-generated SDK catalog. An
+IDE can report a successful run, so the only reusable facts come from the
+public catalog. No script, error text, path, chat identifier or result goes
+into this table. The exchange log above is separate.
+
+Each row holds a fingerprint of the package version and API, a public symbol
+or argument ID, a count and a timestamp. The service keeps at most 512 rows
+and stops using them after 90 days without another successful repair.
+Before a model call, ADK retrieves up to three related entries using the
+question and recent SDK lookups. This adds no model call. **New chat** clears
+the conversation context and keeps relevant API information available.
 
 ## Optional private GPU preview
 

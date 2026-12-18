@@ -39,7 +39,7 @@ class Exchanges(unittest.TestCase):
         columns = [c[1] for c in self.policy.db.execute("PRAGMA table_info(exchanges)")]
         self.assertEqual(columns, ["id", "chat", "question", "answer", "outcome", "tools", "expires_day"])
         self.assertEqual(self.policy.db.execute("PRAGMA secure_delete").fetchone()[0], 1)
-        self.assertEqual(self.policy.hints(CHAT), [])
+        self.assertEqual(self.policy.db.execute("SELECT * FROM lessons").fetchall(), [])
 
     def test_redaction_preserves_crop_values_and_code(self):
         question = ("Me llamo José de la Cruz y tengo 25 ha. jl+datos@campo.example, +598 99 123 456. "

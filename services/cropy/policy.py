@@ -1,4 +1,4 @@
-"""Local limits, reviewed hints and short-lived, redacted visible chat exchanges."""
+"""Local limits, SDK repair IDs and short-lived, redacted visible chat exchanges."""
 import hashlib
 import ipaddress
 import json
@@ -73,34 +73,6 @@ class Rejected(Exception):
         self.retry = retry
 
 
-# Only these reviewed patterns can become shared hints. A model or an IDE
-# cannot insert arbitrary text into another user's context.
-HINTS = {
-    "weather_counts": (
-        r"""KeyError: ['"](?:wth|json|total_days|total_files)['"]""", r"""\[['"](?:files|days)['"]\]""",
-        "weather_stream.convert_csv returns totals under files, days, rows and stations. Print the returned dict."),
-    "weather_reader": (
-        r"(?:AttributeError|ImportError).*(?:from_csv|read_csv|read_wth|from_file|from_dataframe)",
-        r"\bWeather(?:\.from_(?:wth|json)|\()",
-        "For weather data use Weather.from_wth(*paths) or Weather.from_json(path). "
-        "For CSV map columns to WeatherDay and construct Weather(days=..., insi=..., lat=..., long=...)."),
-    "longitude": (
-        r"unexpected keyword argument ['\"](?:lon|longitude)['\"]", r"\blong\s*=",
-        "The Weather constructor takes long= for longitude. Check Weather in lookup_reference."),
-    "simulation": (
-        r"(?:ImportError|ModuleNotFoundError|AttributeError).*(?:simulate|simulation)",
-        r"from cropsimpy\.core\.simulation import simulate",
-        "Import simulate from cropsimpy.core.simulation and check its signature for this build."),
-    "dates": (
-        r"(?:str|Timestamp).*has no attribute.*(?:year|timetuple|strftime|toordinal)",
-        r"\b(?:strptime|fromisoformat|date)\(",
-        "Pass datetime.date objects to WeatherDay. Parse text dates with an explicit format."),
-    "harvest": (
-        r"AttributeError.*(?:yield|hwam|HWAM|grain)", r"""summary\[['"]HWAM['"]\]""",
-        "Read harvest yield from result.summary['HWAM'] in kg/ha. Verify units in the API."),
-}
-
-
 def client_ip(peer, headers, trusted_proxy=None):
     address = ipaddress.ip_address(peer)
     if trusted_proxy and address == ipaddress.ip_address(trusted_proxy):
@@ -146,6 +118,7 @@ class Policy:
             if self._purged_day != day:
                 with self.db:
                     self.db.execute("DELETE FROM exchanges WHERE expires_day <= ?", (day,))
+                    self.db.execute("DELETE FROM lessons WHERE ts < ?", (day * DAY - 90 * DAY,))
                 self._purged_day = day
         return day
 
@@ -221,41 +194,3 @@ class Policy:
         if off_topic:
             raise Rejected(422, f"Cropy can help with crops, DSSAT and the IDE. Unrelated questions: {count}/10 "
                            "in the last hour. The next one after 10 pauses this session for one hour.")
-
-    def learn(self, build, key):
-        if key not in HINTS:
-            return
-        with self.lock, self.db:
-            self.db.execute("DELETE FROM lessons WHERE ts < ?", (self.clock()-90*86400,))
-            self.db.execute("""INSERT INTO lessons VALUES(?,?,1,?) ON CONFLICT(build,key)
-                DO UPDATE SET hits=hits+1, ts=excluded.ts""", (self.identity(build), key, self.clock()))
-
-    def hints(self, build):
-        with self.lock:
-            rows = self.db.execute("""SELECT key FROM lessons WHERE build=? AND ts>=?
-                ORDER BY hits DESC, ts DESC LIMIT 3""", (self.identity(build), self.clock()-90*86400)).fetchall()
-            return [HINTS[k][2] for k, in rows if k in HINTS]
-
-
-class Corrections:
-    """Match failed run -> relevant, successful edit -> passing rerun of the same script."""
-    def __init__(self):
-        self.pending = {}
-        self.fixed = {}
-
-    def observe(self, name, args, result, policy, build):
-        path = args.get("path")
-        if not isinstance(path, str) or not path.endswith(".py"):
-            return
-        if name == "run_file":
-            if result.get("ok") is True and not result.get("error"):
-                for key in self.fixed.pop(path, set()):
-                    policy.learn(build, key)
-                self.pending.pop(path, None)
-            else:
-                self.fixed.pop(path, None)
-                errors = str(result.get("error", "")) + "\n" + str(result.get("output", ""))
-                self.pending[path] = {k for k, (pattern, _, _) in HINTS.items() if re.search(pattern, errors)}
-        elif name in ("write_file", "replace_text") and result.get("path") == path and result.get("ok") is not False:
-            code = str(args.get("after", args.get("content", "")))
-            self.fixed[path] = {k for k in self.pending.get(path, ()) if re.search(HINTS[k][1], code)}

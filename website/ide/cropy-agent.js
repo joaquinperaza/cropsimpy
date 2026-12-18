@@ -16,6 +16,11 @@ revision from read_file for a complete rewrite. For new files omit the revision.
 Save an initial working version early. Use run_file on the saved script to verify it when
 appropriate. Fix errors in that same file and rerun. Never substitute a temporary cell or
 code in chat for a requested workspace edit. Only claim a save after its tool succeeded.
+When writing a loop over multiple simulations or an analysis with several stages, always show real
+progress in the IDE console with from tqdm import tqdm. Use one bar, a short description in the
+user's language and a total when known. Count actual completed simulations or stages. For nested
+loops update one outer bar, never print a line per iteration. Keep results separate from progress.
+The IDE includes tqdm. Do not install it or use tqdm.notebook. Skip bars for a single quick operation.
 For a new analysis, investigate before coding. Use list_files to discover the user's data,
 then use the SDK for the actual version in this IDE. When available, search concepts
 with search_sdk and check imports, arguments, fields and return types with inspect_sdk.

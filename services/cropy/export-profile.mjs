@@ -1,5 +1,10 @@
 // Generate the service's trusted instructions and schemas from this checkout.
 // No user files, provider credentials or requests enter this build step.
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { agent as agentRules, agentInstructions, declaration } from "../../website/ide/cropy-agent.js";
 import { createCropyMcp } from "../../website/ide/cropy-mcp.js";
 import { chat, instructions } from "../../website/ide/gemini.js";
@@ -68,7 +73,25 @@ function sdkFiles(initial) {
   return { read_file, write_file };
 }
 
+// Publish only API metadata from the same source as the IDE. Browser-supplied
+// excerpts, examples and user files cannot add facts to the shared vocabulary.
+function sdkCatalog() {
+  const dir = mkdtempSync(join(tmpdir(), "cropy-reference-"));
+  try {
+    const builder = fileURLToPath(new URL("../../website/build_reference.py", import.meta.url));
+    const python = process.env.PYTHON || (process.platform === "win32" ? "python" : "python3");
+    const reference = execFileSync(python, ["-B", builder, dir], { encoding: "utf8" }).trim();
+    const { entries, version } = JSON.parse(readFileSync(join(dir, reference), "utf8"));
+    const items = entries.filter(e => e.signature && e.text.startsWith("from cropsimpy"))
+      .map(e => [e.name, e.signature, e.text.split("\n")[0], e.fields ?? {}]);
+    return { reference, version, items };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 process.stdout.write(JSON.stringify({
+  catalog: sdkCatalog(),
   chat: rules(false), agent: rules(true), initial: catalog(true), tools: catalog(false),
   sdk: { agent: rules(true, true), initial: sdkFiles(true), tools: sdkFiles(false) },
 }) + "\n");

@@ -44,6 +44,18 @@ acceleration.ENABLED and fortran.single is acceleration.native.single and (
 );
 console.log(`PASS Pyodide accelerator: ${wasmWheel}`);
 
+// Cropy scripts cannot rely on a prior interactive install or an external package URL.
+assert.ok(session.runtime.packages.includes("tqdm"));
+assert.doesNotMatch(session.pyodide.lockfile.packages.tqdm.file_name, /:\/\//);
+await session.run({
+  id: 0, filename: "progress.py", cwd: "workspace", files: {}, agent: true,
+  code: "from tqdm import tqdm\nassert sum(tqdm(range(4))) == 6",
+});
+const progress = outputs.filter(m => m.type === "output" && m.stream === "stderr").map(m => m.text).join("");
+assert.match(progress, /100%/);
+assert.doesNotMatch(progress, /TqdmMonitorWarning/);
+console.log("PASS Web IDE agent progress without a package install");
+
 /* The examples in the docstrings, read from the installed package. */
 const fromDocstrings = JSON.parse(
   session.pyodide.runPython(`

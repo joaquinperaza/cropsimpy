@@ -150,7 +150,7 @@ export class Session {
     }
   }
 
-  async #loadPackages(code) {
+  async #loadPackages(code, pins) {
     const pyodide = this.pyodide;
     // The imports load only the packages this site serves. Pyodide's other packages (whose file
     // names are full addresses, see fetch_packages.mjs) come only with `%pip install`.
@@ -166,7 +166,7 @@ export class Session {
     );
     const extra = [...imported].flatMap((name) => ALSO_NEEDS[name] ?? []);
     const lines = [...imported, ...extra]
-      .filter((name) => this.served.has(name))
+      .filter((name) => this.served.has(name) && !pins.has(name))
       .map((name) => `import ${name}`)
       .join("\n");
     await pyodide.loadPackagesFromImports(lines, {
@@ -177,6 +177,17 @@ export class Session {
       },
       errorCallback: () => {},
     });
+    if (imported.has("tqdm") && pyodide.loadedPackages.tqdm && !this.progressReady) {
+      // Pyodide has no background threads. Keep tqdm's normal per-iteration updates.
+      const cwd = pyodide.FS.cwd();
+      try {
+        pyodide.FS.chdir(SUPPORT); // Never import a workspace module during setup.
+        pyodide.runPython("__import__('tqdm').tqdm.monitor_interval = 0");
+        this.progressReady = true;
+      } finally {
+        pyodide.FS.chdir(cwd);
+      }
+    }
   }
 
   /**
@@ -216,7 +227,7 @@ export class Session {
     if (pip.found) {
       await pyodide.loadPackage("micropip", { messageCallback: () => {} });
     }
-    await this.#loadPackages(code);
+    await this.#loadPackages(code, pip.pins);
     if (fresh || this.namespace === null) {
       this.namespace?.destroy();
       this.namespace = pyodide.toPy({ __name__: "__main__" });
@@ -367,6 +378,7 @@ const PIP_LINE = /^([ \t]*)[%!]pip[ \t]+install\b(.*)$/gm;
 
 export function pipCommands(code) {
   let found = false;
+  const pins = new Set();
   const converted = code.replace(PIP_LINE, (_, indent, rest) => {
     found = true;
     const requirements = rest
@@ -374,9 +386,14 @@ export function pipCommands(code) {
       .split(/\s+/)
       .map((word) => word.replace(/^["']|["']$/g, ""))
       .filter((word) => word && !word.startsWith("-"));
+    // A bundled wheel loaded ahead of a version pin would mask that request in micropip.
+    for (const requirement of requirements) {
+      const match = /^([A-Za-z0-9_.-]+)[=<>!~]/.exec(requirement);
+      if (match) pins.add(match[1].toLowerCase());
+    }
     return `${indent}await __import__("webrun").pip_install(${JSON.stringify(requirements)})`;
   });
-  return { code: converted, found };
+  return { code: converted, found, pins };
 }
 
 function removeTree(FS, path) {

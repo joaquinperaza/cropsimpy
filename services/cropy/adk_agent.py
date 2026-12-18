@@ -154,8 +154,11 @@ async def run_step(transport, model, body):
     # dispatch only. The existing private Turn owns expiry, replay and quotas.
     pending = {}
     tools = [WorkspaceTool(t["function"], pending) for t in body.get("tools", ())]
+    body = dict(body)
+    repairs = body.pop("_repairs", None)  # Never pass private memory handles to the transport.
     llm = PrivateModel(model=model, transport=transport, body=body)
-    agent = LlmAgent(name="Cropy", model=llm, static_instruction=body["messages"][0]["content"], tools=tools)
+    agent = LlmAgent(name="Cropy", model=llm, static_instruction=body["messages"][0]["content"],
+                     tools=tools, before_model_callback=repairs.before_model if repairs else None)
     service = InMemorySessionService()
     session = await service.create_session(app_name=APP, user_id=USER)
     history = list(transcript(body["messages"][1:]))
@@ -165,7 +168,8 @@ async def run_step(transport, model, body):
         if calls := event.get_function_calls():
             event.long_running_tool_ids = {c.id for c in calls}
         await service.append_event(session=session, event=event)
-    runner = Runner(app_name=APP, agent=agent, session_service=service)
+    runner = Runner(app_name=APP, agent=agent, session_service=service,
+                    memory_service=repairs.service if repairs else None)
     requested = []
     try:
         async for event in runner.run_async(user_id=USER, session_id=session.id, new_message=history[-1],

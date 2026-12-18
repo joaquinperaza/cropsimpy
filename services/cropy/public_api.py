@@ -261,7 +261,10 @@ async def main():
     import uvicorn
     os.umask(0o077)
     profile = json.loads(Path("cropy-profile.json").read_text())
-    gateway = Gateway(configured_provider(), Policy("/data/cropy.sqlite3"), profile, public=True)
+    from sdk_memory import SdkMemory
+    policy = Policy("/data/cropy.sqlite3")
+    profile["memory"] = SdkMemory(policy, profile.pop("catalog"))
+    gateway = Gateway(configured_provider(), policy, profile, public=True)
     app = App(gateway, Sessions(bytes.fromhex((KEYS/"signing").read_text().strip())))
     server = uvicorn.Server(uvicorn.Config(
         app, host="0.0.0.0", port=8080, http="h11", ws="none", lifespan="off",

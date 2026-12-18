@@ -15,7 +15,7 @@ ARG CODEMIRROR_VERSION=5.65.21
 ARG MONACO_VERSION=0.58.0
 # Python packages the browser can import, besides the standard library and cropsimpy. Each is
 # downloaded only when the code imports it.
-ARG PYTHON_PACKAGES="numpy pandas matplotlib scipy jedi micropip"
+ARG PYTHON_PACKAGES="numpy pandas matplotlib scipy jedi micropip tqdm"
 
 # 1. Match the runtime's CPython headers, Emscripten release and wheel ABI. Update
 #    these pins together with PYODIDE_VERSION. No target Python runs during compilation.
@@ -137,7 +137,7 @@ RUN printf "%s\n" \
         "" \
         "pyodide/     Pyodide ${PYODIDE_VERSION}, Mozilla Public License 2.0, https://github.com/pyodide/pyodide," \
         "             with packages from its distribution, each under its own license" \
-        "             (numpy, pandas, matplotlib, scipy, jedi and their dependencies)" \
+        "             (numpy, pandas, matplotlib, scipy, jedi, micropip, tqdm and their dependencies)" \
         "monaco/      Monaco Editor ${MONACO_VERSION}, MIT License (see monaco/LICENSE), https://github.com/microsoft/monaco-editor" \
         "codemirror/  CodeMirror ${CODEMIRROR_VERSION}, MIT License (see codemirror/LICENSE), https://codemirror.net/5/" \
         "files/       Example inputs from DSSAT, https://github.com/DSSAT/dssat-csm-os and https://github.com/DSSAT/dssat-csm-data" \
