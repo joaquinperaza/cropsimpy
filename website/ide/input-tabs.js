@@ -147,8 +147,8 @@ export function inputTabs({ workspace, python, active, tabs, activate, openFile,
   function home() {
     return gallery({ workspace, upload,
       open: (path) => attempt(() => open(openFile(path))),
-      create: (kind, crop) => attempt(async () => {
-        const path = await newInput({ kind, crop, workspace, python, ask });
+      create: (kind, crop, extension) => attempt(async () => {
+        const path = await newInput({ kind, crop, extension, workspace, python, ask });
         if (path) await open(openFile(path));
       }),
     });
