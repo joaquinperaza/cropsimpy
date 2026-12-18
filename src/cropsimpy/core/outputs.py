@@ -327,7 +327,12 @@ for _name, _attribute, _rule in (
     (
         "ETPhot.OUT",
         "etphot",
-        lambda land: land.crop_code in CRGRO_CROPS and land.switches.idetc == "Y",
+        # SPAM calls ETPHOT, which calls OPETPHOT, only for the leaf photosynthesis.
+        lambda land: (
+            land.crop_code in CRGRO_CROPS
+            and land.switches.idetc == "Y"
+            and getattr(land, "etphot", None) is not None
+        ),
     ),
     ("Pest.OUT", "pest", lambda land: land.iswdis == "Y" and land.switches.idetd == "Y"),
     ("FreshWt.OUT", "fresh_weight", _freshwt_written),

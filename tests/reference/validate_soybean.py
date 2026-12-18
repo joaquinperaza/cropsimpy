@@ -150,7 +150,12 @@ class Inputs:
     def soil(self, code):
         return Soil.from_sol(self.profiles[code], code)
 
-    def weather(self, station, year):
+    def weather(self, station, year, last=None):
+        """The weather of a station from a year on: its file and that of the next year.
+
+        ``last`` is the year of the last reported harvest, for a crop that stays in the field
+        more than two years (brachiaria): DSSAT opens the file of each following year.
+        """
         root = self.data / "Weather"
         path = root / f"{station}.WTH"
         if path.is_file():
@@ -169,7 +174,8 @@ class Inputs:
                         break
                     more.append(later)
             return Weather.from_wth(path, *more)
-        paths = [root / f"{station}{y % 100:02d}01.WTH" for y in (year, year + 1)]
+        years = range(year, max(year + 1, last or 0) + 1)
+        paths = [root / f"{station}{y % 100:02d}01.WTH" for y in years]
         return Weather.from_wth(paths[0], *[p for p in paths[1:] if p.is_file()])
 
     def genotype(self, code):
@@ -188,6 +194,12 @@ class Inputs:
                     read_filea(path) if key == "observed" else read_observed_text(path)
                 )
 
+    def last_year(self, experiment, trt):
+        """The year of the last reported harvest of a treatment, if it has harvest dates."""
+        harvest = experiment.harvest(trt.mh)
+        years = [e.hdate.year for e in harvest.events if e.hdate] if harvest else []
+        return max(years, default=None)
+
     def run(self, experiment, number):
         trt = experiment.treatment(number)
         field = experiment.field(trt.fl)
@@ -196,7 +208,7 @@ class Inputs:
             date = experiment.planting(trt.mp).pdate
         cultivar, ecotype = self.genotype(experiment.cultivar(trt.cu).ingeno)
         options = dict(
-            weather=self.weather(field.wsta, date.year),
+            weather=self.weather(field.wsta, date.year, self.last_year(experiment, trt)),
             soil=self.soil(field.id_soil),
             cultivar=cultivar,
             ecotype=ecotype,

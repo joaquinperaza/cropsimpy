@@ -3,6 +3,7 @@
 from typing import TYPE_CHECKING
 
 from cropsimpy.core.fortran import NL, single
+from cropsimpy.core.messages import current_log
 from cropsimpy.crops.plantp import PPlant, RootSoilVol
 
 from .state import State
@@ -20,12 +21,27 @@ class PCgro:
         self.rootsoilvol = setup.rootsoilvol or RootSoilVol()
         self.op = setup.plantp_outputs
         self.senesce_p = [0.0] * (NL + 1)
+        # PLANT initializes the season of the crop after the soil modules: the notes of
+        # RootSoilVol and P_PLANT come after theirs in INFO.OUT (`season_notes`), though the
+        # crop is created before the soil starts its season here.
+        log = current_log()
+        first = len(log.messages) if log is not None else 0
         # IPGROW converts row spacing to metres. RootSoilVol reads centimetres.
         self.rootsoilvol.seasinit(s.iswpho, s.pltpop, s.pltpop, s.rowspc * 100.0, setup.species)
         self._inputs(s)
         self.pp.seasinit(s.iswpho, s.crop, setup.species)
+        self._notes = log.messages[first:] if log is not None else []
+        if log is not None:
+            del log.messages[first:]
         if self.op is not None:
             self.op.seasinit(self.pp)
+
+    def season_notes(self) -> None:
+        """Write the notes of the season initialization, where PLANT's ``SEASINIT`` is."""
+        log = current_log()
+        if log is not None:
+            log.messages.extend(self._notes)
+        self._notes = []
 
     def _inputs(self, s: State) -> None:
         pp = self.pp

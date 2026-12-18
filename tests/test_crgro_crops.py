@@ -6,8 +6,9 @@ precision DSSAT printed: the 25 numeric reports of ``validate_soybean`` (with ``
 for the crops sold fresh) and, line by line, ``OVERVIEW.OUT``, ``RunList.OUT``, ``OUTPUT.LST``,
 the warnings and notes, the management events and the four detailed balances.
 
-The experiments with pests or diseases (``DISES = Y``) wait for the coupling of the pest module
-with these crops: until then they stop with ``NotImplementedError``, which is tested too.
+The experiments that simulate pests or diseases (``DISES = Y``: seven of brachiaria and eight
+of peanut) run with the pest coefficient files distributed with cropsimpy, and their
+``Pest.OUT`` is one of the numeric reports.
 """
 
 import re
@@ -25,7 +26,6 @@ from reference.validate_soybean import Inputs, difference, open_reports, validat
 from cropsimpy.core.outputs import OUTPUT_FILES
 from cropsimpy.core.session import Session
 from cropsimpy.io.out import read_balance_report, read_messages, read_mgmtevent
-from cropsimpy.management import Experiment
 
 CASES = DATA / "crgro"
 DRIVERS = INPUTS / "crgro"
@@ -40,6 +40,7 @@ CROPS = {
     "BC": (6, 18, 1_669_608, 2_860),
     "BG": (2, 8, 501_688, 1_281),
     "BN": (6, 65, 2_337_790, 10_361),
+    "BR": (7, 28, 11_614_456, 3_967),
     "CB": (4, 33, 246_442, 3_380),
     "CH": (6, 60, 1_866_174, 9_594),
     "CI": (3, 9, 628_419, 1_399),
@@ -51,7 +52,7 @@ CROPS = {
     "GY": (5, 39, 2_062_980, 6_109),
     "HM": (4, 15, 1_616_671, 2_354),
     "LT": (10, 92, 12_198_955, 13_980),
-    "PN": (13, 59, 3_334_248, 9_239),
+    "PN": (21, 111, 5_928_776, 17_052),
     "PP": (2, 3, 274_232, 472),
     "PR": (1, 5, 285_025, 724),
     "QU": (2, 16, 594_456, 2_322),
@@ -61,14 +62,6 @@ CROPS = {
     "TM": (10, 10, 203_076, 1_172),
     "VB": (3, 12, 911_330, 1_739),
 }
-# The experiments with a treatment that simulates pests or diseases (DISES = Y)
-WAITING_FOR_PESTS = {
-    "BR": ("CBAN8401", "CCCA8001", "CCCA8091", "CCQU7901", "CCYU8101", "CNCH8201", "SAUR9001"),
-    "PN": (
-        "GHNY9701", "GHNY9801", "GHWA0205", "GHWA0305", "UFGA7602", "UFGA8601", "UFGA8602",
-        "UFGA8701",
-    ),
-}  # fmt: skip
 
 
 class Recording(Inputs):
@@ -166,8 +159,7 @@ def comparison(request, tmp_path_factory):
     """Run a crop once: the numeric comparison of `validate` and that of the text reports."""
     crop = request.param
     folder = CASES / crop
-    waiting = WAITING_FOR_PESTS.get(crop, ())
-    names = sorted(p.stem for p in folder.glob(f"*/*.{crop}X") if p.stem not in waiting)
+    names = sorted(p.stem for p in folder.glob(f"*/*.{crop}X"))
     out = tmp_path_factory.mktemp(f"crgro-{crop}")
     with ZipFile(folder / "supplemental.zip") as archive:
         archive.extractall(out / "supplemental")
@@ -201,16 +193,3 @@ def test_every_text_report_agrees_with_dssat(comparison):
     crop, _, _, _, recording = comparison
     assert not recording.differences, recording.differences[:5]
     assert recording.counts["overview"] == CROPS[crop][3]
-
-
-@pytest.mark.parametrize(
-    "crop,name", [(crop, name) for crop, names in WAITING_FOR_PESTS.items() for name in names]
-)
-def test_experiments_with_pests_stop_until_the_pest_module_is_coupled(crop, name):
-    filex = CASES / crop / name / f"{name}.{crop}X"
-    experiment = Experiment.from_filex(filex)
-    inputs = Inputs(DRIVERS, INPUTS, crop)
-    inputs.start_experiment(filex)
-    with pytest.raises(NotImplementedError, match="pests and diseases"):
-        for treatment in experiment.treatments:
-            inputs.run(experiment, treatment.n)

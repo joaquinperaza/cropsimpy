@@ -22,7 +22,11 @@ cropsimpy contains code translated from DSSAT-CSM v4.8.6.4 (each module names
 its Fortran source files in its docstring) and these files copied from it:
 
     src/cropsimpy/data/CO2048.WDA, FERCH048.SDA, RESCH048.SDA, SOMFR048.SDA,
-        SOMFX048.SDA, TILOP048.SDA, SBGRO048.PST, MZCER048.PST
+        SOMFX048.SDA, TILOP048.SDA, MZCER048.PST and the pest coefficient files of
+        CROPGRO: BGGRO048.PST, BHGRO048.PST, BNGRO048.PST, BRGRO048.PST, CHGRO048.PST,
+        CIGRO048.PST, COGRO048.PST, CPGRO048.PST, FBGRO048.PST, GBGRO048.PST,
+        GYGRO048.PST, LTGRO048.PST, PNGRO048.PST, PPGRO048.PST, QUGRO048.PST,
+        SBGRO048.PST, TMGRO048.PST, VBGRO048.PST
     tests/data/inputs/WHCER048.CUL, WHCER048.ECO, WHCER048.SPE
     tests/data/inputs/BACER048.CUL, BACER048.ECO, BACER048.SPE
     tests/data/inputs/SBGRO048.CUL, SBGRO048.ECO, SBGRO048.SPE

@@ -525,6 +525,8 @@ class Plant:
             self.rlv = state.rlv
         elif self.crgro is not None:
             self._crgro_canopy()
+            if self.crgro.phosphorus is not None:
+                self.crgro.phosphorus.season_notes()
 
     def _crgro_canopy(self) -> None:
         """Transfer the canopy and root properties shared with SPAM and the soil."""

@@ -23,11 +23,11 @@ python -m pip install cropsimpy==0.0.5
 ## Status
 
 **Early development.** The package supports wheat, barley, maize and the crops of CROPGRO:
-soybean, canola and 24 more (peanut, dry bean, chickpea, lentil, sunflower, cotton, tomato...).
+soybean, canola and 25 more (peanut, dry bean, chickpea, lentil, sunflower, cotton, tomato...).
 
 CROPGRO runs all [189 soybean treatments](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#soybean-seasons),
 [14 canola treatments](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#canola-seasons) and
-[641 treatments of 24 other crops](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#the-other-cropgro-crops-crgro-teststest_crgro_cropspy) from the original DSSAT inputs.
+[721 treatments of 25 other crops](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#the-other-cropgro-crops-crgro-teststest_crgro_cropspy) from the original DSSAT inputs.
 
 - Reading DSSAT's files into Python objects: experiments (FileX), weather (`.WTH`), climate
   (`.CLI`), soils (`.SOL`), genotypes (`.CUL`, `.ECO`, `.SPE`) and daily outputs (`PlantGro.OUT`
@@ -136,7 +136,9 @@ CROPGRO runs all [189 soybean treatments](https://github.com/joaquinperaza/crops
 - **Pests and diseases** (`DISES = Y`): DSSAT's generic pest module (`cropsimpy.crops.pest`),
   in CROPGRO and in CERES-Maize. The levels of the pests are the columns of the experiment's
   FileT, and what each pest damages comes from the pest coefficient file of the crop model
-  (`SBGRO048.PST`, `MZCER048.PST`, or a file of that name beside the experiment). All four
+  (`SBGRO048.PST`, `PNGRO048.PST`, `MZCER048.PST`...: cropsimpy ships the file of every
+  CROPGRO crop for which DSSAT-CSM has one, and takes first a file of that name beside the
+  experiment). All four
   damage types (absolute and percentage daily rates, observed cumulative damage, and rates
   with preference and competition) act on every coupling point of DSSAT: leaf area and mass,
   diseased leaf area, stem, root mass and length, the seeds and shells of each cohort by size
@@ -147,22 +149,26 @@ CROPGRO runs all [189 soybean treatments](https://github.com/joaquinperaza/crops
   runs agree with DSSAT-CSM at the printed precision, as do a seasonal run, two sequences
   and a run with phosphorus. Where DSSAT-CSM itself stops (damage to the shell mass of a
   cohort without shells, a pest with too many coupling points), cropsimpy raises the error
-  on the same day. A CROPGRO crop has pests as soon as its pest file exists; DSSAT has none
-  for canola and stops, and so does cropsimpy. CERES-Wheat and Barley take the option and,
-  as in DSSAT-CSM, simulate no damage; a fallow reads the FileT and nothing else.
+  on the same day. The example experiments of DSSAT-CSM with pests run unmodified: besides
+  those of soybean and maize, eight of peanut (defoliation and diseased leaf area, two of them
+  with phosphorus) and seven of brachiaria (mowing), 80 treatments whose `Pest.OUT` agrees
+  too. DSSAT-CSM has no pest file for canola and some other CROPGRO crops (sunflower, cabbage,
+  flax...) and stops when their pests are asked for, and so
+  does cropsimpy. CERES-Wheat and Barley take the option and, as in DSSAT-CSM, simulate no
+  damage; a fallow reads the FileT and nothing else.
 
-- **The other CROPGRO crops**: amaranth, carinata, bambara groundnut, dry bean, cabbage,
-  chickpea, chia, cotton, cowpea, faba bean, flax, green bean, guar, hemp, lentil, peanut,
-  pigeon pea, bell pepper, quinoa, safflower, strawberry, sunflower, tomato and velvet bean,
-  each from its species, ecotype and cultivar files as DSSAT reads them. All 641 treatments
-  of their 109 example experiments without pests agree with DSSAT-CSM at the printed
-  precision in every numeric report (39,192,861 fields) and, line by line, in the overview,
-  the messages, the management events and the balances. That includes the fresh weight of
+- **The other CROPGRO crops**: amaranth, carinata, bambara groundnut, dry bean, brachiaria,
+  cabbage, chickpea, chia, cotton, cowpea, faba bean, flax, green bean, guar, hemp, lentil,
+  peanut, pigeon pea, bell pepper, quinoa, safflower, strawberry, sunflower, tomato and
+  velvet bean, each from its species, ecotype and cultivar files as DSSAT reads them. All 721
+  treatments of their 124 example experiments agree with DSSAT-CSM at the printed precision
+  in every numeric report (53,401,845 fields) and, line by line, in the overview, the
+  messages, the management events and the balances. That includes the fresh weight of
   tomato, bell pepper, strawberry and green bean with its multiple harvests (`FreshWt.OUT`),
-  the lint of cotton, crops that start at emergence or as transplants, pod detachment and
-  the phosphorus of peanut ([validation notes](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#the-other-cropgro-crops-crgro-teststest_crgro_cropspy)).
-  Brachiaria runs on CROPGRO when the experiment asks for it. Its seven experiments and
-  eight of peanut (80 treatments) simulate pests and wait for the pest module.
+  the lint of cotton, crops that start at emergence or as transplants, pod detachment, the
+  phosphorus of peanut and the pests of peanut and brachiaria ([validation notes](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#the-other-cropgro-crops-crgro-teststest_crgro_cropspy)).
+  Brachiaria runs on CROPGRO when the experiment asks for it, for up to four years with its
+  mowing dates.
 
 CERES-Rice, CROPSIM-CSCRP, IXIM, sweet corn, NWheat, the FORAGE model (bahia, alfalfa and
 the brachiaria experiments that name it), the phosphorus of crops that DSSAT-CSM has not

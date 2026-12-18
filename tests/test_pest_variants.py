@@ -256,10 +256,13 @@ def test_pest_file_of_a_crop_model():
     # which it runs.
     assert pest_file("SB", "CRGRO", SOYBEAN / "stops") == SOYBEAN / "stops" / "SBGRO048.PST"
     assert pest_file("SB", "CRGRO", SOYBEAN / "standard_1").parent != SOYBEAN / "standard_1"
-    # DSSAT-CSM has a file for peanut, which cropsimpy does not distribute yet, and none for
-    # canola.
-    with pytest.raises(NotImplementedError, match="PNGRO048.PST"):
-        pest_file("PN", "CRGRO")
+    # cropsimpy distributes the pest files of the CROPGRO crops (peanut, brachiaria...), not
+    # yet those of the crop models that it has not ported (sugar beet on CERES); DSSAT-CSM
+    # has none for canola.
+    assert pest_file("PN", "CRGRO").name == "PNGRO048.PST"
+    assert pest_file("BR", "CRGRO").name == "BRGRO048.PST"
+    with pytest.raises(NotImplementedError, match="BSCER048.PST"):
+        pest_file("BS", "BSCER")
     with pytest.raises(ValueError, match="CNGRO048.PST"):
         pest_file("CN", "CRGRO")
 

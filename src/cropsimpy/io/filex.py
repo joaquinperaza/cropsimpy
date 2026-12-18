@@ -301,6 +301,15 @@ def _add(experiment: Experiment, section: str, cells: dict[str, str]) -> None:
             # Summary.OUT (cropsimpy.crops.summary.SiteData). Not a field: not in the JSON.
             texts = {name: cells[name] for name in ("xcrd", "ycrd", "elev") if name in cells}
             record.__dict__.setdefault("_text", {}).update(texts)
+            if "slas" in cells:
+                # IPFLD reads the second line of a field with its FORMAT 80, which ends with
+                # the field history (1X,A5,I6): on a line without those columns, or with
+                # blanks in them, the code is blank and the duration zero years, not missing
+                # (SAUR9001.BRX). CENTURY then looks for a blank history and says so.
+                if not cells.get("flhst"):
+                    record.flhst = ""
+                if not cells.get("fhdur"):
+                    record.fhdur = 0
 
 
 def _add_general(experiment: Experiment, line: str, columns: list[tuple[str, int | None]]) -> None:

@@ -11,6 +11,7 @@ from collections.abc import Sequence
 
 from cropsimpy.core.fortran import as_written
 from cropsimpy.core.fortran import single as f32
+from cropsimpy.crops.crgro._power import pow_real
 from cropsimpy.crops.genotype import Cultivar, Species
 from cropsimpy.soil.soildyn import SoilProp
 from cropsimpy.spam.etphr import CanopyHour, LeafParameters, canopg
@@ -22,6 +23,29 @@ from cropsimpy.weather.weathr import TS, WeatherVars
 MOL_PER_HOUR = f32(0.0036)
 MOL_PER_HOUR_PERCENT = f32(0.000036)
 MG_PER_UMOL_CO2 = f32(0.044)
+
+
+def _betamx(pdla: float, betals: float) -> float:
+    """Return the effect of the diseased leaf area on LFMAX and QEFF (``BETAMX`` of PGLFEQ).
+
+    ``BETAMX = (1.0-PDLA/100.)**BETALS`` is a REAL power with a REAL exponent: the compiled
+    DSSAT-CSM calls ``powf``, whose result is not always the power in double precision
+    rounded to REAL (`cropsimpy.crops.crgro._power`).
+    """
+    base = f32(1.0 - f32(f32(pdla) / 100.0))
+    betals = f32(betals)
+    if betals == 0.0 or base == 1.0:
+        return 1.0
+    if base < 0.0:
+        if betals != int(betals):
+            raise FloatingPointError(
+                f"a diseased leaf area of {pdla} % (PDLA) gives a negative number to a "
+                "fractional power (BETAMX of PGLFEQ): DSSAT-CSM stops with a floating point "
+                "exception"
+            )
+        power = pow_real(-base, betals)
+        return -power if int(betals) % 2 else power
+    return pow_real(base, betals)
 
 
 def pgind(palbw: float, dul: Sequence[float], sw: Sequence[float]) -> float:
@@ -119,7 +143,7 @@ class ETPhot:
         else:
             betn = 0.0
         palb = pgind(self.palbw, self.soilprop.dul, sw)
-        betamx = f32(f32(1.0 - f32(f32(pdla) / 100.0)) ** f32(betals))
+        betamx = _betamx(pdla, betals)
         daypar = dyabsp = dyintp = pgday = 0.0
         tincr = 24.0 / TS
         for h in range(1, TS + 1):

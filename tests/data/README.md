@@ -83,7 +83,7 @@ napier grass and pea have neither, and every bahia experiment and two of brachia
 FORAGE model (`SMODEL` PRFRM), which is another model. `crgro/<crop>/` holds, for each of the
 124 experiments that DSSAT runs with CROPGRO, its FileX, FileA and FileT as distributed and
 DSSAT's `Summary.OUT`; `reports.zip` and `supplemental.zip` hold the other outputs of the same
-runs. `inputs/crgro/Weather` has the 157 weather files and `inputs/crgro/Soil` the soil profiles
+runs. `inputs/crgro/Weather` has the 165 weather files and `inputs/crgro/Soil` the soil profiles
 they use (each profile as it is in its file of the data repository, under the name of that
 file); the genotype files are in `inputs/`.
 
@@ -93,6 +93,7 @@ file); the genotype files are in `inputs/`.
 | BC carinata | 6 | 18 | 1,669,608 | 2,860 |
 | BG bambara groundnut | 2 | 8 | 501,688 | 1,281 |
 | BN dry bean | 6 | 65 | 2,337,790 | 10,361 |
+| BR brachiaria | 7 | 28 | 11,614,456 | 3,967 |
 | CB cabbage | 4 | 33 | 246,442 | 3,380 |
 | CH chickpea | 6 | 60 | 1,866,174 | 9,594 |
 | CI chia | 3 | 9 | 628,419 | 1,399 |
@@ -104,7 +105,7 @@ file); the genotype files are in `inputs/`.
 | GY guar | 5 | 39 | 2,062,980 | 6,109 |
 | HM hemp | 4 | 15 | 1,616,671 | 2,354 |
 | LT lentil | 10 | 92 | 12,198,955 | 13,980 |
-| PN peanut | 13 | 59 | 3,334,248 | 9,239 |
+| PN peanut | 21 | 111 | 5,928,776 | 17,052 |
 | PP pigeon pea | 2 | 3 | 274,232 | 472 |
 | PR bell pepper | 1 | 5 | 285,025 | 724 |
 | QU quinoa | 2 | 16 | 594,456 | 2,322 |
@@ -113,27 +114,39 @@ file); the genotype files are in `inputs/`.
 | SU sunflower | 9 | 117 | 7,498,307 | 18,353 |
 | TM tomato | 10 | 10 | 203,076 | 1,172 |
 | VB velvet bean | 3 | 12 | 911,330 | 1,739 |
-| Total | 109 | 641 | 39,192,861 | 96,816 |
+| Total | 124 | 721 | 53,401,845 | 108,596 |
 
-`tests/test_crgro_crops.py` runs every treatment of those 109 experiments, one session per
+`tests/test_crgro_crops.py` runs every treatment of those 124 experiments, one session per
 experiment in the order of its file (mode A), from the inputs of the checkout alone, and
 requires every value to agree with DSSAT at the precision DSSAT printed: the numeric reports
 of `validate_soybean.py` (`Summary.OUT`, `PlantGro.OUT`, `PlantN.OUT`, `PlantC.OUT`,
 `Evaluate.OUT`, the soil, weather and gas reports and the balance summaries, with
-`FreshWt.OUT` for tomato, bell pepper, strawberry and green bean), and line by line
+`FreshWt.OUT` for tomato, bell pepper, strawberry and green bean and `Pest.OUT` for the
+experiments with pests), and line by line
 `OVERVIEW.OUT`, `RunList.OUT`, `OUTPUT.LST`, the messages of `WARNING.OUT` and `INFO.OUT`, the
 events of `MgmtEvent.OUT` and the four detailed balances. No difference is tolerated or
 listed. A value that DSSAT printed as asterisks (a canopy temperature below -10 in
 `PlantC.OUT` of WASP0201.LTX) must not fit its field in cropsimpy either.
 
-Fifteen experiments wait for the coupling of the pest module with these crops: the seven
-brachiaria experiments of CROPGRO (28 treatments) and eight of peanut (GHNY9701, GHNY9801,
-GHWA0205, GHWA0305, UFGA7602, UFGA8601, UFGA8602 and UFGA8701, 52 treatments) simulate pests
-or diseases (`DISES = Y`) in at least one treatment, and a treatment without them follows one
-with them in the same session. Their inputs and DSSAT outputs are stored with the others;
-until the coupling they stop with `NotImplementedError`, which the tests check. GHWA0205 and
-GHWA0305 also simulate phosphorus, which CROPGRO takes for peanut, tomato and green bean as
-`IPSIM` does.
+Fifteen experiments simulate pests or diseases (`DISES = Y`) in at least one treatment, with
+the generic pest module (`cropsimpy.crops.pest`) and the pest coefficient file of the crop
+(`BRGRO048.PST`, `PNGRO048.PST`, distributed with cropsimpy as DSSAT distributes them): the
+seven brachiaria experiments of CROPGRO (28 treatments, 11,614,456 fields, of which 652,440
+of `Pest.OUT`) and eight of peanut (GHNY9701, GHNY9801, GHWA0205, GHWA0305, UFGA7602, UFGA8601,
+UFGA8602 and UFGA8701: 52 treatments, 2,594,528 fields, 185,580 of `Pest.OUT`). In several a
+treatment without pests follows one with them in the same session. The brachiaria experiments
+take their damage from the mowing dates of their FileT (`MOW`, damage type 3 on `TOPWT`) and
+stay up to four years in the field: the test gives them the weather file of every year up to
+their last harvest date. The peanut experiments have observed defoliation and diseased leaf
+area (`PCLA`, `PDLA`); GHWA0205 and GHWA0305 also simulate phosphorus, which CROPGRO takes for
+peanut, tomato and green bean as `IPSIM` does. All but UFGA8602 and the brachiaria use the
+leaf photosynthesis; those use the canopy photosynthesis (`PHOTO = C`).
+
+No other example of a CROPGRO crop in the DSSAT data repository asks for pests: besides these
+fifteen, `DISES = Y` is in UFGA7802.SBX and UFQU7902.SBX (soybean, among the 189 treatments),
+IUAF9902.MZX and IUAF9903.MZX (maize) and the three sugar beet experiments of the CERES-Beet
+model, which is not ported (the files of the `Sequence`, `Seasonal` and `YieldForecast`
+folders included).
 
 What the examples show of DSSAT-CSM, which cropsimpy reproduces:
 
@@ -163,6 +176,21 @@ What the examples show of DSSAT-CSM, which cropsimpy reproduces:
   (UFGA0602.TMX, the strawberry experiments).
 - The texture of a soil whose one-letter code is not in the first column of its field (`L`
   of TXVERNON01) is not taken: the overview shows -99.
+- The effect of the diseased leaf area on the leaf photosynthesis is a REAL power with a REAL
+  exponent, `(1.0-PDLA/100.)**BETALS` in `PGLFEQ`: the compiled DSSAT calls `powf`, whose
+  result is not always the power in double precision rounded to REAL (three units in the last
+  place of `PG` on day 248 of 2003 in GHWA0305 treatment 7, which showed in the lipid of the
+  seed, `GL%D`, on five days).
+- `ETPhot.OUT` exists only with the leaf photosynthesis: `OUTPUT.LST` of the experiments with
+  `PHOTO = C` does not list it.
+- A previous crop that is missing in the initial conditions (`PCR` -99) is the crop code `99`
+  for the soil organic matter (`IPSLIN` reads the last two characters of the column), which
+  the warnings on the N and P of the initial residues show (GHWA0205, GHWA0305).
+- The second line of a field without the columns of the field history (`FLHST`, `FHDUR`) gives
+  a blank history of zero years, not a missing one: CENTURY looks for it in `SOMFR048.SDA` and
+  notes that it is not there (SAUR9001.BRX).
+- The notes of the plant phosphorus (`RTSOLV`) come when the season of the crop starts, after
+  those of the soil modules.
 
 To regenerate the references, with `DATA` the absolute path of the DSSAT data checkout and
 `CSM` that of dssat-csm-os (tag v4.8.6.4), from the repository root:
@@ -211,7 +239,8 @@ python -m pytest -q tests/test_crgro_crops.py
 ```
 
 The two brachiaria experiments of the FORAGE model stop DSSAT in these folders (they need
-their `.MOW` file) and are left out. `python tests/reference/validate_soybean.py --crop PN
+their `.MOW` file) and are left out. `crgro_crops.py` copies the weather file of every year
+from the start of the simulation to the last reported harvest of each treatment. `python tests/reference/validate_soybean.py --crop PN
 --reference "$REFERENCE/PN" --data "$DATA" --genotypes "$CSM/Data/Genotype" --out report
 --strict` compares a crop from the uncompressed outputs and writes the first difference of
 every variable.
@@ -241,9 +270,9 @@ require every field to agree at the printed precision.
   number of days only within a year: cropsimpy raises `ValueError` where that difference
   would leave the arrays of the routine.
 - `phosphorus`: the two phosphorus experiments of peanut (Wa, Ghana) simulate pests in every
-  treatment, so the unmodified files wait for the pest module. With `DISES` changed from Y to
-  N in the two lines of their simulation controls, plant and soil phosphorus run for a crop
-  other than soybean.
+  treatment (the unmodified files are among the experiments of `crgro/PN`). With `DISES`
+  changed from Y to N in the two lines of their simulation controls, plant and soil
+  phosphorus run for a crop other than soybean without the pests.
 
 To regenerate them, after the commands of the section above (for each variant, edit the copy
 of the file as said, run the same `docker run`, then

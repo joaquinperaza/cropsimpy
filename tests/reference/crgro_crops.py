@@ -100,7 +100,8 @@ def collect(reference: Path, data: Path, genotype: Path, crops: list[str]) -> No
                 date = experiment.simulation_control(trt.sm).general.sdate
                 if date is None:
                     date = experiment.planting(trt.mp).pdate
-                weather = inputs.weather(field.wsta, date.year)
+                last = inputs.last_year(experiment, trt)
+                weather = inputs.weather(field.wsta, date.year, last)
                 for source in weather.sources:
                     path = Path(source.path)
                     shutil.copyfile(path, weather_out / path.name)
