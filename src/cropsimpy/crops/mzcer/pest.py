@@ -75,7 +75,7 @@ class MaizePest(Pest):
 
     def _take(self, s: State) -> None:
         a = self.a
-        a.yrdoy, a.das = s.yrdoy, s.das
+        a.yrdoy, a.das, a.yrplt = s.yrdoy, s.das, s.yrplt
         a.nlayr, a.dlayr, a.rlv = s.nlayr, s.dlayr, s.rlv
         a.arealf, a.sla, a.wtlf, a.topwt = s.arealf, s.sla, s.wtlf, s.topwt
         a.pgavl, a.rtwt, a.stmwt, a.sdwt = s.carbo, s.rtwto, s.stmwto, s.sdwt

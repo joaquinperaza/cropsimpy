@@ -18,7 +18,8 @@ simulation started two weeks before planting and a line of output every day. The
 experiment is ``IUAF9902.MZX`` as it is, with its seven treatments.
 
 It also writes the inputs of the other pest runs (`sessions`): the soybean pests with the
-canopy photosynthesis (``soybean/canopy``), over two seasons (``soybean/seasonal``) and in a
+canopy photosynthesis (``soybean/canopy``), with automatic planting (``soybean/autoplant``),
+over two seasons (``soybean/seasonal``) and in a
 sequence (``soybean/sequence``), and the maize pests in DSSAT's maize and fallow sequence
 (``maize/sequence``) and with phosphorus (``maize/phosphorus``), these three with their batch
 file.
@@ -509,6 +510,16 @@ def sessions(out: Path) -> None:
     photo = " 1 ME              M     M     E     R     S     {}     R"
     (folder / "UFGA7802.SBX").write_text(
         changed(filex, (photo.format("L"), photo.format("C"))), encoding="latin-1"
+    )
+    title = "UFGA7802SB pest variant standard_2"
+    (folder / "UFGA7802.SBT").write_text(file_t(title, 1978, 166, SOYBEAN["standard_2"][1], 7))
+
+    # Automatic planting, with the pests of `standard_2`
+    folder = out / "soybean" / "autoplant"
+    folder.mkdir(parents=True, exist_ok=True)
+    plant = " 1 MA              {}     R     R     R     M"
+    (folder / "UFGA7802.SBX").write_text(
+        changed(filex, (plant.format("R"), plant.format("A"))), encoding="latin-1"
     )
     title = "UFGA7802SB pest variant standard_2"
     (folder / "UFGA7802.SBT").write_text(file_t(title, 1978, 166, SOYBEAN["standard_2"][1], 7))

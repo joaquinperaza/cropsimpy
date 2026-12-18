@@ -499,7 +499,7 @@ class Pest:
         if self.pcn <= 0:
             return
         # Interpolate between pest damage factors to get today's pest level.
-        dap = max(0, timdif(self.yrplt, a.yrdoy))
+        dap = max(0, timdif(a.yrplt, a.yrdoy))
         try:
             self._lindm(dap)
             # Compute damage applied to each coupling point.
@@ -1453,7 +1453,7 @@ class Pest:
             "YEAR": year,
             "DOY": doy,
             "DAS": das,
-            "DAP": max(0, timdif(v.yrplt, yrdoy)),
+            "DAP": max(0, timdif(a.yrplt, yrdoy)),
             "DLA": nint(a.disla),
             "DLA%": v.dislap,
             "DLAI": v.laidot,

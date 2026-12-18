@@ -457,3 +457,20 @@ def test_maize_pests_in_a_sequence():
     assert b"IPPROG" not in gzip.decompress((folder / "WARNING.OUT.gz").read_bytes())
     assert not [m for result in results for m in result.messages if m.errkey == "IPPROG"]
     assert _compare_runs(folder, results[:1]) > 13000
+
+
+@pytest.mark.parametrize("treatment", [1, 5, 7])
+def test_automatic_planting_leaves_the_pests_out(treatment):
+    # The variant `standard_2` with PLANT = A. IPPROG counts the days after planting of the
+    # observations when the season starts, from a planting date that is not known yet: none
+    # of them is ever reached, and the seven treatments of DSSAT-CSM are one and the same.
+    folder = SOYBEAN / "autoplant"
+    result = simulate(**_soybean(treatment, folder / "UFGA7802.SBT"), run=treatment)
+    assert result.summary["PDAT"] == 1978159
+    assert [row["DAP"] for row in result.pest[:9]] == [0] * 8 + [1]
+    assert all(row["CLFM"] == row["CRTM"] == row["CASM"] == 0 for row in result.pest)
+    assert _compare(folder, treatment, result) > 4000
+    first = read_summary(_unpack(folder / "Summary.OUT.gz"), 0)
+    assert read_summary(_unpack(folder / "Summary.OUT.gz"), treatment - 1) == first | {
+        "TRNO": str(treatment)
+    }
