@@ -741,9 +741,12 @@ class Land:
             )
         # Pest and disease option (IPSIM): in capitals. Y calls the pest module; O asks
         # CERES-Maize for the damage of ozone, which the other crop models ignore.
+        # CERES-Wheat and Barley (CSCER) take Y and simulate no damage: CSCER.for ends with
+        # `cswdis = 'N'` and its call of Disease is commented out. Only OVERVIEW.OUT shows the
+        # option (PESTS :Y).
         iswdis = (options.dises or "N").upper()
-        if iswdis == "Y" and crop_code not in ("SB", "MZ"):
-            raise NotImplementedError("pests and diseases (DISES) require maize or soybean")
+        if iswdis == "Y" and crop_code not in ("SB", "MZ") and model != "CSCER":
+            raise NotImplementedError("pests and diseases (DISES): crop not linked yet")
 
         field_ = experiment.field(trt.fl)
         initial = experiment.initial_condition(trt.ic)
@@ -1988,7 +1991,8 @@ class Land:
         if not result.overview and files.overview:
             # The part of OVERVIEW.OUT that CSCER writes after the header of the run
             # (`Cscer.overview_lines`): until the overview of the run is assembled here.
-            result.overview = "\n".join(files.overview)
+            result.overview = "
+".join(files.overview)
 
     def _seasend(self, result: SimulationResult) -> None:
         plant = self.plant

@@ -132,7 +132,8 @@ CROPGRO runs all [189 soybean treatments](https://github.com/joaquinperaza/crops
 
 Other CROPGRO crops, CERES-Rice, CROPSIM-CSCRP, IXIM, sweet corn, NWheat,
 canola phosphorus, potassium and the hourly energy balance (`EVAPO = Z`) are still unsupported. Pest and
-disease options outside soybean and maize raise `NotImplementedError`.
+disease options outside soybean and maize raise `NotImplementedError`, except in wheat and
+barley: CERES-Wheat and Barley take them and, as in DSSAT-CSM, simulate no damage.
 
 <!-- --8<-- [end:status] -->
 ## Example
