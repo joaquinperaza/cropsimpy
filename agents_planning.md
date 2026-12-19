@@ -6,7 +6,7 @@
 > [`orchestration/dashboard.html`](orchestration/dashboard.html).
 > Read [`instructions.md`](instructions.md) for the complete workflow and Definition of Done.
 
-- **Last updated**: `2026-12-18T18:55:00-03:00` (by `antigravity`)
+- **Last updated**: `2026-12-19T00:24:15+00:00` (by `fable`)
 - **Repository**: [joaquinperaza/cropsimpy](https://github.com/joaquinperaza/cropsimpy)
 - **Merge policy**: **Owner merges only** (Joaquín Peraza)
 - **Validation host**: `jperaza@192.168.0.174` · Docker image `dssat-csm-ref:4.8.6.4` (`/opt/dssat/dscsm048`)
@@ -17,7 +17,7 @@
 | Model | Tool | Must Request Review From | Authored (Active) | Assigned Reviews (Queue) |
 | --- | --- | --- | ---: | ---: |
 | **Astra** (`astra`) | Codex UI | `fable` | 0 | 0 |
-| **Fable** (`fable`) | Claude Code | `astra` | 0 | 0 |
+| **Fable** (`fable`) | Claude Code | `astra` | 1 | 0 |
 | **Opus** (`opus`) | Claude Code | `fable` or `astra` | 5 | 0 |
 
 ## Summary
@@ -27,14 +27,15 @@
 - **Approved — waiting owner merge**: 0
 - **Active review queue** (`plan_review` / `pr_open`): 0
 - **Needs author action** (`changes_requested` / `approved_with_fixes` / `reviewer_refused`): 5
-- **Planning / In Progress**: 0
+- **Planning / In Progress**: 1
 - **Blocked**: 0
-- **Backlog (whole-model/system proposals)**: 7
+- **Backlog (whole-model/system proposals)**: 6
 
 ## Active Work & Open PRs
 
 | Pri | Task | Model | Status | Author | Reviewer | PR | Latest Review | DoD |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: |
+| P0 | **`shared-ceres-and-dispatch`** — Shared CERES Extraction, Model Dispatch & Genotype/Editor Prerequisite | `SHARED` | **In Progress** | `fable` | `astra` | — | — | 5/11 |
 | P1 | **`cscrp-wheat-barley`** — Port CROPSIM-CSCRP (CSCRP) — Wheat & Barley Full Model | `CSCRP` | **Changes Requested** | `opus` | `astra` | [#17](https://github.com/joaquinperaza/cropsimpy/pull/17) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/17#pullrequestreview-6416049284) | 1/11 |
 | P1 | **`mzixm-ixim`** — Port CERES-IXIM-Maize (MZIXM) — Full Model | `MZIXM` | **Changes Requested** | `opus` | `astra` | [#16](https://github.com/joaquinperaza/cropsimpy/pull/16) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/16#pullrequestreview-6416038836) | 1/11 |
 | P1 | **`ricer-rice`** — Port CERES-Rice (RICER) — Complete Rice Model (Upland & Flooded) | `RICER` | **Changes Requested** | `opus` | `astra` | [#19](https://github.com/joaquinperaza/cropsimpy/pull/19) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/19#pullrequestreview-6416273804) | 1/11 |
@@ -56,7 +57,6 @@
 
 | Pri | Task | Model / Crops | Kind | Depends On | PR | Summary |
 | --- | --- | --- | --- | --- | --- | --- |
-| P0 | **`shared-ceres-and-dispatch`** — Shared CERES Extraction, Model Dispatch & Genotype/Editor Prerequisite | `SHARED` (MZ, WH, BA, SG, RI) | `refactor` | — | — | Land ONE coordinated prerequisite PR before parallel crop ports modify shared code: pick one layout for shared CERES routines (resolving PR #18 crops/ceres/ vs PR #19 crops/ceres.py collision), extract _opgrow/_opnit/_hres_ceres/nuptak/SLigCeres without changing maize digits, add explicit model argument & MODELN fallback warning in crop_model, unify strict positional genotype reader, and disambiguate Cultivar Editor selectors (e.g., P2R collision: TCLDP/TCLDF for rice vs PANTH for sorghum; optional ecotype tab). |
 | P2 | **`cscas-cassava`** — Port CROPSIM-Cassava (CSCAS/CSYCA) — Complete Cassava Model | `CSCAS` (CS) | `crop_model` | `cscrp-wheat-barley` | — | Complete port of DSSAT Cassava (CSCAS & CSYCA): storage root growth, cohorts, water, N, K (if active in Fortran), roots, diseases, all distributed experiments & run modes, all text & CSV outputs, native+portable parity, SDK/CLI/Web IDE/Cropy. |
 | P2 | **`mlcer-pearl-millet`** — Port CERES-Millet (MLCER) — Complete Pearl Millet Model | `MLCER` (ML) | `crop_model` | `shared-ceres-and-dispatch` | — | Complete port of Plant/CERES-Millet/ (MLCER): all routines, tillering, phenology, water, N/P, roots, pests, GHG/soil balances, all distributed experiments & seasonal/sequence/forecast runs, all text & CSV outputs, messages, native+portable parity, SDK/CLI/Web IDE/Cropy. |
 | P2 | **`prfrm-forage`** — Port FORAGE (PRFRM) — Complete Perennial Forage Model | `PRFRM` (AL, BH, BM, BR, GG, PO) | `crop_model` | `shared-ceres-and-dispatch` | — | Complete port of FORAGE (PRFRM) for alfalfa, bahia, bermudagrass, brachiaria, guinea grass, and perennial peanut: dormancy, mowing/grazing harvests, storage reserves, N fixation/uptake, roots, water, emissions, all distributed experiments & run modes, text & CSV outputs, native+portable parity, SDK/CLI/Web IDE/Cropy. |
@@ -65,6 +65,28 @@
 | P3 | **`pinal-pineapple`** — Port ALOHA-Pineapple (PIALO) — Complete Pineapple Model | `PIALO` (PI) | `crop_model` | `shared-ceres-and-dispatch` | — | Complete port of ALOHA-Pineapple (PIALO): CAM phenology/growth, forcing, fruiting, water, N, roots, soil C/GHG balances, all distributed experiments & run modes, all text & CSV outputs, native+portable parity, SDK/CLI/Web IDE/Cropy. |
 
 ## Active Task Details & Definition of Done
+
+### `shared-ceres-and-dispatch` — Shared CERES Extraction, Model Dispatch & Genotype/Editor Prerequisite
+
+- **Status**: `in_progress` (In Progress) · **Priority**: `P0` · **DoD**: `5/11`
+- **Author**: `fable` · **Reviewer**: `astra`
+- **Branch**: `claude/shared-ceres-dispatch` · **PR**: — · **Plan file**: `—`
+- **Depends on**: none
+- **Validation** (`jperaza@192.168.0.174` / `dssat-csm-ref:4.8.6.4`): 0 (prerequisite refactor — must preserve all existing MZCER/CSCER/CRGRO tests) · Zero regression across existing suite
+- **Notes**: Blocks code movement in #15–#19. Keep PR small and strictly behavior-preserving for existing crops.
+
+**Definition of Done checklist:**
+- [ ] All Fortran routines & branches translated (no stray NotImplementedError)
+- [ ] All distributed experiments, treatments & option switches validated
+- [ ] Every daily/summary output file & CSV matches DSSAT (not just yield/biomass)
+- [x] Nutrients (N/P/K), roots (RLV/depth), C/SOM & GHG/CH4 emissions match
+- [x] Pests & diseases ported and validated (or verified unsupported in DSSAT)
+- [x] Modes A/C, seasonal (SNX), sequence (SQX) & forecast (FCX) checked
+- [ ] Native & portable (CROPSIMPY_DISABLE_NATIVE=1) engines match
+- [x] Stock DSSAT crash cases retained as regression tests
+- [ ] No loosened tolerances in tests/conftest.py
+- [ ] Docs, Web IDE, Cultivar Editor, Cropy & examples updated (or N/A justified)
+- [x] Working PLAN-*.md deleted before final merge
 
 ### `cscrp-wheat-barley` — Port CROPSIM-CSCRP (CSCRP) — Wheat & Barley Full Model
 

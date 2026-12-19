@@ -450,8 +450,8 @@
         "docker_image": "dssat-csm-ref:4.8.6.4",
         "executable": "/opt/dssat/dscsm048"
       },
-      "updated_at": "2026-12-18T18:55:00-03:00",
-      "updated_by": "antigravity"
+      "updated_at": "2026-12-19T00:24:15+00:00",
+      "updated_by": "fable"
     },
     "models": {
       "astra": {
@@ -496,11 +496,11 @@
           "SG",
           "RI"
         ],
-        "status": "backlog",
+        "status": "in_progress",
         "priority": "P0",
-        "author_model": null,
-        "reviewer_model": null,
-        "branch": null,
+        "author_model": "fable",
+        "reviewer_model": "astra",
+        "branch": "claude/shared-ceres-dispatch",
         "pr_number": null,
         "pr_url": null,
         "plan_file": null,
@@ -551,6 +551,12 @@
             "model": "antigravity",
             "event": "created",
             "note": "Seeded from cross-branch overlap findings in PR #15, #16, #17, #18, and #19."
+          },
+          {
+            "at": "2026-12-19T00:24:15+00:00",
+            "model": "fable",
+            "event": "claimed",
+            "note": "Fable claims the shared prerequisite for PRs #15-#19: one CERES layout, explicit model dispatch with MODELN warning, shared positional genotype reader, unambiguous Cultivar Editor selectors."
           }
         ]
       },

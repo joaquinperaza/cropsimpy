@@ -14,8 +14,8 @@
       "docker_image": "dssat-csm-ref:4.8.6.4",
       "executable": "/opt/dssat/dscsm048"
     },
-    "updated_at": "2026-12-18T18:55:00-03:00",
-    "updated_by": "antigravity"
+    "updated_at": "2026-12-19T00:24:15+00:00",
+    "updated_by": "fable"
   },
   "models": {
     "astra": {
@@ -23,21 +23,28 @@
       "provider": "OpenAI Codex",
       "tool": "Codex UI",
       "color": "#10a37f",
-      "review_targets": ["fable"]
+      "review_targets": [
+        "fable"
+      ]
     },
     "fable": {
       "name": "Fable",
       "provider": "Claude Fable 5.2",
       "tool": "Claude Code",
       "color": "#d97706",
-      "review_targets": ["astra"]
+      "review_targets": [
+        "astra"
+      ]
     },
     "opus": {
       "name": "Opus",
       "provider": "Claude Opus 5.5",
       "tool": "Claude Code",
       "color": "#7c3aed",
-      "review_targets": ["fable", "astra"]
+      "review_targets": [
+        "fable",
+        "astra"
+      ]
     }
   },
   "tasks": [
@@ -46,12 +53,18 @@
       "title": "Shared CERES Extraction, Model Dispatch & Genotype/Editor Prerequisite",
       "kind": "refactor",
       "model_code": "SHARED",
-      "crop_codes": ["MZ", "WH", "BA", "SG", "RI"],
-      "status": "backlog",
+      "crop_codes": [
+        "MZ",
+        "WH",
+        "BA",
+        "SG",
+        "RI"
+      ],
+      "status": "in_progress",
       "priority": "P0",
-      "author_model": null,
-      "reviewer_model": null,
-      "branch": null,
+      "author_model": "fable",
+      "reviewer_model": "astra",
+      "branch": "claude/shared-ceres-dispatch",
       "pr_number": null,
       "pr_url": null,
       "plan_file": null,
@@ -102,6 +115,12 @@
           "model": "antigravity",
           "event": "created",
           "note": "Seeded from cross-branch overlap findings in PR #15, #16, #17, #18, and #19."
+        },
+        {
+          "at": "2026-12-19T00:24:15+00:00",
+          "model": "fable",
+          "event": "claimed",
+          "note": "Fable claims the shared prerequisite for PRs #15-#19: one CERES layout, explicit model dispatch with MODELN warning, shared positional genotype reader, unambiguous Cultivar Editor selectors."
         }
       ]
     },
@@ -110,7 +129,9 @@
       "title": "Port APSIM-NWheat (WHAPS) — Full Wheat Model",
       "kind": "crop_model",
       "model_code": "WHAPS",
-      "crop_codes": ["WH"],
+      "crop_codes": [
+        "WH"
+      ],
       "status": "changes_requested",
       "priority": "P1",
       "author_model": "opus",
@@ -119,8 +140,15 @@
       "pr_number": 15,
       "pr_url": "https://github.com/joaquinperaza/cropsimpy/pull/15",
       "plan_file": "PLAN-NWHEAT.md",
-      "depends_on": ["shared-ceres-and-dispatch"],
-      "overlaps_with": ["mzixm-ixim", "cscrp-wheat-barley", "sgcer-sorghum", "ricer-rice"],
+      "depends_on": [
+        "shared-ceres-and-dispatch"
+      ],
+      "overlaps_with": [
+        "mzixm-ixim",
+        "cscrp-wheat-barley",
+        "sgcer-sorghum",
+        "ricer-rice"
+      ],
       "shared_files": [
         "src/cropsimpy/crops/plant.py",
         "src/cropsimpy/crops/codes.py",
@@ -175,7 +203,9 @@
       "title": "Port CERES-IXIM-Maize (MZIXM) — Full Model",
       "kind": "crop_model",
       "model_code": "MZIXM",
-      "crop_codes": ["MZ"],
+      "crop_codes": [
+        "MZ"
+      ],
       "status": "changes_requested",
       "priority": "P1",
       "author_model": "opus",
@@ -184,8 +214,14 @@
       "pr_number": 16,
       "pr_url": "https://github.com/joaquinperaza/cropsimpy/pull/16",
       "plan_file": "PLAN-MZIXM.md",
-      "depends_on": ["shared-ceres-and-dispatch"],
-      "overlaps_with": ["whaps-nwheat", "sgcer-sorghum", "ricer-rice"],
+      "depends_on": [
+        "shared-ceres-and-dispatch"
+      ],
+      "overlaps_with": [
+        "whaps-nwheat",
+        "sgcer-sorghum",
+        "ricer-rice"
+      ],
       "shared_files": [
         "src/cropsimpy/crops/plant.py",
         "src/cropsimpy/crops/codes.py",
@@ -239,7 +275,10 @@
       "title": "Port CROPSIM-CSCRP (CSCRP) — Wheat & Barley Full Model",
       "kind": "crop_model",
       "model_code": "CSCRP",
-      "crop_codes": ["WH", "BA"],
+      "crop_codes": [
+        "WH",
+        "BA"
+      ],
       "status": "changes_requested",
       "priority": "P1",
       "author_model": "opus",
@@ -248,8 +287,14 @@
       "pr_number": 17,
       "pr_url": "https://github.com/joaquinperaza/cropsimpy/pull/17",
       "plan_file": "PLAN-CSCRP.md",
-      "depends_on": ["shared-ceres-and-dispatch"],
-      "overlaps_with": ["whaps-nwheat", "ricer-rice", "sgcer-sorghum"],
+      "depends_on": [
+        "shared-ceres-and-dispatch"
+      ],
+      "overlaps_with": [
+        "whaps-nwheat",
+        "ricer-rice",
+        "sgcer-sorghum"
+      ],
       "shared_files": [
         "src/cropsimpy/crops/plant.py",
         "src/cropsimpy/crops/codes.py",
@@ -305,7 +350,9 @@
       "title": "Port CERES-Sorghum (SGCER) — Complete Sorghum Model",
       "kind": "crop_model",
       "model_code": "SGCER",
-      "crop_codes": ["SG"],
+      "crop_codes": [
+        "SG"
+      ],
       "status": "changes_requested",
       "priority": "P1",
       "author_model": "opus",
@@ -314,8 +361,15 @@
       "pr_number": 18,
       "pr_url": "https://github.com/joaquinperaza/cropsimpy/pull/18",
       "plan_file": "PLAN-SORGHUM.md",
-      "depends_on": ["shared-ceres-and-dispatch"],
-      "overlaps_with": ["ricer-rice", "mzixm-ixim", "whaps-nwheat", "cscrp-wheat-barley"],
+      "depends_on": [
+        "shared-ceres-and-dispatch"
+      ],
+      "overlaps_with": [
+        "ricer-rice",
+        "mzixm-ixim",
+        "whaps-nwheat",
+        "cscrp-wheat-barley"
+      ],
       "shared_files": [
         "src/cropsimpy/crops/plant.py",
         "src/cropsimpy/crops/codes.py",
@@ -370,7 +424,9 @@
       "title": "Port CERES-Rice (RICER) — Complete Rice Model (Upland & Flooded)",
       "kind": "crop_model",
       "model_code": "RICER",
-      "crop_codes": ["RI"],
+      "crop_codes": [
+        "RI"
+      ],
       "status": "changes_requested",
       "priority": "P1",
       "author_model": "opus",
@@ -379,8 +435,14 @@
       "pr_number": 19,
       "pr_url": "https://github.com/joaquinperaza/cropsimpy/pull/19",
       "plan_file": "PLAN-RICE.md",
-      "depends_on": ["shared-ceres-and-dispatch"],
-      "overlaps_with": ["sgcer-sorghum", "mzixm-ixim", "cscrp-wheat-barley"],
+      "depends_on": [
+        "shared-ceres-and-dispatch"
+      ],
+      "overlaps_with": [
+        "sgcer-sorghum",
+        "mzixm-ixim",
+        "cscrp-wheat-barley"
+      ],
       "shared_files": [
         "src/cropsimpy/crops/plant.py",
         "src/cropsimpy/crops/codes.py",
@@ -436,7 +498,9 @@
       "title": "Port CERES-Millet (MLCER) — Complete Pearl Millet Model",
       "kind": "crop_model",
       "model_code": "MLCER",
-      "crop_codes": ["ML"],
+      "crop_codes": [
+        "ML"
+      ],
       "status": "backlog",
       "priority": "P2",
       "author_model": null,
@@ -445,9 +509,17 @@
       "pr_number": null,
       "pr_url": null,
       "plan_file": null,
-      "depends_on": ["shared-ceres-and-dispatch"],
-      "overlaps_with": ["sgcer-sorghum", "ricer-rice"],
-      "shared_files": ["src/cropsimpy/crops/plant.py", "src/cropsimpy/crops/codes.py"],
+      "depends_on": [
+        "shared-ceres-and-dispatch"
+      ],
+      "overlaps_with": [
+        "sgcer-sorghum",
+        "ricer-rice"
+      ],
+      "shared_files": [
+        "src/cropsimpy/crops/plant.py",
+        "src/cropsimpy/crops/codes.py"
+      ],
       "summary": "Complete port of Plant/CERES-Millet/ (MLCER): all routines, tillering, phenology, water, N/P, roots, pests, GHG/soil balances, all distributed experiments & seasonal/sequence/forecast runs, all text & CSV outputs, messages, native+portable parity, SDK/CLI/Web IDE/Cropy.",
       "scope_checklist": {
         "fortran_routines_complete": false,
@@ -478,7 +550,9 @@
       "title": "Port SUBSTOR-Potato (PTSUB) — Complete Potato Model",
       "kind": "crop_model",
       "model_code": "PTSUB",
-      "crop_codes": ["PT"],
+      "crop_codes": [
+        "PT"
+      ],
       "status": "backlog",
       "priority": "P2",
       "author_model": null,
@@ -487,9 +561,14 @@
       "pr_number": null,
       "pr_url": null,
       "plan_file": null,
-      "depends_on": ["shared-ceres-and-dispatch"],
+      "depends_on": [
+        "shared-ceres-and-dispatch"
+      ],
       "overlaps_with": [],
-      "shared_files": ["src/cropsimpy/crops/plant.py", "src/cropsimpy/crops/codes.py"],
+      "shared_files": [
+        "src/cropsimpy/crops/plant.py",
+        "src/cropsimpy/crops/codes.py"
+      ],
       "summary": "Complete port of Plant/SUBSTOR-Potato/ (PTSUB): tuber initiation/bulking, phenology, water, N, roots, pests/diseases, soil C/GHG balances, all distributed experiments & option/run modes, all text & CSV outputs, messages, native+portable parity, SDK/CLI/Web IDE/Cropy.",
       "scope_checklist": {
         "fortran_routines_complete": false,
@@ -520,7 +599,9 @@
       "title": "Port CANEGRO-Sugarcane (SCCAN) — Complete Sugarcane Model",
       "kind": "crop_model",
       "model_code": "SCCAN",
-      "crop_codes": ["SC"],
+      "crop_codes": [
+        "SC"
+      ],
       "status": "backlog",
       "priority": "P2",
       "author_model": null,
@@ -529,9 +610,14 @@
       "pr_number": null,
       "pr_url": null,
       "plan_file": null,
-      "depends_on": ["shared-ceres-and-dispatch"],
+      "depends_on": [
+        "shared-ceres-and-dispatch"
+      ],
       "overlaps_with": [],
-      "shared_files": ["src/cropsimpy/crops/plant.py", "src/cropsimpy/crops/codes.py"],
+      "shared_files": [
+        "src/cropsimpy/crops/plant.py",
+        "src/cropsimpy/crops/codes.py"
+      ],
       "summary": "Complete port of DSSAT Sugarcane (Plant/SCCAN/): ratooning, stalks/sucrose, canopy/radiation, water, N, roots, soil C/GHG balances, all distributed experiments & option/run modes, all text & CSV outputs, native+portable parity, SDK/CLI/Web IDE/Cropy.",
       "scope_checklist": {
         "fortran_routines_complete": false,
@@ -562,7 +648,9 @@
       "title": "Port CROPSIM-Cassava (CSCAS/CSYCA) — Complete Cassava Model",
       "kind": "crop_model",
       "model_code": "CSCAS",
-      "crop_codes": ["CS"],
+      "crop_codes": [
+        "CS"
+      ],
       "status": "backlog",
       "priority": "P2",
       "author_model": null,
@@ -571,9 +659,17 @@
       "pr_number": null,
       "pr_url": null,
       "plan_file": null,
-      "depends_on": ["cscrp-wheat-barley"],
-      "overlaps_with": ["cscrp-wheat-barley"],
-      "shared_files": ["src/cropsimpy/crops/plant.py", "src/cropsimpy/crops/codes.py", "src/cropsimpy/crops/csuts.py"],
+      "depends_on": [
+        "cscrp-wheat-barley"
+      ],
+      "overlaps_with": [
+        "cscrp-wheat-barley"
+      ],
+      "shared_files": [
+        "src/cropsimpy/crops/plant.py",
+        "src/cropsimpy/crops/codes.py",
+        "src/cropsimpy/crops/csuts.py"
+      ],
       "summary": "Complete port of DSSAT Cassava (CSCAS & CSYCA): storage root growth, cohorts, water, N, K (if active in Fortran), roots, diseases, all distributed experiments & run modes, all text & CSV outputs, native+portable parity, SDK/CLI/Web IDE/Cropy.",
       "scope_checklist": {
         "fortran_routines_complete": false,
@@ -604,7 +700,14 @@
       "title": "Port FORAGE (PRFRM) — Complete Perennial Forage Model",
       "kind": "crop_model",
       "model_code": "PRFRM",
-      "crop_codes": ["AL", "BH", "BM", "BR", "GG", "PO"],
+      "crop_codes": [
+        "AL",
+        "BH",
+        "BM",
+        "BR",
+        "GG",
+        "PO"
+      ],
       "status": "backlog",
       "priority": "P2",
       "author_model": null,
@@ -613,9 +716,15 @@
       "pr_number": null,
       "pr_url": null,
       "plan_file": null,
-      "depends_on": ["shared-ceres-and-dispatch"],
+      "depends_on": [
+        "shared-ceres-and-dispatch"
+      ],
       "overlaps_with": [],
-      "shared_files": ["src/cropsimpy/crops/plant.py", "src/cropsimpy/crops/codes.py", "src/cropsimpy/crops/crgro/"],
+      "shared_files": [
+        "src/cropsimpy/crops/plant.py",
+        "src/cropsimpy/crops/codes.py",
+        "src/cropsimpy/crops/crgro/"
+      ],
       "summary": "Complete port of FORAGE (PRFRM) for alfalfa, bahia, bermudagrass, brachiaria, guinea grass, and perennial peanut: dormancy, mowing/grazing harvests, storage reserves, N fixation/uptake, roots, water, emissions, all distributed experiments & run modes, text & CSV outputs, native+portable parity, SDK/CLI/Web IDE/Cropy.",
       "scope_checklist": {
         "fortran_routines_complete": false,
@@ -646,7 +755,9 @@
       "title": "Port ALOHA-Pineapple (PIALO) — Complete Pineapple Model",
       "kind": "crop_model",
       "model_code": "PIALO",
-      "crop_codes": ["PI"],
+      "crop_codes": [
+        "PI"
+      ],
       "status": "backlog",
       "priority": "P3",
       "author_model": null,
@@ -655,9 +766,14 @@
       "pr_number": null,
       "pr_url": null,
       "plan_file": null,
-      "depends_on": ["shared-ceres-and-dispatch"],
+      "depends_on": [
+        "shared-ceres-and-dispatch"
+      ],
       "overlaps_with": [],
-      "shared_files": ["src/cropsimpy/crops/plant.py", "src/cropsimpy/crops/codes.py"],
+      "shared_files": [
+        "src/cropsimpy/crops/plant.py",
+        "src/cropsimpy/crops/codes.py"
+      ],
       "summary": "Complete port of ALOHA-Pineapple (PIALO): CAM phenology/growth, forcing, fruiting, water, N, roots, soil C/GHG balances, all distributed experiments & run modes, all text & CSV outputs, native+portable parity, SDK/CLI/Web IDE/Cropy.",
       "scope_checklist": {
         "fortran_routines_complete": false,
@@ -688,7 +804,17 @@
       "title": "CROPGRO Complete (25+ Crops, Fresh Weight, Cotton Lint, Pod Detachment, Pest Suites)",
       "kind": "crop_model",
       "model_code": "CRGRO",
-      "crop_codes": ["SB", "CN", "PN", "BR", "BN", "CH", "CO", "SU", "TM"],
+      "crop_codes": [
+        "SB",
+        "CN",
+        "PN",
+        "BR",
+        "BN",
+        "CH",
+        "CO",
+        "SU",
+        "TM"
+      ],
       "status": "merged",
       "priority": "P1",
       "author_model": "fable",
@@ -737,7 +863,12 @@
       "title": "Generic DSSAT Pest & Disease Module (CROPGRO & CERES-Maize)",
       "kind": "shared_module",
       "model_code": "PEST",
-      "crop_codes": ["SB", "MZ", "BR", "PN"],
+      "crop_codes": [
+        "SB",
+        "MZ",
+        "BR",
+        "PN"
+      ],
       "status": "merged",
       "priority": "P1",
       "author_model": "fable",
@@ -786,7 +917,13 @@
       "title": "Web IDE Cultivar & Ecotype Editor",
       "kind": "tooling",
       "model_code": "IDE",
-      "crop_codes": ["WH", "BA", "MZ", "SB", "CN"],
+      "crop_codes": [
+        "WH",
+        "BA",
+        "MZ",
+        "SB",
+        "CN"
+      ],
       "status": "merged",
       "priority": "P2",
       "author_model": "astra",
@@ -835,7 +972,12 @@
       "title": "Phosphorus, REAL Arithmetic Parity & Native Acceleration",
       "kind": "shared_module",
       "model_code": "PHOSP",
-      "crop_codes": ["WH", "BA", "MZ", "SB"],
+      "crop_codes": [
+        "WH",
+        "BA",
+        "MZ",
+        "SB"
+      ],
       "status": "merged",
       "priority": "P1",
       "author_model": "astra",
