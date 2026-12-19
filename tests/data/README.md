@@ -3358,6 +3358,56 @@ fallow, which cropsimpy did not apply, and then agreed. The forecast example wit
 "Yield forecast runs". DSSAT's examples with CENTURY and crops that cropsimpy does not have
 (`Sequence/CHWC0012.SQX`, `CHWC0014.SQX`, `MSKB8902.SQX`) were not run.
 
+## The routines that the CERES models share (`tests/test_ceres_shared.py`)
+
+`cropsimpy.crops.ceres` holds the routines of `Plant/CERES-SharedFiles` (`HRes_Ceres`,
+`SenLig_Ceres`) and the routines of CERES-Maize that other CERES models call themselves
+(`MZ_OPGROW`, `MZ_OPNIT`, `MZ_KUPTAK`, and `MZ_NUPTAK`, which `SG_NUPTAK` copies but for one
+divisor). Maize is the only model that uses them today, and every maize reference of this
+folder runs through them. Two things have no stock maize run:
+
+**`SenLig_Ceres` without lignin in the species file.** `MZCER048.SPE` has the section
+`*PLANT COMPOSITION VALUES`; `SGCER048.SPE` has none. DSSAT-CSM then takes default fractions
+(0.07 for leaf, stem and root, 0.28 for the shell, 0.02 for the seed) and writes the note
+`SENLIG`, "Default values used for plant lignin fractions.", in `INFO.OUT`, once per crop in a
+session. To check the branch with maize, the sequence of `ufga8201_century_sequence/` (maize, a
+fallow, maize and maize, with CENTURY, which uses the lignin of the senesced roots and of the
+harvest residues) was run with a `MZCER048.SPE` in the run folder, which DSSAT-CSM takes before
+that of its `Genotype` folder:
+
+```bash
+# in a copy of tests/data/ufga8201_century_sequence with UFGA8301.WTH and UFGA8401.WTH
+sed '50,55d' "$CSM/Data/Genotype/MZCER048.SPE" > MZCER048.SPE         # none/: no section
+sed '52d;54,55d' "$CSM/Data/Genotype/MZCER048.SPE" > MZCER048.SPE     # leaf_root/: PLIGLF, PLIGRT
+dscsm048 MZCER048 Q BATCH.v48
+```
+
+| Folder of `ufga8201_century_sequence_senlig/` | Species file | `INFO.OUT` |
+| ------------ | ------------ | ---------- |
+| `none/` | Without the section | One `SENLIG` note in the four runs, dated 1982 056: `MZ_GROSUB` asks for the lignin of leaves and roots when the first run starts |
+| `leaf_root/` | With `PLIGLF` and `PLIGRT` only | One note, dated 1982 185, the last day of the first run: `HRes_Ceres`, which asks for every part at the end of a season of a sequence, finds three missing |
+
+In both, every other output file of DSSAT-CSM (33 files) is that of the stock run byte for
+byte, but for the line with the date of the run: the defaults are the values of the stock
+file. A third run with other values (`PLIGLF` and `PLIGRT` 0.15, `PLIGSH` 0.10) changed
+`Summary.OUT`, `SOMLITC.OUT` and 28 other files, so the sequence does depend on the fractions;
+it was not kept. Each folder keeps the `INFO.OUT` of its run. The test runs the sequence with
+the same coefficients removed from the species, compares `Summary.OUT`, `SOMLITC.OUT`,
+`SOMLITN.OUT`, `SoilOrg.OUT`, `PlantGro.OUT` and `Mulch.OUT` with the stored outputs of the
+stock run, and the note with DSSAT's: its run, its date and its place among the other notes.
+
+`SenLig_Ceres` saves its variables between runs: it reads the species file only when the crop
+differs from that of its last call, and looks for the crop in the list of crops already noted
+with `INDEX` (a code that straddles two entries of the list counts as noted). Both are
+reproduced and tested on the routine itself.
+
+**The divisor of `SG_NUPTAK`.** `diff` of `MZ_NUPTAK.for` and `SG_NUPTAK.for` without comments
+shows two statements that differ: the nitrogen lost with the senesced roots is divided by
+`PLTPOP` in maize and by `PLTPOP*10.0` in sorghum, for the tops and for the roots. `nuptak`
+takes that factor as an argument (1.0 by default); the test checks that 10.0 changes the
+nitrogen of tops and roots by nine tenths of the loss and nothing else. The sorghum model
+itself is not ported: its runs will validate the value.
+
 ## Regenerating
 
 The image used to produce the outputs, built from the DSSAT-CSM source tree:
