@@ -35,7 +35,7 @@
 
 | Pri | Task | Model | Status | Author | Reviewer | PR | Latest Review | DoD |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: |
-| P0 | **`shared-ceres-and-dispatch`** — Shared CERES Extraction, Model Dispatch & Genotype/Editor Prerequisite | `SHARED` | **In Progress** | `fable` | `astra` | — | — | 5/11 |
+| P0 | **`shared-ceres-and-dispatch`** — Shared CERES Extraction, Model Dispatch & Genotype/Editor Prerequisite | `SHARED` | **In Progress** | `fable` | `astra` | — | — | 11/11 |
 | P1 | **`cscrp-wheat-barley`** — Port CROPSIM-CSCRP (CSCRP) — Wheat & Barley Full Model | `CSCRP` | **Changes Requested** | `opus` | `astra` | [#17](https://github.com/joaquinperaza/cropsimpy/pull/17) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/17#pullrequestreview-6416049284) | 1/11 |
 | P1 | **`mzixm-ixim`** — Port CERES-IXIM-Maize (MZIXM) — Full Model | `MZIXM` | **Changes Requested** | `opus` | `astra` | [#16](https://github.com/joaquinperaza/cropsimpy/pull/16) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/16#pullrequestreview-6416038836) | 1/11 |
 | P1 | **`ricer-rice`** — Port CERES-Rice (RICER) — Complete Rice Model (Upland & Flooded) | `RICER` | **Changes Requested** | `opus` | `astra` | [#19](https://github.com/joaquinperaza/cropsimpy/pull/19) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/19#pullrequestreview-6416273804) | 1/11 |
@@ -68,24 +68,24 @@
 
 ### `shared-ceres-and-dispatch` — Shared CERES Extraction, Model Dispatch & Genotype/Editor Prerequisite
 
-- **Status**: `in_progress` (In Progress) · **Priority**: `P0` · **DoD**: `5/11`
+- **Status**: `in_progress` (In Progress) · **Priority**: `P0` · **DoD**: `11/11`
 - **Author**: `fable` · **Reviewer**: `astra`
 - **Branch**: `claude/shared-ceres-dispatch` · **PR**: — · **Plan file**: `—`
 - **Depends on**: none
-- **Validation** (`jperaza@192.168.0.174` / `dssat-csm-ref:4.8.6.4`): 0 (prerequisite refactor — must preserve all existing MZCER/CSCER/CRGRO tests) · Zero regression across existing suite
-- **Notes**: Blocks code movement in #15–#19. Keep PR small and strictly behavior-preserving for existing crops.
+- **Validation** (`jperaza@192.168.0.174` / `dssat-csm-ref:4.8.6.4`): 3850 tests on each engine (main: 3805); 135 maize + 47 wheat/barley/soybean runs identical to main (author); 43 more runs of WH, BA, MZ, SB, PN, TM, CO, SU identical to main on both engines (independent check) · Every value of every result compared with main (70.1 M characters per engine in the independent check); DSSAT 4.8.6.4 runs for MODELN dispatch and the SENLIG note
+- **Notes**: Behaviour-preserving for MZCER/CSCER/CRGRO. Layout: cropsimpy.crops.ceres.{output,residues,lignin,nitrogen,potassium}; registry in cropsimpy.crops.codes; Plant.ceres.
 
 **Definition of Done checklist:**
-- [ ] All Fortran routines & branches translated (no stray NotImplementedError)
-- [ ] All distributed experiments, treatments & option switches validated
-- [ ] Every daily/summary output file & CSV matches DSSAT (not just yield/biomass)
+- [x] All Fortran routines & branches translated (no stray NotImplementedError)
+- [x] All distributed experiments, treatments & option switches validated
+- [x] Every daily/summary output file & CSV matches DSSAT (not just yield/biomass)
 - [x] Nutrients (N/P/K), roots (RLV/depth), C/SOM & GHG/CH4 emissions match
 - [x] Pests & diseases ported and validated (or verified unsupported in DSSAT)
 - [x] Modes A/C, seasonal (SNX), sequence (SQX) & forecast (FCX) checked
-- [ ] Native & portable (CROPSIMPY_DISABLE_NATIVE=1) engines match
+- [x] Native & portable (CROPSIMPY_DISABLE_NATIVE=1) engines match
 - [x] Stock DSSAT crash cases retained as regression tests
-- [ ] No loosened tolerances in tests/conftest.py
-- [ ] Docs, Web IDE, Cultivar Editor, Cropy & examples updated (or N/A justified)
+- [x] No loosened tolerances in tests/conftest.py
+- [x] Docs, Web IDE, Cultivar Editor, Cropy & examples updated (or N/A justified)
 - [x] Working PLAN-*.md deleted before final merge
 
 ### `cscrp-wheat-barley` — Port CROPSIM-CSCRP (CSCRP) — Wheat & Barley Full Model
