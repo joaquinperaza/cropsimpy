@@ -14,7 +14,8 @@ finding of the review was resolved. "Verified" means run in `dssat-csm-ref:4.8.6
 from the task `shared-ceres-and-dispatch` (Fable, branch `claude/shared-ceres-dispatch`). No
 shared file (`crops/plant.py`, `crops/codes.py`, `crops/mzcer/`, `crops/ceres*`,
 `core/simulation.py`, `io/genotype*.py`, `website/ide/cultivar-coefficients.js`) is changed on
-this branch until that PR is merged.
+this branch until that PR is merged. The names this plan cites for the shared code are the final
+ones of that branch at `14a882b`, read there on 2026-12-18; that PR is not merged yet.
 
 ## 1. Goal and definition of done
 
@@ -106,7 +107,7 @@ The CROPSIM folder alone is 14,366 lines, against 10,273 for `CERES-Wheat_Barley
 
 | Fortran routine | What it does | cropsimpy target | Status |
 | --------------- | ------------ | ---------------- | ------ |
-| `plant.for`, `CASE('CSCRP')` | Calls the interface; `KTRANS = KSEVAP = KEP` at `SEASINIT`; `XHLAI = XLAI` only at `INTEGR` (CSCER also sets it at `SEASINIT`) | `crops/plant.py`: `MODEL_CROPS["CSCRP"] = ("WH", "BA")`, the `Crop` set-up and the exchange with SPAM, soil and management | adapt |
+| `plant.for`, `CASE('CSCRP')` | Calls the interface; `KTRANS = KSEVAP = KEP` at `SEASINIT`; `XHLAI = XLAI` only at `INTEGR` (CSCER also sets it at `SEASINIT`) | `crops/codes.py`: `"CSCRP": ("WH", "BA")` in `PORTED_MODEL_CROPS` (`DSSAT_MODEL_CROPS` already pairs `CSCRP` with both crops). `crops/plant.py`: the `CSCRP` branch of the set-up of `Plant` and the exchange with SPAM, soil and management | adapt |
 | `CSCRP_Interface` | Unpacks `CONTROL`, `ISWITCH`, `SOILPROP`, `WEATHER`; `GET`s fertilizer, irrigation, drainage, runoff, N fluxes, mineralization, `EO`, `EP`, `ET`, `UH2O`; `DEWDUR = 12`, `PARIP = PARIPA = -99`; `XLAI = CAID` (canopy, not leaf, area index); `MDATE` and `YREND` when stage 11 is reached; senesced matter as `(SENCALG + RESCALG) / 0.40` every `INTEGR`; harvest residues moved from `SENESCE` to `HARVRES` on `YREND`; the CENTURY warning under the key `"WHCER "` | `crops/cscrp/model.py` (`Cscrp`) | new |
 | `CSCRP` | Phase dispatch; `EXCODEPREV`, `DYNAMICPREV`, `SEASENDOUT`; `Disease` when `ISWDIS` has one or two characters and its last one is not `N`; `Cscrplayers` in `INTEGR` once there are leaves | `crops/cscrp/model.py` | new |
 | `CRP_First_Trans_m`, `clear_CRP_First_Trans_m` | Shared state | `crops/cscrp/state.py` (`State`), `crops/cscrp/saved.py` (what a run keeps from the run before, derived as for CSCER) | new |
@@ -213,10 +214,17 @@ nitrogen) and keep the call order of the original in one driver function.
   `IB0488` (NEWTON) belongs to ecotype `USWH01` in `WHCER048.CUL`, `DFAULT` in `WHAPS048.CUL`
   and `US0001` in `WHCRP048.CUL` (checked). The model must be resolved first (`SMODEL`, the
   command-line equivalent, the default), and the cultivar, ecotype and species looked up for that
-  model. `shared-ceres-and-dispatch` keys the lookup by model; this port adds the test that
-  needs it, shared with PR 15 (NWheat) and PR 16 (IXIM): two treatments of one session with the
-  same crop and cultivar code and different `SMODEL` (`CSCER048` and `CSCRP048`), each with its
-  own genotype, and a third without `SMODEL` that keeps the CERES default.
+  model. `shared-ceres-and-dispatch` keys the lookup by model: `run_model(experiment, entry,
+  model=None)` in `core/session.py` resolves the model of a treatment with `crop_model`, and
+  `_genotype` takes the genotype given for `(crop, model)` (`("WH", "CSCRP")`) first, then the
+  one given for the crop (`"WH"`); a genotype function may take `(entry, model)`. Its test
+  `test_two_treatments_of_one_cultivar_take_the_genotype_of_their_own_model`
+  (`tests/test_model_dispatch.py`) already checks the lookup for NEWTON in WHCER, WHAPS and
+  WHCRP, with the two unported models patched into `PORTED_MODEL_CROPS`. This port adds the
+  end-to-end test, shared with PR 15 (NWheat) and PR 16 (IXIM): two treatments of one session
+  with the same crop and cultivar code and different `SMODEL` (`CSCER048` and `CSCRP048`), each
+  run against DSSAT with its own genotype, and a third without `SMODEL` that keeps the CERES
+  default.
 - The harvest date of seasonal and sequence runs (`CRP_SeasInit`, "Upgrade harvest date for
   seasonal and sequential runs"; `HARVS = D` in days after planting).
 
@@ -393,10 +401,15 @@ the DSSAT image), never on the host.
 
 ### M0. Groundwork
 
-1. Model selection: `MODEL_CROPS["CSCRP"]`, `crop_model` and `model_name` give `CSCRP048` for
-   `SMODEL = CSCRP048`; a CSCRP run raises `NotImplementedError` until M1.
-2. Genotype files: copy `WHCRP048.*` and `BACRP048.*` to `tests/data/inputs/` and list them
-   in `NOTICE`; check `Cultivar.from_cul`, `Ecotype.from_eco` and `Species.from_spe` against
+1. Model selection: `"CSCRP": ("WH", "BA")` in `PORTED_MODEL_CROPS`, the one place where a
+   port registers its model (it also keeps the soil of both crops in REAL, as today). Then
+   `crop_model` and `model_name` give `CSCRP048` for `SMODEL = CSCRP048`, and `CSCRP048` on
+   the command line (`model=`) for an experiment that names no valid model; a CSCRP run raises
+   `NotImplementedError` until M1. Until that line is added, `crop_model` already refuses
+   `CSCRP` explicitly and never runs CSCER in its place.
+2. Genotype files: `shared-ceres-and-dispatch` already copies `WHCRP048.CUL`/`.ECO` and
+   `BACRP048.CUL`/`.ECO` to `tests/data/inputs/` and lists them in `NOTICE`; this port adds
+   `WHCRP048.SPE` and `BACRP048.SPE` to both. Check `Cultivar.from_cul`, `Ecotype.from_eco` and `Species.from_spe` against
    every code `CRP_SeasInit` reads (section 5.3), including the barley quirks; `Cultivar`
    rounding as `DSSAT48.INP` carries it.
 3. Instrumented DSSAT build (only in a scratch image, never committed as a binary): print the
@@ -545,14 +558,22 @@ a run is made and not kept, the README says so, as it does for CSCER today.
 - **Input templates and forms**: the experiment form's `SMODEL` field (`form-experiment.js`)
   should offer `CSCER048` and `CSCRP048` for wheat and barley; any new-file template for a
   wheat or barley FileX gets a CSCRP variant.
-- **Cultivar Editor** (`website/ide/cultivar-coefficients.js`): `coefficientInfo` now picks
-  the small-grain definitions when a `.CUL` has `P1V` or `P1D`, and when an `.ECO` has `P2FR1`
-  or `VEFF`. A CSCRP `.CUL` (`VREQ`, `PPS1`, `G#WTS`, no `P1V`) and `.ECO` (`LSENI`, `RS%A`,
-  `SSPHS`, no `P2FR1`) fall through to "Model-specific coefficient". Add `cropsimCul` and
-  `cropsimEco` definition tables, with descriptions and units taken from the headers of
-  `WHCRP048.CUL`/`.ECO` and `BACRP048.ECO` (for example `P1`..`P8` are phase durations in
-  °C·d in CSCRP but have other meanings in CERES), and the detection branches. Extend the
-  editor's comparison against direct SDK simulations (PR 12) to the two CSCRP crops.
+- **Cultivar Editor** (`website/ide/cultivar-coefficients.js`): on `c999cb2`,
+  `coefficientInfo` picks the small-grain definitions when a `.CUL` has `P1V` or `P1D`, and when
+  an `.ECO` has `P2FR1` or `VEFF`, so a CSCRP `.CUL` (`VREQ`, `PPS1`, `G#WTS`, no `P1V`) and
+  `.ECO` (`LSENI`, `RS%A`, `SSPHS`, no `P2FR1`) fall through to "Model-specific coefficient".
+  On `shared-ceres-and-dispatch` the model comes first from the file name: `fileModel(path)`
+  maps `WHCRP048.*` and `BACRP048.*` to `CSCRP`, and `genotypeModel(path, codes, extension)`
+  falls back on codes that only one model has; `coefficientInfo(code, codes, extension, model)`
+  then reads `definitions[model]`. That branch has no `CSCRP` entry in `definitions` and no
+  `CSCRP` selector. This port adds `definitions.CSCRP = { CUL: cropsimCul, ECO: cropsimEco }`,
+  with descriptions and units taken from the headers of `WHCRP048.CUL`/`.ECO` and
+  `BACRP048.ECO` (for example `P1`..`P8` are phase durations in °C·d in CSCRP but have other
+  meanings in CERES), and selectors for a renamed file on codes that only CSCRP has among the
+  files of `Data/Genotype` (checked): `G#WTS` in the `.CUL`, `LSENI` or `SSPHS` in the `.ECO`.
+  `PPS1` is also in `CSCAS048.CUL` and `CSYCA048.ECO`, and `VEFF` is in the CSCRP cultivar files
+  and the CSCER ecotype files, so neither selects. Extend the editor's comparison against direct
+  SDK simulations (PR 12) to the two CSCRP crops.
 - **`docs/web-ide.md`**: mention the CSCRP examples.
 
 ## 10. Risks and open questions
@@ -560,10 +581,15 @@ a run is made and not kept, the README says so, as it does for CSCER today.
 - **Shared code.** PR 14 (`claude/cropgro-completo`) is merged, with `crops/codes.py` and
   the positional reader `io/genotype_table.py`, and `claude/plagas-trigo-cebada` is contained in
   `main`. What CSCRP needs from the shared files comes from `shared-ceres-and-dispatch`
-  (Fable): `crop_model` with DSSAT's registry and the `MODELN` fallback, the genotype lookup by
-  resolved model (section 5.2), and the editor's explicit model identification. CSCRP's own
-  lines in those files (`CSCRP` in the model tables, the `DISES` check that tells CSCER from
-  CSCRP, the CSCRP files in `core/outputs.py`) come after that PR is merged, in small commits.
+  (Fable, on `claude/shared-ceres-dispatch` at `14a882b`, not merged yet): the registry of
+  `crops/codes.py` (`DSSAT_MODEL_CROPS`, `DSSAT_DEFAULT_MODELS`, `PORTED_MODEL_CROPS`,
+  `crop_is_ported`, `genotype_model`), `crop_model(crop_code, smodel=None, model=None, *,
+  warn=False)` with the `MODELN` fallback, `model=` on `simulate`, `Land`, `Session.run` and the
+  session helpers, the genotype lookup by `(crop, model)` (section 5.2), and the editor's
+  `fileModel` and `genotypeModel`. CSCRP uses none of `cropsimpy.crops.ceres`. CSCRP's own lines
+  in those files (`CSCRP` in `PORTED_MODEL_CROPS`, its `definitions` and selectors in the
+  editor, the `DISES` check that tells CSCER from CSCRP, the CSCRP files in `core/outputs.py`)
+  come after that PR is merged, in small commits.
 - **Diseases.** The stock executable stops on every disease run (section 5.5). The equations are
   validated only against the instrumented driver; a run with diseases must stop as DSSAT does.
   Folder names under `tests/data/cscrp/` avoid collisions with the CSCER folders.
@@ -612,7 +638,7 @@ The review of PR 17 by Astra is worked into this plan. Each fact was reproduced 
 | `XREADR` reads `DSSAT48.INH`, not `.INP` | Section 5.3 (cultivar) and M0 | `CRP_RunInit.for:121-130`; NEWTON's header and 20 values on lines 46-47 of the `.INH` of `KSAS8101` (verified) |
 | All ten fresh-process disease variants fail | Sections 5.5, 7 (M6), 10, 11 | `DISES = Y` and `R` in the five experiments stop at `CSDISEASE.for:292`, "Cannot open file ''", exit code 2 (verified, ten runs). Kept as regression cases; equations against a separately identified instrumented driver |
 | `Summary.OUT` depends on the switches | Section 5.6 and run `ksas8101_sumry_n_trt3` | `FMOPT = C`: `summary.csv` and `Version.OUT`, no `Summary.OUT`; `SUMRY = N`: no `Summary.OUT` nor `Plantsum.OUT`, daily files kept (verified) |
-| Genotype lookup by model, shared with PR 15 and PR 16 | Section 5.2 and section 10 | NEWTON is `USWH01`, `DFAULT` and `US0001` in WHCER, WHAPS and WHCRP (checked); lookup keyed by model in `shared-ceres-and-dispatch`, test of two `SMODEL` in one session here |
+| Genotype lookup by model, shared with PR 15 and PR 16 | Section 5.2 and section 10 | NEWTON is `USWH01`, `DFAULT` and `US0001` in WHCER, WHAPS and WHCRP (checked); lookup by `(crop, model)` then by crop in `shared-ceres-and-dispatch` (`run_model`, `_genotype`, tested there at `14a882b`); end-to-end test of two `SMODEL` in one session here |
 | `IB1500` still takes the vernalization branch | Section 7, runs `swsw7501_potential_trt1` and `swsw7501_vreq0_trt1` | `VREQ = 1`, `VBASE = 0` in `WHCRP048.CUL`; with `VREQ = 0`, `CWAM` 4,292 against 4,339 (verified) |
 | The comparator is looser than the criterion | Section 8 | `printed_tolerance` and `differences()` read on `c999cb2` |
 | `DISES` in `simulation.py` must tell CSCER from CSCRP (board note) | Sections 5.5 and 10 | CSCER takes the option and simulates nothing; CSCRP stops as DSSAT does |
