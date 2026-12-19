@@ -514,13 +514,23 @@ EXPERIMENTS = [
 ]
 
 
+# The same experiments with pests and diseases switched on (DISES = Y in every treatment).
+# CERES-Wheat and Barley simulate no damage (CSCER.for sets `cswdis = 'N'`), so DSSAT writes
+# the same files as with DISES = N, but for the options line of OVERVIEW.OUT (PESTS :Y).
+EXPERIMENTS += [
+    replace(whole, folder=f"{whole.folder}_dises_y")
+    for whole in EXPERIMENTS
+    if whole.folder in ("ksas8101_experiment", "iebr8201_experiment")
+]
+
+
 @pytest.fixture(scope="module", params=EXPERIMENTS, ids=lambda experiment: experiment.folder)
 def experiment_results(request):
     whole = request.param
     folder = FOLDER / whole.folder
     experiment = Experiment.from_filex(folder / whole.filex)
     observed, observed_daily = observations(folder, whole.filex)
-    session = Session("A", ALL_FILES)
+    session = Session("A", [*ALL_FILES, "Pest.OUT", "OUTPUT.LST"])
     results = []
     lands = []
     for treatment in experiment.treatments:
@@ -596,6 +606,33 @@ def test_the_overview_of_every_treatment(experiment_results):
     for run, (expected, land) in enumerate(zip(parts, lands, strict=True), 1):
         lines = land.plant.cscer.overview_lines()
         assert line_differences(expected, lines) == [], f"run {run}"
+
+
+def test_the_options_line_of_every_overview(experiment_results):
+    # The line of the simulation options in the header of each run of OVERVIEW.OUT, which
+    # shows the pest option (PESTS :Y in the *_dises_y experiments).
+    whole, results, _ = experiment_results
+    text = (FOLDER / whole.folder / "OVERVIEW.OUT").read_text(encoding="utf-8")
+    expected = [line for line in text.splitlines() if "SIMULATION OPT" in line]
+    produced = [
+        line
+        for result in results
+        for line in result.overview.splitlines()
+        if "SIMULATION OPT" in line
+    ]
+    assert produced == expected
+
+
+def test_cscer_never_writes_or_lists_pest_output(experiment_results):
+    """VBOSE = A enables DIOUT, but CSCER never calls OPPEST, even with DISES = Y."""
+    whole, results, lands = experiment_results
+    for result, land in zip(results, lands, strict=True):
+        if whole.folder.endswith("_dises_y"):
+            assert land.iswdis == land.switches.idetd == "Y"
+        assert not OUTPUT_FILES["Pest.OUT"].written(land)
+        assert result.pest == []
+        assert "OVERVIEW.OUT" in result.output_list
+        assert "Pest.OUT" not in result.output_list
 
 
 @pytest.mark.parametrize("name", ["KSAS8101.WHT", "SWSW7501.WHT"])

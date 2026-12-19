@@ -36,6 +36,8 @@ from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from cropsimpy.crops.codes import CRGRO_CROPS
+
 if TYPE_CHECKING:
     from cropsimpy.management.experiment import SimulationOutputs
 
@@ -230,9 +232,20 @@ def _plantn_written(land: Any) -> bool:
         return False
     if land.model == "CSCER":
         return s.idetg != "N" and s.idetl != "0" and land.iswnit == "Y"
-    if land.crop_code in ("SB", "CN"):
+    if land.crop_code in CRGRO_CROPS:
         return s.idetg != "N"  # OPGROW writes PlantGro, PlantC and PlantN together.
     return s.idetg != "N" and s.idetn != "N"
+
+
+def _freshwt_written(land: Any) -> bool:
+    # FRESHWT opens the file when the season starts, for a species with the fresh weight switch.
+    crgro = getattr(land.plant, "crgro", None)
+    return (
+        not land.fallow
+        and crgro is not None
+        and crgro.state.pods.iswfwt == "Y"
+        and land.switches.idetl not in ("N", "0")
+    )
 
 
 def _soilwat_written(land: Any) -> bool:  # OPWBAL
@@ -304,19 +317,28 @@ for _name, _attribute, _rule in (
     (
         "PlantC.OUT",
         "plant_c",
-        lambda land: land.crop_code in ("SB", "CN") and _plantgro_written(land),
+        lambda land: land.crop_code in CRGRO_CROPS and _plantgro_written(land),
     ),
     (
         "PlantNBal.OUT",
         "plant_n_balance",
-        lambda land: land.crop_code in ("SB", "CN") and _nbalsum_written(land),
+        lambda land: land.crop_code in CRGRO_CROPS and _nbalsum_written(land),
     ),
+    # SPAM only calls OPETPHOT with leaf photosynthesis (PHOTO = L).
     (
         "ETPhot.OUT",
         "etphot",
-        lambda land: land.crop_code in ("SB", "CN") and land.switches.idetc == "Y",
+        lambda land: land.etphot is not None and land.switches.idetc == "Y",
     ),
-    ("Pest.OUT", "pest", lambda land: land.iswdis == "Y" and land.switches.idetd == "Y"),
+    # CSCER reports the requested DISES switch in OVERVIEW but never calls OPPEST.
+    (
+        "Pest.OUT",
+        "pest",
+        lambda land: (
+            land.model in ("CRGRO", "MZCER") and land.iswdis == "Y" and land.switches.idetd == "Y"
+        ),
+    ),
+    ("FreshWt.OUT", "fresh_weight", _freshwt_written),
     ("SoilWat.OUT", "soil_water", _soilwat_written),
     ("ET.OUT", "et", _et_written),
     ("SoilTemp.OUT", "soil_temperature", _soiltemp_written),

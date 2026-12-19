@@ -1,0 +1,8 @@
+$PLANT RESPONSES (SIMULATED)
+  
+*RESPONSES(S):IEBR8201BA  CSCER048                                                                                                                                                  
+@  RUN EXCODE    TRNO RN    CR  PDOY  EDAP TSDAP  ADAP  MDAP  HWAM  HWUM  H#AM  H#GM  LAIX  L#SM  T#AM  CWAM  VWAM  HIAM  RWAM  HN%M  TNAM  CNAM  HNAM  HINM PLPOP  NICM SRADA TMAXA TMINA  PRCP
+     1 IEBR8201BA   1  0    BA   319     7    92   151   177  1568 0.038  4149     7   2.1   9.1 634.5  3107  1538 0.505   393 1.588    40    35    25 0.709 225.0     0  13.9  14.4   2.6   207
+     2 IEBR8201BA   2  0    BA   319     7    96   153   179  1347 0.039  3462     6   2.0   9.1 620.5  3138  1791 0.429   405 1.802    40    35    24 0.703 225.0     0  14.0  14.6   2.7   207
+     3 IEBR8201BA   3  0    BA   319     7    92   151   177  1822 0.038  4820     7   2.3   9.1 643.6  3601  1779 0.506   430 2.084    56    50    38 0.762 225.0    40  13.9  14.4   2.6   207
+     4 IEBR8201BA   4  0    BA   319     7    96   153   179  1573 0.039  4044     6   2.1   9.1 632.1  3583  2010 0.439   441 2.291    54    48    36 0.755 225.0    40  14.0  14.6   2.7   207

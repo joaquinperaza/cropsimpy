@@ -15,6 +15,7 @@ from cropsimpy.core.phases import Phase
 from cropsimpy.crops.utils import curv_real, tabex_real
 
 from ._power import pow_half_real, pow_real
+from .freshwt import freshwt
 from .state import EMERG, NCOHORTS, State
 
 _MIN_SHELL_GROWTH = f(1.0e-6)
@@ -243,6 +244,7 @@ def _count_pods(s: State) -> None:
                         s.wtsd[i] >= f(f(0.95) * c.sdmaxx) and s.wtshe[i] > f(0.001)
                     ) or c.page > c.xmpage:
                         c.podmat = f(c.podmat + s.sheln[i])
+        freshwt(s, Phase.INTEGR, harvf=s.harvf)
     if c.podmat > 0.0 and s.podno > 0.0:
         s.pctmat = f(f(c.podmat * 100.0) / s.podno)
 
@@ -282,9 +284,7 @@ def pods(s: State, phase: Phase | int) -> None:
         s.agrsd3 = s.agrsd1
         s.sheln = [0.0] * (NCOHORTS + 1)
         s.flwn = [0.0] * (NCOHORTS + 1)
-        s.hsdwt = 0.0
-        s.hpodwt = 0.0
-        s.hshelwt = 0.0
+        freshwt(s, phase, idetl=s.idetl)
         return
     if phase == EMERG:
         c.accage = 0.0

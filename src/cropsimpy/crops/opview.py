@@ -118,7 +118,7 @@ class OpView:
             else:
                 avdstr = avnstr = avpstr1 = avpstr2 = 0.0
             if biomas > 1.0e-4 and wtncan > 1.0e-8:
-                wtn = wtncan * 10.0 / biomas * 100.0
+                wtn = single(single(single(wtncan * 10.0) / biomas) * 100.0)
             else:
                 wtn = 0.0
             dap = max(0, timdif(yrplt, yrdoy)) if yrplt > 0 else 0
@@ -170,7 +170,7 @@ class OpView:
                 "",
                 "-" * 110,
                 "",
-                f"{'':10s}{cropd.rjust(16)} YIELD : {i_fmt(yield_, 8)} kg/ha    [Dry weight] ",
+                f"{'':10s}{cropd[:16].rjust(16)} YIELD : {i_fmt(yield_, 8)} kg/ha    [Dry weight] ",
                 "",
             ]
         return [*lines, "*" * 110]

@@ -6,7 +6,7 @@ are interleaved and preserves distinct local variables that share a Fortran name
 """
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from .pest import Pest
@@ -592,6 +592,53 @@ class CanopyState:
 
 
 @dataclass
+class FreshWtState:
+    """The variables that FRESHWT saves from one call to the next."""
+
+    avgdmc: float = 0.0
+    avgdpw: float = 0.0
+    avgfpw: float = 0.0
+    podage: float = 0.0
+    tdpw: float = 0.0
+    tfpw: float = 0.0
+    twtsh: float = 0.0
+    rtfpw: float = 0.0
+    hfpow: float = 0.0
+    chpdt: float = 0.0
+    chfpw: float = 0.0
+    cmfnm: int = 0
+    chnum: int = 0
+    cpodn: int = 0
+    hrvd: float = 0.0
+    hrvf: float = 0.0
+    hrsn: float = 0.0
+    hrpn: float = 0.0
+    hrdsd: float = 0.0
+    hrdsh: float = 0.0
+    tosdn: float = 0.0
+    towsd: float = 0.0
+    toshn: float = 0.0
+    towsh: float = 0.0
+    topow: float = 0.0
+    tofpw: float = 0.0
+    mtfpw: float = 0.0
+    mtdpw: float = 0.0
+    mtdsd: float = 0.0
+    mtdsh: float = 0.0
+    mfnum: float = 0.0
+    page: float = 0.0
+    ish_wt: float = -99.0
+    # MHARVEST % ISH_date and ISH_wt, which MgmtOps reports as an in-season harvest
+    ish_date: int = -99
+    ish_weight: float = -99.0
+    clas: list[float] = field(default_factory=lambda: [0.0] * 8)  # CLASS(7)
+    dmc: list[float] = field(default_factory=lambda: [0.0] * (NCOHORTS + 1))
+    drypodwt: list[float] = field(default_factory=lambda: [0.0] * (NCOHORTS + 1))
+    freshpodwt: list[float] = field(default_factory=lambda: [0.0] * (NCOHORTS + 1))
+    xpage: list[float] = field(default_factory=lambda: [0.0] * (NCOHORTS + 1))
+
+
+@dataclass
 class State:
     """Daily state and coefficients of CROPGRO soybean and canola."""
 
@@ -662,6 +709,7 @@ class State:
     fninsd: float = 0.0
     fninsh: float = 0.0
     foz1: float = 0.0
+    fresh: FreshWtState = field(default_factory=FreshWtState)
     fracdn: float = 0.0
     frcnod: float = 0.0
     freez1: float = 0.0
@@ -676,6 +724,9 @@ class State:
     hpodwt: float = 0.0
     hsdwt: float = 0.0
     hshelwt: float = 0.0
+    idetl: str = "Y"
+    frop: int = 1
+    harvf: int = 0
     ihari: str = ""
     iswdis: str = ""
     iswnit: str = ""
@@ -690,6 +741,7 @@ class State:
     ktrans: float = 0.0
     lagsd: float = 0.0
     laimx: float = 0.0
+    lintp: float = 0.0
     lintw: float = 0.0
     ll: list[float] = field(default_factory=lambda: [0.0] * 21)
     lngpeg: float = 0.0
@@ -766,7 +818,9 @@ class State:
     poasd: float = 0.0
     poash: float = 0.0
     podno: float = 0.0
+    poddet: Any = None  # PoddetState, with pod detachment (DETACH = Y)
     podwt: float = 0.0
+    podwtd: float = 0.0
     pormin: float = 0.0
     potcar: float = 0.0
     potlip: float = 0.0

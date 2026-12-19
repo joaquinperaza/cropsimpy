@@ -1,4 +1,4 @@
-"""CROPGRO soybean and canola, from Plant/CROPGRO/CROPGRO.for in DSSAT-CSM.
+"""CROPGRO, from Plant/CROPGRO/CROPGRO.for, Opgrow.for and OPHARV.for in DSSAT-CSM.
 
 The plant integrates after water and soil nitrogen. SPAM provides the canopy
 temperature and hourly leaf photosynthesis (PHOTO=L). For PHOTO=C, CROPGRO
@@ -15,11 +15,14 @@ from cropsimpy.crops.summary import Summary
 
 from .allocation import demand, mobil
 from .balance import balance
+from .evaluate import economic_yield
+from .freshwt import freshwt
 from .growth import grow, seed_cost, senes
 from .inputs import growth_inputs, incomp
 from .parameters import ipphenol
 from .phenol import Phenology, SeedbedLayer
 from .photo import CanopyPhotosynthesis
+from .poddet import PoddetState, poddet
 from .reproductive import pods
 from .root import nfix, nuptak, roots
 from .state import EMERG, State
@@ -28,18 +31,30 @@ from .vegetative import veggr
 if TYPE_CHECKING:
     from cropsimpy.crops.plant import PlantDay, PlantSetup
 
+# The crops whose environment and stress summary has the phases of flowering and seed (OPHARV)
+_FLOWERING_CROPS = (
+    "AM", "BC", "BG", "BN", "CH", "CI", "CM", "CN", "CO", "CP", "CU", "FB", "FX", "GB", "GY",
+    "HM", "LT", "ON", "PE", "PN", "PP", "PR", "RD", "QU", "SB", "SF", "SR", "SU", "TM", "VB",
+)  # fmt: skip
+
 
 class Crgro:
     """One independent CROPGRO crop, from run initialization to harvest."""
 
     def __init__(self, setup: "PlantSetup") -> None:
         self.setup = setup
-        if setup.mepho not in ("C", "L"):
-            raise NotImplementedError(f"Unsupported CROPGRO photosynthesis method {setup.mepho!r}")
+        # Photosynthesis option: CROPGRO takes PG from ETPHOT with L and from PHOTO with C.
+        # IPSIM accepts any other letter, and the crop then assimilates nothing.
+        # Phosphorus and potassium: IPSIM stops the runs that ask for the phosphorus of a
+        # crop other than soybean, peanut, tomato and green bean, and every run that asks for
+        # potassium (`cropsimpy.core.simulation._check_phosphorus_potassium`).
         if setup.iswpot != "N":
-            raise NotImplementedError("CROPGRO potassium balance is not enabled")
-        if setup.iswpho != "N" and setup.crop_code != "SB":
-            raise NotImplementedError("CROPGRO phosphorus balance requires soybean")
+            raise ValueError("the potassium model is not enabled for CROPGRO: DSSAT-CSM stops")
+        if setup.iswpho != "N" and setup.crop_code not in ("SB", "PN", "TM", "GB"):
+            raise ValueError(
+                f"the phosphorus model has not been tested for CROPGRO {setup.crop_code}: "
+                "DSSAT-CSM stops"
+            )
         plant = setup.planting
         if not plant or plant.pldp is None:
             raise ValueError("CROPGRO requires planting depth")
@@ -81,8 +96,10 @@ class Crgro:
         # IPPLNT, IPGROW and the other crop-specific sections of the genotype files.
         for name, value in inputs["ipplnt"].items():
             setattr(s, name, value)
-        if s.detach == "Y" or inputs["pods"]["iswfwt"] == "Y":
-            raise NotImplementedError("CROPGRO requires dry seed weight without pod detachment")
+        if s.detach == "Y":
+            s.poddet = PoddetState(**inputs["poddet"])
+            poddet(s, Phase.RUNINIT)
+        s.idetl, s.frop = setup.idetl, setup.frop
         s.ktrans, s.ksevap = s.kep, -99.0
         for name in (
             "demand",
@@ -121,7 +138,18 @@ class Crgro:
         if s.iswdis == "Y":
             from .pest import Pest
 
-            s.pest = Pest(setup.path_t, setup.treatment_number, setup.yrplt)
+            s.pest = Pest(
+                setup.path_t,
+                setup.treatment_number,
+                setup.yrplt,
+                crop=setup.crop_code,
+                model=setup.model,
+                experiment_dir=setup.experiment_dir,
+                multi=setup.multi,
+                rnmode=setup.rnmode,
+                yrdif=setup.yrdif,
+                stages=self.phenology.stages,
+            )
             s.pest.seasinit(s)
         demand(s, Phase.SEASINIT)
         for key, value in incomp(inputs["incomp"], s.frlf, s.frrt, s.frstm).items():
@@ -132,19 +160,32 @@ class Crgro:
         if s.iswpho in ("Y", "H"):
             from .phosphorus import PCgro
 
-            self.phosphorus = PCgro(s, setup)
+            self.phosphorus = PCgro(setup)
         self.opstress = opstress.OpStress()
         # OPSTRESS in the phase-aware driver accepts a PlStresType record.
         self.plantstres = None
         if hasattr(opstress, "PlantStres"):
-            self.plantstres = opstress.PlantStres(nstages=4)
-            self.plantstres.stage_name[:5] = [
-                "Planting to Harvest ...",
-                "Emergence -First Flower",
-                "First Flower-First Seed",
-                "First Seed - Phys. Mat.",
-                "Emergence  - Phys. Mat.",
-            ]
+            # OPHARV: the number and the names of the phases of the environment and stress
+            # summary depend on the crop. Cabbage has four phases without names, of which
+            # only the first (planting to harvest) is ever active; the grasses have one.
+            ps = self.plantstres = opstress.PlantStres()
+            ps.stage_name = ["......................."] * len(ps.stage_name)
+            if s.crop in _FLOWERING_CROPS:
+                ps.nstages = 4
+                ps.stage_name[1:5] = [
+                    "Emergence -First Flower",
+                    "First Flower-First Seed",
+                    "First Seed - Phys. Mat.",
+                    "Emergence  - Phys. Mat.",
+                ]
+            elif s.crop == "CB":
+                ps.nstages = 4
+            elif s.crop in ("BM", "BH", "BR", "C3", "C4", "NP", "CV"):
+                ps.nstages = 1
+                ps.stage_name[1] = "Emergence  - Phys. Mat."
+            else:
+                ps.nstages = 0
+            ps.stage_name[0] = "Planting to Harvest ..."
             self.opstress.seasinit(self.plantstres)
         else:
             self.opstress.seasinit()
@@ -153,6 +194,9 @@ class Crgro:
         self.count = 0
         self.plant_c = {}
         self.pest_output = {}
+        self.fresh_output = None
+        # OPHARV compares with the measurements (IDETO, IDETS and the run mode decide)
+        self.compares_measured = True
 
     def carry_over(self, old: "Crgro", season: bool = False) -> None:
         """Preserve the CROPGRO variables retained between DSSAT runs.
@@ -181,6 +225,16 @@ class Crgro:
             "potlip",
         ):
             setattr(self.state, name, getattr(old.state, name))
+        if self.state.poddet is not None and old.state.poddet is not None:
+            # PODDET never sets the leaf mass of its last ten days to zero.
+            self.state.poddet.tdlm = list(old.state.poddet.tdlm)
+        if self.state.pods.iswfwt == "Y" and self.state.idetl in ("N", "0"):
+            # FRESHWT leaves the season initialization before its assignments when the
+            # detailed outputs are off: its totals, the last in-season harvest and the
+            # weights harvested (HPODWT, HSDWT, HSHELWT) keep the values of the run before.
+            self.state.fresh = old.state.fresh
+            for name in ("hpodwt", "hsdwt", "hshelwt"):
+                setattr(self.state, name, getattr(old.state, name))
 
     def _soil(self) -> None:
         s, soil = self.state, self.setup.soilprop
@@ -282,6 +336,7 @@ class Crgro:
         self._soil()
         s = self.state
         s.yrend = day.yrend
+        s.harvf = getattr(day, "harvf", 0)
         s.st, s.sw, s.nh4, s.no3 = (
             list(map(single, a)) if a else a for a in (day.st, day.sw, day.nh4, day.no3)
         )
@@ -292,6 +347,8 @@ class Crgro:
                 routine(s, EMERG)
             if self.phosphorus is not None:
                 self.phosphorus.emerg(s)
+        if s.detach == "Y" and s.das <= s.nveg0 + 1:
+            poddet(s, EMERG)
         balance(s, self.phosphorus, day.spi_avail)
         self.phenology.stages.mdate = s.mdate
         self.phenology.stages.cropstatus = s.cropstatus
@@ -308,15 +365,25 @@ class Crgro:
         if self.phosphorus is not None:
             self.phosphorus.output(s, self.setup.frop)
         interval = s.das % self.setup.frop == 0
+        # PODS, OUTPUT phase: FRESHWT writes its record once the first seed has been reached.
+        self.fresh_output = None
+        if s.yrdoy >= s.yrnr2 > 0:
+            self.fresh_output = freshwt(s, Phase.OUTPUT, idetl=s.idetl, frop=s.frop)
         # OPPEST only writes on the regular interval. OPGROW also writes
         # on planting and maturity, even if they fall between intervals.
         self.pest_output = s.pest.output(s) if s.pest is not None and interval else {}
         active = s.yrplt <= s.yrdoy <= s.stgdoy[16]
         ps = self.plantstres
         if ps is not None:
+            ps.active = [False] * len(ps.active)
             ps.active[0] = active
-            for i, (first, last) in enumerate(((1, 5), (5, 8), (8, 10), (1, 10)), 1):
-                ps.active[i] = s.stgdoy[first] < s.yrdoy <= s.stgdoy[last]
+            if s.crop in _FLOWERING_CROPS:
+                for i, (first, last) in enumerate(((1, 5), (5, 8), (8, 10), (1, 10)), 1):
+                    ps.active[i] = s.stgdoy[first] < s.yrdoy <= s.stgdoy[last]
+            elif s.crop == "CB":
+                ps.active[1] = s.stgdoy[15] < s.yrdoy <= s.stgdoy[16]
+            elif s.crop in ("BM", "BH", "BR", "NP", "CV"):
+                ps.active[1] = s.stgdoy[1] < s.yrdoy <= s.stgdoy[16]
             ps.w_grow, ps.w_phot = s.turfac, s.swfac
             ps.n_grow, ps.n_phot = s.nstres, s.agefac
             ps.p_grow, ps.p_phot = s.pstres2, s.pstres1
@@ -352,6 +419,8 @@ class Crgro:
             single(1 - s.kstres),
             s.satfac,
         )
+        if s.crop == "CO" and s.sdwt > 0.0:
+            s.lintp = single(single(s.lintw * 100.0) / s.sdwt)
         self.count += 1
         for i, v in enumerate(stress):
             self.stresses[i] = single(self.stresses[i] + v)
@@ -375,6 +444,8 @@ class Crgro:
             "LWAD": nint(single(s.wtlf * 10)),
             "SWAD": nint(single(s.stmwt * 10)),
             "GWAD": nint(single(s.sdwt * 10)),
+            # Cotton: the lint and its percentage of the seed cotton
+            **({"LIWAM": nint(single(s.lintw * 10)), "LINTP": s.lintp} if s.crop == "CO" else {}),
             "RWAD": nint(single(s.rtwt * 10)),
             "VWAD": nint(single(single(s.wtlf * 10) + single(s.stmwt * 10))),
             "CWAD": nint(single(s.topwt * 10)),
@@ -393,8 +464,8 @@ class Crgro:
             "HIPD": single(s.podwt / s.topwt)
             if s.topwt > single(0.0001) and s.podwt >= single(0.0001)
             else 0.0,
-            "PWDD": 0,
-            "PWTD": nint(single(s.podwt * 10)),
+            "PWDD": nint(single(s.podwtd * 10)),
+            "PWTD": nint(single(single(s.podwtd + s.podwt) * 10)),
             "SLAD": s.sla,
             "CHTD": s.canht,
             "CWID": s.canwh,
@@ -457,6 +528,16 @@ class Crgro:
 
         s = self.state
         product, byproduct = self.setup.harvfrac
+        fresh_fruit = s.crop in ("TM", "PR", "CU", "SR")
+        if self.compares_measured:
+            # OPHARV, where it reads the measured data: a stage that was not reached after
+            # planting has no date (-99). A transplant emerges on its planting day, so it has
+            # no emergence date in Summary.OUT.
+            for name in ("yrnr1", "yrnr3", "yrnr5", "yrnr7"):
+                if timdif(s.yrplt, getattr(s, name)) <= 0:
+                    setattr(s, name, -99)
+            if timdif(s.yrplt, s.yremrg) <= 0 or s.yrplt <= 0:
+                s.yremrg = -99
         values = {
             "PDAT": s.yrplt,
             "EDAT": s.yremrg,
@@ -465,8 +546,9 @@ class Crgro:
             "HDAT": yrdoy,
             "DWAP": s.sdrate,
             "CWAM": single(s.topwt * 10),
-            "HWAM": single(s.sdwt * 10),
-            "HWAH": single(single(s.sdwt * product) * 10),
+            # OPHARV: the pods are the harvested product of the fruits sold fresh.
+            "HWAM": single(s.podwt * 10) if fresh_fruit else single(s.sdwt * 10),
+            "HWAH": single(s.podwt * 10) if fresh_fruit else single(single(s.sdwt * product) * 10),
             "BWAH": single(single(single(s.topwt - s.podwt) * byproduct) * 10),
             "HWUM": single(s.sdwt / s.seedno) if s.seedno > single(0.0001) else 0.0,
             "H#AM": s.seedno,
@@ -480,7 +562,7 @@ class Crgro:
             "HIAM": single(s.sdwt / s.topwt)
             if s.topwt > single(0.0001) and s.sdwt >= single(0.0001)
             else 0.0,
-            "EYLDH": -99.0,
+            "EYLDH": economic_yield(s)[0],
             "CRST": s.cropstatus,
         }
         for date in ("EDAT", "ADAT", "MDAT"):

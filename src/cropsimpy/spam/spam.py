@@ -33,6 +33,7 @@ from typing import Any
 
 from cropsimpy.core.control import Control
 from cropsimpy.core.fortran import NL
+from cropsimpy.core.precision import rounded
 from cropsimpy.soil.mulch import Mulch, mulch_evap
 from cropsimpy.soil.soildyn import SoilProp
 from cropsimpy.spam.esr_soilevap import esr_soilevap
@@ -125,23 +126,26 @@ class Spam:
         assert m is not None
         refet = self.petstate.refet
         m.navwb = m.navwb + 1
-        m.efaa = m.efaa + self.ef
-        m.emaa = m.emaa + self.em
-        m.epaa = m.epaa + self.ep
-        m.esaa = m.esaa + self.es
-        m.etaa = m.etaa + self.et
-        m.eoaa = m.eoaa + self.eo
-        m.eopa = m.eopa + self.eop
-        m.eosa = m.eosa + self.eos
-        m.avtmx = m.avtmx + tmax
-        m.avtmn = m.avtmn + tmin
-        m.avsrad = m.avsrad + srad
-        m.keaa = m.keaa + (self.es + self.em + self.ef) / refet
-        m.kbsa = m.kbsa + (self.ep / refet)
-        m.kcaa = m.kcaa + (self.et / refet)
-        m.refa = m.refa + refet
-        m.avrwup = m.avrwup + self.trwup
-        m.avrwu = m.avrwu + self.trwu
+        # OPSPAM adds in REAL (for the crops simulated so): a mean such as 2.0705 falls on
+        # either side of its last printed digit.
+        r = rounded
+        m.efaa = r(m.efaa + r(self.ef))
+        m.emaa = r(m.emaa + r(self.em))
+        m.epaa = r(m.epaa + r(self.ep))
+        m.esaa = r(m.esaa + r(self.es))
+        m.etaa = r(m.etaa + r(self.et))
+        m.eoaa = r(m.eoaa + r(self.eo))
+        m.eopa = r(m.eopa + r(self.eop))
+        m.eosa = r(m.eosa + r(self.eos))
+        m.avtmx = r(m.avtmx + r(tmax))
+        m.avtmn = r(m.avtmn + r(tmin))
+        m.avsrad = r(m.avsrad + r(srad))
+        m.keaa = r(m.keaa + r(r(r(r(self.es) + r(self.em)) + r(self.ef)) / r(refet)))
+        m.kbsa = r(m.kbsa + r(r(self.ep) / r(refet)))
+        m.kcaa = r(m.kcaa + r(r(self.et) / r(refet)))
+        m.refa = r(m.refa + r(refet))
+        m.avrwup = r(m.avrwup + r(self.trwup))
+        m.avrwu = r(m.avrwu + r(self.trwu))
 
     @property
     def st(self) -> list[float]:
@@ -540,27 +544,27 @@ class EtMeans:
     def means(self, record: dict[str, float]) -> None:
         """Put the means into a line of ``ET.OUT`` and start the sums again (``OPSPAM``)."""
         navwb = max(1, self.navwb)
-        refa = self.refa / navwb
-        record["SRAA"] = self.avsrad / navwb
-        record["TMAXA"] = self.avtmx / navwb
-        record["TMINA"] = self.avtmn / navwb
+        refa = rounded(self.refa / navwb)
+        record["SRAA"] = rounded(self.avsrad / navwb)
+        record["TMAXA"] = rounded(self.avtmx / navwb)
+        record["TMINA"] = rounded(self.avtmn / navwb)
         record["REFA"] = refa
-        record["EOAA"] = self.eoaa / navwb
-        record["EOPA"] = self.eopa / navwb
-        record["EOSA"] = self.eosa / navwb
-        record["ETAA"] = self.etaa / navwb
-        record["EPAA"] = self.epaa / navwb
-        record["ESAA"] = self.esaa / navwb
-        record["EFAA"] = self.efaa / navwb
-        record["EMAA"] = self.emaa / navwb
+        record["EOAA"] = rounded(self.eoaa / navwb)
+        record["EOPA"] = rounded(self.eopa / navwb)
+        record["EOSA"] = rounded(self.eosa / navwb)
+        record["ETAA"] = rounded(self.etaa / navwb)
+        record["EPAA"] = rounded(self.epaa / navwb)
+        record["ESAA"] = rounded(self.esaa / navwb)
+        record["EFAA"] = rounded(self.efaa / navwb)
+        record["EMAA"] = rounded(self.emaa / navwb)
         if refa < 0.0:
             # Without the ASCE methods the reference evapotranspiration is -99.
             record["KCAA"] = record["KBSA"] = record["KEAA"] = -99.0
         else:
-            record["KCAA"] = self.kcaa / navwb
-            record["KBSA"] = self.kbsa / navwb
-            record["KEAA"] = self.keaa / navwb
+            record["KCAA"] = rounded(self.kcaa / navwb)
+            record["KBSA"] = rounded(self.kbsa / navwb)
+            record["KEAA"] = rounded(self.keaa / navwb)
         if "TRWUD" in record:
-            record["TRWUD"] = self.avrwu / navwb
-            record["TWUPD"] = self.avrwup / navwb
+            record["TRWUD"] = rounded(self.avrwu / navwb)
+            record["TWUPD"] = rounded(self.avrwup / navwb)
         self.reset()

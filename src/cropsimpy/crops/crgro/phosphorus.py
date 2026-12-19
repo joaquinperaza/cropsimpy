@@ -14,16 +14,20 @@ if TYPE_CHECKING:
 class PCgro:
     """Translate the CROPGRO pools and physiological stages for P_PLANT."""
 
-    def __init__(self, s: State, setup: "PlantSetup") -> None:
+    def __init__(self, setup: "PlantSetup") -> None:
         self.pp = PPlant()
         self.soilprop = setup.soilprop
         self.rootsoilvol = setup.rootsoilvol or RootSoilVol()
         self.op = setup.plantp_outputs
         self.senesce_p = [0.0] * (NL + 1)
+        self.species = setup.species
+
+    def seasinit(self, s: State) -> None:
+        """Initialize plant P after the soil has initialized its P pools (LAND, SEASINIT)."""
         # IPGROW converts row spacing to metres. RootSoilVol reads centimetres.
-        self.rootsoilvol.seasinit(s.iswpho, s.pltpop, s.pltpop, s.rowspc * 100.0, setup.species)
+        self.rootsoilvol.seasinit(s.iswpho, s.pltpop, s.pltpop, s.rowspc * 100.0, self.species)
         self._inputs(s)
-        self.pp.seasinit(s.iswpho, s.crop, setup.species)
+        self.pp.seasinit(s.iswpho, s.crop, self.species)
         if self.op is not None:
             self.op.seasinit(self.pp)
 

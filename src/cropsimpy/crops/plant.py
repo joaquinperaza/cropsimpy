@@ -36,6 +36,7 @@ from cropsimpy.core.dates import to_yrdoy
 from cropsimpy.core.fortran import NL, as_written, single
 from cropsimpy.core.messages import warning
 from cropsimpy.crops import cscer, mzcer
+from cropsimpy.crops.codes import CRGRO_CROPS, FORAGE_DEFAULT_CROPS
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
 from cropsimpy.crops.plantp import OpPlantP, RootSoilVol
 from cropsimpy.crops.summary import Summary
@@ -52,9 +53,15 @@ from cropsimpy.soil.soildyn import SoilProp
 from cropsimpy.weather.weathr import WeatherVars
 
 # The crop model that simulates each crop when the experiment does not name one.
-DEFAULT_MODELS = {"WH": "CSCER", "BA": "CSCER", "MZ": "MZCER", "SB": "CRGRO", "CN": "CRGRO"}
+DEFAULT_MODELS = {
+    "WH": "CSCER",
+    "BA": "CSCER",
+    "MZ": "MZCER",
+    **{crop: "CRGRO" for crop in CRGRO_CROPS if crop not in FORAGE_DEFAULT_CROPS},
+    **{crop: "PRFRM" for crop in FORAGE_DEFAULT_CROPS},
+}
 # Crops that each model simulates.
-MODEL_CROPS = {"CSCER": ("WH", "BA"), "MZCER": ("MZ",), "CRGRO": ("SB", "CN")}
+MODEL_CROPS = {"CSCER": ("WH", "BA"), "MZCER": ("MZ",), "CRGRO": CRGRO_CROPS}
 
 
 def crop_model(crop_code: str, smodel: str | None) -> str:
@@ -112,6 +119,7 @@ class PlantSetup:
     path_t: Path | None = None  # FileT pest observations
     treatment_number: int = 1
     frop: int = 1  # CROPGRO output interval and averaging period for stress factors
+    idetl: str = "Y"  # Switch of the detailed outputs (FreshWt.OUT of CROPGRO)
     # The run, which the outputs of CSCER name
     excode: str = ""  # Experiment code and crop, e.g. "KSAS8101WH"
     ename: str = ""  # Experiment description
@@ -127,6 +135,11 @@ class PlantSetup:
     # The outputs of the plant P model (cropsimpy.crops.plantp.OpPlantP), if asked for
     plantp_outputs: OpPlantP | None = None
     runinit_yrdoy: int | None = None  # CSCER reads YEARDOY at RUNINIT
+    # The run, for the dates of the pest observations of FileT (IPPROG)
+    multi: int = 1  # Season of a seasonal run, from 1 (MULTI)
+    rnmode: str = "B"  # Run mode (RNMODE)
+    yrdif: int = 0  # Years between the experiment and a run of a sequence (YRDIF)
+    experiment_dir: Path | None = None  # Run directory for local pest coefficients (IPEXP)
 
 
 @dataclass
@@ -158,6 +171,7 @@ class PlantDay:
     pcinpd: float = 0.0  # Percentage of PAR intercepted
     tgro: list[float] = field(default_factory=lambda: [0.0] * 25)  # Hourly growth temperatures
     tgroav: float = 0.0  # Mean growth temperature, deg C
+    harvf: int = 0  # A reported harvest date was reached (AUTHAR, MHARVEST % HARVF)
 
 
 def _or_missing(value: float | None) -> float:
@@ -383,7 +397,11 @@ class Plant:
                     rootsoilvol=self.rootsoilvol,
                     plantp_outputs=setup.plantp_outputs,
                     path_t=setup.path_t,
+                    experiment_dir=setup.experiment_dir,
                     treatment_number=setup.treatment_number,
+                    multi=setup.multi,
+                    rnmode=setup.rnmode,
+                    yrdif=setup.yrdif,
                 ),
                 self._mzcer_layers(),
             )
@@ -508,6 +526,8 @@ class Plant:
             self.xhlai = state.xhlai
             self.rlv = state.rlv
         elif self.crgro is not None:
+            if self.crgro.phosphorus is not None:
+                self.crgro.phosphorus.seasinit(self.crgro.state)
             self._crgro_canopy()
 
     def _crgro_canopy(self) -> None:
@@ -702,7 +722,9 @@ class Plant:
 
             if self.crgro.phosphorus is not None:
                 self.crgro.phosphorus.seasend(self.crgro.state)
-            self.evaluation = evaluate(self.crgro.state, **self.evaluate_inputs)
+            self.evaluation = evaluate(
+                self.crgro.state, **self.evaluate_inputs, note=self.crgro.compares_measured
+            )
             summary = self.crgro.summary(yrdoy, totir, cep, cumnit)
             self.bwah_sent = summary["BWAH"] / 10.0
             if self.control is not None and self.control.sequence:

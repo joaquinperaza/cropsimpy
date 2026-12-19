@@ -183,7 +183,8 @@ def demand(s: State, phase: Phase | int) -> None:
         c.turxfr = min(c.turxfr, 1.0)
         c.turxfr = max(c.turxfr, 0.0)
         # The loop variable in DEMAND advances one past the last shell cohort.
-        npp = single(single(s.das - s.nr2) + 1) if s.das > s.nr2 else NCOHORTS + 1
+        # Before the first seed it still has the value that the emergence loop left.
+        npp = s.das - s.nr2 + 1 if s.das > s.nr2 else NCOHORTS + 1
         if c.xfpht > 0.0 and c.xfint >= 0.0 and npp <= NCOHORTS and s.phtim[npp] <= c.xfpht:
             c.xfint = min(c.xfint, 1.0)
             c.axfint = max(0.0, single(1.0 - c.xfint))
