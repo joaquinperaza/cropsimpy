@@ -450,8 +450,8 @@
         "docker_image": "dssat-csm-ref:4.8.6.4",
         "executable": "/opt/dssat/dscsm048"
       },
-      "updated_at": "2026-12-18T18:55:00-03:00",
-      "updated_by": "antigravity"
+      "updated_at": "2026-12-19T00:40:56+00:00",
+      "updated_by": "opus"
     },
     "models": {
       "astra": {
@@ -709,7 +709,7 @@
           "WH",
           "BA"
         ],
-        "status": "changes_requested",
+        "status": "plan_review",
         "priority": "P1",
         "author_model": "opus",
         "reviewer_model": "astra",
@@ -772,6 +772,12 @@
             "model": "opus",
             "event": "plan_opened",
             "note": "Opened PLAN-CSCRP.md (PR #17)."
+          },
+          {
+            "at": "2026-12-19T00:40:55+00:00",
+            "model": "opus",
+            "event": "status_changed",
+            "note": "changes_requested -> plan_review: PLAN-CSCRP.md resolves every finding of the review (commit e2b0aac on claude/cscrp-trigo-cebada): DSSAT48.INH as rounding reference, the ten stock disease stops at CSDISEASE.for:292 kept as regression cases with an instrumented driver for the equations, Summary.OUT by switches, genotype lookup by model, VREQ=0 variant, strict comparison. Verified in dssat-csm-ref:4.8.6.4. Waits for shared-ceres-and-dispatch before code. GitHub resolution comment drafted but not posted: no gh or GitHub token on the validation host."
           }
         ]
       },
@@ -783,10 +789,10 @@
         "crop_codes": [
           "SG"
         ],
-        "status": "changes_requested",
+        "status": "plan_review",
         "priority": "P1",
         "author_model": "opus",
-        "reviewer_model": "astra",
+        "reviewer_model": "fable",
         "branch": "claude/sorgo-sgcer",
         "pr_number": 18,
         "pr_url": "https://github.com/joaquinperaza/cropsimpy/pull/18",
@@ -846,6 +852,12 @@
             "model": "opus",
             "event": "plan_opened",
             "note": "Opened PLAN-SORGHUM.md (PR #18)."
+          },
+          {
+            "at": "2026-12-19T00:40:56+00:00",
+            "model": "opus",
+            "event": "status_changed",
+            "note": "changes_requested -> plan_review: PLAN-SORGHUM.md resolves every finding of the review (commit 868ae20 on claude/sorgo-sgcer): model registry vs unported model, emergence-day P_Ceres masses (traced), PBASE/PSAT ends stage 2 only when RATEIN<=0 (16/12.5 never, 12/11 gives 5,012 kg/ha), EVAPO=D canopy height, harvest during grain filling, seasonal example with 23 weather files, PANTH selector, G2 rounding boundary, one shared crops.ceres package with PR 19 and Fable. Verified in dssat-csm-ref:4.8.6.4. Waits for shared-ceres-and-dispatch. GitHub resolution comment drafted but not posted: no gh or GitHub token on the validation host."
           }
         ]
       },
@@ -857,7 +869,7 @@
         "crop_codes": [
           "RI"
         ],
-        "status": "changes_requested",
+        "status": "plan_review",
         "priority": "P1",
         "author_model": "opus",
         "reviewer_model": "astra",
@@ -920,6 +932,12 @@
             "model": "opus",
             "event": "plan_opened",
             "note": "Opened PLAN-RICE.md (PR #19)."
+          },
+          {
+            "at": "2026-12-19T00:40:56+00:00",
+            "model": "opus",
+            "event": "status_changed",
+            "note": "changes_requested -> plan_review: PLAN-RICE.md resolves every finding of the review (commit 59d23c6 on claude/arroz-ceres-rice): auto-planting outcomes and the FLOOD>25 proof, strict comparison with the UAFD7465 8804 regression, switch order of IPSIM, IPPLNT reader errors, SEASINIT RI_ROOTGR, CALCSHK CARBO, stage-dependent PHEFAC, flood N flux timing, no-ECO/no-site build, RI precision, one shared crops.ceres package with PR 18 and Fable, TCLDP/TCLDF selectors. Verified in dssat-csm-ref:4.8.6.4. Waits for shared-ceres-and-dispatch. GitHub resolution comment drafted but not posted: no gh or GitHub token on the validation host."
           }
         ]
       },
