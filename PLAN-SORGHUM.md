@@ -4,9 +4,17 @@
 > true after the port goes into the docstrings, `README.md` and `tests/data/README.md`.
 
 Branch `claude/sorgo-sgcer`, cut from `main` at `5d712c7` (after PR 13, the generic pest
-module). Reference: DSSAT-CSM v4.8.6.4 (`~/development/dssat-csm-os`) and dssat-csm-data
-v4.8.6.0 (`~/development/dssat-csm-data`). "Verified" below means observed on 2026-12-18 in a
-run of the `dssat-csm-ref:4.8.6.4` image; the rest comes from reading the Fortran.
+module) and merged with `main` at `c999cb2` (PR 14 and the orchestration board). Reference:
+DSSAT-CSM v4.8.6.4 (`~/development/dssat-csm-os`) and dssat-csm-data v4.8.6.0
+(`~/development/dssat-csm-data`). "Verified" below means observed on 2026-12-18 in a run of the
+`dssat-csm-ref:4.8.6.4` image on `jperaza@192.168.0.174`; the rest comes from reading the
+Fortran. Section 13 lists how the review of PR 18 was resolved.
+
+**Dependency.** The code shared with CERES-Maize and the model dispatch come from the task
+`shared-ceres-and-dispatch` (Fable, branch `claude/shared-ceres-dispatch`). No sorghum code is
+written, and no shared file (`crops/plant.py`, `crops/codes.py`, `crops/mzcer/`,
+`crops/ceres*`, `core/simulation.py`, `io/genotype*.py`, `website/ide/cultivar-coefficients.js`)
+is changed on this branch, until that PR is merged.
 
 ## 1. Goal and definition of done
 
@@ -51,9 +59,23 @@ lists as pending, never a decision. Sorghum is finished only when:
   does not stop the run. DSSAT writes the warning `MODELN`, "Invalid model specified. Crop: SG;
   Model: MZCER048. Use default model from DSSATPRO.", and runs `SGCER`.
 
-cropsimpy raises `NotImplementedError` in that last case (`crops/plant.py`, `crop_model`), for
-every crop. Fix it for all crops in milestone 1, together with the `model` argument that the
-IXIM plan proposes, so that only one branch changes `crop_model`.
+DSSAT decides compatibility from its whole registry: `ValidModel` in
+`InputModule/PATH.for:391-412` accepts a model only if `Data/SIMULATION.CDE`
+(`ReadCropModels`) pairs it with the crop. cropsimpy's `MODEL_CROPS` lists only the models
+already ported, so today it cannot tell an incompatible pair from a compatible model that is
+not ported, and raises `NotImplementedError` for both. The two must end differently:
+
+| Request | DSSAT | cropsimpy |
+| --- | --- | --- |
+| `SG` with `SMODEL = MZCER` (incompatible) | Warning `MODELN`, runs the default, `SGCER` (verified) | The same warning and the default model |
+| `SG` with `SMODEL = SGCER` (compatible) | Runs `SGCER` | `NotImplementedError` until this port lands, then `SGCER` |
+| `MZ` with `SMODEL = MZIXM` (compatible, not ported) | Runs IXIM | Fails explicitly until IXIM lands. It must never run `MZCER` silently |
+
+That logic is part of `shared-ceres-and-dispatch`: `crop_model` with DSSAT's registry, the
+`MODELN` fallback, the explicit failure, and the resolved model passed to the genotype and
+pest-file lookups. Its regression tests for both outcomes go in `tests/test_mzcer_potential.py`
+there. This port only adds `SGCER` to the set of ported models (milestone 1) and checks
+`SG` + `MZCER` against the reference.
 
 ### 2.3 Calling sequence
 
@@ -63,11 +85,37 @@ after the soil and SPAM have integrated the day. Inside `INTEGR` the order is `P
 `SG_PHENOL` (which calls `SG_PHASEI`), `SG_GROSUB` (only if `ISTAGE < 6`) and `SG_ROOTGR` (only
 with the water balance). `SG_GROSUB` calls `SG_NFACT`, `SG_NUPTAK` and `P_Ceres`.
 
-`OUTPUT` computes the masses and the nitrogen per square metre. `P_Ceres` therefore sees the
-masses of the day before in `INTEGR`.
+`OUTPUT` computes the masses and the nitrogen per square metre (`WTLF`, `STMWTO`, `RTWTO`,
+`PODWT`, `SDWT`, `PCNVEG`). `P_Ceres` therefore sees the masses of the day before in `INTEGR`,
+with two exceptions:
+
+- **Emergence.** On the day `YRDOY = STGDOY(9)`, `SG_GROSUB.for:327-343` recomputes `WTLF`,
+  `STMWTO` and `RTWTO` from the plant's own state and calls `P_Ceres(EMERG)` before growth.
+  With phosphorus on, it then calls `P_Ceres(INTEGR)` at lines 1064-1074 with the same values.
+  `PODWT` and `SDWT` are not recomputed there: they are the values of the last `OUTPUT`, zero
+  by then. Traced with an instrumented build in the second treatment of `ITSA1415` (emergence
+  on 2014179), in mode `A` and in a fresh mode `C` run: both calls get `WTLF` 0.06700,
+  `STMWTO` 0.04020, `RTWTO` 0.04020, `PODWT` 0 and `SDWT` 0 in both modes. On the next day
+  `INTEGR` gets the masses of the emergence day's `OUTPUT` (`WTLF` 0.06968, `RTWTO` 0.04137).
+- **The start of a season.** `P_Ceres(SEASINIT)` is called from `SG_GROSUB` with `RTWTO`,
+  `PODWT` and `SDWT` as the run before left them. In a mode `A` session, `PlantP.OUT` of the
+  runs after the first prints the root, shell and grain masses of the crop before (`RWAD`,
+  `SHAD`, `GWAD`) until emergence (behaviour 5). A fresh run prints zeros.
+
+So the port must not copy every pool from the previous `OUTPUT` row on every day. Test both
+exceptions in M5: the emergence day of the second treatment of `ITSA1415` in a session against
+a fresh run, and the rows of `PlantP.OUT` before emergence.
 
 `PLANT` sets `KTRANS = KSEVAP = KEP` in `SEASINIT`, with `KEP = KCAN/(1-0.07)*(1-0.25)`, and
 `XHLAI = XLAI` in `INTEGR`. The crop leaves water uptake to SPAM.
+
+`SG_CERES` never computes the canopy height, but `PLANT` changes it under the dynamic
+Penman-Monteith method. With `EVAPO = D` it warns once (`plant.for:262-269`) and sets
+`CANHT = 0.5` on the first `INTEGR` with leaf area (`plant.for:764-766`). `SG_CERES` passes
+that same variable to `MZ_OPGROW`, so `CHTD` changes in `PlantGro.OUT`, and SPAM uses it for
+ET. Verified in `ITHY8001` treatment 1: `CHTD` is 0.00 through day 173 of 1980 and 0.50 from
+day 174, and the yield is 5,402 kg/ha against 5,465 with `EVAPO = R`. The run
+`ithy8001_evapo_d` of section 8 tests the transition and its effect on ET.
 
 ## 3. Routine inventory
 
@@ -81,20 +129,30 @@ Python, with the maize results unchanged. New: translate.
 | `SG_PHASEI.for` | 377 | New | `crops/sgcer/phasei.py` | Maize has no equivalent file: its phases start inside `MZ_PHENOL` and `MZ_GROSUB` |
 | `SG_GROSUB.for` | 1174 | New | `crops/sgcer/grosub.py` | Tillering, leaf area from `PLAM` and `G1`, panicle growth, its own partitioning. The water stress, saturation and temperature blocks resemble maize's, with other constants: translate them, do not share them |
 | `SG_NFACT.for` | 112 | New | `crops/sgcer/nitrogen.py` | Computes `TCNP`, `TMNC` and `RCNP` from `XSTAGE`, and has an exponential stress in stages 3 and 4. `MZ_NFACTO` differs |
-| `SG_NUPTAK.for` | 345 | Adapt | `crops/mzcer/nitrogen.py`, `nuptak` | Same statements as `MZ_NUPTAK` but one: the N lost with the roots is divided by `PLTPOP*10.0` here and by `PLTPOP` in maize. Give `nuptak` that divisor as a parameter |
+| `SG_NUPTAK.for` | 345 | Reuse | `cropsimpy.crops.ceres.nitrogen` | Same statements as `MZ_NUPTAK` but one: the N lost with the roots is divided by `PLTPOP*10.0` here and by `PLTPOP` in maize. `shared-ceres-and-dispatch` gives the shared uptake that divisor as a parameter; sorghum passes `PLTPOP*10.0` |
 | `SG_ROOTGR.for` | 175 | New, short | `crops/sgcer/roots.py` | The loop is maize's, but it runs every day from planting without the `GRORT` test, does not truncate `RLV` to three decimals, guards `TRLDF > 0`, and does not start the roots (`SG_PHASEI` does) |
 | `SG_OPHARV.for` | 527 | Adapt | `crops/sgcer/opharv.py` | 23 evaluation variables (maize has 22: `IDAT` is first), its own stage names, and the planting-to-harvest stresses up to `MDATE`. Reuse `reada_dates`, `OpStress`, `OpView` |
-| `MZ_OPGROW.for`, `MZ_OPNIT.for` | shared | Adapt | `crops/ceres/output.py` | Sorghum calls the maize routines themselves. Move `Mzcer._opgrow` and `_opnit` to functions of the state |
-| `HResCeres.for` | shared | Adapt | `crops/ceres/residues.py` | Move `Mzcer._hres_ceres` to a function |
-| `SLigCeres.for` | shared | Adapt | `crops/ceres/lignin.py` | Now inside `mzcer/init.py`. `SGCER048.SPE` has no `*PLANT COMPOSITION`: DSSAT uses the defaults and writes the `SENLIG` note in `INFO.OUT`, once per crop and session (verified). cropsimpy writes no such note yet |
-| `Generic-PlantP/*` (`P_Ceres`) | shared | Reuse | `crops/plantp.py`, `PCeres` | Reads `pltpop`, `rowspc`, masses, `vegfrac`, `seedfrac`, `stem2ear`, `cumleafsenes` from the state. Sorghum never sets the last two: they stay at 0 |
-| `Generic-Pest/*` | shared | Adapt | `crops/mzcer/pest.py`, `MaizePest` | `"MZ"`, `"MZCER"` and the error text are fixed there. `crops/pest.py` already lists `SGCER` |
+| `MZ_OPGROW.for`, `MZ_OPNIT.for` | shared | Reuse | `cropsimpy.crops.ceres.output` | Sorghum calls the maize routines themselves. `shared-ceres-and-dispatch` moves `Mzcer._opgrow` and `_opnit` there as functions of the state |
+| `HResCeres.for` | shared | Reuse | `cropsimpy.crops.ceres.residues` | Moved from `Mzcer._hres_ceres` by `shared-ceres-and-dispatch` |
+| `SLigCeres.for` | shared | Reuse | `cropsimpy.crops.ceres.lignin` | Moved from `mzcer/init.py` by `shared-ceres-and-dispatch`, with the `SENLIG` note in `INFO.OUT` once per crop and session. `SGCER048.SPE` has no `*PLANT COMPOSITION`, so DSSAT uses the defaults and writes that note for sorghum (verified) |
+| `Generic-PlantP/*` (`P_Ceres`) | shared | Reuse | `crops/plantp.py`, `PCeres` | Reads `pltpop`, `rowspc`, masses, `vegfrac`, `seedfrac`, `stem2ear`, `cumleafsenes` from the state. Sorghum never sets the last two: they stay at 0. See section 2.3 for which day's masses it sees |
+| `Generic-Pest/*` | shared | Reuse | `crops/pest.py` | `shared-ceres-and-dispatch` passes the resolved model to the pest-file lookup, so sorghum takes `SGCER048.PST`. `crops/pest.py` already lists `SGCER` |
 | `TABEX`, `CURV` | shared | Reuse | `crops/utils.py` | Use the `_real` versions |
 
 New package `src/cropsimpy/crops/sgcer/`: `__init__.py`, `state.py`, `saved.py`, `init.py`,
-`model.py`, `phenol.py`, `phasei.py`, `grosub.py`, `nitrogen.py`, `roots.py`, `opharv.py`,
-`pest.py`. Every module names its Fortran sources. Translate literally, keep the Fortran names
-and 1-based arrays, round with `single` at every operation as `mzcer` does, and add in loops.
+`model.py`, `phenol.py`, `phasei.py`, `grosub.py`, `nitrogen.py` (`SG_NFACT` only),
+`roots.py`, `opharv.py`. Every module names its Fortran sources. Translate literally, keep the
+Fortran names and 1-based arrays, round with `single` at every operation as `mzcer` does, and
+add in loops.
+
+**One shared CERES layout.** The routines that sorghum shares with maize live in one package,
+`cropsimpy.crops.ceres` (a package, not a `crops/ceres.py` module), extracted once by
+`shared-ceres-and-dispatch`. The same package serves rice (PR 19) and the other CERES ports.
+The intended modules are `ceres.output` (`MZ_OPGROW`, `MZ_OPNIT`), `ceres.residues`
+(`HRes_Ceres`), `ceres.lignin` (`SenLig_Ceres`) and `ceres.nitrogen` (the N uptake with the
+root-loss divisor as a parameter). Fable confirms the final module and function names when that
+branch is pushed; this plan uses those names until then. The sorghum package holds only what
+is sorghum's own, and never copies a shared routine.
 
 ### 3.1 Shared modules
 
@@ -109,21 +167,24 @@ and 1-based arrays, round with `single` at every operation as `mzcer` does, and 
 
 ### 3.2 Places in cropsimpy that name the maize model
 
-Counted at `5d712c7`. Decide each from the Fortran, not by adding `SGCER` everywhere.
+`crops/plant.py`, `core/simulation.py`, `core/reports.py` and `core/overview.py` test
+`plant.mzcer is not None` in about 25 places: pests, the run mode, senesced P, a crop that could
+not be planted, biomass, the CSV summary, management events and the overview. `SG_CERES` and
+`MZ_CERES` expose the same things to the driver (`state`, `pest`, `opstress`, `opview`,
+`report`, `overview_day`, `output`, `summary`, `evaluation`), and so does `RICE`. Fable's
+`shared-ceres-and-dispatch` adds one property to `Plant` that returns the CERES model of the
+run, whichever it is, and uses it in those branches. Sorghum plugs into that property; it adds
+no `sgcer` branch beside each `mzcer` one.
 
-- `crops/plant.py`: `DEFAULT_MODELS`, `MODEL_CROPS`, the model table and every
-  `self.mzcer is not None` branch.
-- `core/simulation.py`: pests (1107, 1849), run mode and crop (1201-1204), senesced P (1743), a
-  crop that could not be planted (1865), biomass (1876), the CSV summary (1915), management
-  events (1958) and `_CROP_NAMES` (2236).
-- `core/reports.py`: 67, 267, 309, 358.
-- `core/overview.py`: `CROPD` (48) and the genetic coefficients of the header (642).
-- `core/precision.py`: 36. Without `SG` in that list the soil runs in double precision.
+What remains for this port in the shared files, after that PR is merged, and only through a
+small commit reviewed with it:
 
-`SG_CERES` and `MZ_CERES` expose the same things to the driver: `state`, `pest`, `opstress`,
-`opview`, `report`, `overview_day`, `output`, `summary`, `evaluation`. Add one property to
-`Plant` that returns the CERES model of the run, whichever it is, and use it in those branches.
-CERES-Millet and CERES-Rice can use it too.
+- `crops/codes.py`: `SG` and `SGCER` among the ported crops and models, and the crop name
+  (`Sorghum`) for `OVERVIEW.OUT` and the messages.
+- `core/overview.py`: the cultivar lines of the header (formats 902, 1002 and 1010, section 6.2).
+- `core/precision.py`: `SG` in the list of `land_precision`. Without it the soil and water
+  routines run in double precision while the crop runs in REAL. Fable's PR adds `SG` and `RI`
+  with a test of an interleaved run. If it does not, this port adds it in milestone 1.
 
 ## 4. Genotype files and planting details
 
@@ -136,14 +197,29 @@ CERES-Millet and CERES-Rice can use it too.
   the standard method (verified: the results do not change).
 - A blank compulsory coefficient is read as 0 without a message. With `P3` blank DSSAT stops
   with a floating-point exception (verified). cropsimpy must raise an error there too.
-- `Cultivar.from_cul` splits on blanks. It reads the 57 entries correctly today (checked),
-  but a blank field in the middle would shift the rest, and it would take a lone `PSAT` for
-  `PBASE`. Read `SGCER` rows by position, like format 800.
-- **The crop receives rounded coefficients.** `optempy2k.for` writes format 1900: one decimal
-  for `P1 P2O P2R PANTH P3 P5 PHINT G1 G2`, two for `P2` and `P4`, and two for `PBASE PSAT`
-  (format 1901). RS610 goes in as `P2O` 12.29, `G1` 21.99, `G2` 5.954 and grows with 12.3, 22.0
-  and 6.0; CSH-1 loses its `G1` of 0.031 (verified in `DSSAT48.INP`). `OVERVIEW.OUT` prints the
-  values before rounding.
+- `SGCER` rows are read by position, like format 800, with the strict positional reader of
+  `shared-ceres-and-dispatch` (`io/genotype_table.py`). `PBASE` and `PSAT` are optional
+  trailing cells: both or neither, as `optempy2k` writes them only when both are above 0.01. A
+  blank field in the middle must not shift the rest, and a lone `PSAT` must not be taken for
+  `PBASE`.
+- **The crop receives rounded coefficients.** `IPVAR` stores each value as a REAL, then
+  `optempy2k.for` writes format 1900: one decimal for `P1 P2O P2R PANTH P3 P5 PHINT G1 G2`,
+  two for `P2` and `P4`, and two for `PBASE PSAT` (format 1901). The conversion to single
+  precision comes before the rounding of the format. RS610 goes in as `P2O` 12.29, `G1` 21.99,
+  `G2` 5.954 and grows with 12.3, 22.0 and 6.0; CSH-1 loses its `G1` of 0.031 (verified in
+  `DSSAT48.INP`). `OVERVIEW.OUT` prints the values before rounding.
+- **A rounding boundary** (verified, `ITHY8001` treatment 1, CSH-1 with only `G2` changed):
+
+  | `G2` in the `.CUL` | In `DSSAT48.INP` | `HWAM`, kg/ha |
+  | --- | --- | --- |
+  | 5.982 (distributed) | 6.0 | 5,465 |
+  | 5.954 | 6.0 | 5,465 |
+  | 5.98 | 6.0 | 5,465 |
+  | 5.95 | 5.9 | 5,447 |
+
+  5.95 is 5.9499998 as a REAL, so it rounds down. Test 5.954 and 5.98 as a pair that gives
+  the same run, and 5.95 as the boundary, in the Cultivar Editor's export and in the
+  simulation.
 - The file has CRLF line ends, like `.ECO`.
 
 ### 4.2 Ecotype (`SGCER048.ECO`, 3 entries)
@@ -176,9 +252,31 @@ Reproduce these; do not fix them. Say so in a comment where the code does it.
 
 **Verified in runs**
 
-1. **The optional photoperiod method never ends stage 2.** With `PBASE` and `PSAT` the code
-   computes `SIND` but then tests `CUMP2 < RATEIN`, and that method never increases `CUMP2`. In
-   `ITHY8001` the crop stays in stage 2 for 20 years, until a weather file is missing.
+1. **The optional photoperiod method ends stage 2 only when its rate is zero or negative.**
+   `SG_PHASEI.for:183-188` sets `CUMP2 = 0` when stage 2 starts. With `PBASE` and `PSAT` the
+   method of `SG_PHENOL.for:573-602` sets `SIND = RATEIN*SUMDTT` but never adds to `CUMP2`,
+   and the stage still ends by the test of the standard method, `CUMP2 < RATEIN`, with
+   `RATEIN = (TWILEN - PBASE)/(P1*(PSAT - PBASE))` above `PSAT` and `1/P1` at or below it.
+   With `CUMP2` at 0, the stage ends on the first day of stage 2 on which `RATEIN <= 0`, and
+   never otherwise:
+
+   | Day length (`TWILEN`) | With `PSAT < PBASE` (the meaning of the `.CUL` header) | With `PSAT > PBASE` |
+   | --- | --- | --- |
+   | At or below `PSAT` | `RATEIN = 1/P1 > 0`: no progress | `1/P1 > 0`: no progress |
+   | Between `PSAT` and `PBASE` | `RATEIN > 0`: no progress | Does not occur |
+   | Above `PSAT` and at or above `PBASE` | `RATEIN <= 0`: panicle initiation that day | `RATEIN > 0`: no progress |
+
+   Both cases verified in `ITHY8001` treatment 1 with CSH-1 (`IB0026`), whose day length is
+   about 13 h in stage 2:
+
+   | `PBASE`, `PSAT` | Result |
+   | --- | --- |
+   | none (standard method) | Anthesis 1980236, maturity 1980278, 5,465 kg/ha |
+   | 16.0, 12.5 | `RATEIN > 0` every day: the crop stays in stage 2 for 20 years, until a weather file is missing |
+   | 12.0, 11.0 | `RATEIN < 0` on the first day of stage 2: anthesis 1980230, maturity 1980272, 5,012 kg/ha |
+
+   The negative or positive `SIND` also enters `XSTAGE = 2 + SIND`, and through it the
+   critical N concentration of `SG_NFACT`. Reproduce all three outcomes, with a run each.
 2. **N uptake and root growth go on after maturity.** `SG_GROSUB` is not called from stage 6
    on, so `UNO3`, `UNH4`, `TRNU` and `GRORT` keep their last values. With harvest 140 days after
    planting (maturity at 109) `NUPC` rises about 0.75 kg/ha a day and the soil loses that N,
@@ -193,32 +291,41 @@ Reproduce these; do not fix them. Say so in a comment where the code does it.
    the roots deepen at the rate of an old crop from the first day, which changes every row of
    `PlantGro.OUT` and many of the soil files.
 5. **`PlantP.OUT` starts a run with the last masses of the run before** (`RWAD`, `SHAD`,
-   `GWAD`) until emergence.
-6. **`OVERVIEW.OUT` and the stress table never show P stress.** `SG_OPHARV` has its own
+   `GWAD`) until emergence, where `SG_GROSUB` recomputes them (section 2.3).
+6. **A harvest during grain filling keeps the grain of the daily file out of the summary.**
+   With `HARVS = D` at 90 days in `ITHY8001` treatment 1 (anthesis at 67 days), the last row of
+   `PlantGro.OUT` (1980259) has `GSTD` 5 and `GWAD` 4,752 kg/ha, while `Summary.OUT` has
+   `MDAT` -99, `HWAM` 0, `HWAH` 0, `CWAM` 11,696 and `CRST` 2: the yield of the summary is
+   computed only at maturity (`SG_PHENOL`, stage 6). The 60-day harvest of behaviour 4 comes
+   before anthesis and cannot show this.
+7. **`OVERVIEW.OUT` and the stress table never show P stress.** `SG_OPHARV` has its own
    `Pstres1` and `Pstres2`, fixed at 1. `PlantGro.OUT` shows up to 0.575 in the same runs.
-7. **There is no "Start Sim" stage** in `MgmtEvent.OUT`: `SG_PHENOL` sets `STGDOY` to -99
+8. **There is no "Start Sim" stage** in `MgmtEvent.OUT`: `SG_PHENOL` sets `STGDOY` to -99
    after `SG_CERES` stores the start date. Maize prints it.
-8. **Deep sowing kills the seed** when `50 + GDDE*SDEPTH` exceeds `DGET` (`CRST` 12, warning
+9. **Deep sowing kills the seed** when `50 + GDDE*SDEPTH` exceeds `DGET` (`CRST` 12, warning
    `SGPHEN`, a line in `OVERVIEW.OUT`). It is the only crop failure of the model. Cold or drought
    never end the crop, and a seed in dry soil waits until the weather ends.
-9. `GSTD` is 6 from the end of grain filling and 7 from the day of maturity.
-10. With pests, DSSAT stops on day 301 of a simulation (the array `PHTIM` of the pest module
+10. `GSTD` is 6 from the end of grain filling and 7 from the day of maturity.
+11. With pests, DSSAT stops on day 301 of a simulation (the array `PHTIM` of the pest module
     overflows), as with maize. The shared pest module already raises that error.
 
 **From the code**
 
-11. `SG_ROOTGR` adds to the root depth from the planting day, on top of the `0.15*DTT` of
+12. `SG_ROOTGR` adds to the root depth from the planting day, on top of the `0.15*DTT` of
     stage 9.
-12. Stage 5 with no growth (`CARBO = 0`) ends the crop early, with the warning "Crop matured
+13. Stage 5 with no growth (`CARBO = 0`) ends the crop early, with the warning "Crop matured
     early due to extreme stress" (`SG_GRO`).
-13. `TSS` (days a layer has been saturated) is never reset between runs. `SATFAC` reduces
+14. `TSS` (days a layer has been saturated) is never reset between runs. `SATFAC` reduces
     nothing: it is only printed, as `EWSD`.
-14. Leaf senescence reduces the leaf area but not the leaf mass, and gives nothing to the soil
+15. Leaf senescence reduces the leaf area but not the leaf mass, and gives nothing to the soil
     surface. Only roots senesce into the soil.
-15. `SG_PHASEI` moves the first panicle mass out of the stem without setting `Stem2Ear`, so
+16. `SG_PHASEI` moves the first panicle mass out of the stem without setting `Stem2Ear`, so
     `P_Ceres` does not move its P.
-16. `BIOMAS` at emergence is the mass of one plant, not of a square metre.
-17. `CANHT`, `CANWH`, `WTCO`, `WTLO`, `WTSO`, `EARWT`, `SHELPC` and `KSTRES` are constant.
+17. `BIOMAS` at emergence is the mass of one plant, not of a square metre.
+18. `SG_CERES` never computes `CANWH`, `WTCO`, `WTLO`, `WTSO`, `EARWT`, `SHELPC` or `KSTRES`:
+    they stay constant. It never computes `CANHT` either, but `PLANT` sets it to 0.5 with
+    `EVAPO = D` (section 2.3), so `CHTD` is 0.50 from the first day with leaf area in that
+    method and 0.00 in the others.
 
 The reference executable stops on invalid floating-point operations. Where the Fortran
 would divide by zero, cropsimpy must raise an error, not return a number.
@@ -238,7 +345,7 @@ initialization sets. Build it from the Fortran and check it with mode `A` agains
 | `DISES` = Y | Runs with `SGCER048.PST`, the 13 pests of maize (verified) | Milestone 5 |
 | `PHOTO` = L | Changed to C with a warning (verified) | Exists; test it |
 | `EVAPO` = Z | Stops: it needs `PHOTO = L`, which was changed to C (verified) | Test it |
-| `EVAPO` = R F P S T D M H | Shared code. H stops for lack of the cassava parameters | Milestone 5 |
+| `EVAPO` = R F P S T D M H | Shared code. D also sets the canopy height (section 2.3). H stops for lack of the cassava parameters | Milestone 5 |
 | `SYMBI` | Forced to N | Exists |
 | `MESOM` G, P; `MESEV`, `METMP`, `MEGHG`, `INFIL`, `NSWIT` | Shared code | Milestone 5 |
 | `PLANT` A, F; `IRRIG`, `FERTI`, `RESID`, `HARVS` in all modes | Shared code | Milestone 5 |
@@ -268,13 +375,17 @@ Each milestone is one or more commits and closes only when its reference runs, u
 tolerance: find the first day and variable that differ. A single-precision tie that cannot be
 removed is listed by run, day and variable and explained in `tests/data/README.md`.
 
-**M0. Groundwork.** Rebase on `main` (section 10). Move the CERES routines that sorghum shares
-out of `mzcer` (section 3) and add the CERES property to `Plant`. No result changes: all maize
-tests pass untouched, with both engines.
+**M0. Groundwork: wait for `shared-ceres-and-dispatch`.** Fable's PR moves the CERES routines
+that sorghum shares into `cropsimpy.crops.ceres`, adds the CERES property to `Plant`, the model
+registry with the `MODELN` fallback, the strict positional genotype reader with optional trailing
+cells, and the editor selectors (section 3). This branch writes no code before that PR is
+merged; it then merges `main` and starts M1. If that PR leaves out something sorghum needs, it
+is asked of Fable, not added here.
 
-**M1. Inputs and model selection.** `SG` and `SGCER` in the model tables, crop names and
-single-precision list. Positional reading of the cultivar, the rounding of formats 1900 and 1901,
-ecotype and species, planting details. The fallback to the default model with its warning.
+**M1. Inputs and model selection.** `SG` and `SGCER` among the ported crops and models, the
+crop name, and `SG` in the single-precision list if section 3.2 still needs it. The `SGCER`
+layout for the positional reader, the rounding of formats 1900 and 1901, ecotype and species,
+planting details. A run with `SG` and `SMODEL = MZCER` warns `MODELN` and runs sorghum.
 A run raises `NotImplementedError("SGCER growth")` until M2. Tests: the 57 cultivars and 3
 ecotypes; the coefficients against `DSSAT48.INP`; the errors of section 4.
 
@@ -360,54 +471,88 @@ file (`SGCER048 N BATCH.v48`, `Q BATCH.v48`). Genotype variants mount a changed 
 | Folder | Change | Exercises |
 | --- | --- | --- |
 | `ithy8001_potential/`, `csku8201_potential/`, `itsa1415_potential/` | `WATER = N`, `NITRO = N` | Three latitudes, six cultivars, tillering off and on (`TILFC`). `ITHY8001` gives 6930 kg/ha |
-| `ithy8001_pbase/` | `PBASE` 16.0 and `PSAT` 12.5, with weather of 1980 only | Behaviour 1 |
-| `ithy8001_deep/` | `PLDP = 20` | Behaviour 8 |
+| `ithy8001_pbase/` | `PBASE` 16.0 and `PSAT` 12.5, with weather of 1980 only | Behaviour 1: stage 2 never ends |
+| `ithy8001_pbase_ends/` | `PBASE` 12.0 and `PSAT` 11.0 | Behaviour 1: stage 2 ends at once, 5,012 kg/ha |
+| `ithy8001_g2_{5954,598,595}/` | `G2` 5.954, 5.98 and 5.95 in a local `.CUL` | The rounding boundary of section 4.1 |
+| `ithy8001_deep/` | `PLDP = 20` | Behaviour 9 |
 | `ithy8001_water/`, `csku8201_water_noirrig/` | `NITRO = N`; the second without irrigation | Little stress and severe stress |
 | `ithy8001_experiment/`, `csku8201_experiment/`, `itsa1415_experiment/` | none | Every file, every treatment |
 | `itsa1415_godwin/`, `itsa1415_hedley/` | `MESOM = G`; `PHOSP = H` | Soil P paths |
 | `ithy8001_pest_*/` | `DISES = Y`, own FileT | 13 pests, alone and combined |
 | `ithy8001_seasons_pest/` | `NYERS = 3`, plants destroyed | Behaviour 3 |
 | `ithy8001_harvest140/`, `ithy8001_harvest60/` | `HARVS = D` | Behaviours 2 and 4 |
+| `ithy8001_harvest90/` | `HARVS = D` at 90 days, during grain filling | Behaviour 6: `GWAD` 4,752 in `PlantGro.OUT`, `HWAM` 0 and `CRST` 2 in `Summary.OUT` |
 | `ithy8001_harvest_g/`, `_harvest_a/`, `_plant_a/`, `_plant_a_fail/`, `_plant_f/` | Management options | Shared modules with the stages of sorghum |
 | `csku8201_dry/` | No irrigation, soil at the lower limit | The seed never germinates |
-| `ithy8001_stress_end/` | Water withheld in stage 5; find the dates that trigger it | Behaviour 12 |
+| `ithy8001_stress_end/` | Water withheld in stage 5; find the dates that trigger it | Behaviour 13 |
+| `ithy8001_evapo_d/` | `EVAPO = D` | The canopy height set by `PLANT` (section 2.3): `CHTD` 0.00 to 0.50 on day 174, 5,402 kg/ha |
 | `ithy8001_evapo_*/`, `_mesev_s/`, `_metmp_e/`, `_meghg_1/`, `_infil_n/`, `_flood/`, `_wt/` | One method each | Coupling |
-| `ithy7501_seasonal/` | none | 69 seasons of `Summary.OUT` |
+| `itsa1415_experiment/` (again) | none, mode `A` against mode `C` for treatment 2 | The emergence-day masses of `P_Ceres` and the rows of `PlantP.OUT` before emergence (section 2.3) |
+| `ithy7501_seasonal/` | none: the distributed `ITHY7501.SNX` (`FNAME = Y`) | 69 rows of `ITHY7501.OSU`, no daily files (verified) |
+| `ithy7501_seasonal_daily/` | `FNAME = N`, `GROUT`, `WAOUT`, `NIOUT` and `VBOSE` on | The same 69 seasons (verified identical in `Summary.OUT`), every day of every file |
 | `ebaf1101_sorghum_sequence/` | `EBAF1101.SQX` of `tests/data` with `SG IB0026` instead of maize | Sorghum and fallow, `HRes_Ceres` (it runs) |
 | `ithy8001_forecast/` | Mode `Y` | Forecast |
 | `ithy8001_csv/`, `ithy8001_fropt5/` | `FMOPT = C`; `FROPT = 5` | Formats |
 
 Add a section "Sorghum (CERES-Sorghum, model `SGCER048`)" to `tests/data/README.md`: source,
 change, command, what is compared and what the runs show of DSSAT. Copy `SGCER048.CUL`, `.ECO`,
-`.SPE` and the experiments, weather (`ITHY8001`, `CSKU8201`, `SMKO1401`, `SMKO1501`) and soil
-profiles (`IBSG910085`, `IBSG910011`, `ICML050002`, `ICML130001`) to `tests/data/inputs/`,
-`SGCER048.PST` to `src/cropsimpy/data/`, and list them in `NOTICE`.
+`.SPE` and the experiments, weather and soil profiles to `tests/data/inputs/`, `SGCER048.PST`
+to `src/cropsimpy/data/`, and list them in `NOTICE`:
+
+- weather: `ITHY8001`, `CSKU8201`, `SMKO1401`, `SMKO1501`, and for the seasonal runs the 23
+  annual files `ITHY7501.WTH` to `ITHY9701.WTH` (the run reads all 23; verified in `INFO.OUT`);
+- soil profiles: `IBSG910085`, `IBSG910011` (`SOIL.SOL`), `ICML050002`, `ICML130001`
+  (`IC.SOL`).
 
 Tests: `tests/test_sgcer_genotype.py`, `_potential.py`, `_water.py`, `_nitrogen.py`,
-`_phosphorus.py`, `_pest.py`, `_options.py`, `_outputs.py`, `_runs.py`, with the shared criteria of
-`tests/conftest.py`.
+`_phosphorus.py`, `_pest.py`, `_options.py`, `_outputs.py`, `_runs.py`.
+
+### 8.3 Strict comparison
+
+The helper of `tests/conftest.py` is looser than "the precision DSSAT prints":
+`printed_tolerance` adds one part in ten thousand of the value to half a unit of the last digit
+(about 1.05 for a printed 10000., against 0.05), and `differences()` skips text and overflow
+markers (`******`). The `UAFD7465` case of PR 19 shows what that hides: a printed `HWAM` of
+8804 against 8803 passes. The sorghum tests therefore use a strict comparison, shared with the
+other ports (PR 17 and PR 19), and do not loosen `printed_tolerance` either:
+
+- a number agrees only if cropsimpy's value, formatted with the Fortran format of its column
+  (`cropsimpy.core.fortran`), gives the same text as DSSAT's;
+- dates, identifiers, run and treatment numbers, `-99` and other missing markers, and overflow
+  markers are compared as text, and so are the messages and the text of `OVERVIEW.OUT`;
+- the presence and absence of each file follows DSSAT's for the output switches of the run;
+- a test with a deliberately wrong value (8803 against 8804, and a `******` against a number)
+  shows that the comparison fails where the current helper passes.
+
+A single-precision tie that cannot be removed is listed by run, day and variable, as before.
 
 ## 9. Web IDE, desktop, documentation and Cropy
 
-### 9.1 Cultivar Editor, tested on `5d712c7` with the files of DSSAT
+### 9.1 Cultivar Editor, tested again on `main` at `c999cb2` with the files of DSSAT
 
 - **`SGCER048.CUL` does not open**: "Expected 13 separate coefficients on line 43." The parser
   (`website/runtime/webrun_inputs.py`, `_genotype_table`) wants a value for every code of the
   header, and no cultivar gives `PBASE` and `PSAT`. With those two codes taken from the header
-  the 57 cultivars open and save unchanged. Accept blank optional cells at the end of a row, as
-  CROPGRO ecotypes do, show "standard photoperiod method" when both are empty, and keep them
-  blank on saving. Ask for both or neither. The IXIM plan has the same problem with `AX` and
-  `ALL`: make one mechanism.
+  the 57 cultivars open and save unchanged. The optional trailing cells (here and in IXIM's
+  `AX`/`ALL` and NWheat's `TSEN`/`CDAY`) are one mechanism of `shared-ceres-and-dispatch`:
+  accept them blank, show "standard photoperiod method" when both are empty, keep them blank on
+  saving, and ask for both or neither.
 - **`SGCER048.ECO` opens** with its three ecotypes and saves unchanged.
 - **The descriptions are wrong, not just missing.** `coefficientInfo` in
   `cultivar-coefficients.js` takes any `.CUL` with `P1`, `P2` and `G2` for maize. For sorghum it
   calls `P2` a delay "per hour above the critical day length" in days/h (it is thermal time) and
   `G2` the "maximum number of kernels per plant" (it scales the panicle), and it has nothing for
   eight of the 13 codes. In the `.ECO`, `STPC`, `RTPC`, `TILFC` and `PLAM` have no description.
-  Add a `sorghum` table, recognized by `PANTH` or `P2R`, before the maize test, and a `sorghumEco`
-  table, recognized by `TILFC` or `PLAM`.
-- `form-cultivar.js` needs no change of its own beyond the optional cells. Warn there about the
-  decimals that the crop receives (section 4.1): an edit of `G2` from 5.95 to 5.98 changes nothing.
+- **Selectors.** `P2R` is in `RICER048.CUL` too, so a test on it mislabels whichever crop comes
+  second. Sorghum is recognized by `PANTH` (only in `SGCER048.CUL`), rice by `TCLDP`/`TCLDF`
+  (PR 19), both before the maize test, and the sorghum ecotype by `TILFC` or `PLAM`. Fable's
+  PR identifies the model explicitly and makes the selectors unambiguous; this port adds the
+  `sorghum` and `sorghumEco` tables. The editor test checks the shipped headers of
+  `SGCER048.CUL`, `RICER048.CUL` and `MZCER048.CUL` together, so that each gets its own
+  descriptions.
+- `form-cultivar.js` needs no change of its own beyond the optional cells. It warns about the
+  decimals that the crop receives (section 4.1), with the verified case: `G2` 5.954 and 5.98
+  both reach the crop as 6.0, while 5.95 reaches it as 5.9 and changes the yield.
 
 ### 9.2 Other places
 
@@ -425,30 +570,39 @@ Tests: `tests/test_sgcer_genotype.py`, `_potential.py`, `_water.py`, `_nitrogen.
   `CLAUDE.md`.
 - Cropy: refresh the shared service profile once the package documents the model.
 
-## 10. Coordination with unmerged branches
+## 10. Coordination
 
-| Branch | State on 2026-12-18 | Overlap |
+PR 14 (`claude/cropgro-completo`) is merged (`e3df4fe`), with `crops/codes.py` and
+`io/genotype_table.py`. Every shared change now has one owner, the task
+`shared-ceres-and-dispatch` (Fable, branch `claude/shared-ceres-dispatch`), agreed with Fable
+on 2026-12-18:
+
+| Shared change | Owner | Users |
 | --- | --- | --- |
-| `claude/cropgro-completo` | Code, 5 commits ahead of `main` | The most important. Changes `crops/plant.py`, `core/simulation.py`, `precision.py`, `overview.py`, `reports.py`, `session.py`, `opstress.py`, `opview.py`, `io/genotype.py`, `csvout.py`, `spam.py`, `weathr.py`, and adds `crops/codes.py` with crop names and lists. **Start M0 after it is merged** |
-| `claude/plagas-trigo-cebada` | Already contained in `main` | None. The sorghum pests use the module of PR 13 |
-| `claude/maiz-ixim` | Plan only | Extends `crops/mzcer/model.py`, which M0 splits, and adds the `model` argument and the blank cells of the editor. The first of the two to start does the shared change and the other rebases |
-| `claude/nwheat-whaps` | Plan only | Also wants `HRes_Ceres` and `SenLig_Ceres` out of `mzcer`. M0 gives it that |
-| `claude/cscrp-trigo-cebada` | Plan only | Model choice for a crop with two models (`crop_model`) and the editor tables |
+| `cropsimpy.crops.ceres` (output, residues, lignin with the `SENLIG` note, N uptake with its divisor) | Fable | Sorghum, rice, IXIM, NWheat |
+| One CERES property on `Plant` in place of the `plant.mzcer` branches | Fable | Sorghum, rice, IXIM |
+| `crop_model` with DSSAT's registry, `MODELN`, explicit failure for compatible unported models, the resolved model passed to the genotype and pest lookups | Fable | All ports |
+| Strict positional genotype reader with optional trailing cells (`PBASE`/`PSAT` both or neither, `AX`/`ALL`, `TSEN`/`CDAY`) | Fable | Sorghum, IXIM, NWheat |
+| Editor: model identified explicitly, unambiguous selectors (`PANTH`, `TCLDP`/`TCLDF`), models without an ecotype file | Fable | Sorghum, rice, CSCRP |
+| `SG` and `RI` in `core/precision.py::land_precision` | Fable (asked) | Sorghum, rice |
+| The strict comparison of section 8.3 | The first port to start, shared | All ports |
 
-A CERES-Rice plan (`claude/arroz-ceres-rice`) is being written and is not on GitHub yet. It
-will touch the same model tables, positional cultivar reader and editor lists.
+| Open plan PR | Overlap with this one |
+| --- | --- |
+| PR 15 (`claude/nwheat-whaps`), PR 16 (`claude/maiz-ixim`) | The shared package and the reader; nothing else |
+| PR 17 (`claude/cscrp-trigo-cebada`) | Model lookup per treatment and the editor tables |
+| PR 19 (`claude/arroz-ceres-rice`) | The same `cropsimpy.crops.ceres` package and Plant property, and the editor: rice is recognized by `TCLDP`/`TCLDF`, sorghum by `PANTH` |
 
-Agree on one owner for each shared change: the split of `mzcer` (M0 here), `crop_model` with
-the `model` argument (IXIM), the positional reader (`cropgro-completo`, then extend it), and the
-optional cells of the editor (the first to need them). Work in an own clone; the other checkouts
-under `~/development` hold other sessions' work.
+Work in an own clone; the other checkouts under `~/development` hold other sessions' work.
 
 ## 11. Risks
 
-1. **Overlap.** Six branches touch the same dispatch code. M0 first, small, and merged alone if
-   possible, lowers the cost for all of them.
-2. **Maize regressions from M0.** Moving `_opgrow`, `_opnit`, `_hres_ceres` and `nuptak` must not
-   change one printed digit. All maize, pest, phosphorus, sequence and forecast tests guard it.
+1. **Overlap.** Six ports touch the same dispatch code. They wait for one prerequisite PR,
+   `shared-ceres-and-dispatch`, instead of each moving code. A delay there delays all of them.
+2. **Maize regressions from the shared extraction.** Moving `_opgrow`, `_opnit`, `_hres_ceres`
+   and `nuptak` must not change one printed digit. That is a requirement of Fable's PR, guarded by
+   all maize, pest, phosphorus, sequence and forecast tests. This port runs them again after it
+   merges `main`.
 3. **State kept between runs.** Sorghum initializes less than maize. Single-treatment runs can
    pass while sessions fail. Compare mode `A` and mode `C` from M2 on, not only in M5.
 4. **Single precision at thresholds.** Stage changes (`SUMDTT` against sums of coefficients), the
@@ -456,8 +610,11 @@ under `~/development` hold other sessions' work.
    whole days. Write the arithmetic as REAL from the start.
 5. **Few examples.** Three experiments cover neither pests, nor potential production, nor
    management options, nor crop failures. The runs of section 8.2 are the validation, not an extra.
-6. **The unused photoperiod method.** Its result in DSSAT is a crop that never flowers. Document
-   it where a user would set `PBASE` and `PSAT`, so that it does not look like a bug of cropsimpy.
+6. **The optional photoperiod method.** In DSSAT it either ends stage 2 on its first day or
+   never, depending only on whether the day length reaches `PBASE` (behaviour 1); it never acts as
+   a gradual delay. Document that where a user would set `PBASE` and `PSAT` (docstring and Cultivar
+   Editor), with both outcomes, so that it does not look like a bug of cropsimpy.
+7. **A looser comparator hides real differences.** Section 8.3 replaces it for these tests.
 
 ## 12. Open questions
 
@@ -469,5 +626,25 @@ under `~/development` hold other sessions' work.
 3. `PHOSP = H` needs a companion file with the Hedley fractions (`ITSA1415.SGH`), and DSSAT has
    none for sorghum. Which profile values should the reference use? The maize test writes a
    synthetic one.
-4. Should the CERES property of `Plant` replace `plant.mzcer` everywhere, or live beside it until
-   IXIM is in? Decide with the IXIM branch.
+4. The final module and function names of `cropsimpy.crops.ceres` and the name of the `Plant`
+   property: Fable sends them when `claude/shared-ceres-dispatch` has them pushed, and this plan
+   is updated then.
+
+## 13. Review of PR 18 (2026-12-18)
+
+The review of PR 18 by Astra is worked into this plan. Each finding was reproduced in
+`dssat-csm-ref:4.8.6.4` on `jperaza@192.168.0.174` before it was written down, except the two
+that are only about code layout.
+
+| Finding | Where it is resolved | Check |
+| --- | --- | --- |
+| Incompatible crop/model against compatible but unported model | Section 2.2 | `SG` + `MZCER` warns `MODELN` and runs sorghum (verified); the registry is `PATH.for:391-412` |
+| Emergence is an exception to the previous-day masses | Section 2.3, M5 tests | Traced with an instrumented build: same masses in mode `A` and `C` on 2014179 |
+| The optional photoperiod method can leave stage 2 | Behaviour 1, risk 6, runs `ithy8001_pbase*` | 16.0/12.5 never ends; 12.0/11.0 gives 1980230, 1980272, 5,012 kg/ha (verified) |
+| `CANHT` changes with `EVAPO = D` | Section 2.3, behaviour 18, run `ithy8001_evapo_d` | `CHTD` 0.00 to 0.50 on day 174, 5,402 against 5,465 kg/ha (verified) |
+| A harvest during grain filling | Behaviour 6, run `ithy8001_harvest90` | `GWAD` 4,752, `HWAM` 0, `MDAT` -99, `CRST` 2 (verified) |
+| The seasonal example and its 23 weather files | Section 8.2, runs `ithy7501_seasonal*` | 69 rows of `ITHY7501.OSU` and no daily file; with daily outputs the same 69 seasons (verified) |
+| Editor selectors `P2R` against rice | Section 9.1 | `PANTH` for sorghum, `TCLDP`/`TCLDF` for rice, one test with three crops |
+| `G2` 5.95 against 5.98 | Sections 4.1 and 9.1, runs `ithy8001_g2_*` | 5.95 gives 5.9 and 5,447 kg/ha; 5.954 and 5.98 give 6.0 and 5,465 (verified) |
+| One shared CERES layout with PR 19 and `shared-ceres-and-dispatch` | Sections 3, 3.2, 7 (M0) and 10 | `cropsimpy.crops.ceres` as a package, owned by Fable |
+| The comparator is looser than the criterion (PR 17 and 19, for all ports) | Section 8.3 | `printed_tolerance` read on `c999cb2` |
