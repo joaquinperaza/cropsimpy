@@ -285,6 +285,66 @@ class TestCultivars(unittest.TestCase):
                     if extension == "CUL":
                         self.assertEqual((actual.name, actual.eco), ("Trial line", new["eco"]))
 
+    def test_all_catalogs_use_the_sdk_layout_and_preserve_unedited_bytes(self):
+        from cropsimpy.crops.genotype import Cultivar, Ecotype
+
+        catalogs = sorted(p for p in EXAMPLES.glob("*048.*")
+                          if p.suffix in (".CUL", ".ECO") and p.stem[2:5] in ("GRO", "CER"))
+        self.assertGreaterEqual(len(catalogs), 60)
+        for path in catalogs:
+            with self.subTest(file=path.name), tempfile.TemporaryDirectory() as tmp:
+                text = path.read_bytes().decode("latin-1")
+                parsed = self.parse(path.name, text)
+                rows = parsed["data"]["records"]
+                save = dict(**parsed, action="format", path=path.name, text=text)
+                self.assertEqual(edit(save)["text"], text)
+                read = Cultivar.from_cul if path.suffix == ".CUL" else Ecotype.from_eco
+                seen = set()
+                for row in rows:
+                    # Legacy maize IB0067 occurs twice. The SDK selects the first.
+                    if row["id"] in seen:
+                        continue
+                    seen.add(row["id"])
+                    actual = read(path, row["id"])
+                    self.assertEqual(actual.id, row["id"])
+                    self.assertEqual(actual.coefficients, {
+                        k: v for k, v in row["coefficients"].items() if v is not None
+                    })
+                source = next(i for i, r in enumerate(rows)
+                              if r["id"] not in ("999991", "999992", "DFAULT"))
+                copy = dict(rows[source], id="ZZ0199", copyOf=source,
+                            coefficients=rows[source]["coefficients"].copy())
+                key = parsed["data"]["codes"][-1]
+                copy["coefficients"][key] = 3.25 if copy["coefficients"][key] == 2.75 else 2.75
+                rows.append(copy)
+                out = Path(tmp) / path.name
+                out.write_bytes(edit(save)["text"].encode("latin-1"))
+                self.assertEqual(read(out, copy["id"]).coefficients, {
+                    k: v for k, v in copy["coefficients"].items() if v is not None
+                })
+
+    def test_cropgro_columns_are_positional_and_check_fortran_width_on_edit(self):
+        text = (EXAMPLES / "CNGRO048.ECO").read_text()
+        swapped = text.replace("PL-EM EM-V1", "EM-V1 PL-EM")
+        self.assertNotEqual(text, swapped)
+        with self.assertRaisesRegex(ValueError, "column order"):
+            self.parse("renamed.ECO", swapped)
+        # A real F5.0 on input ignores the first character of its six-column slot.
+        line = next(line for line in text.splitlines() if line.startswith("CN0001"))
+        custom = line[:36] + "12.345" + line[42:].rstrip() + " ! calibrated"
+        text = text.replace(line, custom)
+        parsed = self.parse("renamed.ECO", text)
+        row = next(r for r in parsed["data"]["records"] if r["id"] == "CN0001")
+        self.assertEqual(row["coefficients"]["PL-EM"], 2.345)
+        save = dict(**parsed, action="format", path="renamed.ECO", text=text)
+        row["coefficients"]["PL-EM"] = 12.345
+        with self.assertRaisesRegex(ValueError, "5 characters"):
+            edit(save)
+        row["coefficients"]["PL-EM"] = 3.25
+        saved = edit(save)["text"]
+        self.assertEqual(saved, text.replace("12.345", "1 3.25"))
+        self.assertEqual(self.parse("renamed.ECO", saved), parsed)
+
     def test_cell_patch_keeps_comments_line_endings_and_independent_draft_copies(self):
         line = "IB0488 NEWTON             1,6 USWH01 48.45 73.50  ! keep"
         text = "\ufeff! heading\r\n@VAR#  VAR-NAME........  EXP#   ECO#   P1V   P1D\r\n" + line + "\x1aend"

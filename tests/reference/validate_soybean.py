@@ -36,7 +36,6 @@ from pathlib import Path
 
 from cropsimpy.core.outputs import OUTPUT_FILES
 from cropsimpy.core.session import Session
-from cropsimpy.crops.crgro.evaluate import read_filea
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
 from cropsimpy.io.observed import read_observed_text
 from cropsimpy.management import Experiment
@@ -51,22 +50,27 @@ else:
 DAILY = {
     "PlantGro": "daily",
     "PlantN": "plant_n",
+    "PlantP": "plant_p",
     "PlantC": "plant_c",
     "ETPhot": "etphot",
     "Pest": "pest",
+    "FreshWt": "fresh_weight",
     "Weather": "weather",
     "ET": "et",
     "SoilWat": "soil_water",
     "SoilTemp": "soil_temperature",
     "SoilNi": "soil_n",
+    "SoilPi": "soil_p",
     "N2O": "n2o",
     "Mulch": "mulch",
     "SoilOrg": "soil_organic",
+    "SoilDyn": "soil_dynamics",
     "SoilWater": "soil_water_layers",
     "GHG": "ghg",
     "MgmtOps": "management",
     "SOMLITC": "som_carbon",
     "SOMLITN": "som_nitrogen",
+    "SOMLITP": "som_phosphorus",
 }
 SEASONAL = {
     "Summary": "summary",
@@ -113,6 +117,20 @@ DETAIL = ("variable", "reference", "python", "status", "absolute_error", "percen
 DEFAULT_GENOTYPES = Path(__file__).resolve().parents[1] / "data/inputs"
 
 
+@cache
+def _dates(path):
+    """The first and last dates of a weather file, as YYYYDDD."""
+    days = []
+    for line in path.read_text(encoding="latin-1").splitlines():
+        token = line[:7].split()[0] if line[:7].strip() else ""
+        if token.isdigit() and len(token) in (5, 7) and line[:1] != "@":
+            day = int(token)
+            if len(token) == 5:
+                day += (1900 if day // 1000 > 35 else 2000) * 1000
+            days.append(day)
+    return days[0], days[-1]
+
+
 class Inputs:
     """Resolve FileX fields using the DSSAT data distribution."""
 
@@ -135,13 +153,47 @@ class Inputs:
     def soil(self, code):
         return Soil.from_sol(self.profiles[code], code)
 
-    def weather(self, station, year):
+    def weather_for(self, experiment, trt):
+        """Include all weather years through the last scheduled harvest."""
+        start = experiment.simulation_control(trt.sm).general.sdate
+        if start is None:
+            start = experiment.planting(trt.mp).pdate
+        harvest = experiment.harvest(trt.mh)
+        last = start.year + 1
+        if harvest:
+            for event in harvest.events:
+                if event.hdate:
+                    last = max(last, event.hdate.year)
+        return self.weather(experiment.field(trt.fl).wsta, start.year, last)
+
+    def weather(self, station, year, last=None):
         root = self.data / "Weather"
         path = root / f"{station}.WTH"
         if path.is_file():
-            return Weather.from_wth(path)
-        paths = [root / f"{station}{y % 100:02d}01.WTH" for y in (year, year + 1)]
-        return Weather.from_wth(paths[0], *[p for p in paths[1:] if p.is_file()])
+            # A station given as the name of its file (CORD8601): DSSAT opens the file of the
+            # next year when the season goes past the end of the year.
+            more = []
+            if re.fullmatch(r"[A-Z0-9]{4}\d{4}", station):
+                for following in range(1, max(4, (last or year) - year + 1)):
+                    yy = (int(station[4:6]) + following) % 100
+                    later = root / f"{station[:4]}{yy:02d}{station[6:]}.WTH"
+                    # A file that goes on into the next year (IBMC9601) needs no other.
+                    if (
+                        not later.is_file()
+                        or _dates(later)[0] <= _dates(more[-1] if more else path)[1]
+                    ):
+                        break
+                    more.append(later)
+            return Weather.from_wth(path, *more)
+        # Short station codes use one file per calendar year. A perennial run
+        # can cross several year boundaries within a single DSSAT season.
+        paths = [root / f"{station}{year % 100:02d}01.WTH"]
+        for y in range(year + 1, (last or year + 1) + 1):
+            later = root / f"{station}{y % 100:02d}01.WTH"
+            if not later.is_file() or _dates(later)[0] <= _dates(paths[-1])[1]:
+                break
+            paths.append(later)
+        return Weather.from_wth(*paths)
 
     def genotype(self, code):
         cultivar = Cultivar.from_cul(self.genotypes / f"{self.crop}GRO048.CUL", code)
@@ -152,22 +204,17 @@ class Inputs:
         outputs = {name + ".OUT" for name in DAILY | SEASONAL if name + ".OUT" in OUTPUT_FILES}
         self.session = Session("A", outputs=outputs)
         self.options = {}
-        for key, ext in (("observed", f".{self.crop}A"), ("observed_daily", f".{self.crop}T")):
-            path = filex.with_suffix(ext)
-            if path.is_file():
-                self.options[key] = (
-                    read_filea(path) if key == "observed" else read_observed_text(path)
-                )
+        # Leave FileA to the same CROPGRO discovery path used by simulate() and Session.
+        file_t = filex.with_suffix(f".{self.crop}T")
+        if file_t.is_file():
+            self.options["observed_daily"] = read_observed_text(file_t)
 
     def run(self, experiment, number):
         trt = experiment.treatment(number)
         field = experiment.field(trt.fl)
-        date = experiment.simulation_control(trt.sm).general.sdate
-        if date is None:
-            date = experiment.planting(trt.mp).pdate
         cultivar, ecotype = self.genotype(experiment.cultivar(trt.cu).ingeno)
         options = dict(
-            weather=self.weather(field.wsta, date.year),
+            weather=self.weather_for(experiment, trt),
             soil=self.soil(field.id_soil),
             cultivar=cultivar,
             ecotype=ecotype,
@@ -282,6 +329,16 @@ def compare_daily(writers, key, expected, simulated):
             by_day[int(row["YEAR"]) * 1000 + int(row["DOY"])].append(row)
     stats = {code: Stats() for code in expected[0]}
     totals = Counter(reference_rows=len(expected), python_rows=len(simulated))
+
+    @cache
+    def decimals(code):
+        """The decimals of a column, from the first record that shows a number."""
+        for record in expected:
+            text = record[code]
+            if set(text) != {"*"} and "." in text:
+                return len(text.partition(".")[2])
+        return None
+
     for reference in expected:
         date = int(reference["YEAR"]) * 1000 + int(reference["DOY"])
         if not by_day[date]:
@@ -302,6 +359,14 @@ def compare_daily(writers, key, expected, simulated):
             stat = stats[code]
             value = row.get(code)
             status, error, percent = difference(text, value, code)
+            if status == "overflow" and value is not None:
+                # DSSAT printed asterisks: the value did not fit its field (-10.123 in F6.3).
+                # The Python value must not fit either, written with the decimals that the
+                # other records of the column show.
+                digits = decimals(code)
+                if digits is not None:
+                    fits = len(f"{float(value):.{digits}f}") <= len(text)
+                    status = "overflow_fits" if fits else "match"
             if status in ("absent", "overflow"):
                 stat.unavailable += 1
                 continue
@@ -376,8 +441,9 @@ def open_reports(stack, out):
     return writers
 
 
-def validate(args, writers, *, reports=None):
-    inputs = Inputs(args.data, args.genotypes, getattr(args, "crop", "SB"))
+def validate(args, writers, *, reports=None, inputs=None):
+    if inputs is None:
+        inputs = Inputs(args.data, args.genotypes, getattr(args, "crop", "SB"))
     runs = []
     totals = defaultdict(Counter)
     selected = set(args.only or ())
@@ -423,7 +489,8 @@ def validate(args, writers, *, reports=None):
                             summary = result.summary
                             actual = {
                                 "Run": summary["RUNNO"],
-                                "TN": summary["TRNO"],
+                                # CONTROL % TRTNUM: the position of the treatment (mode A)
+                                "TN": run,
                                 "CR": summary["CR"],
                                 "FILEX": f"{summary['EXNAME']}.{summary['CR']}X",
                                 **actual,
@@ -450,7 +517,7 @@ def validate(args, writers, *, reports=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--crop", choices=("SB", "CN"), default="SB")
+    parser.add_argument("--crop", default="SB", help="crop code of a CROPGRO crop")
     parser.add_argument("--reference", type=Path, required=True, help="DSSAT results by experiment")
     parser.add_argument("--data", type=Path, required=True, help="DSSAT data with Weather and Soil")
     parser.add_argument("--genotypes", type=Path, default=DEFAULT_GENOTYPES)

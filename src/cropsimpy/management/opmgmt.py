@@ -207,9 +207,10 @@ class OpMgmt:
             bdavg3 = 0.0
             cumdep = 0.0
             for layer in range(1, 4):
-                bdavg3 = bdavg3 + bd[layer] * dlayr[layer]
-                cumdep = cumdep + dlayr[layer]
-            bdavg3 = bdavg3 / cumdep
+                # In REAL (for the crops simulated so): 1.3995 prints as 1.400 or 1.399.
+                bdavg3 = rounded(bdavg3 + rounded(rounded(bd[layer]) * rounded(dlayr[layer])))
+                cumdep = rounded(cumdep + rounded(dlayr[layer]))
+            bdavg3 = rounded(bdavg3 / cumdep)
             record["TL#C"] = tillno
             record["TLDD"] = nint(depth)
             record["DLYR3"] = nint(cumdep)
@@ -244,8 +245,13 @@ class OpMgmt:
         depir: float,
         fert_p: float = 0.0,
         fert_k: float = 0.0,
+        ish_date: int = -99,
+        ish_wt: float = -99.0,
     ) -> list[dict]:
         """Return the events of a day of ``MgmtEvent.OUT``.
+
+        ``ish_date`` and ``ish_wt`` are the date and the weight of the last in-season harvest
+        (``MHARVEST`` of ModuleData, which the fresh weight routine of CROPGRO sets).
 
         ``fertday`` is the date of today's fertilizer application, if any, and ``fert_n``,
         ``fert_p`` and ``fert_k`` the N, P and K it added to the soil (kg/ha); the event gives
@@ -276,6 +282,9 @@ class OpMgmt:
             found.append(_event(day, "Tillage", QUANTITY=tildep, UNIT="cm"))
         if irramt > 1.0e-6:
             found.append(_event(day, "Irrigation", QUANTITY=depir, UNIT="mm"))
+        if yrdoy == ish_date:
+            # In-season harvest or mow operation
+            found.append(_event(day, "Harvest", QUANTITY=ish_wt, UNIT="kg/ha"))
         return found
 
     def seasend(
@@ -285,6 +294,9 @@ class OpMgmt:
         hwah: float,
         bwah: float,
         harvres: Sequence[float] = (),
+        yrdoy: int = 0,
+        ish_date: int = -99,
+        ish_wt: float = -99.0,
     ) -> list[dict]:
         """Return the events of the end of the season: the end of the simulation and the harvest.
 
@@ -295,9 +307,14 @@ class OpMgmt:
         """
         # The date of the last daily output, as OpMgmt keeps it: blank if there was none.
         day = EventDay(self.run, self.date_txt, self.doy, das, self.dap, self.crop)
-        found = [_event(day, "End simulation")]
+        found = []
+        if yrdoy == ish_date:
+            # An in-season harvest on the last day, which the daily output did not report
+            found.append(_event(day, "Harvest", QUANTITY=ish_wt, UNIT="kg/ha"))
+        found.append(_event(day, "End simulation"))
+        end = found[-1]
         if self.crop != "FA":
-            found[0]["HARVESTED"] = [
+            end["HARVESTED"] = [
                 {"PERCENT": harvfrac[0] * 100.0, "TEXT": " % yield harvested", "AMOUNT": hwah},
                 {
                     "PERCENT": harvfrac[1] * 100.0,
@@ -311,7 +328,7 @@ class OpMgmt:
                 roots = rounded(total(harvres) - surface)
                 for name, amount in (("Surface", surface), ("Root", roots)):
                     if amount > 0:
-                        found[0].setdefault("CARRYOVER", []).append(
+                        end.setdefault("CARRYOVER", []).append(
                             {"TEXT": name + " residue carryover", "AMOUNT": amount}
                         )
         return found
@@ -358,6 +375,8 @@ def format_event(event: dict) -> list[str]:
         return [f"{text}{nint(event['QUANTITY']):7d} kg[DM]/ha"]
     if operation in ("Tillage", "Irrigation"):
         return [f"{text}{_f(event['QUANTITY'], 7, 1)} {event['UNIT']}"]
+    if operation == "Harvest":
+        return [f"{text}{_f(event['QUANTITY'], 7, 0)} {event['UNIT']}"]
     lines = [text]
     for harvested in event.get("HARVESTED", []):
         line = f"{'':44s}{_f(harvested['PERCENT'], 6, 1)}{harvested['TEXT']}"

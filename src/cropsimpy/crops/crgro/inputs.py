@@ -161,6 +161,17 @@ def growth_inputs(
         "XPODF ALPHL ALPHS ALPHR ALPHSH WTFSD" + _COMPOSITION
     )
     grow.update(crop=crop, wtpsd=wtpsd, sdpro=sdpro, sdlip=sdlip, xpodf=grow["xpodf"].upper())
+    if crop == "CO":
+        # LTGROW, run initialization: the lint percentage of the ecotype, in the columns of
+        # XMAGE, and the lint section of the species file
+        if "XLTTM" not in species.coefficients:
+            raise ValueError("the cotton species file has no *LINT section: DSSAT-CSM stops")
+        if "PCTLT" not in ecotype.coefficients and "XMAGE" not in ecotype.coefficients:
+            raise ValueError("the cotton ecotype has no lint percentage (PCTLT): DSSAT-CSM stops")
+        pctlt = single(ecotype.coefficients.get("PCTLT", ecotype.coefficients.get("XMAGE")))
+        if pctlt < 25 or pctlt > 60:
+            raise ValueError("the lint percentage of the ecotype (PCTLT) is not between 25 and 60")
+        grow.update(spe("XLTTM YLTTM XLSWFAC YLSWFAC XLNFAC YLNFAC"), pctlt=pctlt)
 
     photo = spe(
         "PARMAX PHTMAX CCMP CCMAX CCEFF FNPGN TYPPGN FNPGT TYPPGT LNREF PGREF XPGSLW YPGSLW"

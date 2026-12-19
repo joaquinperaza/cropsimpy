@@ -11,6 +11,7 @@ Fortran source: ``Soil/SoilUtilities/LMATCH.for`` (``LYRSET``, ``LYRSET2``, ``LY
 from collections.abc import Sequence
 
 from cropsimpy.core.fortran import NL, nint, single
+from cropsimpy.core.precision import crop_real
 
 MISSING = -99.0
 
@@ -81,15 +82,23 @@ def _fixed_depths(profile: Sequence[float]) -> list[float]:
 
 
 def lmatch(
-    source: Sequence[float], values: Sequence[float], target: Sequence[float], *, real: bool = False
+    source: Sequence[float],
+    values: Sequence[float],
+    target: Sequence[float],
+    *,
+    real: bool | None = None,
 ) -> list[float]:
     """Move a property from one set of layers to another (``LMATCH``).
 
     ``source`` and ``target`` are the depths of the bases of the layers. Each target layer gets
     the depth-weighted mean of the source layers it overlaps, or -99 if one of them has no value.
     """
-    # TillEvent passes REAL depth profiles. Keep its weighted sums in the same
-    # precision, including the division for layers with a single contributor.
+    # LMATCH works in REAL. Keep its weighted sums in the same precision, including the
+    # division for layers with a single contributor: the input module then writes the result
+    # with three decimals, and a mean such as 0.3725 falls on either side. ``real`` forces
+    # the arithmetic; by default it is that of the crop being simulated.
+    if real is None:
+        real = crop_real()
     f = single if real else float
     result = [MISSING] * len(target)
     last = len(source) - 1

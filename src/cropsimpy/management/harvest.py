@@ -67,6 +67,12 @@ class AutHar:
         # 6: automatic harvest within its window; 11: after its window
         self.cropstatus = -99
         self.hearly = 0  # First day of the window of the automatic harvest, YRDOY
+        # Multi-harvest: the index of the next reported harvest (NPHAR) and the flag that the
+        # day reached it (MHARVEST % HARVF), which the fresh weight routine of CROPGRO reads
+        # the day after. Only the options of reported dates set the flag: with any other it
+        # keeps the value that the run before left (`Land` hands it on).
+        self.nphar = 1
+        self.harvf = 0
 
         if level is None and ihari not in ("M", "A"):
             raise ValueError(f"harvest option HARVS = {ihari} needs a harvest level")
@@ -202,6 +208,11 @@ class AutHar:
             if yrdoy >= self.hdate[-1]:
                 self.yrend = self.hdate[-1]
                 self.cropstatus = 2
+            self.harvf = 0
+            if yrdoy >= self.hdate[self.nphar - 1]:
+                self.harvf = 1
+                if self.nphar < len(self.hdate):
+                    self.nphar = self.nphar + 1
         elif ihari == "D":
             # Harvest on the reported day after planting
             dap = max(0, timdif(yrplt, yrdoy))

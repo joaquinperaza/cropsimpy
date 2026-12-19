@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING
 from cropsimpy.core import precision
 from cropsimpy.core.dates import incyd
 from cropsimpy.core.fortran import NL, f_fmt, fit, i_fmt, nint, single
-from cropsimpy.core.messages import info, warning
+from cropsimpy.core.messages import info, message_path, warning
 from cropsimpy.core.precision import rounded as r32
 from cropsimpy.soil.century.parameters import SOMFR_FILE, field_histories, somfix
 from cropsimpy.soil.century.residues import partit_c
@@ -658,7 +658,7 @@ def somfrac_init(c: "Century") -> tuple[list[float], list[float], list[float]]:
             msg = ["Field history for initial soil organic matter composition."]
             # DSSAT-CSM names the file where it found it (///opt/dssat/StandardData/...),
             # cropsimpy the file of the package that it read.
-            sompf = str(r32(r32(r32(resources.files("cropsimpy")) / "data") / r32(SOMFR_FILE)))
+            sompf = str(resources.files("cropsimpy") / "data" / SOMFR_FILE)
             history = field_histories().get(fldhist)
             if history is None:
                 msg.append(f"Field history code, {fldhist} not found in file:")
@@ -728,11 +728,10 @@ def somfrac_init(c: "Century") -> tuple[list[float], list[float], list[float]]:
                     s3a.append(a)
                     s3b.append(b)
                 tex = history.textures
+            msg.append("File: " + message_path(sompf, 72))
             if fldhist == "ERROR":
-                msg.append(r32("File: " + r32(sompf[:72])))
                 msg.append("Default intial SOM fractions will be used.")
             else:
-                msg.append(r32("File: " + r32(sompf[:72])))
                 msg.append(
                     r32(
                         r32(r32("Field history code: " + r32(fldhist)) + " ")
