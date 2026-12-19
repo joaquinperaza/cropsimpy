@@ -36,6 +36,7 @@ from cropsimpy.core.dates import to_yrdoy
 from cropsimpy.core.fortran import NL, as_written, single
 from cropsimpy.core.messages import warning
 from cropsimpy.crops import cscer, mzcer
+from cropsimpy.crops.ceres.lignin import SenLig
 from cropsimpy.crops.codes import CRGRO_CROPS, FORAGE_DEFAULT_CROPS
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
 from cropsimpy.crops.plantp import OpPlantP, RootSoilVol
@@ -140,6 +141,9 @@ class PlantSetup:
     rnmode: str = "B"  # Run mode (RNMODE)
     yrdif: int = 0  # Years between the experiment and a run of a sequence (YRDIF)
     experiment_dir: Path | None = None  # Run directory for local pest coefficients (IPEXP)
+    # What SenLig_Ceres keeps between the runs of a session (the CERES models); a new one if
+    # not given
+    senlig: SenLig | None = None
 
 
 @dataclass
@@ -402,6 +406,8 @@ class Plant:
                     multi=setup.multi,
                     rnmode=setup.rnmode,
                     yrdif=setup.yrdif,
+                    model=self.model,
+                    senlig=setup.senlig,
                 ),
                 self._mzcer_layers(),
             )
@@ -414,6 +420,17 @@ class Plant:
                 self.fracrts = self.rootsoilvol.fracrts
         else:
             raise NotImplementedError(f"crop model {self.model!r} is not ported yet")
+
+    @property
+    def ceres(self) -> mzcer.Mzcer | None:
+        """The CERES model of the run, or ``None`` if the crop runs on another model.
+
+        The CERES models that DSSAT-CSM drives like CERES-Maize (``MZ_CERES``, ``SG_CERES``,
+        ``ML_CERES``, ``RICE``) show the driver the same things: ``state``, ``pest``,
+        ``opstress``, ``opview``, ``evaluation`` and the methods ``report``, ``overview_day``,
+        ``output`` and ``summary``. Today CERES-Maize is the only one.
+        """
+        return self.mzcer
 
     def _cscer_layers(self) -> cscer.SoilLayers:
         """Return the properties of the soil layers that CSCER needs, as they are today."""
@@ -476,8 +493,8 @@ class Plant:
         With automatic planting it is not a day of the simulation until the crop is planted.
         """
         self.yrplt = yrplt
-        if self.mzcer is not None:
-            self.mzcer.state.yrplt = yrplt
+        if self.ceres is not None:
+            self.ceres.state.yrplt = yrplt
         if self.crgro is not None:
             self.crgro.state.yrplt = yrplt
 
@@ -487,8 +504,8 @@ class Plant:
         ``MDATE`` is a variable that the management module and the crop model share.
         """
         self.mdate = mdate
-        if self.mzcer is not None:
-            self.mzcer.state.mdate = mdate
+        if self.ceres is not None:
+            self.ceres.state.mdate = mdate
         if self.crgro is not None:
             self.crgro.state.mdate = mdate
 
@@ -497,8 +514,8 @@ class Plant:
         """The dates of the growth stages of the crop, as its model numbers them."""
         if self.cscer is not None:
             return self.cscer.state.stgdoy
-        if self.mzcer is not None:
-            return self.mzcer.state.stgdoy
+        if self.ceres is not None:
+            return self.ceres.state.stgdoy
         if self.crgro is not None:
             return self.crgro.state.stgdoy
         return [9999999] * 21

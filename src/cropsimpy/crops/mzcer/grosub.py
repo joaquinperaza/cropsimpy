@@ -13,9 +13,11 @@ from cropsimpy.core import overview
 from cropsimpy.core.fortran import NL
 from cropsimpy.core.fortran import single as f
 from cropsimpy.core.messages import warning
+from cropsimpy.crops.ceres.nitrogen import nuptak
+from cropsimpy.crops.ceres.potassium import kuptak
 from cropsimpy.crops.crgro._power import exp_real as exp
 from cropsimpy.crops.crgro._power import pow_real
-from cropsimpy.crops.mzcer.nitrogen import kuptak, nfacto, nfacto_seasinit, nuptak
+from cropsimpy.crops.mzcer.nitrogen import nfacto, nfacto_seasinit
 from cropsimpy.crops.mzcer.state import State
 from cropsimpy.crops.utils import curv_real as curv
 from cropsimpy.crops.utils import tabex_real as tabex

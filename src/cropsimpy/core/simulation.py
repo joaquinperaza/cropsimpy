@@ -37,6 +37,7 @@ from cropsimpy.core.outputs import (
 from cropsimpy.core.phases import Phase
 from cropsimpy.core.precision import add, crop_real, land_precision, rounded, total
 from cropsimpy.core.reports import Reports, input_messages
+from cropsimpy.crops.ceres.lignin import SenLig
 from cropsimpy.crops.codes import NFIX_CROPS
 from cropsimpy.crops.crgro.stages import stnames
 from cropsimpy.crops.cscer.output import CerOutputMemory
@@ -980,6 +981,8 @@ class Land:
         self.cer_memory = getattr(previous, "cer_memory", None) or CerOutputMemory()
         # The CSCER module survives intervening runs of other crop models.
         self._cscer_state = previous._cscer_state if previous is not None else None
+        # What SenLig_Ceres (the CERES models) keeps from one run of the session to the next
+        self.senlig = getattr(previous, "senlig", None) or SenLig()
         self._init_plant()
         self._carry_crop(previous.plant if previous is not None else None)
 
@@ -1136,8 +1139,8 @@ class Land:
         plant = getattr(self, "plant", None)
         if plant is None:
             return None
-        if plant.mzcer is not None:
-            return plant.mzcer.pest
+        if plant.ceres is not None:
+            return plant.ceres.pest
         if plant.crgro is not None:
             return plant.crgro.state.pest
         return None
@@ -1224,6 +1227,7 @@ class Land:
                 meevp=self.meevp,
                 rootsoilvol=self.rootsoilvol,
                 plantp_outputs=self._plantp_outputs(),
+                senlig=self.senlig,
                 **_cscer_run(experiment, trt, controls),
             )
         )
@@ -1233,10 +1237,10 @@ class Land:
             self.plant.cscer.use_memory(self.cer_memory)
             # CER_Growth takes the planting date of CSM in some run modes
             self.plant.cscer.state.rnmode = self.control.rnmode
-        if self.plant.mzcer is not None:
+        if self.plant.ceres is not None:
             # HRes_Ceres leaves residues to the next crop only in a sequence
-            self.plant.mzcer.rnmode = self.control.rnmode
-        self.crop = self.plant.cscer or self.plant.mzcer or self.plant.crgro
+            self.plant.ceres.rnmode = self.control.rnmode
+        self.crop = self.plant.cscer or self.plant.ceres or self.plant.crgro
         pest = self._pest()
         if pest is not None:
             self.pest_pid = pest.pid
@@ -1782,7 +1786,7 @@ class Land:
         # Crop: it sees the soil water and the evapotranspiration as just updated.
         if self.planted:
             plant.integr(self._plant_day())
-            if self.n_elems > 1 and plant.mzcer is not None:
+            if self.n_elems > 1 and plant.ceres is not None:
                 # P_Ceres adds the P of the roots senesced today to SENESCE % CumResE(P).
                 for layer in range(1, self.soilprop.nlayr + 1):
                     self.senesce_cumresp = self.senesce_cumresp + plant.senesce_p[layer]
@@ -1888,8 +1892,8 @@ class Land:
         # OPPEST writes from the first day, including the days before planting: LAND calls
         # the crop model for its outputs every day, unless it is a fallow.
         if self.iswdis == "Y" and self.switches.idetd == "Y" and self.wants("Pest.OUT") and every:
-            if self.plant.mzcer is not None:
-                result.pest.append(self.plant.mzcer.pest_output(self.yrdoy, das))
+            if self.plant.ceres is not None:
+                result.pest.append(self.plant.ceres.pest_output(self.yrdoy, das))
             elif self.plant.crgro is not None:
                 state = self.plant.crgro.state
                 result.pest.append(state.pest.output(state, self.yrdoy, das))
@@ -1917,10 +1921,10 @@ class Land:
         # CROPGRO sets the harvest stage in OUTPUT. OPVIEW must see it before OpMgmt.
         result.management_events.extend(self._management_events())
         self.reports.daily()  # OPVIEW: the lines of the crop in OVERVIEW.OUT
-        if self.plant.mzcer is not None:
+        if self.plant.ceres is not None:
             # OPVIEW puts the dry matter of the tops (MZ_OPHARV's TOPWT * 10) every day, also
             # before planting (PLANT BIOMAS of ModuleData, see __init__).
-            self.biomas = self.plant.mzcer.state.topwt * 10.0
+            self.biomas = self.plant.ceres.state.topwt * 10.0
         if self.csv:
             self._csv_output(result)
 
@@ -1957,12 +1961,12 @@ class Land:
         result.csv_values["run"] = run
         if self.wants("summary.csv"):
             values = dict(result.summary.values)
-            mz = self.plant.mzcer
-            if mz is not None:
+            ceres = self.plant.ceres
+            if ceres is not None:
                 # OPSTRESS: the productivities as it sends them, and the environment of the
                 # season as OPSUM takes it from ESData
-                values |= getattr(mz.opstress, "productivity", {})
-                env = mz.opstress.env
+                values |= getattr(ceres.opstress, "productivity", {})
+                env = ceres.opstress.env
                 for code in ("NDCH", "TMAXA", "TMINA", "SRADA", "DAYLA", "CO2A", "PRCP", "ETCP",
                              "ESCP", "EPCP"):  # fmt: skip
                     values[code] = env[code.lower()][0]

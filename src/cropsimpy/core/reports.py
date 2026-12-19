@@ -74,7 +74,7 @@ class Reports:
             "trtnum": rotnum,
             "iplti": land.autplt.iplti,
         }
-        mz, crgro = plant.mzcer, plant.crgro
+        ceres, crgro = plant.ceres, plant.crgro
         if crgro is not None:
             # OPHARV: the block that reads the measurements, which also drops the dates of the
             # stages that were not reached after planting
@@ -85,14 +85,14 @@ class Reports:
                 or (s.idets in ("A", "Y") and control.crop != "FA")
             )
         self.opview: OpView | None = None
-        if self.wants_overview or (mz is not None and land.wants("EnvSum.OUT")):
+        if self.wants_overview or (ceres is not None and land.wants("EnvSum.OUT")):
             # OPVIEW reads the name of the treatment from the temporary file one column to
             # the left of where the input module wrote it ('(I3,6X,A25)'): a blank, then
             # its first 24 characters.
             titlet = " " + f"{trt.tname:25s}"[:24]
-            if mz is not None:
-                mz.report("Y" if self.wants_overview else "N", titlet, control.run)
-                self.opview = mz.opview
+            if ceres is not None:
+                ceres.report("Y" if self.wants_overview else "N", titlet, control.run)
+                self.opview = ceres.opview
             elif crgro is not None:
                 from cropsimpy.crops.crgro.stages import stnames
 
@@ -283,7 +283,7 @@ class Reports:
     def daily(self) -> None:
         """Write today's lines of the crop to ``OVERVIEW.OUT`` (the ``OUTPUT`` phase)."""
         land = self.land
-        mz = land.plant.mzcer
+        ceres = land.plant.ceres
         if self.opview is not None and self.file is not None:
             control = land.control
             if land.yrdoy == land.yrplt and (control.multi > 1 or control.rnmode in "NQFY"):
@@ -292,8 +292,8 @@ class Reports:
                 overview.multirun(
                     self.header, control.run, control.yrsim, land.yrplt, land.weathr.wsta
                 )
-            if mz is not None:
-                mz.overview_day(land.yrdoy, self.header)
+            if ceres is not None:
+                ceres.overview_day(land.yrdoy, self.header)
             else:
                 # OPHARV passes vegetative stage as leaf number, and TOPWT in kg/ha.
                 crgro = land.plant.crgro
@@ -325,7 +325,7 @@ class Reports:
         short = [line.rstrip() for line in overview.short_header(self.inputs, self.now)[:7]]
         result.header = "\n".join(["", *short, "  "]) + "\n"
         evaluation = plant.evaluation
-        mz = plant.mzcer
+        ceres = plant.ceres
         record = None
         if land.model != "CSCER" and evaluation is not None:
             record = evaluate_record(
@@ -344,7 +344,7 @@ class Reports:
             if land.wants("Evaluate.OUT"):
                 result.evaluate = record
                 self.evaluate_file = evaluate_text(record, self.experiment.description, self.now)
-        crop_model = mz or plant.crgro
+        crop_model = ceres or plant.crgro
         if crop_model is not None and land.wants("EnvSum.OUT"):
             env = crop_model.opstress.env
             result.env_summary = env_summary_record(
@@ -374,7 +374,7 @@ class Reports:
         """Return the text of ``OVERVIEW.OUT``."""
         land = self.land
         plant = land.plant
-        mz = plant.mzcer
+        ceres = plant.ceres
         crop = land.control.crop
         if self.opview is not None and self.file is not None:
             lines = self.file.lines
@@ -382,8 +382,8 @@ class Reports:
             if errcode > 0:
                 simulated = [""] + ["     -99"] * (len(simulated) - 1)
             lines.extend(self.opview.variables(evaluation.descrip, simulated, evaluation.measured))
-            lines.extend((mz or plant.crgro).opstress.lines)
-            yield_ = mz.state.yield_ if mz is not None else summary["HWAH"]
+            lines.extend((ceres or plant.crgro).opstress.lines)
+            yield_ = ceres.state.yield_ if ceres is not None else summary["HWAH"]
             lines.extend(self.opview.yield_lines(CROPD.get(crop, ""), nint(yield_), errcode))
             return "\n".join(lines) + "\n"
         if plant.cscer is not None:
