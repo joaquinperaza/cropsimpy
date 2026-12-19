@@ -1,6 +1,8 @@
 """Potassium uptake and stress of the CERES crops (``MZ_KUPTAK``).
 
-``MZ_GROSUB`` calls it, and so does ``RI_GROSUB`` (``RI_KUPTAK`` holds the same statements).
+``MZ_GROSUB`` calls it, and so do ``TEFF_GROSUB`` and ``RI_GROSUB``. Rice calls ``MZ_KUPTAK`` in
+``INTEGR`` and ``RI_KUPTAK``, which holds the same statements under another name, once in
+``SEASINIT``: rice runs this function in both.
 
 Fortran source: ``Plant/CERES-Maize/MZ_KUPTAK.for``.
 """

@@ -10,7 +10,7 @@ several models call routines of CERES-Maize as they are:
 | `cropsimpy.crops.ceres.residues`    | ``HRes_Ceres``               | maize, sorghum, millet, rice, NWheat and others |
 | `cropsimpy.crops.ceres.lignin`      | ``SenLig_Ceres``             | the same models, and ``HRes_Ceres``  |
 | `cropsimpy.crops.ceres.nitrogen`    | ``MZ_NUPTAK``, ``SG_NUPTAK`` | ``MZ_GROSUB``, ``SG_GROSUB``         |
-| `cropsimpy.crops.ceres.potassium`   | ``MZ_KUPTAK``                | ``MZ_GROSUB``, ``RI_GROSUB``         |
+| `cropsimpy.crops.ceres.potassium`   | ``MZ_KUPTAK``                | ``MZ_GROSUB``, ``RI_GROSUB``, ``TEFF_GROSUB`` |
 
 They are functions of the state of the crop model: an object whose attributes are the
 Fortran variables in lowercase, with arrays that keep their Fortran indices (see
