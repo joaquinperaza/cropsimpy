@@ -188,7 +188,9 @@ def initial_residues(
         icrt = icnod = icres = icren = icrid = 0.0
         icrip = 100.0
     else:
-        prev_crop = (ic.pcr or "  ").ljust(2)[:2]
+        # FileX writes a missing PCR as -99. IPSLIN reads the final two columns (A2),
+        # which also appear in the residue warnings from SoilCNPinit_C.
+        prev_crop = ("-99" if ic.pcr is None else ic.pcr).rjust(2)[-2:]
         icrt = -99.0 if ic.icrt is None else ic.icrt
         icnod = -99.0 if ic.icnd is None else ic.icnd
         icres = -99.0 if ic.icres is None else ic.icres

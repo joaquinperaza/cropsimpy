@@ -93,7 +93,10 @@ Genotypes = Mapping[str, Genotype] | Callable[[CultivarEntry], Genotype]
 
 
 class Session:
-    """A call of DSSAT-CSM: the runs it makes one after the other, and what they share.
+    """One call of DSSAT-CSM, including the state shared between runs.
+
+    In a crop rotation (mode ``Q``), the session carries the soil state from each run into the
+    next. See `simulate_sequence` for the components of a rotation.
 
     ``rnmode`` is the run mode (see the table of the module). `run` makes one pass of the run
     loop of ``CSM``: the input module, the ``RUNINIT`` phase and the seasons of a treatment (or
@@ -182,6 +185,12 @@ class Session:
         c.rotnum, c.trtnum = rotation, treatment
         c.errcode, c.cropstatus = 0, -99
         entry = treatment_entry(experiment, treatment, rotation)
+        if c.rnmode in ("A", "I"):
+            # In these modes the input module counts the lines of the treatments (TRTN) and
+            # CSM takes CONTROL % TRTNUM from that counter: the position of the treatment in
+            # the experiment, not its number. The balance summaries (SWBalSum.OUT,
+            # SoilCBalSum.OUT, SoilNBalSum.OUT, SoilPBalSum.OUT) print it as TN.
+            c.trtnum = next(i for i, line in enumerate(experiment.treatments, 1) if line is entry)
         controls = experiment.simulation_control(entry.sm)
         if controls is None:
             raise ValueError(f"treatment {treatment} needs simulation controls")

@@ -421,100 +421,7 @@ def _difference(left, right, path="input"):
     return path
 
 
-def _separated(cul, named, columns):
-    """Whether a genotype table is read as whitespace-separated values.
-
-    cropsimpy.io.genotype splits CERES cultivar rows and unnamed ecotype rows
-    on blanks, so each value needs a blank before it. The other tables are read
-    by column, and adjacent values are valid there.
-    """
-    return not named or (cul and columns[:2] != ["CSDL", "PPSEN"])
-
-
-def _genotype_table(text, extension):
-    """Parse all rows once, keeping line offsets to patch only changed cells.
-
-    Match cropsimpy.io.genotype. CERES reads whitespace-separated values in
-    six-column slots. CROPGRO also accepts adjacent values and empty ECO cells.
-    """
-    lines = text.splitlines(keepends=True)
-    cul = extension == "CUL"
-    cropgro = not cul and any(line.upper().startswith(("*SOYBEAN ECOTYPE", "*CANOLA ECOTYPE"))
-                             for line in lines)
-    records, codes, blocks, lookup = [], [], [], {}
-    named = cul
-    fields = None
-    for number, raw in enumerate(lines):
-        line = raw.split("!", 1)[0].rstrip("\r\n")
-        if not line.strip() or line.startswith(("*", "$")):
-            continue
-        if line.startswith("@"):
-            header = line.split()
-            if header[0] != ("@VAR#" if cul else "@ECO#"):
-                raise ValueError(f"Unexpected {extension} header on line {number + 1}.")
-            named = cul or (len(header) > 1 and header[1].startswith("ECONAME"))
-            columns = header[4 if cul else 2 if named else 1:]
-            if (not columns or len(set(columns)) != len(columns) or
-                    (cul and header[3] != "ECO#") or
-                    (not cul and cropgro != (columns[:2] == ["MG", "TM"]))):
-                raise ValueError(f"Check {extension} columns on line {number + 1}.")
-            start = 36 if cul else 24 if named else 6
-            if fields is not None and columns == list(fields) and start == blocks[-1][0]:
-                continue  # A repeated page header.
-            # Unnamed ecotype files may split their columns across several
-            # tables with the same IDs in different orders.
-            if codes and (cul or named or blocks[0][0] != 6 or set(columns).intersection(codes)):
-                raise ValueError("Incompatible genotype tables. Use the text editor.")
-            offset = start
-            fields = {}
-            for key in columns:
-                width = 3 if cropgro and key in ("MG", "TM") else 6
-                fields[key] = slice(offset, offset + width)
-                offset += width
-            codes.extend(columns)
-            rows = {}
-            blocks.append((start, fields, rows))
-            continue
-        if fields is None:
-            raise ValueError(f"Expected a {extension} header before line {number + 1}.")
-        ident = line[:6].strip()
-        if (not re.fullmatch(r"[A-Za-z0-9_-]{1,6}", ident)
-                or (cropgro and len(ident) != 6) or line[6:7] != " "):
-            raise ValueError(f"Check the ID on line {number + 1}.")
-        if len(blocks) == 1:
-            index = len(records)
-            lookup[ident] = index
-            records.append({"id": ident, "name": line[7:23 if cul else 24].strip() if named else "",
-                            "expno": line[23:29].strip() if cul else "",
-                            "eco": line[29:36].strip() if cul else "", "coefficients": {}})
-        else:
-            index = lookup.get(ident)
-            if index is None or index in rows:
-                raise ValueError(f"Unexpected ecotype {ident} on line {number + 1}.")
-        rows[index] = number
-        if line[offset:].strip():
-            raise ValueError(f"Extra {extension} values on line {number + 1}.")
-        if _separated(cul, named, columns) and len(line[start:].split()) != len(columns):
-            raise ValueError(f"Expected {len(columns)} separate coefficients on line {number + 1}.")
-        for key, span in fields.items():
-            cell = line[span].strip()
-            if cropgro and cell in ("", "."):
-                value = None
-            else:
-                try:
-                    value = float(cell)
-                    if not math.isfinite(value):
-                        raise ValueError
-                except ValueError:
-                    raise ValueError(f"Check {key} on line {number + 1}.") from None
-            records[index]["coefficients"][key] = value
-
-    if not records or any(len(rows) != len(records) for _, _, rows in blocks):
-        raise ValueError(f"Expected a complete {extension} table.")
-    return {"extension": extension, "named": named, "codes": codes, "records": records}, lines, blocks
-
-
-def _genotype_line(line, before, after, fields, extension, named):
+def _genotype_line(line, before, after, layout):
     """Keep the original spelling and alignment of every untouched field."""
     def put(line, span, value):
         width = span.stop - span.start
@@ -524,12 +431,7 @@ def _genotype_line(line, before, after, fields, extension, named):
             line = body.ljust(span.stop) + marker + comment + line[len(line.rstrip("\r\n")):]
         return line[:span.start] + value.rjust(width) + line[span.stop:]
 
-    columns = {"id": slice(0, 6)}
-    if extension == "CUL":
-        columns.update(name=slice(7, 23), expno=slice(23, 29), eco=slice(29, 36))
-    elif named:
-        columns["name"] = slice(7, 24)
-    for key, span in columns.items():
+    for key, span in layout.labels.items():
         value = after[key]
         if value != before[key]:
             if (not isinstance(value, str) or not value.isascii() or not value.isprintable()
@@ -544,8 +446,8 @@ def _genotype_line(line, before, after, fields, extension, named):
                 value = value.ljust(width)
             line = put(line, span, value)
     # A value that fills its whole slot would merge with the previous one.
-    gap = 1 if _separated(extension == "CUL", named, list(fields)) else 0
-    for key, span in fields.items():
+    gap = int(layout.separated)
+    for key, span in layout.fields.items():
         value = after["coefficients"][key]
         if value is not None and (type(value) not in (int, float) or not math.isfinite(value)):
             raise ValueError(f"Check {key}. Use a finite number.")
@@ -575,7 +477,8 @@ def _genotype_edit(action, path, text, data):
         extension = "CUL" if header.startswith("@VAR#") else "ECO" if header.startswith("@ECO#") else ""
     if extension not in ("CUL", "ECO"):
         raise ValueError("Choose a .CUL or .ECO file.")
-    source, lines, blocks = _genotype_table(body, extension)
+    from cropsimpy.io.genotype_table import genotype_table
+    source, lines, blocks = genotype_table(body, extension, path)
     result = {"kind": "cultivar", "format": "dssat", "data": source}
     if action == "parse":
         return result
@@ -613,14 +516,13 @@ def _genotype_edit(action, path, text, data):
 
     newline = "\r\n" if "\r\n" in body else "\n"
     original_lines = lines.copy()
-    for _, fields, rows in blocks:
+    for layout, rows in blocks:
         last = max(rows.values())
         copies = []
         for i, record in enumerate(records):
             template = templates[i]
             number = rows[template]
-            line = _genotype_line(original_lines[number], original[template], record, fields,
-                                  extension, source["named"])
+            line = _genotype_line(original_lines[number], original[template], record, layout)
             if i < len(original):
                 lines[number] = line
             else:
@@ -630,7 +532,7 @@ def _genotype_edit(action, path, text, data):
             content = original_line.rstrip("\r\n")
             lines[last] = newline.join([content, *copies]) + original_line[len(content):]
     saved = "".join(lines)
-    checked, _, _ = _genotype_table(saved, extension)
+    checked, _, _ = genotype_table(saved, extension, path)
     if checked["records"] != expected:
         raise ValueError("The genotype cannot be represented exactly. Check field widths and values.")
     return dict(result, data=checked, text=marker + saved + end + tail)

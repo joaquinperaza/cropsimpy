@@ -235,20 +235,22 @@ class OpStress:
         # Resource productivity
         if errcode == 0 and nnr[0] > 0:
             if crop != "FA":
+                # OPSTRESS stores every ratio in REAL before it prints it: a ratio such as
+                # 76.55 can straddle the tie of its last printed digit.
                 if self.rainr[0] > 1.0e-3:
-                    dmp_rain = biomas / self.rainr[0]
-                    grp_rain = yield_ / self.rainr[0]
+                    dmp_rain = sgl(sgl(biomas) / sgl(self.rainr[0]))
+                    grp_rain = sgl(sgl(yield_) / sgl(self.rainr[0]))
                 if totir > 1.0e-3:
-                    dmp_irr = biomas / totir
-                    grp_irr = yield_ / totir
+                    dmp_irr = sgl(sgl(biomas) / sgl(totir))
+                    grp_irr = sgl(sgl(yield_) / sgl(totir))
                 if self.cetr[0] > 1.0e-3:
-                    dmp_et = biomas / self.cetr[0]
-                    grp_et = yield_ / self.cetr[0]
+                    dmp_et = sgl(sgl(biomas) / sgl(self.cetr[0]))
+                    grp_et = sgl(sgl(yield_) / sgl(self.cetr[0]))
                 # The transpiration is that of the whole simulation, not from planting.
                 self.cepr[0] = cep
                 if self.cepr[0] > 1.0e-3:
-                    dmp_ep = biomas / self.cepr[0]
-                    grp_ep = yield_ / self.cepr[0]
+                    dmp_ep = sgl(sgl(biomas) / sgl(self.cepr[0]))
+                    grp_ep = sgl(sgl(yield_) / sgl(self.cepr[0]))
                 # OPSTRESS also sends the environment of the season (NDCH, TMINA...) to
                 # SUMVALS, which ignores them: OPSUM takes them from EnvSumDat (ESData).
 
@@ -491,10 +493,10 @@ def _tab(text: str, column: int) -> str:
 def _resource(name: str, amount: float, unit: str, dmp: float, grp: float) -> list[str]:
     """Return the three lines of a resource (formats 1200 and 1210 of OPSTRESS)."""
     first = _tab(name, 42) + f_fmt(amount, 7, 1) + f" mm[{unit}]"
-    second = _tab("   Dry Matter Productivity", 42) + f_fmt(dmp * 0.1, 7, 2)
+    second = _tab("   Dry Matter Productivity", 42) + f_fmt(sgl(dmp * sgl(0.1)), 7, 2)
     second = _tab(second + f" kg[DM]/m3[{unit}]", 75) + "=" + f_fmt(dmp, 7, 1)
     second = second + f" kg[DM]/ha per mm[{unit}]"
-    third = _tab("   Yield Productivity", 42) + f_fmt(grp * 0.1, 7, 2)
+    third = _tab("   Yield Productivity", 42) + f_fmt(sgl(grp * sgl(0.1)), 7, 2)
     third = _tab(third + f" kg[grain yield]/m3[{unit}]", 75) + "=" + f_fmt(grp, 7, 1)
     third = third + f" kg[yield]/ha per mm[{unit}]"
     return [first, second, third]

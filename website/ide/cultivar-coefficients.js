@@ -123,7 +123,8 @@ const cropgroEco = {
   R1PPO: ["Shift in critical day length after first flower", "h"],
   OPTBI: ["Minimum temperature for normal progress toward flowering", "°C"],
   SLOBI: ["Rate reduction per degree below OPTBI", "1/°C"],
-  // Extra soybean columns. See DSSAT/dssat-csm-os PR 286 and Plant/CROPGRO/DEMAND.for.
+  PCTLT: ["Lint as a percentage of seed cotton mass", "%"],
+  // Extra CROPGRO columns. See DSSAT/dssat-csm-os PR 286 and Plant/CROPGRO/DEMAND.for.
   XMAGE: ["Pod or fruit harvest age in multiple fresh-weight harvests", photothermal],
   XFPHT: ["Time to maximum growth allocation to pods or fruit", photothermal],
   XFINT: ["Initial share of maximum growth allocation to pods or fruit", "fraction"],

@@ -11,6 +11,7 @@ from cropsimpy.core.phases import Phase
 
 from .allocation import demand, mobil, respir
 from .growth import freeze, grow, senes
+from .poddet import poddet
 from .reproductive import pods
 from .root import nfix, nuptak, roots
 from .state import State
@@ -146,6 +147,8 @@ def balance(
             nfix(s, Phase.INTEGR)
         _pod_supply(s, single)
         pods(s, Phase.INTEGR)
+        if s.detach == "Y" and s.das >= s.nr1:
+            poddet(s, Phase.INTEGR)
         _vegetative_supply(s, single)
         veggr(s, Phase.INTEGR)
         s.pgavl = single(s.pgavl - single(s.agrvg * single(single(s.wldotn + s.wsdotn) + s.wrdotn)))

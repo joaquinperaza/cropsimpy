@@ -115,6 +115,13 @@ If treatments share a level, choose **Make a copy** to change it for just one tr
 **Text** saves and returns to the source, where you can edit fields the form omits.
 DSSAT columns have fixed widths, so some values may need fewer digits.
 
+The form and the simulation use the same genotype reader. You can also open
+CROPGRO catalogs from your workspace. The form checks that the headings match
+the positions DSSAT reads. For example, a five-character field after a skipped
+space accepts `2.345`. Entering `12.345` there would lose the leading digit in
+Fortran, so the editor rejects the edit. Comments and untouched cells keep
+their original text.
+
 ### Compare and duplicate cultivars
 
 Open a catalog such as `data/WHCER048.CUL`. Select a cultivar, then use

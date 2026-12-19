@@ -27,3 +27,19 @@ services:
       - no-new-privileges:true
     mem_limit: 256m
     pids_limit: 100
+
+  # Development/test container (opt-in profile so `docker compose up -d --build docs` is unchanged).
+  #   docker compose --profile dev run --rm dev pytest
+  #   docker compose --profile dev run --rm dev python orchestration/board.py check
+  dev:
+    profiles: ["dev"]
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    image: cropsimpy-dev:py311
+    working_dir: /workspace
+    volumes:
+      - .:/workspace
+    environment:
+      - PYTHONPATH=/workspace/src
+
