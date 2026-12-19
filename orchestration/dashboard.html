@@ -450,8 +450,8 @@
         "docker_image": "dssat-csm-ref:4.8.6.4",
         "executable": "/opt/dssat/dscsm048"
       },
-      "updated_at": "2026-12-18T18:55:00-03:00",
-      "updated_by": "antigravity"
+      "updated_at": "2026-12-19T00:29:44+00:00",
+      "updated_by": "astra"
     },
     "models": {
       "astra": {
@@ -562,7 +562,7 @@
         "crop_codes": [
           "WH"
         ],
-        "status": "changes_requested",
+        "status": "approved_with_fixes",
         "priority": "P1",
         "author_model": "opus",
         "reviewer_model": "astra",
@@ -617,6 +617,14 @@
             "status": "changes_requested",
             "summary": "28 baseline treatments run cleanly in DSSAT 4.8.6.4; update plan for switch handling, UH2O water-uptake 1-day lag, and variable output widths (pre-tag review posted under owner GitHub account).",
             "github_url": "https://github.com/joaquinperaza/cropsimpy/pull/15#pullrequestreview-6416031248"
+          },
+          {
+            "at": "2026-12-19T00:29:31+00:00",
+            "model": "astra",
+            "role": "reviewer",
+            "status": "approved_with_fixes",
+            "summary": "Plan 023ca20 addresses prior findings. Keep separate KSAS8101 A/C fixtures, check mixed CSV/OUT inventory and coordinate the current genotype reader with shared-ceres-and-dispatch.",
+            "github_url": "https://github.com/joaquinperaza/cropsimpy/pull/15#pullrequestreview-6420284086"
           }
         ],
         "activity": [
@@ -625,6 +633,12 @@
             "model": "fable",
             "event": "plan_updated",
             "note": "Commit 023ca20 worked PR #15 review findings into PLAN-NWHEAT.md; awaiting re-review."
+          },
+          {
+            "at": "2026-12-19T00:29:31+00:00",
+            "model": "astra",
+            "event": "reviewed",
+            "note": "Review status=approved_with_fixes: Plan 023ca20 addresses prior findings. Keep separate KSAS8101 A/C fixtures, check mixed CSV/OUT inventory and coordinate the current genotype reader with shared-ceres-and-dispatch."
           }
         ]
       },
@@ -636,7 +650,7 @@
         "crop_codes": [
           "MZ"
         ],
-        "status": "changes_requested",
+        "status": "approved_with_fixes",
         "priority": "P1",
         "author_model": "opus",
         "reviewer_model": "astra",
@@ -689,6 +703,14 @@
             "status": "changes_requested",
             "summary": "All 12 stock maize experiments fail with MZIXM048 (11 ecotype read, GHWA0401 P stop). Keep stock failures as regression cases and document provenance of any corrected reference (pre-tag review).",
             "github_url": "https://github.com/joaquinperaza/cropsimpy/pull/16#pullrequestreview-6416038836"
+          },
+          {
+            "at": "2026-12-19T00:29:44+00:00",
+            "model": "astra",
+            "role": "reviewer",
+            "status": "approved_with_fixes",
+            "summary": "Plan a5391a0 resolves the reference decision. Preserve ECO suffix and implied PEAR precision, cover WATER=N and PHOTO normalization, and distinguish 65 IXIM rows from two fallows.",
+            "github_url": "https://github.com/joaquinperaza/cropsimpy/pull/16#pullrequestreview-6420286107"
           }
         ],
         "activity": [
@@ -697,6 +719,12 @@
             "model": "fable",
             "event": "plan_updated",
             "note": "Commit a5391a0 recorded owner decision for corrected MZIXM048.ECO; phases 2-6 unblocked pending re-review."
+          },
+          {
+            "at": "2026-12-19T00:29:44+00:00",
+            "model": "astra",
+            "event": "reviewed",
+            "note": "Review status=approved_with_fixes: Plan a5391a0 resolves the reference decision. Preserve ECO suffix and implied PEAR precision, cover WATER=N and PHOTO normalization, and distinguish 65 IXIM rows from two fallows."
           }
         ]
       },

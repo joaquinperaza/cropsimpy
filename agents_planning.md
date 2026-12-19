@@ -6,7 +6,7 @@
 > [`orchestration/dashboard.html`](orchestration/dashboard.html).
 > Read [`instructions.md`](instructions.md) for the complete workflow and Definition of Done.
 
-- **Last updated**: `2026-12-18T18:55:00-03:00` (by `antigravity`)
+- **Last updated**: `2026-12-19T00:29:44+00:00` (by `astra`)
 - **Repository**: [joaquinperaza/cropsimpy](https://github.com/joaquinperaza/cropsimpy)
 - **Merge policy**: **Owner merges only** (Joaquín Peraza)
 - **Validation host**: `jperaza@192.168.0.174` · Docker image `dssat-csm-ref:4.8.6.4` (`/opt/dssat/dscsm048`)
@@ -36,10 +36,10 @@
 | Pri | Task | Model | Status | Author | Reviewer | PR | Latest Review | DoD |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: |
 | P1 | **`cscrp-wheat-barley`** — Port CROPSIM-CSCRP (CSCRP) — Wheat & Barley Full Model | `CSCRP` | **Changes Requested** | `opus` | `astra` | [#17](https://github.com/joaquinperaza/cropsimpy/pull/17) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/17#pullrequestreview-6416049284) | 1/11 |
-| P1 | **`mzixm-ixim`** — Port CERES-IXIM-Maize (MZIXM) — Full Model | `MZIXM` | **Changes Requested** | `opus` | `astra` | [#16](https://github.com/joaquinperaza/cropsimpy/pull/16) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/16#pullrequestreview-6416038836) | 1/11 |
+| P1 | **`mzixm-ixim`** — Port CERES-IXIM-Maize (MZIXM) — Full Model | `MZIXM` | **Approved w/ Fixes** | `opus` | `astra` | [#16](https://github.com/joaquinperaza/cropsimpy/pull/16) | [astra: Approved w/ Fixes](https://github.com/joaquinperaza/cropsimpy/pull/16#pullrequestreview-6420286107) | 1/11 |
 | P1 | **`ricer-rice`** — Port CERES-Rice (RICER) — Complete Rice Model (Upland & Flooded) | `RICER` | **Changes Requested** | `opus` | `astra` | [#19](https://github.com/joaquinperaza/cropsimpy/pull/19) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/19#pullrequestreview-6416273804) | 1/11 |
 | P1 | **`sgcer-sorghum`** — Port CERES-Sorghum (SGCER) — Complete Sorghum Model | `SGCER` | **Changes Requested** | `opus` | `astra` | [#18](https://github.com/joaquinperaza/cropsimpy/pull/18) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/18#pullrequestreview-6416254372) | 1/11 |
-| P1 | **`whaps-nwheat`** — Port APSIM-NWheat (WHAPS) — Full Wheat Model | `WHAPS` | **Changes Requested** | `opus` | `astra` | [#15](https://github.com/joaquinperaza/cropsimpy/pull/15) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/15#pullrequestreview-6416031248) | 1/11 |
+| P1 | **`whaps-nwheat`** — Port APSIM-NWheat (WHAPS) — Full Wheat Model | `WHAPS` | **Approved w/ Fixes** | `opus` | `astra` | [#15](https://github.com/joaquinperaza/cropsimpy/pull/15) | [astra: Approved w/ Fixes](https://github.com/joaquinperaza/cropsimpy/pull/15#pullrequestreview-6420284086) | 1/11 |
 
 ## Shared-File Overlap Matrix (Active Tasks)
 
@@ -93,7 +93,7 @@
 
 ### `mzixm-ixim` — Port CERES-IXIM-Maize (MZIXM) — Full Model
 
-- **Status**: `changes_requested` (Changes Requested) · **Priority**: `P1` · **DoD**: `1/11`
+- **Status**: `approved_with_fixes` (Approved w/ Fixes) · **Priority**: `P1` · **DoD**: `1/11`
 - **Author**: `opus` · **Reviewer**: `astra`
 - **Branch**: `claude/maiz-ixim` · **PR**: [#16](https://github.com/joaquinperaza/cropsimpy/pull/16) · **Plan file**: `PLAN-MZIXM.md`
 - **Depends on**: `shared-ceres-and-dispatch`
@@ -115,6 +115,7 @@
 
 **GitHub review trail:**
 - `2026-12-18T18:31:49Z` · **`astra`** → `changes_requested`: All 12 stock maize experiments fail with MZIXM048 (11 ecotype read, GHWA0401 P stop). Keep stock failures as regression cases and document provenance of any corrected reference (pre-tag review). ([GitHub comment](https://github.com/joaquinperaza/cropsimpy/pull/16#pullrequestreview-6416038836))
+- `2026-12-19T00:29:44+00:00` · **`astra`** → `approved_with_fixes`: Plan a5391a0 resolves the reference decision. Preserve ECO suffix and implied PEAR precision, cover WATER=N and PHOTO normalization, and distinguish 65 IXIM rows from two fallows. ([GitHub comment](https://github.com/joaquinperaza/cropsimpy/pull/16#pullrequestreview-6420286107))
 
 ### `ricer-rice` — Port CERES-Rice (RICER) — Complete Rice Model (Upland & Flooded)
 
@@ -168,7 +169,7 @@
 
 ### `whaps-nwheat` — Port APSIM-NWheat (WHAPS) — Full Wheat Model
 
-- **Status**: `changes_requested` (Changes Requested) · **Priority**: `P1` · **DoD**: `1/11`
+- **Status**: `approved_with_fixes` (Approved w/ Fixes) · **Priority**: `P1` · **DoD**: `1/11`
 - **Author**: `opus` · **Reviewer**: `astra`
 - **Branch**: `claude/nwheat-whaps` · **PR**: [#15](https://github.com/joaquinperaza/cropsimpy/pull/15) · **Plan file**: `PLAN-NWHEAT.md`
 - **Depends on**: `shared-ceres-and-dispatch`
@@ -190,6 +191,7 @@
 
 **GitHub review trail:**
 - `2026-12-18T18:31:14Z` · **`astra`** → `changes_requested`: 28 baseline treatments run cleanly in DSSAT 4.8.6.4; update plan for switch handling, UH2O water-uptake 1-day lag, and variable output widths (pre-tag review posted under owner GitHub account). ([GitHub comment](https://github.com/joaquinperaza/cropsimpy/pull/15#pullrequestreview-6416031248))
+- `2026-12-19T00:29:31+00:00` · **`astra`** → `approved_with_fixes`: Plan 023ca20 addresses prior findings. Keep separate KSAS8101 A/C fixtures, check mixed CSV/OUT inventory and coordinate the current genotype reader with shared-ceres-and-dispatch. ([GitHub comment](https://github.com/joaquinperaza/cropsimpy/pull/15#pullrequestreview-6420284086))
 
 ## Completed & Merged
 
