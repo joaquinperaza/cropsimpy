@@ -5,7 +5,16 @@
 > lasting documentation; this file only guides the work.
 
 Written on 2026-12-18 against `main` at `adb3f86` (the merge of PR 12) and DSSAT-CSM
-v4.8.6.4 (`25c93b9`). No code is changed on this branch yet.
+v4.8.6.4 (`25c93b9`), and revised after the review of PR 17 on `main` at `c999cb2` (PR 14 and
+the orchestration board). No code is changed on this branch yet. Section 12 lists how each
+finding of the review was resolved. "Verified" means run in `dssat-csm-ref:4.8.6.4` on
+`jperaza@192.168.0.174`.
+
+**Dependency.** The model dispatch, the genotype lookup by model and the editor selectors come
+from the task `shared-ceres-and-dispatch` (Fable, branch `claude/shared-ceres-dispatch`). No
+shared file (`crops/plant.py`, `crops/codes.py`, `crops/mzcer/`, `crops/ceres*`,
+`core/simulation.py`, `io/genotype*.py`, `website/ide/cultivar-coefficients.js`) is changed on
+this branch until that PR is merged.
 
 ## 1. Goal and definition of done
 
@@ -198,18 +207,40 @@ nitrogen) and keep the call order of the original in one driver function.
 - Session state: what CSCRP keeps from one run to the next (`saved.py`), the headers written
   only by the first run, `EXCODEPREV`, `CUDIRFLPREV`, `IDETGNUM`, and the start-of-run
   `tfdnext` noted in the header comments of `CSCRP.for`.
+- **Genotype lookup by model, not by crop.** `core/session.py::_genotype` returns the genotype
+  of a treatment by its crop code alone (or passes only the cultivar entry to a callback). With
+  two wheat models that is wrong: the same cultivar has another ecotype in each model's files.
+  `IB0488` (NEWTON) belongs to ecotype `USWH01` in `WHCER048.CUL`, `DFAULT` in `WHAPS048.CUL`
+  and `US0001` in `WHCRP048.CUL` (checked). The model must be resolved first (`SMODEL`, the
+  command-line equivalent, the default), and the cultivar, ecotype and species looked up for that
+  model. `shared-ceres-and-dispatch` keys the lookup by model; this port adds the test that
+  needs it, shared with PR 15 (NWheat) and PR 16 (IXIM): two treatments of one session with the
+  same crop and cultivar code and different `SMODEL` (`CSCER048` and `CSCRP048`), each with its
+  own genotype, and a third without `SMODEL` that keeps the CERES default.
 - The harvest date of seasonal and sequence runs (`CRP_SeasInit`, "Upgrade harvest date for
   seasonal and sequential runs"; `HARVS = D` in days after planting).
 
 ### 5.3 Genotype coefficients
 
 - **Cultivar** (20 coefficients): `P1`..`P8`, `VREQ`, `VBASE`, `VEFF`, `PPS1`, `PPS2`,
-  `PHINT`, `LA1S`, `LAFV`, `LAFR`, `SHWTS`, `G#WTS`, `GWTS`. CSCRP receives them through
-  `DSSAT48.INP`, which `OPTEMPXY2K` writes with FORMAT 164 (`10F6.1, F6.2, 3F6.1, F6.1,
-  3F6.2, 2F6.1`). Values with more decimals than that may reach the model rounded (for example
-  `VREQ = .0187` of `AW0071`). Confirm with `DSSAT48.INP` and a print from an instrumented
-  build before reproducing it. Under CSM (`FILEIOT = DS4`) `CRP_SeasInit` reads them with
-  `XREADR` from `DSSAT48.INP`; it also asks the cultivar level for about 40 more codes
+  `PHINT`, `LA1S`, `LAFV`, `LAFR`, `SHWTS`, `G#WTS`, `GWTS`. **CSCRP reads them from
+  `DSSAT48.INH`, not from `DSSAT48.INP`.** `CRP_RunInit.for:121-130` replaces the final `P` of
+  the input file name with `H` and sets `FILEIOT = 'DS4'`, so every `XREADR` reads the `.INH`
+  file. In `KSAS8101` (verified) its cultivar header and the 20 values of NEWTON are lines 46
+  and 47 of `DSSAT48.INH`:
+
+  ```text
+  @C  CR INGENO CNAME...   ECO#    P1    P2    P3    P4    P5    P6    P7    P8  VREQ VBASE  VEFF  PPS1  PPS2 PHINT  LA1S  LAFV  LAFR SHWTS G#WTS  GWTS
+    1 WH IB0488 NEWTON   US0001 400.0  71.0 214.0 190.0  50.0  20.0 130.0 370.0  25.0   0.0  1.00  75.0   0.0  95.0   2.0  0.25  0.00  3.20  22.0  30.0
+  ```
+
+  That row, and the values `XREADR` returns from it, are the rounding reference of M0, not the
+  `.CUL` and not `DSSAT48.INP` (whose `*CULTIVARS` section holds only the crop, the cultivar
+  code and its name). Values with more decimals than the `.INH` row prints may reach the model
+  rounded (for example `VREQ = .0187` of `AW0071`): confirm each with the row and an
+  instrumented print before reproducing it. Include a code that the `.INH` row does not carry,
+  so that the fallback to the cultivar file (`CUREADR`, then the ecotype and the species) is
+  tested too. Besides the 20, `CRP_SeasInit` asks the cultivar level for about 40 more codes
   (`VREQX`, `VREQN`, `VEFFX`, `PPS3`..`PPS9`, `PPEXP`, `PPFPE`, `P9`, `P1L`..`P9L`, `LLIFA`,
   `STFR`, `LAXS`, `SLAS`, `NFPU`, `NFPL`, `NFGU`, `NFGL`, `RDGS`, `RLWR`, `PARUE`, `PARU2`,
   `TDFAC`, `TDSF`, `GWTAT`, `GWTAF`, `G#RF`, `G#RT`, ...), which a `.CUL` may carry and which
@@ -257,12 +288,38 @@ what it does (warning, ignore, or stop).
 
 ### 5.5 Diseases
 
-CSCRP, unlike CSCER, does simulate leaf diseases: with `DISES = Y`, `CSCRP` calls `Disease`
-every phase, and `Plantsum.OUT` has the columns `D1INI`, `D2INI`, `D3INI`. `Disease` reads its
-parameters from the species file, initiates each disease on a fixed date (`R`) or when the
-favourability sum passes `DIFFR`, and changes the infected (`LAPP`) and senesced (`LAPS`) leaf
-area that the crop uses. The generic pest module (FileT damage) is not called for CSCRP in
-`plant.for`.
+CSCRP, unlike CSCER, has a leaf disease routine: with `DISES = Y` or `R`, `CSCRP` calls
+`Disease` every phase, and `Plantsum.OUT` has the columns `D1INI`, `D2INI`, `D3INI`. `Disease`
+reads its parameters from the species file, initiates each disease on a fixed date (`R`) or
+when the favourability sum passes `DIFFR`, and changes the infected (`LAPP`) and senesced
+(`LAPS`) leaf area that the crop uses. The generic pest module (FileT damage) is not called for
+CSCRP in `plant.for`.
+
+**The stock executable never completes a disease run.** In a fresh process, `DISES = Y` and
+`DISES = R` in each of the five distributed experiments (ten runs, `dscsm048 CSCRP048 A`,
+verified) stop at `CSDISEASE.for:292` with `Fortran runtime error: Cannot open file '': No such
+file or directory` and exit code 2, before `Summary.OUT` is written. `CSCRP.for:260` calls
+`Disease` when `LENDIS` (set from `ISWDIS` in `CRP_SeasInit.for:178`) is 1 or 2 and the last
+character is not `N`, but `Disease` sets the file name `FNAMELF` (`'LEAVESDI.OUT'`, line 210)
+only in its `RUNINIT` branch. At `RUNINIT` the gate is still closed, because `LENDIS` is set
+later, in `SEASINIT`, so that branch never runs, and the first season's `OPEN` at line 292
+gets a blank name.
+
+So:
+
+- These ten runs are kept as regression cases (`tests/data/cscrp/dises_*`): cropsimpy stops
+  where DSSAT stops, with the same message, and writes the files DSSAT wrote before the stop. It
+  never claims end-to-end parity for a disease run.
+- The disease equations are still ported (`crops/csdisease.py`) and validated, but against a
+  separately identified instrumented driver: the v4.8.6.4 `Disease` routine compiled in the
+  reference image with `FNAMELF` set before the first `OPEN`, and nothing else changed. Its
+  patch, inputs and printed outputs are kept under `tests/data/cscrp/units/disease/` and labelled
+  in `tests/data/README.md` and in the tests as outputs of a modified DSSAT-CSM, never as the
+  reference of a run.
+- `core/simulation.py` must tell CSCER from CSCRP for `DISES`: CSCER takes the option and
+  simulates no damage (on `main` since PR 13 and `claude/plagas-trigo-cebada`); CSCRP with
+  `DISES` other than `N` reproduces the stop above. That check is in a shared file: it lands
+  after `shared-ceres-and-dispatch`, in this port's own commit.
 
 ### 5.6 Output files and variables
 
@@ -282,8 +339,17 @@ Every column of every file, as `CRP_Output` writes it, by the output switches:
 | `Phenols.OUT`, `Phenolm.OUT`, `Plantres.OUT`, `Plantrem.OUT` | 11, 10, 36, 36 | `VBOSE = D` with `OVVEW` ≠ N, or `VBOSE = A` |
 | `Plantera.OUT`, `Plantert.OUT` | 38, by FileT | `VBOSE = A` |
 | `LEAVESDI.OUT`, `DISEASE0.OUT`..`DISEASE5.OUT` | — | `Disease`, when it runs (to be inventoried in M6) |
-| `Summary.OUT` | 37 values from `SUMVALS` | always (`ADAT`, `MDAT`, `DWAP`, `CWAM`, `HWAM`, `HWAH`, `BWAH`, `HWUM`, `H#AM`, `H#UM`, `NUCM`, `CNAM`, `GNAM`, `PWAM`, `LAIX`, `HIAM`, the 12 productivities, `EDAT`, `NDCH`, `TMINA`, `TMAXA`, `SRADA`, `DAYLA`, `CO2A`, `PRCP`, `ETCP`) |
+| `Summary.OUT` | 37 values from `SUMVALS` | by the switches of `OPSUM` (`OPSUM.for:588-626`), not always; see below (`ADAT`, `MDAT`, `DWAP`, `CWAM`, `HWAM`, `HWAH`, `BWAH`, `HWUM`, `H#AM`, `H#UM`, `NUCM`, `CNAM`, `GNAM`, `PWAM`, `LAIX`, `HIAM`, the 12 productivities, `EDAT`, `NDCH`, `TMINA`, `TMAXA`, `SRADA`, `DAYLA`, `CO2A`, `PRCP`, `ETCP`) |
 | `WARNING.OUT`, `INFO.OUT` | messages | every `CALL WARNING(...,'CSCRP',...)` (about 60 sites) and the reader messages |
+
+Which files exist depends on the switches, and the tests check presence and absence as well as
+values. Verified with `KSAS8101` treatment 3 and `CSCRP048`:
+
+| Switches | Seasonal files written | Not written |
+| --- | --- | --- |
+| Distributed (`SUMRY = Y`, `FMOPT = A`) | `Summary.OUT`, `Plantsum.OUT`, `Evaluate.OUT`, `OVERVIEW.OUT` | `EnvSum.OUT` |
+| `FMOPT = C` | `summary.csv`, `Version.OUT`, the CSV files of the soil and weather (`et.csv`, `soilwat.csv`...), `PlantGro.OUT` and the other CSCRP text files | `Summary.OUT` |
+| `SUMRY = N` | `EnvSum.OUT`, the daily files (`PlantGro.OUT`...) | `Summary.OUT`, `Plantsum.OUT` |
 
 `VBOSE = 0` and `A` are meta switches (section "IDETL" of `CRP_Output`). Also the variables
 CSCRP hands to CSM every day (`XLAI`, `CANHT`, `KCAN`, `KEP`, `RLV`, `RWUMX`, `PORMIN`,
@@ -415,7 +481,8 @@ dscsm048 CSCRP048 A KSAS8101.WHX     # the whole experiment, one session
 | Milestone | Folder(s) | Experiment, treatment, change | Exercises |
 | --------- | --------- | ----------------------------- | --------- |
 | M1 | `ksas8101_potential_trt1` | `KSAS8101.WHX` 1, `WATER = N`, `NITRO = N` | Winter wheat, vernalization, cold hardening, snow cover |
-| M1 | `swsw7501_potential_trt1` | `SWSW7501.WHX` 1, potential | Spring wheat, no vernalization requirement |
+| M1 | `swsw7501_potential_trt1` | `SWSW7501.WHX` 1, potential | Spring wheat with a low vernalization requirement: `IB1500` MANITOU has `VREQ = 1` and `VBASE = 0`, so it still takes the positive branch of `CRP_Integrate.for:878` |
+| M1 | `swsw7501_vreq0_trt1` | The same with `VREQ = 0` in a local `WHCRP048.CUL` | The other branch (`VRNSTAGE = 1`). Verified: it changes the run (`CWAM` 4,292 against 4,339 kg/ha) |
 | M1 | `roro7401_potential_trt1` | `RORO7401.WHX` 1, potential | Long season, UK ecotype |
 | M1 | `iebr8201_potential_trt1`, `_trt2` | `IEBR8201.BAX` 1 and 2, potential | Barley, two cultivars and ecotypes |
 | M1 | `mtbo7701_potential_trt1` | `MTBO7701.BAX` 1, potential | Barley, US ecotype |
@@ -424,13 +491,14 @@ dscsm048 CSCRP048 A KSAS8101.WHX     # the whole experiment, one session
 | M3 | `ksas8101_trt1`, `_trt3`, `_trt6`, `iebr8201_trt3`, `ksas8101_urea_trt3` | As the CSCER N runs | N stress, two applications, irrigation, broadcast N, urea |
 | M3 | `ksas8101_experiment`, `swsw7501_experiment`, `roro7401_experiment`, `iebr8201_experiment`, `mtbo7701_experiment` | All 41 treatments, `A` mode, daily files and `Summary.OUT` | Every distributed treatment and the runs after the first |
 | M3 | `ksas8101_century_trt3`, `iebr8201_century_trt3` | `MESOM = P` | CENTURY coupling and its warning |
-| M4 | `ksas8101_vbose_{0,n,y,d,a}_trt3`, `ksas8101_ovvew_e_trt3`, `ksas8101_grout_n_trt3`, `ksas8101_fname_trt3`, `ksas8101_fropt5_trt3`, `ksas8101_csv_trt3`, `ksas8101_filea_trt3` | Output switches, FileA without the treatment, no FileT | Which files CSCRP writes, renaming, intervals, measured data |
+| M4 | `ksas8101_vbose_{0,n,y,d,a}_trt3`, `ksas8101_ovvew_e_trt3`, `ksas8101_grout_n_trt3`, `ksas8101_fname_trt3`, `ksas8101_fropt5_trt3`, `ksas8101_csv_trt3`, `ksas8101_sumry_n_trt3`, `ksas8101_filea_trt3` | Output switches, FileA without the treatment, no FileT | Which files CSCRP writes and which it does not (the table of section 5.6), renaming, intervals, measured data |
 | M5 | `ksas8101_plant_a_trt3`, `_plant_f_`, `_plant_a_fail_`, `_idate_`, `_edate_` | Automatic, forced, never sown, start at irrigation or emergence | Planting paths |
 | M5 | `ksas8101_harvs_{a,d,g,r}_trt3`, `_harvs_multi_` | Every harvest option; several harvest events (if `DSSAT48.INP` carries them, else unit drivers) | Harvest, cuts, grazing |
 | M5 | `ksas8101_photo_{m,i}_trt3`, `ksas8101_photo_l_trt3` | `PHOTO` `M`, `I`, and `L` (falls back to `R`) | Photosynthesis methods |
 | M5 | twins of the CSCER option runs (`co2_*`, `evapo_*`, `irrig_*`, `ferti_*`, `fert_*`, `resid_*`, `till_*`, `flood_*`, `nswit*`, `metmp_e`, `meghg_1`, `pmulch_*`, `wther_*`, `wx_*`, `sa`, `infil_n`, `lowoc`, water table and drains) | Same changes, with `CSCRP048` | The shared modules under CSCRP |
 | M5 | `ksas8101_phosp_y_trt3`, `ksas8101_potas_y_trt3` | `PHOSP = Y`, `POTAS = Y` | What DSSAT does with P and K under CSCRP |
-| M6 | `ksas8101_dises_y_experiment`, `iebr8201_dises_y_experiment`, `ksas8101_dises_r_trt3` | `DISES = Y`; `R` if its fields reach CSCRP | Leaf diseases, `D1INI`..`D3INI`, disease files |
+| M6 | `dises_{ksas8101,swsw7501,roro7401,iebr8201,mtbo7701}_{y,r}` | `DISES = Y` and `R`, mode `A`, fresh process | The ten stock stops at `CSDISEASE.for:292` (verified), kept as regression cases |
+| M6 | `units/disease` | The instrumented `Disease` driver of section 5.5 | The disease equations, labelled as a modified DSSAT-CSM |
 | M7 | `ksas8101_seasonal`, `quky1101_sequence` and following, `estanzuela_cscrp_*`, `ksas8101_forecast` | Seasonal and sequence runs, rotations with `CSCRP048` for the small grain, forecast | Runs after the first, carry-over |
 | M8 | `units/cscrprootwu`, `units/evapo`, `units/cscrplayers`, `units/disease`, others found in M0 | Fortran drivers against the v4.8.6.4 sources | Paths no experiment reaches |
 
@@ -440,9 +508,16 @@ a run is made and not kept, the README says so, as it does for CSCER today.
 ## 8. Validation criteria
 
 - Every day and every column of every daily file, and every value of every one-line file, at
-  the precision DSSAT printed (`tests/conftest.py`, half a unit of the last printed digit).
-  Dates, identifiers and missing values (-99) are compared exactly; text (headers of
-  `OVERVIEW.OUT`, messages) is compared exactly.
+  the precision DSSAT printed, **compared strictly**. The current helper of
+  `tests/conftest.py` is looser than that: `printed_tolerance` adds `1e-4 * abs(value)` to half
+  a unit of the last digit (about 1.05 instead of 0.05 for a printed 10000.0), and
+  `differences()` skips text and `******`. The CSCRP tests use the strict comparison shared with
+  PR 18 and PR 19: a value agrees only if, formatted with the Fortran format of its column, it
+  gives DSSAT's text; dates, identifiers, run and treatment numbers, missing markers (-99) and
+  overflow markers are compared as text; and one test shows a difference that the current
+  helper accepts (a printed 10000.0 against 10000.9) failing.
+- Text (headers of `OVERVIEW.OUT`, messages) is compared exactly, and the presence and absence
+  of each output file follows DSSAT's for the switches of the run (section 5.6).
 - No loosened tolerance. A difference is a bug until the first day and variable where the two
   differ have been found and explained. Only a difference that cannot be removed (single
   against double precision at a print tie) may be listed in the test by run, day and variable,
@@ -482,20 +557,16 @@ a run is made and not kept, the README says so, as it does for CSCER today.
 
 ## 10. Risks and open questions
 
-- **Overlap with `claude/cropgro-completo`** (not merged): it rewrites parts of
-  `src/cropsimpy/io/genotype.py` (`_is_cropgro`, `_real`, the ecotype reader by position),
-  changes `DEFAULT_MODELS` and `MODEL_CROPS` in `crops/plant.py` (a new `crops/codes.py`), and
-  touches `spam/spam.py`, `opstress.py`, `opview.py`, `management/harvest.py`,
-  `core/outputs.py`-adjacent code and `tests/test_cscer_outputs.py`. CSCRP needs the same
-  genotype reader and the same model tables. Rebase this branch on `main` after that branch is
-  merged, or keep CSCRP's changes to those files small and isolated (a CSCRP branch in
-  `_is_cropgro`-style detection, one line in `MODEL_CROPS`) to make the conflict trivial.
-- **Overlap with `claude/plagas-trigo-cebada`** (not merged): it lets `DISES = Y` pass for
-  `model == "CSCER"` in `core/simulation.py` (CSCER simulates no damage) and adds
-  `*_experiment_dises_y` CSCER runs and tests. CSCRP behaves differently: it does simulate
-  leaf diseases (section 5.5). The check in `simulation.py` must distinguish the two models;
-  until M6, CSCRP with `DISES` ≠ `N` raises `NotImplementedError`. Folder names under
-  `tests/data/cscrp/` avoid collisions with that branch's folders.
+- **Shared code.** PR 14 (`claude/cropgro-completo`) is merged, with `crops/codes.py` and
+  the positional reader `io/genotype_table.py`, and `claude/plagas-trigo-cebada` is contained in
+  `main`. What CSCRP needs from the shared files comes from `shared-ceres-and-dispatch`
+  (Fable): `crop_model` with DSSAT's registry and the `MODELN` fallback, the genotype lookup by
+  resolved model (section 5.2), and the editor's explicit model identification. CSCRP's own
+  lines in those files (`CSCRP` in the model tables, the `DISES` check that tells CSCER from
+  CSCRP, the CSCRP files in `core/outputs.py`) come after that PR is merged, in small commits.
+- **Diseases.** The stock executable stops on every disease run (section 5.5). The equations are
+  validated only against the instrumented driver; a run with diseases must stop as DSSAT does.
+  Folder names under `tests/data/cscrp/` avoid collisions with the CSCER folders.
 - **Size.** About 14,400 lines of Fortran plus the used parts of `CSREADS`, `CSUTS` and
   `CSDISEASE`, against about 10,300 for CSCER. Expect several PRs, one per milestone, each
   validated before the next starts.
@@ -525,8 +596,23 @@ a run is made and not kept, the README says so, as it does for CSCER today.
 | M3 Nitrogen | not started | |
 | M4 Outputs and messages | not started | |
 | M5 Management, methods, environment | not started | |
-| M6 Diseases and canopy layers | not started | |
+| M6 Diseases (stock stops and instrumented driver) and canopy layers | not started | |
 | M7 Run modes and sessions | not started | |
 | M8 Stand-alone paths and closure | not started | |
 
 Open `NotImplementedError` on CSCRP paths: none yet (no code).
+
+## 12. Review of PR 17 (2026-12-18)
+
+The review of PR 17 by Astra is worked into this plan. Each fact was reproduced in
+`dssat-csm-ref:4.8.6.4` on `jperaza@192.168.0.174` before it was written down.
+
+| Finding | Where it is resolved | Check |
+| --- | --- | --- |
+| `XREADR` reads `DSSAT48.INH`, not `.INP` | Section 5.3 (cultivar) and M0 | `CRP_RunInit.for:121-130`; NEWTON's header and 20 values on lines 46-47 of the `.INH` of `KSAS8101` (verified) |
+| All ten fresh-process disease variants fail | Sections 5.5, 7 (M6), 10, 11 | `DISES = Y` and `R` in the five experiments stop at `CSDISEASE.for:292`, "Cannot open file ''", exit code 2 (verified, ten runs). Kept as regression cases; equations against a separately identified instrumented driver |
+| `Summary.OUT` depends on the switches | Section 5.6 and run `ksas8101_sumry_n_trt3` | `FMOPT = C`: `summary.csv` and `Version.OUT`, no `Summary.OUT`; `SUMRY = N`: no `Summary.OUT` nor `Plantsum.OUT`, daily files kept (verified) |
+| Genotype lookup by model, shared with PR 15 and PR 16 | Section 5.2 and section 10 | NEWTON is `USWH01`, `DFAULT` and `US0001` in WHCER, WHAPS and WHCRP (checked); lookup keyed by model in `shared-ceres-and-dispatch`, test of two `SMODEL` in one session here |
+| `IB1500` still takes the vernalization branch | Section 7, runs `swsw7501_potential_trt1` and `swsw7501_vreq0_trt1` | `VREQ = 1`, `VBASE = 0` in `WHCRP048.CUL`; with `VREQ = 0`, `CWAM` 4,292 against 4,339 (verified) |
+| The comparator is looser than the criterion | Section 8 | `printed_tolerance` and `differences()` read on `c999cb2` |
+| `DISES` in `simulation.py` must tell CSCER from CSCRP (board note) | Sections 5.5 and 10 | CSCER takes the option and simulates nothing; CSCRP stops as DSSAT does |
