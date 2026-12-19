@@ -1,0 +1,19 @@
+# Development, test, lint, and orchestration image for cropsimpy.
+# Never install Python packages or run tests on the host system Python.
+#
+#   docker compose --profile dev build dev
+#   docker compose --profile dev run --rm dev pytest
+#   docker compose --profile dev run --rm dev ruff check
+#   docker compose --profile dev run --rm dev python orchestration/board.py check
+
+FROM python:3.11-slim
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends build-essential \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /workspace
+
+RUN python -m pip install --no-cache-dir --upgrade pip hatchling pytest ruff
+
+CMD ["pytest"]
