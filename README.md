@@ -165,6 +165,15 @@ CROPGRO runs all [189 soybean treatments](https://github.com/joaquinperaza/crops
   Seven brachiaria experiments and eight peanut experiments exercise mowing, defoliation
   and disease, with 27,934 daily records compared in `Pest.OUT`.
 
+The crop model of a run is chosen as DSSAT-CSM chooses it: the model that the simulation
+controls of the experiment name (`SMODEL`), then the one that the caller asks for (the `model`
+argument of `simulate` and of the session functions, which is the model on DSSAT's command
+line), then the default model of the crop. A model that does not simulate the crop (`SMODEL =
+MZCER` for wheat) is discarded with DSSAT's warning `MODELN` and the next choice runs; a model
+that DSSAT-CSM would run and cropsimpy has not ported is `NotImplementedError`, never another
+model. In a session, the genotype of each run is looked up by crop and model
+(`("WH", "WHAPS")`), then by crop.
+
 CERES-Rice, CROPSIM-CSCRP, IXIM, sweet corn, NWheat, the FORAGE model (bahia, alfalfa and
 the brachiaria experiments that name it), the phosphorus of crops that DSSAT-CSM has not
 linked, potassium and the hourly energy balance (`EVAPO = Z`) are still unsupported.
@@ -291,7 +300,7 @@ Each package corresponds to a part of DSSAT-CSM:
 | `cropsimpy.weather`    | `WEATHR`, with the weather generators (`WGEN`, SIMMETEO)             |
 | `cropsimpy.soil`       | `SOIL`, with the CERES and the CENTURY organic matter (`cropsimpy.soil.century`) |
 | `cropsimpy.spam`       | `SPAM`: evapotranspiration, root water uptake, soil temperature      |
-| `cropsimpy.crops`      | Crop models: CERES, CROPGRO, CROPSIM                                 |
+| `cropsimpy.crops`      | Crop models: CERES, CROPGRO, CROPSIM; the routines that the CERES models share (`cropsimpy.crops.ceres`); DSSAT's table of models and crops (`cropsimpy.crops.codes`) |
 | `cropsimpy.management` | `MGMT`                                                               |
 | `cropsimpy.io`         | File formats: FileX, `.WTH`, `.CLI`, `.SOL`, `.CUL`, `.ECO`, `.SPE`, outputs |
 

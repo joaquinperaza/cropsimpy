@@ -561,6 +561,7 @@ None of the weather files of the experiments has wind, dew point, humidity or va
 the last three were added for the methods of evapotranspiration. They are not the weather of any
 wheat, barley or maize experiment of DSSAT: experiments were moved to their year (see below).
 | `MZCER048.CUL`, `.ECO`, `.SPE`   | `dssat-csm-os/Data/Genotype`                               |
+| `WHAPS048.CUL`, `.ECO`; `WHCRP048.CUL`, `.ECO` | `dssat-csm-os/Data/Genotype`, unchanged: the cultivar and ecotype files of the two other wheat models of DSSAT-CSM (NWheat and CROPSIM), which are not ported. They hold the cultivar `IB0488` of the CERES file with other coefficients: `tests/test_model_dispatch.py` looks up the genotype of a run by its model |
 
 The DSSAT data repository does not state a license. Check with the DSSAT Foundation before
 redistributing these files.
@@ -802,6 +803,59 @@ is zero without a water balance), `PlantN.OUT` (17 columns, all zero: CERES-Maiz
 file without a nitrogen balance too), `Summary.OUT` (42 values are compared) and `DSSAT48.INP`,
 which shows the cultivar coefficients and the planting details as the model receives them,
 rounded. Every day and every column agrees.
+
+### The choice of the crop model (`ufga8201_potential_modeln/`)
+
+`IPSIM` takes the model of a run from the simulation controls of the experiment (`SMODEL`),
+then from the command line, then from `DSSATPRO` (the lines `M` + crop code), and `MODEL_NAME`
+(`InputModule/PATH.for`) checks each name against the section `*Simulation/Crop Models` of
+`SIMULATION.CDE`. A model that does not simulate the crop does not stop DSSAT-CSM. These runs
+of `UFGA8201.MZX` (all its treatments, mode `A`) and of `UFGA7801.SBX` show it:
+
+| `SMODEL` | Command line | `WARNING.OUT` of each run | Model that runs |
+| -------- | ------------ | ------------------------- | --------------- |
+| blank | `MZCER048` | no `MODELN` | `MZCER048` |
+| `SGCER` | `MZCER048` | one `MODELN`, "Crop: MZ; Model: SGCER048" | `MZCER048`, same `Summary.OUT` |
+| blank | `SGCER048` | one `MODELN` | `MZCER048`, the default of `DSSATPRO` |
+| `SGCER` | `SGCER048` | two `MODELN`, one for each name | `MZCER048` |
+| `SGCER` | none (`dscsm048 A UFGA8201.MZX`) | one `MODELN` | `MZCER048` |
+| `XXXXX` | `MZCER048` | one `MODELN`, "Model: XXXXX048" | `MZCER048` |
+| `mzcer` | `SGCER048` | no `MODELN`: the name is put in capitals, and the experiment comes first | `MZCER048` |
+| `MZCER` (soybean) | `MZIXM048` | two `MODELN`: "Crop: SB; Model: MZCER048", then "Model: MZIXM048" | `CRGRO048`, same `Summary.OUT` |
+| `MZCER` (the fallows of `EBPL8501.MZX`, and of the sequence below) | `MZCER048` | one `MODELN` in each run of a fallow, "Crop: FA; Model: MZCER048" | `CRGRO048`, the only model of a fallow in `SIMULATION.CDE`: `IPSIM` puts `CRGRO` in the place of the model of the command line |
+
+The warning is "Invalid model specified." / "Crop: MZ; Model: SGCER048" / "Use default model
+from DSSATPRO.", without a date (the input module writes it), after the warning of a missing
+row spacing (`IPPLNT`) and before that of the photosynthesis method (`IPEXP`). A name whose
+last three characters are not digits gets the version of the program. A valid model of another
+version (`MZCER047`) is taken as it is and stops DSSAT-CSM, which finds no `MZCER047.CUL`:
+cropsimpy has one version and reads the five letters.
+
+`ufga8201_potential_modeln/` keeps one of them: `ufga8201_potential/UFGA8201.MZX` with
+`SMODEL = SGCER`, `PHOTO = L` and a missing row spacing (`PLRS = -99`), run as
+
+```bash
+dscsm048 SGCER048 C UFGA8201.MZX 1
+```
+
+with its `WARNING.OUT` (`IPPLNT`, `MODELN`, `MODELN`, `IPEXP`, then those of the soil) and its
+`Summary.OUT`. The test asks for the same model (`simulate(..., model="SGCER048")`) and compares
+every warning but that of the weather file, which names its path, and the 42 values of
+`Summary.OUT`. Without the missing row spacing, the daily files of the run are those of
+`ufga8201_potential/` byte for byte.
+
+`ufga8201_century_sequence_modeln/` keeps the fallow case in a sequence:
+`ufga8201_century_sequence/UFGA8201.SQX` with `SMODEL = MZCER` in the simulation controls of
+its fallow, run as `dscsm048 MZCER048 Q BATCH.v48`, with its `WARNING.OUT`. The warning is the
+first of the run of the fallow, `Summary.OUT` names its model `CRGRO048`, and `Summary.OUT`,
+`SOMLITC.OUT` and `PlantGro.OUT` are those of the sequence without the name, byte for byte.
+Before this change cropsimpy named the model of such a fallow after its `SMODEL` (`MZCER048`)
+and wrote no warning; no reference run had the case.
+
+cropsimpy keeps DSSAT-CSM's whole table (`cropsimpy.crops.codes`: 24 models, 50 crops and
+their default models) apart from the list of the models it has ported. A valid pair that is
+not ported (`MZ` with `MZIXM`, `WH` with `WHAPS` or `CSCRP`) is `NotImplementedError`: a run
+never takes another model than the one DSSAT-CSM would run.
 
 ### With the soil water balance (`*_water_*/`)
 

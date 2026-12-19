@@ -264,6 +264,7 @@ def simulate(
     observed: Sequence[Mapping[str, Any]] | None = None,
     observed_daily: Sequence[Mapping[str, Any]] | None = None,
     hedley: HedleyFractions | None = None,
+    model: str | None = None,
 ) -> SimulationResult:
     """Simulate one treatment of an experiment and return its daily and final results.
 
@@ -293,6 +294,13 @@ def simulate(
     from ``weather`` (a `Weather`, from a ``.WTH`` or a ``.WTG`` file), ``W`` and ``S`` generate
     it from ``climate`` (a `Climate`, from a ``.CLI`` file; see `cropsimpy.weather.wgen`). The
     one that the method needs must be given: ``ValueError`` says which one is missing.
+
+    The crop model is the one that the simulation controls of the experiment name
+    (``SMODEL``); if they name none that simulates the crop, ``model`` (``"MZCER"`` or
+    ``"MZCER048"``), which is the model on DSSAT-CSM's command line; and failing that, the
+    default model of the crop. A model that does not simulate the crop is discarded with the
+    warning ``MODELN``, as in DSSAT-CSM, and a model that cropsimpy has not ported is
+    ``NotImplementedError`` (see `cropsimpy.crops.plant.crop_model`).
 
     Examples:
         These examples run in your browser: edit the code and press **Run**. The files they
@@ -413,6 +421,7 @@ def simulate(
             observed=observed,
             observed_daily=observed_daily,
             hedley=hedley,
+            model=model,
         )
         land.run(Phase.SEASINIT, result)
         while not land.ended:
@@ -453,8 +462,13 @@ def start_run(
         }
 
 
-def csm_note(control: Control, experiment: Experiment, entry: Treatment) -> None:
-    """``CSM``'s note on a run, dated with its start, just before ``RUNINIT``."""
+def csm_note(
+    control: Control, experiment: Experiment, entry: Treatment, model: str | None = None
+) -> None:
+    """``CSM``'s note on a run, dated with its start, just before ``RUNINIT``.
+
+    ``model`` is the crop model that the caller asked for, if any (see `simulate`).
+    """
     controls = experiment.simulation_control(entry.sm)
     cultivar = experiment.cultivar(entry.cu)
     crop = (cultivar.cr or "").upper() if cultivar is not None else ""
@@ -465,7 +479,7 @@ def csm_note(control: Control, experiment: Experiment, entry: Treatment) -> None
         f"FILEX  = {experiment.name[:8]}.{experiment.name[8:10]}X",
         "FILEB  =",
         "FILEIO = DSSAT48.INP",
-        f"MODEL  = {model_name(crop, smodel)}",
+        f"MODEL  = {model_name(crop, smodel, model)}",
         f"TRTNUM = {control.trtnum:5d}",
     ]
     if control.rnmode in ("F", "Q"):
@@ -488,13 +502,13 @@ def fallow_entry(entry: Any) -> bool:
     return entry is not None and (entry.cr or "").upper() == "FA"
 
 
-def model_name(crop: str, smodel: str | None) -> str:
-    """The crop model of a run as ``CONTROL % MODEL`` names it, e.g. ``CSCER048``."""
-    if crop == "FA":
-        # A fallow: the model that the simulation controls name, or CROPGRO, with which IPSIM
-        # associates a fallow
-        return f"{smodel.strip()[:5]}048" if smodel and smodel.strip() else "CRGRO048"
-    return f"{crop_model(crop, smodel)}048"
+def model_name(crop: str, smodel: str | None, model: str | None = None) -> str:
+    """The crop model of a run as ``CONTROL % MODEL`` names it, e.g. ``CSCER048``.
+
+    ``smodel`` is the model of the simulation controls and ``model`` the one that the caller
+    asked for (`cropsimpy.crops.plant.crop_model`).
+    """
+    return f"{crop_model(crop, smodel, model)}048"
 
 
 def _switches(
@@ -587,6 +601,7 @@ class Land:
         previous: "Land | None" = None,
         generated: Weather | None = None,  # Forecast mode: weather generated for the ensemble
         hedley: HedleyFractions | None = None,  # Hedley fractions of the soil P (PHOSP = H)
+        model: str | None = None,  # Crop model asked for, as on DSSAT's command line
     ) -> None:
         trt = treatment_entry(experiment, treatment, rotation)
         controls = experiment.simulation_control(trt.sm)
@@ -621,7 +636,10 @@ class Land:
 
         crop_code = (entry.cr or "").upper()
         self.crop_code = crop_code
-        self.model = model = crop_model(crop_code, controls.general.smodel)
+        # IPSIM: the model of the experiment, then the one asked for, then the default of the
+        # crop. `input_messages` writes the warnings of those that do not simulate the crop.
+        self.model_argument = model
+        self.model = model = crop_model(crop_code, controls.general.smodel, model)
         # The species file that the input module names for the run (FILEC), which a fallow
         # keeps from the crop of a run before
         self.crop_species = (
@@ -814,7 +832,7 @@ class Land:
         # first with the last day of the run before (CSM).
         sequence = previous is not None and control.rnmode == "Q" and control.run > 1
         control.yrdoy = previous.yrdoy if sequence else self.yrsim
-        csm_note(control, experiment, trt)
+        csm_note(control, experiment, trt, self.model_argument)
         control.crop, control.model, control.filex = crop_code, model, experiment.name
         self.fallow = fallow
         self.day = self.start - timedelta(days=1)  # The day being simulated
@@ -2265,7 +2283,7 @@ class Land:
         self.soil_reports.seasend(self, result)
         # OPSUM: the identifiers and the site of the run (SiteData)
         experiment, trt, controls, *_ = self._inputs
-        model = model_name(self.crop_code, controls.general.smodel)
+        model = model_name(self.crop_code, controls.general.smodel, self.model_argument)
         # The weather year that WEATHR puts at the end of the season (WYEAR)
         wyear = getattr(self.weathr, "wyear", 0) or self.yrsim // 1000
         result.summary.site = self.site.columns(

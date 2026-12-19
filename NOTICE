@@ -53,6 +53,7 @@ its Fortran source files in its docstring) and these files copied from it:
     tests/data/inputs/TMGRO048.CUL, TMGRO048.ECO, TMGRO048.SPE
     tests/data/inputs/VBGRO048.CUL, VBGRO048.ECO, VBGRO048.SPE
     tests/data/inputs/MZCER048.CUL, MZCER048.ECO, MZCER048.SPE
+    tests/data/inputs/WHAPS048.CUL, WHAPS048.ECO, WHCRP048.CUL, WHCRP048.ECO
     tests/data/ufga8201_ozone_trt4/MZCER048.ECO (MZCER048.ECO with the ozone
         parameters of ecotype IB0001 changed)
     tests/data/pest_soybean/*/SBGRO048.PST and tests/data/pest_maize/*/MZCER048.PST

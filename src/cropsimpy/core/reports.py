@@ -430,17 +430,19 @@ def _population(planting: Any) -> float:
 def input_messages(land: Any) -> None:
     """Write the warnings of the input module about the experiment of a run.
 
-    They are those of ``IPPLNT`` (a missing row spacing), ``IPSIM`` (the photosynthesis
-    method, the mulch of a sequence) and ``IPRES`` (the incorporation of the residue
-    applications), in that order, dated as the input module dates them: before the run has a
-    date (zero). The soil routines of the input module (``IPSOIL``, ``IPSLIN``) write theirs
-    from `cropsimpy.soil.soildyn.read_soil`, and the weather ones from the weather module.
+    They are those of ``IPPLNT`` (a missing row spacing), ``IPSIM`` (a model that does not
+    simulate the crop, ``MODELN``; the photosynthesis method; the mulch of a sequence) and
+    ``IPRES`` (the incorporation of the residue applications), in that order, dated as the
+    input module dates them: before the run has a date (zero). The soil routines of the input
+    module (``IPSOIL``, ``IPSLIN``) write theirs from `cropsimpy.soil.soildyn.read_soil`, and
+    the weather ones from the weather module.
 
     Fortran source: ``InputModule/ipexp.for`` (``IPPLNT``), ``InputModule/IPSIM.for``,
-    ``InputModule/IPMAN.for`` (``IPRES``).
+    ``InputModule/PATH.for`` (``MODEL_NAME``) and ``InputModule/IPMAN.for`` (``IPRES``).
     """
     from cropsimpy.core.fortran import f_fmt
     from cropsimpy.core.messages import warning
+    from cropsimpy.crops.plant import crop_model
 
     experiment, trt, controls, *_ = land._inputs
     control = land.control
@@ -459,6 +461,9 @@ def input_messages(land: Any) -> None:
                     f"Value set to {f_fmt(rowspc, 8, 1)} cm",
                 ],
             )
+        # MODEL_NAME, which IPSIM calls for the model of the experiment and for the one asked
+        # for: a model that does not simulate the crop is discarded with a warning (MODELN).
+        crop_model(land.crop_code, controls.general.smodel, land.model_argument, warn=True)
         methods = controls.methods
         if _upper(methods.photo) == "L" and model not in ("CRGRO", "PRFRM"):
             warning(
