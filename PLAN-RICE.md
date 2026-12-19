@@ -14,7 +14,9 @@ lists how each finding of the review was resolved. "Verified" means run in
 selectors come from the task `shared-ceres-and-dispatch` (Fable, branch
 `claude/shared-ceres-dispatch`). No shared file (`crops/plant.py`, `crops/codes.py`,
 `crops/mzcer/`, `crops/ceres*`, `core/simulation.py`, `io/genotype*.py`,
-`website/ide/cultivar-coefficients.js`) is changed on this branch until that PR is merged.
+`website/ide/cultivar-coefficients.js`) is changed on this branch until that PR is merged. The
+names this plan cites for the shared code are the final ones of that branch at `14a882b`, read
+there on 2026-12-18; that PR is not merged yet.
 
 ## 1. Goal and definition of done
 
@@ -101,7 +103,7 @@ Checked with the current readers in a container:
 | `RI_Rootgr.for`     |   227 | `RI_ROOTGR`, `RI_IPROOTGR` |
 | `RI_Nuptak.for`     |   346 | `RI_NUPTAK`: uptake from the soil and from the flood water |
 | `RI_Nfacto.for`     |   116 | `RI_NFACTO`: N stress factors |
-| `RI_KUPTAK.for`     |    52 | `RI_KUPTAK` |
+| `RI_KUPTAK.for`     |    52 | `RI_KUPTAK`: the statements of `MZ_KUPTAK` under another name |
 | `RI_Calcshk.for`    |   196 | `CALCSHK`: transplanting shock, two methods |
 | `RI_Transpl_p.for`  |    89 | `TRNSPL_PHENOL` |
 | `RI_Transpl_g.for`  |   153 | `TRNSPL_GROSUB` |
@@ -120,7 +122,7 @@ change.
 
 | Fortran routine | What it does | cropsimpy target | Status |
 | --------------- | ------------ | ---------------- | ------ |
-| `plant.for`, `CASE('RICER')` | Calls `RICE`; `XHLAI = XLAI` at `INTEGR`; hands `FLOODWAT`, `FLOODN`, `OZON7` | `crops/plant.py`: `DEFAULT_MODELS["RI"] = "RICER"`, `MODEL_CROPS["RICER"] = ("RI",)`, set-up, daily exchange and flood N | adapt |
+| `plant.for`, `CASE('RICER')` | Calls `RICE`; `XHLAI = XLAI` at `INTEGR`; hands `FLOODWAT`, `FLOODN`, `OZON7` | `crops/codes.py`: `"RICER": ("RI",)` in `PORTED_MODEL_CROPS` (`DSSAT_MODEL_CROPS`, `DSSAT_DEFAULT_MODELS` and `MODELS_WITHOUT_ECOTYPE` already have rice). `crops/plant.py`: the `RICER` branch of the set-up, `Plant.ceres` returning the rice model, daily exchange and flood N | adapt |
 | `RICE` | All growth in `INTEGR`, as CERES-Maize. `RI_ROOTGR` runs in the daily `INTEGR` only with `ISWWAT = Y`, but `RICE.for:211-216` calls it unconditionally in `SEASINIT`, where it sets `RLV`, `RTDEP` and the planting depth `SDEPTH` even in potential production. `EDATE` by planting method; `PHEFAC` from `TRWUP/EP1` below 3.25 when there is no flood | `crops/ricer/model.py` (`Ricer`) | new |
 | `RI_PHENOL` | Stages 1 to 9 and 20; thermal time from soil temperature up to leaf 10, hourly beyond it outside 9–28 °C; photoperiod (`P2O`, `P2R`); panicle initiation held back by cold nights (`TCLDP`); sterility by cold (`TCLDF`) and heat (`THOT`); crop failure | `crops/ricer/phenol.py` | new |
 | `RiceInit` | `PLME` to `ITRANS`: `S` 1, `N` 2, `T` and any other code 3, `P` 4; `S` with a seedling age between 0 and 5 days becomes `P`; sowing date from the age | `crops/ricer/phenol.py` | new |
@@ -132,9 +134,9 @@ change.
 | `RI_ROOTGR` | Root depth and length density; the flood N of layer 1 counts for root growth | `crops/ricer/roots.py` | new |
 | `RI_NUPTAK` | Uptake by layer with soil temperature; uptake from the flood water; root N losses | `crops/ricer/nitrogen.py` | new |
 | `RI_NFACTO` | `NFAC`, `NSTRES`, `AGEFAC`, `NDEF3` from a table of critical N | `crops/ricer/nitrogen.py` | new |
-| `RI_KUPTAK` | K uptake | Not called: `RI_GROSUB` calls `MZ_KUPTAK` (section 5.5), whose Python is `kuptak` of `crops/mzcer/nitrogen.py` or its shared place after `shared-ceres-and-dispatch` | reuse |
+| `RI_KUPTAK`, `MZ_KUPTAK` | K uptake | `cropsimpy.crops.ceres.potassium.kuptak(s)` for both. `RI_GROSUB` calls `RI_KUPTAK` once in `SEASINIT` (`RI_Grosub.for:297`) and `MZ_KUPTAK` every day in `INTEGR` (`RI_Grosub.for:1250`, section 5.5). The two files differ only in the name | reuse |
 | `P_Ceres` | Plant P | `PCeres` of `crops/plantp.py` | reuse |
-| `SenLig_Ceres`, `HRes_Ceres` | Lignin, harvest residues | `cropsimpy.crops.ceres.lignin` and `cropsimpy.crops.ceres.residues`, moved out of `crops/mzcer/` by `shared-ceres-and-dispatch` | reuse |
+| `SenLig_Ceres`, `HRes_Ceres` | Lignin, harvest residues | `cropsimpy.crops.ceres.lignin.senlig_ceres(memory, crop, species, *wanted)` with `SenLig`, and `cropsimpy.crops.ceres.residues.hres_ceres(s, rnmode)`, which reads `s.pceres` and `s.senlig`: the rice state carries both | reuse |
 | `RI_OPGROW` | `PlantGro.OUT` (36 columns), `PlantN.OUT` (18), `plantgro.csv` | `crops/ricer/model.py`, `io/csvout.py` | new |
 | `RI_OPHARV` | `Summary.OUT` (18 values), 19 measured variables for `Evaluate.OUT` and `OVERVIEW.OUT`, `STRESS` phases | `crops/ricer/opharv.py`, with `opview.py` and `opstress.py` | new |
 | `RI_IPPHEN`, `RI_IPGROSUB`, `RI_IPROOTGR`, `RI_IPCROP` | Inputs from `DSSAT48.INP` and the species file | `crops/ricer/init.py` (`Inputs`), `io/genotype.py` | new and adapt |
@@ -151,8 +153,8 @@ change.
 | `spam/pet.py` | Already has the albedo of rice in the method of Meyer (`crop == "RI"`) | Validate |
 | `spam/rootwu.py`, `trans.py` | Root water uptake with the crop's `RWUMX` and `PORMIN` | `PORM = 0.00` in the species file: check the excess-water branch |
 | `crops/opstress.py`, `opview.py`, `summary.py` | Used by maize and CROPGRO | The five phases and 20 stage names of rice |
-| `core/simulation.py`, `core/reports.py`, `core/overview.py`, `core/outputs.py`, `io/csvout.py` | These, with `crops/plant.py`, name `mzcer` or `"MZCER"` in about 60 lines | `shared-ceres-and-dispatch` adds one CERES property to `Plant` in place of the `plant.mzcer` branches; rice plugs into it and adds no third branch |
-| `core/precision.py` (`land_precision`) | The list has `MZ`, `WH`, `BA`, `FA` and the CROPGRO crops, not `RI` | Add `RI`: until then the shared soil and water routines run in double precision while the crop runs in REAL. Asked of `shared-ceres-and-dispatch`; otherwise this port's M1. Test the construction of `LAND`, the daily phases, and that the previous precision is restored after an interleaved run |
+| `core/simulation.py`, `core/reports.py`, `core/overview.py`, `core/outputs.py`, `io/csvout.py` | These, with `crops/plant.py`, name `mzcer` or `"MZCER"` in about 60 lines | `shared-ceres-and-dispatch` adds `Plant.ceres` in place of the `plant.mzcer` branches; rice plugs into it and adds no third branch |
+| `core/precision.py` (`land_precision`) | On `c999cb2` the list has `MZ`, `WH`, `BA`, `FA` and the CROPGRO crops, not `RI` | Nothing to add: on `shared-ceres-and-dispatch` the list is gone and `land_precision` follows `crop_is_ported`, so the soil of rice runs in REAL once `RICER` is in `PORTED_MODEL_CROPS`. That PR tests it (`test_a_crop_runs_in_real_as_soon_as_its_model_is_registered`, `test_an_interleaved_run_restores_the_arithmetic_of_the_run_around_it`); M1 checks it with a rice run |
 | `core/session.py` | Seasonal, sequence and forecast runs | What rice keeps between runs (`SAVE` variables) |
 
 ## 4. Package layout
@@ -174,11 +176,18 @@ src/cropsimpy/crops/ricer/
 
 The routines that rice shares with maize live in one package, `cropsimpy.crops.ceres` (a
 package, not a `crops/ceres.py` module), extracted once by `shared-ceres-and-dispatch` and
-used by sorghum (PR 18) too: `ceres.output` (`MZ_OPGROW`, `MZ_OPNIT`, which rice does not
-use: it has `RI_OPGROW`), `ceres.residues` (`HRes_Ceres`), `ceres.lignin` (`SenLig_Ceres`) and
-`ceres.nitrogen`. These names are the intended ones; Fable confirms the final names when that
-branch is pushed. `crops/ricer/` holds only what is rice's own and never copies a shared
-routine.
+used by sorghum (PR 18) too. Its final names, on `claude/shared-ceres-dispatch` at `14a882b`:
+
+| Module | Function | Fortran | Rice |
+| --- | --- | --- | --- |
+| `ceres.output` | `opgrow(s, prints=True)`, `opnit(s, prints=True)` | `MZ_OPGROW`, `MZ_OPNIT` | Not used: rice has `RI_OPGROW` |
+| `ceres.residues` | `hres_ceres(s, rnmode)` | `HRes_Ceres` | Needs `s.pceres` and `s.senlig` on the state |
+| `ceres.lignin` | `senlig_ceres(memory, crop, species, *wanted)`, dataclass `SenLig` | `SenLig_Ceres` | Used |
+| `ceres.nitrogen` | `nuptak(s, trnlos_factor=1.0)` | `MZ_NUPTAK`, `SG_NUPTAK` | Not used: rice has `RI_NUPTAK` |
+| `ceres.potassium` | `kuptak(s)` | `MZ_KUPTAK` | `RI_KUPTAK` in `SEASINIT` and `MZ_KUPTAK` in `INTEGR` |
+
+The package re-exports all of them. `crops/ricer/` holds only what is rice's own and never
+copies a shared routine.
 
 ## 5. Everything CERES-Rice can use
 
@@ -254,7 +263,10 @@ Found while reading; each needs a comment naming the Fortran, and most need a te
   below the original `DTT`, which speeds development up when `PHEFAC < 0.5`. Test it with a
   dry-down across stages 3 and 4 in a bunded field and the same weather and soil without bunds,
   comparing daily `DTT` and the stage dates.
-- `RI_GROSUB` calls `MZ_KUPTAK`, not `RI_KUPTAK`, in `INTEGR`.
+- `RI_GROSUB` calls `RI_KUPTAK` once in `SEASINIT`, after `RI_NUPTAK` (`RI_Grosub.for:297`),
+  and `MZ_KUPTAK` in `INTEGR` (`RI_Grosub.for:1250`), inside `XSTAGE < 10` and `FIELD` but
+  outside the `ISWNIT = Y` test, so it runs without the N balance too. The two routines have the
+  same statements; with `ISWPOT` other than `Y` both set `KSTRES = 1` and return.
 - `SLFK = (1 - FSLFP) + FSLFK*KSTRES` uses the P coefficient in the K factor.
 - `RTWT` is updated twice a day (`RTWT + 0.5*GRORT - 0.005*RTWT`), before and after the N
   uptake.
@@ -320,12 +332,13 @@ on the host.
 
 1. `.SPE` reader: the rice layout, and an error for an unknown layout instead of a silent
    misread.
-2. Model selection: `RI` and `RICER` among the ported crops and models (`crops/codes.py`,
-   after `shared-ceres-and-dispatch`); rice without an ecotype in `simulate`; `RI` in
-   `land_precision` if that PR has not added it; `NotImplementedError` until M1.
+2. Model selection: `"RICER": ("RI",)` in `PORTED_MODEL_CROPS` (`crops/codes.py`, after
+   `shared-ceres-and-dispatch`), which also puts the soil of rice in REAL; the `RICER` branch of
+   `Plant` and `Plant.ceres`; rice without an ecotype in `simulate` (`RICER` is in
+   `MODELS_WITHOUT_ECOTYPE`); `NotImplementedError` until M1.
 3. Rounding of the cultivar coefficients as `DSSAT48.INP` carries them.
-4. Shared CERES code: nothing to move here. `shared-ceres-and-dispatch` moves `HRes_Ceres` and
-   `SenLig_Ceres` into `cropsimpy.crops.ceres` and adds the CERES property to `Plant`; this
+4. Shared CERES code: nothing to move here. `shared-ceres-and-dispatch` moves `HRes_Ceres`,
+   `SenLig_Ceres` and `MZ_KUPTAK` into `cropsimpy.crops.ceres` and adds `Plant.ceres`; this
    branch writes no code before that PR is merged, then merges `main`.
 5. Copy `RICER048.CUL` and `.SPE` and the rice experiments to `tests/data/inputs/`; update
    `NOTICE`.
@@ -465,20 +478,27 @@ The weather, soil and FileA and FileT of each experiment come from `dssat-csm-da
   the definitions and ranges of the header of `RICER048.CUL`, chosen when the columns include
   `TCLDP` or `TCLDF`, never `P2R`: `SGCER048.CUL` has `P2R` too (PR 18), and sorghum is chosen by
   `PANTH`. On `c999cb2` rice opens (57 cultivars, saved unchanged) but every coefficient is
-  "Model-specific coefficient". `shared-ceres-and-dispatch` identifies the model explicitly, makes
-  the selectors unambiguous and lets the editor work without an ecotype tab; this port adds the
-  `rice` table. The editor test checks the shipped headers of `RICER048.CUL`, `SGCER048.CUL` and
+  "Model-specific coefficient". `shared-ceres-and-dispatch` identifies the model with
+  `fileModel(path)` and `genotypeModel(path, codes, extension)`: the file name decides first,
+  then `PANTH` (sorghum) or `TCLDP`/`TCLDF` (rice), and `P2R` never selects; `withoutEcotype`
+  lets the editor work without an ecotype tab. That branch already has a `rice` table; this
+  port checks its definitions and ranges against the header of `RICER048.CUL` and adds what is
+  missing. The editor test checks the shipped headers of `RICER048.CUL`, `SGCER048.CUL` and
   `MZCER048.CUL` together.
 - **`docs/web-ide.md`**: the rice examples.
 
 ## 10. Risks and open questions
 
 - **Shared code.** PR 14 (`claude/cropgro-completo`) is merged, with `crops/codes.py` and the
-  positional reader. Every shared change has one owner, `shared-ceres-and-dispatch` (Fable): the
-  `cropsimpy.crops.ceres` package, the CERES property of `Plant`, `crop_model` with DSSAT's
-  registry, the strict positional reader, the editor selectors and models without an ecotype file,
-  and `RI` in `land_precision` (asked). Rice waits for that PR. The rice layout of the `.SPE`
-  reader (M0) is rice's own and goes through the shared reader of that PR.
+  positional reader. Every shared change has one owner, `shared-ceres-and-dispatch` (Fable), on
+  `claude/shared-ceres-dispatch` at `14a882b` and not merged yet: the `cropsimpy.crops.ceres`
+  package (section 4), `Plant.ceres`, the registry of `crops/codes.py` (`DSSAT_MODEL_CROPS`,
+  `DSSAT_DEFAULT_MODELS`, `PORTED_MODEL_CROPS`, `crop_is_ported`, `genotype_model`,
+  `MODELS_WITHOUT_ECOTYPE`) with `crop_model(crop_code, smodel=None, model=None, *, warn=False)`,
+  the strict positional reader (`genotype_table.MODEL_COLUMNS`, with `("RICER", "CUL")` and no
+  ecotype), the editor selectors and models without an ecotype file, and `land_precision`
+  following the registry. Rice waits for that PR. The rice layout of the `.SPE` reader (M0) is
+  rice's own and goes through the shared reader of that PR.
 - **`claude/cscrp-trigo-cebada`** (PR 17) and **`claude/sorgo-sgcer`** (PR 18) use the same
   package, the same model tables and the same editor; their selectors do not overlap with rice's.
 - **Coupling.** This is the first crop that takes N from the flood water and changes the puddled
@@ -528,10 +548,14 @@ facts were read from the Fortran and get traces in the milestones.
 | The 2 cm depth fallback is unreachable from a FileX | Section 5.1, M0 run | `PLDP` 0 and -99 stop in `IPPLNT`; `PLME = Z` stops; `R` gives 4,695 as `T` (verified) |
 | `PHEFAC` changes direction by stage | Section 5.5, M2 run with an unbunded control | `RI_Phenol.for:325-335` |
 | Switch normalization comes before the P check | Section 5.6 | `WATER = N, PHOSP = Y` gives 5,053; `WATER = Y, PHOSP = Y` and `WATER = N, POTAS = Y` stop (verified) |
-| `RI` in `land_precision` | Sections 3.3 and M0 | `core/precision.py` on `c999cb2`; asked of `shared-ceres-and-dispatch` |
+| `RI` in `land_precision` | Sections 3.3 and M0 | `core/precision.py` on `c999cb2`; on `claude/shared-ceres-dispatch` (`14a882b`) it follows `PORTED_MODEL_CROPS`, so registering `RICER` is enough |
 | The automatic planting fixture | Section 7, three M5 rows | `PFRST` before `SDATE` stops; `A` gives `PDAT = -99`, `F` plants on 1985253; no standing water before planting (verified) |
 | The comparator hides an 8804 against 8803 | Section 8, M6 regression run | 8804 in the reference image (verified) |
 | No-ecotype and no-site examples in the build | Section 9 | `website/build_reference.py` lines 197, 316, 324, 447 on `c999cb2` |
 | The timing of the flood N uptake | Sections 5.5 and 10, M3 trace | `Flood_Chem.for:164-165`, `RI_Nuptak.for:342-343` |
-| One shared CERES layout with PR 18 | Sections 3.2, 4, M0 and 10 | `cropsimpy.crops.ceres` as a package, owned by `shared-ceres-and-dispatch` |
+| One shared CERES layout with PR 18 | Sections 3.2, 4, M0 and 10 | `cropsimpy.crops.ceres` as a package, owned by `shared-ceres-and-dispatch`; final names read on `claude/shared-ceres-dispatch` at `14a882b` |
 | Distinct editor selectors | Section 9 | `TCLDP`/`TCLDF` for rice, `PANTH` for sorghum; one test with three crops |
+
+Found while aligning with the final names, not raised in the review: the earlier text said
+`RI_KUPTAK` is never called. `RI_Grosub.for:297` calls it once in `SEASINIT`; sections 3.2 and
+5.5 now say so, and both K calls map to `cropsimpy.crops.ceres.potassium.kuptak`.
