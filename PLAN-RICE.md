@@ -5,7 +5,16 @@
 > lasting documentation; this file only guides the work.
 
 Written on 2026-12-18 against `main` at `5d712c7` (the merge of PR 13), DSSAT-CSM v4.8.6.4
-(`25c93b9`) and `dssat-csm-data` v4.8.6.0. No code is changed on this branch yet.
+(`25c93b9`) and `dssat-csm-data` v4.8.6.0, and revised after the review of PR 19 on `main` at
+`c999cb2` (PR 14 and the orchestration board). No code is changed on this branch yet. Section 12
+lists how each finding of the review was resolved. "Verified" means run in
+`dssat-csm-ref:4.8.6.4` on `jperaza@192.168.0.174`.
+
+**Dependency.** The shared CERES code, the model dispatch, the precision list and the editor
+selectors come from the task `shared-ceres-and-dispatch` (Fable, branch
+`claude/shared-ceres-dispatch`). No shared file (`crops/plant.py`, `crops/codes.py`,
+`crops/mzcer/`, `crops/ceres*`, `core/simulation.py`, `io/genotype*.py`,
+`website/ide/cultivar-coefficients.js`) is changed on this branch until that PR is merged.
 
 ## 1. Goal and definition of done
 
@@ -112,20 +121,20 @@ change.
 | Fortran routine | What it does | cropsimpy target | Status |
 | --------------- | ------------ | ---------------- | ------ |
 | `plant.for`, `CASE('RICER')` | Calls `RICE`; `XHLAI = XLAI` at `INTEGR`; hands `FLOODWAT`, `FLOODN`, `OZON7` | `crops/plant.py`: `DEFAULT_MODELS["RI"] = "RICER"`, `MODEL_CROPS["RICER"] = ("RI",)`, set-up, daily exchange and flood N | adapt |
-| `RICE` | All growth in `INTEGR`, as CERES-Maize; calls `RI_ROOTGR` only with `ISWWAT = Y`; `EDATE` by planting method; `PHEFAC` from `TRWUP/EP1` below 3.25 when there is no flood | `crops/ricer/model.py` (`Ricer`) | new |
+| `RICE` | All growth in `INTEGR`, as CERES-Maize. `RI_ROOTGR` runs in the daily `INTEGR` only with `ISWWAT = Y`, but `RICE.for:211-216` calls it unconditionally in `SEASINIT`, where it sets `RLV`, `RTDEP` and the planting depth `SDEPTH` even in potential production. `EDATE` by planting method; `PHEFAC` from `TRWUP/EP1` below 3.25 when there is no flood | `crops/ricer/model.py` (`Ricer`) | new |
 | `RI_PHENOL` | Stages 1 to 9 and 20; thermal time from soil temperature up to leaf 10, hourly beyond it outside 9–28 °C; photoperiod (`P2O`, `P2R`); panicle initiation held back by cold nights (`TCLDP`); sterility by cold (`TCLDF`) and heat (`THOT`); crop failure | `crops/ricer/phenol.py` | new |
 | `RiceInit` | `PLME` to `ITRANS`: `S` 1, `N` 2, `T` and any other code 3, `P` 4; `S` with a seedling age between 0 and 5 days becomes `P`; sowing date from the age | `crops/ricer/phenol.py` | new |
 | `RI_Stress`, `PhaseInit`, `StnameFill` | Mean stresses of a phase, counters, stage names | `crops/ricer/phenol.py` | new |
 | `RI_GROSUB`, `PlantInit` | Photosynthesis (`RUEA*PAR**RUEX`), CO2, temperature, ozone, shock; leaf, stem, tiller, panicle and grain growth by stage; grain number; grain N; senescence; hills and row spacing | `crops/ricer/grosub.py` | new |
 | `RI_TILLSUB` | Tillers and their leaf, stem and grain | `crops/ricer/tillsub.py` | new |
-| `CALCSHK` | Shock: method 1 (7 to 14 days after transplanting) or 2 (degree-days, with `CARBO = 0` while the leaf shock lasts) | `crops/ricer/transplant.py` | new |
+| `CALCSHK` | Shock: method 1 (7 to 14 days after transplanting) or 2 (degree-days). Method 2 sets `CARBO = 0` while `SHOCKLAI > 0` (`RI_Calcshk.for:183-185`), but that value does not last: right after `CALCSHK` returns, `RI_Grosub.for:626-649` recomputes `CARBO` from `PCARB` and the limiting factors, `TSHOCK` among them. Holding assimilation at zero for the whole leaf shock would change biomass | `crops/ricer/transplant.py` | new |
 | `TRNSPL_PHENOL`, `TRNSPL_GROSUB`, `GNURSE` | Age and biomass of the seedlings, losses at transplanting | `crops/ricer/transplant.py` | new |
 | `RI_ROOTGR` | Root depth and length density; the flood N of layer 1 counts for root growth | `crops/ricer/roots.py` | new |
 | `RI_NUPTAK` | Uptake by layer with soil temperature; uptake from the flood water; root N losses | `crops/ricer/nitrogen.py` | new |
 | `RI_NFACTO` | `NFAC`, `NSTRES`, `AGEFAC`, `NDEF3` from a table of critical N | `crops/ricer/nitrogen.py` | new |
-| `RI_KUPTAK` | K uptake | `kuptak` of `crops/mzcer/nitrogen.py`: the two Fortran routines are identical | reuse (move to a shared module) |
+| `RI_KUPTAK` | K uptake | Not called: `RI_GROSUB` calls `MZ_KUPTAK` (section 5.5), whose Python is `kuptak` of `crops/mzcer/nitrogen.py` or its shared place after `shared-ceres-and-dispatch` | reuse |
 | `P_Ceres` | Plant P | `PCeres` of `crops/plantp.py` | reuse |
-| `SenLig_Ceres`, `HRes_Ceres` | Lignin, harvest residues | `crops/mzcer/` | reuse (move to a shared module) |
+| `SenLig_Ceres`, `HRes_Ceres` | Lignin, harvest residues | `cropsimpy.crops.ceres.lignin` and `cropsimpy.crops.ceres.residues`, moved out of `crops/mzcer/` by `shared-ceres-and-dispatch` | reuse |
 | `RI_OPGROW` | `PlantGro.OUT` (36 columns), `PlantN.OUT` (18), `plantgro.csv` | `crops/ricer/model.py`, `io/csvout.py` | new |
 | `RI_OPHARV` | `Summary.OUT` (18 values), 19 measured variables for `Evaluate.OUT` and `OVERVIEW.OUT`, `STRESS` phases | `crops/ricer/opharv.py`, with `opview.py` and `opstress.py` | new |
 | `RI_IPPHEN`, `RI_IPGROSUB`, `RI_IPROOTGR`, `RI_IPCROP` | Inputs from `DSSAT48.INP` and the species file | `crops/ricer/init.py` (`Inputs`), `io/genotype.py` | new and adapt |
@@ -142,7 +151,8 @@ change.
 | `spam/pet.py` | Already has the albedo of rice in the method of Meyer (`crop == "RI"`) | Validate |
 | `spam/rootwu.py`, `trans.py` | Root water uptake with the crop's `RWUMX` and `PORMIN` | `PORM = 0.00` in the species file: check the excess-water branch |
 | `crops/opstress.py`, `opview.py`, `summary.py` | Used by maize and CROPGRO | The five phases and 20 stage names of rice |
-| `core/simulation.py`, `core/reports.py`, `core/overview.py`, `core/outputs.py`, `io/csvout.py` | These, with `crops/plant.py`, name `mzcer` or `"MZCER"` in about 60 lines | Give the CERES models a common interface instead of adding a third branch to each |
+| `core/simulation.py`, `core/reports.py`, `core/overview.py`, `core/outputs.py`, `io/csvout.py` | These, with `crops/plant.py`, name `mzcer` or `"MZCER"` in about 60 lines | `shared-ceres-and-dispatch` adds one CERES property to `Plant` in place of the `plant.mzcer` branches; rice plugs into it and adds no third branch |
+| `core/precision.py` (`land_precision`) | The list has `MZ`, `WH`, `BA`, `FA` and the CROPGRO crops, not `RI` | Add `RI`: until then the shared soil and water routines run in double precision while the crop runs in REAL. Asked of `shared-ceres-and-dispatch`; otherwise this port's M1. Test the construction of `LAND`, the daily phases, and that the previous precision is restored after an interleaved run |
 | `core/session.py` | Seasonal, sequence and forecast runs | What rice keeps between runs (`SAVE` variables) |
 
 ## 4. Package layout
@@ -160,8 +170,15 @@ src/cropsimpy/crops/ricer/
     roots.py         # RI_ROOTGR
     nitrogen.py      # RI_NUPTAK, RI_NFACTO
     opharv.py        # RI_OPHARV
-src/cropsimpy/crops/ceres.py   # HRes_Ceres, SenLig_Ceres and K uptake, shared with maize
 ```
+
+The routines that rice shares with maize live in one package, `cropsimpy.crops.ceres` (a
+package, not a `crops/ceres.py` module), extracted once by `shared-ceres-and-dispatch` and
+used by sorghum (PR 18) too: `ceres.output` (`MZ_OPGROW`, `MZ_OPNIT`, which rice does not
+use: it has `RI_OPGROW`), `ceres.residues` (`HRes_Ceres`), `ceres.lignin` (`SenLig_Ceres`) and
+`ceres.nitrogen`. These names are the intended ones; Fable confirms the final names when that
+branch is pushed. `crops/ricer/` holds only what is rice's own and never copies a shared
+routine.
 
 ## 5. Everything CERES-Rice can use
 
@@ -175,7 +192,8 @@ src/cropsimpy/crops/ceres.py   # HRes_Ceres, SenLig_Ceres and K uptake, shared w
 | `PAGE` | Seedling age (`TAGE`): sowing date, thermal time, biomass and shock. A planting after day 200 adds its days past 200 to the age, as the Fortran does |
 | `PENV` | Mean temperature of the nursery (`ATEMP`) |
 | `PLWT` | Dry weight of the transplants; 0 or less uses the regression |
-| `PLRS`, `PLDP` | Row spacing and depth; a depth of 0 or less becomes 2 cm |
+| `PLRS`, `PLDP` | Row spacing and depth. The 2 cm fallback of `RI_ROOTGR` for a depth of 0 or less cannot be reached from a FileX: `IPPLNT` stops on a depth of 0 or less, or above 100 (`ipexp.for:1027-1040`, error 14, "Error in planting depth input"); `PLDP` 0 and -99 both stop there in `DTSP8502` treatment 4 (verified) |
+| `PLME` codes | `IPPLNT` accepts only `T S P N R C B H I V` (error 19, "Invalid planting method"): `PLME = Z` stops there (verified). `R` passes and runs as `T` (4,695 kg/ha both, verified) |
 | `PLANT` | `R`, `A` and `F`, with the branch for puddled fields |
 
 ### 5.2 Management and environment
@@ -229,8 +247,13 @@ With `FNAME = Y`, as in the seasonal example, the files take the name of the exp
 
 Found while reading; each needs a comment naming the Fortran, and most need a test:
 
-- `PHEFAC` slows development only when the field has bunds. The Fortran comment says the
-  opposite ("drought stress applies only to upland rice").
+- `PHEFAC` changes development only when the field has bunds. The Fortran comment says the
+  opposite ("drought stress applies only to upland rice"). Its direction depends on the stage
+  (`RI_Phenol.for:325-335`): in stages 1 and 2 `DTT = MIN(DTT*PHEFAC, DTT)`, in stage 3
+  `MIN(DTT*PHEFAC**1.33, DTT)`, and in stages 4 and 5 `DTT*MIN(1.5, 1.5 - PHEFAC)` but never
+  below the original `DTT`, which speeds development up when `PHEFAC < 0.5`. Test it with a
+  dry-down across stages 3 and 4 in a bunded field and the same weather and soil without bunds,
+  comparing daily `DTT` and the stage dates.
 - `RI_GROSUB` calls `MZ_KUPTAK`, not `RI_KUPTAK`, in `INTEGR`.
 - `SLFK = (1 - FSLFP) + FSLFK*KSTRES` uses the P coefficient in the K factor.
 - `RTWT` is updated twice a day (`RTWT + 0.5*GRORT - 0.005*RTWT`), before and after the N
@@ -255,12 +278,29 @@ Found while reading; each needs a comment naming the Fortran, and most need a te
 - Only `RI_NUPTAK` writes the flood N uptake (`FRNH4U`, `FRNO3U`). On the days when it returns
   early (a supply below 0.0001) or is not called (after maturity, for one), `Flood_Chem` uses the
   last value again.
+- The timing of that flux: `Flood_Chem.for:164-165` adds the fluxes it has (those of the day
+  before) during `RATE`, and `RI_Nuptak.for:342-343` publishes the new ones later, during
+  `INTEGR`. `FloodN.OUT` does not print the two fluxes, so test them with a trace of two
+  consecutive days, in the soil and in the crop: positive uptake followed by a day with
+  `ANDEM > 0` and `TRNU < 0.0001` (the early return keeps the previous values), and by a day
+  with `ANDEM <= 0` (`NUF = 0` writes zeros). Check the sign and the day on which each flux
+  enters the flood N balance.
 
 ### 5.6 Code DSSAT-CSM does not reach
 
-`IPSIM` stops a rice run with `PHOSP` or `POTAS` other than `N` (cropsimpy already raises
-`ValueError`, but names the crop `RI` where DSSAT writes `Rice`: add it to `_CROP_NAMES`). The
-code is still there: `P_Ceres` calls with rice's
+What `IPSIM` does depends on the order of its checks (`ipsim.for:635-639`, `899-905`,
+`948-973`): it first switches `PHOSP` and `NITRO` off when `WATER = N`, and only then checks
+phosphorus and potassium. Verified with `DTSP8502` treatment 4:
+
+| `WATER` | `PHOSP` | `POTAS` | DSSAT |
+| --- | --- | --- | --- |
+| N | Y | N | Runs: `PHOSP` (and `NITRO`) switched off; 5,053 kg/ha, the potential run's yield |
+| Y | Y | N | Stops in `IPSIM`: "Phosphorus model not enabled for this crop" |
+| N | N | Y | Stops in `IPSIM`: "Potassium model not enabled for this crop"; `WATER = N` does not reset `POTAS` |
+
+These are stock outcomes: test each one, in that order of checks, before any run of the
+modified executable below. cropsimpy names the crop `RI` in its message where DSSAT writes
+`Rice`: add it to `_CROP_NAMES`. The code is still there: `P_Ceres` calls with rice's
 tissue pools, `KSTRES` and `PSTRES` in growth, senescence and tillering. `RICER048.SPE` has no
 `*PHOSPHORUS` section either.
 
@@ -280,11 +320,13 @@ on the host.
 
 1. `.SPE` reader: the rice layout, and an error for an unknown layout instead of a silent
    misread.
-2. Model selection: `RI` and `RICER` in `crops/plant.py`; rice without an ecotype in
-   `simulate`; `NotImplementedError` until M1.
+2. Model selection: `RI` and `RICER` among the ported crops and models (`crops/codes.py`,
+   after `shared-ceres-and-dispatch`); rice without an ecotype in `simulate`; `RI` in
+   `land_precision` if that PR has not added it; `NotImplementedError` until M1.
 3. Rounding of the cultivar coefficients as `DSSAT48.INP` carries them.
-4. Shared CERES code moved out of `crops/mzcer/` (`HRes_Ceres`, `SenLig_Ceres`, K uptake), and a
-   common interface in place of the checks on `plant.mzcer`. Maize results do not change.
+4. Shared CERES code: nothing to move here. `shared-ceres-and-dispatch` moves `HRes_Ceres` and
+   `SenLig_Ceres` into `cropsimpy.crops.ceres` and adds the CERES property to `Plant`; this
+   branch writes no code before that PR is merged, then merges `main`.
 5. Copy `RICER048.CUL` and `.SPE` and the rice experiments to `tests/data/inputs/`; update
    `NOTICE`.
 
@@ -292,11 +334,15 @@ on the host.
 
 Phenology with the four planting methods, transplanting, growth, tillering, grain filling,
 senescence, `PlantGro.OUT` and `Summary.OUT`. `CALCSHK` returns 1 without the water balance, so
-the shock waits for M2.
+the shock waits for M2. The `SEASINIT` call of `RI_ROOTGR` belongs here: it sets `RLV`,
+`RTDEP` and `SDEPTH` without the water balance. Test a dry-seeded crop (`PLME = S`) at two
+depths with `WATER = N`, checking emergence and the root state before M2.
 
 ### M2. Water: upland, then flooded (`WATER = Y`, `NITRO = N`)
 
-Roots, `SWFAC`, `TURFAC`, `PHEFAC`, both shock methods, uptake through SPAM. First fields without
+Roots, `SWFAC`, `TURFAC`, `PHEFAC`, both shock methods, uptake through SPAM. For `SHME = 2`,
+trace `CARBO` on return from `CALCSHK` and after `RI_GROSUB` recomputes it, on a day with
+`SHOCKLAI > 0` and a positive `TSHOCK`. First fields without
 bunds (`IRPI8001`, `UAFD0011`, `UAFD0012`), then flooded ones (`DTSP8502`, `IRMZ8601`,
 `IRPL8501`, `PULU0001`). Validate `SoilWat.OUT`, `ET.OUT`, `FloodW.OUT` and the balances.
 
@@ -343,18 +389,25 @@ dscsm048 RICER048 A DTSP8502.RIX     # the whole experiment, one session
 | --------- | ---- | ------ | --------- |
 | M1 | `DTSP8502` 4, `IRPI8001` 5, `PULU0001` 1, `UAFD0011` 5 | `WATER = N`, `NITRO = N` | Transplants and dry seed, four cultivars |
 | M1 | `DTSP8502` 4 | Potential, with `PLME` `N`, `P`, `S`; `PLWT` given; `PLPH` 0 | Every planting method and seedling option |
+| M1 | `DTSP8502` 4 | Potential, `PLME = S` at two depths | The `SEASINIT` call of `RI_ROOTGR`: emergence and root state without the water balance |
+| M0 | `DTSP8502` 4 | `PLDP` 0 and -99; `PLME` `Z` and `R` | Reader errors of `IPPLNT` (the first three stop, verified) apart from the internal defaults; `R` runs as `T` |
 | M2 | `IRPI8001` 1 and 6, `UAFD0012` 1 | `NITRO = N` | Upland water balance, water stress |
 | M2 | `DTSP8502` 4, `IRMZ8601` 1, `PULU0001` 1 to 4 | `NITRO = N` | Puddling, flood to a depth, permanent flood, intermittent flood |
-| M2 | `DTSP8502` 4 | `NITRO = N`, `SHME = 2`, two values of `SHFC` | Second shock method |
+| M2 | `DTSP8502` 4 | `NITRO = N`, `SHME = 2`, two values of `SHFC` | Second shock method, with the `CARBO` trace of M2 |
+| M2 | A bunded field and the same field without bunds | Water withheld across stages 3 and 4 | The stage-dependent `PHEFAC` (section 5.5): daily `DTT` and stage dates |
+| M3 | `DTSP8502` 4, traced | Two consecutive days of flood N uptake, then `ANDEM > 0` with `TRNU < 0.0001`, and `ANDEM <= 0` | The timing and sign of `FRNH4U` and `FRNO3U` (section 5.5) |
 | M3 | All seven experiments, `A` mode | None | The 69 treatments: daily files and `Summary.OUT` |
 | M3 | `DTSP8502` 4, `IRPI8001` 5 | `PLME` `N` and `P` with N | N in the nursery |
 | M4 | `DTSP8502` 4 | Output switches, `FMOPT = C`, `FROPT = 5`, `FNAME = Y`, no FileA | Which files are written, and their format |
-| M5 | `DTSP8502` 4 | `PLANT` `A` and `F`, flood before and after the window | Planting 5 days after puddling |
+| M5 | `DTSP8502` 4 | `PLANT = A` with the distributed window | Stops in `IPSIM`: `PFRST = 85239` comes before `SDATE = 85246`, "Automatic planting date is defined prior to the start of simulation" (verified) |
+| M5 | `DTSP8502` 4 | `PFRST = 85246`, `PLAST = 85253`, `PLANT` `A` and `F` | `A`: "Conditions not met during defined window for planting", `PDAT = -99`; `F`: planted on 1985253, 3,082 kg/ha. `FloodW.OUT` shows no standing water before planting in either (verified): `Flood_Irrig.for:77-126` waits for a valid `YRPLT` before it sets the bund and irrigation dates |
+| M5 | A fixture that proves `FLOOD > 25` before planting, or an isolated `AUTPLT` test | Flood above 25 mm inside the window | The five-day rule after puddling, and the boundary `PUDLTIME = PLAST` (the failure check comes before the transplant check). No coverage of the rule is claimed until `FLOOD > 25` is shown |
 | M5 | `IRPI8001` 5 | `IRRIG = A`, other `EVAPO` methods (Meyer's with rice albedo), every `HARVS` | Upland management |
 | M5 | `DTSP8502` 4 | `MESOM = P`, `MEGHG = 1`, `NSWIT` values, residues, tillage | Flooded soil methods |
 | M5 | `DTSP8502` 4 | `DISES = O`, `OZON7` in the weather, `FOZ1` and `SFOZ1` above 0 | Ozone, as `ufga8201_ozone_trt4` for maize |
 | M5 | `DTSP8502` 4 | `DISES = Y` with a FileT | What DSSAT does with damage in rice |
 | M6 | `UAFD7465.SNX` 1 in full, all 52 in `Summary.OUT` | None | Seasonal runs, automatic irrigation |
+| M6 | `UAFD7465.SNX` treatment 39 | None | The regression case of section 8: the 1994 season prints `HWAM = 8804` in the reference image (verified, run 1161 of the whole batch and run 21 of treatment 39 alone) |
 | M6 | Rice and wheat sequence, rice forecast | Built for this port | Carry-over and run modes |
 | M7 | `DTSP8502` 4 | `PHOSP = Y`, `POTAS = Y` in a modified DSSAT | Section 5.6 |
 
@@ -363,8 +416,19 @@ The weather, soil and FileA and FileT of each experiment come from `dssat-csm-da
 ## 8. Validation criteria
 
 - Every day and every column of every daily file, and every value of the one-line files, at the
-  precision DSSAT printed (`tests/conftest.py`: half a unit of the last printed digit). Dates,
-  identifiers and missing values exactly; messages and `OVERVIEW.OUT` text exactly.
+  precision DSSAT printed, **compared strictly**. The helper of `tests/conftest.py` is looser:
+  `printed_tolerance` adds `1e-4 * abs(value)` to half a unit of the last digit, which allows
+  about 1.38 for an `HWAM` of 8804, and `differences()` skips text and `******`. In
+  `UAFD7465.OSU` the 1994 season of treatment 39 printed `HWAM = 8804` in the reference image and
+  8803 in a local 4.8.6.4 build (the only differing `HWAM` of 1,560 rows): the current helper
+  would pass a one-unit error there. The rice tests use the strict comparison shared with PR 17
+  and PR 18: a value agrees only if, formatted with the Fortran format of its column, it gives
+  DSSAT's text; dates, identifiers, run and treatment numbers, missing markers and overflow markers
+  are compared as text; that 8804 is a regression test, and a test shows 8803 failing.
+- The reference is the pinned image `dssat-csm-ref:4.8.6.4` (`ba1564f8080b` on the validation
+  host). A local build of the same version is not a reference.
+- Messages and `OVERVIEW.OUT` text are compared exactly, and the presence and absence of each
+  output file follows DSSAT's for the switches of the run.
 - The files of the soil, flood, methane and balances of the same run are compared too: an error
   in the crop often shows there first.
 - No loosened tolerance. Find the first day and variable that differ. A difference that cannot
@@ -384,6 +448,12 @@ The weather, soil and FileA and FileT of each experiment come from `dssat-csm-da
   wheat, barley and maize are the CERES models. **`CLAUDE.md`**: the "Scope and release" line.
 - **`website/Dockerfile`**: copy `RICER048.CUL`, `RICER048.SPE` and the rice example inputs. The
   editor and the examples must accept a crop without an `.ECO`.
+- **`desktop/examples.txt` and `website/build_reference.py`** need the no-ecotype path too.
+  `example_setup()` calls `Ecotype.from_eco` for every genotype, and the catalog indexes
+  `genotypes[".ECO"]` (lines 197 and 447 on `c999cb2`). Adding `DTSP8502` to the manifest also
+  hits `exp.general.site.strip()` (lines 316 and 324) on an experiment whose site is missing
+  (`@SITE -99`). Add a build test that indexes a rice example with no `.ECO` and no site, and
+  checks that Cropy retrieves its set-up and its cultivars.
 - **Examples** (`website/ide/examples/`, `examples.json`): a first simulation of transplanted
   flooded rice; water saving (permanent against intermittent flood, with water use and methane);
   N rates; seedling age.
@@ -393,23 +463,30 @@ The weather, soil and FileA and FileT of each experiment come from `dssat-csm-da
   an incomplete one stops the run.
 - **Cultivar Editor** (`cultivar-coefficients.js`): a `rice` table for the 14 coefficients, with
   the definitions and ranges of the header of `RICER048.CUL`, chosen when the columns include
-  `P2R` or `TCLDP`. Today rice falls through to "Model-specific coefficient". The editor must
-  work without an ecotype tab.
+  `TCLDP` or `TCLDF`, never `P2R`: `SGCER048.CUL` has `P2R` too (PR 18), and sorghum is chosen by
+  `PANTH`. On `c999cb2` rice opens (57 cultivars, saved unchanged) but every coefficient is
+  "Model-specific coefficient". `shared-ceres-and-dispatch` identifies the model explicitly, makes
+  the selectors unambiguous and lets the editor work without an ecotype tab; this port adds the
+  `rice` table. The editor test checks the shipped headers of `RICER048.CUL`, `SGCER048.CUL` and
+  `MZCER048.CUL` together.
 - **`docs/web-ide.md`**: the rice examples.
 
 ## 10. Risks and open questions
 
-- **`claude/cropgro-completo`** is not merged. It changes `io/genotype.py`, `crops/plant.py`
-  (with a new `crops/codes.py` for `DEFAULT_MODELS`), `opstress.py`, `opview.py`,
-  `management/opmgmt.py`, `io/csvout.py` and `spam/spam.py`, all of which rice touches. Merge it
-  first or keep the rice changes there to a few lines.
-- **`claude/cscrp-trigo-cebada`** (the CSCRP plan) also changes the `.SPE` reader and the model
-  tables. The stricter reader of M0 should land once, in one of the two branches.
+- **Shared code.** PR 14 (`claude/cropgro-completo`) is merged, with `crops/codes.py` and the
+  positional reader. Every shared change has one owner, `shared-ceres-and-dispatch` (Fable): the
+  `cropsimpy.crops.ceres` package, the CERES property of `Plant`, `crop_model` with DSSAT's
+  registry, the strict positional reader, the editor selectors and models without an ecotype file,
+  and `RI` in `land_precision` (asked). Rice waits for that PR. The rice layout of the `.SPE`
+  reader (M0) is rice's own and goes through the shared reader of that PR.
+- **`claude/cscrp-trigo-cebada`** (PR 17) and **`claude/sorgo-sgcer`** (PR 18) use the same
+  package, the same model tables and the same editor; their selectors do not overlap with rice's.
 - **Coupling.** This is the first crop that takes N from the flood water and changes the puddled
   soil. The flood modules were validated with crops that do neither, so a difference in
   `FloodN.OUT` can come from either side. Compare the flooded runs with N switched off first.
-- **Order of calls.** `FRNH4U` and `FRNO3U` are computed by the crop and used by `Flood_Chem` on
-  the day DSSAT's call order says. Check it against `FloodN.OUT` on the first days with roots.
+- **Order of calls.** `FRNH4U` and `FRNO3U` are computed by the crop in `INTEGR` and used by
+  `Flood_Chem` in the next `RATE`. `FloodN.OUT` does not print them: check them with the trace of
+  section 5.5, not with that file alone.
 - **Knife-edges.** Stage changes compare sums of thermal time with thresholds, `IFIX(TAGE)` and
   `INT(SHOCKD + 0.5)` truncate, and the daily hourly loop of `DTT` adds 24 REAL terms. One wrong
   rounding moves a stage by a day.
@@ -437,3 +514,24 @@ The weather, soil and FileA and FileT of each experiment come from `dssat-csm-da
 | M7 Unreached code and closure | not started | |
 
 Open `NotImplementedError` on rice paths: none yet (no code).
+
+## 12. Review of PR 19 (2026-12-18)
+
+The review of PR 19 by Astra is worked into this plan. Each run-level fact was reproduced in
+`dssat-csm-ref:4.8.6.4` on `jperaza@192.168.0.174` before it was written down; the call-order
+facts were read from the Fortran and get traces in the milestones.
+
+| Finding | Where it is resolved | Check |
+| --- | --- | --- |
+| `RI_ROOTGR` is called in `SEASINIT` without the water balance | Sections 3.2 and M1, run of two depths | `RICE.for:211-216` |
+| `CARBO = 0` of `CALCSHK` does not last | Sections 3.2 and M2, `CARBO` trace | `RI_Calcshk.for:183-185`, `RI_Grosub.for:626-649` |
+| The 2 cm depth fallback is unreachable from a FileX | Section 5.1, M0 run | `PLDP` 0 and -99 stop in `IPPLNT`; `PLME = Z` stops; `R` gives 4,695 as `T` (verified) |
+| `PHEFAC` changes direction by stage | Section 5.5, M2 run with an unbunded control | `RI_Phenol.for:325-335` |
+| Switch normalization comes before the P check | Section 5.6 | `WATER = N, PHOSP = Y` gives 5,053; `WATER = Y, PHOSP = Y` and `WATER = N, POTAS = Y` stop (verified) |
+| `RI` in `land_precision` | Sections 3.3 and M0 | `core/precision.py` on `c999cb2`; asked of `shared-ceres-and-dispatch` |
+| The automatic planting fixture | Section 7, three M5 rows | `PFRST` before `SDATE` stops; `A` gives `PDAT = -99`, `F` plants on 1985253; no standing water before planting (verified) |
+| The comparator hides an 8804 against 8803 | Section 8, M6 regression run | 8804 in the reference image (verified) |
+| No-ecotype and no-site examples in the build | Section 9 | `website/build_reference.py` lines 197, 316, 324, 447 on `c999cb2` |
+| The timing of the flood N uptake | Sections 5.5 and 10, M3 trace | `Flood_Chem.for:164-165`, `RI_Nuptak.for:342-343` |
+| One shared CERES layout with PR 18 | Sections 3.2, 4, M0 and 10 | `cropsimpy.crops.ceres` as a package, owned by `shared-ceres-and-dispatch` |
+| Distinct editor selectors | Section 9 | `TCLDP`/`TCLDF` for rice, `PANTH` for sorghum; one test with three crops |
