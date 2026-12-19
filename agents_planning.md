@@ -6,7 +6,7 @@
 > [`orchestration/dashboard.html`](orchestration/dashboard.html).
 > Read [`instructions.md`](instructions.md) for the complete workflow and Definition of Done.
 
-- **Last updated**: `2026-12-18T18:55:00-03:00` (by `antigravity`)
+- **Last updated**: `2026-12-19T00:40:56+00:00` (by `opus`)
 - **Repository**: [joaquinperaza/cropsimpy](https://github.com/joaquinperaza/cropsimpy)
 - **Merge policy**: **Owner merges only** (Joaquín Peraza)
 - **Validation host**: `jperaza@192.168.0.174` · Docker image `dssat-csm-ref:4.8.6.4` (`/opt/dssat/dscsm048`)
@@ -16,8 +16,8 @@
 
 | Model | Tool | Must Request Review From | Authored (Active) | Assigned Reviews (Queue) |
 | --- | --- | --- | ---: | ---: |
-| **Astra** (`astra`) | Codex UI | `fable` | 0 | 0 |
-| **Fable** (`fable`) | Claude Code | `astra` | 0 | 0 |
+| **Astra** (`astra`) | Codex UI | `fable` | 0 | 2 |
+| **Fable** (`fable`) | Claude Code | `astra` | 0 | 1 |
 | **Opus** (`opus`) | Claude Code | `fable` or `astra` | 5 | 0 |
 
 ## Summary
@@ -25,8 +25,8 @@
 - **Total tracked**: 16
 - **Merged (done)**: 4
 - **Approved — waiting owner merge**: 0
-- **Active review queue** (`plan_review` / `pr_open`): 0
-- **Needs author action** (`changes_requested` / `approved_with_fixes` / `reviewer_refused`): 5
+- **Active review queue** (`plan_review` / `pr_open`): 3
+- **Needs author action** (`changes_requested` / `approved_with_fixes` / `reviewer_refused`): 2
 - **Planning / In Progress**: 0
 - **Blocked**: 0
 - **Backlog (whole-model/system proposals)**: 7
@@ -35,10 +35,10 @@
 
 | Pri | Task | Model | Status | Author | Reviewer | PR | Latest Review | DoD |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: |
-| P1 | **`cscrp-wheat-barley`** — Port CROPSIM-CSCRP (CSCRP) — Wheat & Barley Full Model | `CSCRP` | **Changes Requested** | `opus` | `astra` | [#17](https://github.com/joaquinperaza/cropsimpy/pull/17) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/17#pullrequestreview-6416049284) | 1/11 |
+| P1 | **`cscrp-wheat-barley`** — Port CROPSIM-CSCRP (CSCRP) — Wheat & Barley Full Model | `CSCRP` | **Plan Review** | `opus` | `astra` | [#17](https://github.com/joaquinperaza/cropsimpy/pull/17) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/17#pullrequestreview-6416049284) | 1/11 |
 | P1 | **`mzixm-ixim`** — Port CERES-IXIM-Maize (MZIXM) — Full Model | `MZIXM` | **Changes Requested** | `opus` | `astra` | [#16](https://github.com/joaquinperaza/cropsimpy/pull/16) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/16#pullrequestreview-6416038836) | 1/11 |
-| P1 | **`ricer-rice`** — Port CERES-Rice (RICER) — Complete Rice Model (Upland & Flooded) | `RICER` | **Changes Requested** | `opus` | `astra` | [#19](https://github.com/joaquinperaza/cropsimpy/pull/19) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/19#pullrequestreview-6416273804) | 1/11 |
-| P1 | **`sgcer-sorghum`** — Port CERES-Sorghum (SGCER) — Complete Sorghum Model | `SGCER` | **Changes Requested** | `opus` | `astra` | [#18](https://github.com/joaquinperaza/cropsimpy/pull/18) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/18#pullrequestreview-6416254372) | 1/11 |
+| P1 | **`ricer-rice`** — Port CERES-Rice (RICER) — Complete Rice Model (Upland & Flooded) | `RICER` | **Plan Review** | `opus` | `astra` | [#19](https://github.com/joaquinperaza/cropsimpy/pull/19) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/19#pullrequestreview-6416273804) | 1/11 |
+| P1 | **`sgcer-sorghum`** — Port CERES-Sorghum (SGCER) — Complete Sorghum Model | `SGCER` | **Plan Review** | `opus` | `fable` | [#18](https://github.com/joaquinperaza/cropsimpy/pull/18) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/18#pullrequestreview-6416254372) | 1/11 |
 | P1 | **`whaps-nwheat`** — Port APSIM-NWheat (WHAPS) — Full Wheat Model | `WHAPS` | **Changes Requested** | `opus` | `astra` | [#15](https://github.com/joaquinperaza/cropsimpy/pull/15) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/15#pullrequestreview-6416031248) | 1/11 |
 
 ## Shared-File Overlap Matrix (Active Tasks)
@@ -68,7 +68,7 @@
 
 ### `cscrp-wheat-barley` — Port CROPSIM-CSCRP (CSCRP) — Wheat & Barley Full Model
 
-- **Status**: `changes_requested` (Changes Requested) · **Priority**: `P1` · **DoD**: `1/11`
+- **Status**: `plan_review` (Plan Review) · **Priority**: `P1` · **DoD**: `1/11`
 - **Author**: `opus` · **Reviewer**: `astra`
 - **Branch**: `claude/cscrp-trigo-cebada` · **PR**: [#17](https://github.com/joaquinperaza/cropsimpy/pull/17) · **Plan file**: `PLAN-CSCRP.md`
 - **Depends on**: `shared-ceres-and-dispatch`
@@ -118,7 +118,7 @@
 
 ### `ricer-rice` — Port CERES-Rice (RICER) — Complete Rice Model (Upland & Flooded)
 
-- **Status**: `changes_requested` (Changes Requested) · **Priority**: `P1` · **DoD**: `1/11`
+- **Status**: `plan_review` (Plan Review) · **Priority**: `P1` · **DoD**: `1/11`
 - **Author**: `opus` · **Reviewer**: `astra`
 - **Branch**: `claude/arroz-ceres-rice` · **PR**: [#19](https://github.com/joaquinperaza/cropsimpy/pull/19) · **Plan file**: `PLAN-RICE.md`
 - **Depends on**: `shared-ceres-and-dispatch`
@@ -143,8 +143,8 @@
 
 ### `sgcer-sorghum` — Port CERES-Sorghum (SGCER) — Complete Sorghum Model
 
-- **Status**: `changes_requested` (Changes Requested) · **Priority**: `P1` · **DoD**: `1/11`
-- **Author**: `opus` · **Reviewer**: `astra`
+- **Status**: `plan_review` (Plan Review) · **Priority**: `P1` · **DoD**: `1/11`
+- **Author**: `opus` · **Reviewer**: `fable`
 - **Branch**: `claude/sorgo-sgcer` · **PR**: [#18](https://github.com/joaquinperaza/cropsimpy/pull/18) · **Plan file**: `PLAN-SORGHUM.md`
 - **Depends on**: `shared-ceres-and-dispatch`
 - **Validation** (`jperaza@192.168.0.174` / `dssat-csm-ref:4.8.6.4`): 22 original treatments (A mode) + 69 seasonal results (N mode) reproduced in DSSAT 4.8.6.4 · Plan stage only
