@@ -6,6 +6,10 @@ each with its own header line. That of the CERES models (MZCER) is a series of s
 (``*PHOTOSYNTHESIS PARAMETERS``), each with one coefficient per line: its name and its value
 or values. In CROPGRO, fixed-width rows within each section supply the coefficients.
 
+The cultivar and ecotype tables of CROPGRO, and of the models whose layout
+`cropsimpy.io.genotype_table` declares (CERES-Sorghum, CERES-Rice, NWheat, IXIM), are decoded
+by column position, as their Fortran ``READ`` does; the others by the codes of their header.
+
 The files may have an ``!*EVAPOTRANSPIRATION`` section:
 three lines of two numbers each, which ``PLANT`` reads for the soil-plant-atmosphere module.
 

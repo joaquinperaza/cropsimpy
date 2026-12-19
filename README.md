@@ -288,7 +288,11 @@ weather.to_wth("UFGA8201.WTH")  # legacy format
 | FileA, FileT (observed)  | list of dictionaries             | yes  | no   | no           |
 
 The `.SPE` reader handles the layouts of the CROPSIM family of models (`CSCER`, `CSCRP`),
-CERES-Maize and CROPGRO soybean and canola.
+CERES-Maize and CROPGRO soybean and canola. The `.CUL` and `.ECO` readers take the cells of
+CROPGRO by column position, as DSSAT-CSM does, and so the tables of the models that are not
+ported yet (CERES-Sorghum, CERES-Rice, NWheat and IXIM: `cropsimpy.io.genotype_table`), whose
+optional cells may be blank; the Cultivar Editor of the IDE opens and saves them with the
+same code.
 
 ## Package layout
 

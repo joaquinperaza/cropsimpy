@@ -562,6 +562,7 @@ the last three were added for the methods of evapotranspiration. They are not th
 wheat, barley or maize experiment of DSSAT: experiments were moved to their year (see below).
 | `MZCER048.CUL`, `.ECO`, `.SPE`   | `dssat-csm-os/Data/Genotype`                               |
 | `WHAPS048.CUL`, `.ECO`; `WHCRP048.CUL`, `.ECO` | `dssat-csm-os/Data/Genotype`, unchanged: the cultivar and ecotype files of the two other wheat models of DSSAT-CSM (NWheat and CROPSIM), which are not ported. They hold the cultivar `IB0488` of the CERES file with other coefficients: `tests/test_model_dispatch.py` looks up the genotype of a run by its model |
+| `SGCER048.CUL`, `.ECO`; `RICER048.CUL`; `MZIXM048.CUL`, `.ECO`; `BACRP048.CUL`, `.ECO` | `dssat-csm-os/Data/Genotype`, unchanged: the cultivar and ecotype files of CERES-Sorghum, CERES-Rice (which has no ecotype file), IXIM and CROPSIM barley, none of them ported. No model reads them: with the wheat files of the line above, the tests open every entry and write the tables back byte for byte (see "Genotype tables read by position") |
 
 The DSSAT data repository does not state a license. Check with the DSSAT Foundation before
 redistributing these files.
@@ -3461,6 +3462,41 @@ shows two statements that differ: the nitrogen lost with the senesced roots is d
 takes that factor as an argument (1.0 by default); the test checks that 10.0 changes the
 nitrogen of tops and roots by nine tenths of the loss and nothing else. The sorghum model
 itself is not ported: its runs will validate the value.
+
+## Genotype tables read by position (`tests/test_genotype_tables.py`, `website/test_inputs.py`)
+
+DSSAT-CSM reads the cultivar and ecotype files by column position, each model with the
+`FORMAT` of its own `READ`, and some of the shipped files leave cells blank at the end of a
+row because the model has a default for them. `cropsimpy.io.genotype_table` declares the layout
+of the models to come (`MODEL_COLUMNS`), and the SDK readers (`Cultivar.from_cul`,
+`Ecotype.from_eco`) and the editors of the IDE (`website/runtime/webrun_inputs.py`) decode
+them with the same code. The files in `inputs/` are those of `dssat-csm-os/Data/Genotype`,
+unchanged, with their CRLF line ends.
+
+| File | `READ` and format | Cells that may be blank |
+| ---- | ----------------- | ----------------------- |
+| `SGCER048.CUL` (57 entries) | `IPVAR`, format 800, `21F6.0` from column 37 | `PBASE` and `PSAT`, together. `IPVAR` turns each one below 0.01 into -99, and `SG_CERES` and `SG_PHENOL` use the second photoperiod method only if both are positive: a row with only one is refused, by the SDK and by the editors. No entry of the file gives them |
+| `SGCER048.ECO` (3) | `SG_CERES`, `10(1X,F5.0)` from column 25 | none |
+| `RICER048.CUL` (57) | `IPVAR`, format 800 | none. CERES-Rice has no `.ECO`: its cultivars name ecotypes (`IB0001`) that no file defines (`MODELS_WITHOUT_ECOTYPE` of `cropsimpy.crops.codes`) |
+| `WHAPS048.CUL` (17) | `IPVAR`, format 850, `9F6.0` | none. The header names `P1` the cell that `IPVAR` reads into `P2` |
+| `WHAPS048.ECO` (11) | `WH_PHENOL`, `49(F6.0)` from column 25, then `TSEN` from columns 321 to 325 (`F5.0`) and `CDAY` from 327 to 331 (`I5`) | `TSEN` and `CDAY`, each on its own: each has its default (6.0 and 15) when its five columns are blank. Two entries of the file give both |
+| `MZIXM048.CUL` (134) | `IPVAR`, format 800 | `AX` and `ALL`, each on its own: `IPVAR` computes `AX` from the leaf number when it is zero, and `LX` (the column `ALL`) from `AX` when it is zero. 117 entries leave both blank |
+| `MZIXM048.ECO` (4) | `MZ_IX_PHENOL`, `9(1X,F5.1),2(1X,F5.2)` from column 25 | none. The header also lists `TSEN` and `CDAY`, which no `READ` takes: the model reads them from columns 80 to 84 and 86 to 90, the cells of `PSTM` and `PEAR` (see the IXIM plan). The reader gives the eleven cells of the format and leaves what follows them untouched |
+| `WHCRP048.CUL`, `.ECO`, `BACRP048.CUL`, `.ECO` | CROPSIM reads them by the codes of their header (`Utilities/CSREADS.for`) | not declared: they are read as the CERES wheat and barley files are |
+
+A blank optional cell is left out by the SDK (the model takes its default) and is an empty
+field in the editors, which write it back blank: every file above comes back byte for byte
+when nothing is edited. A blank compulsory cell is the zero that the Fortran `READ` gives for
+the SDK, and an error for an editor. Cells of `F5.1` and `F5.2` keep their decimal point when
+they are written: without it Fortran would take their last digits as decimals. The model of a
+file is told by its name (`SGCER048.CUL`), then by its title (`*SORGHUM CULTIVAR
+COEFFICIENTS: SGCER048 MODEL`), then by a header that lists exactly the codes of a layout.
+
+Before and after this change the reader was run on the 113 `.CUL` and `.ECO` files of
+`Data/Genotype`: the SDK gives the same record for each of their 1413 entries, and the
+editors the same table for 109 files; the other four (`SGCER048.CUL`, `WHAPS048.ECO`,
+`MZIXM048.CUL`, `MZIXM048.ECO`) could not be opened before ("Expected 13 separate coefficients
+on line 43", "Check TSEN on line 59") and open now.
 
 ## Regenerating
 
