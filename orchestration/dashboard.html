@@ -450,8 +450,8 @@
         "docker_image": "dssat-csm-ref:4.8.6.4",
         "executable": "/opt/dssat/dscsm048"
       },
-      "updated_at": "2026-12-18T18:55:00-03:00",
-      "updated_by": "antigravity"
+      "updated_at": "2026-12-20T22:46:42+00:00",
+      "updated_by": "fable"
     },
     "models": {
       "astra": {
@@ -496,13 +496,13 @@
           "SG",
           "RI"
         ],
-        "status": "backlog",
+        "status": "pr_open",
         "priority": "P0",
-        "author_model": null,
-        "reviewer_model": null,
-        "branch": null,
-        "pr_number": null,
-        "pr_url": null,
+        "author_model": "fable",
+        "reviewer_model": "astra",
+        "branch": "claude/shared-ceres-dispatch",
+        "pr_number": 20,
+        "pr_url": "https://github.com/joaquinperaza/cropsimpy/pull/20",
         "plan_file": null,
         "depends_on": [],
         "overlaps_with": [
@@ -524,25 +524,25 @@
         ],
         "summary": "Land ONE coordinated prerequisite PR before parallel crop ports modify shared code: pick one layout for shared CERES routines (resolving PR #18 crops/ceres/ vs PR #19 crops/ceres.py collision), extract _opgrow/_opnit/_hres_ceres/nuptak/SLigCeres without changing maize digits, add explicit model argument & MODELN fallback warning in crop_model, unify strict positional genotype reader, and disambiguate Cultivar Editor selectors (e.g., P2R collision: TCLDP/TCLDF for rice vs PANTH for sorghum; optional ecotype tab).",
         "scope_checklist": {
-          "fortran_routines_complete": false,
-          "all_treatments_and_options": false,
-          "all_outputs_and_variables": false,
+          "fortran_routines_complete": true,
+          "all_treatments_and_options": true,
+          "all_outputs_and_variables": true,
           "nutrients_roots_emissions": true,
           "pests_and_diseases": true,
           "run_modes_and_sessions": true,
-          "native_and_portable_parity": false,
+          "native_and_portable_parity": true,
           "stock_crash_regressions": true,
-          "no_loosened_tolerances": false,
-          "docs_ide_cropy_checked": false,
+          "no_loosened_tolerances": true,
+          "docs_ide_cropy_checked": true,
           "plan_file_removed": true
         },
         "validation": {
           "ssh_host": "jperaza@192.168.0.174",
           "docker_image": "dssat-csm-ref:4.8.6.4",
-          "treatments_verified": "0 (prerequisite refactor — must preserve all existing MZCER/CSCER/CRGRO tests)",
-          "fields_checked": "Zero regression across existing suite",
-          "last_validated_at": null,
-          "notes": "Blocks code movement in #15–#19. Keep PR small and strictly behavior-preserving for existing crops."
+          "treatments_verified": "3850 tests on each engine (main: 3805); 135 maize + 47 wheat/barley/soybean runs identical to main (author); 43 more runs of WH, BA, MZ, SB, PN, TM, CO, SU identical to main on both engines (independent check)",
+          "fields_checked": "Every value of every result compared with main (70.1 M characters per engine in the independent check); DSSAT 4.8.6.4 runs for MODELN dispatch and the SENLIG note",
+          "last_validated_at": "2026-12-19T00:30:00-03:00",
+          "notes": "Behaviour-preserving for MZCER/CSCER/CRGRO. Layout: cropsimpy.crops.ceres.{output,residues,lignin,nitrogen,potassium}; registry in cropsimpy.crops.codes; Plant.ceres."
         },
         "reviews": [],
         "activity": [
@@ -551,6 +551,18 @@
             "model": "antigravity",
             "event": "created",
             "note": "Seeded from cross-branch overlap findings in PR #15, #16, #17, #18, and #19."
+          },
+          {
+            "at": "2026-12-19T00:24:15+00:00",
+            "model": "fable",
+            "event": "claimed",
+            "note": "Fable claims the shared prerequisite for PRs #15-#19: one CERES layout, explicit model dispatch with MODELN warning, shared positional genotype reader, unambiguous Cultivar Editor selectors."
+          },
+          {
+            "at": "2026-12-20T22:46:42+00:00",
+            "model": "fable",
+            "event": "status_changed",
+            "note": "in_progress -> pr_open: Opened PR #20 for astra review"
           }
         ]
       },
