@@ -33,7 +33,7 @@ const TOPICS = {
   plots: "Plots over the season",
   data: "Your own data",
 };
-const CROPS = { all: "All crops", wheat: "Wheat", barley: "Barley", maize: "Maize", soybean: "Soybean", canola: "Canola" };
+const CROPS = { all: "All crops", wheat: "Wheat", barley: "Barley", maize: "Maize", soybean: "Soybean", canola: "Canola", rice: "Rice", sorghum: "Sorghum" };
 const IMAGE_TYPES = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml" };
 const BINARY_EXTENSIONS = new Set(["zip", "xlsx", "xls", "pdf", "whl", "gz", "parquet", "pkl", "npy", "npz"]);
 

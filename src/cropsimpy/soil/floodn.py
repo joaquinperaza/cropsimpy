@@ -59,6 +59,28 @@ class FChem:
         self.kill = 0  # Days the activity of the algae has fallen
         self.fldh3c = 0.0  # Ammonia of the flood water, mg/l
         self.hef = 0.0  # Evaporation of the hour, mm
+        # What the daily output shows
+        self.fldh4c = 0.0  # Ammonium and nitrate of the flood water, mg/l
+        self.fldn3c = 0.0
+        self.fuhydr = 0.0  # Urea hydrolysed in the last step, kg N/ha
+        self.amloss = 0.0  # Ammonia lost today, kg N/ha
+        self.oxrntrf = 0.0  # Nitrified in the oxidized layer today, kg N/ha
+
+    def keep(self, old: "FChem") -> None:
+        """Copy FCHEM's saved locals that SEASINIT leaves untouched.
+
+        Until FCHEM next runs its RATE phase, OPFLOODN prints the last flooded
+        day's concentrations and rates, even across treatments. These are
+        distinct from the nitrogen pools FLOOD_CHEM resets for each season.
+        """
+        self.kill = old.kill
+        self.hef = old.hef
+        self.fldh3c = old.fldh3c
+        self.fldh4c = old.fldh4c
+        self.fldn3c = old.fldn3c
+        self.fuhydr = old.fuhydr
+        self.amloss = old.amloss
+        self.oxrntrf = old.oxrntrf
 
     def seasinit(self) -> None:
         self.fpi = 0.5
@@ -66,12 +88,6 @@ class FChem:
         self.algact = r32(0.1)  # Activity of the algae, 0-1
         self.fti = 1.0  # Temperature index, 0-1
         self.fph = 7.0  # pH of the flood water
-        # What the daily output shows
-        self.fldh4c = 0.0  # Ammonium and nitrate of the flood water, mg/l
-        self.fldn3c = 0.0
-        self.fuhydr = 0.0  # Urea hydrolysed in the last step, kg N/ha
-        self.amloss = 0.0  # Ammonia lost today, kg N/ha
-        self.oxrntrf = 0.0  # Nitrified in the oxidized layer today, kg N/ha
 
     @soil_kernel
     def rate(self, chem: "FloodChem", floodwat: FloodWat, soil: "FloodSoil") -> None:

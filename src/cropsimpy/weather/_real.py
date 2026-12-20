@@ -452,9 +452,9 @@ def calc_tdew_real(tmin: float, rhum: float) -> float:
     tmin = single(tmin)
     es = single(a * exp_real(single(single(b * tmin) / single(tmin + c))))
     ea = single(single(single(rhum) / 100.0) * es)
-    ln_ea = logf(ea)
-    ln_a = logf(a)
-    return single(single(single(c * ln_ea) - single(ln_a * c)) / single(single(ln_a + b) - ln_ea))
+    # HMET.for, CALC_TDEW: round ea/a before LOG, as in DSSAT 4.8.6.4.
+    ratio = logf(single(ea / a))
+    return single(single(c * ratio) / single(b - ratio))
 
 
 def wind_real(windrun: float, windht: float) -> float:

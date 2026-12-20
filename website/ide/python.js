@@ -9,11 +9,15 @@
 
 const WORKER = new URL("../_runtime/worker.js?v=5", import.meta.url);
 const EXPERIMENTS = new Map([
+  ["RI", "DTSP8502.RIX"],
+  ["SG", "ITHY8001.SGX"],
   ["WH", "KSAS8101.WHX"], ["BA", "IEBR8201.BAX"], ["MZ", "UFGA8201.MZX"],
   ["SB", "CLMO8501.SBX"], ["CN", "NOTH1201.CNX"],
 ]);
 
 const GENOTYPES = new Map([
+  ["RI", "RICER048"],
+  ["SG", "SGCER048"],
   ["WH", "WHCER048"], ["BA", "BACER048"], ["MZ", "MZCER048"],
   ["SB", "SBGRO048"], ["CN", "CNGRO048"],
 ]);

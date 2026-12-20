@@ -204,11 +204,11 @@ class SoilNi:
         # SoilNi_init: yesterday's temperature factor of the nitrification, and the initial
         # ammonium and nitrate of each layer.
         for layer in range(1, nlayr + 1):
-            temperature = st[layer] if r32(layer) < len(st) and (not carry) else 0.0
+            temperature = r32(st[layer]) if layer < len(st) and not carry else 0.0
+            # SoilNi_init.for multiplies left to right. Rounding the first product
+            # affects the lag of nitrification on the next day in fields with bunds.
             self.tfnity[layer] = (
-                0.0
-                if r32(temperature) < 5.0
-                else r32(r32(0.0009766) * precision.power(temperature, 2))
+                0.0 if temperature < 5.0 else r32(r32(r32(0.0009766) * temperature) * temperature)
             )
         for layer in range(1, nlayr + 1):
             if carry:

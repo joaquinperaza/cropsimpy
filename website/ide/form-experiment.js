@@ -2,7 +2,7 @@
 // using it. "Make a copy" assigns a new level only to the selected treatment.
 import { button, check, choice, date, el, frac, more, nav, note, num, pct, row, section, text } from "./form-controls.js";
 
-const cropCodes = [["WH", "Wheat"], ["BA", "Barley"], ["MZ", "Maize"], ["SB", "Soybean"], ["CN", "Canola"]];
+const cropCodes = [["WH", "Wheat"], ["BA", "Barley"], ["MZ", "Maize"], ["SB", "Soybean"], ["CN", "Canola"], ["RI", "Rice"], ["SG", "Sorghum"]];
 const operations = [
   ["IR001", "Irrigation"], ["IR002", "Irrigation"], ["IR003", "Irrigation"], ["IR004", "Irrigation"],
   ["IR005", "Drip"], ["IR006", "Flood depth"], ["IR007", "Water table depth"], ["IR009", "Bund height"],

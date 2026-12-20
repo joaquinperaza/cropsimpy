@@ -34,6 +34,7 @@ from datetime import datetime
 
 from cropsimpy.core.dates import from_yrdoy, yr_doy
 from cropsimpy.core.fortran import a_fmt, f_fmt, fit, i_fmt, nint, single
+from cropsimpy.core.precision import crop_real
 from cropsimpy.crops.codes import CROP_NAMES
 from cropsimpy.io.sol import texture_field
 
@@ -235,13 +236,18 @@ def input_soil(soil, mesol: str, iswwat: str, iswnit: str, initial, analysis, sl
                 ll[j] = dul[j] - 0.01
     depths = model_depths(profile, mesol)
     nlayr = len(depths)
-    ll = lmatch(profile, ll, depths)
-    dul = lmatch(profile, dul, depths)
-    sat = lmatch(profile, sat, depths)
-    shf = lmatch(profile, column("srgf"), depths)
-    bd = lmatch(profile, column("sbdm"), depths)
-    oc = lmatch(profile, column("sloc"), depths)
-    ph = lmatch(profile, column("slhw"), depths)
+
+    def match_profile(values: list[float]) -> list[float]:
+        # As in SOILDYN, the weighted sums go through REAL before the report rounds them.
+        return lmatch(profile, values, depths, real=crop_real())
+
+    ll = match_profile(ll)
+    dul = match_profile(dul)
+    sat = match_profile(sat)
+    shf = match_profile(column("srgf"))
+    bd = match_profile(column("sbdm"))
+    oc = match_profile(column("sloc"))
+    ph = match_profile(column("slhw"))
 
     # IPSLIN
     swinit = [MISSING] * nlayr
@@ -659,6 +665,31 @@ def _opsoil(inputs: HeaderInputs) -> list[str]:
         lines.append(
             f" G2     :{f_fmt(c['G2'], 7, 2)}  G3     :{f_fmt(c['G3'], 7, 3)}"
             f"  PHINT  :{f_fmt(c['PHINT'], 7, 3)}"
+        )
+    elif model == "SGCER":
+        # OPHEAD formats 902, 1002 and 1010 use the original cultivar, before
+        # OPTEMPY2K rounds G2 and the other values passed to SG_CERES.
+        lines.append(
+            f" P1     :{f_fmt(c['P1'], 5, 1)}  P2O    :{f_fmt(c['P2O'], 5, 2)}"
+            f"  P2R    :{f_fmt(c['P2R'], 6, 1)}  P5     :{f_fmt(c['P5'], 6, 2)}"
+        )
+        lines.append(
+            f" G1     :{f_fmt(c['G1'], 5, 1)}  G2     :{f_fmt(c['G2'], 5, 2)}"
+            f"  PHINT  :{f_fmt(c['PHINT'], 6, 2)}  P3     :{f_fmt(c['P3'], 6, 1)}"
+            f"  P4    :{f_fmt(c['P4'], 6, 1)}"
+        )
+        if c.get("PBASE", 0.0) > single(0.01) and c.get("PSAT", 0.0) > single(0.01):
+            lines.append(f" PBASE  :{f_fmt(c['PBASE'], 6, 2)}  PSAT   :{f_fmt(c['PSAT'], 6, 2)}")
+    elif model == "RICER":
+        # OPHEAD formats 906 and 1006
+        lines.append(
+            f" P1     :{f_fmt(c['P1'], 6, 1)}  P2R    :{f_fmt(c['P2R'], 6, 1)}"
+            f"  P5     :{f_fmt(c['P5'], 6, 1)}  P2O    :{f_fmt(c['P2O'], 6, 1)}"
+        )
+        lines.append(
+            f" G1     :{f_fmt(c['G1'], 6, 1)}  G2     :{f_fmt(c['G2'], 6, 4)}"
+            f"  G3     :{f_fmt(c['G3'], 6, 2)}  THOT   :{f_fmt(c['THOT'], 6, 1)}"
+            f"  TCLDP  :{f_fmt(c['TCLDP'], 6, 1)}  TCLDF  :{f_fmt(c['TCLDF'], 6, 1)}"
         )
     elif model == "CRGRO" and inputs.crop != "FA":
         # OPHEAD: format 851 (SDPDVR with two decimals) for the grain legumes, 852 (one

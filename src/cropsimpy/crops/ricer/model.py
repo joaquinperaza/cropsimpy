@@ -1,0 +1,130 @@
+"""CERES-Rice daily driver.
+
+Fortran source: Plant/CERES-Rice/RICE.for. Roots grow with yesterday's thermal
+time and root allocation, before phenology and above-ground growth advance.
+"""
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from functools import partial
+
+from cropsimpy.core.fortran import NL, one_based
+from cropsimpy.core.fortran import single as r
+from cropsimpy.crops.ceres.environment import Environment as CeresEnvironment
+from cropsimpy.crops.ceres.environment import SoilLayers
+from cropsimpy.crops.ceres.lignin import SenLig, senlig_ceres
+from cropsimpy.crops.plantp import PCeres, RootSoilVol
+from cropsimpy.crops.ricer.development import DevelopmentDay, develop, water_stress
+from cropsimpy.crops.ricer.grosub import grosub, grosub_seasinit
+from cropsimpy.crops.ricer.init import Inputs, initialize
+from cropsimpy.crops.ricer.output import RiceOutputs
+from cropsimpy.crops.ricer.roots import rootgr, rootgr_seasinit
+from cropsimpy.soil.floodn import FloodN
+
+
+@dataclass
+class Environment(CeresEnvironment):
+    """Today's CERES inputs and the flood-water state shared with the soil."""
+
+    st: Sequence[float] = ()  # Soil temperatures (°C), top layer first
+    flood: float = 0.0  # Flood depth (mm)
+    bunded: bool = False
+    floodn: FloodN | None = None  # Mutated in place by the crop and soil
+
+
+class Ricer(RiceOutputs):
+    """CERES-Rice, from sowing or transplanting to harvest."""
+
+    def __init__(self, inputs: Inputs, soil: SoilLayers) -> None:
+        self.state = s = initialize(inputs)
+        self.pest = None
+        s.nlayr = len(soil.dlayr)
+        self.update_soil(soil)
+        # The stock RICER switches disable plant P and K. HRes_Ceres still
+        # reads the plant P concentrations at the end of the season.
+        s.pceres = PCeres(RootSoilVol(), inputs.species)
+        memory = inputs.senlig if inputs.senlig is not None else SenLig()
+        s.senlig = partial(senlig_ceres, memory, s.crop, inputs.species.coefficients)
+        lignin = s.senlig("PLIGLF", "PLIGRT")
+        s.pliglf = lignin["PLIGLF"]
+        s.pligrt = lignin["PLIGRT"]
+        rootgr_seasinit(s)
+        grosub_seasinit(s)
+        self.start_outputs()
+
+    def carry_over(self, old: "Ricer", season: bool = False) -> None:
+        """Keep the saved variables that RICE does not reset at SEASINIT.
+
+        For a multi-year treatment RI_ROOTGR starts every season with the
+        original layer thicknesses and maximum depth. When the driver builds
+        the next crop the soil still has the previous season's puddling and
+        compaction. Its new daily properties reach the crop in update_soil.
+        """
+        s = self.state
+        previous = old.state
+        if season:
+            s.root_dlayr = previous.root_dlayr.copy()
+            s.depmax = previous.depmax
+        s.p3 = previous.p3
+        s.p4 = previous.p4
+        s.isdate = previous.isdate
+        s.root_l1 = previous.root_l1
+        s.till_b = previous.till_b
+        s.ti = previous.ti
+
+    def update_soil(self, soil: SoilLayers) -> None:
+        """Refresh soil properties after today's change of layer thickness or density."""
+        s = self.state
+        s.dlayr = one_based(map(r, soil.dlayr))
+        s.ds = one_based(map(r, soil.ds))
+        s.ll = one_based(map(r, soil.ll))
+        s.dul = one_based(map(r, soil.dul))
+        s.sat = one_based(map(r, soil.sat))
+        s.shf = one_based(map(r, soil.shf))
+        s.kg2ppm = one_based(map(r, soil.kg2ppm))
+
+    def rate(self) -> None:
+        """Clear yesterday's residues after the soil has received them."""
+        s = self.state
+        s.senesce_reswt = [0.0] * (NL + 1)
+        s.senesce_reslig = [0.0] * (NL + 1)
+        s.senesce_rese = [0.0] * (NL + 1)
+        s.senesce_resp = [0.0] * (NL + 1)
+
+    def integrate(self, env: Environment) -> None:
+        """Advance roots, phenology and biomass once (RICE, INTEGR)."""
+        s = self.state
+        s.yrdoy, s.das, s.yrend = env.yrdoy, env.das, env.yrend
+        s.srad, s.tmax, s.tmin = r(env.srad), r(env.tmax), r(env.tmin)
+        s.co2, s.ozon7 = r(env.co2), r(env.ozon7)
+        s.sw = one_based(map(r, env.sw))
+        s.st = one_based(map(r, env.st))
+        s.nh4 = one_based(map(r, env.nh4))
+        s.no3 = one_based(map(r, env.no3))
+        s.flood = r(env.flood)
+        if env.floodn is not None:
+            s.floodn = env.floodn
+        s.unh4 = [0.0] * (NL + 1)
+        s.uno3 = [0.0] * (NL + 1)
+        s.puptake = [0.0] * (NL + 1)
+        s.kuptake = [0.0] * (NL + 1)
+
+        day = DevelopmentDay(
+            s.yrdoy, s.tmax, s.tmin, s.srad, r(env.dayl), r(env.twilen),
+            s.leafno, s.biomas, s.lai, s.tilno, s.tgrogrn, s.agefac, s.nstres,
+            r(env.eop), r(env.trwup), s.flood, env.bunded,
+        )  # fmt: skip
+        if s.iswwat == "Y":
+            water_stress(s, day)
+            rootgr(s)
+        develop(s, day, dlayr=s.dlayr, sw=s.sw, ll=s.ll)
+        grosub(s)
+        s.floodn.ndat = s.ndat
+        s.xlai = s.lai
+        s.topwt = r(s.biomas * s.plants)
+        s.yield_ = s.dyield
+
+    @property
+    def mature(self) -> bool:
+        """True once the crop has matured or failed."""
+        return self.state.mdate > 0

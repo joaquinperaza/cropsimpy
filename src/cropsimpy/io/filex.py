@@ -268,6 +268,10 @@ def _cells(line: str, columns: list[tuple[str, int | None]], treatment: bool) ->
             cells[name] = line[end - 1 : end].strip()
         start = max(start, end or 0)
     if "sdate" in cells:
+        # FORMAT 55 ends in 1X,A25,1X,A8. Leading spaces in CRMODEL are significant
+        # to MODEL_NAME. A right-aligned five-letter code does not pass ValidModel.
+        if "smodel" in cells:
+            cells["smodel"] = line[71:79].rstrip()
         # The line GENERAL: IPSIM reads its numbers in the fields of its FORMAT 55
         # (I3,11X,2(1X,I5),5X,A1,1X,I5,1X,I5), where a blank is no digit (BLANK = 'NULL'). A
         # number one column to the left of its field is read without its first digit, as
@@ -307,6 +311,15 @@ def _add(experiment: Experiment, section: str, cells: dict[str, str]) -> None:
             # Summary.OUT (cropsimpy.crops.summary.SiteData). Not a field: not in the JSON.
             texts = {name: cells[name] for name in ("xcrd", "ycrd", "elev") if name in cells}
             record.__dict__.setdefault("_text", {}).update(texts)
+            if "slas" in cells:
+                # IPFLD reads the second line of a field with its FORMAT 80, which ends with
+                # the field history (1X,A5,I6): on a line without those columns, or with
+                # blanks in them, the code is blank and the duration zero years, not missing
+                # (SAUR9001.BRX). CENTURY then looks for a blank history and says so.
+                if not cells.get("flhst"):
+                    record.flhst = ""
+                if not cells.get("fhdur"):
+                    record.fhdur = 0
 
 
 def _add_general(experiment: Experiment, line: str, columns: list[tuple[str, int | None]]) -> None:

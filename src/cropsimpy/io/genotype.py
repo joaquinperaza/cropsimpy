@@ -6,6 +6,10 @@ each with its own header line. That of the CERES models (MZCER) is a series of s
 (``*PHOTOSYNTHESIS PARAMETERS``), each with one coefficient per line: its name and its value
 or values. In CROPGRO, fixed-width rows within each section supply the coefficients.
 
+The cultivar and ecotype tables of CROPGRO, and of the models whose layout
+`cropsimpy.io.genotype_table` declares (CERES-Sorghum, CERES-Rice, NWheat, IXIM), are decoded
+by column position, as their Fortran ``READ`` does; the others by the codes of their header.
+
 The files may have an ``!*EVAPOTRANSPIRATION`` section:
 three lines of two numbers each, which ``PLANT`` reads for the soil-plant-atmosphere module.
 
@@ -88,7 +92,8 @@ def read_eco(path: str | PathLike[str], ecotype_id: str) -> Ecotype:
 def read_spe(path: str | PathLike[str]) -> Species:
     """Read a species file, including the growth and phenology tables of CROPGRO.
 
-    A file with header lines (``@``) has the CSCER/CSCRP layout. When a code heads more than
+    CERES-Rice reads coefficient codes from columns 10 to 13.
+    Other files with header lines (``@``) have the CSCER/CSCRP layout. When a code heads more than
     one table, the first table is the one that counts, as in ``SPREADR``.
 
     A CROPGRO file has positional tables for plant composition and growth responses.
@@ -104,6 +109,10 @@ def read_spe(path: str | PathLike[str]) -> Species:
     if _is_cropgro(path, lines):
         # The file name is the species (SBGRO048).
         species = _read_spe_cropgro(lines, Path(path).stem.upper())
+    elif any(
+        line.upper().startswith("*RICE SPECIES") or line.startswith("RI OPT") for line in lines
+    ):
+        species = _read_spe_rice(lines)
     elif not any(line.startswith("@") for line in lines):
         species = _read_spe_ceres(lines)
     else:
@@ -111,6 +120,32 @@ def read_spe(path: str | PathLike[str]) -> Species:
     for code, value in _read_spe_evap(lines).items():
         species.coefficients.setdefault(code, [value])
     return species
+
+
+def _read_spe_rice(lines: list[str]) -> Species:
+    """Read the acronym and value fields of Plant/CERES-Rice/RI_Ipcrop.for."""
+    # PHIN is recognized but ignored by RI_IPCROP. PHINT comes from the cultivar.
+    codes = ("SHME", "SHFC", "CO2X", "CO2Y", "RWEP", "PORM", "RWMX", "RLWR")
+    values: dict[str, list[float]] = {}
+    for number, row in enumerate(lines, 1):
+        code = row[9:13]
+        if code not in codes:
+            continue
+        try:
+            if code == "SHME":  # I5
+                values[code] = [float(int(row[15:20].replace(" ", "") or "0"))]
+            else:
+                count = 10 if code in ("CO2X", "CO2Y") else 1
+                decimals = 0 if code in ("SHFC", "CO2X") else 2
+                values[code] = [
+                    _real(row[i : i + 5], decimals) for i in range(15, 15 + count * 5, 5)
+                ]
+        except ValueError as exc:
+            raise ValueError(f"invalid {code} on line {number} of rice species file") from exc
+    missing = [key for key in codes if key not in values]
+    if missing:
+        raise ValueError(f"missing rice species coefficients: {', '.join(missing)}")
+    return Species(name="RICER048", coefficients=values)
 
 
 def _read_spe_cropgro(lines: list[str], species_name: str) -> Species:
@@ -348,8 +383,14 @@ def _read_spe_ceres(lines: list[str]) -> Species:
     name = ""
     coefficients: dict[str, list[float]] = {}
     first = True
+    # SLigCeres.for uses FIND('*PLANT') once, then reads (2X,A6,F8.0) up to
+    # the next section. Each successful positive assignment replaces the last.
+    lignin = {"PLIGLF", "PLIGST", "PLIGRT", "PLIGSH", "PLIGSD"}
+    composition = found = False
     for line in lines:
         if line.startswith("*"):
+            composition = not found and line.startswith("*PLANT")
+            found = found or composition
             if first:
                 name = line[1:].split(":", 1)[-1].strip()
                 first = False
@@ -357,7 +398,15 @@ def _read_spe_ceres(lines: list[str]) -> Species:
             tokens = _without_comment(line).split()
             if not tokens or _numbers(tokens[:1]):
                 continue  # A line without a name: a table of the phosphorus section.
-            coefficients.setdefault(tokens[0], _numbers(tokens[1:]))
+            if composition and line[2:8] in lignin:
+                try:
+                    value = _real(line[8:16], 0)
+                except ValueError:
+                    continue
+                if value > 0.0:
+                    coefficients[line[2:8]] = [value]
+            elif tokens[0] not in lignin:
+                coefficients.setdefault(tokens[0], _numbers(tokens[1:]))
     coefficients.update(_read_spe_phosphorus(lines))
     return Species(name=name, coefficients=coefficients)
 

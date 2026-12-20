@@ -4,9 +4,8 @@ Bunds, puddling, percolation, flood irrigation to a depth and constant flood dep
 water balance with its runoff over the bunds, the nitrogen of the flood water (fertilizer
 applied into it, its algae, ammonia lost, N lost with the water over the bunds) and the
 nitrogen switches that act on it (``NSWIT`` 7 and 10), with the methane that a flooded or a
-wet soil emits and the daily greenhouse gas report. DSSAT's experiments with flooded fields are
-rice, which cropsimpy does not simulate yet: the reference runs are variants of the wheat,
-barley and maize experiments. DSSAT-CSM ran each of them, and every day and every column of the
+wet soil emits and the daily greenhouse gas report. The reference runs here are variants of
+the wheat, barley and maize experiments. DSSAT-CSM ran each of them, and every day and column of the
 daily output files that the folder keeps is compared at the precision DSSAT printed, with the
 management events and the end-of-season results. See the section "Flooded fields and methane"
 of ``tests/data/README.md``.
@@ -26,8 +25,12 @@ from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
 from cropsimpy.io.filex import read_filex
 from cropsimpy.io.out import read_mgmtevent, read_out_text
 from cropsimpy.management.experiment import Experiment
+from cropsimpy.management.flood import FloodWat
+from cropsimpy.soil.floodn import FloodChem
 from cropsimpy.soil.methane import Methane
+from cropsimpy.soil.oxlayer import OxLayer
 from cropsimpy.soil.soil import Soil
+from cropsimpy.soil.soildyn import SoilProp
 from cropsimpy.weather.weather import Weather
 
 # Daily output files of DSSAT and the lists of records that cropsimpy gives for them
@@ -411,3 +414,28 @@ def test_the_first_run_of_a_session_starts_with_some_buffer():
     later = simulate(**arguments(run), run=2).summary["CH4EM"]
     assert first == pytest.approx(float(read_summary(run.path / "Summary.OUT")["CH4EM"]), abs=0.5)
     assert later != first
+
+
+@pytest.mark.parametrize("new_treatment", [False, True])
+def test_flood_chemistry_keeps_diagnostics_but_resets_pools(new_treatment):
+    # The first rows of DTSP8502 T3 and PULU0001 T2 show the preceding
+    # treatment's FL3N and OXRN respectively, until FCHEM next runs RATE.
+    soil = SoilProp()
+    old = FloodChem(OxLayer(), nswitch=1)
+    old.seasinit(soil, nbund=1)
+    old.fchem.fldn3c = 2.97
+    old.fchem.oxrntrf = 0.002
+    old.fchem.fph = 7.7
+    old.floodn.fldn3c = 3.0
+    old.floodn.fldn3 = 1.5
+    if new_treatment:
+        chem = FloodChem(OxLayer(), nswitch=1)
+        chem.fchem.keep(old.fchem)
+    else:
+        chem = old
+    chem.seasinit(soil, nbund=1)
+    row = chem.daily_output(FloodWat())
+    assert (row["FL3N"], row["OXRN"], row["FLPH"]) == (2.97, 0.002, 7.0)
+    assert chem.floodn.fldn3 == chem.floodn.fldn3c == 0.0
+    fresh = FloodChem(OxLayer(), nswitch=1)
+    assert fresh.fchem.fldn3c == fresh.fchem.oxrntrf == 0.0

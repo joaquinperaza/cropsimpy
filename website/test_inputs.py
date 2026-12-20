@@ -316,6 +316,10 @@ class TestCultivars(unittest.TestCase):
                             coefficients=rows[source]["coefficients"].copy())
                 key = parsed["data"]["codes"][-1]
                 copy["coefficients"][key] = 3.25 if copy["coefficients"][key] == 2.75 else 2.75
+                # Cells that the model uses in pairs (PBASE and PSAT of sorghum) go together.
+                for pair in parsed["data"]["pairs"]:
+                    if key in pair:
+                        copy["coefficients"].update(dict.fromkeys(pair, copy["coefficients"][key]))
                 rows.append(copy)
                 out = Path(tmp) / path.name
                 out.write_bytes(edit(save)["text"].encode("latin-1"))
@@ -424,6 +428,155 @@ class TestCultivars(unittest.TestCase):
                         read = Cultivar.from_cul if name.endswith("CUL") else Ecotype.from_eco
                         self.assertEqual(read(path, row["id"]).coefficients[key], value)
 
+    def test_tables_read_by_position_round_trip_with_their_blank_optional_cells(self):
+        from cropsimpy.crops.genotype import Cultivar, Ecotype
+
+        # DSSAT's files of models that are not ported: the model of each, and the cells that
+        # may be blank because the model has a default for them.
+        files = {
+            "SGCER048.CUL": ("SGCER", ["PBASE", "PSAT"]), "SGCER048.ECO": ("SGCER", []),
+            "RICER048.CUL": ("RICER", []), "WHAPS048.CUL": ("WHAPS", []),
+            "WHAPS048.ECO": ("WHAPS", ["TSEN", "CDAY"]),
+            "MZIXM048.CUL": ("MZIXM", ["AX", "ALL"]), "MZIXM048.ECO": ("MZIXM", []),
+            "WHCRP048.CUL": ("CSCRP", []), "WHCRP048.ECO": ("CSCRP", []),
+            "BACRP048.CUL": ("CSCRP", []), "BACRP048.ECO": ("CSCRP", []),
+        }
+        for name, (model, optional) in files.items():
+            with self.subTest(file=name), tempfile.TemporaryDirectory() as folder:
+                text = (EXAMPLES / name).read_bytes().decode("latin-1")
+                parsed = self.parse(name, text)
+                data = parsed["data"]
+                self.assertEqual((data["model"], data["optional"]), (model, optional))
+                # Unedited, the file comes back byte for byte: a blank cell stays blank.
+                save = dict(**parsed, action="format", path=name, text=text)
+                self.assertEqual(edit(save)["text"], text)
+                self.assertEqual(edit({**parsed, "action": "new", "text": text})["text"], text)
+                rows = data["records"]
+                blank = [row for row in rows if None in row["coefficients"].values()]
+                self.assertEqual(bool(blank), name in ("SGCER048.CUL", "WHAPS048.ECO", "MZIXM048.CUL"))
+                for row in blank:
+                    missing = {k for k, v in row["coefficients"].items() if v is None}
+                    self.assertLessEqual(missing, set(optional))
+                # A copy with a compulsory cell changed loads with the SDK, blank cells and all.
+                source = next(i for i, row in enumerate(rows)
+                              if row["id"] not in ("999991", "999992", "DFAULT"))
+                key = next(code for code in data["codes"] if code not in optional)
+                copy = dict(rows[source], id="ZZ0177", copyOf=source,
+                            coefficients=dict(rows[source]["coefficients"], **{key: 3.25}))
+                rows.append(copy)
+                saved = edit(save)["text"]
+                self.assertEqual([line for line in saved.splitlines(keepends=True)
+                                  if not line.startswith("ZZ0177")], text.splitlines(keepends=True))
+                out = Path(folder) / name
+                out.write_bytes(saved.encode("latin-1"))
+                read = Cultivar.from_cul if name.endswith("CUL") else Ecotype.from_eco
+                self.assertEqual(read(out, "ZZ0177").coefficients, {
+                    k: v for k, v in copy["coefficients"].items() if v is not None
+                })
+
+    def test_ixim_pear_preserves_the_integer_cday_overlay(self):
+        name = "MZIXM048.ECO"
+        stock = (EXAMPLES / name).read_text()
+        corrected = "\n".join(line[:85].ljust(85) + "   15" if line.startswith("IB000") else line
+                              for line in stock.splitlines()) + "\n"
+        for source in (stock, corrected):
+            with self.subTest(corrected=source == corrected):
+                parsed = self.parse(name, source)
+                row = next(r for r in parsed["data"]["records"] if r["id"] == "IB0001")
+                self.assertEqual(row["coefficients"]["PEAR"], 0.15)
+                row["coefficients"]["TBASE"] = 8.5
+                request = dict(**parsed, action="format", path=name, text=source)
+                saved = edit(request)["text"]
+                per_ear = lambda text: next(r for r in text.splitlines() if r.startswith("IB0001"))[85:90]
+                self.assertEqual(per_ear(saved), per_ear(source))
+                row["coefficients"]["PEAR"] = 0.17
+                with self.assertRaisesRegex(ValueError, "PEAR.*CDAY"):
+                    edit(request)
+
+    def test_optional_cells_can_be_given_cleared_and_checked_as_the_model_reads_them(self):
+        from cropsimpy.crops.genotype import Cultivar, Ecotype
+
+        def edited(name, identifier, **changes):
+            text = (EXAMPLES / name).read_bytes().decode("latin-1")
+            parsed = self.parse(name, text)
+            row = next(r for r in parsed["data"]["records"] if r["id"] == identifier)
+            row["coefficients"].update(changes)
+            return text, edit(dict(**parsed, action="format", path=name, text=text))["text"]
+
+        def line(text, identifier):
+            return next(ln for ln in text.split("\r\n") if ln.startswith(identifier))
+
+        def sdk(name, saved, identifier):
+            with tempfile.TemporaryDirectory() as folder:
+                out = Path(folder) / name
+                out.write_bytes(saved.encode("latin-1"))
+                read = Cultivar.from_cul if name.endswith("CUL") else Ecotype.from_eco
+                return read(out, identifier).coefficients
+
+        # Sorghum: PBASE and PSAT, the two cells of its second photoperiod method, are read independently.
+        text, saved = edited("SGCER048.CUL", "IB0040", PBASE=12.5, PSAT=13.25)
+        self.assertEqual(line(saved, "IB0040"), line(text, "IB0040") + "  12.5 13.25")
+        self.assertEqual(saved.replace("  12.5 13.25", ""), text)
+        values = sdk("SGCER048.CUL", saved, "IB0040")
+        self.assertEqual((values["PBASE"], values["PSAT"], values["G2"]), (12.5, 13.25, 5.954))
+        for one in ({"PBASE": 12.5}, {"PSAT": 13.25}):
+            with self.subTest(only=one):
+                _, partial = edited("SGCER048.CUL", "IB0040", **one)
+                values = sdk("SGCER048.CUL", partial, "IB0040")
+                self.assertEqual({k: values[k] for k in ("PBASE", "PSAT") if k in values}, one)
+        cleared = self.parse("SGCER048.CUL", saved)
+        row = next(r for r in cleared["data"]["records"] if r["id"] == "IB0040")
+        row["coefficients"].update(PBASE=None, PSAT=None)
+        again = edit(dict(**cleared, action="format", path="SGCER048.CUL", text=saved))["text"]
+        self.assertEqual(line(again, "IB0040").rstrip(), line(text, "IB0040"))
+        self.assertNotIn("PBASE", sdk("SGCER048.CUL", again, "IB0040"))
+        # A compulsory cell cannot be emptied.
+        with self.assertRaisesRegex(ValueError, "Check P3 on line 84"):
+            edited("SGCER048.CUL", "IB0040", P3=None)
+
+        # IXIM: AX and ALL are independent, and IPVAR computes the one that is blank.
+        text, saved = edited("MZIXM048.CUL", "PC0001", ALL=840.5)
+        self.assertEqual(line(saved, "PC0001"), line(text, "PC0001") + "       840.5")
+        values = sdk("MZIXM048.CUL", saved, "PC0001")
+        self.assertEqual((values["ALL"], "AX" in values), (840.5, False))
+
+        # The IXIM ecotype: F5.1 cells keep a decimal point (170 would be read as 17.0), and
+        # what stands under TSEN and CDAY, which the model does not read, is left as it is.
+        name = "MZIXM048.ECO"
+        text = (EXAMPLES / name).read_bytes().decode("latin-1")
+        stems = line(text, "IB0002")
+        text = text.replace(stems, stems + "   6.0    15")
+        parsed = self.parse(name, text)
+        self.assertEqual(parsed["data"]["codes"][-2:], ["PSTM", "PEAR"])
+        row = next(r for r in parsed["data"]["records"] if r["id"] == "IB0002")
+        row["coefficients"].update(DSGFT=180, PSTM=0.2)
+        saved = edit(dict(**parsed, action="format", path=name, text=text))["text"]
+        self.assertEqual(line(saved, "IB0002"),
+                         (stems + "   6.0    15").replace("  170.", "  180.").replace("  0.10", "   0.2"))
+        values = sdk(name, saved, "IB0002")
+        self.assertEqual((values["DSGFT"], values["PSTM"], len(values)), (180.0, 0.2, 11))
+
+        # NWheat: the cold cells are read from columns 321 to 325 and 327 to 331, each alone.
+        text, saved = edited("WHAPS048.ECO", "IB0001", CDAY=12)
+        self.assertEqual(line(saved, "IB0001"), line(text, "IB0001").ljust(326) + "   12")
+        values = sdk("WHAPS048.ECO", saved, "IB0001")
+        self.assertEqual((values["CDAY"], "TSEN" in values, len(values)), (12.0, False, 50))
+        with self.assertRaisesRegex(ValueError, "Check CDAY on line 59"):
+            edited("WHAPS048.ECO", "IB0001", CDAY=12.5)  # An integer cell (I5)
+        text, saved = edited("WHAPS048.ECO", "IB0099", TSEN=None, CDAY=None)
+        self.assertEqual(line(saved, "IB0099").rstrip(), line(text, "IB0099")[:318])
+        self.assertEqual(len(sdk("WHAPS048.ECO", saved, "IB0099")), 49)
+
+        # A renamed sorghum file is known by its title, and still by its header without it.
+        text = (EXAMPLES / "SGCER048.CUL").read_bytes().decode("latin-1")
+        for label, source in (("Sorghum.CUL", text), ("mine.CUL", text.replace("*SORGHUM", "!SORGHUM"))):
+            data = self.parse(label, source)["data"]
+            self.assertEqual((data["model"], data["pairs"]), ("SGCER", []))
+        # The tables of the crops that run today: no model-specific cells.
+        for name, model in (("WHCER048.CUL", "CSCER"), ("MZCER048.ECO", "MZCER"), ("SBGRO048.ECO", "CRGRO")):
+            data = self.parse(name, (EXAMPLES / name).read_text())["data"]
+            self.assertEqual((data["model"], data["optional"], data["pairs"]), (model, [], []))
+
 
 class TestInputs(unittest.TestCase):
     def round_trip(self, parsed, original=None):
@@ -456,7 +609,7 @@ class TestInputs(unittest.TestCase):
                 self.assertEqual(starter["data"]["cultivars"][0]["cr"], crop)
                 starter["data"]["plantings"][0]["ppop"] = 12.5
                 self.round_trip(starter, text)
-        self.assertEqual(crops, {"WH", "BA", "MZ", "CN", "SB"})
+        self.assertEqual(crops, {"WH", "BA", "MZ", "CN", "SB", "SG", "RI"})
 
     def test_preserve_other_soils_and_comments(self):
         source = SOILS.replace("\n", "\r\n")
