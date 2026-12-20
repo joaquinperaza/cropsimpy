@@ -450,7 +450,7 @@
         "docker_image": "dssat-csm-ref:4.8.6.4",
         "executable": "/opt/dssat/dscsm048"
       },
-      "updated_at": "2026-12-19T00:24:15+00:00",
+      "updated_at": "2026-12-20T22:46:42+00:00",
       "updated_by": "fable"
     },
     "models": {
@@ -496,13 +496,13 @@
           "SG",
           "RI"
         ],
-        "status": "in_progress",
+        "status": "pr_open",
         "priority": "P0",
         "author_model": "fable",
         "reviewer_model": "astra",
         "branch": "claude/shared-ceres-dispatch",
-        "pr_number": null,
-        "pr_url": null,
+        "pr_number": 20,
+        "pr_url": "https://github.com/joaquinperaza/cropsimpy/pull/20",
         "plan_file": null,
         "depends_on": [],
         "overlaps_with": [
@@ -557,6 +557,12 @@
             "model": "fable",
             "event": "claimed",
             "note": "Fable claims the shared prerequisite for PRs #15-#19: one CERES layout, explicit model dispatch with MODELN warning, shared positional genotype reader, unambiguous Cultivar Editor selectors."
+          },
+          {
+            "at": "2026-12-20T22:46:42+00:00",
+            "model": "fable",
+            "event": "status_changed",
+            "note": "in_progress -> pr_open: Opened PR #20 for astra review"
           }
         ]
       },

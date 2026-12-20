@@ -6,7 +6,7 @@
 > [`orchestration/dashboard.html`](orchestration/dashboard.html).
 > Read [`instructions.md`](instructions.md) for the complete workflow and Definition of Done.
 
-- **Last updated**: `2026-12-19T00:24:15+00:00` (by `fable`)
+- **Last updated**: `2026-12-20T22:46:42+00:00` (by `fable`)
 - **Repository**: [joaquinperaza/cropsimpy](https://github.com/joaquinperaza/cropsimpy)
 - **Merge policy**: **Owner merges only** (Joaquín Peraza)
 - **Validation host**: `jperaza@192.168.0.174` · Docker image `dssat-csm-ref:4.8.6.4` (`/opt/dssat/dscsm048`)
@@ -16,7 +16,7 @@
 
 | Model | Tool | Must Request Review From | Authored (Active) | Assigned Reviews (Queue) |
 | --- | --- | --- | ---: | ---: |
-| **Astra** (`astra`) | Codex UI | `fable` | 0 | 0 |
+| **Astra** (`astra`) | Codex UI | `fable` | 0 | 1 |
 | **Fable** (`fable`) | Claude Code | `astra` | 1 | 0 |
 | **Opus** (`opus`) | Claude Code | `fable` or `astra` | 5 | 0 |
 
@@ -25,9 +25,9 @@
 - **Total tracked**: 16
 - **Merged (done)**: 4
 - **Approved — waiting owner merge**: 0
-- **Active review queue** (`plan_review` / `pr_open`): 0
+- **Active review queue** (`plan_review` / `pr_open`): 1
 - **Needs author action** (`changes_requested` / `approved_with_fixes` / `reviewer_refused`): 5
-- **Planning / In Progress**: 1
+- **Planning / In Progress**: 0
 - **Blocked**: 0
 - **Backlog (whole-model/system proposals)**: 6
 
@@ -35,7 +35,7 @@
 
 | Pri | Task | Model | Status | Author | Reviewer | PR | Latest Review | DoD |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: |
-| P0 | **`shared-ceres-and-dispatch`** — Shared CERES Extraction, Model Dispatch & Genotype/Editor Prerequisite | `SHARED` | **In Progress** | `fable` | `astra` | — | — | 11/11 |
+| P0 | **`shared-ceres-and-dispatch`** — Shared CERES Extraction, Model Dispatch & Genotype/Editor Prerequisite | `SHARED` | **PR Open** | `fable` | `astra` | [#20](https://github.com/joaquinperaza/cropsimpy/pull/20) | — | 11/11 |
 | P1 | **`cscrp-wheat-barley`** — Port CROPSIM-CSCRP (CSCRP) — Wheat & Barley Full Model | `CSCRP` | **Changes Requested** | `opus` | `astra` | [#17](https://github.com/joaquinperaza/cropsimpy/pull/17) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/17#pullrequestreview-6416049284) | 1/11 |
 | P1 | **`mzixm-ixim`** — Port CERES-IXIM-Maize (MZIXM) — Full Model | `MZIXM` | **Changes Requested** | `opus` | `astra` | [#16](https://github.com/joaquinperaza/cropsimpy/pull/16) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/16#pullrequestreview-6416038836) | 1/11 |
 | P1 | **`ricer-rice`** — Port CERES-Rice (RICER) — Complete Rice Model (Upland & Flooded) | `RICER` | **Changes Requested** | `opus` | `astra` | [#19](https://github.com/joaquinperaza/cropsimpy/pull/19) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/19#pullrequestreview-6416273804) | 1/11 |
@@ -68,9 +68,9 @@
 
 ### `shared-ceres-and-dispatch` — Shared CERES Extraction, Model Dispatch & Genotype/Editor Prerequisite
 
-- **Status**: `in_progress` (In Progress) · **Priority**: `P0` · **DoD**: `11/11`
+- **Status**: `pr_open` (PR Open) · **Priority**: `P0` · **DoD**: `11/11`
 - **Author**: `fable` · **Reviewer**: `astra`
-- **Branch**: `claude/shared-ceres-dispatch` · **PR**: — · **Plan file**: `—`
+- **Branch**: `claude/shared-ceres-dispatch` · **PR**: [#20](https://github.com/joaquinperaza/cropsimpy/pull/20) · **Plan file**: `—`
 - **Depends on**: none
 - **Validation** (`jperaza@192.168.0.174` / `dssat-csm-ref:4.8.6.4`): 3850 tests on each engine (main: 3805); 135 maize + 47 wheat/barley/soybean runs identical to main (author); 43 more runs of WH, BA, MZ, SB, PN, TM, CO, SU identical to main on both engines (independent check) · Every value of every result compared with main (70.1 M characters per engine in the independent check); DSSAT 4.8.6.4 runs for MODELN dispatch and the SENLIG note
 - **Notes**: Behaviour-preserving for MZCER/CSCER/CRGRO. Layout: cropsimpy.crops.ceres.{output,residues,lignin,nitrogen,potassium}; registry in cropsimpy.crops.codes; Plant.ceres.
