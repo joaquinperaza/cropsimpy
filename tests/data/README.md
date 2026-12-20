@@ -2825,6 +2825,7 @@ replication as one table), and every value of `Summary.OUT`.
 | `roro7401_seasons_w/` | `RORO7401.WHX` with `NYERS = 3` and `WTHER = W` (WGEN weather from `RORO.CLI` of `inputs/`), treatments 1 and 8, mode `N` | Wheat over three seasons with a crop each: the days after the start of the later seasons, the overview of each season. `Summary.OUT`, `PlantGro.OUT`, `OVERVIEW.OUT`, `Plantsum.OUT` and `Evaluate.OUT` |
 | `ebaf1101_sequence/` | `dssat-csm-data/Sequence/EBAF1101.SQX` with `NYERS = 12` and `NREPS = 2` instead of 50 and 15, and the daily outputs on (`OUTPUTS` line); the folder's `SOIL.SOL` holds profile `IBMZ910032` | DSSAT's sequence example: maize and fallow. The soil goes on from one run to the next, the maize leaves its residues to the fallow, the second replication starts again from the soil of the file. `Summary.OUT`, `RunList.OUT`, `INFO.OUT` and five daily files |
 | `ksas8101_session_a/` | `KSAS8101.WHX`, mode `A` | Six treatments in one session: what a run keeps from the run before. `PlantGro.OUT`, `N2O.OUT` and `Summary.OUT` |
+| `uyle66_sequence_cropgro/soybean_barley/`, `uyle66_sequence_cropgro/soybean_fallow/` | Soybean (Evans) and barley (A.Abiad), and soybean and a fallow, at La Estanzuela from 1966 with `NYERS = 3` (`UYLE6607.SQX`, `UYLE6701.SQX`), mode `Q`; the weather and the soil are those of `website/data` (the weather files with station `UYLE`, `TAV` 16.4 and `AMP` 12.5, and `UY.SOL` as `WI.SOL`) | What CROPGRO keeps while another crop model or a fallow runs: `PlantC.OUT` of the four and of the three soybean seasons, and `Summary.OUT` (`tests/test_sequence_cropgro_memory.py`). The barley of 1969 is harvested on day 288, before the day of the year on which the sequence started (290), so DSSAT-CSM starts a seventh run |
 
 What DSSAT carries from one run (or season) to the next, and cropsimpy reproduces:
 
@@ -2847,6 +2848,15 @@ What DSSAT carries from one run (or season) to the next, and cropsimpy reproduce
   the variables of CSCER that `CER_Init` does not set (`cropsimpy.crops.cscer.saved`: for
   example the cold hardening, which shows in `TKILL` on the first days of the next crop); the
   methane buffer of the first run; and what `CER_Output` keeps for its evaluation files.
+- CROPGRO's variables that neither its `RUNINIT` nor its `SEASINIT` set (`Crgro.carry_over`),
+  through the runs of other crop models and through fallows too: DSSAT-CSM calls CROPGRO only
+  for its crops, and for a fallow CROPGRO skips its routines. `GROW` computes the respiration
+  cost of the seed (`CPFSD1`) at `RUNINIT` with `SDPROR`, which `INCOMP` sets at the start of
+  the season: it is that of the last crop that CROPGRO simulated. In
+  `uyle66_sequence_cropgro/` the growth respiration of every soybean after the first (`GRAD` of
+  `PlantC.OUT`) is that of the `SDPROR` of the soybean of the year before, 4.0474 g/m2/d on day
+  31 of 1968 against 4.0484 with none, after a barley and after a fallow alike; no other value
+  of the runs depends on it.
 - CSCER's flag of initialization: `CER_Init` sets it at the end of an initialization and
   returns at once, initializing nothing, while it is set; `CER_Growth` clears it on the first day
   the crop is in the field. A season that ends before planting leaves it set, and the next season
