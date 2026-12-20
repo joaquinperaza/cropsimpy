@@ -66,7 +66,7 @@ def _model_argument(name: str | None) -> str:
     A name without three digits after its five letters gets the version of the program
     (``MZCER`` and ``mzcer`` are ``MZCER048``). A blank name is the empty string.
     """
-    name = (name or "").strip().upper()[:8]
+    name = (name or "")[:8].rstrip().upper()
     if not name:
         return ""
     version = name[5:8]
@@ -115,6 +115,11 @@ def crop_model(
             continue  # MODEL_NAME: no model given, no warning
         valid = name[:5] == "CRGRO" if fallow else crop_code in DSSAT_MODEL_CROPS.get(name[:5], ())
         if valid:  # ValidModel
+            if name[5:] != "048":
+                raise NotImplementedError(
+                    f"Model {name} requires version {name[5:]} genotype files. "
+                    "This implementation supports DSSAT 048 only."
+                )
             chosen = name[:5]
             break
         if warn:

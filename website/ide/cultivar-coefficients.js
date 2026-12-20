@@ -156,8 +156,8 @@ const sorghum = {
   PHINT: phint,
   G1: ["Scaler for relative leaf size", "factor"],
   G2: ["Scaler for the partitioning of assimilates to the panicle", "factor"],
-  PBASE: ["Day length above which development stops. Optional: give it with PSAT, or leave both blank for the standard photoperiod method", "h"],
-  PSAT: ["Day length below which development is not delayed. Optional: give it with PBASE, or leave both blank for the standard photoperiod method", "h"],
+  PBASE: ["Day length above which development stops. Optional. The standard photoperiod method applies if either value is missing", "h"],
+  PSAT: ["Day length below which development is not delayed. Optional. The standard photoperiod method applies if either value is missing", "h"],
 };
 
 const sorghumEco = {
@@ -219,7 +219,7 @@ const { TSEN, CDAY, FOZ1, SFOZ1, OBASE, ...iximShared } = maizeEco;
 const iximEco = {
   ...iximShared,
   PSTM: ["Share of carbon partitioned to the stem in stages 3 and 4", "0–1"],
-  PEAR: ["Share of carbon partitioned to the ear during ear growth", "0–1"],
+  PEAR: ["Share of carbon partitioned to the ear during ear growth. Shares columns with CDAY and cannot be edited independently", "0–1"],
 };
 
 // By the code of the model that reads the file (DSSAT's five letters).

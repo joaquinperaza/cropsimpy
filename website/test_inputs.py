@@ -474,6 +474,25 @@ class TestCultivars(unittest.TestCase):
                     k: v for k, v in copy["coefficients"].items() if v is not None
                 })
 
+    def test_ixim_pear_preserves_the_integer_cday_overlay(self):
+        name = "MZIXM048.ECO"
+        stock = (EXAMPLES / name).read_text()
+        corrected = "\n".join(line[:85].ljust(85) + "   15" if line.startswith("IB000") else line
+                              for line in stock.splitlines()) + "\n"
+        for source in (stock, corrected):
+            with self.subTest(corrected=source == corrected):
+                parsed = self.parse(name, source)
+                row = next(r for r in parsed["data"]["records"] if r["id"] == "IB0001")
+                self.assertEqual(row["coefficients"]["PEAR"], 0.15)
+                row["coefficients"]["TBASE"] = 8.5
+                request = dict(**parsed, action="format", path=name, text=source)
+                saved = edit(request)["text"]
+                per_ear = lambda text: next(r for r in text.splitlines() if r.startswith("IB0001"))[85:90]
+                self.assertEqual(per_ear(saved), per_ear(source))
+                row["coefficients"]["PEAR"] = 0.17
+                with self.assertRaisesRegex(ValueError, "PEAR.*CDAY"):
+                    edit(request)
+
     def test_optional_cells_can_be_given_cleared_and_checked_as_the_model_reads_them(self):
         from cropsimpy.crops.genotype import Cultivar, Ecotype
 
@@ -494,16 +513,17 @@ class TestCultivars(unittest.TestCase):
                 read = Cultivar.from_cul if name.endswith("CUL") else Ecotype.from_eco
                 return read(out, identifier).coefficients
 
-        # Sorghum: PBASE and PSAT, the two cells of its second photoperiod method, go together.
+        # Sorghum: PBASE and PSAT, the two cells of its second photoperiod method, are read independently.
         text, saved = edited("SGCER048.CUL", "IB0040", PBASE=12.5, PSAT=13.25)
         self.assertEqual(line(saved, "IB0040"), line(text, "IB0040") + "  12.5 13.25")
         self.assertEqual(saved.replace("  12.5 13.25", ""), text)
         values = sdk("SGCER048.CUL", saved, "IB0040")
         self.assertEqual((values["PBASE"], values["PSAT"], values["G2"]), (12.5, 13.25, 5.954))
         for one in ({"PBASE": 12.5}, {"PSAT": 13.25}):
-            with self.subTest(only=one), self.assertRaisesRegex(
-                    ValueError, "PBASE and PSAT go together on line 84: give both or leave both"):
-                edited("SGCER048.CUL", "IB0040", **one)
+            with self.subTest(only=one):
+                _, partial = edited("SGCER048.CUL", "IB0040", **one)
+                values = sdk("SGCER048.CUL", partial, "IB0040")
+                self.assertEqual({k: values[k] for k in ("PBASE", "PSAT") if k in values}, one)
         cleared = self.parse("SGCER048.CUL", saved)
         row = next(r for r in cleared["data"]["records"] if r["id"] == "IB0040")
         row["coefficients"].update(PBASE=None, PSAT=None)
@@ -551,7 +571,7 @@ class TestCultivars(unittest.TestCase):
         text = (EXAMPLES / "SGCER048.CUL").read_bytes().decode("latin-1")
         for label, source in (("Sorghum.CUL", text), ("mine.CUL", text.replace("*SORGHUM", "!SORGHUM"))):
             data = self.parse(label, source)["data"]
-            self.assertEqual((data["model"], data["pairs"]), ("SGCER", [["PBASE", "PSAT"]]))
+            self.assertEqual((data["model"], data["pairs"]), ("SGCER", []))
         # The tables of the crops that run today: no model-specific cells.
         for name, model in (("WHCER048.CUL", "CSCER"), ("MZCER048.ECO", "MZCER"), ("SBGRO048.ECO", "CRGRO")):
             data = self.parse(name, (EXAMPLES / name).read_text())["data"]

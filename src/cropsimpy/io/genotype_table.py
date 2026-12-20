@@ -109,7 +109,7 @@ MODEL_COLUMNS = {
     # photoperiod method only when both are positive (IPVAR, SG_CERES, SG_PHENOL).
     ("SGCER", "CUL"): _columns(
         "P1 P2 P2O P2R PANTH P3 P4 P5 PHINT G1 G2 PBASE PSAT", 36, 6,
-        optional=frozenset({"PBASE", "PSAT"}), pairs=(("PBASE", "PSAT"),),
+        optional=frozenset({"PBASE", "PSAT"}),
     ),
     # SG_CERES: (A6,1X,A16,1X,10(1X,F5.0))
     ("SGCER", "ECO"): _columns("TBASE TOPT ROPT GDDE RUE KCAN STPC RTPC TILFC PLAM", 24, 6, 5),

@@ -352,8 +352,14 @@ def _read_spe_ceres(lines: list[str]) -> Species:
     name = ""
     coefficients: dict[str, list[float]] = {}
     first = True
+    # SLigCeres.for uses FIND('*PLANT') once, then reads (2X,A6,F8.0) up to
+    # the next section. Each successful positive assignment replaces the last.
+    lignin = {"PLIGLF", "PLIGST", "PLIGRT", "PLIGSH", "PLIGSD"}
+    composition = found = False
     for line in lines:
         if line.startswith("*"):
+            composition = not found and line.startswith("*PLANT")
+            found = found or composition
             if first:
                 name = line[1:].split(":", 1)[-1].strip()
                 first = False
@@ -361,7 +367,15 @@ def _read_spe_ceres(lines: list[str]) -> Species:
             tokens = _without_comment(line).split()
             if not tokens or _numbers(tokens[:1]):
                 continue  # A line without a name: a table of the phosphorus section.
-            coefficients.setdefault(tokens[0], _numbers(tokens[1:]))
+            if composition and line[2:8] in lignin:
+                try:
+                    value = _real(line[8:16], 0)
+                except ValueError:
+                    continue
+                if value > 0.0:
+                    coefficients[line[2:8]] = [value]
+            elif tokens[0] not in lignin:
+                coefficients.setdefault(tokens[0], _numbers(tokens[1:]))
     coefficients.update(_read_spe_phosphorus(lines))
     return Species(name=name, coefficients=coefficients)
 

@@ -128,7 +128,10 @@ NWheat (`WHAPS048`) and IXIM (`MZIXM048`). The editor reads them by the position
 of each model and knows the model from the file name, or from the title line of
 a renamed file. Some of their cells may be left empty, because the model has a
 default for them; an empty cell is saved blank. The two optional photoperiod
-cells of sorghum, `PBASE` and `PSAT`, go together: give both or neither.
+cells of sorghum, `PBASE` and `PSAT`, can be filled independently. The alternate
+photoperiod method requires both values. In IXIM the same five columns hold
+`PEAR` and the integer `CDAY`. The editor preserves these columns when editing
+other fields and rejects independent changes to `PEAR`.
 
 ### Compare and duplicate cultivars
 

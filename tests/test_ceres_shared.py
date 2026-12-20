@@ -299,3 +299,35 @@ def test_plant_gives_the_ceres_model_of_the_run():
         "WHCER048",
     )
     assert wheat.plant.ceres is None and wheat.plant.cscer is wheat.crop
+
+
+def test_lignin_uses_last_positive_fixed_field_in_first_plant_section(tmp_path):
+    original = (INPUTS / "MZCER048.SPE").read_text(encoding="latin-1")
+    path = tmp_path / "MZCER048.SPE"
+    path.write_text(original.replace("  PLIGRT  0.070", "  PLIGRT  0.350\n  PLIGRT  0.070"))
+    values = Species.from_spe(path).coefficients
+    assert values["PLIGRT"] == [0.07]
+    runs = sequence(lambda data: data.update(values))
+    # DSSAT-CSM 4.8.6.4, MZCER048 Q BATCH.v48, UFGA8201 with the duplicate above.
+    assert next(row["MECTD"] for row in runs[0].som_carbon if row["DOY"] == 84) == 155
+    assert [round(run.summary["HWAM"]) for run in runs] == [11853, 0, 3955, 10060]
+
+    path.write_text(
+        original.replace(
+            "  PLIGRT  0.070",
+            "  PLIGRT  0.235\n  PLIGRT -1\n  PLIGRT   0\n  PLIGRT     abc\n PLIGRT  0.9",
+        )
+        + "\n*OTHER\n  PLIGRT  0.400\n*PLANT\n  PLIGRT  0.800\n"
+    )
+    assert Species.from_spe(path).coefficients["PLIGRT"] == [0.235]
+
+
+@pytest.mark.parametrize("mode", ["Q", "F"])
+def test_fallow_zeros_residues_without_accessing_plant_or_phosphorus(mode):
+    s = crop_state()
+    s.crop = "FA"
+    s.pceres = None
+    s.senlig = lambda *parts: pytest.fail("Fallow cannot ask for lignin")
+    hres_ceres(s, mode)
+    for values in (s.harvres_reswt, s.harvres_reslig, s.harvres_rese, s.harvres_resp):
+        assert values == [0.0] * (NL + 1)

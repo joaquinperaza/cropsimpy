@@ -274,3 +274,40 @@ def test_an_interleaved_run_restores_the_arithmetic_of_the_run_around_it(monkeyp
     ]
     assert not crop_real()
     assert precision.crop_real is crop_real
+
+
+def test_filex_model_preserves_leading_blanks_and_falls_back_before_lookup(tmp_path, monkeypatch):
+    # IPSIM format 55, UFGA8201 with MZIXM048 as the command-line model. With a
+    # right-aligned FileX code DSSAT48.INP names IXIM, even if its stock ECO then fails.
+    monkeypatch.setitem(PORTED_MODEL_CROPS, "MZIXM", ("MZ",))
+    path = tmp_path / MAIZE.experiment
+    rows = (DATA / MAIZE.folder / MAIZE.experiment).read_text().splitlines()
+    for field, expected in [("MZCER   ", "MZCER"), ("   MZCER", "MZIXM")]:
+        path.write_text(
+            "\n".join(
+                line[:71].ljust(71) + field if line.startswith(" 1 GE ") else line for line in rows
+            )
+            + "\n"
+        )
+        exp = Experiment.from_filex(path)
+        entry = exp.treatment(1)
+        assert exp.simulation_control(entry.sm).general.smodel == field.rstrip()
+        model = run_model(exp, entry, "MZIXM048")
+        assert model == expected
+        assert _genotype({("MZ", expected): (1, 2, 3)}, exp.cultivar(entry.cu), model) == (1, 2, 3)
+        path.write_text(exp.to_filex())
+        assert run_model(Experiment.from_filex(path), entry, "MZIXM048") == expected
+
+
+def test_unsupported_version_is_never_relabeled_as_048():
+    from cropsimpy.core.simulation import simulate
+    from cropsimpy.crops.plant import crop_model
+
+    inputs = load(DATA / MAIZE.folder, MAIZE)
+    exp = inputs["experiment"]
+    with pytest.raises(NotImplementedError, match="MZCER047"):
+        run_model(exp, exp.treatment(1), "MZCER047")
+    with pytest.raises(NotImplementedError, match="MZCER047"):
+        simulate(**inputs, model="MZCER047")
+    assert crop_model("MZ", "WHAPS047", "MZCER048") == "MZCER"
+    assert crop_model("MZ", "MZCER048", "MZCER047") == "MZCER"

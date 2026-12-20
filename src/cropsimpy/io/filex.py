@@ -268,6 +268,10 @@ def _cells(line: str, columns: list[tuple[str, int | None]], treatment: bool) ->
             cells[name] = line[end - 1 : end].strip()
         start = max(start, end or 0)
     if "sdate" in cells:
+        # FORMAT 55 ends in 1X,A25,1X,A8. Leading spaces in CRMODEL are significant
+        # to MODEL_NAME. A right-aligned five-letter code does not pass ValidModel.
+        if "smodel" in cells:
+            cells["smodel"] = line[71:79].rstrip()
         # The line GENERAL: IPSIM reads its numbers in the fields of its FORMAT 55
         # (I3,11X,2(1X,I5),5X,A1,1X,I5,1X,I5), where a blank is no digit (BLANK = 'NULL'). A
         # number one column to the left of its field is read without its first digit, as

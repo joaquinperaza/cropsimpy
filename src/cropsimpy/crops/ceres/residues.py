@@ -29,11 +29,11 @@ def hres_ceres(s: Any, rnmode: str) -> None:
     hreslig = [0.0] * (NL + 1)
     hrese = [0.0] * (NL + 1)
     hresp = [0.0] * (NL + 1)  # HResE(L,P)
-    pp = s.pceres.pp  # The P concentrations of the plant parts (P_Ceres)
     n_elems = 1 if s.iswnit == "Y" else 0  # CONTROL % N_ELEMS
     if n_elems == 1 and s.iswpho in ("Y", "H"):
         n_elems = 2
-    if rnmode in ("Q", "F"):
+    if s.crop != "FA" and rnmode in ("Q", "F"):
+        pp = s.pceres.pp  # The P concentrations of the plant parts (P_Ceres)
         # HRes_Ceres asks for the lignin of every part; PLIGST is not used.
         lignin = s.senlig(*PARTS)
         pliglf, pligrt = lignin["PLIGLF"], lignin["PLIGRT"]

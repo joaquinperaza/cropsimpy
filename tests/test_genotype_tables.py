@@ -78,7 +78,7 @@ def with_cells(name: str, identifier: str, start: int, cells: str) -> str:
     return "\r\n".join(lines)
 
 
-def test_the_optional_cells_of_sorghum_go_together(tmp_path):
+def test_the_optional_cells_of_sorghum_are_independent(tmp_path):
     # Format 800: PBASE in columns 103 to 108 and PSAT in 109 to 114.
     path = tmp_path / "SGCER048.CUL"
     path.write_bytes(with_cells("SGCER048.CUL", "IB0040", 102, " 12.50 13.25").encode())
@@ -86,11 +86,13 @@ def test_the_optional_cells_of_sorghum_go_together(tmp_path):
     assert (both["PBASE"], both["PSAT"], both["G2"]) == (12.5, 13.25, 5.954)
     for cells, code in (("  12.5", "PSAT"), ("       13.25", "PBASE")):
         path.write_bytes(with_cells("SGCER048.CUL", "IB0040", 102, cells).encode())
-        with pytest.raises(ValueError, match="PBASE and PSAT go together on line 84"):
-            Cultivar.from_cul(path, "IB0040")  # The SDK
-        with pytest.raises(ValueError, match="PBASE and PSAT go together on line 84"):
-            genotype_table(path.read_text(), "CUL", path.name)  # The editors
-        assert code not in Cultivar.from_cul(path, "IB0002").coefficients  # Another entry reads
+        values = Cultivar.from_cul(path, "IB0040").coefficients
+        other = "PSAT" if code == "PBASE" else "PBASE"
+        assert code not in values and values[other] == float(cells)
+        table, _, _ = genotype_table(path.read_text(), "CUL", path.name)
+        row = next(r for r in table["records"] if r["id"] == "IB0040")
+        assert row["coefficients"][code] is None
+        assert row["coefficients"][other] == float(cells)
     # A cell in the middle of a row is where the format says, not the next blank-separated word:
     # a blank compulsory cell is the zero of the Fortran READ for the SDK, and an error to edit.
     blank = text("SGCER048.CUL").replace("IB0040 RS610                . IB0001 247.8 186.3",
@@ -193,7 +195,7 @@ def test_the_model_of_a_table_comes_from_its_name_then_its_title_then_its_header
     untitled, _, _ = genotype_table(sorghum.replace("*SORGHUM", "!SORGHUM", 1), "CUL", "mine.CUL")
     assert renamed["model"] == untitled["model"] == "SGCER"
     assert renamed["optional"] == untitled["optional"] == ["PBASE", "PSAT"]
-    assert renamed["pairs"] == [["PBASE", "PSAT"]]
+    assert renamed["pairs"] == []
     # The name of the file comes first, and an editor refuses a header that is not its model's.
     with pytest.raises(ValueError, match="Check MZIXM column order on line 39"):
         genotype_table(sorghum, "CUL", "MZIXM048.CUL")

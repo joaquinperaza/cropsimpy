@@ -830,7 +830,7 @@ from DSSATPRO.", without a date (the input module writes it), after the warning 
 row spacing (`IPPLNT`) and before that of the photosynthesis method (`IPEXP`). A name whose
 last three characters are not digits gets the version of the program. A valid model of another
 version (`MZCER047`) is taken as it is and stops DSSAT-CSM, which finds no `MZCER047.CUL`:
-cropsimpy has one version and reads the five letters.
+cropsimpy rejects unsupported numeric versions before looking up the genotype.
 
 `ufga8201_potential_modeln/` keeps one of them: `ufga8201_potential/UFGA8201.MZX` with
 `SMODEL = SGCER`, `PHOTO = L` and a missing row spacing (`PLRS = -99`), run as
@@ -3475,7 +3475,7 @@ unchanged, with their CRLF line ends.
 
 | File | `READ` and format | Cells that may be blank |
 | ---- | ----------------- | ----------------------- |
-| `SGCER048.CUL` (57 entries) | `IPVAR`, format 800, `21F6.0` from column 37 | `PBASE` and `PSAT`, together. `IPVAR` turns each one below 0.01 into -99, and `SG_CERES` and `SG_PHENOL` use the second photoperiod method only if both are positive: a row with only one is refused, by the SDK and by the editors. No entry of the file gives them |
+| `SGCER048.CUL` (57 entries) | `IPVAR`, format 800, `21F6.0` from column 37 | `PBASE` and `PSAT`, independently. `IPVAR` turns each one below 0.01 into -99, and `SG_CERES` and `SG_PHENOL` use the second photoperiod method only if both are positive: a row with only one retains it and uses the standard method. No entry of the file gives them |
 | `SGCER048.ECO` (3) | `SG_CERES`, `10(1X,F5.0)` from column 25 | none |
 | `RICER048.CUL` (57) | `IPVAR`, format 800 | none. CERES-Rice has no `.ECO`: its cultivars name ecotypes (`IB0001`) that no file defines (`MODELS_WITHOUT_ECOTYPE` of `cropsimpy.crops.codes`) |
 | `WHAPS048.CUL` (17) | `IPVAR`, format 850, `9F6.0` | none. The header names `P1` the cell that `IPVAR` reads into `P2` |

@@ -453,6 +453,13 @@ def _genotype_line(line, before, after, layout):
             raise ValueError(f"Check {key}. Use a finite number.")
         if value == before["coefficients"][key]:
             continue
+        if layout.model == "MZIXM" and key == "PEAR":
+            # MZ_IX_PHENOL reads these same five characters a second time as I5.
+            # A decimal point aborts DSSAT, and changing the integer also changes CDAY.
+            raise ValueError(
+                "PEAR shares columns 86–90 with CDAY in IXIM. "
+                "An independent PEAR edit would invalidate or change CDAY."
+            )
         if value is None:
             token = "." if key in ("MG", "TM") else ""
         else:
