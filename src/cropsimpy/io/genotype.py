@@ -6,6 +6,10 @@ each with its own header line. That of the CERES models (MZCER) is a series of s
 (``*PHOTOSYNTHESIS PARAMETERS``), each with one coefficient per line: its name and its value
 or values. In CROPGRO, fixed-width rows within each section supply the coefficients.
 
+The cultivar and ecotype tables of CROPGRO, and of the models whose layout
+`cropsimpy.io.genotype_table` declares (CERES-Sorghum, CERES-Rice, NWheat, IXIM), are decoded
+by column position, as their Fortran ``READ`` does; the others by the codes of their header.
+
 The files may have an ``!*EVAPOTRANSPIRATION`` section:
 three lines of two numbers each, which ``PLANT`` reads for the soil-plant-atmosphere module.
 
@@ -22,21 +26,11 @@ from os import PathLike
 from pathlib import Path
 
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
+from cropsimpy.io.genotype_table import genotype_table
+from cropsimpy.io.genotype_table import is_cropgro as _is_cropgro
+from cropsimpy.io.genotype_table import real as _real
 
 MISSING = -99.0
-
-# Columns of the text part of a cultivar line: VAR#, VAR-NAME, EXP#, ECO#.
-_CUL_ID = slice(0, 6)
-_CUL_NAME = slice(7, 23)
-_CUL_EXPNO = slice(23, 29)
-_CUL_ECO = slice(29, 36)
-_CUL_TEXT_COLUMNS = 4
-
-# An ecotype file with the name of the ecotype in its second column (MZCER) is read by
-# columns: the name ends at column 23 and each coefficient takes six columns from column 25.
-_ECO_NAME = "ECONAME"
-_ECO_VALUES_START = 24
-_ECO_VALUE_WIDTH = 6
 
 # The evapotranspiration section of a species file: the first six characters of its heading,
 # as READ_ASCE_KT looks for it, and the codes of the two values of each of its three lines.
@@ -68,93 +62,36 @@ def _numbers(tokens: list[str]) -> list[float]:
     return values
 
 
+def _record(path, extension, identifier):
+    text = Path(path).read_bytes().removeprefix(b"\xef\xbb\xbf").decode("latin-1")
+    return genotype_table(text, extension, path, identifier=identifier)
+
+
 def read_cul(path: str | PathLike[str], cultivar_id: str) -> Cultivar:
     """Read one cultivar from a ``.CUL`` file. Raises ``KeyError`` if it is not there."""
-    codes: list[str] = []
-    for line in _lines(path):
-        if line.startswith("@"):
-            codes = _without_comment(line).split()[_CUL_TEXT_COLUMNS:]
-        elif _is_data(line) and line[_CUL_ID].strip() == cultivar_id:
-            text = _without_comment(line[_CUL_ECO.stop :])
-            if codes[:2] == ["CSDL", "PPSEN"]:
-                # IPVAR format 800: two adjacent F6.0 values need not have a blank between.
-                values = [float(text[i : i + 6]) for i in range(0, 6 * len(codes), 6)]
-            else:
-                values = _numbers(text.split())
-            return Cultivar(
-                id=cultivar_id,
-                name=line[_CUL_NAME].strip(),
-                expno=line[_CUL_EXPNO].strip() or None,
-                eco=line[_CUL_ECO].strip() or None,
-                coefficients=dict(zip(codes, values)),
-            )
-    raise KeyError(f"cultivar {cultivar_id!r} not found in {path}")
+    row = _record(path, "CUL", cultivar_id)
+    return Cultivar(
+        id=row["id"],
+        name=row["name"],
+        expno=row["expno"] or None,
+        eco=row["eco"] or None,
+        coefficients=row["coefficients"],
+    )
 
 
 def read_eco(path: str | PathLike[str], ecotype_id: str) -> Ecotype:
-    """Read one ecotype from a ``.ECO`` file. Raises ``KeyError`` if it is not there.
-
-    A file whose second column is the name of the ecotype (``ECONAME``, as in ``MZCER048.ECO``)
-    is read by columns, as its Fortran reader does, because the name may hold blanks.
-    In CROPGRO, IPPHENOL uses the DFAULT ecotype if the requested code is absent.
-    """
-    codes: list[str] = []
-    coefficients: dict[str, float] = {}
-    found = False
-    named = False
-    lines = _lines(path)
-    if any(line.upper().startswith(("*SOYBEAN ECOTYPE", "*CANOLA ECOTYPE")) for line in lines):
-        ecotype = _read_eco_cropgro(lines, ecotype_id)
-        if ecotype.id != ecotype_id:
-            # A file may be read once for many runs. IPPLNT reports the fallback
-            # at crop initialization, when the run and its date are known.
-            ecotype._fallback = (ecotype_id, str(path))
-        return ecotype
-    for line in lines:
-        if line.startswith("@"):
-            codes = _without_comment(line).split()[1:]
-            named = bool(codes) and codes[0].startswith(_ECO_NAME)
-            if named:
-                codes = codes[1:]
-        elif _is_data(line):
-            if named:
-                identifier = line[:6].strip()
-                text = _without_comment(line)[_ECO_VALUES_START:]
-                tokens = [
-                    text[start : start + _ECO_VALUE_WIDTH].strip()
-                    for start in range(0, len(text), _ECO_VALUE_WIDTH)
-                ]
-            else:
-                identifier, *tokens = _without_comment(line).split()
-            if identifier == ecotype_id:
-                found = True
-                for code, value in zip(codes, _numbers(tokens)):
-                    coefficients.setdefault(code, value)
-    if not found:
-        raise KeyError(f"ecotype {ecotype_id!r} not found in {path}")
-    return Ecotype(id=ecotype_id, coefficients=coefficients)
-
-
-def _read_eco_cropgro(lines: list[str], ecotype_id: str) -> Ecotype:
-    """Read MG and TM in three columns each, then six columns per coefficient."""
-    header = next((line for line in lines if line.startswith("@ECO#")), None)
-    if header is None:
-        raise ValueError("missing @ECO# header in the CROPGRO ecotype file")
-    codes = _without_comment(header).split()[2:]
-    records = {}
-    for line in lines:
-        if _is_data(line) and line[0] != " ":
-            records.setdefault(line[:6], line)
-    if ecotype_id not in records and "DFAULT" not in records:
-        raise KeyError(f"CROPGRO ecotype {ecotype_id!r} and DFAULT are both missing")
-    if ecotype_id not in records:
-        ecotype_id = "DFAULT"
-    row = _without_comment(records[ecotype_id])
-    fields = [row[24:27], row[27:30], *(row[i : i + 6] for i in range(30, len(row), 6))]
-    coefficients = {
-        code: float(value) for code, value in zip(codes, fields) if value.strip() not in ("", ".")
-    }
-    return Ecotype(id=ecotype_id, coefficients=coefficients)
+    """Read an ecotype, falling back to DFAULT for CROPGRO as in IPPHENOL."""
+    row = _record(path, "ECO", ecotype_id)
+    ecotype = Ecotype(id=row["id"], coefficients=row["coefficients"])
+    if "PEAR" in ecotype.coefficients and "PSTM" in ecotype.coefficients:
+        # IXIM reads two fields a second time, under different numeric formats.
+        # Keep the raw cells until PHENOL runs (the P/K checks come first).
+        record = next(line for line in _lines(path) if line[:6].strip() == ecotype.id)
+        ecotype._ixim_fields = (record[79:84], record[85:90])
+    if ecotype.id != ecotype_id:
+        # Report this at crop initialization, when the run and its date are known.
+        ecotype._fallback = (ecotype_id, str(path))
+    return ecotype
 
 
 def read_spe(path: str | PathLike[str]) -> Species:
@@ -173,10 +110,9 @@ def read_spe(path: str | PathLike[str]) -> Species:
     ``FRACPMOBIL``, ``FRACPUPTAKE`` and ``ROOTRAD`` (see `cropsimpy.crops.plantp`).
     """
     lines = _lines(path)
-    if any(line.upper().startswith("*SOYBEAN SPECIES") for line in lines):
-        species = _read_spe_cropgro(lines, "SBGRO048")
-    elif any(line.upper().startswith("*CANOLA SPECIES") for line in lines):
-        species = _read_spe_cropgro(lines, "CNGRO048")
+    if _is_cropgro(path, lines):
+        # The file name is the species (SBGRO048).
+        species = _read_spe_cropgro(lines, Path(path).stem.upper())
     elif not any(line.startswith("@") for line in lines):
         species = _read_spe_ceres(lines)
     else:
@@ -192,15 +128,23 @@ def _read_spe_cropgro(lines: list[str], species_name: str) -> Species:
     coefficients = species.coefficients
     selectors = species.selectors
 
-    # FIND uses the first six characters. LEAF and SEED each occur twice.
+    # FIND uses the first six characters. LEAF and SEED each occur twice. After FIND, the
+    # routines read with IGNORE, which skips blank lines and comments ("!", "@"). A section
+    # heading of a species file is itself a comment ("!*"), so a routine that reads more records
+    # than its section holds goes on into the next one, until a line that begins with "*" or
+    # "$" (ISECT = 2). The rows of a section are therefore every record from its heading on.
     sections: dict[str, list[list[str]]] = {}
-    rows: list[str] = []
+    open_sections: list[list[str]] = []
     for line in lines:
-        if line.startswith(("!*", "*", "$")):
-            rows = []
+        if line.startswith(("*", "$")):
+            open_sections = []
+        elif line.startswith("!*"):
+            rows: list[str] = []
+            open_sections.append(rows)
             sections.setdefault(line[:6].upper(), []).append(rows)
         elif _is_data(line):
-            rows.append(line)
+            for rows in open_sections:
+                rows.append(line)
 
     def section(prefix: str, count: int, occurrence: int = 1) -> list[str]:
         matches = sections.get(prefix, [])
@@ -208,11 +152,7 @@ def _read_spe_cropgro(lines: list[str], species_name: str) -> Species:
             raise ValueError(f"missing or incomplete CROPGRO species section {prefix}")
         return matches[occurrence - 1]
 
-    def real(field: str, decimals: int = 0) -> float:
-        # An Fw.d input with no decimal point has d implied fractional digits.
-        # Fortran ignores embedded blanks, e.g. "0  20." in CNGRO048.SPE (XSLATM).
-        value = float(field.replace(" ", "") or "0")
-        return value if "." in field else value / 10**decimals
+    real = _real
 
     def scalars(row: str, names: str, decimals: int = 0) -> None:
         for index, name in enumerate(names.split()):
@@ -325,8 +265,34 @@ def _read_spe_cropgro(lines: list[str], species_name: str) -> Species:
     row = section("!*POD ", 1)[0]
     selectors["DETACH"] = [row[5:6]]
     scalars(row[6:], "DWC PR1DET PR2DET XP1DET XP2DET")
-    fresh = sections.get("*FRESH", [[]])[0]
-    selectors["ISWFWT"] = ["Y" if fresh and "Y" in fresh[0][:10] else "N"]
+    # PODS finds "*FRESH" and looks for a Y in the first ten columns of the record that IGNORE
+    # returns next, which may be the heading of the section after it.
+    selectors["ISWFWT"] = ["N"]
+    start = next((i for i, line in enumerate(lines) if line[:6].upper() == "*FRESH"), None)
+    if start is not None:
+        for line in lines[start + 1 :]:
+            if line.strip() and line[0] not in "!@":
+                if "Y" in line[:10]:
+                    selectors["ISWFWT"] = ["Y"]
+                break
+
+    # LTGROW (cotton) finds "*LINT " and reads six records with IGNORE.
+    start = next((i for i, line in enumerate(lines) if line[:6].upper() == "*LINT "), None)
+    if start is not None:
+        rows = []
+        for line in lines[start + 1 :]:
+            if line.startswith(("*", "$")):
+                break
+            if _is_data(line):
+                rows.append(line)
+        if len(rows) < 6:
+            raise ValueError("missing or incomplete CROPGRO species section *LINT")
+        vector(rows[0], "XLTTM", 5)
+        vector(rows[1], "YLTTM", 5)
+        vector(rows[2], "XLSWFAC", 4)
+        vector(rows[3], "YLSWFAC", 4)
+        vector(rows[4], "XLNFAC", 4)
+        vector(rows[5], "YLNFAC", 4)
 
     rows = section("!*PHEN", 16)
     for index, key in enumerate(("TB", "TO1", "TO2", "TM")):
@@ -354,17 +320,10 @@ def _read_spe_cropgro(lines: list[str], species_name: str) -> Species:
     vector(rows[5], "XHWPAR", 8)
     vector(rows[6], "YHWPAR", 8)
     evap = section("!*EVAP", 1)[0]
-    # CANOPY.for:127 reads a further record with IGNORE, then F6.0 for NHGT.
-    # Legacy soybean files omit it. IGNORE skips the commented EVAP header
-    # and reads the first six columns of the next record (also used for KEP).
-    if len(rows) == 7:
-        last = next(i for i, line in enumerate(lines) if line is rows[6])
-        record = next((line for line in lines[last + 1 :] if _is_data(line)), None)
-        if species_name != "SBGRO048" or record is not evap:
-            raise ValueError("missing or incomplete CROPGRO species section !*CANO")
-        scalars(evap, "NHGT")
-    else:
-        scalars(rows[7], "NHGT")
+    # CANOPY.for:127 reads a further record with IGNORE, then F6.0 for NHGT. A file that omits
+    # it (SBGRO048.SPE) gives the next record: IGNORE skips the commented EVAP header and NHGT
+    # takes the first six columns of the record that holds KEP.
+    scalars(section("!*CANO", 8)[7], "NHGT")
     scalars(evap, "KEP EORATIO")
     coefficients.update(_read_spe_phosphorus(lines))
     return species
@@ -398,8 +357,14 @@ def _read_spe_ceres(lines: list[str]) -> Species:
     name = ""
     coefficients: dict[str, list[float]] = {}
     first = True
+    # SLigCeres.for uses FIND('*PLANT') once, then reads (2X,A6,F8.0) up to
+    # the next section. Each successful positive assignment replaces the last.
+    lignin = {"PLIGLF", "PLIGST", "PLIGRT", "PLIGSH", "PLIGSD"}
+    composition = found = False
     for line in lines:
         if line.startswith("*"):
+            composition = not found and line.startswith("*PLANT")
+            found = found or composition
             if first:
                 name = line[1:].split(":", 1)[-1].strip()
                 first = False
@@ -407,9 +372,58 @@ def _read_spe_ceres(lines: list[str]) -> Species:
             tokens = _without_comment(line).split()
             if not tokens or _numbers(tokens[:1]):
                 continue  # A line without a name: a table of the phosphorus section.
-            coefficients.setdefault(tokens[0], _numbers(tokens[1:]))
+            if composition and line[2:8] in lignin:
+                try:
+                    value = _real(line[8:16], 0)
+                except ValueError:
+                    continue
+                if value > 0.0:
+                    coefficients[line[2:8]] = [value]
+            elif tokens[0] not in lignin:
+                coefficients.setdefault(tokens[0], _numbers(tokens[1:]))
     coefficients.update(_read_spe_phosphorus(lines))
+    if any(line.startswith("*LEAF AREA PARAMETERS") for line in lines):
+        coefficients.update(_ixim_tables(lines))
     return Species(name=name, coefficients=coefficients)
+
+
+def _ixim_tables(lines: list[str]) -> dict[str, list[float]]:
+    """Read the unlabelled IXIM rows as LEAFAREA, KNUMBER and PHOTSYNT do."""
+    tables = {
+        "*LEAF AREA": (
+            ("A3 A4 AK", 0, 8, 8, 3),
+            ("YK YLL", 0, 8, 8, 3),
+            ("SLAX SLAMX SLAMN", 0, 8, 8, 3),
+        ),
+        "*KERNEL NUMBER": (("ASGDD BSGDD", 0, 8, 6, 1),),
+        "*PLANT COMPOSITION": tuple(
+            (" ".join(prefix + organ for organ in ("LF", "ST", "RT", "EA", "SD")), 0, 6, 6, 3)
+            for prefix in ("PCAR", "PPRO", "PLIP", "PLIG", "POA", "PMIN")
+        ),
+    }
+    result = {}
+    section = ""
+    row = 0
+    for line in lines:
+        if line.startswith("*"):
+            section = line.upper()
+            row = 0
+        elif _is_data(line):
+            if section.startswith("*RESPIRATION") and row == 0:
+                result["RES30C"] = [_real(line[1:9], 6)]
+                result["R30C2"] = [_real(line[9:16], 4)]
+            for label, formats in tables.items():
+                if section.startswith(label) and row < len(formats):
+                    codes, start, stride, width, decimals = formats[row]
+                    for key in codes.split():
+                        # IXIM uses the fourth numeric composition row for growth.
+                        # HRes_Ceres instead reads separate records labelled PLIGxx.
+                        if key.startswith("PLIG"):
+                            key = "IXIM_" + key
+                        result[key] = [_real(line[start : start + width], decimals)]
+                        start += stride
+            row += 1
+    return result
 
 
 # The rows of the phosphorus section, in the order that P_IPPLNT reads them: the optimum and

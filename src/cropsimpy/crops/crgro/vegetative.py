@@ -10,6 +10,7 @@ from cropsimpy.core.phases import Phase
 from cropsimpy.crops.utils import tabex_real as tabex
 
 from ._power import exp_real as exp
+from ._power import pow_half_real
 from .state import EMERG, State
 
 
@@ -172,8 +173,10 @@ def veggr(s: State, phase: Phase | int) -> None:
         if c.pgleft < single(1e-05):
             c.pgleft = 0.0
         if s.pg > single(0.0001) and c.pgleft > single(1e-05):
-            s.excess = single(
-                single(single(1.2) - min(1.0, max(single(c.pgleft / s.pg), single(0.2)))) ** 0.5
+            # VEGGR raises to the power 0.5 (the REAL power of the reference library, which
+            # is not always the correctly rounded square root).
+            s.excess = pow_half_real(
+                single(single(1.2) - min(1.0, max(single(c.pgleft / s.pg), single(0.2))))
             )
         else:
             s.excess = 1.00

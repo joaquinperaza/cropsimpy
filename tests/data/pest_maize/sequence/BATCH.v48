@@ -1,0 +1,4 @@
+$BATCH(SEQUENCE)
+@FILEX                                                                                        TRTNO     RP     SQ     OP     CO
+EBAF1101.SQX                                                                                      1      1      1      0      0
+EBAF1101.SQX                                                                                      1      1      2      0      0

@@ -175,29 +175,32 @@ def example_setup(tree):
 
 def example_cultivars(cul, eco):
     """Offer up to six distinct named cultivars in the order of this example's CUL."""
-    from cropsimpy.crops.genotype import Cultivar, Ecotype
+    from cropsimpy.crops.genotype import Ecotype
+    from cropsimpy.io.genotype_table import genotype_table
 
-    # The SDK loads one VAR# at a time. Discover just those IDs in the bundled
-    # file and let the same SDK as the IDE read the records and coefficients.
-    ids = re.findall(r"^([A-Za-z0-9]{6})[ \t]", cul.read_text(encoding="latin-1"), re.M)
+    table, _, _ = genotype_table(cul.read_text(encoding="latin-1"), "CUL", cul)
     generic = re.compile(r"\b(?:DEFAULT|DFAULT|MINIMA|MAXIMA|GENERIC|GROUP|GDD|SEASON)\b", re.I)
     result = []
     names = set()
-    for identifier in dict.fromkeys(ids):
-        variety = Cultivar.from_cul(cul, identifier)
-        name = variety.name.casefold()
-        if not name or name in names or generic.search(name) or not variety.coefficients:
+    seen = set()
+    for variety in table["records"]:
+        identifier = variety["id"]
+        if identifier in seen:
+            continue  # SDK lookups select the first row with this ID.
+        seen.add(identifier)
+        name = variety["name"].casefold()
+        if not name or name in names or generic.search(name) or not variety["coefficients"]:
             continue
-        if not variety.eco or variety.eco == "DFAULT":
+        if not variety["eco"] or variety["eco"] == "DFAULT":
             continue
         try:
-            ecotype = Ecotype.from_eco(eco, variety.eco)
+            ecotype = Ecotype.from_eco(eco, variety["eco"])
         except KeyError:
             continue
         # CROPGRO may return DFAULT when the requested ecotype is missing.
-        if ecotype.id != variety.eco or not ecotype.coefficients:
+        if ecotype.id != variety["eco"] or not ecotype.coefficients:
             continue
-        result.append({"id": variety.id, "name": variety.name, "eco": ecotype.id})
+        result.append({"id": identifier, "name": variety["name"], "eco": ecotype.id})
         names.add(name)
         if len(result) == 6:
             break
@@ -422,7 +425,9 @@ def build(folder):
             seen.add((code, description))
             entries.append(entry(code, "output", description, "/reference/cropsimpy/crops/" + module + "/"))
     baselines = example_baselines()
-    inputs = ROOT / "tests/data/inputs"
+    # Follow the same filename mapping as the desktop and the web bundle.
+    manifest = (ROOT / "desktop/examples.txt").read_text(encoding="utf-8").splitlines()
+    bundled = {Path(line.split()[-1]).name: ROOT / line.split()[0] for line in manifest if line.strip()}
     catalog = {}
     for sample in json.loads((EXAMPLES / "examples.json").read_text(encoding="utf-8"))["examples"]:
         filename = sample["file"]
@@ -441,7 +446,7 @@ def build(folder):
         if setup := example_setup(tree):
             example["setup"] = setup
             genotypes = {Path(a).suffix: a for a in assets if repr("data/" + a) in setup}
-            pair = (inputs / genotypes[".CUL"], inputs / genotypes[".ECO"])
+            pair = (bundled[genotypes[".CUL"]], bundled[genotypes[".ECO"]])
             if pair not in catalog:
                 catalog[pair] = example_cultivars(*pair)
             example["cultivars"] = catalog[pair]

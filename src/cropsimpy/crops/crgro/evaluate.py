@@ -12,7 +12,8 @@ from pathlib import Path
 from typing import Any
 
 from cropsimpy.core.dates import expand_year, timdif, to_yrdoy
-from cropsimpy.core.fortran import nint, single
+from cropsimpy.core.fortran import anint, nint, single
+from cropsimpy.core.messages import info
 
 from .state import State
 
@@ -58,20 +59,70 @@ _DESCRIPTIONS = {
 }
 
 
+def _parse_headers(line: str) -> list[tuple[str, int, int]]:
+    """Return the headers of a line with their first and last columns (``PARSE_HEADERS``).
+
+    Columns count from 1. A header starts two columns after the end of the one before it,
+    whatever the blanks between them; the first one starts at the ``@``.
+    """
+    length = len(line.rstrip())
+    if length <= 1:
+        return []
+    headers = []
+    start = 1
+    spaces = True
+    for i in range(2, length + 1):
+        char = line[i - 1]
+        if char == "!":
+            length = i - 1
+            break
+        if char == " ":
+            if spaces:
+                continue
+            headers.append((line[start - 1 : i - 1], start, i - 1))
+            start = i + 1
+            spaces = True
+        else:
+            spaces = False
+    headers.append((line[start - 1 : length], start, length))
+    headers[0] = (line[1 : headers[0][2]], headers[0][1], headers[0][2])
+    return [(text.strip().rstrip(". ").upper(), first, last) for text, first, last in headers]
+
+
 def read_filea(path: str | PathLike[str]) -> list[dict[str, Any]]:
-    """Read the first FileA table as text, preserving decimals and yearless dates."""
+    """Read the first FileA table as text, preserving decimals and yearless dates.
+
+    As ``READA_Y4K``: the values are taken in the columns of the headers of the first header
+    line, from the column after the end of the header before to the column after the end of
+    their own. A record may hold more values than the line has headers (UFMA8301.PNA): they
+    are not read.
+    """
     rows = []
-    columns = []
+    headers: list[tuple[str, int, int]] = []
     for line in Path(path).read_text(encoding="latin-1").splitlines():
         if line.startswith("@"):
-            if columns:
-                break
-            columns = line[1:].upper().split()
-        elif columns and line.strip() and line[0] not in "!*$":
-            fields = line.split()
-            if len(fields) == len(columns):
-                row: dict[str, Any] = dict(zip(columns, fields, strict=True))
-                row["TRNO"] = int(row["TRNO"])
+            if not headers:
+                headers = _parse_headers(line)
+        elif headers and line.strip() and line[0] not in "!*$":
+            row: dict[str, Any] = {}
+            count = len(headers)
+            for j, (name, first, last) in enumerate(headers, 1):
+                if j == 1:
+                    c1, c2 = first, headers[1][1] if count > 1 else last + 1
+                elif j == count:
+                    c1, c2 = headers[j - 2][2], last + 1
+                else:
+                    c1, c2 = headers[j - 2][2], headers[j][1]
+                # The column before was TRNO: its value takes one more column.
+                skip = 2 if j > 1 and headers[j - 2][0] == "TRNO" else 1
+                row[name] = line[c1 + skip - 1 : c2 - 1][:12].rstrip()
+                if name == "TRNO":
+                    # '(2X,I4)' from the first column of the header
+                    try:
+                        row[name] = int(line[first + 1 : first + 5])
+                    except ValueError:
+                        row[name] = None
+            if row.get("TRNO") is not None:
                 rows.append(row)
     return rows
 
@@ -101,6 +152,28 @@ def _write(value: float, decimals: int | None = None) -> str:
     """OPHARV uses I8 and F8.d for the simulated values and measured dates."""
     text = str(int(value)) if decimals is None else f"{single(value):.{decimals}f}"
     return text.rjust(8) if len(text) <= 8 else "*" * 8
+
+
+def economic_yield(s: State) -> tuple[float, str]:
+    """Return the economic yield (EYLDH) and its text in Evaluate.OUT (OPHARV).
+
+    Only cotton has one: its lint, in t/ha. The format follows the size of the value, and
+    from 1000 on the value itself is rounded to tens or hundreds.
+    """
+    eyldh = -99.0
+    if s.crop == "CO":
+        eyldh = single(s.lintw / 100)  # From g/m2 to t/ha
+    if eyldh < single(0.999):
+        return eyldh, _write(eyldh, 3)
+    if eyldh < 10.0:
+        return eyldh, _write(eyldh, 2)
+    if eyldh < 100.0:
+        return eyldh, _write(eyldh, 1)
+    if eyldh >= 1000.0:
+        # ROUND(EYLDH, -1) below 10000, ROUND(EYLDH, -2) above
+        factor = single(10.0 ** (-1 if eyldh < 10000.0 else -2))
+        eyldh = single(anint(single(eyldh * factor)) / factor)
+    return eyldh, _write(int(eyldh))
 
 
 @dataclass
@@ -145,13 +218,19 @@ def evaluate(
     trtnum: int = 1,
     iplti: str = "R",
     isens: int = 0,
+    note: bool = True,
 ) -> Evaluation:
     """Compare the final crop state with FileA for this treatment.
 
     Use `read_filea` for the original text of the measurement fields. Numeric rows
     and rows containing datetime.date objects are accepted too.
     """
-    row = next((r for r in observed if r.get("TRNO") == trtnum), {})
+    row = next((r for r in observed if r.get("TRNO") == trtnum), None)
+    if row is None:
+        if observed and note:
+            # READA_Y4K reaches the end of a FileA that has no line for the treatment.
+            info("READA ", [" Error in FILEA-Measured data not used"])
+        row = {}
     x = {_ALIASES.get(k.upper(), k.upper()): _field(v)[:12] for k, v in row.items()}
     olap = ["", *_DESCRIPTIONS]
     descrip = ["", *_DESCRIPTIONS.values()]
@@ -168,8 +247,11 @@ def evaluate(
         simulated.append(_write(dap if dap > 0 else -99))
 
     for code in olap[7:]:
-        measured.append(x.get(code, "-99").strip()[:8].rjust(8))
-    measured[9] = _write(-99)  # Percent lint is specific to cotton.
+        # WRITE(Measured,'(A8)') TRIM(X): the first eight characters of the field as read,
+        # with its leading blanks, right-justified if shorter.
+        measured.append(x.get(code, "-99").rstrip()[:8].rjust(8))
+    if s.crop != "CO":
+        measured[9] = _write(-99)  # Percent lint is specific to cotton.
 
     threshold = single(1.0e-4)
     psdwt = s.sdwt / s.seedno if s.seedno > threshold else 0.0
@@ -182,8 +264,8 @@ def evaluate(
 
     simulated += [
         kg_ha(s.sdwt),
-        _write(-99.0, 3),  # Economic yield
-        _write(-99),  # Percent lint
+        economic_yield(s)[1],
+        _write(s.lintp, 1) if s.crop == "CO" else _write(-99),  # Percent lint
         kg_ha(s.podwt),
         kg_ha(s.canwaa),
         kg_ha(s.topwt),

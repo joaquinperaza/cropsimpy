@@ -11,7 +11,8 @@ from collections.abc import Sequence
 
 from cropsimpy.core.fortran import as_written
 from cropsimpy.core.fortran import single as f32
-from cropsimpy.crops.genotype import Cultivar, Species
+from cropsimpy.crops.crgro._power import exp_real, pow_real
+from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
 from cropsimpy.soil.soildyn import SoilProp
 from cropsimpy.spam.etphr import CanopyHour, LeafParameters, canopg
 from cropsimpy.spam.radabs import radabs
@@ -22,6 +23,29 @@ from cropsimpy.weather.weathr import TS, WeatherVars
 MOL_PER_HOUR = f32(0.0036)
 MOL_PER_HOUR_PERCENT = f32(0.000036)
 MG_PER_UMOL_CO2 = f32(0.044)
+
+
+def _disease_factor(pdla: float, betals: float) -> float:
+    """Return the effect of the diseased leaf area on LFMAX and QEFF (``BETAMX`` of PGLFEQ).
+
+    ``BETAMX = (1.0-PDLA/100.)**BETALS`` is a REAL power with a REAL exponent: the compiled
+    DSSAT-CSM calls ``powf``, whose result is not always the power in double precision
+    rounded to REAL (`cropsimpy.crops.crgro._power`).
+    """
+    base = f32(1.0 - f32(f32(pdla) / 100.0))
+    betals = f32(betals)
+    if betals == 0.0 or base == 1.0:
+        return 1.0
+    if base < 0.0:
+        if betals != int(betals):
+            raise FloatingPointError(
+                f"a diseased leaf area of {pdla} % (PDLA) gives a negative number to a "
+                "fractional power (BETAMX of PGLFEQ): DSSAT-CSM stops with a floating point "
+                "exception"
+            )
+        power = pow_real(-base, betals)
+        return -power if int(betals) % 2 else power
+    return pow_real(base, betals)
 
 
 def pgind(palbw: float, dul: Sequence[float], sw: Sequence[float]) -> float:
@@ -39,7 +63,9 @@ class ETPhot:
 
     Supply row spacing in cm and row azimuth in degrees as in the planting
     record. The soil object supplies the current fertility factor and the
-    drained upper limit of the soil layers.
+    drained upper limit of the soil layers. With ``iswdis`` ``"O"`` (``DISES = O``) the
+    ozone of the weather reduces the photosynthesis of the day, by the sensitivity of the
+    ecotype (``FOZ1``, ``OBASE``).
     """
 
     def __init__(
@@ -49,9 +75,21 @@ class ETPhot:
         rowspc: float,
         azir: float | None,
         soilprop: SoilProp,
+        ecotype: Ecotype | None = None,
+        iswdis: str = "N",
     ) -> None:
         self.p = LeafParameters(cultivar, species)
         self.soilprop = soilprop
+        # PGINP: the CO2 response of the species (second line of its photosynthesis section)
+        # and the ozone parameters of the ecotype, for the ozone damage (DISES = O)
+        self.iswdis = iswdis
+        spe = species.coefficients
+        self.ccmp, self.ccmax, self.cceff = (
+            f32(spe[name][0]) if name in spe else 0.0 for name in ("CCMP", "CCMAX", "CCEFF")
+        )
+        eco = ecotype.coefficients if ecotype is not None else {}
+        self.foz1 = f32(eco.get("FOZ1", 0.0))
+        self.obase = f32(eco.get("OBASE", 0.0))
         self.rowspc = f32(as_written(rowspc, 0) / 100.0)
         self.azir = as_written(azir, 0) if azir is not None else -99.0
         self.phthrs10 = f32(as_written(cultivar.coefficients["SD-PM"], 2))
@@ -119,7 +157,7 @@ class ETPhot:
         else:
             betn = 0.0
         palb = pgind(self.palbw, self.soilprop.dul, sw)
-        betamx = f32(f32(1.0 - f32(f32(pdla) / 100.0)) ** f32(betals))
+        betamx = _disease_factor(pdla, betals)
         daypar = dyabsp = dyintp = pgday = 0.0
         tincr = 24.0 / TS
         for h in range(1, TS + 1):
@@ -174,11 +212,29 @@ class ETPhot:
             if demand >= trwup:
                 self.swfac = f32(trwup / demand)
 
-        self.pg = f32(f32(self.pg * self.swfac) * pstres1)
-        self.pgco2 = f32(f32(self.pgco2 * self.swfac) * pstres1)
-        self.lmxsln = f32(f32(self.lmxsln * self.swfac) * pstres1)
-        self.lmxshn = f32(f32(self.lmxshn * self.swfac) * pstres1)
-        self.pgnoon = f32(f32(self.pgnoon * self.swfac) * pstres1)
+        # Ozone stress on photosynthesis: FO3 between 0 (maximum stress) and 1 (none). It
+        # interacts with the CO2 (PRATIO, as in PHOTO, with a reference of 330 ppm) and with
+        # the water stress: the smaller of SWFAC and PRFO3 reduces the photosynthesis.
+        prfo3 = 1.0
+        if self.iswdis == "O":
+            ozon7 = f32(getattr(weather, "ozon7", -99.0))
+            if ozon7 > self.obase:
+                slope = f32(self.foz1 / 100.0)
+                fo3 = f32(f32(-slope * ozon7) + f32(1.0 + f32(slope * self.obase)))
+                fo3 = max(fo3, 0.0)
+            else:
+                fo3 = 1.0
+            cck = f32(self.cceff / self.ccmax)
+            a0 = f32(-self.ccmax * f32(1.0 - exp_real(f32(-cck * self.ccmp))))
+            pratio = f32(a0 + f32(self.ccmax * f32(1.0 - exp_real(f32(-cck * co2)))))
+            if self.swfac > 0.0:
+                prfo3 = min(1.0, f32(f32(fo3 * pratio) / self.swfac))
+        factor = min(self.swfac, prfo3)
+        self.pg = f32(f32(self.pg * factor) * pstres1)
+        self.pgco2 = f32(f32(self.pgco2 * factor) * pstres1)
+        self.lmxsln = f32(f32(self.lmxsln * factor) * pstres1)
+        self.lmxshn = f32(f32(self.lmxshn * factor) * pstres1)
+        self.pgnoon = f32(f32(self.pgnoon * factor) * pstres1)
         if das > nr5:
             stress = f32(f32(dxr57) * f32(1.0 - self.swfac))
             self.cumstr = f32(self.cumstr + f32(f32(stress * f32(xpod)) / self.phthrs10))

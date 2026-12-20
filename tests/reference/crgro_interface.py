@@ -76,15 +76,12 @@ POD = ("phtim", "sheln", "sdno", "wtshe", "wtsd", "supde", "avtem")
 def new_crop(inputs, experiment, run, previous):
     treatment = experiment.treatments[run - 1]
     field = experiment.field(treatment.fl)
-    date = experiment.simulation_control(treatment.sm).general.sdate
-    if date is None:
-        date = experiment.planting(treatment.mp).pdate
     cultivar, ecotype = inputs.genotype(experiment.cultivar(treatment.cu).ingeno)
     land = Land(
         experiment=experiment,
         treatment=treatment.n,
         run=run,
-        weather=inputs.weather(field.wsta, date.year),
+        weather=inputs.weather_for(experiment, treatment),
         soil=inputs.soil(field.id_soil),
         cultivar=cultivar,
         ecotype=ecotype,

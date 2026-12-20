@@ -63,6 +63,7 @@ Fortran source: ``CSM_Main/CSM.for`` (the run and season loops, and the forecast
 (the forecast date, ``SIMDATES``).
 """
 
+import inspect
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from typing import Any
 
@@ -81,6 +82,7 @@ from cropsimpy.core.simulation import (
     treatment_entry,
 )
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
+from cropsimpy.crops.plant import crop_model
 from cropsimpy.management.experiment import CultivarEntry, Experiment
 from cropsimpy.soil.soil import Soil
 from cropsimpy.weather.climate import Climate
@@ -88,12 +90,20 @@ from cropsimpy.weather.co2 import Co2Table
 from cropsimpy.weather.weather import Weather
 
 Genotype = tuple[Cultivar, Ecotype, Species]
-# The genotype of each crop: by crop code ("MZ"), or a function of the cultivar entry
-Genotypes = Mapping[str, Genotype] | Callable[[CultivarEntry], Genotype]
+# The genotype of each crop: by crop code ("MZ") or by crop and model (("WH", "WHAPS")), or a
+# function of the cultivar entry, or of the cultivar entry and the model of the run
+Genotypes = (
+    Mapping[str | tuple[str, str], Genotype]
+    | Callable[[CultivarEntry], Genotype]
+    | Callable[[CultivarEntry, str], Genotype]
+)
 
 
 class Session:
-    """A call of DSSAT-CSM: the runs it makes one after the other, and what they share.
+    """One call of DSSAT-CSM, including the state shared between runs.
+
+    In a crop rotation (mode ``Q``), the session carries the soil state from each run into the
+    next. See `simulate_sequence` for the components of a rotation.
 
     ``rnmode`` is the run mode (see the table of the module). `run` makes one pass of the run
     loop of ``CSM``: the input module, the ``RUNINIT`` phase and the seasons of a treatment (or
@@ -165,6 +175,7 @@ class Session:
         observed: Sequence[Mapping[str, Any]] | None = None,
         observed_daily: Sequence[Mapping[str, Any]] | None = None,
         generated: Weather | None = None,
+        model: str | None = None,
     ) -> list[SimulationResult]:
         """Simulate a treatment (or a component of a rotation, by its rotation number).
 
@@ -173,7 +184,8 @@ class Session:
         observed weather of the forecast year (with ``WTHER = M``, also that of the years of the
         ensemble), ``climate`` the climate that generates the weather of the members (``W``,
         ``S``) and ``generated`` the weather generated beforehand of the years of the ensemble
-        (``G``). See `simulate_forecast`.
+        (``G``). See `simulate_forecast`. ``model`` is the crop model asked for, which counts
+        when the experiment names none (see `cropsimpy.core.simulation.simulate`).
         """
         experiment = _run_experiment(experiment)
         c = self.control
@@ -182,6 +194,12 @@ class Session:
         c.rotnum, c.trtnum = rotation, treatment
         c.errcode, c.cropstatus = 0, -99
         entry = treatment_entry(experiment, treatment, rotation)
+        if c.rnmode in ("A", "I"):
+            # In these modes the input module counts the lines of the treatments (TRTN) and
+            # CSM takes CONTROL % TRTNUM from that counter: the position of the treatment in
+            # the experiment, not its number. The balance summaries (SWBalSum.OUT,
+            # SoilCBalSum.OUT, SoilNBalSum.OUT, SoilPBalSum.OUT) print it as TN.
+            c.trtnum = next(i for i, line in enumerate(experiment.treatments, 1) if line is entry)
         controls = experiment.simulation_control(entry.sm)
         if controls is None:
             raise ValueError(f"treatment {treatment} needs simulation controls")
@@ -248,6 +266,7 @@ class Session:
                 rotation=rotation,
                 previous=self.land,
                 generated=generated,
+                model=model,
             )
             # The last stage saved by OPVIEW survives a change of crop or season.
             last_report = self.land.opmgmt if self.land is not None else None
@@ -321,16 +340,58 @@ class Session:
         return True
 
 
-def _genotype(genotypes: Genotypes, entry: CultivarEntry | None) -> Genotype | tuple[None, ...]:
-    """Return the cultivar, the ecotype and the species of a cultivar entry."""
+def run_model(experiment: Experiment, entry: Any, model: str | None = None) -> str | None:
+    """Return the crop model that a treatment line of an experiment runs with.
+
+    ``entry`` is the line of the treatment (or of the component of a rotation) and ``model``
+    the model asked for. It is the choice of `cropsimpy.crops.plant.crop_model`, made before the
+    run so that the genotype of that model can be looked up. ``None`` without a cultivar.
+    """
+    cultivar = experiment.cultivar(entry.cu)
+    if cultivar is None:
+        return None
+    controls = experiment.simulation_control(entry.sm)
+    smodel = controls.general.smodel if controls is not None else None
+    return crop_model((cultivar.cr or "").upper(), smodel, model)
+
+
+def _takes_model(function: Callable[..., Any]) -> bool:
+    """Whether a function of the cultivar entry also asks for the model of the run."""
+    try:
+        parameters = inspect.signature(function).parameters.values()
+    except (TypeError, ValueError):
+        return False
+    required = [
+        p
+        for p in parameters
+        if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD) and p.default is p.empty
+    ]
+    return len(required) >= 2
+
+
+def _genotype(
+    genotypes: Genotypes, entry: CultivarEntry | None, model: str | None = None
+) -> Genotype | tuple[None, ...]:
+    """Return the cultivar, the ecotype and the species of a cultivar entry.
+
+    ``model`` is the crop model of the run. A crop with several models has a cultivar file for
+    each, and the same identifier is another cultivar in each of them (wheat ``IB0488`` is in
+    ``WHCER048.CUL``, ``WHAPS048.CUL`` and ``WHCRP048.CUL``): a mapping is looked up by crop
+    and model first (``("WH", "WHAPS")``), then by crop alone (``"WH"``), which is the genotype
+    of the crop whatever its model.
+    """
     if entry is None:
         return (None, None, None)
     if callable(genotypes):
+        if model is not None and _takes_model(genotypes):
+            return genotypes(entry, model)
         return genotypes(entry)
     crop = (entry.cr or "").upper()
     if crop == "FA" and crop not in genotypes:
         # A fallow uses no genotype; DSSAT-CSM does not read one.
         return next(iter(genotypes.values())) if genotypes else (None, None, None)
+    if model is not None and (crop, model) in genotypes:
+        return genotypes[(crop, model)]
     return genotypes[crop]
 
 
@@ -356,6 +417,7 @@ def simulate_seasons(
     observed: Sequence[Mapping[str, Any]] | None = None,
     observed_daily: Sequence[Mapping[str, Any]] | None = None,
     rnmode: str = "N",
+    model: str | None = None,
 ) -> list[SimulationResult]:
     """Simulate a treatment over the years of its simulation controls (a seasonal analysis).
 
@@ -366,7 +428,8 @@ def simulate_seasons(
     (or ``climate`` generate them, as the seasonal examples of DSSAT do). DSSAT runs a seasonal
     analysis in mode ``N``, where the weather generator goes on from one season to the next;
     ``rnmode="C"`` gives the seasons as a single treatment of mode ``C`` (or ``A``) runs them,
-    with the generator seeded again each season.
+    with the generator seeded again each season. ``model`` is the crop model asked for, which
+    counts when the experiment names none (see `cropsimpy.core.simulation.simulate`).
 
     Returns one result per season.
 
@@ -418,6 +481,7 @@ def simulate_seasons(
         co2=co2,
         observed=observed,
         observed_daily=observed_daily,
+        model=model,
     )
 
 
@@ -436,6 +500,7 @@ def simulate_forecast(
     outputs: Collection[str] | None = None,
     observed: Sequence[Mapping[str, Any]] | None = None,
     observed_daily: Sequence[Mapping[str, Any]] | None = None,
+    model: str | None = None,
 ) -> list[SimulationResult]:
     """Forecast the yield of a treatment over an ensemble of past weather (run mode ``Y``).
 
@@ -516,6 +581,7 @@ def simulate_forecast(
         co2=co2,
         observed=observed,
         observed_daily=observed_daily,
+        model=model,
     )
 
 
@@ -531,6 +597,7 @@ def simulate_sequence(
     outputs: Collection[str] | None = None,
     replications: int | None = None,
     rnmode: str = "Q",
+    model: str | None = None,
 ) -> list[SimulationResult]:
     """Simulate a crop rotation: the components of a treatment, one after the other.
 
@@ -546,7 +613,9 @@ def simulate_sequence(
 
     The field, the soil and the weather are those of the first component; ``genotypes`` gives
     the cultivar, the ecotype and the species of each crop: a mapping by crop code (``"MZ"``),
-    or a function of the cultivar entry. ``replications`` overrides ``NREPS``.
+    or a function of the cultivar entry (see `simulate_treatments`). ``replications`` overrides
+    ``NREPS``. ``model`` is the crop model asked for, which counts for the components whose
+    simulation controls name none that simulates their crop.
 
     Returns one result per run. If a run stops the session (DSSAT-CSM would stop there too),
     the exception carries the results of the runs before it in its attribute ``results``.
@@ -564,8 +633,10 @@ def simulate_sequence(
         k = 0
         while True:
             entry = entries[k % len(entries)]
-            cultivar, ecotype, species = _genotype(genotypes, experiment.cultivar(entry.cu))
             try:
+                cultivar, ecotype, species = _genotype(
+                    genotypes, experiment.cultivar(entry.cu), run_model(experiment, entry, model)
+                )
                 runs = session.run(
                     experiment,
                     entry.n,
@@ -577,6 +648,7 @@ def simulate_sequence(
                     ecotype=ecotype,
                     species=species,
                     co2=co2,
+                    model=model,
                 )
             except Exception as error:
                 error.results = results  # type: ignore[attr-defined]
@@ -606,6 +678,7 @@ def simulate_treatments(
     observed_daily: Sequence[Mapping[str, Any]] | None = None,
     rnmode: str = "A",
     generated: Weather | Mapping[str, Weather] | None = None,
+    model: str | None = None,
 ) -> list[SimulationResult]:
     """Simulate several treatments in one session, as DSSAT-CSM runs an experiment file.
 
@@ -616,9 +689,14 @@ def simulate_treatments(
     of the methane model). ``soil``, ``weather`` and ``climate`` are one object or a mapping by
     the soil id and the weather station of each treatment's field; ``genotypes`` gives the
     cultivar, the ecotype and the species of each crop (a mapping by crop code, or a function of
-    the cultivar entry). With ``rnmode="Y"`` each treatment is a yield forecast over its
-    ensemble (see `simulate_forecast`), and ``generated`` the weather generated beforehand of the
-    years of the ensemble (``WTHER = G``), one object or a mapping by station.
+    the cultivar entry). ``model`` is the crop model asked for, as on DSSAT-CSM's command line:
+    it counts for the treatments whose simulation controls name none that simulates their crop.
+    A crop with several models has a cultivar file for each: give the genotype of a model under
+    the key ``(crop, model)``, for example ``("WH", "WHAPS")``, beside that of the crop
+    (``"WH"``), or a function of the cultivar entry and the model of the run. With
+    ``rnmode="Y"`` each treatment is a yield forecast over its ensemble (see
+    `simulate_forecast`), and ``generated`` the weather generated beforehand of the years of
+    the ensemble (``WTHER = G``), one object or a mapping by station.
 
     Returns one result per run (per season of a seasonal treatment, per member of a forecast).
     If a run stops the session, the exception carries the results of the runs before it in its
@@ -658,8 +736,10 @@ def simulate_treatments(
     for number in treatments:
         entry = experiment.treatment(number)
         field_ = experiment.field(entry.fl)
-        cultivar, ecotype, species = _genotype(genotypes, experiment.cultivar(entry.cu))
         try:
+            cultivar, ecotype, species = _genotype(
+                genotypes, experiment.cultivar(entry.cu), run_model(experiment, entry, model)
+            )
             runs = session.run(
                 experiment,
                 number,
@@ -673,6 +753,7 @@ def simulate_treatments(
                 observed=observed,
                 observed_daily=observed_daily,
                 generated=_pick(generated, field_.wsta if field_ else None),
+                model=model,
             )
         except Exception as error:
             error.results = results  # type: ignore[attr-defined]
@@ -685,6 +766,7 @@ __all__ = [
     "Genotype",
     "Genotypes",
     "Session",
+    "run_model",
     "simulate_forecast",
     "simulate_seasons",
     "simulate_sequence",

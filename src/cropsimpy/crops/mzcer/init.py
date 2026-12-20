@@ -6,31 +6,25 @@ through the temporary file of DSSAT-CSM's input module, rounded to the decimals 
 with; the ecotype and the species are read from their own files.
 
 Fortran source: the ``RUNINIT`` sections of ``Plant/CERES-Maize/MZ_PHENOL.for`` and
-``MZ_GROSUB.for``, ``Plant/CERES-SharedFiles/SLigCeres.for`` (``SenLig_Ceres``), and for the
-rounding ``InputModule/optempy2k.for`` and ``IPPLNT_Inp`` of ``InputModule/ipexp.for``.
+``MZ_GROSUB.for``, and for the rounding ``InputModule/optempy2k.for`` and ``IPPLNT_Inp`` of
+``InputModule/ipexp.for``. The lignin fractions come from ``SenLig_Ceres``
+(`cropsimpy.crops.ceres.lignin`), as ``MZ_GROSUB`` asks for them.
 """
 
 from dataclasses import dataclass
+from functools import partial
 from math import sqrt
 from pathlib import Path
 from typing import Any
 
 from cropsimpy.core.fortran import as_written, single
+from cropsimpy.crops.ceres.lignin import SenLig, senlig_ceres
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
 from cropsimpy.crops.mzcer.state import _COEFFICIENTS, State
 
 # Decimals with which the input module writes the cultivar coefficients for the model:
 # G3 = 8.168 reaches the model as 8.17.
 _CULTIVAR_DECIMALS = {"P1": 1, "P2": 3, "P5": 1, "G2": 1, "G3": 2, "PHINT": 2}
-
-# Default lignin fractions of the plant parts (SenLig_Ceres).
-_LIGNIN_DEFAULTS = {
-    "PLIGLF": 0.070,
-    "PLIGST": 0.070,
-    "PLIGRT": 0.070,
-    "PLIGSH": 0.280,
-    "PLIGSD": 0.020,
-}
 
 
 @dataclass
@@ -61,6 +55,16 @@ class Inputs:
     plantp_outputs: Any = None
     path_t: Path | None = None  # FileT observations of pest damage
     treatment_number: int = 1
+    # The run, for the dates of the pest observations (IPPROG)
+    multi: int = 1  # Season of a seasonal run, from 1 (MULTI)
+    rnmode: str = "B"  # Run mode (RNMODE)
+    yrdif: int = 0  # Years between the experiment and a run of a sequence (YRDIF)
+    experiment_dir: Path | None = None  # Run directory for local pest coefficients (IPEXP)
+    model: str = "MZCER"  # Crop model of the run, which names its pest coefficient file
+    # What SenLig_Ceres keeps between the runs of a session
+    # (cropsimpy.crops.ceres.lignin.SenLig): a new one if not given
+    senlig: SenLig | None = None
+    plrd: float = -99.0  # Row direction for IXIM (degrees)
 
 
 def cultivar_as_read(cultivar: Cultivar) -> dict[str, float]:
@@ -189,11 +193,17 @@ def init(s: State, inputs: Inputs) -> None:
     s.rlwr = sp("RLWR")[0]
     s.rwuep1 = sp("RWUEP1")[0]
 
-    # Lignin fractions of the plant parts (SenLig_Ceres)
-    for code, default in _LIGNIN_DEFAULTS.items():
-        values = spe.get(code)
-        value = values[0] if values else -99.0
-        setattr(s, code.lower(), value if value > 0.0 else default)
+    # Lignin fractions of leaves and roots (SenLig_Ceres). HRes_Ceres asks for those of every
+    # part at the end of a season of a sequence, through `s.senlig`.
+    memory = inputs.senlig if inputs.senlig is not None else SenLig()
+    s.senlig = partial(senlig_ceres, memory, s.crop, spe)
+    # MZ_IX_GROSUB does not call SenLig_Ceres here. MZ_IX_PHOTSYNT
+    # supplies the in-season values, and only a sequence requests SenLig
+    # for the harvested residues at season end.
+    if inputs.model != "MZIXM":
+        lignin = s.senlig("PLIGLF", "PLIGRT")
+        s.pliglf = lignin["PLIGLF"]
+        s.pligrt = lignin["PLIGRT"]
 
     # OPEN and READ in MZ_CERES store the decimal values as REAL. Convert
     # once here, including the tabulated response curves.

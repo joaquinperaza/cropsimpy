@@ -1,0 +1,897 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cropsimpy — Multi-Model Orchestration Board</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --bg-elev: #161b22;
+    --bg-card: #1c2128;
+    --bg-hover: #22272e;
+    --border: #30363d;
+    --border-soft: #262c34;
+    --text: #e6edf3;
+    --text-muted: #8b949e;
+    --text-dim: #6e7681;
+    --accent: #3fb950;
+    --link: #58a6ff;
+    --warn: #d29922;
+    --danger: #f85149;
+    --purple: #a371f7;
+    --teal: #2ea043;
+    --shadow: 0 8px 28px rgba(0,0,0,0.35);
+    --radius: 10px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  }
+  [data-theme="light"] {
+    --bg: #f6f8fa;
+    --bg-elev: #ffffff;
+    --bg-card: #ffffff;
+    --bg-hover: #f3f4f6;
+    --border: #d0d7de;
+    --border-soft: #e5e9ee;
+    --text: #1f2328;
+    --text-muted: #59636e;
+    --text-dim: #6e7781;
+    --link: #0969da;
+    --shadow: 0 8px 24px rgba(31,35,40,0.12);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    font-size: 13.5px;
+    line-height: 1.45;
+  }
+  a { color: var(--link); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code, .mono { font-family: var(--mono); font-size: 12px; }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 12px 20px;
+    background: var(--bg-elev);
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand-mark {
+    width: 30px; height: 30px; border-radius: 8px;
+    background: linear-gradient(135deg, #238636, #1f6feb);
+    color: #fff; font-weight: 700; display: grid; place-items: center;
+    font-size: 14px; letter-spacing: -0.5px;
+  }
+  .brand h1 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: -0.2px; }
+  .brand .sub { font-size: 11.5px; color: var(--text-muted); }
+  .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 10px; border-radius: 999px;
+    background: var(--bg-card); border: 1px solid var(--border);
+    color: var(--text-muted); font-size: 11.5px;
+  }
+  .btn {
+    cursor: pointer;
+    background: var(--bg-card);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 6px 11px;
+    font-size: 12px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .btn:hover { background: var(--bg-hover); }
+  .btn-primary {
+    background: #238636;
+    border-color: #2ea043;
+    color: #fff;
+  }
+  .btn-primary:hover { background: #2ea043; }
+
+  .container { max-width: 1540px; margin: 0 auto; padding: 18px 20px 48px; }
+
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .kpi {
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 14px;
+    cursor: pointer;
+    transition: border-color 0.15s, transform 0.1s;
+  }
+  .kpi:hover { border-color: var(--link); }
+  .kpi .label { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.4px; }
+  .kpi .value { font-size: 24px; font-weight: 700; margin-top: 2px; line-height: 1.15; }
+  .kpi .hint { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+
+  .models-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .model-card {
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--model-color, var(--link));
+    border-radius: var(--radius);
+    padding: 10px 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+  .model-name { font-weight: 650; font-size: 13.5px; }
+  .model-meta { font-size: 11.5px; color: var(--text-muted); }
+  .model-stats { display: flex; gap: 10px; text-align: right; }
+  .model-stat strong { display: block; font-size: 16px; line-height: 1.1; }
+  .model-stat span { font-size: 10.5px; color: var(--text-muted); }
+
+  .toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+  }
+  .tabs {
+    display: inline-flex;
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 3px;
+    gap: 2px;
+  }
+  .tab {
+    cursor: pointer;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 12.5px;
+    font-weight: 550;
+  }
+  .tab.active { background: var(--bg-card); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,0.2); }
+  .filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  input[type="search"], select {
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 7px;
+    padding: 6px 10px;
+    font-size: 12.5px;
+  }
+  input[type="search"] { min-width: 220px; }
+
+  .kanban {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(245px, 1fr));
+    gap: 12px;
+    overflow-x: auto;
+    padding-bottom: 8px;
+    align-items: start;
+  }
+  .column {
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px;
+    min-height: 220px;
+  }
+  .col-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 2px 4px 10px;
+    border-bottom: 1px solid var(--border-soft);
+    margin-bottom: 10px;
+  }
+  .col-title { font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.35px; color: var(--text-muted); }
+  .count-badge {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 1px 7px;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 11px;
+    margin-bottom: 9px;
+    cursor: pointer;
+    transition: border-color 0.15s, transform 0.1s;
+  }
+  .card:last-child { margin-bottom: 0; }
+  .card:hover { border-color: var(--link); transform: translateY(-1px); }
+  .card-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 6px; }
+  .card-title { font-weight: 600; font-size: 12.8px; line-height: 1.32; margin-bottom: 6px; }
+  .card-id { font-family: var(--mono); font-size: 11px; color: var(--text-dim); }
+  .badges { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin-top: 6px; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 2px 6.5px; border-radius: 999px;
+    font-size: 10.8px; font-weight: 600;
+    border: 1px solid var(--border);
+    background: var(--bg-elev);
+    color: var(--text-muted);
+  }
+  .badge-P0 { background: rgba(248,81,73,0.16); border-color: rgba(248,81,73,0.45); color: #ff7b72; }
+  .badge-P1 { background: rgba(210,153,34,0.16); border-color: rgba(210,153,34,0.45); color: #e3b341; }
+  .badge-P2 { background: rgba(88,166,255,0.14); border-color: rgba(88,166,255,0.4); color: #79c0ff; }
+  .badge-P3 { background: rgba(139,148,158,0.15); border-color: rgba(139,148,158,0.35); color: var(--text-muted); }
+  .badge-status-merged { background: rgba(63,185,80,0.16); border-color: rgba(63,185,80,0.45); color: #3fb950; }
+  .badge-status-approved { background: rgba(46,160,67,0.22); border-color: rgba(63,185,80,0.6); color: #56d364; }
+  .badge-status-approved_with_fixes { background: rgba(163,113,247,0.18); border-color: rgba(163,113,247,0.45); color: #d2a8ff; }
+  .badge-status-changes_requested { background: rgba(210,153,34,0.18); border-color: rgba(210,153,34,0.5); color: #e3b341; }
+  .badge-status-reviewer_refused, .badge-status-blocked { background: rgba(248,81,73,0.18); border-color: rgba(248,81,73,0.5); color: #ff7b72; }
+  .badge-status-plan_review, .badge-status-pr_open { background: rgba(88,166,255,0.18); border-color: rgba(88,166,255,0.45); color: #79c0ff; }
+  .badge-status-in_progress, .badge-status-planning { background: rgba(163,113,247,0.16); border-color: rgba(163,113,247,0.4); color: #bc8cff; }
+  [data-theme="light"] .badge-P0, [data-theme="light"] .badge-status-reviewer_refused, [data-theme="light"] .badge-status-blocked { color: #cf222e; }
+  [data-theme="light"] .badge-P1, [data-theme="light"] .badge-status-changes_requested { color: #9a6700; }
+  [data-theme="light"] .badge-P2, [data-theme="light"] .badge-status-plan_review, [data-theme="light"] .badge-status-pr_open { color: #0969da; }
+  [data-theme="light"] .badge-status-merged, [data-theme="light"] .badge-status-approved { color: #1a7f37; }
+  [data-theme="light"] .badge-status-in_progress, [data-theme="light"] .badge-status-planning, [data-theme="light"] .badge-status-approved_with_fixes { color: #6639ba; }
+
+  .model-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .progress {
+    height: 5px;
+    border-radius: 999px;
+    background: var(--bg-elev);
+    border: 1px solid var(--border-soft);
+    overflow: hidden;
+    margin-top: 8px;
+  }
+  .progress > span { display: block; height: 100%; background: linear-gradient(90deg, #2ea043, #3fb950); }
+  .card-links {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+    padding-top: 7px;
+    border-top: 1px solid var(--border-soft);
+    font-size: 11.5px;
+  }
+  .card-links a { font-weight: 600; }
+
+  .panel {
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .panel-head {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    font-weight: 650;
+    font-size: 13.5px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td {
+    text-align: left;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border-soft);
+    vertical-align: top;
+  }
+  th { color: var(--text-muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.3px; background: var(--bg-card); }
+  tr.row-click { cursor: pointer; }
+  tr.row-click:hover td { background: var(--bg-hover); }
+
+  .overlap-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 14px; }
+  .feed-item {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border-soft);
+    display: grid;
+    grid-template-columns: 150px 1fr;
+    gap: 12px;
+  }
+  .feed-item:last-child { border-bottom: none; }
+  .feed-time { font-family: var(--mono); font-size: 11.5px; color: var(--text-dim); }
+
+  .drawer-backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.52);
+    z-index: 50; display: none; justify-content: flex-end;
+  }
+  .drawer-backdrop.open { display: flex; }
+  .drawer {
+    width: min(620px, 100vw);
+    height: 100vh;
+    background: var(--bg-elev);
+    border-left: 1px solid var(--border);
+    box-shadow: var(--shadow);
+    overflow-y: auto;
+    padding: 20px 22px 40px;
+  }
+  .drawer-head { display: flex; justify-content: space-between; align-items: start; gap: 12px; margin-bottom: 14px; }
+  .drawer h2 { margin: 4px 0 0; font-size: 18px; line-height: 1.3; }
+  .section { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border-soft); }
+  .section h3 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.4px; color: var(--text-muted); }
+  .check-list { list-style: none; padding: 0; margin: 0; }
+  .check-list li { display: flex; gap: 8px; align-items: start; padding: 5px 0; font-size: 12.5px; }
+  .check-box {
+    width: 16px; height: 16px; border-radius: 4px; flex: 0 0 16px; margin-top: 1px;
+    border: 1px solid var(--border); display: grid; place-items: center; font-size: 11px;
+  }
+  .check-box.done { background: #238636; border-color: #2ea043; color: #fff; }
+  .review-card {
+    background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px 12px; margin-bottom: 8px;
+  }
+  pre.cmd {
+    background: var(--bg); border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px 12px; overflow-x: auto;
+    font-family: var(--mono); font-size: 11.5px; margin: 6px 0 0;
+  }
+  .empty { padding: 24px; text-align: center; color: var(--text-dim); font-size: 12.5px; }
+  .hidden { display: none !important; }
+  .notice {
+    margin-top: 14px;
+    font-size: 11.5px;
+    color: var(--text-dim);
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark">CS</div>
+    <div>
+      <h1>cropsimpy Orchestration Board</h1>
+      <div class="sub" id="metaSubtitle"></div>
+    </div>
+  </div>
+  <div class="top-actions">
+    <span class="pill" id="hostPill"></span>
+    <span class="pill" id="syncPill">Snapshot</span>
+    <button class="btn" id="reloadBtn" title="Reload live state.json when served over HTTP">Reload state.json</button>
+    <button class="btn" id="themeBtn">Light mode</button>
+  </div>
+</header>
+
+<main class="container">
+  <section class="kpi-grid" id="kpiGrid"></section>
+  <section class="models-strip" id="modelsStrip"></section>
+
+  <section class="toolbar">
+    <div class="tabs" role="tablist">
+      <button class="tab active" data-tab="kanban">Kanban Board</button>
+      <button class="tab" data-tab="table">PR &amp; Task Table</button>
+      <button class="tab" data-tab="overlaps">Overlaps &amp; Dependencies</button>
+      <button class="tab" data-tab="feed">GitHub Review Feed</button>
+    </div>
+    <div class="filters">
+      <input type="search" id="searchInput" placeholder="Filter by model, crop, PR#, file...">
+      <select id="modelFilter">
+        <option value="">All models</option>
+      </select>
+      <select id="kindFilter">
+        <option value="">All kinds</option>
+        <option value="crop_model">Crop models</option>
+        <option value="refactor">Refactors</option>
+        <option value="shared_module">Shared modules</option>
+        <option value="tooling">Tooling / IDE</option>
+      </select>
+      <select id="statusQuickFilter">
+        <option value="">All statuses</option>
+        <option value="active">Active only</option>
+        <option value="needs_owner">Awaiting owner merge</option>
+        <option value="review_queue">Needs review</option>
+        <option value="needs_fixes">Changes / Refused / Fixes</option>
+        <option value="backlog">Backlog only</option>
+        <option value="merged">Merged only</option>
+      </select>
+    </div>
+  </section>
+
+  <section id="tab-kanban"></section>
+  <section id="tab-table" class="hidden"></section>
+  <section id="tab-overlaps" class="hidden"></section>
+  <section id="tab-feed" class="hidden"></section>
+
+  <div class="notice">
+    <span>Source of truth: <code>orchestration/state.json</code> · Generated by <code>docker compose --profile dev run --rm dev python orchestration/board.py render</code> · Owner merges all PRs.</span>
+    <span id="updatedStamp"></span>
+  </div>
+</main>
+
+<div class="drawer-backdrop" id="drawerBackdrop" role="dialog" aria-modal="true">
+  <aside class="drawer" id="drawerContent"></aside>
+</div>
+
+<script id="embedded-data" type="application/json">
+__ORCHESTRATION_DATA__
+</script>
+<script>
+(function () {
+  const EMBEDDED = JSON.parse(document.getElementById("embedded-data").textContent);
+  let DATA = EMBEDDED;
+  let activeTab = "kanban";
+
+  const COLUMNS = [
+    { key: "backlog", title: "Backlog", statuses: ["backlog"] },
+    { key: "planning", title: "Planning / Plan Review", statuses: ["planning", "plan_review", "blocked"] },
+    { key: "progress", title: "In Progress / PR Open", statuses: ["in_progress", "pr_open"] },
+    { key: "feedback", title: "Changes / Refused / Fixes", statuses: ["changes_requested", "reviewer_refused", "approved_with_fixes"] },
+    { key: "approved", title: "Approved (Owner Merge)", statuses: ["approved"] },
+    { key: "merged", title: "Merged", statuses: ["merged"] }
+  ];
+
+  function esc(v) {
+    return String(v ?? "").replace(/[&<>"']/g, s => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[s]);
+  }
+
+  function statusLabel(s) {
+    return DATA.status_labels[s] || s;
+  }
+
+  function modelColor(m) {
+    return (DATA.state.models[m] && DATA.state.models[m].color) || "#8b949e";
+  }
+
+  function modelName(m) {
+    if (!m) return "unassigned";
+    if (m === "owner") return "Owner";
+    return (DATA.state.models[m] && DATA.state.models[m].name) || m;
+  }
+
+  function checklistStats(task) {
+    const entries = Object.values(task.scope_checklist || {});
+    if (!entries.length) return { done: 0, total: 0, pct: 0 };
+    const done = entries.filter(Boolean).length;
+    return { done, total: entries.length, pct: Math.round((done / entries.length) * 100) };
+  }
+
+  function getFilteredTasks() {
+    const q = document.getElementById("searchInput").value.trim().toLowerCase();
+    const mf = document.getElementById("modelFilter").value;
+    const kf = document.getElementById("kindFilter").value;
+    const sf = document.getElementById("statusQuickFilter").value;
+
+    return DATA.state.tasks.filter(t => {
+      if (mf && t.author_model !== mf && t.reviewer_model !== mf) return false;
+      if (kf && t.kind !== kf) return false;
+      if (sf === "active" && (t.status === "backlog" || t.status === "merged")) return false;
+      if (sf === "needs_owner" && t.status !== "approved") return false;
+      if (sf === "review_queue" && !["plan_review", "pr_open"].includes(t.status)) return false;
+      if (sf === "needs_fixes" && !["changes_requested", "reviewer_refused", "approved_with_fixes"].includes(t.status)) return false;
+      if (sf === "backlog" && t.status !== "backlog") return false;
+      if (sf === "merged" && t.status !== "merged") return false;
+      if (q) {
+        const hay = [
+          t.id, t.title, t.model_code, t.summary, t.branch,
+          t.pr_number ? "#" + t.pr_number : "",
+          (t.crop_codes || []).join(" "),
+          (t.shared_files || []).join(" "),
+          t.author_model, t.reviewer_model
+        ].join(" ").toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+
+  function renderHeader() {
+    const meta = DATA.state.meta;
+    const dssat = meta.dssat_reference || {};
+    document.getElementById("metaSubtitle").textContent =
+      `${meta.repo} · DSSAT-CSM ${dssat.version} (${dssat.os_commit}) · Owner merges only`;
+    document.getElementById("hostPill").innerHTML =
+      `Docker ref: <code>${esc(dssat.ssh_host)}</code>`;
+    document.getElementById("updatedStamp").textContent =
+      `Last updated: ${meta.updated_at} by ${meta.updated_by}`;
+
+    const sel = document.getElementById("modelFilter");
+    const cur = sel.value;
+    sel.innerHTML = `<option value="">All models</option>` +
+      Object.entries(DATA.state.models).map(([k, v]) =>
+        `<option value="${esc(k)}">${esc(v.name)} (${esc(v.tool)})</option>`
+      ).join("");
+    sel.value = cur;
+  }
+
+  function renderKPIs() {
+    const tasks = DATA.state.tasks;
+    const count = fn => tasks.filter(fn).length;
+    const items = [
+      { label: "Total Tasks", value: tasks.length, hint: "Full models & systems", filter: "" },
+      { label: "Merged", value: count(t => t.status === "merged"), hint: "Done on main", filter: "merged", color: "#3fb950" },
+      { label: "Owner Merge", value: count(t => t.status === "approved"), hint: "Approved PRs", filter: "needs_owner", color: "#56d364" },
+      { label: "Review Queue", value: count(t => ["plan_review", "pr_open"].includes(t.status)), hint: "Awaiting cross-review", filter: "review_queue", color: "#58a6ff" },
+      { label: "Changes / Refused", value: count(t => ["changes_requested", "reviewer_refused", "approved_with_fixes"].includes(t.status)), hint: "Needs author action", filter: "needs_fixes", color: "#e3b341" },
+      { label: "Active", value: count(t => !["backlog", "merged"].includes(t.status)), hint: "Open workstreams", filter: "active", color: "#bc8cff" },
+      { label: "Backlog", value: count(t => t.status === "backlog"), hint: "Ready to plan", filter: "backlog" }
+    ];
+    document.getElementById("kpiGrid").innerHTML = items.map(it => `
+      <div class="kpi" data-quick="${esc(it.filter)}">
+        <div class="label">${esc(it.label)}</div>
+        <div class="value" style="${it.color ? `color:${it.color}` : ""}">${it.value}</div>
+        <div class="hint">${esc(it.hint)}</div>
+      </div>
+    `).join("");
+
+    document.querySelectorAll(".kpi").forEach(el => {
+      el.addEventListener("click", () => {
+        document.getElementById("statusQuickFilter").value = el.dataset.quick;
+        renderActive();
+      });
+    });
+  }
+
+  function renderModels() {
+    const tasks = DATA.state.tasks;
+    const html = Object.entries(DATA.state.models).map(([k, info]) => {
+      const authored = tasks.filter(t => t.author_model === k && !["merged", "backlog"].includes(t.status)).length;
+      const revAssigned = tasks.filter(t => t.reviewer_model === k && !["merged", "backlog"].includes(t.status)).length;
+      const revQueue = tasks.filter(t => t.reviewer_model === k && ["plan_review", "pr_open"].includes(t.status)).length;
+      const rule = (info.review_targets || []).map(r => modelName(r)).join(" / ");
+      return `
+        <div class="model-card" style="--model-color:${esc(info.color)}">
+          <div>
+            <div class="model-name"><span class="model-dot" style="background:${esc(info.color)};margin-right:6px;"></span>${esc(info.name)} <span class="model-meta">(${esc(info.provider)})</span></div>
+            <div class="model-meta">${esc(info.tool)} · requests review from <strong>${esc(rule)}</strong></div>
+          </div>
+          <div class="model-stats">
+            <div class="model-stat"><strong>${authored}</strong><span>authored</span></div>
+            <div class="model-stat"><strong>${revAssigned}</strong><span>reviewing</span></div>
+            <div class="model-stat"><strong style="color:${revQueue ? '#58a6ff' : 'inherit'}">${revQueue}</strong><span>queue</span></div>
+          </div>
+        </div>
+      `;
+    }).join("");
+    document.getElementById("modelsStrip").innerHTML = html;
+  }
+
+  function renderCard(t) {
+    const st = checklistStats(t);
+    const lastRev = (t.reviews || []).slice(-1)[0];
+    const prHtml = t.pr_url
+      ? `<a href="${esc(t.pr_url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">PR #${esc(t.pr_number)} ↗</a>`
+      : `<span style="color:var(--text-dim)">No PR yet</span>`;
+    const revHtml = lastRev && lastRev.github_url
+      ? `<a href="${esc(lastRev.github_url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Last review ↗</a>`
+      : `<span style="color:var(--text-dim)">${st.done}/${st.total} DoD</span>`;
+
+    return `
+      <article class="card" data-task-id="${esc(t.id)}">
+        <div class="card-top">
+          <span class="badge badge-${esc(t.priority)}">${esc(t.priority)}</span>
+          <span class="mono" style="color:var(--text-dim)">${esc(t.model_code)}</span>
+        </div>
+        <div class="card-title">${esc(t.title)}</div>
+        <div class="card-id">${esc(t.id)}</div>
+        <div class="badges">
+          <span class="badge badge-status-${esc(t.status)}">${esc(statusLabel(t.status))}</span>
+          ${t.author_model ? `<span class="badge"><span class="model-dot" style="background:${modelColor(t.author_model)}"></span>${esc(modelName(t.author_model))}</span>` : ""}
+          ${t.reviewer_model ? `<span class="badge" title="Assigned reviewer">→ <span class="model-dot" style="background:${modelColor(t.reviewer_model)}"></span>${esc(modelName(t.reviewer_model))}</span>` : ""}
+        </div>
+        <div class="progress" title="Definition of Done: ${st.done}/${st.total} (${st.pct}%)">
+          <span style="width:${st.pct}%"></span>
+        </div>
+        <div class="card-links">${prHtml}${revHtml}</div>
+      </article>
+    `;
+  }
+
+  function renderKanban(tasks) {
+    const html = `<div class="kanban">` + COLUMNS.map(col => {
+      const items = tasks.filter(t => col.statuses.includes(t.status))
+        .sort((a, b) => a.priority.localeCompare(b.priority) || a.id.localeCompare(b.id));
+      return `
+        <div class="column">
+          <div class="col-head">
+            <span class="col-title">${esc(col.title)}</span>
+            <span class="count-badge">${items.length}</span>
+          </div>
+          ${items.length ? items.map(renderCard).join("") : `<div class="empty">No items</div>`}
+        </div>
+      `;
+    }).join("") + `</div>`;
+    const el = document.getElementById("tab-kanban");
+    el.innerHTML = html;
+    el.querySelectorAll("[data-task-id]").forEach(c => c.addEventListener("click", () => openDrawer(c.dataset.taskId)));
+  }
+
+  function renderTable(tasks) {
+    const sorted = [...tasks].sort((a, b) => a.priority.localeCompare(b.priority) || a.id.localeCompare(b.id));
+    const rows = sorted.map(t => {
+      const st = checklistStats(t);
+      const lastRev = (t.reviews || []).slice(-1)[0];
+      return `
+        <tr class="row-click" data-task-id="${esc(t.id)}">
+          <td><span class="badge badge-${esc(t.priority)}">${esc(t.priority)}</span></td>
+          <td><strong>${esc(t.title)}</strong><div class="mono" style="color:var(--text-dim)">${esc(t.id)} · ${esc(t.branch || "no branch")}</div></td>
+          <td><code>${esc(t.model_code)}</code><div style="color:var(--text-dim);font-size:11px">${esc((t.crop_codes || []).join(", "))}</div></td>
+          <td><span class="badge badge-status-${esc(t.status)}">${esc(statusLabel(t.status))}</span></td>
+          <td>${esc(modelName(t.author_model))} → ${esc(modelName(t.reviewer_model))}</td>
+          <td>${t.pr_url ? `<a href="${esc(t.pr_url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">#${esc(t.pr_number)} ↗</a>` : "—"}</td>
+          <td>${lastRev ? `<a href="${esc(lastRev.github_url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${esc(modelName(lastRev.model))}: ${esc(statusLabel(lastRev.status))} ↗</a>` : "—"}</td>
+          <td style="min-width:100px">${st.done}/${st.total}<div class="progress"><span style="width:${st.pct}%"></span></div></td>
+        </tr>
+      `;
+    }).join("");
+    const el = document.getElementById("tab-table");
+    el.innerHTML = `
+      <div class="panel">
+        <div class="panel-head"><span>All Tasks &amp; Linked GitHub PRs</span><span class="count-badge">${sorted.length}</span></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Pri</th><th>Task</th><th>Model</th><th>Status</th><th>Author → Reviewer</th><th>PR</th><th>Latest Review</th><th>DoD</th></tr></thead>
+            <tbody>${rows || `<tr><td colspan="8" class="empty">No matching tasks.</td></tr>`}</tbody>
+          </table>
+        </div>
+      </div>
+    `;
+    el.querySelectorAll("[data-task-id]").forEach(r => r.addEventListener("click", () => openDrawer(r.dataset.taskId)));
+  }
+
+  function renderOverlaps(tasks) {
+    const active = DATA.state.tasks.filter(t => t.status !== "merged");
+    const fileMap = {};
+    active.forEach(t => (t.shared_files || []).forEach(f => {
+      (fileMap[f] = fileMap[f] || []).push(t);
+    }));
+    const sharedRows = Object.entries(fileMap)
+      .filter(([, arr]) => arr.length > 1)
+      .sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))
+      .map(([f, arr]) => `
+        <tr>
+          <td><code>${esc(f)}</code></td>
+          <td><span class="count-badge">${arr.length}</span></td>
+          <td>${arr.map(t => `<span class="badge" style="margin:2px;cursor:pointer" data-task-id="${esc(t.id)}">${esc(t.id)}${t.pr_number ? ` (#${t.pr_number})` : ""}</span>`).join("")}</td>
+        </tr>
+      `).join("");
+
+    const depRows = active.filter(t => (t.depends_on || []).length).map(t => {
+      const deps = t.depends_on.map(id => {
+        const d = DATA.state.tasks.find(x => x.id === id);
+        return d ? `<span class="badge badge-status-${esc(d.status)}" style="cursor:pointer" data-task-id="${esc(d.id)}">${esc(d.id)}: ${esc(statusLabel(d.status))}</span>` : `<code>${esc(id)}</code>`;
+      }).join(" ");
+      return `
+        <tr class="row-click" data-task-id="${esc(t.id)}">
+          <td><strong>${esc(t.id)}</strong>${t.pr_number ? ` <a href="${esc(t.pr_url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">#${t.pr_number} ↗</a>` : ""}</td>
+          <td>${deps}</td>
+        </tr>
+      `;
+    }).join("");
+
+    const el = document.getElementById("tab-overlaps");
+    el.innerHTML = `
+      <div class="overlap-grid">
+        <div class="panel">
+          <div class="panel-head"><span>Shared-File Conflicts (Coordinate Before Merging)</span></div>
+          <div class="table-wrap"><table><thead><tr><th>File / Path</th><th>#</th><th>Tasks</th></tr></thead><tbody>${sharedRows || `<tr><td colspan="3" class="empty">No overlapping shared files.</td></tr>`}</tbody></table></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><span>Task Dependencies</span></div>
+          <div class="table-wrap"><table><thead><tr><th>Task</th><th>Depends On</th></tr></thead><tbody>${depRows || `<tr><td colspan="2" class="empty">No active dependencies.</td></tr>`}</tbody></table></div>
+        </div>
+      </div>
+    `;
+    el.querySelectorAll("[data-task-id]").forEach(n => n.addEventListener("click", () => openDrawer(n.dataset.taskId)));
+  }
+
+  function renderFeed() {
+    const events = [];
+    DATA.state.tasks.forEach(t => {
+      (t.reviews || []).forEach(r => events.push({
+        at: r.at, type: "review", task: t, model: r.model, status: r.status,
+        text: r.summary, url: r.github_url
+      }));
+      (t.activity || []).forEach(a => events.push({
+        at: a.at, type: "activity", task: t, model: a.model, status: a.event,
+        text: a.note, url: t.pr_url
+      }));
+    });
+    events.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+
+    const el = document.getElementById("tab-feed");
+    el.innerHTML = `
+      <div class="panel">
+        <div class="panel-head"><span>GitHub Review Comments &amp; Orchestration Activity</span><span class="count-badge">${events.length}</span></div>
+        ${events.length ? events.map(ev => `
+          <div class="feed-item">
+            <div class="feed-time">${esc(String(ev.at).replace("T", " ").slice(0, 19))}</div>
+            <div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:3px">
+                <span class="badge"><span class="model-dot" style="background:${modelColor(ev.model)}"></span>${esc(modelName(ev.model))}</span>
+                <span class="badge ${ev.type === 'review' ? 'badge-status-' + esc(ev.status) : ''}">${esc(ev.type === 'review' ? statusLabel(ev.status) : ev.status)}</span>
+                <a href="#" class="mono" data-task-id="${esc(ev.task.id)}">${esc(ev.task.id)}</a>
+                ${ev.url ? `<a href="${esc(ev.url)}" target="_blank" rel="noopener">${ev.type === "review" ? "GitHub review ↗" : "PR link ↗"}</a>` : ""}
+              </div>
+              <div>${esc(ev.text)}</div>
+            </div>
+          </div>
+        `).join("") : `<div class="empty">No recorded reviews or activity yet.</div>`}
+      </div>
+    `;
+    el.querySelectorAll("[data-task-id]").forEach(a => a.addEventListener("click", e => {
+      e.preventDefault();
+      openDrawer(a.dataset.taskId);
+    }));
+  }
+
+  function openDrawer(taskId) {
+    const t = DATA.state.tasks.find(x => x.id === taskId);
+    if (!t) return;
+    const st = checklistStats(t);
+    const val = t.validation || {};
+    const checksHtml = Object.entries(DATA.checklist_labels).map(([k, label]) => {
+      const done = Boolean((t.scope_checklist || {})[k]);
+      return `<li><span class="check-box ${done ? "done" : ""}">${done ? "✓" : ""}</span><span>${esc(label)}</span></li>`;
+    }).join("");
+
+    const revHtml = (t.reviews || []).length
+      ? t.reviews.map(r => `
+          <div class="review-card">
+            <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:4px">
+              <span class="badge badge-status-${esc(r.status)}">${esc(modelName(r.model))} → ${esc(statusLabel(r.status))}</span>
+              <a href="${esc(r.github_url)}" target="_blank" rel="noopener">Open GitHub comment ↗</a>
+            </div>
+            <div>${esc(r.summary)}</div>
+            <div class="mono" style="color:var(--text-dim);margin-top:4px">${esc(r.at)}</div>
+          </div>
+        `).join("")
+      : `<div style="color:var(--text-dim)">No reviews recorded yet.</div>`;
+
+    const claimCmd = `docker compose --profile dev run --rm dev python orchestration/board.py claim ${t.id} --model <astra|fable|opus> --branch <branch>`;
+    const reviewCmd = `docker compose --profile dev run --rm dev python orchestration/board.py review ${t.id} --model ${t.reviewer_model || "<fable|astra>"} --status <approved|approved_with_fixes|changes_requested|reviewer_refused> --github-url <comment-url> --summary "..."`;
+
+    document.getElementById("drawerContent").innerHTML = `
+      <div class="drawer-head">
+        <div>
+          <div class="badges" style="margin-top:0">
+            <span class="badge badge-${esc(t.priority)}">${esc(t.priority)}</span>
+            <span class="badge badge-status-${esc(t.status)}">${esc(statusLabel(t.status))}</span>
+            <span class="mono" style="color:var(--text-dim)">${esc(t.model_code)}</span>
+          </div>
+          <h2>${esc(t.title)}</h2>
+          <div class="mono" style="color:var(--text-dim);margin-top:3px">${esc(t.id)} · branch: ${esc(t.branch || "—")} · plan: ${esc(t.plan_file || "—")}</div>
+        </div>
+        <button class="btn" id="closeDrawerBtn">Close</button>
+      </div>
+
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 12px">
+        ${t.pr_url ? `<a class="btn btn-primary" href="${esc(t.pr_url)}" target="_blank" rel="noopener">Open PR #${esc(t.pr_number)} on GitHub ↗</a>` : `<span class="pill">No GitHub PR linked yet</span>`}
+        <span class="pill">Author: <strong>${esc(modelName(t.author_model))}</strong></span>
+        <span class="pill">Reviewer: <strong>${esc(modelName(t.reviewer_model))}</strong></span>
+      </div>
+
+      <p style="margin:0;color:var(--text)">${esc(t.summary)}</p>
+
+      <div class="section">
+        <h3>Definition of Done (${st.done}/${st.total} · ${st.pct}%)</h3>
+        <div class="progress" style="margin-bottom:8px"><span style="width:${st.pct}%"></span></div>
+        <ul class="check-list">${checksHtml}</ul>
+      </div>
+
+      <div class="section">
+        <h3>DSSAT Fortran Validation</h3>
+        <div><strong>Host:</strong> <code>${esc(val.ssh_host || "—")}</code> · <strong>Image:</strong> <code>${esc(val.docker_image || "—")}</code></div>
+        <div style="margin-top:4px"><strong>Treatments:</strong> ${esc(val.treatments_verified || "—")}</div>
+        <div style="margin-top:4px"><strong>Fields:</strong> ${esc(val.fields_checked || "—")}</div>
+        <div style="margin-top:4px;color:var(--text-muted)">${esc(val.notes || "")}</div>
+      </div>
+
+      <div class="section">
+        <h3>Dependencies &amp; Shared Files</h3>
+        <div><strong>Depends on:</strong> ${(t.depends_on || []).length ? t.depends_on.map(d => `<code>${esc(d)}</code>`).join(", ") : "none"}</div>
+        <div style="margin-top:6px"><strong>Shared files:</strong> ${(t.shared_files || []).length ? t.shared_files.map(f => `<code style="display:inline-block;margin:2px 4px 2px 0">${esc(f)}</code>`).join("") : "none"}</div>
+      </div>
+
+      <div class="section">
+        <h3>GitHub Review Trail</h3>
+        ${revHtml}
+      </div>
+
+      <div class="section">
+        <h3>Quick Agent Commands</h3>
+        <pre class="cmd">${esc(t.status === "backlog" ? claimCmd : reviewCmd)}</pre>
+      </div>
+    `;
+    document.getElementById("drawerBackdrop").classList.add("open");
+    document.getElementById("closeDrawerBtn").addEventListener("click", closeDrawer);
+  }
+
+  function closeDrawer() {
+    document.getElementById("drawerBackdrop").classList.remove("open");
+  }
+
+  function renderActive() {
+    const tasks = getFilteredTasks();
+    ["kanban", "table", "overlaps", "feed"].forEach(name => {
+      document.getElementById("tab-" + name).classList.toggle("hidden", name !== activeTab);
+    });
+    if (activeTab === "kanban") renderKanban(tasks);
+    if (activeTab === "table") renderTable(tasks);
+    if (activeTab === "overlaps") renderOverlaps(tasks);
+    if (activeTab === "feed") renderFeed();
+  }
+
+  function renderAll() {
+    renderHeader();
+    renderKPIs();
+    renderModels();
+    renderActive();
+  }
+
+  document.querySelectorAll(".tab").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      activeTab = btn.dataset.tab;
+      renderActive();
+    });
+  });
+
+  ["searchInput", "modelFilter", "kindFilter", "statusQuickFilter"].forEach(id => {
+    document.getElementById(id).addEventListener("input", renderActive);
+    document.getElementById(id).addEventListener("change", renderActive);
+  });
+
+  document.getElementById("drawerBackdrop").addEventListener("click", e => {
+    if (e.target.id === "drawerBackdrop") closeDrawer();
+  });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") closeDrawer(); });
+
+  document.getElementById("themeBtn").addEventListener("click", () => {
+    const root = document.documentElement;
+    const next = root.dataset.theme === "dark" ? "light" : "dark";
+    root.dataset.theme = next;
+    document.getElementById("themeBtn").textContent = next === "dark" ? "Light mode" : "Dark mode";
+  });
+
+  document.getElementById("reloadBtn").addEventListener("click", async () => {
+    const pill = document.getElementById("syncPill");
+    try {
+      const resp = await fetch("./state.json?t=" + Date.now(), { cache: "no-store" });
+      if (!resp.ok) throw new Error("HTTP " + resp.status);
+      const fresh = await resp.json();
+      DATA = { ...DATA, state: fresh };
+      pill.textContent = "Live JSON";
+      renderAll();
+    } catch (err) {
+      pill.textContent = "Snapshot (run board.py render)";
+    }
+  });
+
+  renderAll();
+})();
+</script>
+</body>
+</html>

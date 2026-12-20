@@ -12,7 +12,7 @@ from cropsimpy.io.out import read_balance_report
 def _line(line):
     """Keep file names and indentation, omitting machine-specific directories and padding."""
     line = line.rstrip()
-    if line.endswith((".WTH", ".WDA", ".ECO")):
+    if line.endswith((".WTH", ".WDA", ".ECO", ".SDA")):
         path = line.lstrip()
         return line[: len(line) - len(path)] + Path(path).name
     return line

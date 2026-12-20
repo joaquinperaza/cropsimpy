@@ -23,6 +23,9 @@ tests/data/inputs/MZ.SOL
 tests/data/inputs/MZCER048.CUL
 tests/data/inputs/MZCER048.ECO
 tests/data/inputs/MZCER048.SPE
+tests/data/inputs/MZIXM048.CUL
+tests/data/inputs/mzixm_corrected/MZIXM048.ECO
+tests/data/inputs/MZIXM048.SPE
 tests/data/soybean/CLMO8501/CLMO8501.SBX
 tests/data/soybean/CLMO8501/CLMO8501.SBA
 tests/data/soybean/CLMO8501/CLMO8501.SBT

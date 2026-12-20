@@ -73,6 +73,11 @@ class CenturyMemory:
     use_default_n: bool = False  # SOMINIT_C: never set back to false once true
     firsttime: bool = True  # SOMLITPRINT_C: the initialization block of SOMLIT1.OUT
     torgn: float = 0.0  # SoilNoBal_C: the organic N of its last line or report, kg/ha
+    # CENTURY: the N of the humus by layer (SSOME) and of the organic matter with its litter
+    # (SomLitE) of the last run that simulated nitrogen. A run without nitrogen never sets
+    # them, so SoilOrg.OUT shows those of the run before (SNDD, SOND, SN0D).
+    ssome: list[float] | None = None
+    somlite: list[float] | None = None
 
 
 def _zeros() -> list[float]:
@@ -163,6 +168,11 @@ class Century:
         self.somlit = _zeros()  # Organic matter and litter of the layers, dry matter, kg/ha
         self.somlitc = _zeros()  # Their carbon, kg/ha
         self.somlite = _zeros()  # Their N, kg/ha
+        saved = self.memory
+        if self.n_elems >= 1:
+            saved.ssome, saved.somlite = self.ssome, self.somlite
+        elif saved.ssome is not None and saved.somlite is not None:
+            self.ssome, self.somlite = saved.ssome, saved.somlite
         self.tlitc = self.tlite = 0.0
         self.tmetabc = self.tmetabe = 0.0
         self.tstrucc = self.tstruce = 0.0

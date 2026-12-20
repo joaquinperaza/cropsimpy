@@ -1,0 +1,22 @@
+$ERRORS (A-FILE DATA)
+
+! This file presents the differences between simulated and
+! single-time measured values (eg.date of anthesis,yield) for
+! individual runs. The abbreviations are based on those
+! listed in the DATA.CDE file, with the simple abbreviation
+! indicating the simulated value,the basic abbreviation plus
+! a final E the error. The units for the latter are days for
+! time differences (EDAP,ADAP,MDAP) and percentages of
+! simulated values for the remainder.,
+ 
+! As usual, a -99 indicates that no data were available.
+
+*ERRORS(A)::KSAS8101WH 1 N x IR ASHLAND, CSCER048                             
+
+@  RUN EXCODE       TRNO RN    CR    EDAP   EDAPE    ADAP   ADAPE    MDAP   MDAPE    HWAH   HWAHE    HWUM   HWUME    H#AM   H#AME    H#GM   H#GME    LAIX   LAIXE    L#SM   L#SME    S#AM   S#AME    CWAM   CWAME    VWAM   VWAME    HIAM   HIAME    HN%M   HN%ME    CNAM   CNAME    HNAM   HNAME
+     1 KSAS8101WH      1  0    WH       5     -99     217     -99     250     -76    2010     -15   0.019     -53   10669      25    14.5     -24     1.4      29    14.1     -99     735      39    5498      -9    3488      -5   0.366      -6     1.9      -1      47     -25      38     -16
+     2 KSAS8101WH      2  0    WH       5     -99     217     -99     250     -76    3485       4   0.019     -28   18419      25    17.5     -26     2.3      23    14.1     -99    1052      41    8743     -16    5258     -30   0.399      18     1.9      -1      80     -28      66       4
+     3 KSAS8101WH      3  0    WH       5     -99     217     -99     250     -76    4848       7   0.023      -4   21449      10    18.3     -31     2.7     -11    14.1     -99    1175      31   11484     -10    6636     -22   0.422      15     2.2       0     123     -35     107       6
+     4 KSAS8101WH      4  0    WH       5     -99     217     -99     250     -76    1391      -3   0.016     -75    8665      41    13.9     -30     1.3      38    14.1     -99     624      54    4097       4    2706       8   0.339      -8     1.9       2      34     -11      26      -1
+     5 KSAS8101WH      5  0    WH       5     -99     217     -99     250     -76    2019     -50   0.013     -83   15478      18    16.5     -21     2.0      11    14.1     -99     936      32    6614     -42    4595     -39   0.305      -5     1.9       1      50     -74      38     -48
+     6 KSAS8101WH      6  0    WH       5     -99     217     -99     250     -76    3627     -29   0.016     -41   22072       8    18.6     -29     2.8      -2    14.1     -99    1189      29    9824     -33    6197     -35   0.369       3     1.9      -7      85     -95      69     -39

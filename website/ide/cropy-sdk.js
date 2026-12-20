@@ -10,13 +10,18 @@ export async function sdkContext({ question, agent, history = [] }, runtime, wor
   const entries = await sdkExamples(runtime);
   const terms = sdkTerms(question);
   const crops = new Set(entries.filter(e => e.setup).map(e => e.crop));
-  const requested = [...crops].filter(crop => terms.has(crop));
+  const requested = [...crops].filter(crop => terms.has(crop) || (crop === "maize" && terms.has("ixim")));
   const lines = [];
   let remaining = 4000;
   function add(text) {
     if (!text || text.length + 1 > remaining) return;
     lines.push(text);
     remaining -= text.length + 1;
+  }
+  if (terms.has("ixim")) {
+    add('IXIM maize: pass model="MZIXM" to simulate with MZIXM048.CUL, MZIXM048.ECO and MZIXM048.SPE. ' +
+      'Use the bundled corrected ECO. DSSAT 4.8.6.4 reads PEAR and integer CDAY from the same cell. ' +
+      'See scripts/maize_ixim.py. The default maize model is MZCER.');
   }
   if (agent && runtime.packages?.includes("tqdm")) {
     add("IDE console progress for simulation loops and multi-stage scripts: from tqdm import tqdm " +

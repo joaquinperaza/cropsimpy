@@ -78,7 +78,13 @@ def test_missing_observations():
 def test_progress_replicates_and_dates(tmp_path):
     path = tmp_path / "TEST.SBT"
     path.write_text(
-        "@TRNO DATE PCLA\n1 78165 30\n1 78166 40\n1 78167 10\n1 78167 20\n1 78168 -99\n1 78169 25\n"
+        "@TRNO   DATE  PCLA\n"
+        "     1 78165    30\n"
+        "     1 78166    40\n"
+        "     1 78167    10\n"
+        "     1 78167    20\n"
+        "     1 78168   -99\n"
+        "     1 78169    25\n"
     )
     pest = Pest(path, 1, 1978166)
     s = State(yrplt=1978166)

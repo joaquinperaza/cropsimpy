@@ -14,24 +14,26 @@ executable, so it needs neither a DSSAT installation nor a Fortran compiler.
 <!-- --8<-- [start:status] -->
 ## Installation
 
-Install [cropsimpy 0.0.5 from PyPI](https://pypi.org/project/cropsimpy/0.0.5/) with Python 3.11 or newer.
+Install [the latest release of cropsimpy from PyPI](https://pypi.org/project/cropsimpy/) with Python 3.11 or newer.
 
 ```bash
-python -m pip install cropsimpy==0.0.5
+python -m pip install cropsimpy
 ```
 
 ## Status
 
-**Early development.** The package supports wheat, barley, maize, soybean and canola.
+**Early development.** The package supports wheat, barley, maize and the crops of CROPGRO:
+soybean, canola and 25 more (peanut, dry bean, chickpea, lentil, sunflower, cotton, tomato...).
 
-CROPGRO runs all [189 soybean treatments](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#soybean-seasons) and
-[14 canola treatments](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#canola-seasons) from the original DSSAT inputs.
+CROPGRO runs all [189 soybean treatments](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#soybean-seasons),
+[14 canola treatments](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#canola-seasons) and
+[721 treatments of 25 other crops](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#the-other-cropgro-crops-crgro-teststest_crgro_cropspy) from the original DSSAT inputs.
 
 - Reading DSSAT's files into Python objects: experiments (FileX), weather (`.WTH`), climate
   (`.CLI`), soils (`.SOL`), genotypes (`.CUL`, `.ECO`, `.SPE`) and daily outputs (`PlantGro.OUT`
   and the like); writing experiment files that DSSAT-CSM reads and simulates as the originals
   (`Experiment.to_filex()`).
-- **Wheat, barley and maize** (the CERES models, DSSAT modules `CSCER` and `MZCER`), with the
+- **Wheat, barley and maize** (the CERES models, DSSAT modules `CSCER`, `MZCER` and `MZIXM`), with the
   soil water balance and the nitrogen balance:
   - water: runoff, infiltration, drainage, soil evaporation, transpiration, root water uptake,
     reported irrigation, surface mulch and soil temperature;
@@ -104,8 +106,19 @@ CROPGRO runs all [189 soybean treatments](https://github.com/joaquinperaza/crops
   `Summary.OUT` agree with DSSAT-CSM v4.8.6.4 at the printed precision used by the tests.
   This includes the nine Ghana nitrogen × phosphorus treatments and 14 Iowa treatments
   with pest, disease or hail damage. Maize reads the daily damage from FileT (`.MZT`).
+  With pests DSSAT-CSM stops on day 301 of a maize simulation (an array of the pest module
+  overflows): cropsimpy raises the same error on that day.
   Both undamaged controls reproduce the daily root N concentration (`RN%D`) of
   IUAF9901 treatment 4 at the printed precision.
+- **IXIM maize** models the growth and senescence of individual leaves, hourly radiation
+  absorption and photosynthesis, kernel set and respiration. Pass `model="MZIXM"` to
+  `simulate` or `Session.run` with the three MZIXM048 genotype files. The IDE provides
+  [the corrected ecotype file](tests/data/inputs/mzixm_corrected/MZIXM048.ECO).
+  DSSAT 4.8.6.4 reads columns 86–90 twice. The integer field `   15` gives an ear
+  partition of 0.15 and 15 cold days. The original decimal fails the integer read
+  in both implementations. The 67 treatments supported by DSSAT run in their original
+  order, with plant and soil outputs compared daily. The nine phosphorus treatments
+  at Wa, Ghana, are incompatible with IXIM in this DSSAT release.
 - **Phosphorus in maize** couples root uptake, plant demand and partitioning, fertilizer,
   mineral pools, and the exchange with organic matter in CENTURY or Godwin. `PHOSP = H`
   reads Hedley fractions from the experiment's companion file. Daily results include
@@ -129,10 +142,59 @@ CROPGRO runs all [189 soybean treatments](https://github.com/joaquinperaza/crops
   fixation as DSSAT does. All 14 treatments in five experiments agree at printed precision
   in `Summary.OUT`, `PlantGro.OUT`, `PlantN.OUT` and `PlantC.OUT`. The [canola tests](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#canola-seasons)
   cover 706,517 fields and the printed overview, including 210 stage records.
+- **Pests and diseases** (`DISES = Y`): DSSAT's generic pest module (`cropsimpy.crops.pest`),
+  in CROPGRO and in CERES-Maize. The levels of the pests are the columns of the experiment's
+  FileT, and what each pest damages comes from the pest coefficient file of the crop model
+  (`SBGRO048.PST`, `PNGRO048.PST`, `MZCER048.PST`, `MZIXM048.PST`...: cropsimpy ships the file of every
+  CROPGRO crop for which DSSAT-CSM has one). The model looks beside FileX first, then beside
+  FileT, then in the package. All four
+  damage types (absolute and percentage daily rates, observed cumulative damage, and rates
+  with preference and competition) act on every coupling point of DSSAT: leaf area and mass,
+  diseased leaf area, stem, root mass and length, the seeds and shells of each cohort by size
+  class, nodes, whole plants, assimilate and mowing. Tests compare daily `Pest.OUT` and
+  nutrient balances, including phosphorus in maize and peanut. The
+  [pest runs](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#pests-and-diseases-pest_soybean-pest_maize-teststest_pest_variantspy)
+  cover individual pests and up to six attacking together. The 14 trials with simultaneous
+  observations match DSSAT-CSM in all 223,776 fields at the printed precision. Other tests
+  cover automatic planting, seasonal runs, sequences and phosphorus. Where DSSAT-CSM itself stops (damage to the shell mass of a
+  cohort without shells, a pest with too many coupling points), cropsimpy raises the error
+  on the same day. The example experiments of DSSAT-CSM with pests run unmodified: besides
+  those of soybean and maize, eight of peanut (defoliation and diseased leaf area, two of them
+  with phosphorus) and seven of brachiaria (mowing), 80 treatments whose `Pest.OUT` agrees
+  too. DSSAT-CSM has no pest file for canola and some other CROPGRO crops (sunflower, cabbage,
+  flax...) and stops when their pests are asked for, and so
+  does cropsimpy. CERES-Wheat and Barley take the option and, as in DSSAT-CSM, simulate no
+  damage; a fallow reads the FileT and nothing else.
 
-Other CROPGRO crops, CERES-Rice, CROPSIM-CSCRP, IXIM, sweet corn, NWheat,
-canola phosphorus, potassium and the hourly energy balance (`EVAPO = Z`) are still unsupported. Pest and
-disease options outside soybean and maize raise `NotImplementedError`.
+- **The other CROPGRO crops**: amaranth, carinata, bambara groundnut, dry bean,
+  brachiaria, cabbage, chickpea, chia, cotton, cowpea, faba bean, flax, green bean, guar,
+  hemp, lentil, peanut, pigeon pea, bell pepper, quinoa, safflower, strawberry, sunflower,
+  tomato and velvet bean. Each uses the species, ecotype and cultivar files of DSSAT.
+  All 721 treatments in 124 example experiments agree with DSSAT-CSM across 53,648,924
+  fields at the printed precision. The overview, messages, management events and balances
+  also agree. These comparisons cover the fresh weight of
+  tomato, bell pepper, strawberry and green bean with its multiple harvests (`FreshWt.OUT`),
+  the lint of cotton, crops that start at emergence or as transplants, pod detachment and
+  the phosphorus of peanut, the comma-separated crop files (`plantgro.csv`, `plantn.csv`,
+  `plantc.csv` and `etphot.csv` with `FMOPT = C`), ozone damage (`DISES = O`) with the
+  leaf and the canopy photosynthesis, and soybean pests with phosphorus ([validation notes](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#the-other-cropgro-crops-crgro-teststest_crgro_cropspy)).
+  Seven brachiaria experiments and eight peanut experiments exercise mowing, defoliation
+  and disease, with 27,934 daily records compared in `Pest.OUT`.
+
+The crop model of a run is chosen as DSSAT-CSM chooses it: the model that the simulation
+controls of the experiment name (`SMODEL`), then the one that the caller asks for (the `model`
+argument of `simulate` and of the session functions, which is the model on DSSAT's command
+line), then the default model of the crop. A model that does not simulate the crop (`SMODEL =
+MZCER` for wheat) is discarded with DSSAT's warning `MODELN` and the next choice runs; a model
+that DSSAT-CSM would run and cropsimpy has not ported is `NotImplementedError`, never another
+model. In a session, the genotype of each run is looked up by crop and model
+(`("WH", "WHAPS")`), then by crop.
+
+CERES-Rice, CROPSIM-CSCRP, sweet corn, NWheat, the FORAGE model (bahia, alfalfa and
+the brachiaria experiments that name it), the phosphorus of crops that DSSAT-CSM has not
+linked, potassium and the hourly energy balance (`EVAPO = Z`) are still unsupported. A pest
+file that DSSAT-CSM distributes for a model cropsimpy has not ported raises
+`NotImplementedError` naming it.
 
 <!-- --8<-- [end:status] -->
 ## Example
@@ -241,7 +303,10 @@ weather.to_wth("UFGA8201.WTH")  # legacy format
 | FileA, FileT (observed)  | list of dictionaries             | yes  | no   | no           |
 
 The `.SPE` reader handles the layouts of the CROPSIM family of models (`CSCER`, `CSCRP`),
-CERES-Maize and CROPGRO soybean and canola.
+CERES-Maize, IXIM and CROPGRO soybean and canola. The `.CUL` and `.ECO` readers take the cells of
+CROPGRO, IXIM, CERES-Sorghum, CERES-Rice and NWheat by column position, as DSSAT-CSM does.
+Optional cells may be blank. The Cultivar Editor of the IDE opens and saves these tables
+with the same code (`cropsimpy.io.genotype_table`).
 
 ## Package layout
 
@@ -253,7 +318,7 @@ Each package corresponds to a part of DSSAT-CSM:
 | `cropsimpy.weather`    | `WEATHR`, with the weather generators (`WGEN`, SIMMETEO)             |
 | `cropsimpy.soil`       | `SOIL`, with the CERES and the CENTURY organic matter (`cropsimpy.soil.century`) |
 | `cropsimpy.spam`       | `SPAM`: evapotranspiration, root water uptake, soil temperature      |
-| `cropsimpy.crops`      | Crop models: CERES, CROPGRO, CROPSIM                                 |
+| `cropsimpy.crops`      | Crop models: CERES, CROPGRO, CROPSIM; the routines that the CERES models share (`cropsimpy.crops.ceres`); DSSAT's table of models and crops (`cropsimpy.crops.codes`) |
 | `cropsimpy.management` | `MGMT`                                                               |
 | `cropsimpy.io`         | File formats: FileX, `.WTH`, `.CLI`, `.SOL`, `.CUL`, `.ECO`, `.SPE`, outputs |
 
@@ -266,6 +331,7 @@ The first crops are wheat, barley, maize, soybean and canola.
 | Wheat   | CERES-Wheat (`CSCER`)     | Validated: potential, water and nitrogen      |
 | Barley  | CERES-Barley (`CSCER`)    | Validated: potential, water and nitrogen      |
 | Maize   | CERES-Maize (`MZCER`)     | Validated: potential, water and nitrogen      |
+| Maize   | CERES-IXIM (`MZIXM`)      | Corrected ECO, 67 runs and 11 variants       |
 | Soybean | CROPGRO-Soybean (`CRGRO`) | Coupled validation on 189 treatments         |
 | Canola  | CROPGRO-Canola (`CRGRO`)  | Coupled validation on 14 treatments          |
 

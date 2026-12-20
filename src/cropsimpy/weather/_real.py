@@ -382,6 +382,7 @@ def radiation_real(
     tuple[float, ...],
     tuple[float, ...],
     tuple[float, ...],
+    tuple[float, ...],
     float,
     float,
 ]:
@@ -395,6 +396,7 @@ def radiation_real(
         single(single(0.43) + single(single(0.12) * exp_real(single(-srad / single(2.8)))))
         * single(4.6)
     )
+    transmission = [0.0] * 25
     radhr = [0.0] * 25
     parhr = [0.0] * 25
     frdifp = [0.0] + [1.0] * 24
@@ -412,6 +414,7 @@ def radiation_real(
         )
         radhr[h] = rad
         amtrh = single(rad / single(S0N * sinb))
+        transmission[h] = amtrh
         if amtrh < 5.0:
             e = exp_real(single(single(11.1) * single(amtrh - single(0.53))))
             frdfh = min(1.0, single(single(0.156) + single(single(0.86) / single(1.0 + e))))
@@ -425,7 +428,17 @@ def radiation_real(
         parhr[h] = (
             single(single(rad * par) / srad) if par > single(1.0e-4) else single(rad * p_factor)
         )
-    return az, be, tuple(parhr), tuple(frdifp), tuple(radhr), tuple(frdifr), clouds, isinb
+    return (
+        az,
+        be,
+        tuple(parhr),
+        tuple(frdifp),
+        tuple(radhr),
+        tuple(frdifr),
+        tuple(transmission),
+        clouds,
+        isinb,
+    )
 
 
 def vpsat_real(t: float) -> float:

@@ -105,12 +105,14 @@ class SoilCBal:
 
         Without the nitrogen balance the methane module sets them to -99 when the season
         starts, and its output phase, which comes after SOILCBAL, sets them from variables of
-        its own that it never computes: zero, but for the methane emitted, which it set to
-        -99 too.
+        its own that it never computes: those of the last run of the session that simulated
+        nitrogen (zero if there was none), but for the methane emitted, which it set to -99
+        too. The CO2 "emitted" of such a run is then that of the run before, and its daily
+        balance adds the emission of the last day of that run every day.
         """
         values = {name: getattr(methane, name) for name in _CH4_NAMES}
         if methane.iswnit == "N" and (self.outputs > 0 or self.methane_first):
-            values = dict.fromkeys(_CH4_NAMES, 0.0)
+            values = dict(methane.stale)
             values["cumch4emission"] = -99.0
         return values
 
