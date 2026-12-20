@@ -13,6 +13,7 @@ DayCent denitrification" of ``tests/data/README.md``.
 """
 
 import gzip
+import re
 import tempfile
 from dataclasses import dataclass
 from functools import cache
@@ -221,8 +222,8 @@ def test_nitrogen_balance_of_the_soil_matches_dssat(run):
 
 def file_name(line: str) -> str:
     """A line that names a file, with the file name alone: DSSAT gives the path where it found
-    the file, and cropsimpy the path it read it from."""
-    return line.rpartition("/")[2] if "/" in line else line
+    the file, and cropsimpy the path it read it from (with ``\\`` on Windows)."""
+    return re.split(r"[\\/]", line)[-1]
 
 
 @pytest.mark.parametrize("run", RUNS, ids=lambda run: run.folder)
