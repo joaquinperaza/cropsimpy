@@ -172,6 +172,15 @@ CROPGRO runs all [189 soybean treatments](https://github.com/joaquinperaza/crops
   Seven brachiaria experiments and eight peanut experiments exercise mowing, defoliation
   and disease, with 27,934 daily records compared in `Pest.OUT`.
 
+The crop model of a run is chosen as DSSAT-CSM chooses it: the model that the simulation
+controls of the experiment name (`SMODEL`), then the one that the caller asks for (the `model`
+argument of `simulate` and of the session functions, which is the model on DSSAT's command
+line), then the default model of the crop. A model that does not simulate the crop (`SMODEL =
+MZCER` for wheat) is discarded with DSSAT's warning `MODELN` and the next choice runs; a model
+that DSSAT-CSM would run and cropsimpy has not ported is `NotImplementedError`, never another
+model. In a session, the genotype of each run is looked up by crop and model
+(`("WH", "WHAPS")`), then by crop.
+
 CERES-Rice, CROPSIM-CSCRP, IXIM, sweet corn, NWheat, the FORAGE model (bahia, alfalfa and
 the brachiaria experiments that name it), the phosphorus of crops that DSSAT-CSM has not
 linked, potassium and the hourly energy balance (`EVAPO = Z`) are still unsupported. A pest
@@ -285,7 +294,11 @@ weather.to_wth("UFGA8201.WTH")  # legacy format
 | FileA, FileT (observed)  | list of dictionaries             | yes  | no   | no           |
 
 The `.SPE` reader handles the layouts of the CROPSIM family of models (`CSCER`, `CSCRP`),
-CERES-Maize and CROPGRO soybean and canola.
+CERES-Maize and CROPGRO soybean and canola. The `.CUL` and `.ECO` readers take the cells of
+CROPGRO by column position, as DSSAT-CSM does, and so the tables of the models that are not
+ported yet (CERES-Sorghum, CERES-Rice, NWheat and IXIM: `cropsimpy.io.genotype_table`), whose
+optional cells may be blank; the Cultivar Editor of the IDE opens and saves them with the
+same code.
 
 ## Package layout
 
@@ -297,7 +310,7 @@ Each package corresponds to a part of DSSAT-CSM:
 | `cropsimpy.weather`    | `WEATHR`, with the weather generators (`WGEN`, SIMMETEO)             |
 | `cropsimpy.soil`       | `SOIL`, with the CERES and the CENTURY organic matter (`cropsimpy.soil.century`) |
 | `cropsimpy.spam`       | `SPAM`: evapotranspiration, root water uptake, soil temperature      |
-| `cropsimpy.crops`      | Crop models: CERES, CROPGRO, CROPSIM                                 |
+| `cropsimpy.crops`      | Crop models: CERES, CROPGRO, CROPSIM; the routines that the CERES models share (`cropsimpy.crops.ceres`); DSSAT's table of models and crops (`cropsimpy.crops.codes`) |
 | `cropsimpy.management` | `MGMT`                                                               |
 | `cropsimpy.io`         | File formats: FileX, `.WTH`, `.CLI`, `.SOL`, `.CUL`, `.ECO`, `.SPE`, outputs |
 

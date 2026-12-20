@@ -1,7 +1,7 @@
 // Edit a single catalog row at a time. Keep comparisons read-only and tied to
 // row positions, since some published catalogs reuse an ID for two cultivars.
 import { button, check, choice, el, num, row, section, text } from "./form-controls.js";
-import { coefficientInfo } from "./cultivar-coefficients.js";
+import { coefficientInfo, genotypeModel } from "./cultivar-coefficients.js";
 
 const label = record => [record.id, record.name].filter(Boolean).join(" · ");
 const special = new Set(["999991", "999992", "DFAULT"]);
@@ -14,16 +14,21 @@ function newId(records) {
   }
 }
 
-export function cultivarForm(root, { extension, codes, named, records }, ui, onChange) {
+export function cultivarForm(root, data, ui, onChange, files, path) {
+  const { extension, codes, named, records } = data;
   const cultivar = extension === "CUL";
   const type = cultivar ? "Cultivar" : "Ecotype";
   const optional = !cultivar && codes[0] === "MG" && codes[1] === "TM";
+  // The model that reads the table, as the runtime found it in the name or the title of the
+  // file, and its cells that may be left blank because the model has a default for them.
+  const model = data.model || genotypeModel(path, codes, extension);
+  const blank = new Set(data.optional ?? []);
   const fields = [text("id", type + " ID", { required: true, empty: "" })];
   if (named) fields.push(text("name", "Name", { empty: "" }));
   if (cultivar) fields.push(text("eco", "Ecotype ID", { empty: "" }), text("expno", "Experiment no.", { empty: "" }));
   const coefficients = codes.map(code => {
-    const { description, unit } = coefficientInfo(code, codes, extension);
-    return { ...num(code, code, unit), description, required: !optional };
+    const { description, unit } = coefficientInfo(code, codes, extension, model);
+    return { ...num(code, code, unit), description, required: !optional && !blank.has(code) };
   });
   let selected = Math.max(0, records.findIndex(r => !special.has(r.id)));
   let compare = null;
