@@ -6,12 +6,15 @@ from pathlib import Path
 from zipfile import ZipFile
 
 import pytest
+from reference.ceres_secondary import REPORTS as SECONDARY
+from reference.ceres_secondary import check_reports
 
 from cropsimpy.core.fortran import nint
 from cropsimpy.core.outputs import default_outputs
 from cropsimpy.core.session import Session, simulate_treatments
 from cropsimpy.core.simulation import simulate
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
+from cropsimpy.io.observed import read_observed_text
 from cropsimpy.management import Experiment
 from cropsimpy.soil import Soil
 from cropsimpy.weather import Weather
@@ -96,16 +99,24 @@ def _compare(record, fields, where):
 
 @pytest.mark.parametrize("name", EXPERIMENTS)
 @pytest.mark.parametrize("mode", ["C", "A"])
-def test_coupled_experiment(name, mode):
+def test_coupled_experiment(name, mode, tmp_path):
     crop, count, stations = EXPERIMENTS[name]
     experiment = Experiment.from_filex(INPUTS / f"{name}.{crop}X")
     weather = Weather.from_wth(*(INPUTS / f"{station}.WTH" for station in stations))
     references = _reference(name)
-    outputs = default_outputs() | {f"{file}.OUT" for file in REPORTS}
+    outputs = default_outputs() | SECONDARY | {f"{file}.OUT" for file in REPORTS}
+    file_a = INPUTS / f"{name}.{crop}A"
+    observed = read_observed_text(file_a) if file_a.is_file() else None
     assert len(references) == len(experiment.treatments) == count
     if mode == "C":
         results = (
-            simulate(experiment, t.n, outputs=outputs, **_inputs(experiment, t, crop, weather))
+            simulate(
+                experiment,
+                t.n,
+                outputs=outputs,
+                observed=observed,
+                **_inputs(experiment, t, crop, weather),
+            )
             for t in experiment.treatments
         )
     else:
@@ -115,10 +126,17 @@ def test_coupled_experiment(name, mode):
             weather=weather,
             soil={soil.id: soil for soil in profiles},
             genotypes=_genotypes,
+            observed=observed,
             outputs=outputs,
             rnmode="A",
         )
+    if mode == "A":
+        check_reports(tmp_path, crop, name, mode, results)
     for trt, (result, ref) in enumerate(zip(results, references, strict=True), 1):
+        if mode == "C":
+            folder = tmp_path / str(trt)
+            folder.mkdir()
+            check_reports(folder, crop, name, mode, [result])
         assert result.trtnum == trt
         assert len(ref[mode]) == 83
         _compare(result.summary, ref[mode].items(), (trt, "Summary"))

@@ -35,7 +35,7 @@ class Environment(CeresEnvironment):
 class Ricer(RiceOutputs):
     """CERES-Rice, from sowing or transplanting to harvest."""
 
-    def __init__(self, inputs: Inputs, soil: SoilLayers) -> None:
+    def __init__(self, inputs: Inputs, soil: SoilLayers, *, defer_seasinit: bool = False) -> None:
         self.state = s = initialize(inputs)
         self.pest = None
         s.nlayr = len(soil.dlayr)
@@ -45,12 +45,20 @@ class Ricer(RiceOutputs):
         s.pceres = PCeres(RootSoilVol(), inputs.species)
         memory = inputs.senlig if inputs.senlig is not None else SenLig()
         s.senlig = partial(senlig_ceres, memory, s.crop, inputs.species.coefficients)
-        lignin = s.senlig("PLIGLF", "PLIGRT")
-        s.pliglf = lignin["PLIGLF"]
-        s.pligrt = lignin["PLIGRT"]
+        # Restore the seasonal state before carry_over reinstates the original
+        # root geometry and saved values from the previous run.
         rootgr_seasinit(s)
         grosub_seasinit(s)
         self.start_outputs()
+        if not defer_seasinit:
+            self.seasinit()
+
+    def seasinit(self) -> None:
+        """RI_GROSUB calls SenLig_Ceres on SEASINIT, after weather and soil."""
+        s = self.state
+        lignin = s.senlig("PLIGLF", "PLIGRT")
+        s.pliglf = lignin["PLIGLF"]
+        s.pligrt = lignin["PLIGRT"]
 
     def carry_over(self, old: "Ricer", season: bool = False) -> None:
         """Keep the saved variables that RICE does not reset at SEASINIT.

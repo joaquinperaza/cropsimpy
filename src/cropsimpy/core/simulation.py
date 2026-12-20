@@ -817,9 +817,11 @@ class Land:
         self._inputs = (experiment, trt, controls, cultivar, ecotype, species)
         input_messages(self)
         # MAKEFILEW checks a changed input file before the run has a date.
+        field = experiment.field(trt.fl)
         self.input_filew = makefilew(
             weather, climate, self.iswitch["mewth"], from_yrdoy(self.yrsim_input),
             previous.input_filew if previous is not None else None,
+            field.wsta if field else None,
         )  # fmt: skip
         # RUNINIT is dated with the start of the run, or in a run of a sequence after the
         # first with the last day of the run before (CSM).

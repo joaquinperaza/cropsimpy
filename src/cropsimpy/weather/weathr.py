@@ -355,6 +355,7 @@ def makefilew(
     mewth: str | None,
     start: date,
     lastfilew: str | None = None,
+    station: str | None = None,
 ) -> str:
     """Write the note of the input module on the dates of the weather file (``MAKEFILEW``).
 
@@ -372,6 +373,18 @@ def makefilew(
         if weather.sources:
             first = next((day for day in weather.days if day.date >= start), None)
             source = Weather.source_of(first)[0] if first else weather.sources[-1]
+            # MAKEFILEW checks an explicit eight-character WSTA in FileX.
+            # IPWTH can subsequently read the following year's measured data.
+            if station and len(station.strip()) == 8:
+                requested = station.strip().upper() + (".WTH" if mewth == "M" else ".WTG")
+                source = next(
+                    (
+                        item
+                        for item in weather.sources
+                        if os.path.basename(item.path).upper() == requested
+                    ),
+                    source,
+                )
             if source is not None:
                 filew = os.path.basename(source.path)
                 y4k = source.y4k
