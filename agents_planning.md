@@ -35,7 +35,7 @@
 
 | Pri | Task | Model | Status | Author | Reviewer | PR | Latest Review | DoD |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: |
-| P1 | **`crgro-csv-ozone-pest-parity`** — CROPGRO CSV outputs, ETPHOT ozone, pod detachment year end and pest variants | `CRGRO` | **In Progress** | `opus` | `astra` | — | — | 1/11 |
+| P1 | **`crgro-csv-ozone-pest-parity`** — CROPGRO CSV outputs, ETPHOT ozone, pod detachment year end and pest variants | `CRGRO` | **In Progress** | `opus` | `astra` | — | — | 9/11 |
 | P1 | **`cscrp-wheat-barley`** — Port CROPSIM-CSCRP (CSCRP) — Wheat & Barley Full Model | `CSCRP` | **Changes Requested** | `opus` | `astra` | [#17](https://github.com/joaquinperaza/cropsimpy/pull/17) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/17#pullrequestreview-6416049284) | 1/11 |
 | P1 | **`mzixm-ixim`** — Port CERES-IXIM-Maize (MZIXM) — Full Model | `MZIXM` | **Changes Requested** | `opus` | `astra` | [#16](https://github.com/joaquinperaza/cropsimpy/pull/16) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/16#pullrequestreview-6416038836) | 1/11 |
 | P1 | **`ricer-rice`** — Port CERES-Rice (RICER) — Complete Rice Model (Upland & Flooded) | `RICER` | **Changes Requested** | `opus` | `astra` | [#19](https://github.com/joaquinperaza/cropsimpy/pull/19) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/19#pullrequestreview-6416273804) | 1/11 |
@@ -72,25 +72,25 @@
 
 ### `crgro-csv-ozone-pest-parity` — CROPGRO CSV outputs, ETPHOT ozone, pod detachment year end and pest variants
 
-- **Status**: `in_progress` (In Progress) · **Priority**: `P1` · **DoD**: `1/11`
+- **Status**: `in_progress` (In Progress) · **Priority**: `P1` · **DoD**: `9/11`
 - **Author**: `opus` · **Reviewer**: `astra`
 - **Branch**: `claude/cropgro-plagas` · **PR**: — · **Plan file**: `—`
 - **Depends on**: none
-- **Validation** (`jperaza@192.168.0.174` / `dssat-csm-ref:4.8.6.4`): Not started · Not started
-- **Notes**: Proposed complete-scope task.
+- **Validation** (`jperaza@192.168.0.174` / `dssat-csm-ref:4.8.6.4`): Full suite 3830 passed native and 3830 with CROPSIMPY_DISABLE_NATIVE=1 (Python 3.11); new references: 19 FMOPT=C runs, 4 option variants (9 runs) · 1,038,462 CSV fields; 98,888 + 94,360 ozone; 72,304 + 11,030 pests with P; 95,529 detach_year_end
+- **Notes**: References rebuilt from scratch with unmodified dssat-csm-ref:4.8.6.4: inputs of the 4 option variants byte-identical to the stored ones, 86 report files and 90 CSV files + 6 OUTPUT.LST identical to the stored ones. EVAPO = Z remains (crgro-etphot-energy-balance).
 
 **Definition of Done checklist:**
 - [ ] All Fortran routines & branches translated (no stray NotImplementedError)
-- [ ] All distributed experiments, treatments & option switches validated
-- [ ] Every daily/summary output file & CSV matches DSSAT (not just yield/biomass)
-- [ ] Nutrients (N/P/K), roots (RLV/depth), C/SOM & GHG/CH4 emissions match
-- [ ] Pests & diseases ported and validated (or verified unsupported in DSSAT)
+- [x] All distributed experiments, treatments & option switches validated
+- [x] Every daily/summary output file & CSV matches DSSAT (not just yield/biomass)
+- [x] Nutrients (N/P/K), roots (RLV/depth), C/SOM & GHG/CH4 emissions match
+- [x] Pests & diseases ported and validated (or verified unsupported in DSSAT)
 - [ ] Modes A/C, seasonal (SNX), sequence (SQX) & forecast (FCX) checked
-- [ ] Native & portable (CROPSIMPY_DISABLE_NATIVE=1) engines match
-- [ ] Stock DSSAT crash cases retained as regression tests
+- [x] Native & portable (CROPSIMPY_DISABLE_NATIVE=1) engines match
+- [x] Stock DSSAT crash cases retained as regression tests
 - [x] No loosened tolerances in tests/conftest.py
-- [ ] Docs, Web IDE, Cultivar Editor, Cropy & examples updated (or N/A justified)
-- [ ] Working PLAN-*.md deleted before final merge
+- [x] Docs, Web IDE, Cultivar Editor, Cropy & examples updated (or N/A justified)
+- [x] Working PLAN-*.md deleted before final merge
 
 ### `cscrp-wheat-barley` — Port CROPSIM-CSCRP (CSCRP) — Wheat & Barley Full Model
 
