@@ -240,6 +240,191 @@ class TestReviewScript(unittest.TestCase):
                 self.assertEqual(self.review(path.read_text(encoding="utf-8")), [])
 
 
+class TestCultivars(unittest.TestCase):
+    def parse(self, path, text):
+        value = edit({"action": "parse", "path": path, "text": text})
+        self.assertEqual((value["kind"], value["format"]), ("cultivar", "dssat"))
+        return value
+
+    def test_bundled_genotypes_preserve_text_and_copies_load_with_the_sdk(self):
+        from cropsimpy.crops.genotype import Cultivar, Ecotype
+
+        for family in ("WHCER", "BACER", "MZCER", "SBGRO", "CNGRO"):
+            for extension in ("CUL", "ECO"):
+                name = f"{family}048.{extension}"
+                with self.subTest(file=name), tempfile.TemporaryDirectory() as folder:
+                    text = (EXAMPLES / name).read_bytes().decode("utf-8")
+                    parsed = self.parse(name.lower(), text)
+                    self.assertEqual(edit({**parsed, "action": "new", "text": text})["text"], text)
+                    save = dict(**parsed, action="format", text=text)
+                    self.assertEqual(edit(save)["text"], text)
+                    data = parsed["data"]
+                    self.assertEqual(data["extension"], extension)
+                    rows = data["records"]
+                    source = next(i for i, row in enumerate(rows)
+                                  if row["id"] not in ("999991", "999992", "DFAULT"))
+                    new = dict(rows[source], id="ZZ0110", copyOf=source,
+                               coefficients=rows[source]["coefficients"].copy())
+                    if data["named"]:
+                        new["name"] = "Trial line"
+                    key = data["codes"][-1]
+                    new["coefficients"][key] = 12.5
+                    rows.append(new)
+                    saved = edit(save)["text"]
+                    self.assertEqual(edit({**save, "text": saved})["text"], saved)
+                    self.assertEqual([line for line in saved.splitlines(keepends=True)
+                                      if not line.startswith("ZZ0110")], text.splitlines(keepends=True))
+                    path = Path(folder) / name
+                    path.write_bytes(saved.encode("utf-8"))
+                    read = Cultivar.from_cul if extension == "CUL" else Ecotype.from_eco
+                    actual = read(path, new["id"])
+                    self.assertEqual(actual.id, new["id"])
+                    self.assertEqual(actual.coefficients, {
+                        k: v for k, v in new["coefficients"].items() if v is not None
+                    })
+                    if extension == "CUL":
+                        self.assertEqual((actual.name, actual.eco), ("Trial line", new["eco"]))
+
+    def test_all_catalogs_use_the_sdk_layout_and_preserve_unedited_bytes(self):
+        from cropsimpy.crops.genotype import Cultivar, Ecotype
+
+        catalogs = sorted(p for p in EXAMPLES.glob("*048.*")
+                          if p.suffix in (".CUL", ".ECO") and p.stem[2:5] in ("GRO", "CER"))
+        self.assertGreaterEqual(len(catalogs), 60)
+        for path in catalogs:
+            with self.subTest(file=path.name), tempfile.TemporaryDirectory() as tmp:
+                text = path.read_bytes().decode("latin-1")
+                parsed = self.parse(path.name, text)
+                rows = parsed["data"]["records"]
+                save = dict(**parsed, action="format", path=path.name, text=text)
+                self.assertEqual(edit(save)["text"], text)
+                read = Cultivar.from_cul if path.suffix == ".CUL" else Ecotype.from_eco
+                seen = set()
+                for row in rows:
+                    # Legacy maize IB0067 occurs twice. The SDK selects the first.
+                    if row["id"] in seen:
+                        continue
+                    seen.add(row["id"])
+                    actual = read(path, row["id"])
+                    self.assertEqual(actual.id, row["id"])
+                    self.assertEqual(actual.coefficients, {
+                        k: v for k, v in row["coefficients"].items() if v is not None
+                    })
+                source = next(i for i, r in enumerate(rows)
+                              if r["id"] not in ("999991", "999992", "DFAULT"))
+                copy = dict(rows[source], id="ZZ0199", copyOf=source,
+                            coefficients=rows[source]["coefficients"].copy())
+                key = parsed["data"]["codes"][-1]
+                copy["coefficients"][key] = 3.25 if copy["coefficients"][key] == 2.75 else 2.75
+                rows.append(copy)
+                out = Path(tmp) / path.name
+                out.write_bytes(edit(save)["text"].encode("latin-1"))
+                self.assertEqual(read(out, copy["id"]).coefficients, {
+                    k: v for k, v in copy["coefficients"].items() if v is not None
+                })
+
+    def test_cropgro_columns_are_positional_and_check_fortran_width_on_edit(self):
+        text = (EXAMPLES / "CNGRO048.ECO").read_text()
+        swapped = text.replace("PL-EM EM-V1", "EM-V1 PL-EM")
+        self.assertNotEqual(text, swapped)
+        with self.assertRaisesRegex(ValueError, "column order"):
+            self.parse("renamed.ECO", swapped)
+        # A real F5.0 on input ignores the first character of its six-column slot.
+        line = next(line for line in text.splitlines() if line.startswith("CN0001"))
+        custom = line[:36] + "12.345" + line[42:].rstrip() + " ! calibrated"
+        text = text.replace(line, custom)
+        parsed = self.parse("renamed.ECO", text)
+        row = next(r for r in parsed["data"]["records"] if r["id"] == "CN0001")
+        self.assertEqual(row["coefficients"]["PL-EM"], 2.345)
+        save = dict(**parsed, action="format", path="renamed.ECO", text=text)
+        row["coefficients"]["PL-EM"] = 12.345
+        with self.assertRaisesRegex(ValueError, "5 characters"):
+            edit(save)
+        row["coefficients"]["PL-EM"] = 3.25
+        saved = edit(save)["text"]
+        self.assertEqual(saved, text.replace("12.345", "1 3.25"))
+        self.assertEqual(self.parse("renamed.ECO", saved), parsed)
+
+    def test_cell_patch_keeps_comments_line_endings_and_independent_draft_copies(self):
+        line = "IB0488 NEWTON             1,6 USWH01 48.45 73.50  ! keep"
+        text = "\ufeff! heading\r\n@VAR#  VAR-NAME........  EXP#   ECO#   P1V   P1D\r\n" + line + "\x1aend"
+        parsed = self.parse("wheat.CUL", text)
+        rows = parsed["data"]["records"]
+        rows.append(dict(rows[0], copyOf=0, id="LAB001", coefficients=rows[0]["coefficients"].copy()))
+        rows[0]["coefficients"]["P1V"] = 49.25
+        rows.append(dict(rows[1], copyOf=1, id="LAB002"))
+        saved = edit({**parsed, "action": "format", "text": text})["text"]
+        self.assertEqual(saved, text.replace(line, "\r\n".join([
+            line.replace("48.45", "49.25"), line.replace("IB0488", "LAB001"),
+            line.replace("IB0488", "LAB002"),
+        ])))
+
+    def test_missing_cropgro_cells_and_six_character_fields(self):
+        text = (EXAMPLES / "SBGRO048.ECO").read_text()
+        parsed = self.parse("soy.ECO", text)
+        row = parsed["data"]["records"][0]
+        self.assertIsNone(row["coefficients"]["MG"])
+        self.assertIsNone(row["coefficients"]["XMAGE"])
+        row["coefficients"].update(MG=3, XMAGE=33.123, XFPHT=12.345)
+        saved = edit({**parsed, "action": "format", "text": text})["text"]
+        self.assertEqual(self.parse("soy.ECO", saved), parsed)
+        self.assertIn("33.12312.345", saved)
+
+    def test_split_ecotype_tables_and_source_only_duplicate_ids(self):
+        text = "@ECO#     P1\nAAA001    10\nBBB001    20\n@ECO#     P2\nBBB001    40\nAAA001    30\n"
+        parsed = self.parse("trial.ECO", text)
+        rows = parsed["data"]["records"]
+        self.assertEqual(rows[0]["coefficients"], {"P1": 10, "P2": 30})
+        rows[0]["coefficients"]["P2"] = 31
+        rows.append(dict(rows[0], copyOf=0, id="CCC001"))
+        saved = edit({**parsed, "action": "format", "text": text})["text"]
+        self.assertIn("CCC001    10\n@ECO#", saved)
+        self.assertTrue(saved.endswith("AAA001    31\nCCC001    31\n"))
+        rows[2]["id"] = "BBB001"
+        with self.assertRaisesRegex(ValueError, "Duplicate ID"):
+            edit({**parsed, "action": "format", "text": text})
+
+    def test_malformed_text_and_unrepresentable_edits_fail_before_save(self):
+        text = (EXAMPLES / "WHCER048.CUL").read_text()
+        for invalid in ("no table", "! \ufffd\n" + text, text.replace("48.45", " oops"),
+                        text.replace("48.45", "  inf"),
+                        text.replace(" P1V ", " P1D "), text.replace("@VAR#", "@ECO#")):
+            with self.subTest(source=invalid[:30]), self.assertRaises(ValueError):
+                self.parse("trial.CUL", invalid)
+        for key, value in (("id", "TOO_LONG"), ("id", "BAD ID"), ("name", "line\n!oops"),
+                           ("name", "a" * 17), ("eco", "LONG_ID"), ("P1V", 12345.6789),
+                           ("P1V", True), ("P1V", None), ("P1V", float("nan"))):
+            parsed = self.parse("trial.cul", text)
+            row = parsed["data"]["records"][0]
+            (row["coefficients"] if key == "P1V" else row)[key] = value
+            with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                edit({**parsed, "action": "format", "text": text})
+
+    def test_whitespace_separated_tables_keep_a_blank_before_each_value(self):
+        from cropsimpy.crops.genotype import Cultivar, Ecotype
+
+        for name, key in (("WHCER048.CUL", "P5"), ("MZCER048.CUL", "P5"), ("WHCER048.ECO", "P1")):
+            text = (EXAMPLES / name).read_bytes().decode("utf-8")
+            for value, written in ((500.25, None), (0.1234, ".1234"), (500.5, "500.5")):
+                parsed = self.parse(name, text)
+                row = next(row for row in parsed["data"]["records"]
+                           if row["id"] not in ("999991", "999992", "DFAULT"))
+                row["coefficients"][key] = value
+                request = {**parsed, "action": "format", "text": text}
+                with self.subTest(file=name, value=value):
+                    if written is None:
+                        with self.assertRaisesRegex(ValueError, f"{key} must fit in 5 characters"):
+                            edit(request)
+                        continue
+                    saved = edit(request)["text"]
+                    self.assertIn(" " + written, saved)
+                    with tempfile.TemporaryDirectory() as folder:
+                        path = Path(folder) / name
+                        path.write_bytes(saved.encode("utf-8"))
+                        read = Cultivar.from_cul if name.endswith("CUL") else Ecotype.from_eco
+                        self.assertEqual(read(path, row["id"]).coefficients[key], value)
+
+
 class TestInputs(unittest.TestCase):
     def round_trip(self, parsed, original=None):
         for fmt in ("json", "dssat"):
@@ -341,6 +526,8 @@ class TestInputs(unittest.TestCase):
             {"action": "parse", "kind": "soil", "text": "not a soil"},
             {"action": "new", "kind": "weather"},
             {"action": "parse", "path": "experiment.WHX", "text": WHEAT},
+            {"action": "parse", "path": "wheat.CUL", "text": (EXAMPLES / "WHCER048.CUL").read_text()},
+            {"action": "parse", "path": "soy.ECO", "text": (EXAMPLES / "SBGRO048.ECO").read_text()},
         ]
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "must-not-be-created.SOL"

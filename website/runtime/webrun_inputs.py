@@ -421,6 +421,123 @@ def _difference(left, right, path="input"):
     return path
 
 
+def _genotype_line(line, before, after, layout):
+    """Keep the original spelling and alignment of every untouched field."""
+    def put(line, span, value):
+        width = span.stop - span.start
+        # Optional CROPGRO coefficients can be missing at the end of a short row.
+        if len(line.rstrip("\r\n").split("!", 1)[0]) < span.stop:
+            body, marker, comment = line.rstrip("\r\n").partition("!")
+            line = body.ljust(span.stop) + marker + comment + line[len(line.rstrip("\r\n")):]
+        return line[:span.start] + value.rjust(width) + line[span.stop:]
+
+    for key, span in layout.labels.items():
+        value = after[key]
+        if value != before[key]:
+            if (not isinstance(value, str) or not value.isascii() or not value.isprintable()
+                    or "!" in value or value != value.strip()):
+                raise ValueError(f"Check {key}. Use printable ASCII without comment markers.")
+            if key == "eco" and not re.fullmatch(r"[A-Za-z0-9_.-]{0,6}", value):
+                raise ValueError("Check the ecotype ID. Use at most six characters.")
+            width = span.stop - span.start
+            if len(value) > width:
+                raise ValueError(f"Check {key}. Use at most {width} characters.")
+            if key in ("id", "name"):
+                value = value.ljust(width)
+            line = put(line, span, value)
+    # A value that fills its whole slot would merge with the previous one.
+    gap = int(layout.separated)
+    for key, span in layout.fields.items():
+        value = after["coefficients"][key]
+        if value is not None and (type(value) not in (int, float) or not math.isfinite(value)):
+            raise ValueError(f"Check {key}. Use a finite number.")
+        if value == before["coefficients"][key]:
+            continue
+        if value is None:
+            token = "." if key in ("MG", "TM") else ""
+        else:
+            width = span.stop - span.start
+            token = str(value).removesuffix(".0")
+            if len(token) >= width:
+                token = re.sub(r"^(-?)0\.", r"\1.", token)
+            if len(token) > width - gap:
+                raise ValueError(f"{key} must fit in {width - gap} characters without rounding.")
+        line = put(line, span, token)
+    return line
+
+
+def _genotype_edit(action, path, text, data):
+    if "\ufffd" in text:
+        raise ValueError("The genotype file contains undecodable characters. Reopen it as UTF-8.")
+    marker = "\ufeff" if text.startswith("\ufeff") else ""
+    body, end, tail = text.removeprefix("\ufeff").partition("\x1a")
+    extension = path.rsplit(".", 1)[-1].upper()
+    if not path:
+        header = next((line for line in body.splitlines() if line.startswith("@")), "")
+        extension = "CUL" if header.startswith("@VAR#") else "ECO" if header.startswith("@ECO#") else ""
+    if extension not in ("CUL", "ECO"):
+        raise ValueError("Choose a .CUL or .ECO file.")
+    from cropsimpy.io.genotype_table import genotype_table
+    source, lines, blocks = genotype_table(body, extension, path)
+    result = {"kind": "cultivar", "format": "dssat", "data": source}
+    if action == "parse":
+        return result
+    if action == "new":
+        return dict(result, text=text)
+
+    if (not isinstance(data, dict) or data.keys() != source.keys()
+            or any(data[key] != source[key] for key in ("extension", "codes", "named"))):
+        raise ValueError("The genotype columns changed. Reopen the file.")
+    original, records = source["records"], data["records"]
+    if not isinstance(records, list) or len(records) < len(original):
+        raise ValueError("Use the text editor to remove genotypes.")
+    expected, seen, templates = [], {}, []
+    for i, record in enumerate(records):
+        if (not isinstance(record, dict) or record.keys() - {"copyOf"} != original[0].keys()
+                or not isinstance(record["coefficients"], dict)
+                or record["coefficients"].keys() != original[0]["coefficients"].keys()):
+            raise ValueError(f"Check fields on genotype {i + 1}.")
+        ident = record["id"]
+        if not isinstance(ident, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,6}", ident):
+            raise ValueError(f"Check genotype {i + 1}. Use an ID of 1–6 letters, digits, _, or -.")
+        # Some legacy files already contain duplicate IDs. Keep both rows
+        # addressable by their position but never introduce another collision.
+        key = ident.upper()
+        if key in seen and (i >= len(original) or original[i]["id"] != ident or
+                            original[seen[key]]["id"] != ident):
+            raise ValueError(f"Duplicate ID {ident}. Choose a unique ID.")
+        seen[key] = i
+        template = i if i < len(original) else record.get("copyOf")
+        if i >= len(original) and (type(template) is not int or not 0 <= template < i):
+            raise ValueError("Choose a valid source for the duplicate.")
+        # A user may duplicate a draft copy before the first save.
+        templates.append(template if template < len(original) else templates[template])
+        expected.append({k: record[k] for k in original[0]})
+
+    newline = "\r\n" if "\r\n" in body else "\n"
+    original_lines = lines.copy()
+    for layout, rows in blocks:
+        last = max(rows.values())
+        copies = []
+        for i, record in enumerate(records):
+            template = templates[i]
+            number = rows[template]
+            line = _genotype_line(original_lines[number], original[template], record, layout)
+            if i < len(original):
+                lines[number] = line
+            else:
+                copies.append(line.rstrip("\r\n"))
+        if copies:
+            original_line = lines[last]
+            content = original_line.rstrip("\r\n")
+            lines[last] = newline.join([content, *copies]) + original_line[len(content):]
+    saved = "".join(lines)
+    checked, _, _ = genotype_table(saved, extension, path)
+    if checked["records"] != expected:
+        raise ValueError("The genotype cannot be represented exactly. Check field widths and values.")
+    return dict(result, data=checked, text=marker + saved + end + tail)
+
+
 def _review_script(text):
     """Read syntax only. Resolve imports against the installed SDK, never the script."""
     import ast
@@ -690,6 +807,10 @@ def edit(request):
     text = request.get("text") or ""
     fmt = request.get("format") or ("json" if path.endswith(".json") else "dssat")
     data = request.get("data")
+    if kind == "cultivar" or (not kind and path.endswith((".cul", ".eco"))):
+        if fmt != "dssat":
+            raise ValueError("Choose a .CUL or .ECO file.")
+        return _genotype_edit(action, path, text, data)
     json_source = text.lstrip("\ufeff \r\n\t").startswith("{")
     if action == "parse" and (fmt == "json" or json_source):
         fmt = "json"

@@ -102,11 +102,7 @@ def collect(reference: Path, data: Path, genotype: Path, crops: list[str]) -> No
             experiment = Experiment.from_filex(filex)
             for trt in experiment.treatments:
                 field = experiment.field(trt.fl)
-                date = experiment.simulation_control(trt.sm).general.sdate
-                if date is None:
-                    date = experiment.planting(trt.mp).pdate
-                last = inputs.last_year(experiment, trt)
-                weather = inputs.weather(field.wsta, date.year, last)
+                weather = inputs.weather_for(experiment, trt)
                 for source in weather.sources:
                     path = Path(source.path)
                     shutil.copyfile(path, weather_out / path.name)
@@ -115,7 +111,8 @@ def collect(reference: Path, data: Path, genotype: Path, crops: list[str]) -> No
                     path, field.id_soil
                 )
         pack(experiments, target / "reports.zip", NUMERIC)
-        pack(experiments, target / "supplemental.zip", SUPPLEMENTAL)
+        phosphorus = {"PlantPBal.OUT", "SoilPiBal.OUT", "SoilPoBal.OUT", "SoilPBalSum.OUT"}
+        pack(experiments, target / "supplemental.zip", SUPPLEMENTAL | phosphorus)
         for suffix in ("CUL", "ECO", "SPE"):
             name = f"{crop}GRO048.{suffix}"
             shutil.copyfile(genotype / name, DATA / "inputs" / name)

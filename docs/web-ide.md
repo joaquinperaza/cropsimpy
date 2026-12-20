@@ -100,17 +100,42 @@ replace browser-specific imports such as `micropip`, `js` and `pyodide` with loc
 ## Edit simulation inputs
 
 Open **Inputs** and select a file under **Workspace inputs**, or start from sample
-data with **New soil**, **New weather** or **New experiment**. For an experiment,
-pick a crop first. Keep the suggested extension or use `.json`.
+data. **New soil**, **New weather** and **New experiment** accept the suggested
+DSSAT extension or `.json`. For an experiment, pick a crop first. The **Cultivar
+Editor** offers cultivar (`.CUL`) and ecotype (`.ECO`) files for wheat, barley,
+maize, soybean and canola. Choose a crop and file type, then click **New file**.
 
 In a text tab, **Form** appears when the IDE recognizes a valid soil (`.SOL`),
-weather (`.WTH`), experiment (FileX, such as `.WHX`) or cropsimpy JSON file.
+weather (`.WTH`), experiment (FileX, such as `.WHX`), cultivar (`.CUL`), ecotype
+(`.ECO`) or cropsimpy JSON file.
 Edit soil layers, paste daily weather or adjust planting, irrigation and fertilizer.
 If treatments share a level, choose **Make a copy** to change it for just one treatment.
 
 **Save** checks the draft and updates the file. **Revert** discards unsaved edits.
 **Text** saves and returns to the source, where you can edit fields the form omits.
 DSSAT columns have fixed widths, so some values may need fewer digits.
+
+The form and the simulation use the same genotype reader. You can also open
+CROPGRO catalogs from your workspace. The form checks that the headings match
+the positions DSSAT reads. For example, a five-character field after a skipped
+space accepts `2.345`. Entering `12.345` there would lose the leading digit in
+Fortran, so the editor rejects the edit. Comments and untouched cells keep
+their original text.
+
+### Compare and duplicate cultivars
+
+Open a catalog such as `data/WHCER048.CUL`. Select a cultivar, then use
+**Compare with** to see another entry from the same file. The editable column
+shows the selected cultivar’s coefficients. The **Δ** column shows its value
+minus the comparison value. Descriptions and units follow the model’s column
+headings. Unrecognized coefficients keep their original codes.
+
+**Duplicate** creates an independent copy in the same catalog and selects it
+for editing. The original stays visible for comparison. Give the copy a unique
+ID of up to six characters, edit its name and coefficients, then **Save**.
+The same controls work for ecotypes. To use the new cultivar in a simulation,
+select its ID in your experiment and load the edited catalog in your script.
+Changing an ID here leaves other files unchanged.
 
 ## Ask Cropy
 

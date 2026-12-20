@@ -124,6 +124,19 @@ test("new writes cannot overwrite and exact replacements create one Monaco undo 
   assert.equal(active().boundaries, 2);
 });
 
+test("Cropy can create a cultivar or ecotype catalog only with its crop and extension", async () => {
+  const { workspace, call, active } = fixture();
+  const create = (path, crop) => call("create_input", { path, kind: "cultivar", ...(crop && { crop }) });
+  await assert.rejects(create("wheat.CUL"));
+  await assert.rejects(create("soy.json", "SB"));
+  await assert.rejects(create("soy.SPE", "SB"));
+  for (const path of ["wheat.CUL", "wheat.eco"]) {
+    await create(path, "WH");
+    assert.equal(workspace.readText(path), "cultivar dssat");
+    assert.ok(active().form);
+  }
+});
+
 test("input templates, dirty form reads, source edits and validation stay in sync", async () => {
   const { workspace, call, active } = fixture();
   await call("create_input", { path: "profile.SOL", kind: "soil" });

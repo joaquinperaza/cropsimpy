@@ -14,10 +14,10 @@ executable, so it needs neither a DSSAT installation nor a Fortran compiler.
 <!-- --8<-- [start:status] -->
 ## Installation
 
-Install [cropsimpy 0.0.5 from PyPI](https://pypi.org/project/cropsimpy/0.0.5/) with Python 3.11 or newer.
+Install [the latest release of cropsimpy from PyPI](https://pypi.org/project/cropsimpy/) with Python 3.11 or newer.
 
 ```bash
-python -m pip install cropsimpy==0.0.5
+python -m pip install cropsimpy
 ```
 
 ## Status
@@ -137,17 +137,17 @@ CROPGRO runs all [189 soybean treatments](https://github.com/joaquinperaza/crops
   in CROPGRO and in CERES-Maize. The levels of the pests are the columns of the experiment's
   FileT, and what each pest damages comes from the pest coefficient file of the crop model
   (`SBGRO048.PST`, `PNGRO048.PST`, `MZCER048.PST`...: cropsimpy ships the file of every
-  CROPGRO crop for which DSSAT-CSM has one, and takes first a file of that name beside the
-  experiment). All four
+  CROPGRO crop for which DSSAT-CSM has one). The model looks beside FileX first, then beside
+  FileT, then in the package. All four
   damage types (absolute and percentage daily rates, observed cumulative damage, and rates
   with preference and competition) act on every coupling point of DSSAT: leaf area and mass,
   diseased leaf area, stem, root mass and length, the seeds and shells of each cohort by size
-  class, nodes, whole plants, assimilate and mowing, with the nitrogen (and, compared in
-  maize only, the phosphorus) of the organs removed and `Pest.OUT` day by day. The
+  class, nodes, whole plants, assimilate and mowing. Tests compare daily `Pest.OUT` and
+  nutrient balances, including phosphorus in maize and peanut. The
   [pest runs](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#pests-and-diseases-pest_soybean-pest_maize-teststest_pest_variantspy)
-  have one pest per treatment: 1,608,832 values of 104 soybean runs and 572,915 of 35 maize
-  runs agree with DSSAT-CSM at the printed precision, as do a seasonal run, two sequences
-  and a run with phosphorus. Where DSSAT-CSM itself stops (damage to the shell mass of a
+  cover individual pests and up to six attacking together. The 14 trials with simultaneous
+  observations match DSSAT-CSM in all 223,776 fields at the printed precision. Other tests
+  cover automatic planting, seasonal runs, sequences and phosphorus. Where DSSAT-CSM itself stops (damage to the shell mass of a
   cohort without shells, a pest with too many coupling points), cropsimpy raises the error
   on the same day. The example experiments of DSSAT-CSM with pests run unmodified: besides
   those of soybean and maize, eight of peanut (defoliation and diseased leaf area, two of them
@@ -157,26 +157,26 @@ CROPGRO runs all [189 soybean treatments](https://github.com/joaquinperaza/crops
   does cropsimpy. CERES-Wheat and Barley take the option and, as in DSSAT-CSM, simulate no
   damage; a fallow reads the FileT and nothing else.
 
-- **The other CROPGRO crops**: amaranth, carinata, bambara groundnut, dry bean, brachiaria,
-  cabbage, chickpea, chia, cotton, cowpea, faba bean, flax, green bean, guar, hemp, lentil,
-  peanut, pigeon pea, bell pepper, quinoa, safflower, strawberry, sunflower, tomato and
-  velvet bean, each from its species, ecotype and cultivar files as DSSAT reads them. All 721
-  treatments of their 124 example experiments agree with DSSAT-CSM at the printed precision
-  in every numeric report (53,401,845 fields) and, line by line, in the overview, the
-  messages, the management events and the balances. That includes the fresh weight of
+- **The other CROPGRO crops**: amaranth, carinata, bambara groundnut, dry bean,
+  brachiaria, cabbage, chickpea, chia, cotton, cowpea, faba bean, flax, green bean, guar,
+  hemp, lentil, peanut, pigeon pea, bell pepper, quinoa, safflower, strawberry, sunflower,
+  tomato and velvet bean. Each uses the species, ecotype and cultivar files of DSSAT.
+  All 721 treatments in 124 example experiments agree with DSSAT-CSM across 53,648,924
+  fields at the printed precision. The overview, messages, management events and balances
+  also agree. These comparisons cover the fresh weight of
   tomato, bell pepper, strawberry and green bean with its multiple harvests (`FreshWt.OUT`),
-  the lint of cotton, crops that start at emergence or as transplants, pod detachment, the
-  phosphorus of peanut and the pests of peanut and brachiaria ([validation notes](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#the-other-cropgro-crops-crgro-teststest_crgro_cropspy)).
-  Brachiaria runs on CROPGRO when the experiment asks for it, for up to four years with its
-  mowing dates.
+  the lint of cotton, crops that start at emergence or as transplants, pod detachment and
+  the phosphorus of peanut, the comma-separated crop files (`plantgro.csv`, `plantn.csv`,
+  `plantc.csv` and `etphot.csv` with `FMOPT = C`), ozone damage (`DISES = O`) with the
+  leaf and the canopy photosynthesis, and soybean pests with phosphorus ([validation notes](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#the-other-cropgro-crops-crgro-teststest_crgro_cropspy)).
+  Seven brachiaria experiments and eight peanut experiments exercise mowing, defoliation
+  and disease, with 27,934 daily records compared in `Pest.OUT`.
 
 CERES-Rice, CROPSIM-CSCRP, IXIM, sweet corn, NWheat, the FORAGE model (bahia, alfalfa and
 the brachiaria experiments that name it), the phosphorus of crops that DSSAT-CSM has not
-linked, potassium and the hourly energy balance (`EVAPO = Z`) are still unsupported, and so
-are two outputs and options of CROPGRO, which stop with `NotImplementedError`: its
-comma-separated crop files (`plantgro.csv`, `plantn.csv` and `plantc.csv` with `FMOPT = C`) and
-ozone damage with the leaf photosynthesis (`DISES = O` with `PHOTO = L`). A pest file that
-DSSAT-CSM distributes and cropsimpy does not ship raises `NotImplementedError` naming it.
+linked, potassium and the hourly energy balance (`EVAPO = Z`) are still unsupported. A pest
+file that DSSAT-CSM distributes for a model cropsimpy has not ported raises
+`NotImplementedError` naming it.
 
 <!-- --8<-- [end:status] -->
 ## Example

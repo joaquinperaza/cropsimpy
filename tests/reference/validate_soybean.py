@@ -36,7 +36,6 @@ from pathlib import Path
 
 from cropsimpy.core.outputs import OUTPUT_FILES
 from cropsimpy.core.session import Session
-from cropsimpy.crops.crgro.evaluate import read_filea
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
 from cropsimpy.io.observed import read_observed_text
 from cropsimpy.management import Experiment
@@ -51,6 +50,7 @@ else:
 DAILY = {
     "PlantGro": "daily",
     "PlantN": "plant_n",
+    "PlantP": "plant_p",
     "PlantC": "plant_c",
     "ETPhot": "etphot",
     "Pest": "pest",
@@ -60,14 +60,17 @@ DAILY = {
     "SoilWat": "soil_water",
     "SoilTemp": "soil_temperature",
     "SoilNi": "soil_n",
+    "SoilPi": "soil_p",
     "N2O": "n2o",
     "Mulch": "mulch",
     "SoilOrg": "soil_organic",
+    "SoilDyn": "soil_dynamics",
     "SoilWater": "soil_water_layers",
     "GHG": "ghg",
     "MgmtOps": "management",
     "SOMLITC": "som_carbon",
     "SOMLITN": "som_nitrogen",
+    "SOMLITP": "som_phosphorus",
 }
 SEASONAL = {
     "Summary": "summary",
@@ -150,12 +153,20 @@ class Inputs:
     def soil(self, code):
         return Soil.from_sol(self.profiles[code], code)
 
-    def weather(self, station, year, last=None):
-        """The weather of a station from a year on: its file and that of the next year.
+    def weather_for(self, experiment, trt):
+        """Include all weather years through the last scheduled harvest."""
+        start = experiment.simulation_control(trt.sm).general.sdate
+        if start is None:
+            start = experiment.planting(trt.mp).pdate
+        harvest = experiment.harvest(trt.mh)
+        last = start.year + 1
+        if harvest:
+            for event in harvest.events:
+                if event.hdate:
+                    last = max(last, event.hdate.year)
+        return self.weather(experiment.field(trt.fl).wsta, start.year, last)
 
-        ``last`` is the year of the last reported harvest, for a crop that stays in the field
-        more than two years (brachiaria): DSSAT opens the file of each following year.
-        """
+    def weather(self, station, year, last=None):
         root = self.data / "Weather"
         path = root / f"{station}.WTH"
         if path.is_file():
@@ -163,7 +174,7 @@ class Inputs:
             # next year when the season goes past the end of the year.
             more = []
             if re.fullmatch(r"[A-Z0-9]{4}\d{4}", station):
-                for following in range(1, 4):
+                for following in range(1, max(4, (last or year) - year + 1)):
                     yy = (int(station[4:6]) + following) % 100
                     later = root / f"{station[:4]}{yy:02d}{station[6:]}.WTH"
                     # A file that goes on into the next year (IBMC9601) needs no other.
@@ -174,9 +185,15 @@ class Inputs:
                         break
                     more.append(later)
             return Weather.from_wth(path, *more)
-        years = range(year, max(year + 1, last or 0) + 1)
-        paths = [root / f"{station}{y % 100:02d}01.WTH" for y in years]
-        return Weather.from_wth(paths[0], *[p for p in paths[1:] if p.is_file()])
+        # Short station codes use one file per calendar year. A perennial run
+        # can cross several year boundaries within a single DSSAT season.
+        paths = [root / f"{station}{year % 100:02d}01.WTH"]
+        for y in range(year + 1, (last or year + 1) + 1):
+            later = root / f"{station}{y % 100:02d}01.WTH"
+            if not later.is_file() or _dates(later)[0] <= _dates(paths[-1])[1]:
+                break
+            paths.append(later)
+        return Weather.from_wth(*paths)
 
     def genotype(self, code):
         cultivar = Cultivar.from_cul(self.genotypes / f"{self.crop}GRO048.CUL", code)
@@ -187,28 +204,17 @@ class Inputs:
         outputs = {name + ".OUT" for name in DAILY | SEASONAL if name + ".OUT" in OUTPUT_FILES}
         self.session = Session("A", outputs=outputs)
         self.options = {}
-        for key, ext in (("observed", f".{self.crop}A"), ("observed_daily", f".{self.crop}T")):
-            path = filex.with_suffix(ext)
-            if path.is_file():
-                self.options[key] = (
-                    read_filea(path) if key == "observed" else read_observed_text(path)
-                )
-
-    def last_year(self, experiment, trt):
-        """The year of the last reported harvest of a treatment, if it has harvest dates."""
-        harvest = experiment.harvest(trt.mh)
-        years = [e.hdate.year for e in harvest.events if e.hdate] if harvest else []
-        return max(years, default=None)
+        # Leave FileA to the same CROPGRO discovery path used by simulate() and Session.
+        file_t = filex.with_suffix(f".{self.crop}T")
+        if file_t.is_file():
+            self.options["observed_daily"] = read_observed_text(file_t)
 
     def run(self, experiment, number):
         trt = experiment.treatment(number)
         field = experiment.field(trt.fl)
-        date = experiment.simulation_control(trt.sm).general.sdate
-        if date is None:
-            date = experiment.planting(trt.mp).pdate
         cultivar, ecotype = self.genotype(experiment.cultivar(trt.cu).ingeno)
         options = dict(
-            weather=self.weather(field.wsta, date.year, self.last_year(experiment, trt)),
+            weather=self.weather_for(experiment, trt),
             soil=self.soil(field.id_soil),
             cultivar=cultivar,
             ecotype=ecotype,

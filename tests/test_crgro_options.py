@@ -38,7 +38,7 @@ OPTIONS = {
     # DETACH = Y in the species file of peanut: pod detachment (PODDET).
     "detach": ("PN", "crgro", 9, 490_509),
     # The phosphorus experiments of peanut without their pests (DISES = N).
-    "phosphorus": ("PN", "crgro", 16, 992_496),
+    "phosphorus": ("PN", "crgro", 16, 1_215_152),
     # DISES = O: the ozone of the weather file lowers the photosynthesis of an ecotype that
     # is sensitive to it and sheds its leaves, with the leaf photosynthesis (ETPHOT) and
     # with the canopy photosynthesis (PHOTO).
@@ -201,3 +201,25 @@ def test_phosphorus_reports_of_soybean_with_pests(tmp_path):
         check_balance(ref, results, name)
     assert [len(result.p_balance_summary) for result in results] == [1, 0, 1, 0]
     check_session(ref, results, count=2)
+
+
+def _soybean(outputs, **changes):
+    """Run treatment 1 of UFGA7801.SBX, with options of its simulation controls changed."""
+    filex = DATA / "soybean" / "UFGA7801" / "UFGA7801.SBX"
+    experiment = Experiment.from_filex(filex)
+    for section, values in changes.items():
+        for controls in experiment.simulation_controls:
+            for code, value in values.items():
+                setattr(getattr(controls, section), code, value)
+    inputs = Inputs(INPUTS / "soybean", INPUTS, "SB")
+    inputs.start_experiment(filex)
+    inputs.session = Session("A", outputs=outputs)
+    return inputs.run(experiment, 1)
+
+
+@pytest.mark.parametrize("photo", ["L", "C", "R"])
+def test_only_leaf_photosynthesis_writes_and_lists_etphot(photo):
+    """CAOUT = Y requests carbon outputs, but only PHOTO = L calls OPETPHOT."""
+    result = _soybean({"ETPhot.OUT", "OUTPUT.LST"}, methods={"photo": photo})
+    assert "PlantC.OUT" in result.output_list
+    assert bool(result.etphot) == ("ETPhot.OUT" in result.output_list) == (photo == "L")

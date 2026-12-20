@@ -17,11 +17,16 @@ const types = {
     title: "Experiment", description: "Configure treatments, planting and crop management.",
     glyph: "M9 5H5v16h14V5h-4 M9 3h6v4H9z M12 18v-3 M12 15q-5 0-5-5 5 0 5 5 0-5 5-5 0 5-5 5",
   },
+  cultivar: {
+    title: "Cultivar", description: "Compare, edit and copy cultivars or ecotypes.",
+    glyph: "M4 3c0 9 16 9 16 18M20 3c0 9-16 9-16 18M5 6h14M8 9h8M8 15h8M5 18h14",
+  },
 };
 
 const crops = { WH: "Wheat", BA: "Barley", MZ: "Maize", SB: "Soybean", CN: "Canola" };
 
 export function candidate(path) {
+  if (/\.(cul|eco)$/i.test(path)) return "cultivar";
   if (/\.sol$/i.test(path)) return "soil";
   if (/\.wt[hg]$/i.test(path)) return "weather";
   if (/\.[a-z]{2}x$/i.test(path)) return "experiment";
@@ -43,13 +48,27 @@ const button = (text, onclick, cls = "") => el("button", { type: "button", class
 export function gallery({ workspace, create, open, upload }) {
   const cards = el("div", { class: "input-cards" });
   for (const [kind, type] of Object.entries(types)) {
-    const crop = el("select", { "aria-label": "Experiment crop" },
-      ...Object.entries(crops).map(([code, name]) => el("option", { value: code, text: name })));
+    const genotype = kind === "cultivar";
+    let picker;
+    if (!type.hint) {
+      picker = el("select", { "aria-label": genotype ? "Crop and file type" : "Experiment crop" });
+      for (const [code, name] of Object.entries(crops)) {
+        if (genotype) {
+          picker.add(new Option(name + " · Cultivars (.CUL)", code + ".CUL"));
+          picker.add(new Option(name + " · Ecotypes (.ECO)", code + ".ECO"));
+        } else {
+          picker.add(new Option(name, code));
+        }
+      }
+    }
     cards.append(el("article", { class: "input-card " + kind },
       glyph(kind), el("h2", { text: type.title + " Editor" }),
       el("p", { text: type.description }),
-      kind === "experiment" ? crop : el("span", { class: "input-hint", text: type.hint }),
-      button("New " + kind, () => create(kind, crop.value), "input-primary")));
+      picker ?? el("span", { class: "input-hint", text: type.hint }),
+      button(genotype ? "New file" : "New " + kind, () => {
+        const [code, extension] = picker?.value.split(".") ?? [];
+        create(kind, code, extension);
+      }, "input-primary")));
   }
   const list = el("div", { class: "input-files" });
   const search = el("input", { type: "search", placeholder: "Filter by name", "aria-label": "Filter workspace inputs" });
@@ -60,7 +79,7 @@ export function gallery({ workspace, create, open, upload }) {
       const kind = candidate(path);
       const row = button("", () => open(path), "input-row " + kind);
       row.append(types[kind] ? glyph(kind) : el("span", { text: "{}" }),
-        el("span", { text: path }), el("small", { text: types[kind]?.title ?? "JSON" }));
+        el("span", { text: path }), el("small", { text: /\.eco$/i.test(path) ? "Ecotype" : types[kind]?.title ?? "JSON" }));
       list.append(row);
     }
     if (!list.childElementCount) list.append(el("p", { text: "No matching files. Open a DSSAT or cropsimpy JSON file to get started." }));
@@ -74,17 +93,18 @@ export function gallery({ workspace, create, open, upload }) {
       button("Open file…", upload)), list);
 }
 
-export async function newInput({ kind, crop, workspace, python, ask }) {
-  const suggested = workspace.freePath(types[kind].sample ?? `Experiment.${crop}X`);
-  const answer = await ask(`Create a ${types[kind].title.toLowerCase()} file from sample data. Use ${suggested.slice(suggested.lastIndexOf("."))} or .json.`,
-    suggested, { ok: "Create" });
+export async function newInput({ kind, crop, extension, workspace, python, ask }) {
+  const genotype = kind === "cultivar";
+  const name = genotype ? `${crops[crop]}.${extension}` : types[kind].sample ?? `Experiment.${crop}X`;
+  const suggested = workspace.freePath(name);
+  const suffix = name.slice(name.lastIndexOf("."));
+  const hint = genotype ? `Use ${suffix}.` : `Use ${suffix} or .json.`;
+  const answer = await ask(`Create a file from sample data. ${hint}`, suggested, { ok: "Create" });
   if (!answer) return;
   const path = cleanPath(answer);
   if (workspace.exists(path)) throw new Error(`${path} already exists. Choose a new name.`);
-  if (candidate(path) !== "json" && (candidate(path) !== kind ||
-      (kind === "experiment" && !path.toUpperCase().endsWith("." + crop + "X")))) {
-    throw new Error("Use the suggested file extension or .json.");
-  }
+  const valid = genotype || kind === "experiment" ? path.toUpperCase().endsWith(suffix) : candidate(path) === kind;
+  if (!valid && (genotype || candidate(path) !== "json")) throw new Error(hint);
   const format = candidate(path) === "json" ? "json" : "dssat";
   if (python.state === "running") throw new Error("Wait for Python to finish before creating inputs.");
   const result = await python.input({ action: "new", path, kind, crop, format });

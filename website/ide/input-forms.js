@@ -3,12 +3,13 @@ import {
   button, check, choice, controls, date, el, frac, more, nav, note, num,
   parseNumber, pct, row, section, text,
 } from "./form-controls.js";
+import { cultivarForm } from "./form-cultivar.js";
 import { experimentForm } from "./form-experiment.js";
 
 export function renderForm(host, { kind, data, onChange, files = [] }) {
   const root = el("div", "if-form");
   host.replaceChildren(root);
-  const create = { soil: soilForm, weather: weatherForm, experiment: experimentForm }[kind];
+  const create = { soil: soilForm, weather: weatherForm, experiment: experimentForm, cultivar: cultivarForm }[kind];
   const ui = controls((record, key) => {
     form.update?.(record, key);
     onChange();

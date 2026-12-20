@@ -139,6 +139,7 @@ class PlantSetup:
     multi: int = 1  # Season of a seasonal run, from 1 (MULTI)
     rnmode: str = "B"  # Run mode (RNMODE)
     yrdif: int = 0  # Years between the experiment and a run of a sequence (YRDIF)
+    experiment_dir: Path | None = None  # Run directory for local pest coefficients (IPEXP)
 
 
 @dataclass
@@ -396,6 +397,7 @@ class Plant:
                     rootsoilvol=self.rootsoilvol,
                     plantp_outputs=setup.plantp_outputs,
                     path_t=setup.path_t,
+                    experiment_dir=setup.experiment_dir,
                     treatment_number=setup.treatment_number,
                     multi=setup.multi,
                     rnmode=setup.rnmode,
@@ -524,9 +526,9 @@ class Plant:
             self.xhlai = state.xhlai
             self.rlv = state.rlv
         elif self.crgro is not None:
-            self._crgro_canopy()
             if self.crgro.phosphorus is not None:
-                self.crgro.phosphorus.season_notes()
+                self.crgro.phosphorus.seasinit(self.crgro.state)
+            self._crgro_canopy()
 
     def _crgro_canopy(self) -> None:
         """Transfer the canopy and root properties shared with SPAM and the soil."""

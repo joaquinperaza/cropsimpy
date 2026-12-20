@@ -102,21 +102,44 @@ def _divide(a: float, b: float, where: str) -> float:
     return f(a / b)
 
 
-def pest_file(crop: str, model: str, folder: str | PathLike[str] | None = None) -> Path:
+def observation_file(source: Path, crop: str) -> Path:
+    """Locate FileT for a FileX without an explicit observation path (IPEXP)."""
+    # IPEXP uses the code in the filename, including SQ for sequences and the
+    # experiment's crop for fallow. The SDK also accepts arbitrary FileX names.
+    ext = source.suffix
+    code = ext[1:3] if len(ext) == 4 and ext[-1].upper() == "X" else crop
+    suffix = f".{code}T"
+    # Try the literal Fortran spelling first, then conventional casing on Linux.
+    for candidate in (suffix, suffix.upper(), suffix.lower()):
+        path = source.with_suffix(candidate)
+        if path.is_file():
+            return path
+    return source.with_suffix(suffix)
+
+
+def pest_file(
+    crop: str,
+    model: str,
+    folder: str | PathLike[str] | None = None,
+    *,
+    experiment_dir: Path | None = None,
+) -> Path:
     """Return the pest coefficient file of a crop model (``FILEP`` and ``PATHPE`` of IPEXP).
 
     Its name is the crop code and the last three letters of the model with the version
-    (``SB`` and ``CRGRO`` give ``SBGRO048.PST``). DSSAT-CSM takes the file of the folder in
-    which it runs, that of the experiment, and otherwise that of its pest folder: here, the
-    file beside the FileT (``folder``) and otherwise the one distributed with cropsimpy.
+    (``SB`` and ``CRGRO`` give ``SBGRO048.PST``). IPEXP first checks the run directory, then
+    DSSAT's pest directory. We use the FileX directory as the run directory, also check
+    beside FileT (``folder``) for standalone inputs, then use the packaged coefficients.
 
     A crop model without a pest file stops DSSAT-CSM when pests are simulated (``IPPARM``
     cannot open it, as with canola, ``CNGRO048.PST``): ``ValueError``. A file that DSSAT-CSM
     distributes and cropsimpy does not yet is ``NotImplementedError``.
     """
     filep = f"{crop.upper()}{model.upper()[2:5]}048.PST"
-    if folder is not None:
-        local = Path(folder) / filep
+    for directory in (experiment_dir, folder):
+        if directory is None:
+            continue
+        local = Path(directory) / filep
         if local.is_file():
             return local
     packaged = resources.files("cropsimpy") / "data" / filep
@@ -314,6 +337,10 @@ def ipprog(
             ampsave = c200
             count = 0
             header, count_f, col = _parse_headers(c200)
+            if count_f == 0:
+                # IPPROG advances C200 only inside the loop below. A bare @ would
+                # return to label 100 with the same header forever.
+                raise ValueError(f"{path.name}: empty FileT header in IPPROG")
             for colnum in range(1, count_f + 1):
                 c1, c2 = col[colnum][1], col[colnum][2]
                 head = header[colnum][:6].rstrip(" ")  # Removes leading blanks in header

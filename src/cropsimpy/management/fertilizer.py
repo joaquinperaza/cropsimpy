@@ -238,28 +238,26 @@ class FertPlace:
 
         types = fertilizer_types()
         for application in level.applications if level is not None else []:
-            if iferi == "R":
-                if application.fdate is not None:
-                    fday = to_yrdoy(application.fdate)
-                elif application.fday is not None:
-                    # IPFERT: with reported dates, a number of fewer than four digits is a
-                    # date too (Y4K_DOY): "1" is day 1 of year 00, which Y4K_DOY places in
-                    # the century after the first day of the weather (2000001 for weather of
-                    # the 1900s). The application is never made (UCCO9301.SUX).
-                    fday = expand_year(application.fday)
-                else:
-                    raise ValueError("a fertilizer application has no date")
-                if fday < yrsim:
-                    raise ValueError(
-                        "a fertilizer application is dated before the simulation starts"
-                    )
+            if iferi == "R" and application.fdate is not None:
+                fday = to_yrdoy(application.fdate)
             elif application.fday is not None:
-                fday = application.fday  # Days after planting
+                fday = application.fday
             elif application.fdate is not None:
                 # The number as it is in the file, whatever the option makes of it.
                 fday = to_yrdoy(application.fdate) % 100000
             else:
                 raise ValueError("a fertilizer application has no date")
+            # IPFERT checks FDATE before Y4K_DOY. Only reported dates have a day of
+            # year. The number of days after planting may exceed 366.
+            if fday < 0 or (iferi == "R" and fday % 1000 > 366):
+                raise ValueError(f"invalid fertilizer application date (FDATE = {fday})")
+            if iferi == "R":
+                # Even a short FDATE denotes a date: 1 in UCCO9301.SUX is 2000001.
+                fday = expand_year(fday)
+                if fday < yrsim:
+                    raise ValueError(
+                        "a fertilizer application is dated before the simulation starts"
+                    )
             # The input module writes the depth and the amounts without decimals.
             dfert = as_written(0.0 if application.fdep is None else application.fdep, 0)
             anfer = as_written(0.0 if application.famn is None else application.famn, 0)

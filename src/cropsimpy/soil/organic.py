@@ -188,10 +188,9 @@ def initial_residues(
         icrt = icnod = icres = icren = icrid = 0.0
         icrip = 100.0
     else:
-        # A missing previous crop is written -99 in the experiment file, and IPSLIN reads the
-        # last two characters of its column (FORMAT I3,3X,A2): the crop code is then "99",
-        # which no residue has, and SoilOrg's warnings show it.
-        prev_crop = (ic.pcr or "99").ljust(2)[:2]
+        # FileX writes a missing PCR as -99. IPSLIN reads the final two columns (A2),
+        # which also appear in the residue warnings from SoilCNPinit_C.
+        prev_crop = ("-99" if ic.pcr is None else ic.pcr).rjust(2)[-2:]
         icrt = -99.0 if ic.icrt is None else ic.icrt
         icnod = -99.0 if ic.icnd is None else ic.icnd
         icres = -99.0 if ic.icres is None else ic.icres

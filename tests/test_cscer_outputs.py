@@ -530,7 +530,7 @@ def experiment_results(request):
     folder = FOLDER / whole.folder
     experiment = Experiment.from_filex(folder / whole.filex)
     observed, observed_daily = observations(folder, whole.filex)
-    session = Session("A", ALL_FILES)
+    session = Session("A", [*ALL_FILES, "Pest.OUT", "OUTPUT.LST"])
     results = []
     lands = []
     for treatment in experiment.treatments:
@@ -621,6 +621,18 @@ def test_the_options_line_of_every_overview(experiment_results):
         if "SIMULATION OPT" in line
     ]
     assert produced == expected
+
+
+def test_cscer_never_writes_or_lists_pest_output(experiment_results):
+    """VBOSE = A enables DIOUT, but CSCER never calls OPPEST, even with DISES = Y."""
+    whole, results, lands = experiment_results
+    for result, land in zip(results, lands, strict=True):
+        if whole.folder.endswith("_dises_y"):
+            assert land.iswdis == land.switches.idetd == "Y"
+        assert not OUTPUT_FILES["Pest.OUT"].written(land)
+        assert result.pest == []
+        assert "OVERVIEW.OUT" in result.output_list
+        assert "Pest.OUT" not in result.output_list
 
 
 @pytest.mark.parametrize("name", ["KSAS8101.WHT", "SWSW7501.WHT"])

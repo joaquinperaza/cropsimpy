@@ -105,42 +105,53 @@ file); the genotype files are in `inputs/`.
 | GY guar | 5 | 39 | 2,062,980 | 6,109 |
 | HM hemp | 4 | 15 | 1,616,671 | 2,354 |
 | LT lentil | 10 | 92 | 12,198,955 | 13,980 |
-| PN peanut | 21 | 111 | 5,928,776 | 17,052 |
+| PN peanut | 21 | 111 | 6,152,007 | 17,052 |
 | PP pigeon pea | 2 | 3 | 274,232 | 472 |
 | PR bell pepper | 1 | 5 | 285,025 | 724 |
 | QU quinoa | 2 | 16 | 594,456 | 2,322 |
 | SF safflower | 5 | 28 | 988,761 | 4,149 |
 | SR strawberry | 4 | 7 | 206,185 | 720 |
-| SU sunflower | 9 | 117 | 7,498,307 | 18,353 |
+| SU sunflower | 9 | 117 | 7,522,155 | 18,353 |
 | TM tomato | 10 | 10 | 203,076 | 1,172 |
 | VB velvet bean | 3 | 12 | 911,330 | 1,739 |
-| Total | 124 | 721 | 53,401,845 | 108,596 |
+| Total | 124 | 721 | 53,648,924 | 108,596 |
 
 `tests/test_crgro_crops.py` runs every treatment of those 124 experiments, one session per
 experiment in the order of its file (mode A), from the inputs of the checkout alone, and
 requires every value to agree with DSSAT at the precision DSSAT printed: the numeric reports
 of `validate_soybean.py` (`Summary.OUT`, `PlantGro.OUT`, `PlantN.OUT`, `PlantC.OUT`,
 `Evaluate.OUT`, the soil, weather and gas reports and the balance summaries, with
-`FreshWt.OUT` for tomato, bell pepper, strawberry and green bean and `Pest.OUT` for the
-experiments with pests), and line by line
+`FreshWt.OUT` for tomato, bell pepper, strawberry and green bean and `SoilDyn.OUT` for sunflower
+(TRKO1501 and TRKO1601) and `Pest.OUT` for the experiments with pests),
+and line by line
 `OVERVIEW.OUT`, `RunList.OUT`, `OUTPUT.LST`, the messages of `WARNING.OUT` and `INFO.OUT`, the
-events of `MgmtEvent.OUT` and the four detailed balances. No difference is tolerated or
-listed. A value that DSSAT printed as asterisks (a canopy temperature below -10 in
+events of `MgmtEvent.OUT` and the detailed water, carbon and nutrient balances. The tests
+require a match for every field. A value that DSSAT printed as asterisks (a canopy temperature below -10 in
 `PlantC.OUT` of WASP0201.LTX) must not fit its field in cropsimpy either.
 
-Fifteen experiments simulate pests or diseases (`DISES = Y`) in at least one treatment, with
-the generic pest module (`cropsimpy.crops.pest`) and the pest coefficient file of the crop
-(`BRGRO048.PST`, `PNGRO048.PST`, distributed with cropsimpy as DSSAT distributes them): the
-seven brachiaria experiments of CROPGRO (28 treatments, 11,614,456 fields, of which 652,440
-of `Pest.OUT`) and eight of peanut (GHNY9701, GHNY9801, GHWA0205, GHWA0305, UFGA7602, UFGA8601,
-UFGA8602 and UFGA8701: 52 treatments, 2,594,528 fields, 185,580 of `Pest.OUT`). In several a
-treatment without pests follows one with them in the same session. The brachiaria experiments
-take their damage from the mowing dates of their FileT (`MOW`, damage type 3 on `TOPWT`) and
-stay up to four years in the field: the test gives them the weather file of every year up to
-their last harvest date. The peanut experiments have observed defoliation and diseased leaf
-area (`PCLA`, `PDLA`); GHWA0205 and GHWA0305 also simulate phosphorus, which CROPGRO takes for
-peanut, tomato and green bean as `IPSIM` does. All but UFGA8602 and the brachiaria use the
-leaf photosynthesis; those use the canopy photosynthesis (`PHOTO = C`).
+The table includes all 80 treatments in the 15 experiments that use the generic pest
+module. `BRGRO048.PST`, `PNGRO048.PST` and the pest files of the other CROPGRO crops in
+`src/cropsimpy/data` come unchanged from `/opt/dssat/Pest` in the reference image. They agree
+byte for byte with `Data/Pest` in dssat-csm-os v4.8.6.4. The original FileX controls and FileT observations
+are used for all treatments, including the control with `DISES = N` (UFGA7602, treatment 2).
+
+| Experiments | Treatments | Daily rows in `Pest.OUT` | Fields across numeric reports |
+| --- | ---: | ---: | ---: |
+| Seven brachiaria experiments | 28 | 21,748 | 11,614,456 |
+| Eight peanut experiments | 52 | 6,186 | 2,817,759 |
+| Total | 80 | 27,934 | 14,432,215 |
+
+- Brachiaria uses `MOW` for the target aboveground mass after cutting. Six experiments
+  need weather beyond the second calendar year. The fixture collector and the tests
+  load annual files through the last scheduled harvest, starting in the simulation year.
+- The peanut experiments GHNY9701, GHNY9801, GHWA0205, GHWA0305, UFGA7602, UFGA8601,
+  UFGA8602 and UFGA8701 use `PCLA` (defoliation) and `PDLA` (diseased leaf area).
+  In GHWA0305 treatment 7 the REAL exponent in PGLFEQ on day 248 affects the seed
+  composition printed in `PlantC.OUT` from day 258.
+- The 16 Ghana treatments in GHWA0205 and GHWA0305 also simulate phosphorus. The field
+  counts include `PlantP.OUT`, `SoilPi.OUT` and `SOMLITP.OUT`. Separate checks cover
+  `PlantPBal.OUT`, `SoilPiBal.OUT`, `SoilPoBal.OUT` and `SoilPBalSum.OUT` including the
+  opening soil inventory.
 
 No other example of a CROPGRO crop in the DSSAT data repository asks for pests: besides these
 fifteen, `DISES = Y` is in UFGA7802.SBX and UFQU7902.SBX (soybean, among the 189 treatments),
@@ -257,7 +268,7 @@ require every field to agree at the printed precision.
 | `photo_r` | UFGA7801.SBX with `PHOTO = R` | 2 | 88,376 |
 | `detach` | UFGA7901, UFGA8101 and UFGA9002.PNX with `DETACH = Y` in `PNGRO048.SPE` | 9 | 490,509 |
 | `detach_year_end` | GHWA0305.PNX sown on October 1, without pests, with `DETACH = Y` | 1 (DSSAT stops) | 95,529 |
-| `phosphorus` | GHWA0205 and GHWA0305.PNX with `DISES = N` | 16 | 992,496 |
+| `phosphorus` | GHWA0205 and GHWA0305.PNX with `DISES = N` | 16 | 1,215,152 |
 | `ozone` | UFGA7801.SBX with `DISES = O`, an ozone column in the weather and a sensitive ecotype | 2 | 98,888 |
 | `ozone_canopy` | The same with `PHOTO = C` | 2 | 94,360 |
 | `pests_phosphorus` | UFGA7802.SBX with `PHOSP = Y` and a soil analysis | 4 | 72,304 and 11,030 of the P reports |
@@ -281,9 +292,8 @@ require every field to agree at the printed precision.
   `IndexError` in the integration of January 1, and the 17 daily reports up to December 31
   agree (95,529 fields). The same stop comes 300 days after R2 within a year.
 - `phosphorus`: the two phosphorus experiments of peanut (Wa, Ghana) simulate pests in every
-  treatment (the unmodified files are among the experiments of `crgro/PN`). With `DISES`
-  changed from Y to N in the two lines of their simulation controls, plant and soil
-  phosphorus run for a crop other than soybean without the pests.
+  treatment. Setting `DISES` to N in the two lines of their simulation controls tests plant
+  and soil phosphorus in isolation from the effects of defoliation and disease.
 - `ozone` and `ozone_canopy`: ozone damage (`DISES = O`) of a CROPGRO crop.
   `crgro_options/ozone/UFOZ7801.WTH` is `UFGA7801.WTH` with a column `OZON7` = 2.6 `TMAX` - 10,
   rounded (8 to 84 ppb), and the field of the experiment names it (`WSTA` UFOZ);
@@ -1032,14 +1042,19 @@ DSSAT's examples exercise a few pests: defoliation observed in two soybean exper
 (`UFGA7802`, `UFQU7902`) and the thirteen pests of `MZCER048.PST` in `IUAF9902` and `IUAF9903`
 (above). The generic pest module (`Plant/Generic-Pest`, `cropsimpy.crops.pest`) has four
 damage types and some thirty coupling points. These runs go through all of them, in soybean
-(CROPGRO) and in maize (CERES-Maize), with one pest per treatment.
+(CROPGRO) and in maize (CERES-Maize), with individual pests and combinations of up to six.
 
 `tests/reference/pest_variants.py OUT` writes the inputs, also those of the other runs below
 (seasons, sequences, phosphorus). A variant is a folder with a FileT of
 at most six pest columns (the limit of `IPPROG`) and, where DSSAT's pest file lacks the pests,
 a pest coefficient file that adds them to DSSAT's (`SBGRO048.PST`, `MZCER048.PST`): DSSAT-CSM
-takes the pest file of the folder in which it runs, and cropsimpy the one beside the FileT.
-Treatment `k` has the pest of column `k`, and treatment 7 the six of them at once.
+checks its run directory first. In cropsimpy the FileX directory serves as the run
+directory. If there is no local file, cropsimpy checks the FileT directory and finally
+the packaged coefficients. In the single-column trials, treatment `k` has the pest of
+column `k` and treatment 7 has all six. The simultaneous trials below supply several
+positive observations on each peak date, including two pests attacking the same organ.
+A bare `@` header leaves Fortran's `IPPROG` on the same line forever. The Python reader
+raises `ValueError` for this malformed input.
 
 - **Soybean**: `pest_soybean/UFGA7802.SBX` is `UFGA7802.SBX` with seven treatments like its
   first one (irrigated), the simulation started two weeks before planting (`SDATE` 78152) and
@@ -1048,6 +1063,8 @@ Treatment `k` has the pest of column `k`, and treatment 7 the six of them at onc
 
 | Variant | Pest file | Pests (damage type: coupling points) |
 | ------- | --------- | ------------------------------------- |
+| `pest_soybean/simultaneous` | DSSAT's | Combinations of `VBC5`, `PSTM`, `PRTM`, `PRP`, `SGSB` and `CCCC` on days 70, 82 and 94 after planting |
+| `pest_maize/simultaneous` | DSSAT's | Overlapping peaks of `ALMD`, `PLMD`, `PSMD`, `PRTD`, `PSDD` and `PASM`. Treatments 1 and 7 combine absolute and percentage leaf loss |
 | `pest_soybean/standard_1` | DSSAT's | `PCLA` (2: `LAD`, with two values on one day), `PSTM` (2: `SMD`), `FAW` (1: `LMD`), `SL6` (1: `LAD`), `RTWM` (1: `RLV`), `VBC5` (1: `LAD`, `SDNL`, `LAD`) |
 | `pest_soybean/standard_2` | DSSAT's | `PDLA` (3: `PDLA`), `PRP` (3: `ASM`), `PLAI` (3: `LAD`), `PLM` (3: `LMD`), `PWP` (3: `WPD`), `PRTM` (3: `RMD`) |
 | `pest_soybean/standard_3` | DSSAT's | `PSDN` (3: `SDNL`, `SDNS`, `SDNM`), `PSHN` (3: `SHNL`, `SHNS`, `SHNM`), `PPDN` (3: `PPDN`), `MOW` (3: `TOPWT`, two mowings), `SGSB` (4: `SDNS`, `SDNM`), `CCCC` (4: `SDNL`, `LAD`) |
@@ -1087,13 +1104,18 @@ for folder in "$OUT"/maize/*; do run "$folder" MZCER048 A IUAF9902.MZX; done
 Each folder of `tests/data` keeps the FileT, the pest file if it has one, and `Pest.OUT`,
 `PlantGro.OUT`, `PlantN.OUT`, `PlantC.OUT` (soybean) and `Summary.OUT`, compressed with gzip.
 `tests/test_pest_variants.py` compares every day and every column of the daily files, and
-every numerical value of the line of `Summary.OUT`, at the printed precision: 1,608,832 values
-in the 104 soybean runs and 572,915 in the 35 maize runs. No value is excepted.
+every shared numerical field in `Summary.OUT` at the printed precision. The original 104
+soybean and 35 maize runs cover 1,608,832 and 572,915 fields respectively, including 214
+fixed-width overflows. The tests check the asterisks with the original Fortran field formats.
+The seven additional simultaneous treatments per crop compare 109,193 soybean and 114,583
+maize values. The tests use `NINT` for integer masses and counts and round decimal fields
+to the places printed, with no relative tolerance.
 
 Other runs of the same test file:
 
 | Folder | Run | What it shows |
 | ------ | --- | ------------- |
+| `pest_maize/autoplant` | `dscsm048 MZCER048 A IUAF9902.MZX` with automatic planting over 99119–99199. Run both generated directories `maize/autoplant` and `maize/autonone` | The original FileT and `inputs/UFGA8201.MZT` copied as `IUAF9902.MZT` (no matching pest columns) give identical numerical tables. Both runs use the same stored outputs. The 14 comparisons cover 255,430 fields, including all 190 days of `Pest.OUT` in each treatment. |
 | `pest_soybean/autoplant` | `dscsm048 CRGRO048 A UFGA7802.SBX`: the variant `standard_2` with automatic planting (`PLANT = A`); `Pest.OUT` and `Summary.OUT` only | `IPPROG` counts the days after planting of the observations when the season starts, from a planting date that is not known yet: no pest is ever applied, and the seven treatments are one and the same. The days after planting of `Pest.OUT` are those of the real planting |
 | `pest_soybean/seasonal` | `dscsm048 CRGRO048 N BATCH.v48`: treatment 7 of `standard_1` with `NYERS = 2` | `IPPROG` moves the dates of the FileT by a year in the second season (`MULTI`); `ROOTDM` takes the depth of the soil profile after `SOILDYN` has set the layers again, not the layers that tillage left |
 | `pest_soybean/sequence` | `dscsm048 CRGRO048 Q BATCH.v48`: treatment 1 as the only crop of a sequence (`UFGA7802.SQX`), the six pests of `standard_3` in `UFGA7802.SQT` | The FileT has the name of the FileX, whatever the crop; the second run, a year later, has the pests a year later (`YRDIF`); `OPPEST` ends each run of CROPGRO with a line of zeros dated the day after |
@@ -1152,8 +1174,9 @@ Other runs of the same test file:
   IPPROG", treatment 4 of `EBPL8501.MZX`); with it, `IPPROG` warns "No valid pest types found
   in T file:" and the run is that of `DISES = N` (the same `Summary.OUT` as
   `ebpl8501_fallow_g_trt4`).
-- **Wheat and barley**: see `ksas8101_experiment_dises_y`. `CSCER.for` sets `cswdis = 'N'`
-  and its call of `Disease` is commented out.
+- **Wheat and barley**: see `ksas8101_experiment_dises_y` and `iebr8201_experiment_dises_y`.
+  `CSCER.for` sets `cswdis = 'N'` and its call of `Disease` is commented out. Even with
+  `DISES = Y` and `VBOSE = A`, `Pest.OUT` has no rows and does not appear in `OUTPUT.LST`.
 
 ## Methods of potential evapotranspiration and infiltration options (`tests/test_options_pet.py`)
 

@@ -324,8 +324,16 @@ for _name, _attribute, _rule in (
         "plant_n_balance",
         lambda land: land.crop_code in CRGRO_CROPS and _nbalsum_written(land),
     ),
+    # SPAM only calls OPETPHOT with leaf photosynthesis (PHOTO = L).
     ("ETPhot.OUT", "etphot", lambda land: _etphot_written(land)),
-    ("Pest.OUT", "pest", lambda land: land.iswdis == "Y" and land.switches.idetd == "Y"),
+    # CSCER reports the requested DISES switch in OVERVIEW but never calls OPPEST.
+    (
+        "Pest.OUT",
+        "pest",
+        lambda land: (
+            land.model in ("CRGRO", "MZCER") and land.iswdis == "Y" and land.switches.idetd == "Y"
+        ),
+    ),
     ("FreshWt.OUT", "fresh_weight", _freshwt_written),
     ("SoilWat.OUT", "soil_water", _soilwat_written),
     ("ET.OUT", "et", _et_written),

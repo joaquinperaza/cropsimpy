@@ -25,7 +25,7 @@ MOL_PER_HOUR_PERCENT = f32(0.000036)
 MG_PER_UMOL_CO2 = f32(0.044)
 
 
-def _betamx(pdla: float, betals: float) -> float:
+def _disease_factor(pdla: float, betals: float) -> float:
     """Return the effect of the diseased leaf area on LFMAX and QEFF (``BETAMX`` of PGLFEQ).
 
     ``BETAMX = (1.0-PDLA/100.)**BETALS`` is a REAL power with a REAL exponent: the compiled
@@ -157,7 +157,7 @@ class ETPhot:
         else:
             betn = 0.0
         palb = pgind(self.palbw, self.soilprop.dul, sw)
-        betamx = _betamx(pdla, betals)
+        betamx = _disease_factor(pdla, betals)
         daypar = dyabsp = dyintp = pgday = 0.0
         tincr = 24.0 / TS
         for h in range(1, TS + 1):

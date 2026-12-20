@@ -2,13 +2,8 @@
 
 Each crop runs all the treatments of its experiments in one session per experiment, in the
 order of the file (mode A), and every value of every report must agree with DSSAT at the
-precision DSSAT printed: the 25 numeric reports of ``validate_soybean`` (with ``FreshWt.OUT``
-for the crops sold fresh) and, line by line, ``OVERVIEW.OUT``, ``RunList.OUT``, ``OUTPUT.LST``,
-the warnings and notes, the management events and the four detailed balances.
-
-The experiments that simulate pests or diseases (``DISES = Y``: seven of brachiaria and eight
-of peanut) run with the pest coefficient files distributed with cropsimpy, and their
-``Pest.OUT`` is one of the numeric reports.
+precision DSSAT printed. This includes the daily pest and phosphorus tables, the detailed
+balances and the overview, file lists, warnings, notes and management events.
 """
 
 import re
@@ -20,18 +15,22 @@ from zipfile import ZipFile
 
 import pytest
 from conftest import DATA, INPUTS, event_differences
+from reference.phosphorus import BALANCES as P_BALANCES
+from reference.phosphorus import check_balance, check_session
 from reference.supplemental_reports import message_fields
 from reference.validate_soybean import Inputs, difference, open_reports, validate
 
 from cropsimpy.core.outputs import OUTPUT_FILES
 from cropsimpy.core.session import Session
 from cropsimpy.io.out import read_balance_report, read_messages, read_mgmtevent
+from cropsimpy.management import Experiment
+from cropsimpy.soil.century import init as century_init
 
 CASES = DATA / "crgro"
 DRIVERS = INPUTS / "crgro"
 BALANCES = ("SoilNiBal.OUT", "SoilNoBal.OUT", "SoilWatBal.OUT", "SoilCBal.OUT")
 SUPPLEMENTAL = {"RunList.OUT", "OVERVIEW.OUT", "OUTPUT.LST", "MgmtEvent.OUT", "WARNING.OUT"}
-SUPPLEMENTAL |= {"INFO.OUT", *BALANCES}
+SUPPLEMENTAL |= {"INFO.OUT", *BALANCES, *P_BALANCES, "SoilPBalSum.OUT"}
 STAMP = re.compile(r"\b[A-Z]{3} \d\d, \d{4} \d\d:\d\d:\d\d$")
 
 # Crop: experiments, treatments, numeric fields compared and lines of OVERVIEW.OUT
@@ -52,13 +51,13 @@ CROPS = {
     "GY": (5, 39, 2_062_980, 6_109),
     "HM": (4, 15, 1_616_671, 2_354),
     "LT": (10, 92, 12_198_955, 13_980),
-    "PN": (21, 111, 5_928_776, 17_052),
+    "PN": (21, 111, 6_152_007, 17_052),
     "PP": (2, 3, 274_232, 472),
     "PR": (1, 5, 285_025, 724),
     "QU": (2, 16, 594_456, 2_322),
     "SF": (5, 28, 988_761, 4_149),
     "SR": (4, 7, 206_185, 720),
-    "SU": (9, 117, 7_498_307, 18_353),
+    "SU": (9, 117, 7_522_155, 18_353),
     "TM": (10, 10, 203_076, 1_172),
     "VB": (3, 12, 911_330, 1_739),
 }
@@ -134,6 +133,12 @@ def compare_texts(reference, results, found, counts):
             issues = event_differences(events, result.management_events)
             if issues:
                 differ("MgmtEvent.OUT", result.run, issues[:3])
+    if (reference / "SoilPBalSum.OUT").is_file():
+        # One initial soil inventory followed by one closing record per treatment.
+        check_session(reference, results, count=1 + len(results))
+        for balance in P_BALANCES:
+            check_balance(reference, results, balance)
+        counts["P balances"] += len(results)
     for balance in BALANCES:
         path = reference / balance
         if not path.is_file():
@@ -187,9 +192,54 @@ def test_every_numeric_report_agrees_with_dssat(comparison):
         for kind in ("mismatches", "large", "missing_rows", "extra_rows", "unavailable"):
             assert not counts[kind], (crop, report, kind, counts[kind])
     assert sum(counts["compared"] for counts in totals.values()) == fields
+    if crop in ("BR", "PN"):
+        # Include the untreated control in UFGA7602 exactly as its FileX specifies.
+        assert totals["Pest"]["reference_rows"] == {"BR": 21_748, "PN": 6_186}[crop]
 
 
 def test_every_text_report_agrees_with_dssat(comparison):
     crop, _, _, _, recording = comparison
     assert not recording.differences, recording.differences[:5]
     assert recording.counts["overview"] == CROPS[crop][3]
+    if crop == "PN":
+        assert recording.counts["P balances"] == 16
+
+
+def _first_treatment(crop, name, outputs):
+    """Use the public session without supplying any measurements to the model."""
+    filex = CASES / crop / name / f"{name}.{crop}X"
+    experiment = Experiment.from_filex(filex)
+    inputs = Inputs(DRIVERS, INPUTS, crop)
+    inputs.session = Session("A", outputs=outputs)
+    inputs.options = {}
+    return inputs.run(experiment, experiment.treatments[0].n)
+
+
+@pytest.mark.parametrize(
+    "crop,name,measured",
+    [
+        # The tomato FileA has XDAT = 0.88, not a date. Only treatment 4 is active.
+        ("TM", "UFGA9602", {"CWAMM": 7260, "R8APM": 84}),
+        # The peanut FileA rows contain extra fields after the last header.
+        ("PN", "UFMA8301", {"HWAMM": 4646, "CWAMM": 12595, "ADAPM": 33}),
+    ],
+)
+def test_discovers_filea_beside_filex(crop, name, measured):
+    """DSSAT's measured values in Evaluate.OUT, including its yearless dates."""
+    result = _first_treatment(crop, name, {"Evaluate.OUT"})
+    assert {code: result.evaluate[code] for code in measured} == measured
+
+
+def test_somini_keeps_the_field_history_file_name_in_a_deep_install(tmp_path, monkeypatch):
+    # Only the path printed by SOMINI changes. CENTURY still reads the packaged SOMFR table.
+    deep = tmp_path / ("x" * 80) / "cropsimpy"
+    monkeypatch.setattr(century_init, "resources", SimpleNamespace(files=lambda name: deep))
+    result = _first_treatment("PR", "UFBR9601", {"INFO.OUT"})
+    files = [
+        line
+        for message in result.messages
+        if message.errkey == "SOMINI"
+        for line in message.lines
+        if line.startswith("File: ")
+    ]
+    assert files == ["File: SOMFR048.SDA"]
