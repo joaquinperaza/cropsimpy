@@ -6,7 +6,7 @@
 > [`orchestration/dashboard.html`](orchestration/dashboard.html).
 > Read [`instructions.md`](instructions.md) for the complete workflow and Definition of Done.
 
-- **Last updated**: `2026-12-20T17:04:21+00:00` (by `opus`)
+- **Last updated**: `2026-12-20T17:09:08+00:00` (by `opus`)
 - **Repository**: [joaquinperaza/cropsimpy](https://github.com/joaquinperaza/cropsimpy)
 - **Merge policy**: **Owner merges only** (Joaquín Peraza)
 - **Validation host**: `jperaza@192.168.0.174` · Docker image `dssat-csm-ref:4.8.6.4` (`/opt/dssat/dscsm048`)
@@ -22,14 +22,14 @@
 
 ## Summary
 
-- **Total tracked**: 17
+- **Total tracked**: 18
 - **Merged (done)**: 4
 - **Approved — waiting owner merge**: 0
 - **Active review queue** (`plan_review` / `pr_open`): 0
 - **Needs author action** (`changes_requested` / `approved_with_fixes` / `reviewer_refused`): 5
 - **Planning / In Progress**: 1
 - **Blocked**: 0
-- **Backlog (whole-model/system proposals)**: 7
+- **Backlog (whole-model/system proposals)**: 8
 
 ## Active Work & Open PRs
 
@@ -46,11 +46,13 @@
 
 | Shared File / Path | Tasks Touching It |
 | --- | --- |
-| `src/cropsimpy/core/simulation.py` | `shared-ceres-and-dispatch`, `whaps-nwheat`, `cscrp-wheat-barley`, `sgcer-sorghum`, `crgro-csv-ozone-pest-parity` |
+| `src/cropsimpy/core/simulation.py` | `shared-ceres-and-dispatch`, `whaps-nwheat`, `cscrp-wheat-barley`, `sgcer-sorghum`, `crgro-csv-ozone-pest-parity`, `crgro-etphot-energy-balance` |
 | `src/cropsimpy/crops/codes.py` | `shared-ceres-and-dispatch`, `whaps-nwheat`, `mzixm-ixim`, `cscrp-wheat-barley`, `sgcer-sorghum`, `ricer-rice`, `mlcer-pearl-millet`, `ptsub-potato`, `scgro-sugarcane`, `cscas-cassava`, `prfrm-forage`, `pinal-pineapple` |
 | `src/cropsimpy/crops/mzcer/` | `shared-ceres-and-dispatch`, `sgcer-sorghum`, `ricer-rice` |
 | `src/cropsimpy/crops/plant.py` | `shared-ceres-and-dispatch`, `whaps-nwheat`, `mzixm-ixim`, `cscrp-wheat-barley`, `sgcer-sorghum`, `ricer-rice`, `mlcer-pearl-millet`, `ptsub-potato`, `scgro-sugarcane`, `cscas-cassava`, `prfrm-forage`, `pinal-pineapple` |
 | `src/cropsimpy/io/genotype.py` | `shared-ceres-and-dispatch`, `whaps-nwheat`, `mzixm-ixim`, `cscrp-wheat-barley`, `sgcer-sorghum`, `ricer-rice` |
+| `src/cropsimpy/spam/etphot.py` | `crgro-csv-ozone-pest-parity`, `crgro-etphot-energy-balance` |
+| `src/cropsimpy/spam/spam.py` | `ricer-rice`, `crgro-etphot-energy-balance` |
 | `website/ide/cultivar-coefficients.js` | `shared-ceres-and-dispatch`, `whaps-nwheat`, `mzixm-ixim`, `cscrp-wheat-barley`, `sgcer-sorghum`, `ricer-rice` |
 
 ## Backlog (Complete Models & Systems Only)
@@ -58,6 +60,7 @@
 | Pri | Task | Model / Crops | Kind | Depends On | PR | Summary |
 | --- | --- | --- | --- | --- | --- | --- |
 | P0 | **`shared-ceres-and-dispatch`** — Shared CERES Extraction, Model Dispatch & Genotype/Editor Prerequisite | `SHARED` (MZ, WH, BA, SG, RI) | `refactor` | — | — | Land ONE coordinated prerequisite PR before parallel crop ports modify shared code: pick one layout for shared CERES routines (resolving PR #18 crops/ceres/ vs PR #19 crops/ceres.py collision), extract _opgrow/_opnit/_hres_ceres/nuptak/SLigCeres without changing maize digits, add explicit model argument & MODELN fallback warning in crop_model, unify strict positional genotype reader, and disambiguate Cultivar Editor selectors (e.g., P2R collision: TCLDP/TCLDF for rice vs PANTH for sorghum; optional ecotype tab). |
+| P2 | **`crgro-etphot-energy-balance`** — ETPHOT hourly energy balance (EVAPO = Z) for CROPGRO | `CRGRO` () | `shared_module` | `crgro-csv-ozone-pest-parity` | — | Port the evapotranspiration side of ETPHOT (ETPHR energy balance, hourly canopy and soil temperatures, EOP/EP/ES from ETPHOT) that DSSAT-CSM runs for CROPGRO with EVAPO = Z and PHOTO = L; cropsimpy refuses that combination with NotImplementedError today. Validate every daily file, ET.OUT and ETPhot.OUT included, on controlled variants of the soybean and peanut examples. |
 | P2 | **`cscas-cassava`** — Port CROPSIM-Cassava (CSCAS/CSYCA) — Complete Cassava Model | `CSCAS` (CS) | `crop_model` | `cscrp-wheat-barley` | — | Complete port of DSSAT Cassava (CSCAS & CSYCA): storage root growth, cohorts, water, N, K (if active in Fortran), roots, diseases, all distributed experiments & run modes, all text & CSV outputs, native+portable parity, SDK/CLI/Web IDE/Cropy. |
 | P2 | **`mlcer-pearl-millet`** — Port CERES-Millet (MLCER) — Complete Pearl Millet Model | `MLCER` (ML) | `crop_model` | `shared-ceres-and-dispatch` | — | Complete port of Plant/CERES-Millet/ (MLCER): all routines, tillering, phenology, water, N/P, roots, pests, GHG/soil balances, all distributed experiments & seasonal/sequence/forecast runs, all text & CSV outputs, messages, native+portable parity, SDK/CLI/Web IDE/Cropy. |
 | P2 | **`prfrm-forage`** — Port FORAGE (PRFRM) — Complete Perennial Forage Model | `PRFRM` (AL, BH, BM, BR, GG, PO) | `crop_model` | `shared-ceres-and-dispatch` | — | Complete port of FORAGE (PRFRM) for alfalfa, bahia, bermudagrass, brachiaria, guinea grass, and perennial peanut: dormancy, mowing/grazing harvests, storage reserves, N fixation/uptake, roots, water, emissions, all distributed experiments & run modes, text & CSV outputs, native+portable parity, SDK/CLI/Web IDE/Cropy. |

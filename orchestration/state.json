@@ -14,7 +14,7 @@
       "docker_image": "dssat-csm-ref:4.8.6.4",
       "executable": "/opt/dssat/dscsm048"
     },
-    "updated_at": "2026-12-20T17:04:21+00:00",
+    "updated_at": "2026-12-20T17:09:08+00:00",
     "updated_by": "opus"
   },
   "models": {
@@ -1081,6 +1081,63 @@
           "model": "opus",
           "event": "claimed",
           "note": "Branch of Fable's earlier CROPGRO work, brought up to date with main by Opus"
+        }
+      ]
+    },
+    {
+      "id": "crgro-etphot-energy-balance",
+      "title": "ETPHOT hourly energy balance (EVAPO = Z) for CROPGRO",
+      "kind": "shared_module",
+      "model_code": "CRGRO",
+      "crop_codes": [],
+      "status": "backlog",
+      "priority": "P2",
+      "author_model": null,
+      "reviewer_model": null,
+      "branch": null,
+      "pr_number": null,
+      "pr_url": null,
+      "plan_file": null,
+      "depends_on": [
+        "crgro-csv-ozone-pest-parity"
+      ],
+      "overlaps_with": [],
+      "shared_files": [
+        "src/cropsimpy/spam/etphot.py",
+        "src/cropsimpy/spam/spam.py",
+        "src/cropsimpy/spam/pet.py",
+        "src/cropsimpy/soil/watbal.py",
+        "src/cropsimpy/core/simulation.py"
+      ],
+      "summary": "Port the evapotranspiration side of ETPHOT (ETPHR energy balance, hourly canopy and soil temperatures, EOP/EP/ES from ETPHOT) that DSSAT-CSM runs for CROPGRO with EVAPO = Z and PHOTO = L; cropsimpy refuses that combination with NotImplementedError today. Validate every daily file, ET.OUT and ETPhot.OUT included, on controlled variants of the soybean and peanut examples.",
+      "scope_checklist": {
+        "fortran_routines_complete": false,
+        "all_treatments_and_options": false,
+        "all_outputs_and_variables": false,
+        "nutrients_roots_emissions": false,
+        "pests_and_diseases": false,
+        "run_modes_and_sessions": false,
+        "native_and_portable_parity": false,
+        "stock_crash_regressions": false,
+        "no_loosened_tolerances": true,
+        "docs_ide_cropy_checked": false,
+        "plan_file_removed": false
+      },
+      "validation": {
+        "ssh_host": "jperaza@192.168.0.174",
+        "docker_image": "dssat-csm-ref:4.8.6.4",
+        "treatments_verified": "Not started",
+        "fields_checked": "Not started",
+        "last_validated_at": null,
+        "notes": "Found while bringing claude/cropgro-plagas up to date: the last CROPGRO option still refused."
+      },
+      "reviews": [],
+      "activity": [
+        {
+          "at": "2026-12-20T17:09:08+00:00",
+          "model": "opus",
+          "event": "proposed",
+          "note": "Proposed full-scope task: ETPHOT hourly energy balance (EVAPO = Z) for CROPGRO"
         }
       ]
     }
