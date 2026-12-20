@@ -1007,6 +1007,8 @@ class Land:
         self._ixim_state = previous._ixim_state if previous is not None else None
         self._whaps_state = previous._whaps_state if previous is not None else None
         self._cscrp_state = previous._cscrp_state if previous is not None else None
+        # So does CROPGRO: the last crop that it simulated in the session, whatever ran since.
+        self._last_crgro = previous._last_crgro if previous is not None else None
         # What SenLig_Ceres (the CERES models) keeps from one run of the session to the next
         self.senlig = getattr(previous, "senlig", None) or SenLig()
         self._init_plant()
@@ -1366,12 +1368,19 @@ class Land:
             self.soilpi.pfracrts = previous.soilpi.pfracrts
 
     def _carry_crop(self, old: Plant | None, season: bool = False) -> None:
-        """Take from the crop model of the run before what it keeps from one run to the next.
+        """Take from the crop model what it keeps from its last run of the session.
 
-        CSCER keeps the variables of its module that its initialization does not set (see
+        ``old`` is the crop of the run before, from which CERES-Sorghum and CERES-Rice take
+        what they keep. CSCER keeps the variables of its module that its initialization does not set (see
         `cropsimpy.crops.cscer.saved`): the crop of a run after the first starts with those
         that the crop of the run before left, for example its cold hardening. ``season`` is a
         season of a seasonal run after the first, which no ``RUNINIT`` precedes.
+
+        CROPGRO keeps its variables too (``SAVE``, see `Crgro.carry_over`), and neither the
+        run of another crop model nor a fallow, for which it skips its routines, changes them:
+        the soybean that follows a wheat or a fallow in a rotation starts with what the soybean
+        of the year before left, for example the ``SDPROR`` with which ``GROW`` computes the
+        respiration cost of the seed (``CPFSD1``) when the run starts.
         """
         if self.model == "MZIXM" and self.plant.mzcer is not None:
             # MZ_IX_GROSUB retains green-leaf weight across RUNINIT/SEASINIT.
@@ -1394,8 +1403,11 @@ class Land:
                 self.plant.xhlai = growth.xhlai = saved.xhlai
                 self.plant.whaps.previous_vpd = (saved.vpdf, saved.roots.vpd)
             self._whaps_state = growth
-        if self.plant.crgro is not None and old is not None and old.crgro is not None:
-            self.plant.crgro.carry_over(old.crgro, season)
+        crgro = self.plant.crgro
+        if crgro is not None:
+            if self._last_crgro is not None:
+                crgro.carry_over(self._last_crgro, season)
+            self._last_crgro = crgro
         if self.model in ("SGCER", "RICER") and old is not None and old.model == self.model:
             self.plant.ceres.carry_over(old.ceres, season)
         cscer = self.plant.cscer
