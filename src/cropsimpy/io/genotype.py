@@ -24,7 +24,6 @@ sections of ``Plant/CERES-Maize/MZ_PHENOL.for`` and ``MZ_GROSUB.for``, for CROPG
 ``Plant/plant.for`` (``READ_ASCE_KT``) for the evapotranspiration section.
 """
 
-import re
 from os import PathLike
 from pathlib import Path
 
@@ -512,42 +511,6 @@ _MAIZE_CODES = tuple(
     for reads in (*(reads for _, reads in _MAIZE_GROSUB), _MAIZE_CTCNP, _MAIZE_PHENOL)
     for read in reads
 )
-# A field of a formatted READ as the runtime of GNU Fortran takes it: a sign, the digits of the
-# number with at most one decimal point, and an exponent that begins with a letter or with its
-# sign and needs something after it. Blanks count nowhere.
-_REAL_FIELD = re.compile(r"([+-]?)(\d*)(\.?)(\d*)(?:([EeDdQq][+-]?|[+-])(.+))?", re.ASCII)
-
-
-def _fw(field: str, decimals: int) -> float:
-    """Read a field as the edit descriptor ``Fw.d`` of a formatted ``READ`` does.
-
-    Blanks are ignored and a blank field is zero. A number without a decimal point has
-    ``decimals`` implied decimals: ``98`` in an ``F6.3`` field is 0.098. The exponent may have
-    a letter or only its sign (``1.5E2``, ``1.5D2``, ``1.5+2``), and a number without digits is
-    zero (``.``, ``-``, ``E2``): this is the ``read_f`` of the runtime of GNU Fortran, with
-    which DSSAT-CSM is built, checked against it on 6,201 fields. Raises ``ValueError`` for a
-    field that is not a number, which is an error of the ``READ``, and for the names of
-    infinity and of not a number, which that ``READ`` takes and no run can use.
-    """
-    text = field.lstrip(" ")
-    if not text:
-        return 0.0
-    if text[0] in "+-" and not text[1:].strip(" "):
-        return 0.0
-    match = _REAL_FIELD.fullmatch(text.replace(" ", ""))
-    if match is None:
-        raise ValueError(f"{field!r} is not a number")
-    sign, whole, point, fraction, mark, exponent = match.groups()
-    power = 0
-    if mark:
-        if not exponent.isascii() or not exponent.isdigit():
-            raise ValueError(f"{field!r} is not a number")
-        power = -int(exponent) if mark[-1] == "-" else int(exponent)
-    if not point:
-        power -= decimals
-    if abs(power) >= 10000:
-        raise ValueError(f"{field!r} is not a number")
-    return float(f"{sign}{whole or '0'}.{fraction or '0'}e{power}")
 
 
 class _Records:
@@ -593,7 +556,7 @@ class _Records:
     def read(self, first: int, width: int, decimals: int, count: int) -> list[float]:
         """Read ``count`` values of ``width`` columns, one column apart, from ``record``."""
         return [
-            _fw(self.record[first + i * (width + 1) : first + i * (width + 1) + width], decimals)
+            _real(self.record[first + i * (width + 1) : first + i * (width + 1) + width], decimals)
             for i in range(count)
         ]
 

@@ -8,13 +8,16 @@ own ``READ``. `MODEL_COLUMNS` declares those layouts: the cells that the model r
 they are, which may be blank because the model has a default for them, and which the header
 names although no ``READ`` takes them. A declared table is decoded by position by the SDK
 (`cropsimpy.io.genotype.read_cul`, `read_eco`) and by the editors of the IDE alike, and a
-blank optional cell stays blank when the table is written back. The tables of the models
-without a declaration (CERES wheat, barley and maize, CROPSIM) are read as before, by the
-names of their header.
+blank optional cell stays blank when the table is written back. The tables of CERES-Maize
+(`SDK_COLUMNS`) are decoded by position by the SDK only: the editors open them by the names
+of their header, and only when every cell is alone in its columns, where the two readings are
+one. The tables of the models without a declaration (CERES wheat and barley, CROPSIM), which
+find their cells by the names of the header themselves, are read by those names.
 
-Fortran sources of the declared layouts: ``InputModule/IPVAR.for`` (formats 800 and 850),
-``Plant/CERES-Sorghum/SG_CERES.for``, ``Plant/NWHEAT/WH_PHENOL.for`` and
-``Plant/CERES-IXIM-Maize/MZ_IX_PHENOL.for`` (the ecotype formats and the optional cells).
+Fortran sources of the declared layouts: ``InputModule/IPVAR.for`` (formats 800 and 850, and
+that of CERES-Maize), ``Plant/CERES-Sorghum/SG_CERES.for``, ``Plant/NWHEAT/WH_PHENOL.for``,
+``Plant/CERES-IXIM-Maize/MZ_IX_PHENOL.for`` and ``Plant/CERES-Maize/MZ_PHENOL.for`` (the
+ecotype formats and the optional cells).
 """
 
 import math
@@ -82,6 +85,11 @@ class Columns:
     pairs: tuple[tuple[str, str], ...] = ()
     # Codes that the header lists after the cells and that no READ of the model takes
     unread: tuple[str, ...] = ()
+    # The model reads every row from the top of the file down to the one that it looks for,
+    # and stops on one that it cannot read; `later` are the cells that it reads only in the
+    # row that it looks for.
+    scanned: bool = False
+    later: tuple[str, ...] = ()
 
 
 def _columns(names, start, width, read=None, decimals=0, tail=(), **rules) -> Columns:
@@ -144,6 +152,24 @@ MODEL_COLUMNS = {
 }  # fmt: skip
 
 
+# Layouts that only the SDK takes (`cropsimpy.io.genotype.read_cul`, `read_eco`). The editors
+# of the IDE open these tables by the names of their header and refuse a row whose values are
+# not each alone in its columns, so that what they show is what the model reads.
+SDK_COLUMNS = {
+    # IPVAR: (A6,1X,A16,7X,A6,6F6.0). A blank cell is zero.
+    ("MZCER", "CUL"): _columns("P1 P2 P5 G2 G3 PHINT", 36, 6),
+    # MZ_PHENOL, format 3100: (A6,1X,A16,1X,10(1X,F5.0),6X,3(1X,F5.0)), for every row down to
+    # the ecotype. Then TSEN once more from columns 80 to 84 and CDAY from 86 to 90 (I5), each
+    # with a default when its five columns are blank. The header says P20 for P2O.
+    ("MZCER", "ECO"): _columns(
+        "TBASE TOPT ROPT P20 DJTI GDDE DSGFT RUE KCAN TSEN", 24, 6, 5,
+        tail=(("CDAY", 85, 90, None), ("FOZ1", 91, 96, 0), ("SFOZ1", 97, 102, 0),
+              ("OBASE", 103, 108, 0)),
+        optional=frozenset({"TSEN", "CDAY"}), scanned=True, later=("CDAY",),
+    ),
+}  # fmt: skip
+
+
 def table_model(path, lines) -> str:
     """Return the model that reads a genotype file, or ``""`` if neither its name nor its title says.
 
@@ -168,10 +194,42 @@ def is_cropgro(path, lines):
     return "CRGRO" in title.upper() or Path(path).stem.upper()[2:5] == "GRO"
 
 
+# A field of a formatted READ as the runtime of GNU Fortran takes it: a sign, the digits of the
+# number with at most one decimal point, and an exponent that begins with a letter or with its
+# sign and needs something after it. Blanks count nowhere.
+_REAL_FIELD = re.compile(r"([+-]?)(\d*)(\.?)(\d*)(?:([EeDdQq][+-]?|[+-])(.+))?", re.ASCII)
+
+
 def real(field: str, decimals: int = 0) -> float:
-    """Fortran Fw.d input ignores blanks and implies d decimals without a point."""
-    value = float(field.replace(" ", "") or "0")
-    return value if "." in field else value / 10**decimals
+    """Read a field as the edit descriptor ``Fw.d`` of a formatted ``READ`` does.
+
+    Blanks are ignored and a blank field is zero. A number without a decimal point has
+    ``decimals`` implied decimals: ``98`` in an ``F6.3`` field is 0.098. The exponent may have
+    a letter or only its sign (``1.5E2``, ``1.5D2``, ``1.5+2``), and a number without digits is
+    zero (``.``, ``-``, ``E2``): this is the ``read_f`` of the runtime of GNU Fortran, with
+    which DSSAT-CSM is built, checked against it on 6,201 fields. Raises ``ValueError`` for a
+    field that is not a number, which is an error of the ``READ``, and for the names of
+    infinity and of not a number, which that ``READ`` takes and no run can use.
+    """
+    text = field.lstrip(" ")
+    if not text:
+        return 0.0
+    if text[0] in "+-" and not text[1:].strip(" "):
+        return 0.0
+    match = _REAL_FIELD.fullmatch(text.replace(" ", ""))
+    if match is None:
+        raise ValueError(f"{field!r} is not a number")
+    sign, whole, point, fraction, mark, exponent = match.groups()
+    power = 0
+    if mark:
+        if not exponent.isascii() or not exponent.isdigit():
+            raise ValueError(f"{field!r} is not a number")
+        power = -int(exponent) if mark[-1] == "-" else int(exponent)
+    if not point:
+        power -= decimals
+    if abs(power) >= 10000:
+        raise ValueError(f"{field!r} is not a number")
+    return float(f"{sign}{whole or '0'}.{fraction or '0'}e{power}")
 
 
 @dataclass
@@ -190,6 +248,10 @@ class Layout:
     optional: frozenset[str] = frozenset()
     pairs: tuple[tuple[str, str], ...] = ()
     unread: tuple[str, ...] = ()
+    # The model reads every row down to the one that it looks for (`Columns.scanned`), but for
+    # the cells of `later`
+    scanned: bool = False
+    later: tuple[str, ...] = ()
 
     @property
     def named(self):
@@ -213,10 +275,15 @@ class Layout:
             columns.optional,
             columns.pairs,
             columns.unread,
+            columns.scanned,
+            columns.later,
         )
 
     @classmethod
     def from_header(cls, header, cul, cropgro, number, editing, model=""):
+        if not editing and not cropgro and (model, "CUL" if cul else "ECO") in SDK_COLUMNS:
+            # The READ of the model skips the header: its cells are where its FORMAT says.
+            return cls.declared(model, SDK_COLUMNS[model, "CUL" if cul else "ECO"], cul)
         if header[0] != ("@VAR#" if cul else "@ECO#") or (cul and header[3:4] != ["ECO#"]):
             raise ValueError(f"Unexpected genotype header on line {number}.")
         named = cul or (len(header) > 1 and header[1].startswith("ECONAME"))
@@ -304,6 +371,15 @@ class Layout:
         record["coefficients"] = values
         return record
 
+    def scan(self, line, number):
+        """Decode a row that the model reads on its way to the one that it looks for."""
+        for key, span in self.fields.items():
+            if key not in self.later:
+                try:
+                    real(line[span], self.decimals[key] or 0)
+                except ValueError:
+                    raise ValueError(f"Check {key} on line {number}.") from None
+
     def _read_declared(self, line, number, editing):
         """Decode the cells of a declared layout as the formatted ``READ`` of the model does.
 
@@ -382,9 +458,9 @@ def genotype_table(text, extension, path="", *, identifier=None):
             continue
         if (cropgro or layout and (layout.cropgro or layout.model)) and line.startswith(" "):
             continue  # IPPHENOL skips column guides such as the one in SRGRO048.ECO.
-        if layout is None and (model, extension) in MODEL_COLUMNS and not editing:
+        if layout is None and not editing and (model, extension) in MODEL_COLUMNS | SDK_COLUMNS:
             # The READ of the model needs no header: its cells are where its FORMAT says.
-            layout = Layout.declared(model, MODEL_COLUMNS[model, extension], cul)
+            layout = Layout.declared(model, (MODEL_COLUMNS | SDK_COLUMNS)[model, extension], cul)
             rows = {}
             blocks.append((layout, rows))
         if layout is None and cropgro and not cul and not editing:
@@ -403,9 +479,14 @@ def genotype_table(text, extension, path="", *, identifier=None):
         # SG_CERES format 3100 reads and checks PLAM for every ecotype up to the
         # requested one. A malformed preceding row must stop the run, too.
         sorghum = not cul and layout.model == "SGCER"
+        if not editing and (model, extension) in SDK_COLUMNS:
+            # The READ takes the line as it is, with what follows an exclamation mark
+            line = raw.rstrip("\r\n")
         if not editing and ident != identifier and not sorghum:
             if layout.cropgro and not cul and ident == "DFAULT" and default is None:
                 default = (layout, line, index + 1)
+            if layout.scanned and not line.startswith(" "):
+                layout.scan(line, index + 1)
             continue
         record = layout.read(line, index + 1, editing)
         if sorghum:
