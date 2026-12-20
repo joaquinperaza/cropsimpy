@@ -247,7 +247,7 @@ every variable.
 
 ### Options that no example exercises (`crgro_options/`, `tests/test_crgro_options.py`)
 
-Three controlled variants of the examples, run with the same unmodified executable, cover
+Seven controlled variants of the examples, run with the same unmodified executable, cover
 code of CROPGRO that the distributed files never reach. Each folder holds the experiment
 files that were run, DSSAT's `Summary.OUT` and its numeric reports (`reports.zip`); the tests
 require every field to agree at the printed precision.
@@ -256,7 +256,11 @@ require every field to agree at the printed precision.
 | --- | --- | ---: | ---: |
 | `photo_r` | UFGA7801.SBX with `PHOTO = R` | 2 | 88,376 |
 | `detach` | UFGA7901, UFGA8101 and UFGA9002.PNX with `DETACH = Y` in `PNGRO048.SPE` | 9 | 490,509 |
+| `detach_year_end` | GHWA0305.PNX sown on October 1, without pests, with `DETACH = Y` | 1 (DSSAT stops) | 95,529 |
 | `phosphorus` | GHWA0205 and GHWA0305.PNX with `DISES = N` | 16 | 992,496 |
+| `ozone` | UFGA7801.SBX with `DISES = O`, an ozone column in the weather and a sensitive ecotype | 2 | 98,888 |
+| `ozone_canopy` | The same with `PHOTO = C` | 2 | 94,360 |
+| `pests_phosphorus` | UFGA7802.SBX with `PHOSP = Y` and a soil analysis | 4 | 72,304 and 11,030 of the P reports |
 
 - `photo_r`: `IPSIM` accepts any letter as photosynthesis method, and CROPGRO takes
   assimilation only from ETPHOT (`L`) or PHOTO (`C`): with another letter the crop emerges
@@ -266,13 +270,38 @@ require every field to agree at the printed precision.
   from N to Y in its `!*POD LOSS PARAMETERS` line and nothing else; DSSAT read it mounted
   over `/opt/dssat/Genotype/PNGRO048.SPE`. The nine treatments lose between 63 and 2,012
   kg/ha of pods (`PWDD`), and the yield of UFGA9002 treatment 4 falls from 4,538 to 21 kg/ha.
-  PODDET counts its cohorts with the difference of two dates (`YRDOY - YRNR2`), which is a
-  number of days only within a year: cropsimpy raises `ValueError` where that difference
-  would leave the arrays of the routine.
+- `detach_year_end`: PODDET counts its cohorts with the difference of two dates
+  (`YRDOY - YRNR2`), which is a number of days only within a year. GHWA0305.PNX sown on
+  October 1, 2003 (`PDATE` 03274) reaches the stage R2 (first peg) on November 3; on January
+  1, 2004 the difference is 694, the first loop of PODDET reads past its 300 cohorts, and
+  DSSAT-CSM, which is compiled to check array bounds, stops: `At line 170 of file
+  /src/Plant/CROPGRO/PODDET.for Fortran runtime error: Index '301' of dimension 1 of array
+  'wtshe' above upper bound of 300`. It leaves the daily files of the first treatment up to
+  December 31 and no `Summary.OUT`; the other seven treatments are never run. cropsimpy raises
+  `IndexError` in the integration of January 1, and the 17 daily reports up to December 31
+  agree (95,529 fields). The same stop comes 300 days after R2 within a year.
 - `phosphorus`: the two phosphorus experiments of peanut (Wa, Ghana) simulate pests in every
   treatment (the unmodified files are among the experiments of `crgro/PN`). With `DISES`
   changed from Y to N in the two lines of their simulation controls, plant and soil
   phosphorus run for a crop other than soybean without the pests.
+- `ozone` and `ozone_canopy`: ozone damage (`DISES = O`) of a CROPGRO crop.
+  `crgro_options/ozone/UFOZ7801.WTH` is `UFGA7801.WTH` with a column `OZON7` = 2.6 `TMAX` - 10,
+  rounded (8 to 84 ppb), and the field of the experiment names it (`WSTA` UFOZ);
+  `crgro_options/ozone/SBGRO048.ECO` is the ecotype file with `FOZ1` 0.40 and `SFOZ1` 0.35 in
+  the ecotype SB0701 of the cultivar (0.00 in every ecotype as distributed), which DSSAT read
+  mounted over `/opt/dssat/Genotype/SBGRO048.ECO`. With the leaf photosynthesis ETPHOT
+  reduces the photosynthesis of the day by the smaller of the water stress and the ozone
+  factor `PRFO3 = MIN(1, FO3*PRATIO/SWFAC)` (and `LMXSLN`, `LMXSHN`, `PGNOON` of
+  `ETPhot.OUT`), with the CO2 response of the species read by `PGINP`; with the canopy
+  photosynthesis PHOTO does. SENES sheds leaves in both. The yields fall from 2,806 and
+  1,088 kg/ha to 1,288 and 810 (leaf) and to 1,349 and 822 (canopy).
+- `pests_phosphorus`: the phosphorus of a soybean crop with pest damage, which no example
+  has. UFGA7802.SBX (corn earworm on the leaves and seeds of treatments 3 and 4) with
+  `PHOSP = Y`, `MIOUT = Y` and a **synthetic** soil analysis for its four treatments (`SA005`,
+  5 mg/kg of resin P down to 180 cm, as in the soybean phosphorus variants below): the P
+  stress reaches 0.15. Besides the numeric reports of every case, with `Pest.OUT`, the test
+  compares `PlantP.OUT`, `SoilPi.OUT`, the three P balances and `SoilPBalSum.OUT`
+  (`phosphorus.zip`), which DSSAT writes for the first and the third run only.
 
 To regenerate them, after the commands of the section above (for each variant, edit the copy
 of the file as said, run the same `docker run`, then
@@ -282,8 +311,31 @@ of the file as said, run the same `docker run`, then
 sed '/^@N METHODS/{n;s/^\(.\{49\}\)L/\1R/}' "$DATA/Soybean/UFGA7801.SBX"       # photo_r
 sed '/^@N OPTIONS/{n;s/^\(.\{49\}\)Y/\1N/}' "$DATA/Peanut/GHWA0205.PNX"        # phosphorus
 sed 's/^     N   6.0 .3961/     Y   6.0 .3961/' "$CSM/Data/Genotype/PNGRO048.SPE"  # detach
-# detach: add to docker run
+# detach, detach_year_end: add to docker run
 #   -v "$PWD/PNGRO048.SPE:/opt/dssat/Genotype/PNGRO048.SPE:ro"
+sed 's/^ 1 03170 03177 / 1 03274 03281 /; /^@N OPTIONS/{n;s/^\(.\{49\}\)Y/\1N/}' \
+    "$DATA/Peanut/GHWA0305.PNX"                                                # detach_year_end
+# ozone: the weather file (in the folder of the run), the ecotype file (mounted over
+# /opt/dssat/Genotype/SBGRO048.ECO) and the experiment; ozone_canopy also changes PHOTO to C
+awk '{sub(/\r$/,"")} /^@DATE/{sub(/ +$/,""); print $0 "   OZON7"; next}
+     /^[0-9][0-9][0-9][0-9][0-9] /{line=$0; sub(/ +$/,"",line); t=substr($0,13,6)+0;
+       printf "%s%8d\n", line, int(2.6*t-10+0.5); next}
+     NR==1{print "*WEATHER DATA : OZONE ADDED, Gainesville,Florida,USA"; next} {print}' \
+    "$DATA/Weather/UFGA7801.WTH" > UFOZ7801.WTH
+awk '/^SB0701 /{print substr($0,1,144) "  0.40  0.35" substr($0,157); next} {print}' \
+    "$CSM/Data/Genotype/SBGRO048.ECO" > SBGRO048.ECO
+sed '/^@N OPTIONS/{n;s/^\(.\{49\}\)[YN]/\1O/};s/^ 1 UFGA0001 UFGA    / 1 UFGA0001 UFOZ    /' \
+    "$DATA/Soybean/UFGA7801.SBX"
+# pests_phosphorus: the soil analysis for every treatment, PHOSP and MIOUT
+awk 'BEGIN{ORS="\r\n"} {sub(/\r$/,"")}
+     /^ [1-4] 1 0 0 /{sub(/  1  1  0  1  1/,"  1  1  1  1  1")}
+     /^\*INITIAL CONDITIONS/{print "*SOIL ANALYSIS"; print "@A SADAT  SMHB  SMPX  SMKE  SANAME";
+       print " 1 78166   -99 SA005   -99  -99";
+       print "@A  SABL  SADM  SAOC  SANI SAPHW SAPHB  SAPX  SAKE  SASC";
+       print " 1   180   -99   -99   -99   -99   -99   5.0   -99   -99"; print ""}
+     opt{sub(/^ 1 OP              Y     Y     Y     N/," 1 OP              Y     Y     Y     Y"); opt=0}
+     out{$0=substr($0,1,67) "Y" substr($0,69); out=0}
+     /^@N OPTIONS/{opt=1} /^@N OUTPUTS/{out=1} {print}' "$DATA/Soybean/UFGA7802.SBX"
 ```
 
 ## Soybean seasons
@@ -467,8 +519,8 @@ checks all 396 summary fields, the plant and soil P balances, and 91,344 fields 
 six daily tables. The yields in kg/ha for irrigated and rainfed soybean were 351 and
 348 at 1 mg/kg, and 2,859 and 2,787 at 12 mg/kg. The corresponding aboveground biomass
 values were 623 and 617, and 5,989 and 5,726. Each pair agrees at printed precision.
-The 91,344 daily fields include 91,316 matches at printed precision. The other
-28 differ by less than 0.016%. The daily test checks plant P uptake, demand
+All 91,344 daily fields and the 396 summary fields agree at the printed precision. The
+daily test checks plant P uptake, demand
 and uptake from layers 4 and 5 throughout the 12 mg/kg irrigated treatment.
 These four additional runs are separate from the 189 standard treatments.
 
@@ -3186,9 +3238,73 @@ The CSV comparisons include the seasonal methane emission (`CH4EM`) in the summa
 `ksas8101_flood_csv_trt3`. The single-run and session tests require an empty list of
 differences at the precision used by the CSV comparison.
 
-**Not produced.** The comma-separated files of modules that cropsimpy does not have yet:
-`plantc.csv` (CROPGRO), `plantp.csv` and `soilpi.csv` (phosphorus), `etphot.csv` (`PHOTO = L`),
-and those of the other crop models.
+**Not produced.** The comma-separated files of the crop models that cropsimpy does not have
+yet.
+
+### The comma-separated files of CROPGRO (`crgro_csv/`, `tests/test_crgro_csv.py`)
+
+OPGROW writes `plantgro.csv`, `plantn.csv` and `plantc.csv` with `FMOPT = C` (`CsvOut_crgro`,
+`CsvOutPlNCrGro`, `CsvOutPlCCrGro`) and OPETPHOT `etphot.csv` (`CsvOutETPhot`). Six runs of
+example experiments, unmodified but for the format, were made with the unmodified executable
+in mode A (every treatment in one session). Each folder of `crgro_csv/` keeps the experiment
+files that were run, DSSAT's `OUTPUT.LST` and every comma-separated file that DSSAT wrote
+(`csv.zip`):
+
+| Folder | Experiment | Runs | Files | Fields | What it adds |
+| --- | --- | ---: | ---: | ---: | --- |
+| `soybean` | UFGA7801.SBX | 2 | 15 | 94,057 | The leaf photosynthesis (`etphot.csv`) |
+| `soybean_fropt3` | UFGA7801.SBX with `FROPT = 3` | 2 | 15 | 44,143 | The means of the stresses of OPGROW and of the ratios of OPSPAM over three days |
+| `canola` | NOTH1201.CNX | 4 | 17 | 247,772 | CENTURY (`somlitc.csv`, `somlitn.csv`) |
+| `cotton` | GACM0401.COX | 2 | 15 | 99,318 | The lint (`LIWAM`, `LINTP`) |
+| `tomato` | UFBR9401.TMX | 1 | 9 | 18,396 | No water balance; a treatment 4 that is the first of its file |
+| `peanut` | GHWA0305.PNX | 8 | 19 | 534,776 | Pests, phosphorus (`plantp.csv`, `soilpi.csv`) and CENTURY |
+
+The test runs each experiment in one session and requires every file to be the text that
+DSSAT wrote: the header, the number of lines and every field of every line, the reals with the
+nine significant digits of their single-precision value (1,038,462 fields in 19 runs, with no
+tolerance); that cropsimpy writes those files and no other; and that `OUTPUT.LST` is DSSAT's.
+
+What the runs show of DSSAT-CSM:
+
+- `plantgro.csv` of CROPGRO has two columns that `PlantGro.OUT` has only for cotton, the lint
+  and its percentage (`LIWAM`, `LINTP`: zeros in the other crops), and writes the root length
+  (`RLAD`) and the senesced matter (`SNW0C`, `SNW1C`) as `REAL`s where the text file has their
+  `NINT`. `plantn.csv` has the columns of `PlantN.OUT` up to `SNN1C` (not `RNAD`, `SHNAD`,
+  `FRN%D`, `FRNAD`). `etphot.csv` and `plantc.csv` have those of their text files, and the
+  lines of the same days.
+- The treatment of a daily line is `CONTROL % TRTNUM`: in mode A, the position of the
+  treatment in the experiment file, not its number. The only treatment of UFBR9401.TMX,
+  number 4, is `1` in the daily files and `4` in `summary.csv` and `evaluate.csv`, which take
+  the number of the treatment line.
+- With `FMOPT = C` OPGROW and OPETPHOT do not write `PlantGro.OUT`, `PlantN.OUT`,
+  `PlantC.OUT` and `ETPhot.OUT`. `Pest.OUT`, `FreshWt.OUT`, `PlantNBal.OUT`, the balances and
+  `SOMLITP.OUT` (the organic phosphorus of CENTURY, which has no comma-separated file) are
+  written as text.
+- `summary.csv` of a run without the water balance has zeros in `ETCP`, `ESCP` and `EPCP`
+  (the sums of OPSTRESS), where `Summary.OUT` has -99.
+- Three sums that only these files show to the last digit are `REAL` in DSSAT: the rain of the
+  season (`CPRED` of `weather.csv`: `CPRED + RAIN`), the soil, mulch and flood evaporation
+  over the reference evapotranspiration (`KEAA` of `et.csv`: `(ES+EM+EF)/REFET`) and the
+  ratios of each day that OPSPAM averages when `FROPT` is above 1.
+
+To regenerate them (`DATA` and `CSM` as above; for `soybean_fropt3` the `sed` also changes
+`FROPT` from 1 to 3):
+
+```bash
+for run in "Soybean SB UFGA7801 soybean" "Canola CN NOTH1201 canola" "Cotton CO GACM0401 cotton" \
+        "Tomato TM UFBR9401 tomato" "Peanut PN GHWA0305 peanut"; do
+    set -- $run
+    work=$(mktemp -d)
+    sed '/^@N OUTPUTS/{n;s/A\(\r\?\)$/C\1/}' "$DATA/$1/$3.${2}X" > "$work/$3.${2}X"
+    cp "$DATA/$1/$3.${2}A" "$DATA/$1/$3.${2}T" "$work/" 2>/dev/null
+    docker run --rm --network none --user "$(id -u):$(id -g)" \
+        -v "$DATA:/data:ro" -v "$work:/work" \
+        dssat-csm-ref:4.8.6.4 /opt/dssat/dscsm048 CRGRO048 A "$3.${2}X"
+    python tests/reference/crgro_crops.py "$work" --csv "$4" "$2"
+done
+# soybean_fropt3:
+#   sed '/^@N OUTPUTS/{n;s/A\(\r\?\)$/C\1/;s/^\( *[0-9]* OU  *[A-Z]  *[A-Z]  *[A-Z]  *\)1 /\13 /}'
+```
 
 ## The CENTURY organic matter (`*_century*/`, `cape840*_n3/`, `quky1101_crash/`, `tests/test_century.py`)
 
