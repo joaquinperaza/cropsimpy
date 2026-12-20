@@ -184,6 +184,7 @@ def measurements(s, observed, daily, verbose):
     for i, code in stages(s):
         measured[code] = _measured_dap(s, row, s.psabv[i])
     m = measured
+    m["CWAA"], m["CNAA"] = read("CWAA"), read("CNAA")
     m["HWAM"] = read("HWAM", "GWAM")
     if 0 < m["HWAM"] < 50:
         m["HWAM"] = f(m["HWAM"] * 1000.0)
@@ -439,7 +440,7 @@ def time_course(s, daily):
     return rows
 
 
-def harvest(s, result, *, run, observed, daily, switches, wants):
+def harvest(s, result, *, run, observed, daily, switches, wants, seasend=False):
     """Populate the requested CRP_Output tables at harvest or season end."""
     if wants("Plantsum.OUT"):
         result.plant_sum = plant_sum(s, run)
@@ -450,10 +451,14 @@ def harvest(s, result, *, run, observed, daily, switches, wants):
     if wants("Measured.OUT"):
         result.measured = time_course(s, daily)
     verbose = switches.idetl == "A" or (switches.idetl == "D" and switches.ideto != "N")
-    if not wants("Evaluate.OUT") and not verbose:
+    if not wants("Evaluate.OUT") and not wants("OVERVIEW.OUT") and not verbose:
         return
     measured = measurements(s, observed, daily, switches.idetl)
     evaluated = evaluate(s, run, measured)
+    if wants("OVERVIEW.OUT"):
+        from .overview import overview
+
+        s.overview = overview(s, run, measured, evaluated, seasend)
     if wants("Evaluate.OUT"):
         result.evaluate = evaluated
     if not verbose:

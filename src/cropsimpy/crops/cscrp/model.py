@@ -38,6 +38,11 @@ class Cscrp:
 
     # Both interfaces read the same layers, including the depth of their bottom.
     update_soil = Cscer.update_soil
+    overview_preamble = staticmethod(Cscer.overview_preamble)
+
+    def overview_lines(self) -> list[str]:
+        """The part of OVERVIEW.OUT written by CRP_Output at harvest."""
+        return list(self.state.overview)
 
     def carry_over(self, previous, season):
         """CRP_VarInit resets SNO3PROFILE twice but never SNH4PROFILE.
@@ -48,6 +53,9 @@ class Cscrp:
         self.state.snh4profile = previous.snh4profile
         # CRP_VarInit resets PARMJIC but not the partial-day radiation adjustment.
         self.state.parmjiadj = previous.parmjiadj
+        # CRP_Integrate:943 adds each day's ET to a module array that CRP_VarInit
+        # never clears. Only the phase table in OVERVIEW carries this sum forward.
+        self.state.etpc = previous.etpc.copy()
         if season:
             self.state.yearsim = previous.yearsim
 

@@ -900,7 +900,9 @@ class Land:
                 and (control.rnmode not in "QFNY" or (control.run == 1 and control.repno == 1)),
                 iswpho=iswpho,
             )  # fmt: skip
-            self.mulch = Mulch()
+            # MULCHWATER resets its local evaporation at SEASINIT, not the member
+            # that WBAL reads for the initial row and RATE reads before MULCHEVAP.
+            self.mulch = Mulch(mulchevap=previous.mulch.mulchevap if previous is not None else 0.0)
             self.soildyn = Soildyn(self.soilprop, iswwat, meinf, iswtil)
             self.watbal = Watbal(
                 self.soilprop,
@@ -2125,6 +2127,7 @@ class Land:
             output.harvest(
                 cscer.state,
                 result,
+                seasend=seasend,
                 run=self.control.run,
                 observed=self.observed,
                 daily=self.observed_daily,

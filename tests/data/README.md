@@ -3708,3 +3708,30 @@ Phenolm, Plantres, Plantrem, Plantera, Measured and Plantert when present.
 All five options and the verbose reports are exercised over all 41 treatments.
 For the two experiments with FileT, Plantert.OUT has only the title. The
 measured table includes both the original FileT date and its seven-digit date.
+
+`cscrp/reports.zip` holds the reports of the five experiments above. Regenerate
+each folder in a fresh directory with the same mode-A command and matching
+observation files. The `refs` folder uses the original controls. The `verbose`
+folder uses VBOSE=A and the `csv` folder uses FMOPT=C (column 98 in the
+OUTPUTS records), each as the only change to the distributed FileX.
+
+- All three runs retain OVERVIEW.OUT. Only the run clock and trailing blanks
+  are excluded when comparing the complete report. CRP_Integrate adds ET to
+  ETPC, an array left intact between runs. The displayed ET of each phase
+  therefore accumulates across treatments. ETCC, the season total, resets.
+- The verbose runs keep SoilWater, SoilOrg, SoilDyn, GHG and N2O daily tables,
+  SoilWatBal, SoilNiBal, SoilNoBal and SoilCBal (including the seasonal reports),
+  and SWBalSum, SoilCBalSum and SoilNBalSum. GHG_mod.for:743-747 converts CO2
+  and the CO2 equivalents to integers using NINT. The initial MEVAP in WBAL
+  reads the preceding run's last evaporation from the mulch structure.
+- In CSV mode the stock executable still writes the crop and evaluation
+  tables as text. The tests compare the complete et, mulch, n2o, soilni,
+  soiltemp, soilwat, summary and weather CSV files as strings, including all
+  digits of Fortran G0 fields.
+
+CRP_Integrate.for:456-465 uses L after looping from 1 through NLAYR. At
+that point L is NLAYR + 1 and SENWALG(L) is the zero beyond the active
+layers. Subtracting the deepest active layer instead first changed
+ROOTNEXCESS on 1982-131 (KSAS8101, treatment 3) and 1983-098 (IEBR8201,
+treatment 1), and later changed N uptake, the inorganic N balance and
+the gas fluxes. The CSV regressions exercise both cases at full precision.

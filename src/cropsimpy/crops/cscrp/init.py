@@ -40,6 +40,8 @@ def init(inputs: Inputs, *, ppoe, plme, plph, sprl, photo, albedo):
     s.crop = inputs.crop.upper()
     s.tn, s.sn, s.rn, s.on, s.cn, s.rep = inputs.tn, inputs.sn, 0, 1, 1, 1
     s.excode = inputs.excode.upper()[:10]
+    s.ename = inputs.ename.lstrip()[:60]
+    s.overview = []
     s.tname = inputs.tname.lstrip()[:25].rstrip()
     s.didoy = [0] * 4
     s.lapp = [0.0] * 501

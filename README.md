@@ -35,8 +35,10 @@ CROPGRO runs all [189 soybean treatments](https://github.com/joaquinperaza/crops
   (`Experiment.to_filex()`).
 - **CROPSIM wheat and barley** (DSSAT module `CSCRP`) as an explicit alternative to
   CERES. Use `model="CSCRP048"` and the matching `WHCRP048` or `BACRP048` files.
-  The 41 distributed treatments are checked against eight daily output tables and the
-  season summary. Enabling diseases with `DISES = Y` or `R` stops the stock model in
+  The 41 distributed treatments are checked against daily crop and soil tables,
+  seasonal summaries, the full `OVERVIEW.OUT`, soil balances, greenhouse gas emissions
+  and all eight CSV files produced by those experiments. Enabling diseases with
+  `DISES = Y` or `R` stops the stock model in
   `CSDISEASE.for` before the first crop day. The Python model reports this failure.
 - **Wheat, barley and maize** (the CERES models, DSSAT modules `CSCER` and `MZCER`), with the
   soil water balance and the nitrogen balance:

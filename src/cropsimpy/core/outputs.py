@@ -372,6 +372,9 @@ _OWN_EVALUATE = ("CSCER", "CSCRP", "CSCAS", "CSYCA")
 def _overview_written(land: Any) -> bool:
     """OVERVIEW.OUT: OPVIEW opens it for IDETO = Y (not for a fallow); CER_Output also for
     VBOSE = A."""
+    if land.model == "CSCRP":
+        s = land.switches
+        return land.plant.cscer.planted and s.ideto != "E" and (s.ideto != "N" or s.idetl == "A")
     if land.model == "CSCER":
         return cscer_overview_written(land)  # of the CSCER block below
     return land.switches.ideto == "Y" and not land.fallow
@@ -381,6 +384,8 @@ def _evaluate_written(land: Any) -> bool:
     """Evaluate.OUT: OPSUM writes it for IDETO = Y or E in text format; CER_Output for any
     IDETO but N, or VBOSE = A, in both formats."""
     switches = land.switches
+    if land.model == "CSCRP":
+        return land.plant.cscer.planted and (switches.ideto != "N" or switches.idetl == "A")
     if land.model == "CSCER":
         return cscer_evaluate_written(land)  # of the CSCER block below
     if land.model in _OWN_EVALUATE:
@@ -704,6 +709,8 @@ def _csv(land: Any) -> bool:
 
 
 def _csv_plantgro_written(land: Any) -> bool:
+    if land.model == "CSCRP":  # CRP_Output always writes text, even with FMOPT=C.
+        return False
     # CER_Output (CsvOut) and MZ_OPGROW (CsvOut_mzcer); CROPGRO writes none for a fallow.
     if land.model == "CSCER":
         return _csv(land) and _cscer_daily_written(land)
@@ -711,6 +718,8 @@ def _csv_plantgro_written(land: Any) -> bool:
 
 
 def _csv_plantn_written(land: Any) -> bool:
+    if land.model == "CSCRP":  # CRP_Output always writes text, even with FMOPT=C.
+        return False
     # CER_Output (CsvOutPlNCsCer) with the N balance; MZ_OPNIT (CsvOutPlNMzCer); OPGROW of
     # CROPGRO (CsvOutPlNCrGro), with its plantgro.csv.
     s = land.switches
@@ -735,10 +744,12 @@ def _etphot_written(land: Any) -> bool:
 
 
 def _csv_cscer_daily_written(land: Any) -> bool:  # CsvOutPlGr2, CsvOutPlGrf
-    return _csv(land) and _cscer_daily_written(land)
+    return land.model == "CSCER" and _csv(land) and _cscer_daily_written(land)
 
 
 def _csv_evaluate_written(land: Any) -> bool:
+    if land.model == "CSCRP":  # CRP_Output always writes text, even with FMOPT=C.
+        return False
     # CER_Output (CsvOutEvalCsCer); OPSUM (CsvOutEvOpsum) for the other models.
     if land.model == "CSCER":
         return _csv(land) and cscer_evaluate_written(land)
@@ -768,7 +779,7 @@ def _text_rule(rule: Callable[[Any], bool], cscer: bool = False) -> Callable[[An
     """
 
     def written(land: Any) -> bool:
-        return rule(land) and (not _csv(land) or (cscer and land.model == "CSCER"))
+        return rule(land) and (not _csv(land) or (cscer and land.model in ("CSCER", "CSCRP")))
 
     return written
 

@@ -1,15 +1,18 @@
 """CROPSIM wheat and barley vs DSSAT-CSM 4.8.6.4, mode A, all five FileX files."""
 
+import re
 from zipfile import ZipFile
 
 import pytest
 from conftest import DATA, INPUTS, arguments, read_summary
 
 from cropsimpy.core.fortran import nint
+from cropsimpy.core.outputs import dssat_outputs
 from cropsimpy.core.session import Session
 from cropsimpy.core.simulation import simulate
+from cropsimpy.io.csvout import write_csv
 from cropsimpy.io.observed import read_observed
-from cropsimpy.io.out import read_out_text
+from cropsimpy.io.out import read_balance_report, read_out_text
 
 RUNS = {
     "KSAS8101.WHX": 6,
@@ -32,6 +35,8 @@ DAILY = {
 # NINT rounds halfway cases away from zero. F format uses ties to even.
 INTEGERS = {
     "Summary.OUT": {"OCTAM"},
+    # Soil/GHG/GHG_mod.for:743-747 applies NINT before the integer fields.
+    "GHG.OUT": {"CO2GED", "CO2END", "CO2EC", "CO2ENC", "CCEQC", "NCEQC", "MCEQC", "TCEQC"},
     "PlantGro.OUT": {
         "TWAD",
         "RWAD",
@@ -83,6 +88,24 @@ def reference(tmp_path_factory):
     return folder
 
 
+@pytest.fixture(scope="module")
+def reports(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("cscrp_reports")
+    with ZipFile(DATA / "cscrp/reports.zip") as archive:
+        archive.extractall(folder)
+    return folder
+
+
+def check_overview(folder, texts):
+    """All lines including OPHEAD. Only the run clock and trailing blanks may change."""
+
+    def normalize(text):
+        return [re.sub(r"(?<=-HEAD)  [A-Z]{3} .*", "", line.rstrip()) for line in text.splitlines()]
+
+    expected = (folder / "OVERVIEW.OUT").read_text(encoding="utf8")
+    assert normalize("".join(texts)) == normalize(expected)
+
+
 def inputs(filex, treatment):
     crop = filex[-3:-1]
     weather = sorted(p.name for p in INPUTS.glob(filex[:4] + "*.WTH"))
@@ -121,13 +144,22 @@ def plant_summaries(folder):
 
 
 @pytest.mark.parametrize("filex", RUNS)
-def test_all_treatments(reference, filex):
+def test_all_treatments(reference, reports, filex):
     """One session per FileX, including SNXD carried over by CRP_VarInit."""
     folder = reference / filex[:8]
     session = Session(
         "A",
-        outputs=["Summary.OUT", *DAILY, "Plantsum.OUT", "Leaves.OUT", "Phases.OUT", "Evaluate.OUT"],
+        outputs=[
+            "Summary.OUT",
+            *DAILY,
+            "Plantsum.OUT",
+            "Leaves.OUT",
+            "Phases.OUT",
+            "Evaluate.OUT",
+            "OVERVIEW.OUT",
+        ],
     )
+    overviews = []
     plants = list(plant_summaries(folder))
     observed = read_observed(INPUTS / (filex[:-1] + "A"))
     filet = INPUTS / (filex[:-1] + "T")
@@ -141,6 +173,7 @@ def test_all_treatments(reference, filex):
         (result,) = session.run(
             **inputs(filex, run), model="CSCRP048", observed=observed, observed_daily=daily
         )
+        overviews.append(result.overview)
         assert result.summary.site["MODEL"] == "CSCRP048"
         summary = read_summary(folder / "Summary.OUT", run - 1)
         assert int(summary.pop("TRNO")) == run
@@ -165,6 +198,7 @@ def test_all_treatments(reference, filex):
             assert list(rows[0]) == codes
             for day, (row, record) in enumerate(zip(rows, records, strict=True)):
                 compare(filename, row, record, run, day)
+    check_overview(reports / "refs" / filex[:8], overviews)
 
 
 @pytest.mark.parametrize("filex", RUNS)
@@ -260,11 +294,57 @@ for filename in ("Plantres.OUT", "Plantrem.OUT"):
 INTEGERS["Plantera.OUT"] = {"HWAH", "H#AM", "S#AM", "CWAM", "VWAM", "CNAM", "HNAM"}
 
 
+DETAILED_DAILY = {
+    "SoilWater.OUT": "soil_water_layers",
+    "SoilOrg.OUT": "soil_organic",
+    "SoilDyn.OUT": "soil_dynamics",
+    "GHG.OUT": "ghg",
+    "N2O.OUT": "n2o",
+}
+BALANCES = {
+    "SoilWatBal.OUT": "soil_water_balance",
+    "SoilNiBal.OUT": "inorganic_n_balance",
+    "SoilNoBal.OUT": "organic_n_balance",
+    "SoilCBal.OUT": "carbon_balance",
+}
+TOTALS = {
+    "SWBalSum.OUT": "water_balance_summary",
+    "SoilCBalSum.OUT": "carbon_balance_summary",
+    "SoilNBalSum.OUT": "n_balance",
+}
+
+
+def _totals(path):
+    lines = path.read_text(encoding="latin1").splitlines()
+    codes = next(line for line in lines if line.startswith("@"))[1:].split()
+    return [
+        dict(zip(codes, line.split(), strict=True))
+        for line in lines
+        if line.strip() and line.split()[0].isdigit()
+    ]
+
+
 @pytest.mark.parametrize("filex", RUNS)
-def test_detailed_reports(diagnostics, filex):
+def test_detailed_reports(diagnostics, reports, filex):
     """All FileA and FileT observations with VBOSE=A, including the error report."""
     folder = diagnostics / "verbose" / filex[:8]
-    session = Session("A", outputs=[*RESPONSES, "Measured.OUT", "Plantert.OUT"])
+    details = reports / "verbose" / filex[:8]
+    session = Session(
+        "A",
+        outputs=[
+            *RESPONSES,
+            *DETAILED_DAILY,
+            *BALANCES,
+            *TOTALS,
+            "OVERVIEW.OUT",
+            "Measured.OUT",
+            "Plantert.OUT",
+        ],
+    )
+    overviews = []
+    gases_and_soil = {name: read_out_text(details / name) for name in DETAILED_DAILY}
+    balances = {name: read_balance_report(details / name) for name in BALANCES}
+    totals = {name: _totals(details / name) for name in TOTALS}
     tables = {file: read_out_text(folder / file)[0] for file in RESPONSES}
     observed = read_observed(INPUTS / (filex[:-1] + "A"))
     filet = INPUTS / (filex[:-1] + "T")
@@ -289,6 +369,61 @@ def test_detailed_reports(diagnostics, filex):
             assert list(row) == list(record)
             compare("Measured.OUT", row, record, run, index)
         assert result.plant_errors_t == []
+        overviews.append(result.overview)
+        for name, attribute in DETAILED_DAILY.items():
+            _, _, codes, records = gases_and_soil[name][run - 1]
+            actual = getattr(result, attribute)
+            assert list(actual[0]) == codes
+            for day, (row, record) in enumerate(zip(actual, records, strict=True)):
+                compare(name, row, record, run, day)
+        for name, attribute in BALANCES.items():
+            report = getattr(result, attribute)
+            reference = balances[name][run - 1]
+            for day, (row, record) in enumerate(zip(report["daily"], reference.rows, strict=True)):
+                assert list(row) == reference.columns
+                compare(name, row, record, run, day)
+            assert [line.rstrip() for line in report["season"].splitlines()] == [
+                line.rstrip() for line in reference.season
+            ]
+        for name, attribute in TOTALS.items():
+            row = getattr(result, attribute)
+            record = totals[name][run - 1]
+            if name == "SoilNBalSum.OUT":
+                # SoilNBalSum stores only the numeric columns in SimulationResult.
+                assert list(record.values())[:4] == [str(run), filex, str(run), filex[-3:-1]]
+                record = dict(list(record.items())[4:])
+            assert list(row) == list(record)
+            compare(name, row, record, run, None)
+    check_overview(details, overviews)
+
+
+@pytest.mark.parametrize("filex", RUNS)
+def test_csv_reports(reports, filex):
+    """The eight actual G0 files, at all significant digits, in one session per FileX."""
+    folder = reports / "csv" / filex[:8]
+    csv_files = {p.name for p in folder.glob("*.csv")}
+    assert len(csv_files) == 8
+    crop_files = {"PlantGro.OUT", "PlantN.OUT", "PlantGr2.OUT", "PlantGrf.OUT", "Evaluate.OUT"}
+    session = Session("A", outputs=[*csv_files, *crop_files, "OVERVIEW.OUT"])
+    observed = read_observed(INPUTS / (filex[:-1] + "A"))
+    filet = INPUTS / (filex[:-1] + "T")
+    daily = read_observed(filet) if filet.exists() else []
+    results = []
+    for run in range(1, RUNS[filex] + 1):
+        kw = inputs(filex, run)
+        exp = kw["experiment"]
+        exp.simulation_control(exp.treatment(run).sm).outputs.fmopt = "C"
+        (result,) = session.run(**kw, model="CSCRP048", observed=observed, observed_daily=daily)
+        results.append(result)
+        written = dssat_outputs(session.land)
+        assert {name for name in written if name.endswith(".csv")} == csv_files
+        assert crop_files <= written
+    for name in crop_files:
+        assert write_csv(results, name.lower().replace(".out", ".csv")) is None
+    for name in sorted(csv_files):
+        expected = (folder / name).read_text(encoding="latin1")
+        assert write_csv(results, name) == expected, name
+    check_overview(folder, [result.overview for result in results])
 
 
 @pytest.mark.parametrize("variant", ["potential", "nonit", "photoM", "photoI", "frop"])
