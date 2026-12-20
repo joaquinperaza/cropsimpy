@@ -458,9 +458,9 @@ def _dapwrite(number: int, previous: str) -> str:
 
 
 def _xval(x: list[float | None], i: int) -> float:
-    """``READ (X(i), '(F12.0)')`` when ``X(i) .NE. '   -99'``, else -99."""
+    """``READ (X(i), '(F12.0)')`` into a REAL when ``X(i) .NE. '   -99'``, else -99."""
     value = x[i]
-    return -99.0 if value is None else value
+    return -99.0 if value is None else single(value)
 
 
 def harvest_outputs(
@@ -731,48 +731,50 @@ def harvest_outputs(
         else:
             adatm = -99
         if hiamm >= 1.0:
-            hiamm = hiamm / 100.0
+            hiamm = single(hiamm / 100.0)
 
     # If nothing in A-file,use X-file
     if edatm <= 0 and s.emdatm > 0:
         edatm = cstimdif(s.yearplt, s.emdatm)
 
     # CHECK DATA AND USE EQUIVALENTS IF NECESSARY
+    # The measurements are REAL variables in CER_Output and so are their equivalents: a kernel
+    # weight of 19.5 mg is 0.0195000004 g, which Evaluate.OUT shows as 0.020 (SWSW7501).
     hpc = s.hpc
     if hwahm > 0 and gwamm <= 0:
-        gwamm = hwahm / (hpc / 100.0)  # Product wt at maturity
+        gwamm = single(hwahm / single(hpc / 100.0))  # Product wt at maturity
     if gwamm > 0 and hwahm <= 0:
-        hwahm = gwamm * (hpc / 100.0)  # Product wt at harvest
+        hwahm = single(gwamm * single(hpc / 100.0))  # Product wt at harvest
     if vwamm > 0 and gwamm > 0:
-        cwamm = vwamm + gwamm  # Canopy wt at maturity
+        cwamm = single(vwamm + gwamm)  # Canopy wt at maturity
     if gwamm > 0 and cwamm > 0:
-        vwamm = cwamm - gwamm  # Vegetative wt at maturity
+        vwamm = single(cwamm - gwamm)  # Vegetative wt at maturity
     # Harvest index at maturity (a reported one is only checked against the yield and the
     # canopy weight, in a message that is commented out)
     if hiamm <= 0.0 and cwamm > 0 and gwamm > 0:
-        hiamm = gwamm / cwamm
+        hiamm = single(gwamm / cwamm)
     if gwumm > 1.0:
-        gwumm = gwumm / 1000.0  # mg->g
+        gwumm = single(gwumm / 1000.0)  # mg->g
     if gwumm <= 0 and hnumamm > 0 and gwamm > 0.0:
-        gwumm = gwamm * 0.1 / hnumamm  # kg->g
+        gwumm = single(single(gwamm * single(0.1)) / hnumamm)  # kg->g
     if hnumamm <= 0.0 and hnumgmm > 0.0 and tnumamm > 0.0:
-        hnumamm = hnumgmm * tnumamm
+        hnumamm = single(hnumgmm * tnumamm)
     if hnumgmm <= 0.0 and tnumamm > 0 and hnumamm > 0:
-        hnumgmm = hnumamm / tnumamm
+        hnumgmm = single(hnumamm / tnumamm)
     if tnumamm <= 0 and hnumamm > 0.0 and hnumgmm > 0:
-        tnumamm = hnumamm / hnumgmm
+        tnumamm = single(hnumamm / hnumgmm)
     if vnamm > 0 and gnamm > 0 and cnamm <= 0:
-        cnamm = vnamm + gnamm
+        cnamm = single(vnamm + gnamm)
     if vnamm <= 0 and gnamm >= 0 and cnamm > 0:
-        vnamm = cnamm - gnamm
+        vnamm = single(cnamm - gnamm)
     if cnamm > 0 and gnamm > 0:
-        hinmm = gnamm / cnamm
+        hinmm = single(gnamm / cnamm)
     if vnpcmm <= 0 and vwamm > 0 and vnamm > 0:
-        vnpcmm = (vnamm / vwamm) * 100
+        vnpcmm = single(single(vnamm / vwamm) * 100)
     if gnpcmm <= 0 and gwamm > 0 and gnamm > 0:
-        gnpcmm = (gnamm / gwamm) * 100
+        gnpcmm = single(single(gnamm / gwamm) * 100)
     if lnpcam <= 0 and lnaam > 0 and lwaam > 0.0:
-        lnpcam = lnaam / lwaam
+        lnpcam = single(lnaam / lwaam)
 
     # T-FILE READS AND MEASURED.OUT WRITES
     reads_t = (idetg != "N" and idetl != "0") or idetl in ("D", "A")
