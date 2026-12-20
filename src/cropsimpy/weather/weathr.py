@@ -930,8 +930,14 @@ class Weathr:
             yrend = self.wthmod.rate(v.yrdoy, v, self.fileww, control, real=self._real)
             if yrend > 0:
                 self.yrend = yrend
-        # WEATHER % CPRED = WEATHER % CPRED + RAIN, a REAL sum (weather.csv shows its digits)
-        v.cpred = single(v.cpred + single(v.rain)) if self._real else v.cpred + v.rain
+        if self._real:
+            # RAIN is a REAL from the moment IPWTH reads it: 41.15 mm is 41.1500015 and OPWEATH
+            # writes 41.2. WEATHER % CPRED = WEATHER % CPRED + RAIN is a REAL sum (weather.csv
+            # shows its digits).
+            v.rain = single(v.rain)
+            v.cpred = single(v.cpred + v.rain)
+        else:
+            v.cpred += v.rain
         self._derive(doy)
         return v
 
