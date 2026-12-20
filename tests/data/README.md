@@ -1211,6 +1211,62 @@ ran them, and all their daily outputs and their `Summary.OUT` were compared; the
 | `IUAF9901.MZX` 2                                          | Planted on 12 September (`PDATE` 99255) | Killed by cold on day 297 (`CRST` 32) |
 | `SIAZ9501.MZX` 1                                          | No irrigation (`MI` 0), top 30 cm at 0.090 cm3/cm3 | Killed by water stress 25 days after planting (`CRST` 33) |
 
+### The species file, as the model reads it (`ufga8201_species_rows/`, `tests/test_mzcer_species.py`)
+
+`MZ_GROSUB` looks for each of its sections of `MZCER048.SPE` from the top of the file (`FIND`:
+the first six characters of a line, in capitals or not) and takes one coefficient from each of
+the records that `IGNORE` then returns, with a fixed format: `(7X,4(1X,F5.2))` for the two
+temperature responses, `(8X,F6.3)`, `(7X,10(1X,F5.0))` and `(7X,10(1X,F5.2))` for the
+photosynthesis, `(9X,F6.3)` for the stress, the emergence and the roots, `(8X,F6.4)` and
+`(8X,F6.3)` for the seed, `(9X,F8.4)` and `(9X,F8.3)` for the nitrogen. `MZ_PHENOL` takes the
+fifth, sixth and seventh records of the section of the seed with `(9X,F7.3)`. The name of a
+line is not read. A record is a line that is not blank and does not begin with `!` or `@`;
+the heading of the next section is one too. Treatment 1 of UFGA8201 was run as
+`dscsm048 MZCER048 C UFGA8201.MZX 1` with these species files in the run folder:
+
+| Species file | The run of DSSAT-CSM |
+| ------------ | -------------------- |
+| The stock file | 2293 kg/ha of grain, 6556 of tops: the outputs of `ufga8201_trt1/`, byte for byte |
+| `RWMX` and `RLWR` in the line of each other (`rows_swapped/`) | 1013 and 3154: 19 of the 25 output files change |
+| `PARSR` two columns to the right (`value_right/`) | 0 and 27, maturity 33 days earlier: the field holds `    0.` |
+| `RLWR      98`, without a decimal point (`no_point/`) | 1354 and 4304: 0.098, the three implied decimals of `F6.3` |
+| A row before `PORM` (`row_added/`) | 0 and 43: every coefficient of the roots is that of the line before |
+| The file ends after `RLWR` (`file_ends/`) | 2013 and 6392: at the end of the file `IGNORE` leaves the line of `RLWR`, which is read once more as `RWUEP1` (0.98) |
+| The file ends after `RLWR` and a blank line | 1878 and 6243: `RWUEP1` is read from the blank line, 0 |
+| The file ends after `RLWR` and the line `! RWUEP1  1.50` | the stock run but for the note of the lignin in `INFO.OUT`: 1.50 is in the columns of the field |
+| `RLWR` named `XLWR`; a comment, a blank line and a line `@` before `RLWR`; `*root parameters`; `PRFTC` one column to the right; `SDSZ    2750`; no `FSLFP` (the run has no phosphorus) | the stock run: all 25 output files |
+| A second `*ROOT` section, with `RLWR 0.50`, before the first | 1759 and 5676: the first section of a name is read |
+| `CTCNP1  1.60` and `CTCNP2  0.200` | 2316 and 6629 |
+| `CTCNP1  1.60` and no `CTCNP2`, or `CTCNP2  0.200` and no `CTCNP1` | the stock run: both take their defaults, 1.52 and 0.160 |
+| No `RWUEP1` | stops: `Unknown ERROR. Error number: 5010`, `File: MZCER048.SPE Line: 49 Error key: MZ_GRO` (the record is the heading of the next section) |
+| No `*ROOT` section | stops: `Input section not found.`, `Error key: *ROOT` |
+| `SDSZ  2.75E-1` | stops with error 5010 at line 20: the field holds `2.75E-` |
+| No `DSGT`, or no `RSGR` | stops: the seventh record of `MZ_PHENOL` is the heading of the next section |
+
+cropsimpy reads the file of CERES-Maize, which its name or its title tells, in the same way
+(`cropsimpy.io.genotype._read_spe_maize`), and gives each coefficient the code that the stock
+file has in its line. A coefficient that DSSAT-CSM cannot read is absent, and the model asks
+for it: `the species lacks the coefficient RWUEP1`. Before this change it read the file by
+the names of its lines: with `rows_swapped/`, `value_right/` and `row_added/` it gave the
+2293 kg/ha of the stock file, with `no_point/` 1452 (a ratio of 98), with `file_ends/` and
+with `XLWR` it did not run, and it took a file with a line `@` for one of the CROPSIM layout.
+All 92 species files of the repository and of DSSAT-CSM give the same coefficients as before.
+
+The five folders keep their species file and the `Summary.OUT`, `PlantGro.OUT` and
+`PlantN.OUT` of their run. The tests run each of them and compare the season and every day and
+column of the two daily files; the other rows of the table are tested on the coefficients read
+from a file written with each of them, and those that stop DSSAT-CSM also on the run that
+does not start.
+
+A field is read as the `Fw.d` of GNU Fortran reads it (`_fw`): blanks count nowhere, a number
+without a decimal point has `d` implied decimals, an exponent may have a letter or only its
+sign, and a number without digits is zero (`.`, `-`, `E2`). gfortran 13.3.0 read 6,201 fields
+of 5 to 8 characters into a `REAL`, each with `READ (field, '(Fw.d)', IOSTAT=ios) x`: 67
+chosen ones with 0, 3 and 4 implied decimals, and 6,000 drawn from the characters of a number
+with 0, 2, 3 or 4. `_fw` gives the same `REAL` for 3,351 of them and an error for the 2,835
+that are an error of the `READ`. It refuses the other 15, the names of infinity and of not a
+number, which gfortran reads.
+
 ## Pests and diseases (`pest_soybean/`, `pest_maize/`, `tests/test_pest_variants.py`)
 
 DSSAT's examples exercise a few pests: defoliation observed in two soybean experiments
