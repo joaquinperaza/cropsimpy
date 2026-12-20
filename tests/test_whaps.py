@@ -13,10 +13,11 @@ from conftest import DATA, INPUTS, arguments
 
 from cropsimpy.core.fortran import nint, single
 from cropsimpy.core.outputs import default_outputs, dssat_outputs
-from cropsimpy.core.session import simulate_treatments
-from cropsimpy.core.simulation import Land
+from cropsimpy.core.session import simulate_sequence, simulate_treatments
+from cropsimpy.core.simulation import Land, simulate
 from cropsimpy.crops.genotype import Species
 from cropsimpy.crops.whaps.phenology import Phenology
+from cropsimpy.io.csvout import write_csv
 from cropsimpy.io.observed import read_observed
 from cropsimpy.io.out import read_balance_report, read_out_text, read_summary_text
 from cropsimpy.soil.soildyn import read_soil
@@ -57,12 +58,14 @@ def reference(tmp_path_factory):
     return root
 
 
-def check_daily(path, attr, runs):
+def check_daily(path, attr, runs, *, sequence=False):
     tables = read_out_text(path)
-    assert len(tables) == len(runs)
-    for result, (run, _, columns, expected) in zip(runs, tables, strict=True):
-        assert run == result.run
-        actual = getattr(result, attr)
+    groups = [(r.run, getattr(r, attr)) for r in runs]
+    if sequence and len(tables) == 1:
+        # In Q the soil and weather tables run continuously across harvests.
+        groups = [(runs[0].run, [row for _, rows in groups for row in rows])]
+    for (run_number, actual), (run, _, columns, expected) in zip(groups, tables, strict=True):
+        assert run == run_number
         assert len(actual) == len(expected)
         assert list(actual[0]) == columns
         for i, (row, simulated) in enumerate(zip(expected, actual, strict=True)):
@@ -70,7 +73,22 @@ def check_daily(path, attr, runs):
                 digits = len(value.partition(".")[2])
                 number = simulated[code]
                 # OPSWBL and OpGHG call NINT, which rounds .5 away from zero.
-                if code in ("PREC", "SWTD", "CO2END", "CO2ENC", "CO2GED") and "." not in value:
+                if (
+                    code
+                    in (
+                        "PREC",
+                        "SWTD",
+                        "CO2END",
+                        "CO2ENC",
+                        "CO2GED",
+                        "CO2EC",
+                        "CCEQC",
+                        "NCEQC",
+                        "MCEQC",
+                        "TCEQC",
+                    )
+                    and "." not in value
+                ):
                     number = nint(number)
                 if float(f"{number:.{digits}f}") != float(value):
                     pytest.fail(f"{path.name} run {run}, row {i + 1} {code}: {number} != {value}")
@@ -107,8 +125,20 @@ def check_reports(folder, runs):
     for file, attr in (("Evaluate", "evaluate"), ("EnvSum", "env_summary")):
         lines = (folder / (file + ".OUT")).read_text(encoding="latin-1").splitlines()
         data = [line for line in lines if line.strip() and line.startswith(" ")]
-        for run, expected in zip(runs, data, strict=True):
-            actual = getattr(run, attr)["TEXT"]
+        # In a rotation CSCER writes Evaluate in its own column order, and no EnvSum.
+        written = [r for r in runs if file != "EnvSum" or r.summary["MODEL"] == "WHAPS048"]
+        for run, expected in zip(written, data, strict=True):
+            record = getattr(run, attr)
+            if run.summary["MODEL"] == "CSCER048":
+                values = [v for k, v in record.items() if k != "HEADER"]
+                for actual, value in zip(values, expected.split(), strict=True):
+                    if isinstance(actual, str):
+                        assert actual == value
+                    else:
+                        digits = len(value.partition(".")[2])
+                        assert float(f"{actual:.{digits}f}") == float(value)
+                continue
+            actual = record["TEXT"]
             # FileA may spell a measurement as 45.00 where read_observed returns 45.
             for ours, theirs in zip(actual.split(), expected.split(), strict=True):
                 if ours != theirs:
@@ -258,4 +288,44 @@ def test_nwheat_csv_keeps_the_two_plant_text_files():
     args["experiment"].simulation_control(1).outputs.fmopt = "C"
     files = dssat_outputs(Land(**args, model="WHAPS"))
     assert {"PlantGro.OUT", "PlantN.OUT", "summary.csv", "weather.csv"} <= files
-    assert not {"plantgro.csv", "plantn.csv", "evaluate.csv"} & files
+    omitted = {"plantgro.csv", "plantn.csv", "evaluate.csv"}
+    assert not omitted & files
+    result = simulate(**args, model="WHAPS", outputs=omitted | {"summary.csv"})
+    assert write_csv(result, "summary.csv")
+    assert all(write_csv(result, name) is None for name in omitted)
+
+
+@pytest.mark.parametrize("variant", ["sequence", "century"])
+def test_nwheat_ceres_rotation(tmp_path, variant):
+    """DSSAT Q with a real soil, weather and N, including transfers at harvest."""
+    with ZipFile(DATA / f"whaps-{variant}.zip") as archive:
+        archive.extractall(tmp_path)
+    site = tmp_path / "KSAS9601.SQX"
+    whaps = arguments(site, 1, ("GAGR9626.WTH",), "SOIL.SOL", "WHAPS048")
+    ceres = arguments(site, 1, ("GAGR9626.WTH",), "SOIL.SOL", "WHCER048")
+    runs = simulate_sequence(
+        whaps["experiment"],
+        weather=whaps["weather"],
+        soil=whaps["soil"],
+        genotypes={
+            ("WH", model): (args["cultivar"], args["ecotype"], args["species"])
+            for model, args in (("WHAPS", whaps), ("CSCER", ceres))
+        },
+        outputs=default_outputs()
+        | set(BALANCES)
+        | {"SoilWater.OUT", "SWBalSum.OUT", "SoilNBalSum.OUT", "SOMLITN.OUT"},
+    )
+    assert [r.summary["MODEL"] for r in runs] == [
+        "WHAPS048",
+        "CSCER048",
+        "WHAPS048",
+        "CSCER048",
+        "WHAPS048",
+    ]
+    for name, attr in DAILY.items():
+        if name not in ("Pest", "Mulch"):
+            check_daily(tmp_path / (name + ".OUT"), attr, runs, sequence=True)
+    if variant == "century":
+        check_daily(tmp_path / "Mulch.OUT", "mulch", runs, sequence=True)
+        check_daily(tmp_path / "SOMLITN.OUT", "som_nitrogen", runs, sequence=True)
+    check_reports(tmp_path, runs)

@@ -930,7 +930,7 @@ and wrote no warning; no reference run had the case.
 
 cropsimpy keeps DSSAT-CSM's whole table (`cropsimpy.crops.codes`: 24 models, 50 crops and
 their default models) apart from the list of the models it has ported. A valid pair that is
-not ported (`MZ` with `MZIXM`, `WH` with `WHAPS` or `CSCRP`) is `NotImplementedError`: a run
+not ported raises `NotImplementedError`: a run
 never takes another model than the one DSSAT-CSM would run.
 
 ### With the soil water balance (`*_water_*/`)
@@ -3675,7 +3675,7 @@ Five more Kansas variants (30 runs) exercise the five-day reporting interval,
 a six-pest FileT, 45 ppb ozone in the weather, and a frost threshold of −5 °C
 with and without snow. They use the same six treatments. The archive includes
 the modified inputs and DSSAT48.INP for each case. The generator documents the
-exact changes in each file. The complete regression covers 114 growing seasons.
+exact changes in each file. These mode A regressions cover 114 growing seasons.
 
 Run `sh tests/reference/whaps-water-trace.sh` to rebuild the separate
 `whaps-water-trace.txt.gz` fixture. Two diagnostic writes in a disposable
@@ -3683,3 +3683,23 @@ DSSAT container emit the IEEE binary32 words for WH_GROSUB's `rwu_nw` (mm)
 and XTRACT's `UH2O` (mm) and `RWU` (cm), for all nine soil layers of the first
 Kansas water-only run. The test compares each word including the day when
 SPAM performs its own extraction and a 4 mm change from one day to the next.
+
+`whaps-sequence.zip` exercises the handover of harvest residues, soil nitrogen
+and water, and NWheat state across intervening CSCER runs. The synthetic
+sequence uses the soil, cultivar and management of KSAS8101. The treatments
+become rotation components, started in 1996 with measured weather from
+Griffin, Georgia, to span five harvests. It is a model regression case,
+not an observed Kansas rotation. Extract only `KSAS9601.SQX` and
+`DSSBatch.v48` into a clean directory. Copy `inputs/GAGR9626.WTH` and
+`inputs/SOIL.SOL` there and run `/opt/dssat/dscsm048 Q DSSBatch.v48` in
+`dssat-csm-ref:4.8.6.4`. Archive the SQX, batch file and original *.OUT
+files with ZIP_LZMA. The test checks all 1,702 days of the soil and weather
+tables, the five crops’ PlantGro and PlantN, Summary, Evaluate, EnvSum,
+and the water and nitrogen balances at DSSAT’s printed precision.
+
+`whaps-century.zip` repeats this five-harvest sequence with `MESOM=P` in both
+simulation controls. Regenerate it with the same command and the SQX and batch
+files in that archive. The CENTURY case also checks every row of Mulch and
+SOMLITN. On day 69 of 1998 CERES sends surplus reserves to the roots. The
+separate additions of STWT and GROST in TVR3 of CER_Growth.for affect root
+senescence and later soil C, mineral N and evaporation.

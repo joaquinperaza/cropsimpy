@@ -184,6 +184,13 @@ def write_csv(results: Any, name: str, path: str | PathLike[str] | None = None) 
                 f"the result holds no values of the comma-separated files: simulate it with "
                 f"outputs that include {name!r}"
             )
+    # WH_OPGROW keeps the plant reports in text format in CSV runs.
+    if (
+        results
+        and _model(results[-1]) == "WHAPS"
+        and name in ("plantgro.csv", "plantn.csv", "evaluate.csv")
+    ):
+        return None
     header, lines = _WRITERS[name](results)
     if not lines:
         return None
