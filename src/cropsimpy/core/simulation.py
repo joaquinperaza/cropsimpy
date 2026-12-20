@@ -1027,6 +1027,9 @@ class Land:
                 treatment_number=trt.n,
                 frop=self.frop,
                 harvfrac=self.authar.harvfrac,
+                # CSCER gets a planting date already moved to this rotation. Its reported
+                # harvest date must move with it, or it never returns the cover crop residues.
+                harvest_date=self.authar.hdate[0] if self.authar.ihari == "R" else None,
                 automatic_planting=controls.planting,
                 automatic_harvest=controls.harvest,
                 meevp=self.meevp,

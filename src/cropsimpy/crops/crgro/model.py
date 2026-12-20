@@ -1,7 +1,7 @@
 """CROPGRO soybean, from Plant/CROPGRO/CROPGRO.for in DSSAT-CSM.
 
-The plant integrates after water and soil nitrogen. Leaf photosynthesis and canopy
-temperatures are provided by SPAM before the plant's daily rate calculation.
+The plant integrates after water and soil nitrogen. SPAM supplies hourly leaf photosynthesis
+for PHOTO=L. For PHOTO=C the plant computes daily canopy photosynthesis after phenology.
 """
 
 from typing import TYPE_CHECKING
@@ -18,6 +18,7 @@ from .growth import grow, seed_cost, senes
 from .inputs import growth_inputs, incomp
 from .parameters import ipphenol
 from .phenol import Phenology, SeedbedLayer
+from .photo import CanopyPhotosynthesis
 from .reproductive import pods
 from .root import nfix, nuptak, roots
 from .state import EMERG, State
@@ -32,10 +33,8 @@ class Crgro:
 
     def __init__(self, setup: "PlantSetup") -> None:
         self.setup = setup
-        if setup.mepho != "L":
-            raise NotImplementedError(
-                "CROPGRO soybean requires hourly leaf photosynthesis (PHOTO=L)"
-            )
+        if setup.mepho not in ("C", "L"):
+            raise NotImplementedError(f"Unsupported soybean photosynthesis method {setup.mepho!r}")
         if setup.iswpho != "N" or setup.iswpot != "N":
             raise NotImplementedError("soybean phosphorus and potassium balances are not enabled")
         plant = setup.planting
@@ -54,6 +53,7 @@ class Crgro:
                 ],
             )
         inputs = growth_inputs(*genotype, planting=plant, initial=setup.initial)
+        self.photo = CanopyPhotosynthesis(**inputs["photo"]) if setup.mepho == "C" else None
         p = ipphenol(
             *genotype,
             sdepth=plant.pldp,
@@ -230,7 +230,10 @@ class Crgro:
         if s.pest is not None:
             s.pest.rate(s)
         if s.das > s.nveg0:
-            s.pg, s.agefac = day.pg, day.agefac
+            if self.photo is None:
+                s.pg, s.agefac = day.pg, day.agefac
+            else:
+                self.photo.rate(s, self.setup.soilprop.slpf)
 
     def integr(self, day: "PlantDay") -> None:
         """Integrate phenology, initialize emerging plants and allocate carbon and nitrogen."""

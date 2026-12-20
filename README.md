@@ -100,9 +100,13 @@ What works today:
   variants of the experiments made to run every option, the daily outputs are compared too,
   value by value (see [Validation](#validation)).
 
-- **Soybean** (`CRGRO`) uses hourly leaf photosynthesis (`PHOTO=L`), phenology, root
-  growth, nodulation, nitrogen uptake and fixation, vegetative and reproductive growth,
-  senescence and harvest. Six treatments use pest damage observations from FileT.
+- **Soybean** (`CRGRO`) supports daily canopy (`PHOTO=C`) and hourly leaf (`PHOTO=L`)
+  photosynthesis, phenology, root growth, nodulation, nitrogen uptake and fixation,
+  vegetative and reproductive growth, senescence and harvest. Soybean harvest residues
+  carry over to the following crop in a rotation. The daily canopy tests compare
+  photosynthesis, yield, biomass and harvest date against DSSAT-CSM 4.8.6.004
+  for both treatments of `CLMO8501` with `PHOTO=C`.
+  Six treatments in the hourly leaf validation set use pest damage observations from FileT.
   The 189 treatments of 36 experiments reproduce all 18,711 fields of `Summary.OUT`
   within tolerance. The maximum relative errors for yield and biomass are below 0.356% and 0.933%.
   All 189 runs also generate `OVERVIEW.OUT`. The [validation results](tests/data/README.md#coupled-results)

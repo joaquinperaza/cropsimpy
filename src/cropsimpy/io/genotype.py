@@ -342,7 +342,7 @@ def _read_spe_soybean(lines: list[str]) -> Species:
         for key, start in (("WSENP", 20), ("NSENP", 26), ("PSENP", 32)):
             coefficients.setdefault(key, []).append(real(line[start : start + 5]))
 
-    rows = section("!*CANO", 8)
+    rows = section("!*CANO", 7)
     vector(rows[0], "XVSHT", 10)
     vector(rows[1], "YVSHT", 10)
     vector(rows[2], "YVSWH", 10)
@@ -350,8 +350,11 @@ def _read_spe_soybean(lines: list[str]) -> Species:
     vector(rows[4], "YHWTEM", 5)
     vector(rows[5], "XHWPAR", 8)
     vector(rows[6], "YHWPAR", 8)
-    scalars(rows[7], "NHGT")
-    scalars(section("!*EVAP", 1)[0], "KEP EORATIO")
+    evap = section("!*EVAP", 1)[0]
+    # Older files omit NHGT. CANOPY calls IGNORE for an eighth numeric record,
+    # skipping the !*EVAP comment and reading the first six columns of KEP.
+    scalars(rows[7] if len(rows) > 7 else evap, "NHGT")
+    scalars(evap, "KEP EORATIO")
     return species
 
 

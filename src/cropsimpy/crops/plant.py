@@ -18,8 +18,9 @@ integrates them in ``INTEGR``; it decides the harvest itself and gives its senes
 its harvest residues as carbon. CERES-Maize computes everything in ``INTEGR``; its season
 ends when the management module says so, from the maturity date it reports; only its roots
 senesce into the soil during the season, and in a single season it leaves no harvest residues
-to the soil. CROPGRO receives hourly photosynthesis and temperature from SPAM, and returns
-the canopy, roots and senesced matter after integration. All three leave water uptake to SPAM
+to the soil. CROPGRO computes daily canopy photosynthesis or receives hourly leaf photosynthesis
+from SPAM. It returns the canopy, roots and senesced matter after integration, and harvest
+residues to the next crop of a sequence. All three leave water uptake to SPAM
 and give it their extinction coefficients and canopy height. ``PLANT`` passes the height on in
 the units of each model, centimetres for CSCER and metres for CERES-Maize and CROPGRO.
 
@@ -31,6 +32,7 @@ Fortran source: ``Plant/plant.for`` (``PLANT``, ``READ_ASCE_KT``),
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from cropsimpy.core.control import Control
 from cropsimpy.core.dates import to_yrdoy
 from cropsimpy.core.fortran import NL, as_written
 from cropsimpy.core.messages import warning
@@ -125,6 +127,8 @@ class PlantSetup:
     rootsoilvol: RootSoilVol | None = None
     # The outputs of the plant P model (cropsimpy.crops.plantp.OpPlantP), if asked for
     plantp_outputs: OpPlantP | None = None
+    # First reported harvest date after AUTHAR moves the dates to the current season.
+    harvest_date: int | None = None
 
 
 @dataclass
@@ -197,6 +201,7 @@ class Plant:
     def __init__(self, setup: PlantSetup) -> None:
         """Create the crop model of the run (the ``RUNINIT`` and ``SEASINIT`` phases)."""
         self.model = setup.model
+        self.control: Control | None = None  # Set by the land driver.
         self.soilprop = soilprop = setup.soilprop
         self.iswwat = setup.iswwat
         self.iswnit = setup.iswnit
@@ -289,7 +294,9 @@ class Plant:
             hpc = hbpc = -99.0
             if harvest and harvest.events:
                 first = harvest.events[0]
-                if first.hdate is not None:
+                if setup.harvest_date is not None:
+                    hdate = setup.harvest_date
+                elif first.hdate is not None:
                     hdate = to_yrdoy(first.hdate)
                 else:
                     hdate = -99 if first.hday is None else first.hday
@@ -677,10 +684,17 @@ class Plant:
             return summary
         if self.crgro is not None:
             from cropsimpy.crops.crgro.evaluate import evaluate
+            from cropsimpy.crops.crgro.harvest import harvest_residues
 
-            self.evaluation = evaluate(self.crgro.state, **self.evaluate_inputs)
+            state = self.crgro.state
+            self.evaluation = evaluate(state, **self.evaluate_inputs)
             summary = self.crgro.summary(yrdoy, totir, cep, cumnit)
             self.bwah_sent = summary["BWAH"] / 10.0
+            if self.control is not None and self.control.sequence:
+                harvest_residues(state, self.crgro.setup.harvfrac)
+                self.harvres = list(state.harvres_reswt)
+                self.harvres_lig = list(state.harvres_reslig)
+                self.harvres_n = list(state.harvres_rese)
             return summary
         assert self.mzcer is not None
         summary = self.mzcer.summary(yrdoy, totir, cep, cumnit, **self.evaluate_inputs)
