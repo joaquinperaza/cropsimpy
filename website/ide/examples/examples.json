@@ -33,6 +33,22 @@
       "description": "Run Evans soybean in Minnesota and plot leaf area, above-ground biomass and seed growth alongside field measurements."
     },
     {
+      "file": "wheat_cropsim.py",
+      "icon": "wheat",
+      "title": "CROPSIM and CERES wheat",
+      "crop": "wheat",
+      "topic": "basics",
+      "description": "Compare leaf area, biomass and grain yield for Newton wheat in Kansas using the two models and their own genotype files."
+    },
+    {
+      "file": "barley_cropsim.py",
+      "icon": "wheat",
+      "title": "CROPSIM barley in Syria",
+      "crop": "barley",
+      "topic": "basics",
+      "description": "Run CSCRP048 on dryland barley and explore root weight, grain growth and stress from water and nitrogen."
+    },
+    {
       "file": "compare_treatments.py",
       "icon": "bars",
       "title": "Compare all the treatments",
