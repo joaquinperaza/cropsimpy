@@ -48,6 +48,12 @@ Only line endings are normalized. To regenerate the fingerprints, use separate
 `python tests/data/ceres_coupled/csvref.py <csv-output-root>` in the development
 container. Do not reuse directories that contain outputs from earlier runs.
 
+The same mode A and C runs also check the observed FileA fields in Evaluate,
+EnvSum, OVERVIEW, RunList, the water, nitrogen, carbon and phosphorus balances
+where printed, management events, warnings and information messages. To regenerate
+the compressed secondary reports from the reference output directories, run
+`PYTHONPATH=src:tests python tests/reference/ceres_secondary.py <output-root>`.
+
 ## Canola seasons
 
 The five original `.CNX` experiments in `canola/` have 14 treatments. The three Ontario

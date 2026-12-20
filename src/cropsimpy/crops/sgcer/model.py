@@ -58,7 +58,7 @@ class Sgcer(CeresModel):
     Use the public simulate function to run this coupled system from a FileX.
     """
 
-    def __init__(self, inputs: Inputs, soil: SoilLayers) -> None:
+    def __init__(self, inputs: Inputs, soil: SoilLayers, *, defer_seasinit: bool = False) -> None:
         """Read the inputs and start the season (the ``RUNINIT`` and ``SEASINIT`` phases)."""
         self.state = s = State()
         init(s, inputs)
@@ -88,9 +88,20 @@ class Sgcer(CeresModel):
         s.stgdoy[14] = s.yrsim
         s.mdate = -99
         phenol_seasinit(s)
-        grosub_seasinit(s)
         rootgr_seasinit(s)
         self.opstress.seasinit(self.plantstres)
+
+        self._p_masses = None
+        if not defer_seasinit:
+            self.seasinit()
+
+    def seasinit(self) -> None:
+        """SG_GROSUB calls P_Ceres after the weather and soil seasonal initialization."""
+        s = self.state
+        grosub_seasinit(s)
+        if self._p_masses is not None:
+            pp = s.pceres.pp
+            pp.root_kg, pp.shel_kg, pp.seed_kg = self._p_masses
 
     def carry_over(self, old: "Sgcer", season: bool = False) -> None:
         """Carry the values left in SAVE storage across runs and seasonal repetitions."""
@@ -101,10 +112,13 @@ class Sgcer(CeresModel):
         s.count_opgrow = prev.count_opgrow
         # SG_CERES keeps RTWTO, PODWT and SDWT between runs. P_Ceres reads
         # these on SEASINIT before the new crop replaces them at emergence.
+        self._p_masses = (
+            f(prev.rtwto * 10.0),
+            f(f(prev.podwt - prev.sdwt) * 10.0),
+            f(prev.sdwt * 10.0),
+        )
         pp = s.pceres.pp
-        pp.root_kg = f(prev.rtwto * 10.0)
-        pp.shel_kg = f(f(prev.podwt - prev.sdwt) * 10.0)
-        pp.seed_kg = f(prev.sdwt * 10.0)
+        pp.root_kg, pp.shel_kg, pp.seed_kg = self._p_masses
 
     def report(self, ideto: str, titlet: str, run: int = 1) -> None:
         """Report the season to ``OVERVIEW.OUT`` and ``EnvSum.OUT`` (``OPVIEW``, ``OPSTRESS``).

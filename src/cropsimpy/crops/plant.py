@@ -37,6 +37,7 @@ and ``InputModule/PATH.for`` (``MODEL_NAME``, ``ValidModel``).
 """
 
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 
 from cropsimpy.core.control import Control
@@ -447,7 +448,7 @@ class Plant:
             if self.model == "SGCER":
                 from cropsimpy.crops.sgcer import Sgcer
 
-                model_class = Sgcer
+                model_class = partial(Sgcer, defer_seasinit=True)
             else:
                 model_class = mzcer.Mzcer
             self.ceres = model_class(
@@ -599,6 +600,8 @@ class Plant:
             self.xlai = state.lai
             self.xhlai = self.xlai
         elif self.ceres is not None:
+            if self.model == "SGCER":
+                self.ceres.seasinit()
             state = self.ceres.state
             self.ktrans = state.kep
             self.ksevap = state.kep
