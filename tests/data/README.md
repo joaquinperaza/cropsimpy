@@ -1258,14 +1258,62 @@ column of the two daily files; the other rows of the table are tested on the coe
 from a file written with each of them, and those that stop DSSAT-CSM also on the run that
 does not start.
 
-A field is read as the `Fw.d` of GNU Fortran reads it (`_fw`): blanks count nowhere, a number
+A field is read as the `Fw.d` of GNU Fortran reads it (`cropsimpy.io.genotype_table.real`): blanks count nowhere, a number
 without a decimal point has `d` implied decimals, an exponent may have a letter or only its
 sign, and a number without digits is zero (`.`, `-`, `E2`). gfortran 13.3.0 read 6,201 fields
 of 5 to 8 characters into a `REAL`, each with `READ (field, '(Fw.d)', IOSTAT=ios) x`: 67
 chosen ones with 0, 3 and 4 implied decimals, and 6,000 drawn from the characters of a number
-with 0, 2, 3 or 4. `_fw` gives the same `REAL` for 3,351 of them and an error for the 2,835
+with 0, 2, 3 or 4. `real` gives the same `REAL` for 3,351 of them and an error for the 2,835
 that are an error of the `READ`. It refuses the other 15, the names of infinity and of not a
 number, which gfortran reads.
+
+### The cultivar and ecotype files, as the model reads them (`ufga8201_genotype_cells/`, `tests/test_mzcer_genotype_cells.py`)
+
+`IPVAR` looks for the row of the cultivar (the first whose six first characters are its code;
+a row that begins with a blank is not one) and reads it with `(A6,1X,A16,7X,A6,6F6.0)`: six
+cells of six columns from column 37, `P1` to `PHINT`. `MZ_PHENOL` reads every row of the
+ecotype file from the top down to the ecotype with
+`(A6,1X,A16,1X,10(1X,F5.0),6X,3(1X,F5.0))`, and then `TSEN` once more from columns 80 to 84
+and `CDAY` from 86 to 90 with `I5`, each with a default (6.0 and 15) when its five columns are
+blank. Neither reads the header, and neither takes a `!` in a row for a comment. Treatment 1
+of UFGA8201 (cultivar `IB0035`, ecotype `IB0001`) was run with these files in the run folder:
+
+| File | The run of DSSAT-CSM |
+| ---- | -------------------- |
+| Cultivar: `P5` and `G2` without a blank, `947.11000.0` (`cul_joined/`) | 2369 kg/ha of grain, 6667 of tops: two cells, 947.1 and 1000.0 |
+| Cultivar: the cell of `P2` blank (`cul_blank/`) | 2195 and 6419, anthesis two days earlier: `P2` is zero |
+| Cultivar: the header names `P2` before `P1`, the row says `259.0 0.300` (`cul_header/`) | 2293 and 6557: `P1` is 259.0 and `P2` 0.300 |
+| Cultivar: the six values one column to the right | no anthesis and no grain, 220 kg/ha of tops, and the season ends on 1983 018 after 15 cold days: the cells hold 259., 1.19, 3947., 1924., 38.16 and 843. |
+| Cultivar: one column to the left; `P1` as `259`; a seventh value; a comment after the values; a second row of the cultivar after the first; no header | the stock run |
+| Cultivar: a second row of the cultivar before the first | the run of that row (1748 and 5846) |
+| Cultivar: `G3` not a number; a `!` inside the six cells; `G2` as `9.243E2` (its cell holds `9.243E`) | stops with an error of the `READ` |
+| Cultivar: the row ends after `G2` | ends in its first days without a message (exit 3): `G3` and `PHINT` are zero |
+| Cultivar: the row begins with a blank | stops: the cultivar is not found |
+| Ecotype: `RUE` one column to the right (`eco_right/`), or as `4` | 2200 and 6355: the cell holds `   4.`, the column before it is skipped |
+| Ecotype: the row ends after `RUE` (`eco_short/`) | 7593 and 13486: `KCAN` is zero |
+| Ecotype: the row ends after `KCAN`; `TSEN` and `CDAY` blank; `TSEN 0.0` and `CDAY -1`; a character in the column before `TBASE`; `RUE` one column to the left; no header; a second row of the ecotype, or a row that cannot be read, after the first | the stock run |
+| Ecotype: `CDAY` as `15.0` | stops: it is not an integer |
+| Ecotype: a row that cannot be read before the ecotype | stops, although the row is of another ecotype |
+| Ecotype: the ecotype is not in the file | stops |
+
+The SDK (`read_cul`, `read_eco`) reads the two files of CERES-Maize, which their name or
+their title tells, by these cells (`cropsimpy.io.genotype_table.SDK_COLUMNS`), each as its
+`Fw.d` field. A row that stops DSSAT-CSM is an error (`Check G3 on line 4.`), and with the
+row that ends after `G2` the run stops on a division by zero. Before this change it took the
+values of a cultivar as the words of the row, under the names of the header, and those of an
+ecotype from cells of six columns: of the 32 files of the table, 11 gave another result than
+DSSAT-CSM (2293 kg/ha with the values one column to the right; an error where DSSAT-CSM runs
+for `cul_joined/`, `cul_blank/`, `eco_right/`, `eco_short/`, the character before `TBASE` and
+the two files without a header; a season without grain with the header in another order; a
+run where DSSAT-CSM stops for `CDAY 15.0` and for the row that cannot be read). The editors
+of the IDE are unchanged: they open the tables by their header and refuse a row whose values
+are not each alone in its columns. All 2,459 cultivars and ecotypes of the files of the repository
+and of DSSAT-CSM, of every model, are read as before.
+
+The five folders keep their file and the `Summary.OUT`, `PlantGro.OUT` and `PlantN.OUT` of
+their run (the cultivar files hold the title, the header and the row of the cultivar); the
+tests run each and compare the season and every day and column of the two daily files. The
+other rows of the table are tested on the cells read.
 
 ## Pests and diseases (`pest_soybean/`, `pest_maize/`, `tests/test_pest_variants.py`)
 

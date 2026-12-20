@@ -15,7 +15,8 @@ from test_mzcer_nitrogen import CASES, SUMMARY_CODES
 
 from cropsimpy.core.simulation import simulate
 from cropsimpy.crops.genotype import Species
-from cropsimpy.io.genotype import _MAIZE_CODES, _fw, read_spe
+from cropsimpy.io.genotype import _MAIZE_CODES, read_spe
+from cropsimpy.io.genotype_table import real
 from cropsimpy.io.out import read_out_text
 
 CASE = CASES[0]
@@ -347,7 +348,7 @@ def test_a_file_without_the_row_of_phosphorus_stress_runs_without_phosphorus(tmp
     ],
 )
 def test_a_field_is_read_as_gnu_fortran_reads_it(field, decimals, value):
-    read = _fw(field, decimals)
+    read = real(field, decimals)
     assert read == value
     assert math.copysign(1.0, read) == math.copysign(1.0, value)
 
@@ -359,4 +360,4 @@ def test_a_field_is_read_as_gnu_fortran_reads_it(field, decimals, value):
 )  # fmt: skip
 def test_a_field_that_is_no_number_is_an_error_of_the_read(field):
     with pytest.raises(ValueError, match="is not a number"):
-        _fw(field, 3)
+        real(field, 3)
