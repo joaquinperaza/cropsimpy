@@ -56,13 +56,15 @@ class MaizePest(Pest):
         multi: int = 1,
         rnmode: str = "B",
         yrdif: int = 0,
+        model: str = "MZCER",
     ) -> None:
+        """``model`` is the crop model of the run: it names the pest coefficient file (FILEP)."""
         if path_t is None or not Path(path_t).is_file():
             raise ValueError("maize pest simulation requires a FileT (.MZT) observation file")
         # IPPEST reads PHTHRS8 from columns 55 to 60 of the cultivar line. SEEDDM compares the
         # age of the cohorts with it, and CERES-Maize has none: its value has no effect.
         super().__init__(
-            pest_file("MZ", "MZCER", Path(path_t).parent, experiment_dir=experiment_dir),
+            pest_file(s.crop, model, Path(path_t).parent, experiment_dir=experiment_dir),
             path_t,
             treatment,
             s.yrplt,

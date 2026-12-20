@@ -9,11 +9,18 @@ import pytest
 from conftest import DATA, INPUTS, Case, check, load, printed_tolerance, read_inp, read_summary
 
 from cropsimpy.core.fortran import single
-from cropsimpy.core.simulation import Land, SimulationResult, simulate
+from cropsimpy.core.simulation import Land, SimulationResult, model_name, simulate
+from cropsimpy.crops.codes import (
+    DSSAT_DEFAULT_MODELS,
+    DSSAT_MODEL_CROPS,
+    PORTED_MODEL_CROPS,
+    genotype_model,
+)
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
 from cropsimpy.crops.mzcer.init import cultivar_as_read
 from cropsimpy.crops.plant import crop_model
 from cropsimpy.crops.utils import curv, tabex
+from cropsimpy.io.out import read_messages
 
 # Values of Summary.OUT that cropsimpy computes without a water balance: dates, yield and its
 # components, the productivity of the rain, the environment from planting to harvest and how
@@ -246,8 +253,107 @@ def test_the_crop_model_follows_the_crop_or_the_experiment():
     # DSSATPRO.L48 gives bahia and brachiaria to the FORAGE model unless the experiment names one.
     with pytest.raises(NotImplementedError, match="PRFRM"):
         crop_model("BR", None)
-    with pytest.raises(NotImplementedError, match="does not simulate"):
-        crop_model("WH", "MZCER048")
+    # A model that does not simulate the crop does not stop DSSAT-CSM: it takes the default
+    # model of the crop (MODEL_NAME), with the warning MODELN.
+    assert crop_model("WH", "MZCER048") == "CSCER"
+
+
+def test_the_model_asked_for_counts_when_the_experiment_names_no_valid_one():
+    # IPSIM: the model of the experiment (SMODEL), then the one asked for (the model on
+    # DSSAT's command line), then the default of DSSATPRO.
+    assert crop_model("MZ", None, "MZCER048") == crop_model("MZ", " ", "mzcer") == "MZCER"
+    assert crop_model("MZ", "MZCER", "SGCER048") == "MZCER"  # The experiment comes first
+    assert crop_model("MZ", "SGCER", "MZCER048") == "MZCER"
+    assert crop_model("MZ", "SGCER", "XXXXX048") == "MZCER"  # Neither is valid: the default
+    assert crop_model("BR", "SGCER", "CRGRO048") == "CRGRO"  # Not the default of BR (PRFRM)
+    # A fallow goes with CROPGRO, whatever the experiment and the caller name.
+    assert crop_model("FA") == crop_model("FA", "CRGRO") == "CRGRO"
+    assert crop_model("FA", "MZCER048", "SGCER048") == crop_model("FA", None, "MZCER") == "CRGRO"
+    assert model_name("FA", "MZCER") == model_name("FA", None, "MZCER048") == "CRGRO048"
+    assert model_name("MZ", "SGCER", "mzcer") == "MZCER048"
+
+
+def test_a_valid_model_that_is_not_ported_never_runs_another_model():
+    # DSSAT-CSM would run these models: cropsimpy says that it cannot yet, whether the
+    # experiment or the caller names them, and also when an invalid name comes before.
+    for crop, model in (("MZ", "MZIXM"), ("WH", "WHAPS"), ("WH", "CSCRP"), ("BA", "CSCRP")):
+        for arguments in ((model + "048", None), (None, model), ("SGCER", model)):
+            with pytest.raises(NotImplementedError, match=model):
+                crop_model(crop, *arguments)
+    # The default model of a crop that is not ported, after an invalid name
+    assert crop_model("SG", "MZCER048") == "SGCER"
+    with pytest.raises(NotImplementedError, match="MLCER"):
+        crop_model("ML", "MZCER048")
+    # Rye is a crop of CSCER in DSSAT-CSM that cropsimpy has not validated.
+    with pytest.raises(NotImplementedError, match="'RY'.*CSCER"):
+        crop_model("RY", None)
+    with pytest.raises(NotImplementedError, match="not a crop of DSSAT-CSM"):
+        crop_model("ZZ", "MZCER048")
+
+
+def test_every_crop_of_dssat_has_a_default_model_that_simulates_it():
+    # SIMULATION.CDE and DSSATPRO.L48 of DSSAT-CSM v4.8.6.4: 24 models and 50 crops, fallow apart.
+    crops = {crop for crops in DSSAT_MODEL_CROPS.values() for crop in crops}
+    assert len(DSSAT_MODEL_CROPS) == 24 and len(crops) == 50
+    assert set(DSSAT_DEFAULT_MODELS) == crops
+    for crop, model in DSSAT_DEFAULT_MODELS.items():
+        assert crop in DSSAT_MODEL_CROPS[model], crop
+    # The crops with more than one model, and the model DSSATPRO gives them
+    several = {
+        c: DSSAT_DEFAULT_MODELS[c]
+        for c in crops
+        if sum(c in v for v in DSSAT_MODEL_CROPS.values()) > 1
+    }
+    assert several == {
+        "BA": "CSCER", "BH": "PRFRM", "BR": "PRFRM", "CS": "CSYCA", "MZ": "MZCER", "SC": "SCCAN",
+        "SU": "CRGRO", "TF": "TFAPS", "WH": "CSCER",
+    }  # fmt: skip
+    # What is ported is a part of what DSSAT accepts.
+    for model, ported in PORTED_MODEL_CROPS.items():
+        assert set(ported) <= set(DSSAT_MODEL_CROPS[model]), model
+    # The genotype files are named with the crop and the last three letters of the model.
+    files = {"SGCER": "SGCER", "WHCER": "CSCER", "BACRP": "CSCRP", "SBGRO": "CRGRO",
+             "MZIXM": "MZIXM", "WHAPS": "WHAPS", "RICER": "RICER", "CRGRO": "CRGRO",
+             "BRFRM": "PRFRM", "XXCER": None}  # fmt: skip
+    assert {code: genotype_model(code) for code in files} == files
+
+
+def test_a_model_that_does_not_simulate_the_crop_is_warned_of_as_in_dssat():
+    # `ufga8201_potential` with SMODEL = SGCER, PHOTO = L and no row spacing, run by DSSAT-CSM
+    # as `dscsm048 SGCER048 C UFGA8201.MZX 1`: neither the model of the experiment nor the one
+    # of the command line simulates maize. DSSAT warns of each (MODELN), after the planting
+    # details and before the photosynthesis method, and runs CERES-Maize.
+    folder = DATA / "ufga8201_potential_modeln"
+    values = load(folder, CASES[0])
+    result = simulate(**values, model="SGCER048")
+    expected = [
+        (m.errkey, m.yrdoy, [line.rstrip() for line in m.lines])
+        for m in read_messages(folder / "WARNING.OUT")
+    ]
+    produced = [
+        (m.errkey, m.yrdoy, [line.rstrip() for line in m.lines])
+        for m in result.messages
+        if m.kind == "WARNING"
+    ]
+    assert [key for key, _, _ in expected[:4]] == ["IPPLNT", "MODELN", "MODELN", "IPEXP"]
+    modeln = ["Invalid model specified.", "Crop: MZ; Model: SGCER048",
+              "Use default model from DSSATPRO."]  # fmt: skip
+    assert expected[1] == expected[2] == ("MODELN", 0, modeln)
+    # Every warning of DSSAT but that of the weather file, which names its path
+    assert [m for m in produced if m[0] != "IPWTH"] == [m for m in expected if m[0] != "IPWTH"]
+    assert result.summary.site["MODEL"] == "MZCER048"
+    printed = read_summary(folder / "Summary.OUT")
+    for code in SUMMARY_CODES:
+        assert result.summary[code] == pytest.approx(
+            float(printed[code]), abs=printed_tolerance(printed[code])
+        ), code
+
+    # Without the model of the command line DSSAT warns once; with a valid one, once too.
+    for model in (None, "MZCER048"):
+        again = simulate(**load(folder, CASES[0]), model=model)
+        keys = [m.errkey for m in again.messages if m.kind == "WARNING"]
+        assert keys[:3] == ["IPPLNT", "MODELN", "IPEXP"]
+        assert again.summary.values == result.summary.values
 
 
 def test_tabex_interpolates_and_extends_the_first_and_last_segments():
