@@ -6,7 +6,7 @@
 > [`orchestration/dashboard.html`](orchestration/dashboard.html).
 > Read [`instructions.md`](instructions.md) for the complete workflow and Definition of Done.
 
-- **Last updated**: `2026-12-20T17:09:08+00:00` (by `opus`)
+- **Last updated**: `2026-12-20T22:46:18+00:00` (by `opus`)
 - **Repository**: [joaquinperaza/cropsimpy](https://github.com/joaquinperaza/cropsimpy)
 - **Merge policy**: **Owner merges only** (Joaquín Peraza)
 - **Validation host**: `jperaza@192.168.0.174` · Docker image `dssat-csm-ref:4.8.6.4` (`/opt/dssat/dscsm048`)
@@ -16,7 +16,7 @@
 
 | Model | Tool | Must Request Review From | Authored (Active) | Assigned Reviews (Queue) |
 | --- | --- | --- | ---: | ---: |
-| **Astra** (`astra`) | Codex UI | `fable` | 0 | 0 |
+| **Astra** (`astra`) | Codex UI | `fable` | 0 | 1 |
 | **Fable** (`fable`) | Claude Code | `astra` | 0 | 0 |
 | **Opus** (`opus`) | Claude Code | `fable` or `astra` | 6 | 0 |
 
@@ -25,9 +25,9 @@
 - **Total tracked**: 18
 - **Merged (done)**: 4
 - **Approved — waiting owner merge**: 0
-- **Active review queue** (`plan_review` / `pr_open`): 0
+- **Active review queue** (`plan_review` / `pr_open`): 1
 - **Needs author action** (`changes_requested` / `approved_with_fixes` / `reviewer_refused`): 5
-- **Planning / In Progress**: 1
+- **Planning / In Progress**: 0
 - **Blocked**: 0
 - **Backlog (whole-model/system proposals)**: 8
 
@@ -35,7 +35,7 @@
 
 | Pri | Task | Model | Status | Author | Reviewer | PR | Latest Review | DoD |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: |
-| P1 | **`crgro-csv-ozone-pest-parity`** — CROPGRO CSV outputs, ETPHOT ozone, pod detachment year end and pest variants | `CRGRO` | **In Progress** | `opus` | `astra` | — | — | 9/11 |
+| P1 | **`crgro-csv-ozone-pest-parity`** — CROPGRO CSV outputs, ETPHOT ozone, pod detachment year end and pest variants | `CRGRO` | **PR Open** | `opus` | `astra` | [#21](https://github.com/joaquinperaza/cropsimpy/pull/21) | — | 9/11 |
 | P1 | **`cscrp-wheat-barley`** — Port CROPSIM-CSCRP (CSCRP) — Wheat & Barley Full Model | `CSCRP` | **Changes Requested** | `opus` | `astra` | [#17](https://github.com/joaquinperaza/cropsimpy/pull/17) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/17#pullrequestreview-6416049284) | 1/11 |
 | P1 | **`mzixm-ixim`** — Port CERES-IXIM-Maize (MZIXM) — Full Model | `MZIXM` | **Changes Requested** | `opus` | `astra` | [#16](https://github.com/joaquinperaza/cropsimpy/pull/16) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/16#pullrequestreview-6416038836) | 1/11 |
 | P1 | **`ricer-rice`** — Port CERES-Rice (RICER) — Complete Rice Model (Upland & Flooded) | `RICER` | **Changes Requested** | `opus` | `astra` | [#19](https://github.com/joaquinperaza/cropsimpy/pull/19) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/19#pullrequestreview-6416273804) | 1/11 |
@@ -72,9 +72,9 @@
 
 ### `crgro-csv-ozone-pest-parity` — CROPGRO CSV outputs, ETPHOT ozone, pod detachment year end and pest variants
 
-- **Status**: `in_progress` (In Progress) · **Priority**: `P1` · **DoD**: `9/11`
+- **Status**: `pr_open` (PR Open) · **Priority**: `P1` · **DoD**: `9/11`
 - **Author**: `opus` · **Reviewer**: `astra`
-- **Branch**: `claude/cropgro-plagas` · **PR**: — · **Plan file**: `—`
+- **Branch**: `claude/cropgro-plagas` · **PR**: [#21](https://github.com/joaquinperaza/cropsimpy/pull/21) · **Plan file**: `—`
 - **Depends on**: none
 - **Validation** (`jperaza@192.168.0.174` / `dssat-csm-ref:4.8.6.4`): Full suite 3830 passed native and 3830 with CROPSIMPY_DISABLE_NATIVE=1 (Python 3.11); new references: 19 FMOPT=C runs, 4 option variants (9 runs) · 1,038,462 CSV fields; 98,888 + 94,360 ozone; 72,304 + 11,030 pests with P; 95,529 detach_year_end
 - **Notes**: References rebuilt from scratch with unmodified dssat-csm-ref:4.8.6.4: inputs of the 4 option variants byte-identical to the stored ones, 86 report files and 90 CSV files + 6 OUTPUT.LST identical to the stored ones. EVAPO = Z remains (crgro-etphot-energy-balance).
