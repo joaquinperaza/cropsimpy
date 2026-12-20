@@ -22,7 +22,11 @@ cropsimpy contains code translated from DSSAT-CSM v4.8.6.4 (each module names
 its Fortran source files in its docstring) and these files copied from it:
 
     src/cropsimpy/data/CO2048.WDA, FERCH048.SDA, RESCH048.SDA, SOMFR048.SDA,
-        SOMFX048.SDA, TILOP048.SDA, SBGRO048.PST, MZCER048.PST, BRGRO048.PST, PNGRO048.PST
+        SOMFX048.SDA, TILOP048.SDA, MZCER048.PST and the pest coefficient files of
+        CROPGRO: BGGRO048.PST, BHGRO048.PST, BNGRO048.PST, BRGRO048.PST, CHGRO048.PST,
+        CIGRO048.PST, COGRO048.PST, CPGRO048.PST, FBGRO048.PST, GBGRO048.PST,
+        GYGRO048.PST, LTGRO048.PST, PNGRO048.PST, PPGRO048.PST, QUGRO048.PST,
+        SBGRO048.PST, TMGRO048.PST, VBGRO048.PST
     tests/data/inputs/WHCER048.CUL, WHCER048.ECO, WHCER048.SPE
     tests/data/inputs/BACER048.CUL, BACER048.ECO, BACER048.SPE
     tests/data/inputs/SBGRO048.CUL, SBGRO048.ECO, SBGRO048.SPE
@@ -53,8 +57,15 @@ its Fortran source files in its docstring) and these files copied from it:
     tests/data/inputs/TMGRO048.CUL, TMGRO048.ECO, TMGRO048.SPE
     tests/data/inputs/VBGRO048.CUL, VBGRO048.ECO, VBGRO048.SPE
     tests/data/inputs/MZCER048.CUL, MZCER048.ECO, MZCER048.SPE
+    tests/data/inputs/WHAPS048.CUL, WHAPS048.ECO, WHCRP048.CUL, WHCRP048.ECO
+    tests/data/inputs/SGCER048.CUL, SGCER048.ECO, RICER048.CUL
+    tests/data/inputs/MZIXM048.CUL, MZIXM048.ECO, BACRP048.CUL, BACRP048.ECO
     tests/data/ufga8201_ozone_trt4/MZCER048.ECO (MZCER048.ECO with the ozone
         parameters of ecotype IB0001 changed)
+    tests/data/crgro_options/ozone/SBGRO048.ECO (SBGRO048.ECO with the ozone
+        parameters of ecotype SB0701 changed)
+    tests/data/crgro_options/detach/PNGRO048.SPE (PNGRO048.SPE with the pod
+        detachment switch on)
     tests/data/pest_soybean/*/SBGRO048.PST and tests/data/pest_maize/*/MZCER048.PST
         (SBGRO048.PST and MZCER048.PST with pests added for the reference runs)
 

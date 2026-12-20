@@ -193,6 +193,8 @@ class Crgro:
         self.stresses = [0.0] * 7
         self.count = 0
         self.plant_c = {}
+        # What plantgro.csv has and PlantGro.OUT does not (CsvOut_crgro), of the last record
+        self.csv_growth: dict[str, float] = {}
         self.pest_output = {}
         self.fresh_output = None
         # OPHARV compares with the measurements (IDETO, IDETS and the run mode decide)
@@ -475,6 +477,15 @@ class Crgro:
             **{f"RL{i}D": s.rlv[i] for i in range(1, min(10, max(4, s.nlayr)) + 1)},
             "SNW0C": nint(self.cumulative[0]),
             "SNW1C": nint(self.cumulative[1]),
+        }
+        # CsvOut_crgro writes the lint of every crop (zero but in cotton), and the root length
+        # and the senesced matter as REAL where PlantGro.OUT has their NINT.
+        self.csv_growth = {
+            "LIWAM": nint(single(s.lintw * 10)),
+            "LINTP": s.lintp,
+            "RLAD": s.trlv,
+            "SNW0C": self.cumulative[0],
+            "SNW1C": self.cumulative[1],
         }
         nveg = single(s.wtnlf + s.wtnst)
         npod = single(s.wtncan - nveg) if s.podwt > single(0.0001) else 0.0
