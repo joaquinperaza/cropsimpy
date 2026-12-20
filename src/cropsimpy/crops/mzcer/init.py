@@ -103,7 +103,9 @@ def init(s: State, inputs: Inputs) -> None:
     s.sfoz1 = eco.get("SFOZ1", 0.0)
     s.obase = eco.get("OBASE", 0.0)
 
-    # Species. DSSAT-CSM reads these by their position in each section of the file.
+    # Species. DSSAT-CSM reads these by their position in each section of the file, and so
+    # does the reader of the file (`cropsimpy.io.genotype.read_spe`), which gives them these
+    # codes: a coefficient that DSSAT-CSM cannot read is not there.
     spe = inputs.species.coefficients
 
     def sp(code: str, size: int = 1) -> list[float]:

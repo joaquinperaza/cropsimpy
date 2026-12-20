@@ -4,7 +4,9 @@ The cultivar and ecotype files are tables with one line per entry. The species f
 the CROPSIM family of models (CSCER, CSCRP) is a series of small tables,
 each with its own header line. That of the CERES models (MZCER) is a series of sections
 (``*PHOTOSYNTHESIS PARAMETERS``), each with one coefficient per line: its name and its value
-or values. In CROPGRO, fixed-width rows within each section supply the coefficients.
+or values. CERES-Maize takes them by the position of the line in its section and by fixed
+columns, whatever the name says, and so does `read_spe` for its file. In CROPGRO, fixed-width
+rows within each section supply the coefficients.
 
 The cultivar and ecotype tables of CROPGRO, and of the models whose layout
 `cropsimpy.io.genotype_table` declares (CERES-Sorghum, CERES-Rice, NWheat, IXIM), are decoded
@@ -22,13 +24,16 @@ sections of ``Plant/CERES-Maize/MZ_PHENOL.for`` and ``MZ_GROSUB.for``, for CROPG
 ``Plant/plant.for`` (``READ_ASCE_KT``) for the evapotranspiration section.
 """
 
+import re
 from os import PathLike
 from pathlib import Path
 
+from cropsimpy.core.fortran import single as _single
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
 from cropsimpy.io.genotype_table import genotype_table
 from cropsimpy.io.genotype_table import is_cropgro as _is_cropgro
 from cropsimpy.io.genotype_table import real as _real
+from cropsimpy.io.genotype_table import table_model as _table_model
 
 MISSING = -99.0
 
@@ -104,22 +109,26 @@ def read_spe(path: str | PathLike[str]) -> Species:
     A CROPGRO file has positional tables for plant composition and growth responses.
     The remaining files have the layout of the CERES models: one coefficient per line, its name
     first. DSSAT-CSM reads those files by position (the first line of ``*ROOT PARAMETERS`` is
-    the minimum pore space, whatever its name says); cropsimpy reads them by name, so the names
-    must be those of the files distributed with DSSAT. The rows of the phosphorus section,
+    the minimum pore space, whatever its name says). The file of CERES-Maize, which its name
+    (``MZCER048.SPE``) or its title tells, is read so: see `_read_spe_maize`. A file of this
+    layout that names no model is read by the names of its lines, which must then be those of
+    the files distributed with DSSAT. The rows of the phosphorus section,
     which have no names, are read by position, as the plant phosphorus model reads them, and
     kept under the codes ``PCSHUTOPT`` to ``N2PMIN``, ``SRATPHOTO``, ``SRATPART``,
     ``FRACPMOBIL``, ``FRACPUPTAKE`` and ``ROOTRAD`` (see `cropsimpy.crops.plantp`).
     """
     lines = _lines(path)
+    model = _table_model(path, lines)
     if _is_cropgro(path, lines):
         # The file name is the species (SBGRO048).
         species = _read_spe_cropgro(lines, Path(path).stem.upper())
-    elif any(
+    elif model != "MZCER" and any(
         line.upper().startswith("*RICE SPECIES") or line.startswith("RI OPT") for line in lines
     ):
         species = _read_spe_rice(lines)
-    elif not any(line.startswith("@") for line in lines):
-        species = _read_spe_ceres(lines)
+    elif model == "MZCER" or not any(line.startswith("@") for line in lines):
+        # A line that begins with "@" is a comment for the READs of CERES-Maize (IGNORE).
+        species = _read_spe_ceres(lines, model)
     else:
         species = _read_spe_cropsim(lines)
     for code, value in _read_spe_evap(lines).items():
@@ -392,8 +401,12 @@ def _read_spe_cropsim(lines: list[str]) -> Species:
     return Species(name=name, coefficients=coefficients, selectors=selectors)
 
 
-def _read_spe_ceres(lines: list[str]) -> Species:
-    """Read the lines of a species file in the layout of the CERES models."""
+def _read_spe_ceres(lines: list[str], model: str = "") -> Species:
+    """Read the lines of a species file in the layout of the CERES models.
+
+    ``model`` is the model that reads the file, if its name or its title says: the
+    coefficients of CERES-Maize (``MZCER``) are those of `_read_spe_maize`.
+    """
     name = ""
     coefficients: dict[str, list[float]] = {}
     first = True
@@ -424,6 +437,11 @@ def _read_spe_ceres(lines: list[str]) -> Species:
     coefficients.update(_read_spe_phosphorus(lines))
     if any(line.startswith("*LEAF AREA PARAMETERS") for line in lines):
         coefficients.update(_ixim_tables(lines))
+    if model == "MZCER":
+        # What MZ_GROSUB and MZ_PHENOL read, and no other row of those names.
+        for code in _MAIZE_CODES:
+            coefficients.pop(code, None)
+        coefficients.update(_read_spe_maize(lines))
     return Species(name=name, coefficients=coefficients)
 
 
@@ -464,6 +482,179 @@ def _ixim_tables(lines: list[str]) -> dict[str, list[float]]:
                         start += stride
             row += 1
     return result
+
+
+# The coefficients that MZ_GROSUB reads from the species file of CERES-Maize, in the order of
+# its READs: the section that FIND looks for and, for each record that IGNORE then returns, the
+# code that cropsimpy gives the coefficient, the first column of its values (from 0), the
+# width of a value, its implied decimals and the number of values (one column apart). The
+# formats are (7X,4(1X,F5.2)), (8X,F6.3), (7X,10(1X,F5.0)), (7X,10(1X,F5.2)), (9X,F6.3),
+# (8X,F6.4), (9X,F8.4) and (9X,F8.3).
+_MAIZE_GROSUB = (
+    ("*TEMPE", (("PRFTC", 8, 5, 2, 4), ("RGFIL", 8, 5, 2, 4))),
+    ("*PHOTO", (("PARSR", 8, 6, 3, 1), ("CO2X", 8, 5, 0, 10), ("CO2Y", 8, 5, 2, 10))),
+    ("*STRES", (("FSLFW", 9, 6, 3, 1), ("FSLFN", 9, 6, 3, 1), ("FSLFP", 9, 6, 3, 1))),
+    ("*SEED ", (("SDSZ", 8, 6, 4, 1), ("RSGR", 8, 6, 3, 1), ("RSGRT", 8, 6, 3, 1),
+                ("CARBOT", 8, 6, 3, 1))),
+    ("*EMERG", (("STMWTE", 9, 6, 3, 1), ("RTWTE", 9, 6, 3, 1), ("LFWTE", 9, 6, 3, 1),
+                ("SEEDRVE", 9, 6, 3, 1), ("LEAFNOE", 9, 6, 3, 1), ("PLAE", 9, 6, 3, 1))),
+    ("*NITRO", (("TMNC", 9, 8, 4, 1), ("TANCE", 9, 8, 3, 1), ("RCNP", 9, 8, 4, 1),
+                ("RANCE", 9, 8, 3, 1))),
+    ("*ROOT ", (("PORM", 9, 6, 3, 1), ("RWMX", 9, 6, 3, 1), ("RLWR", 9, 6, 3, 1),
+                ("RWUEP1", 9, 6, 3, 1))),
+)  # fmt: skip
+# The two coefficients of the critical N concentration, which follow RANCE: (9X,F8.3)
+_MAIZE_CTCNP = (("CTCNP1", 9, 8, 3, 1), ("CTCNP2", 9, 8, 3, 1))
+# MZ_PHENOL: the fifth, sixth and seventh records of the section of the seed, (9X,F7.3)
+_MAIZE_PHENOL = (("DSGT", 9, 7, 3, 1), ("DGET", 9, 7, 3, 1), ("SWCG", 9, 7, 3, 1))
+_MAIZE_CODES = tuple(
+    read[0]
+    for reads in (*(reads for _, reads in _MAIZE_GROSUB), _MAIZE_CTCNP, _MAIZE_PHENOL)
+    for read in reads
+)
+# A field of a formatted READ as the runtime of GNU Fortran takes it: a sign, the digits of the
+# number with at most one decimal point, and an exponent that begins with a letter or with its
+# sign and needs something after it. Blanks count nowhere.
+_REAL_FIELD = re.compile(r"([+-]?)(\d*)(\.?)(\d*)(?:([EeDdQq][+-]?|[+-])(.+))?", re.ASCII)
+
+
+def _fw(field: str, decimals: int) -> float:
+    """Read a field as the edit descriptor ``Fw.d`` of a formatted ``READ`` does.
+
+    Blanks are ignored and a blank field is zero. A number without a decimal point has
+    ``decimals`` implied decimals: ``98`` in an ``F6.3`` field is 0.098. The exponent may have
+    a letter or only its sign (``1.5E2``, ``1.5D2``, ``1.5+2``), and a number without digits is
+    zero (``.``, ``-``, ``E2``): this is the ``read_f`` of the runtime of GNU Fortran, with
+    which DSSAT-CSM is built, checked against it on 6,201 fields. Raises ``ValueError`` for a
+    field that is not a number, which is an error of the ``READ``, and for the names of
+    infinity and of not a number, which that ``READ`` takes and no run can use.
+    """
+    text = field.lstrip(" ")
+    if not text:
+        return 0.0
+    if text[0] in "+-" and not text[1:].strip(" "):
+        return 0.0
+    match = _REAL_FIELD.fullmatch(text.replace(" ", ""))
+    if match is None:
+        raise ValueError(f"{field!r} is not a number")
+    sign, whole, point, fraction, mark, exponent = match.groups()
+    power = 0
+    if mark:
+        if not exponent.isascii() or not exponent.isdigit():
+            raise ValueError(f"{field!r} is not a number")
+        power = -int(exponent) if mark[-1] == "-" else int(exponent)
+    if not point:
+        power -= decimals
+    if abs(power) >= 10000:
+        raise ValueError(f"{field!r} is not a number")
+    return float(f"{sign}{whole or '0'}.{fraction or '0'}e{power}")
+
+
+class _Records:
+    """The lines of a file as ``FIND`` and ``IGNORE`` of ``Utilities/READS.for`` give them.
+
+    ``record`` is the variable of 80 characters that ``IGNORE`` reads every line into, the
+    ones that it skips too: at the end of the file it keeps the last line that was read, and
+    a ``READ`` of the model takes its values from that line once more.
+    """
+
+    def __init__(self, lines: list[str]) -> None:
+        self.lines = lines
+        self.at = len(lines)
+        self.record = " " * 80
+
+    def find(self, section: str) -> bool:
+        """Go to the line after the first one that begins with ``section`` in any case."""
+        for number, line in enumerate(self.lines):
+            if "".join(c.upper() if "a" <= c <= "z" else c for c in line[:6].ljust(6)) == section:
+                self.at = number + 1
+                return True
+        self.at = len(self.lines)
+        return False
+
+    def ignore(self) -> int:
+        """Read the next line that is not blank nor a comment (``!``, ``@``) into ``record``.
+
+        Returns ``ISECT``: 1 for such a line, 2 for a line that begins a section (``*``,
+        ``$``), which is in ``record`` as any other, and 0 at the end of the file.
+        """
+        while self.at < len(self.lines):
+            line = self.lines[self.at]
+            self.at += 1
+            self.record = line[:80].ljust(80)
+            if line[:1] == "\x1a":
+                return 0
+            if line[:1] in ("*", "$"):
+                return 2
+            if line[:1] not in ("!", "@") and self.record.strip(" "):
+                return 1
+        return 0
+
+    def read(self, first: int, width: int, decimals: int, count: int) -> list[float]:
+        """Read ``count`` values of ``width`` columns, one column apart, from ``record``."""
+        return [
+            _fw(self.record[first + i * (width + 1) : first + i * (width + 1) + width], decimals)
+            for i in range(count)
+        ]
+
+
+def _read_spe_maize(lines: list[str]) -> dict[str, list[float]]:
+    """Read the coefficients of CERES-Maize from its species file as the model reads them.
+
+    ``MZ_GROSUB`` looks for each of its sections from the top of the file by the first six
+    characters of its heading, in upper or lower case (``*TEMPE``, ``*PHOTO``, ``*STRES``,
+    ``*SEED``, ``*EMERG``, ``*NITRO``, ``*ROOT``), and reads one coefficient from each of the
+    records that follow, with a fixed format: the name of a line is not read, and a value out
+    of its columns is another value. The second record of ``*ROOT PARAMETERS`` is the maximum
+    water uptake per unit of root length whatever its name says; ``0.98`` two columns to the
+    right of its place in an ``F6.3`` field is 0.9, and ``98`` in that field is 0.098. A
+    record is a line that is not blank and does not begin with ``!`` or ``@``; the heading of
+    the next section is a record too, so a section with a line less is read into the next
+    one. ``MZ_PHENOL`` reads the fifth, sixth and seventh records of the section of the seed.
+
+    Returns the values by the codes of the lines of the file distributed with DSSAT
+    (``PORM``, ``RWMX``, ``RLWR``...), which are those that `cropsimpy.crops.mzcer` asks for.
+    A coefficient is absent when DSSAT-CSM stops instead of reading it: its section is not in
+    the file, or its columns hold no number. ``FSLFP``, which the model reads only with
+    phosphorus, is the third record of its section. ``CTCNP1`` and ``CTCNP2`` are both absent
+    unless both are read from lines of their section and are positive: the model then takes
+    its defaults for the two.
+    """
+    values: dict[str, list[float]] = {}
+    file = _Records(lines)
+    for section, reads in _MAIZE_GROSUB:
+        if not file.find(section):
+            continue
+        for code, *columns in reads:
+            file.ignore()
+            try:
+                values[code] = file.read(*columns)
+            except ValueError:
+                pass
+        if section == "*NITRO":
+            pair: dict[str, list[float]] = {}
+            for code, *columns in _MAIZE_CTCNP:
+                found = file.ignore()
+                try:
+                    value = file.read(*columns)
+                except ValueError:
+                    break
+                if found != 1 or _single(value[0]) < _single(1.0e-6):
+                    break
+                pair[code] = value
+            if len(pair) == len(_MAIZE_CTCNP):
+                values.update(pair)
+    file = _Records(lines)  # MZ_PHENOL opens the file again
+    if file.find("*SEED "):
+        for _ in range(4):
+            file.ignore()
+        for code, *columns in _MAIZE_PHENOL:
+            file.ignore()
+            try:
+                values[code] = file.read(*columns)
+            except ValueError:
+                pass
+    return values
 
 
 # The rows of the phosphorus section, in the order that P_IPPLNT reads them: the optimum and
