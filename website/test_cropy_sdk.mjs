@@ -376,5 +376,9 @@ test("variety requests get catalog IDs from the installed SDK only for available
     assert.doesNotMatch(await guide("Compare wheat cultivars", missing.files), /WHCER048\.CUL/);
   }
   assert.doesNotMatch(await guide("Compare wheat yields"), /Sample cultivar IDs/);
+  const cropsim = await guide("Compare wheat cultivars with CSCRP048");
+  assert.match(cropsim, /model="CSCRP048"/);
+  assert.match(cropsim, /WHCRP048\.CUL/);
+  assert.doesNotMatch(cropsim, /WHCER048\.CUL/);
   assert.doesNotMatch(await sdkContext({ question: "Compare cultivars", agent: false }, runtime, files), /Sample cultivar IDs/);
 });

@@ -657,14 +657,21 @@ def _opsoil(inputs: HeaderInputs) -> list[str]:
     )
     c = {code: single(value) for code, value in inputs.coefficients.items()}
     model = inputs.model[:5]
-    if model == "MZCER":
+    if model in ("MZCER", "MZIXM"):
+        extra1 = extra2 = ""
+        if model == "MZIXM":
+            from cropsimpy.crops.mzixm import leaf_parameters
+
+            _, ax, lx = leaf_parameters(c)
+            extra1 = f"  AX     :{f_fmt(ax, 6, 1)}"
+            extra2 = f"  LX     :{f_fmt(lx, 6, 1)}"
         lines.append(
             f" P1     :{f_fmt(c['P1'], 7, 2)}  P2     :{f_fmt(c['P2'], 7, 4)}"
-            f"  P5     :{f_fmt(c['P5'], 7, 2)}"
+            f"  P5     :{f_fmt(c['P5'], 7, 2)}{extra1}"
         )
         lines.append(
             f" G2     :{f_fmt(c['G2'], 7, 2)}  G3     :{f_fmt(c['G3'], 7, 3)}"
-            f"  PHINT  :{f_fmt(c['PHINT'], 7, 3)}"
+            f"  PHINT  :{f_fmt(c['PHINT'], 7, 3)}{extra2}"
         )
     elif model == "SGCER":
         # OPHEAD formats 902, 1002 and 1010 use the original cultivar, before
@@ -717,6 +724,23 @@ def _opsoil(inputs: HeaderInputs) -> list[str]:
             f" THRESH :{f_fmt(c['THRSH'], 5, 1)}  SDPRO  :{f_fmt(c['SDPRO'], 5, 3)}"
             f"  SDLIP   :{f_fmt(c['SDLIP'], 5, 3)}"
         )
+    elif model == "CSCRP" and inputs.crop in ("WH", "BA"):
+        # OPHEAD.for:669-687, with GNOWT read from the G#WTS column of the cultivar.
+        for heading, precisions in [
+            (
+                "  VREQ VBASE  VEFF  PPS1  PPS2    P1    P2    P3    P4    P5    P6    P7    P8",
+                (1, 1, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1),
+            ),
+            (" GNOWT  GWTS SHWTS PHINT  LA1S  LAFV  LAFR", (1, 1, 2, 1, 2, 2, 2)),
+        ]:
+            lines.append(heading)
+            codes = heading.replace("GNOWT", "G#WTS").split()
+            lines.append(
+                "".join(
+                    f_fmt(c.get(code, -99.0), 6, digits)
+                    for code, digits in zip(codes, precisions, strict=True)
+                )
+            )
     elif model == "CSCER":
         lines.append("   P1V   P1D    P5    G1    G2    G3 PHINT")
         text = "".join(" " + f_fmt(c[code], 5, 1) for code in ("P1V", "P1D", "P5", "G1", "G2"))

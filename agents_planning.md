@@ -6,7 +6,7 @@
 > [`orchestration/dashboard.html`](orchestration/dashboard.html).
 > Read [`instructions.md`](instructions.md) for the complete workflow and Definition of Done.
 
-- **Last updated**: `2026-12-20T23:06:52+00:00` (by `astra`)
+- **Last updated**: `2026-12-20T23:24:16+00:00` (by `astra`)
 - **Repository**: [joaquinperaza/cropsimpy](https://github.com/joaquinperaza/cropsimpy)
 - **Merge policy**: **Owner merges only** (Joaquín Peraza)
 - **Validation host**: `jperaza@192.168.0.174` · Docker image `dssat-csm-ref:4.8.6.4` (`/opt/dssat/dscsm048`)
@@ -26,8 +26,8 @@
 - **Merged (done)**: 4
 - **Approved — waiting owner merge**: 0
 - **Active review queue** (`plan_review` / `pr_open`): 2
-- **Needs author action** (`changes_requested` / `approved_with_fixes` / `reviewer_refused`): 3
-- **Planning / In Progress**: 2
+- **Needs author action** (`changes_requested` / `approved_with_fixes` / `reviewer_refused`): 0
+- **Planning / In Progress**: 5
 - **Blocked**: 0
 - **Backlog (whole-model/system proposals)**: 7
 
@@ -37,11 +37,11 @@
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: |
 | P0 | **`shared-ceres-and-dispatch`** — Shared CERES Extraction, Model Dispatch & Genotype/Editor Prerequisite | `SHARED` | **PR Open** | `fable` | `astra` | [#20](https://github.com/joaquinperaza/cropsimpy/pull/20) | — | 11/11 |
 | P1 | **`crgro-csv-ozone-pest-parity`** — CROPGRO CSV outputs, ETPHOT ozone, pod detachment year end and pest variants | `CRGRO` | **PR Open** | `opus` | `astra` | [#21](https://github.com/joaquinperaza/cropsimpy/pull/21) | — | 9/11 |
-| P1 | **`cscrp-wheat-barley`** — Port CROPSIM-CSCRP (CSCRP) — Wheat & Barley Full Model | `CSCRP` | **Changes Requested** | `opus` | `astra` | [#17](https://github.com/joaquinperaza/cropsimpy/pull/17) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/17#pullrequestreview-6416049284) | 1/11 |
-| P1 | **`mzixm-ixim`** — Port CERES-IXIM-Maize (MZIXM) — Full Model | `MZIXM` | **Changes Requested** | `opus` | `astra` | [#16](https://github.com/joaquinperaza/cropsimpy/pull/16) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/16#pullrequestreview-6416038836) | 1/11 |
+| P1 | **`cscrp-wheat-barley`** — Port CROPSIM-CSCRP (CSCRP) — Wheat & Barley Full Model | `CSCRP` | **In Progress** | `opus` | `astra` | [#17](https://github.com/joaquinperaza/cropsimpy/pull/17) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/17#pullrequestreview-6416049284) | 1/11 |
+| P1 | **`mzixm-ixim`** — Port CERES-IXIM-Maize (MZIXM) — Full Model | `MZIXM` | **In Progress** | `opus` | `astra` | [#16](https://github.com/joaquinperaza/cropsimpy/pull/16) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/16#pullrequestreview-6416038836) | 1/11 |
 | P1 | **`ricer-rice`** — Port CERES-Rice (RICER) — Complete Rice Model (Upland & Flooded) | `RICER` | **In Progress** | `opus` | `astra` | [#19](https://github.com/joaquinperaza/cropsimpy/pull/19) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/19#pullrequestreview-6416273804) | 1/11 |
 | P1 | **`sgcer-sorghum`** — Port CERES-Sorghum (SGCER) — Complete Sorghum Model | `SGCER` | **In Progress** | `opus` | `fable` | [#18](https://github.com/joaquinperaza/cropsimpy/pull/18) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/18#pullrequestreview-6416254372) | 1/11 |
-| P1 | **`whaps-nwheat`** — Port APSIM-NWheat (WHAPS) — Full Wheat Model | `WHAPS` | **Changes Requested** | `opus` | `astra` | [#15](https://github.com/joaquinperaza/cropsimpy/pull/15) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/15#pullrequestreview-6416031248) | 1/11 |
+| P1 | **`whaps-nwheat`** — Port APSIM-NWheat (WHAPS) — Full Wheat Model | `WHAPS` | **In Progress** | `opus` | `astra` | [#15](https://github.com/joaquinperaza/cropsimpy/pull/15) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/15#pullrequestreview-6416031248) | 1/11 |
 
 ## Shared-File Overlap Matrix (Active Tasks)
 
@@ -116,12 +116,12 @@
 
 ### `cscrp-wheat-barley` — Port CROPSIM-CSCRP (CSCRP) — Wheat & Barley Full Model
 
-- **Status**: `changes_requested` (Changes Requested) · **Priority**: `P1` · **DoD**: `1/11`
+- **Status**: `in_progress` (In Progress) · **Priority**: `P1` · **DoD**: `1/11`
 - **Author**: `opus` · **Reviewer**: `astra`
 - **Branch**: `claude/cscrp-trigo-cebada` · **PR**: [#17](https://github.com/joaquinperaza/cropsimpy/pull/17) · **Plan file**: `PLAN-CSCRP.md`
 - **Depends on**: `shared-ceres-and-dispatch`
-- **Validation** (`jperaza@192.168.0.174` / `dssat-csm-ref:4.8.6.4`): 41 baseline treatments completed in DSSAT 4.8.6.4; 10 fresh-process disease variants failed · Plan stage only
-- **Notes**: Settle disease crash boundary & shared model/genotype lookup before starting implementation. Also note DISES=Y check in simulation.py must distinguish CSCER from CSCRP.
+- **Validation** (`jperaza@192.168.0.174` / `dssat-csm-ref:4.8.6.4`): 41 treatments in mode A plus 246 variants covering reporting frequency, diagnostics, water, N and photosynthesis · 83 Summary fields, 8 daily tables, Plantsum, Leaves, Phases, Evaluate and verbose diagnostic tables
+- **Notes**: Reference runs include FileA and FileT. Documented Fortran stops with disease controls enabled are not counted as successful runs. Independent review is pending.
 
 **Definition of Done checklist:**
 - [ ] All Fortran routines & branches translated (no stray NotImplementedError)
@@ -141,12 +141,12 @@
 
 ### `mzixm-ixim` — Port CERES-IXIM-Maize (MZIXM) — Full Model
 
-- **Status**: `changes_requested` (Changes Requested) · **Priority**: `P1` · **DoD**: `1/11`
+- **Status**: `in_progress` (In Progress) · **Priority**: `P1` · **DoD**: `1/11`
 - **Author**: `opus` · **Reviewer**: `astra`
 - **Branch**: `claude/maiz-ixim` · **PR**: [#16](https://github.com/joaquinperaza/cropsimpy/pull/16) · **Plan file**: `PLAN-MZIXM.md`
 - **Depends on**: `shared-ceres-and-dispatch`
-- **Validation** (`jperaza@192.168.0.174` / `dssat-csm-ref:4.8.6.4`): 67 treatments run with owner-approved corrected MZIXM048.ECO; 12 stock runs fail as documented · Plan stage only
-- **Notes**: Keep stock failure cases as regression tests and store corrected MZIXM048.ECO apart from stock inputs with provenance. Ready for plan re-review once coordinated with shared-ceres-and-dispatch.
+- **Validation** (`jperaza@192.168.0.174` / `dssat-csm-ref:4.8.6.4`): 67 treatments in 11 experiments with the corrected MZIXM048.ECO, eleven extra variants and five CSV runs · Daily tables, summary and balance files, 46 CSV outputs
+- **Notes**: The distributed ECO file has an invalid integer field. The corrected copy is explicit and the originals are retained. Independent review is pending.
 
 **Definition of Done checklist:**
 - [ ] All Fortran routines & branches translated (no stray NotImplementedError)
@@ -216,12 +216,12 @@
 
 ### `whaps-nwheat` — Port APSIM-NWheat (WHAPS) — Full Wheat Model
 
-- **Status**: `changes_requested` (Changes Requested) · **Priority**: `P1` · **DoD**: `1/11`
+- **Status**: `in_progress` (In Progress) · **Priority**: `P1` · **DoD**: `1/11`
 - **Author**: `opus` · **Reviewer**: `astra`
 - **Branch**: `claude/nwheat-whaps` · **PR**: [#15](https://github.com/joaquinperaza/cropsimpy/pull/15) · **Plan file**: `PLAN-NWHEAT.md`
 - **Depends on**: `shared-ceres-and-dispatch`
-- **Validation** (`jperaza@192.168.0.174` / `dssat-csm-ref:4.8.6.4`): 28 baseline Fortran reference treatments completed (KSAS8101, RORO7401, SWSW7501); Python port not started · Plan stage only
-- **Notes**: Plan updated by Fable (commit 023ca20) addressing PR #15 review: UH2O 1-day lag + WATER=Y test, variable root-density columns (51/52 fields), P/K negative tests, Cultivar Editor WHAPS048.ECO fix. Needs re-review + shared refactor before implementation.
+- **Validation** (`jperaza@192.168.0.174` / `dssat-csm-ref:4.8.6.4`): 84 potential, water and nitrogen treatments plus 30 Kansas variants · Daily plant, root, water and nitrogen outputs, season summaries, water and nitrogen balances
+- **Notes**: WHAPS runs include pest damage, ozone, frost, snow and a five-day reporting interval. Independent review is pending.
 
 **Definition of Done checklist:**
 - [ ] All Fortran routines & branches translated (no stray NotImplementedError)

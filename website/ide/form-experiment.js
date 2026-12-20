@@ -268,6 +268,10 @@ export function experimentForm(root, data, ui, onChange, files) {
       if (!level[key]) {
         return row(button("+ " + title, () => { level[key] = {}; draw(); onChange(); }));
       }
+      if (key === "general" && ["WH", "BA"].includes(get("cu")?.cr)) {
+        const suggestions = [["CSCER048", "CERES (default)"], ["CSCRP048", "CROPSIM"]];
+        fields = fields.map(f => f.key === "smodel" ? { ...f, suggestions } : f);
+      }
       const grid = ui.grid(level[key], fields);
       return index < 2 ? el("div", "if-group", el("h4", "", title), grid) : more(title, grid);
     });

@@ -33,11 +33,20 @@ const crops = {
   RI: { name: "Rice", model: "RICER" },
 };
 
+// Multiple models can use the same experiment and different genotype files.
+const genotypes = {
+  ...crops,
+  WHAPS: { name: "Wheat (APSIM-NWheat)", model: "WHAPS" },
+  MZIXM: { name: "Maize (IXIM)", model: "MZIXM" },
+  WHCRP: { name: "Wheat (CROPSIM)", model: "CSCRP" },
+  BACRP: { name: "Barley (CROPSIM)", model: "CSCRP" },
+};
+
 /**
  * The genotype files that can be created, as [label, crop.extension]. A model without an
  * ecotype file (CERES-Rice) offers its cultivars only.
  */
-export function genotypeOptions(table = crops) {
+export function genotypeOptions(table = genotypes) {
   const options = [];
   for (const [code, { name, model }] of Object.entries(table)) {
     options.push([name + " · Cultivars (.CUL)", code + ".CUL"]);
@@ -109,7 +118,7 @@ export function gallery({ workspace, create, open, upload }) {
       button("Open file…", upload)), list);
 }
 
-export async function newInput({ kind, crop, extension, workspace, python, ask, table = crops }) {
+export async function newInput({ kind, crop, extension, workspace, python, ask, table = genotypes }) {
   const genotype = kind === "cultivar";
   if (genotype && extension === "ECO" && withoutEcotype.has(table[crop].model)) {
     throw new Error(`${table[crop].name} has no ecotype file: its model reads cultivars only.`);

@@ -436,7 +436,9 @@ def build(folder):
             seen.add((code, description))
             entries.append(entry(code, "output", description, "/reference/cropsimpy/crops/" + module + "/"))
     baselines = example_baselines()
-    inputs = ROOT / "tests/data/inputs"
+    # Follow the same filename mapping as the desktop and the web bundle.
+    manifest = (ROOT / "desktop/examples.txt").read_text(encoding="utf-8").splitlines()
+    bundled = {Path(line.split()[-1]).name: ROOT / line.split()[0] for line in manifest if line.strip()}
     catalog = {}
     for sample in json.loads((EXAMPLES / "examples.json").read_text(encoding="utf-8"))["examples"]:
         filename = sample["file"]
@@ -455,7 +457,7 @@ def build(folder):
         if setup := example_setup(tree):
             example["setup"] = setup
             genotypes = {Path(a).suffix: a for a in assets if repr("data/" + a) in setup}
-            pair = (inputs / genotypes[".CUL"], inputs / genotypes[".ECO"] if ".ECO" in genotypes else None)
+            pair = (bundled[genotypes[".CUL"]], bundled[genotypes[".ECO"]] if ".ECO" in genotypes else None)
             if pair not in catalog:
                 catalog[pair] = example_cultivars(*pair)
             example["cultivars"] = catalog[pair]

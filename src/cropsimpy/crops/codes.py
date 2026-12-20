@@ -75,8 +75,11 @@ DSSAT_DEFAULT_MODELS = {
 PORTED_MODEL_CROPS = {
     "SGCER": ("SG",),
     "RICER": ("RI",),
+    "WHAPS": ("WH",),
     "CSCER": ("WH", "BA"),
+    "CSCRP": ("WH", "BA"),
     "MZCER": ("MZ",),
+    "MZIXM": ("MZ",),
     "CRGRO": CRGRO_CROPS,
 }
 

@@ -712,8 +712,8 @@ None of the weather files of the experiments has wind, dew point, humidity or va
 the last three were added for the methods of evapotranspiration. They are not the weather of any
 wheat, barley or maize experiment of DSSAT: experiments were moved to their year (see below).
 | `MZCER048.CUL`, `.ECO`, `.SPE`   | `dssat-csm-os/Data/Genotype`                               |
-| `WHAPS048.CUL`, `.ECO`; `WHCRP048.CUL`, `.ECO` | `dssat-csm-os/Data/Genotype`, unchanged: the cultivar and ecotype files of the two other wheat models of DSSAT-CSM (NWheat and CROPSIM), which are not ported. They hold the cultivar `IB0488` of the CERES file with other coefficients: `tests/test_model_dispatch.py` looks up the genotype of a run by its model |
-| `SGCER048.CUL`, `.ECO`; `RICER048.CUL`; `MZIXM048.CUL`, `.ECO`; `BACRP048.CUL`, `.ECO` | `dssat-csm-os/Data/Genotype`, unchanged: the cultivar and ecotype files of CERES-Sorghum, CERES-Rice (which has no ecotype file), IXIM and CROPSIM barley, none of them ported. No model reads them: with the wheat files of the line above, the tests open every entry and write the tables back byte for byte (see "Genotype tables read by position") |
+| `WHAPS048.CUL`, `.ECO`, `.SPE`; `WHCRP048.CUL`, `.ECO` | `dssat-csm-os/Data/Genotype`, unchanged: the cultivar and ecotype files of the two other wheat models of DSSAT-CSM (NWheat and CROPSIM). They hold the cultivar `IB0488` of the CERES file with other coefficients: `tests/test_model_dispatch.py` looks up the genotype of a run by its model |
+| `SGCER048.CUL`, `.ECO`; `RICER048.CUL`; `MZIXM048.CUL`, `.ECO`; `BACRP048.CUL`, `.ECO` | `dssat-csm-os/Data/Genotype`, unchanged: the cultivar and ecotype files of CERES-Sorghum, CERES-Rice (which has no ecotype file), IXIM and CROPSIM barley. With the wheat files of the line above, the tests open every entry and write the tables back byte for byte (see "Genotype tables read by position") |
 
 The DSSAT data repository does not state a license. Check with the DSSAT Foundation before
 redistributing these files.
@@ -927,6 +927,50 @@ nitrogen. All agree. No treatment needs something that is not ported.
 DSSAT-CSM gives each treatment the same results when it runs them in one go as when it runs
 them one at a time: the lines of `Summary.OUT` were compared.
 
+## Maize (CERES-IXIM-Maize, model `MZIXM048`)
+
+The genotype inputs `inputs/MZIXM048.CUL`, `.ECO`, `.SPE` and the pest table
+`src/cropsimpy/data/MZIXM048.PST` come from DSSAT-CSM 4.8.6.4, commit `25c93b9`.
+The unchanged ecotypes stop eleven example experiments in MZ_IX_PHENOL.
+PSTM and PEAR overlap TSEN and CDAY. A decimal PEAR (0.15) fails the second,
+integer read. The file `inputs/mzixm_corrected/MZIXM048.ECO` changes only columns
+86–90 of IB0001–IB0004 to `   15`. With F5.2 the value remains 0.15, and I5
+reads 15. The Ghana experiment GHWA0401 stops earlier in IPSIM because phosphorus
+is unavailable with IXIM. Its nine treatments have no simulated harvest in DSSAT.
+
+The archives in `mzixm/` contain the original DSSAT output files. Each reference
+used the unmodified binary in `dssat-csm-ref:4.8.6.4`
+with the corrected file mounted at `/opt/dssat/Genotype/MZIXM048.ECO`, the FileX,
+FileT and FileA where present, weather files and `MZ.SOL` as `SOIL.SOL`.
+Run `dscsm048 MZIXM048 A NAME.MZX` in a clean directory for each of the 11 examples.
+For the seven potential and water-only variants, use the FileX and treatment of
+the corresponding CERES-Maize case in `test_mzcer_potential.py` or
+`test_mzcer_water.py` and run `dscsm048 MZIXM048 C NAME.MZX N`.
+
+`test_mzixm.py` compares all 67 treatments and eleven individual runs. Order
+matters. The first maintenance respiration of a new treatment uses LFWTG left
+by the preceding one. The leaf age array APK is reset only up to the cultivar's
+initial leaf count. Zaragoza 1996 starts with 21 leaves and ends with 23.
+Both effects were checked against an instrumented build of the same source.
+The outputs used in the archives come from the uninstrumented binary.
+The separate CSV run uses the FileX in `ufga8201_csv_trt4/` and
+`dscsm048 MZIXM048 C UFGA8201.MZX 4`. It verifies the ten CSV files and
+`OUTPUT.LST`. With this model DSSAT omits the plant and evaluation CSV files.
+
+The four `*evapo*` archives also include two runs each of treatment 4, first with
+the FileX in the corresponding folder of `test_options_pet.py`, then with only
+`FMOPT` changed to C. The references use Gainesville weather for D and T and São
+Carlos weather for S and T. Run `dscsm048 MZIXM048 C UFGA8201.MZX 4` separately
+for each format. Keep the original reports from A and all nine CSV files from C.
+The CSV comparisons check every printed digit of the ASCE and dynamic
+Penman-Monteith estimates and their effects on the water and N balances.
+
+`mzixm_rotation.zip` contains the reference outputs for three IXIM seasons
+and a four-phase CENTURY sequence. Use the supplied batch files with the
+corrected ecotype from the IXIM input directory and the commands documented
+in `tests/test_mzixm_rotation.py`. Growth reads the numeric composition row.
+Harvest reads the separate, labelled PLIG coefficients for the residues.
+
 ## Maize (CERES-Maize, model `MZCER048`)
 
 The maize runs follow the three steps of wheat and barley, each with its own reference runs:
@@ -1006,7 +1050,7 @@ and wrote no warning; no reference run had the case.
 
 cropsimpy keeps DSSAT-CSM's whole table (`cropsimpy.crops.codes`: 24 models, 50 crops and
 their default models) apart from the list of the models it has ported. A valid pair that is
-not ported (`MZ` with `MZIXM`, `WH` with `WHAPS` or `CSCRP`) is `NotImplementedError`: a run
+not ported raises `NotImplementedError`: a run
 never takes another model than the one DSSAT-CSM would run.
 
 ### With the soil water balance (`*_water_*/`)
@@ -3730,3 +3774,133 @@ WORKDIR /work
 
 Run it with the DSSAT data repository mounted on `/data` and the folder with the experiment
 file mounted on `/work`.
+
+## Wheat (APSIM-NWheat, model `WHAPS048`)
+
+`whaps.zip` contains the FileX and the original DSSAT-CSM 4.8.6.4 output files
+for Kansas (6 treatments), Rothamsted (8) and Swift Current (14). Each experiment
+is run in mode A three times. The original water and nitrogen switches are Y/Y,
+the water-only variant sets Y/N and potential production sets N/N. All other
+settings stay unchanged. The files in `inputs` provide the weather, soil, observed
+data and genotype. To regenerate, run `PYTHONPATH=src python tests/reference/whaps.py`
+in the Docker development environment with access to the reference image, or supply
+`--from-runs PATH` for existing runs. The reference command in each directory is
+`/opt/dssat/dscsm048 WHAPS048 A <site>.WHX`.
+
+`tests/test_whaps.py` compares every daily column at printed precision, the water
+and nitrogen balance reports, and the numeric values of Summary, Evaluate and EnvSum.
+The first day of each treatment sees the same preceding session state as in mode A.
+
+Five more Kansas variants (30 runs) exercise the five-day reporting interval,
+a six-pest FileT, 45 ppb ozone in the weather, and a frost threshold of −5 °C
+with and without snow. They use the same six treatments. The archive includes
+the modified inputs and DSSAT48.INP for each case. The generator documents the
+exact changes in each file. These mode A regressions cover 114 growing seasons.
+
+Run `sh tests/reference/whaps-water-trace.sh` to rebuild the separate
+`whaps-water-trace.txt.gz` fixture. Two diagnostic writes in a disposable
+DSSAT container emit the IEEE binary32 words for WH_GROSUB's `rwu_nw` (mm)
+and XTRACT's `UH2O` (mm) and `RWU` (cm), for all nine soil layers of the first
+Kansas water-only run. The test compares each word including the day when
+SPAM performs its own extraction and a 4 mm change from one day to the next.
+
+`whaps-sequence.zip` exercises the handover of harvest residues, soil nitrogen
+and water, and NWheat state across intervening CSCER runs. The synthetic
+sequence uses the soil, cultivar and management of KSAS8101. The treatments
+become rotation components, started in 1996 with measured weather from
+Griffin, Georgia, to span five harvests. It is a model regression case,
+not an observed Kansas rotation. Extract only `KSAS9601.SQX` and
+`DSSBatch.v48` into a clean directory. Copy `inputs/GAGR9626.WTH` and
+`inputs/SOIL.SOL` there and run `/opt/dssat/dscsm048 Q DSSBatch.v48` in
+`dssat-csm-ref:4.8.6.4`. Archive the SQX, batch file and original *.OUT
+files with ZIP_LZMA. The test checks all 1,702 days of the soil and weather
+tables, the five crops’ PlantGro and PlantN, Summary, Evaluate, EnvSum,
+and the water and nitrogen balances at DSSAT’s printed precision.
+
+`whaps-century.zip` repeats this five-harvest sequence with `MESOM=P` in both
+simulation controls. Regenerate it with the same command and the SQX and batch
+files in that archive. The CENTURY case also checks every row of Mulch and
+SOMLITN. On day 69 of 1998 CERES sends surplus reserves to the roots. The
+separate additions of STWT and GROST in TVR3 of CER_Growth.for affect root
+senescence and later soil C, mineral N and evaporation.
+
+## CROPSIM wheat and barley (CSCRP)
+
+`cscrp/reference.zip` contains the original text tables from the unmodified
+DSSAT-CSM 4.8.6.4 reference image, one directory for each of the five distributed
+experiments. Run `/opt/dssat/dscsm048 CSCRP048 A KSAS8101.WHX` in a fresh
+directory with the FileX, observation files, weather and soil. Repeat in
+separate directories for RORO7401.WHX, SWSW7501.WHX, IEBR8201.BAX and
+MTBO7701.BAX. Keep all the treatments in a FileX together. CRP_VarInit
+resets SNO3PROFILE twice and leaves SNH4PROFILE untouched, which affects SNXD
+at the start of the next treatment. Tests use one Session per FileX.
+
+`test_cscrp.py` compares all 83 fields from SDAT through CRST in Summary.OUT
+and every row and column in PlantGro, PlantN, PlantGr2, PlantGrf, SoilWat,
+SoilNi, SoilTemp and ET. Values are checked at the printed precision, using
+NINT for fields that Fortran rounds before writing. No relative tolerance is
+added. Raw records include the three reserve outputs RSWAD, RS%D and RSNAD.
+
+For the disease control, replace DISES (column 50 of every OPTIONS line)
+with Y or R. In a fresh process all ten combinations stop before Summary.OUT,
+with exit code 2 at Utilities/CSDISEASE.for:292. CSCRP sets LENDIS in SEASINIT,
+so the Disease call in RUNINIT never assigned the file name LEAVESDI.OUT.
+The Python exception describes that failure. These cases do not establish
+the numerical accuracy of a disease simulation.
+
+The same archive supplies Plantsum.OUT, Phases.OUT, Leaves.OUT and Evaluate.OUT.
+The last one also needs the distributed FileA and FileT measurements. CROPSIM's
+STANDC routine treats the last field as text and backs up at most two columns.
+For a seven-digit date under a final four-character MDAT heading that leaves
+only the leading digit for AREADI. This explains the measured maturity dates
+in the two barley experiments. It does not change simulated maturity.
+
+The canopy-layer unit tests use gfortran outputs from Cscrplayers
+(Plant/CROPSIM/CSCRP.for, lines 483-612) linked to Yvalxy
+(Utilities/CSUTS.for, lines 2478-2534). The heights exercise a partial top
+layer and the 30-layer limit. Both run with default Fortran REAL.
+
+`cscrp/diagnostics.zip` holds six more mode-A runs of each FileX. Change
+one control at a time, leaving all other inputs as above. Keep SUMMARY and
+Plantsum for each run. In the verbose mode also keep Evaluate, Phenols,
+Phenolm, Plantres, Plantrem, Plantera, Measured and Plantert when present.
+
+| Folder | FileX control |
+| --- | --- |
+| potential | WATER=N and NITRO=N |
+| nonit | NITRO=N |
+| frop | FROPT=5 |
+| photoM | PHOTO=M |
+| photoI | PHOTO=I |
+| verbose | VBOSE=A |
+
+All five options and the verbose reports are exercised over all 41 treatments.
+For the two experiments with FileT, Plantert.OUT has only the title. The
+measured table includes both the original FileT date and its seven-digit date.
+
+`cscrp/reports.zip` holds the reports of the five experiments above. Regenerate
+each folder in a fresh directory with the same mode-A command and matching
+observation files. The `refs` folder uses the original controls. The `verbose`
+folder uses VBOSE=A and the `csv` folder uses FMOPT=C (column 98 in the
+OUTPUTS records), each as the only change to the distributed FileX.
+
+- All three runs retain OVERVIEW.OUT. Only the run clock and trailing blanks
+  are excluded when comparing the complete report. CRP_Integrate adds ET to
+  ETPC, an array left intact between runs. The displayed ET of each phase
+  therefore accumulates across treatments. ETCC, the season total, resets.
+- The verbose runs keep SoilWater, SoilOrg, SoilDyn, GHG and N2O daily tables,
+  SoilWatBal, SoilNiBal, SoilNoBal and SoilCBal (including the seasonal reports),
+  and SWBalSum, SoilCBalSum and SoilNBalSum. GHG_mod.for:743-747 converts CO2
+  and the CO2 equivalents to integers using NINT. The initial MEVAP in WBAL
+  reads the preceding run's last evaporation from the mulch structure.
+- In CSV mode the stock executable still writes the crop and evaluation
+  tables as text. The tests compare the complete et, mulch, n2o, soilni,
+  soiltemp, soilwat, summary and weather CSV files as strings, including all
+  digits of Fortran G0 fields.
+
+CRP_Integrate.for:456-465 uses L after looping from 1 through NLAYR. At
+that point L is NLAYR + 1 and SENWALG(L) is the zero beyond the active
+layers. Subtracting the deepest active layer instead first changed
+ROOTNEXCESS on 1982-131 (KSAS8101, treatment 3) and 1983-098 (IEBR8201,
+treatment 1), and later changed N uptake, the inorganic N balance and
+the gas fluxes. The CSV regressions exercise both cases at full precision.

@@ -244,8 +244,7 @@ def test_the_crop_model_follows_the_crop_or_the_experiment():
     assert crop_model("MZ", None) == "MZCER"
     assert crop_model("MZ", "MZCER048") == "MZCER"
     assert crop_model("WH", None) == crop_model("BA", "  ") == "CSCER"
-    with pytest.raises(NotImplementedError, match="MZIXM"):
-        crop_model("MZ", "MZIXM048")  # The other maize model of DSSAT
+    assert crop_model("MZ", "MZIXM048") == crop_model("MZ", None, "MZIXM") == "MZIXM"
     assert crop_model("SB", None) == crop_model("SB", "CRGRO048") == "CRGRO"
     assert crop_model("PN", None) == crop_model("BR", "CRGRO048") == "CRGRO"
     assert crop_model("RI", None) == "RICER"
@@ -275,7 +274,7 @@ def test_the_model_asked_for_counts_when_the_experiment_names_no_valid_one():
 def test_a_valid_model_that_is_not_ported_never_runs_another_model():
     # DSSAT-CSM would run these models: cropsimpy says that it cannot yet, whether the
     # experiment or the caller names them, and also when an invalid name comes before.
-    for crop, model in (("MZ", "MZIXM"), ("WH", "WHAPS"), ("WH", "CSCRP"), ("BA", "CSCRP")):
+    for crop, model in (("ML", "MLCER"), ("PT", "PTSUB")):
         for arguments in ((model + "048", None), (None, model), ("SGCER", model)):
             with pytest.raises(NotImplementedError, match=model):
                 crop_model(crop, *arguments)

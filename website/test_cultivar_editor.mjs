@@ -57,6 +57,8 @@ test("every model is known by its file name, and by codes that no other model ha
     "MZCER048.CUL": "MZCER", "MZCER048.ECO": "MZCER", "MZIXM048.CUL": "MZIXM", "MZIXM048.ECO": "MZIXM",
     "SGCER048.CUL": "SGCER", "SGCER048.ECO": "SGCER", "RICER048.CUL": "RICER",
     "WHAPS048.CUL": "WHAPS", "WHAPS048.ECO": "WHAPS", "WHCER048.CUL": "CSCER", "WHCER048.ECO": "CSCER",
+    "WHCRP048.CUL": "CSCRP", "WHCRP048.ECO": "CSCRP",
+    "BACRP048.CUL": "CSCRP", "BACRP048.ECO": "CSCRP",
     "BACER048.CUL": "CSCER", "SBGRO048.CUL": "CRGRO", "SBGRO048.ECO": "CRGRO", "CNGRO048.ECO": "CRGRO",
   };
   const info = {};
@@ -103,21 +105,22 @@ test("every model is known by its file name, and by codes that no other model ha
   assert.match(info["MZIXM048.CUL"]("AX").description, /largest leaf/);
   assert.match(info["MZIXM048.ECO"]("PSTM").description, /stem/);
   // Every code of the cultivar files of sorghum, rice, NWheat and IXIM has its definition.
-  for (const name of ["SGCER048.CUL", "SGCER048.ECO", "RICER048.CUL", "WHAPS048.CUL", "MZIXM048.CUL"]) {
+  for (const name of ["SGCER048.CUL", "SGCER048.ECO", "RICER048.CUL", "WHAPS048.CUL", "WHAPS048.ECO", "MZIXM048.CUL"]) {
     for (const code of header(name)) assert.notEqual(info[name](code).unit, "—", name + " " + code);
   }
 
   // Never a wrong definition: a code without an entry and a model without a table are generic.
   const generic = { description: "Model-specific coefficient", unit: "—" };
-  assert.deepEqual(info["WHAPS048.ECO"]("SLAP2"), generic);
+  assert.equal(info["WHAPS048.ECO"]("SLAP2").unit, "cm²/g");
   // IXIM reads no TSEN or CDAY cell: its header lists them, and they are not maize's.
   assert.deepEqual(info["MZIXM048.ECO"]("TSEN"), generic);
   assert.notDeepEqual(info["MZCER048.ECO"]("TSEN"), generic);
   // Sweet corn has the columns of maize and CROPSIM wheat has P1 to P8: their own models.
   assert.deepEqual(coefficientInfo("G2", header("MZCER048.CUL"), "CUL", "SWCER"), generic);
-  assert.deepEqual(coefficientInfo("P1", header("WHCRP048.CUL"), "CUL", "CSCRP"), generic);
-  assert.deepEqual(coefficientInfo("P1", header("WHCRP048.CUL"), "CUL"), generic);
-  assert.deepEqual(coefficientInfo("P1", header("WHCRP048.CUL"), "CUL", fileModel("WHCRP048.CUL")), generic);
+  for (const name of ["WHCRP048.CUL", "WHCRP048.ECO", "BACRP048.CUL", "BACRP048.ECO"]) {
+    for (const code of header(name)) assert.notDeepEqual(info[name](code), generic, name + " " + code);
+  }
+  assert.match(info["WHCRP048.CUL"]("P1").description, /CROPSIM phase 1/);
 });
 
 test("a model without an ecotype file offers its cultivars only", async () => {
@@ -125,7 +128,8 @@ test("a model without an ecotype file offers its cultivars only", async () => {
   const table = { SG: { name: "Sorghum", model: "SGCER" }, RI: { name: "Rice", model: "RICER" } };
   assert.deepEqual(genotypeOptions(table).map(([, value]) => value), ["SG.CUL", "SG.ECO", "RI.CUL"]);
   assert.deepEqual(genotypeOptions().map(([, value]) => value),
-    ["WH", "BA", "MZ", "SB", "CN", "SG"].flatMap(crop => [crop + ".CUL", crop + ".ECO"]).concat("RI.CUL"));
+    ["WH", "BA", "MZ", "SB", "CN", "SG", "RI", "WHAPS", "MZIXM", "WHCRP", "BACRP"]
+      .flatMap(crop => crop === "RI" ? ["RI.CUL"] : [crop + ".CUL", crop + ".ECO"]));
   const writes = [];
   const workspace = { freePath: name => name, exists: () => false, write: p => writes.push(p) };
   const python = { input: async () => ({ text: "sample" }) };

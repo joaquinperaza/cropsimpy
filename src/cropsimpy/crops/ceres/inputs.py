@@ -48,3 +48,4 @@ class Inputs:
     # What SenLig_Ceres keeps between the runs of a session
     # (cropsimpy.crops.ceres.lignin.SenLig): a new one if not given
     senlig: SenLig | None = None
+    plrd: float = -99.0  # Row direction for IXIM (degrees)

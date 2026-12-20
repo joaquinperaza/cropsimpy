@@ -12,7 +12,7 @@ Which model writes what:
 - CERES-Maize and CROPGRO-Soybean write their part of ``OVERVIEW.OUT`` through ``OPVIEW`` and
   ``OPSTRESS`` (`cropsimpy.crops.opview`, `cropsimpy.crops.opstress`) and send their simulated and
   measured values to ``OPSUM``, which writes ``Evaluate.OUT`` and ``EnvSum.OUT``.
-- CSCER (wheat and barley) writes ``OVERVIEW.OUT`` and ``Evaluate.OUT`` itself, and has no
+- CSCER and CSCRP (wheat and barley) write their own ``OVERVIEW.OUT`` and ``Evaluate.OUT`` and have no
   ``EnvSum.OUT``: ``OPSUM`` leaves out the models that do not use ``OPSTRESS``.
 - A fallow has no ``OVERVIEW.OUT`` and no ``EnvSum.OUT``; CROPGRO, which DSSAT-CSM calls for
   it, sends ``OPSUM`` the values of an absent crop for ``Evaluate.OUT``, which has then no
@@ -388,8 +388,8 @@ class Reports:
             yield_ = ceres.state.yield_ if ceres is not None else summary["HWAH"]
             lines.extend(self.opview.yield_lines(CROPD.get(crop, ""), nint(yield_), errcode))
             return "\n".join(lines) + "\n"
-        if plant.cscer is not None:
-            # CER_Output: CSCER writes the header of the run (HEADER) and its own part.
+        if plant.cscer is not None and land.model in ("CSCER", "CSCRP"):
+            # CER_Output and CRP_Output write the header of the run (HEADER) and their own parts.
             # The title of the file only in the first run of a session, and nothing in a run
             # whose crop wrote nothing.
             own = plant.cscer.overview_lines()

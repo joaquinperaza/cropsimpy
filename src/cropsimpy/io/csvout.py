@@ -10,7 +10,8 @@ inorganic nitrogen, the weather, the soil organic matter, the mulch and the N2O
 ``soilorg.csv``, ``mulch.csv``, ``n2o.csv``), the pools of the CENTURY model (``somlitc.csv``
 and ``somlitn.csv``, written with its N file), and the files of the season (``summary.csv``,
 ``evaluate.csv``, ``EnvSum.csv``). The text files they replace are not written (CSCER, the
-wheat and barley model, writes its text files too); ``Summary.OUT`` is replaced by
+CERES wheat and barley model, writes its text files too). CROPSIM wheat and barley (CSCRP)
+keep the plant and evaluation tables in text only. ``Summary.OUT`` is replaced by
 ``Version.OUT``, which holds the version and the date of the run.
 
 `write_csv` writes a file as DSSAT writes it from the results of a run, or of the runs of a
@@ -184,6 +185,20 @@ def write_csv(results: Any, name: str, path: str | PathLike[str] | None = None) 
                 f"the result holds no values of the comma-separated files: simulate it with "
                 f"outputs that include {name!r}"
             )
+    # These models do not call the plant and evaluation CSV writers.
+    if (
+        results
+        and _model(results[-1]) in ("CSCRP", "MZIXM", "WHAPS")
+        and name
+        in (
+            "plantgro.csv",
+            "plantn.csv",
+            "plantgr2.csv",
+            "plantgrf.csv",
+            "evaluate.csv",
+        )
+    ):
+        return None
     header, lines = _WRITERS[name](results)
     if not lines:
         return None

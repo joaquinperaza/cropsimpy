@@ -4,7 +4,7 @@ Each day every module is asked for its rates, then to integrate them and then fo
 in the order in which DSSAT-CSM calls them: weather, management, soil, soil-plant-atmosphere
 and crop.
 
-The driver runs wheat and barley (CSCER), maize (MZCER), sorghum (SGCER), rice (RICER),
+The driver runs wheat and barley (CSCER), maize (MZCER or MZIXM), sorghum (SGCER), rice (RICER),
 and the CROPGRO crops, with or without the soil water balance (simulation option ``WATER``) and, with it, with or without the
 nitrogen balance (``NITRO``). `cropsimpy.crops.plant` chooses the crop model.
 
@@ -204,6 +204,9 @@ class SimulationResult:
     plant_grf: list[dict[str, float]] = field(default_factory=list)  # PlantGrf.OUT
     plant_sum: dict[str, Any] = field(default_factory=dict)  # Plantsum.OUT: the line of the run
     leaves: dict[str, Any] = field(default_factory=dict)  # Leaves.OUT: leaf number, the leaves
+    phenology_simulated: dict[str, Any] = field(default_factory=dict)  # Phenols.OUT
+    phenology_measured: dict[str, Any] = field(default_factory=dict)  # Phenolm.OUT
+    phases: list[dict[str, Any]] = field(default_factory=list)  # Phases.OUT
     measured: list[dict[str, Any]] = field(default_factory=list)  # Measured.OUT: FileT, DAP, DAS
     plant_res: dict[str, Any] = field(default_factory=dict)  # Plantres.OUT: the line of the run
     plant_rem: dict[str, Any] = field(default_factory=dict)  # Plantrem.OUT: the line of the run
@@ -795,6 +798,11 @@ class Land:
         # `cswdis = 'N'` and its call of Disease is commented out. Only OVERVIEW.OUT shows the
         # option (PESTS :Y).
         iswdis = (options.dises or "N").upper()
+        if model == "CSCRP" and iswdis in ("Y", "R"):
+            # Both options abort before the first RATE in the stock 4.8.6.4 executable.
+            raise FileNotFoundError(
+                "CSCRP DISES=" + iswdis + ": CSDISEASE.for:292 opens an empty file name"
+            )
 
         field_ = experiment.field(trt.fl)
         initial = experiment.initial_condition(trt.ic)
@@ -899,7 +907,9 @@ class Land:
                 and (control.rnmode not in "QFNY" or (control.run == 1 and control.repno == 1)),
                 iswpho=iswpho,
             )  # fmt: skip
-            self.mulch = Mulch()
+            # MULCHWATER resets its local evaporation at SEASINIT, not the member
+            # that WBAL reads for the initial row and RATE reads before MULCHEVAP.
+            self.mulch = Mulch(mulchevap=previous.mulch.mulchevap if previous is not None else 0.0)
             self.soildyn = Soildyn(self.soilprop, iswwat, meinf, iswtil)
             self.watbal = Watbal(
                 self.soilprop,
@@ -994,6 +1004,9 @@ class Land:
         self.cer_memory = getattr(previous, "cer_memory", None) or CerOutputMemory()
         # The CSCER module survives intervening runs of other crop models.
         self._cscer_state = previous._cscer_state if previous is not None else None
+        self._ixim_state = previous._ixim_state if previous is not None else None
+        self._whaps_state = previous._whaps_state if previous is not None else None
+        self._cscrp_state = previous._cscrp_state if previous is not None else None
         # What SenLig_Ceres (the CERES models) keeps from one run of the session to the next
         self.senlig = getattr(previous, "senlig", None) or SenLig()
         self._init_plant()
@@ -1194,7 +1207,7 @@ class Land:
                     "cannot open the FileT of the experiment (IPPROG)"
                 )
             ipprog(path_t, pid, self.yrplt, trt.n)
-        mepho = "C"
+        mepho = (controls.methods.photo or "C").upper() if self.model == "CSCRP" else "C"
         if self.model == "CRGRO" and not self.fallow:
             mepho = (controls.methods.photo or "L").upper()
             if source is not None:
@@ -1255,7 +1268,8 @@ class Land:
         self.plant.control = self.control
         if self.plant.cscer is not None:
             # What CER_Output keeps from the runs before
-            self.plant.cscer.use_memory(self.cer_memory)
+            if self.model == "CSCER":
+                self.plant.cscer.use_memory(self.cer_memory)
             # CER_Growth takes the planting date of CSM in some run modes
             self.plant.cscer.state.rnmode = self.control.rnmode
         if self.plant.ceres is not None:
@@ -1359,15 +1373,40 @@ class Land:
         that the crop of the run before left, for example its cold hardening. ``season`` is a
         season of a seasonal run after the first, which no ``RUNINIT`` precedes.
         """
+        if self.model == "MZIXM" and self.plant.mzcer is not None:
+            # MZ_IX_GROSUB retains green-leaf weight across RUNINIT/SEASINIT.
+            # WTMAIN uses yesterday's LFWTG before the first recalculation.
+            state = self.plant.mzcer.state
+            if self._ixim_state is not None:
+                state.lfwtg = self._ixim_state.lfwtg
+                # PSPARAM clears only 1:LFN. More leaves can appear when
+                # LEAFAREA replaces the cultivar estimate by NINT(TLNO).
+                first = state.lfn + 1
+                state.apk[first:] = self._ixim_state.apk[first:]
+            self._ixim_state = state
+        if self.plant.whaps is not None:
+            # WH_GROSUB (SAVE) clears LAI but leaves AREAH and the VPD reports
+            # intact, even if another model ran since the last NWheat crop.
+            # SPAM sees XHLAI = AREAH / 10000 before PLANT clears the canopy.
+            saved = self._whaps_state
+            growth = self.plant.whaps.growth
+            if saved is not None:
+                self.plant.xhlai = growth.xhlai = saved.xhlai
+                self.plant.whaps.previous_vpd = (saved.vpdf, saved.roots.vpd)
+            self._whaps_state = growth
         if self.plant.crgro is not None and old is not None and old.crgro is not None:
             self.plant.crgro.carry_over(old.crgro, season)
         if self.model in ("SGCER", "RICER") and old is not None and old.model == self.model:
             self.plant.ceres.carry_over(old.ceres, season)
         cscer = self.plant.cscer
-        if cscer is not None:
+        if cscer is not None and self.model == "CSCER":
             if self._cscer_state is not None:
                 cscer.state = cscer_carry_over(self._cscer_state, cscer.state, season)
             self._cscer_state = cscer.state
+        if cscer is not None and self.model == "CSCRP":
+            if self._cscrp_state is not None:
+                cscer.carry_over(self._cscrp_state, season)
+            self._cscrp_state = cscer.state
 
     def start_season(self) -> None:
         """Start a season after the first of a seasonal run (``MULTI`` > 1).
@@ -1508,6 +1547,8 @@ class Land:
 
         # Crop: its extinction coefficient partitions the potential evapotranspiration.
         self.plant.seasinit()
+        if self.plant.whaps is not None:
+            self.wvars.vpdf, self.wvars.vpd_transp = self.plant.whaps.previous_vpd
 
         # The reports of the run (OVERVIEW.OUT, Evaluate.OUT, EnvSum.OUT, OUTPUT.LST)
         self.reports = Reports(self)
@@ -1762,6 +1803,9 @@ class Land:
                 spam.evap = spam.es
 
         # Crop: before planting it only sets its leaf area and its roots to zero.
+        if self.model == "CSCRP":
+            plant.cscer.state.irramt = self.irramt
+            plant.cscer.state.fernit = self.fertdata.amtfer
         plant.rate(self._plant_day())
 
     def _plant_day(self) -> PlantDay:
@@ -1774,6 +1818,8 @@ class Land:
             das=self.das,
             weather=self.wvars,
             snow=watbal.snow,
+            wtdep=watbal.wtdep,
+            es=spam.es,
             sw=watbal.sw,
             st=spam.st,
             no3=soilni.no3_plant if soilni is not None else self._zeros1,
@@ -1825,6 +1871,10 @@ class Land:
         # Crop: it sees the soil water and the evapotranspiration as just updated.
         if self.planted:
             plant.integr(self._plant_day())
+            if plant.whaps is not None:
+                # WH_PHENOL writes the shared SNOW variable. When its SNOW
+                # switch is off, no pack survives to melt on the next day.
+                self.watbal.snow = plant.whaps.snow
             if self.n_elems > 1 and plant.ceres is not None:
                 # P_Ceres adds the P of the roots senesced today to SENESCE % CumResE(P).
                 for layer in range(1, self.soilprop.nlayr + 1):
@@ -1952,7 +2002,9 @@ class Land:
             if self.plant.crgro is not None and self.plant.crgro.fresh_output:
                 result.fresh_weight.append(self.plant.crgro.fresh_output)
             # CERES-Maize writes PlantN.OUT, full of zeros, without a nitrogen balance too.
-            if nitrogen is not None and (self.iswnit == "Y" or self.model != "CSCER"):
+            if nitrogen is not None and (
+                self.iswnit == "Y" or self.model not in ("CSCER", "CSCRP")
+            ):
                 result.plant_n.append(nitrogen)
             if self.plant.cscer is not None:
                 self._cscer_outputs(result, seasend=False, prints=growth is not None)
@@ -2059,7 +2111,7 @@ class Land:
             elif self.model == "SGCER":
                 from cropsimpy.crops.sgcer.model import STNAME as names
             else:
-                names = MZ_STNAME
+                names = self.plant.whaps.stage_names if self.plant.whaps is not None else MZ_STNAME
                 if self.yrdoy == self.yrend:
                     stgdoy[16] = self.yrend  # MZ_CERES, before MZ_OPHARV calls OPVIEW
             opmgmt.opview(self.yrdoy, stgdoy, names)
@@ -2137,6 +2189,20 @@ class Land:
         if prints and self.wants("PlantGrf.OUT"):
             result.plant_grf.append(cscer.daily_output_grf())
         if not (seasend or cscer.harvested):
+            return
+        if self.model == "CSCRP":
+            from cropsimpy.crops.cscrp import output
+
+            output.harvest(
+                cscer.state,
+                result,
+                seasend=seasend,
+                run=self.control.run,
+                observed=self.observed,
+                daily=self.observed_daily,
+                switches=self.switches,
+                wants=self.wants,
+            )
             return
         files = cscer.harvest_output(
             seasend=seasend,

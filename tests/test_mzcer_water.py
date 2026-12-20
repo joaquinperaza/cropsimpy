@@ -283,13 +283,17 @@ def ufga(**changes: str) -> dict:
 @pytest.mark.parametrize(
     ("option", "value"),
     [
-        ("smodel", "MZIXM048"),  # The other maize model of DSSAT
         ("evapo", "Z"),  # The hourly energy balance (ETPHOT), with leaf photosynthesis
     ],
 )
 def test_an_option_that_is_not_ported_is_refused(option, value):
     with pytest.raises(NotImplementedError):
         simulate(**ufga(**{option: value}))
+
+
+def test_the_ixim_model_requires_its_own_ecotype():
+    with pytest.raises(ValueError, match="MZIXM.*PSTM.*PEAR"):
+        simulate(**ufga(smodel="MZIXM048"))
 
 
 def test_missing_pest_observations_are_reported_even_without_nitrogen():

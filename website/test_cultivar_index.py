@@ -18,7 +18,9 @@ class CultivarIndexTests(unittest.TestCase):
             index = output / build(output)
             data = json.loads(index.read_text(encoding="utf-8"))
         desktop = (ROOT / "desktop/examples.txt").read_text(encoding="utf-8").splitlines()
-        crops = {}
+        bundled = {Path(line.split()[-1]).name: ROOT / line.split()[0] for line in desktop if line.strip()}
+        crops = set()
+        catalogs = {}
         for example in data["entries"]:
             if "setup" not in example:
                 self.assertNotIn("cultivars", example)
@@ -26,7 +28,7 @@ class CultivarIndexTests(unittest.TestCase):
             records = example["cultivars"]
             self.assertTrue(1 <= len(records) <= 6)
             self.assertEqual(len({r["name"].casefold() for r in records}), len(records))
-            self.assertEqual(crops.setdefault(example["crop"], records), records)
+            crops.add(example["crop"])
             files = re.findall(r"data/([\w.-]+\.(?:CUL|ECO))", example["setup"])
             if example["crop"] == "rice":
                 self.assertEqual(files, ["RICER048.CUL"])
@@ -36,7 +38,9 @@ class CultivarIndexTests(unittest.TestCase):
                     variety = Cultivar.from_cul(INPUTS / files[0], record["id"])
                     self.assertEqual(record, dict(id=variety.id, name=variety.name, eco=None))
                 continue
-            cul, eco = (INPUTS / name for name in files)
+            cul, eco = (bundled[name] for name in files)
+            # One crop may have several model-specific catalogs and ecotypes.
+            self.assertEqual(catalogs.setdefault(cul.name, records), records)
             for path in (cul, eco):
                 self.assertIn(path.relative_to(ROOT).as_posix(), desktop)
             for record in records:
@@ -47,9 +51,9 @@ class CultivarIndexTests(unittest.TestCase):
                 self.assertNotEqual(ecotype.id, "DFAULT")
                 self.assertTrue(variety.coefficients and ecotype.coefficients)
         self.assertEqual(set(crops), {"wheat", "barley", "maize", "soybean", "canola", "sorghum", "rice"})
-        self.assertEqual([r["name"] for r in crops["maize"][:3]], ["CORNL281", "CP170", "LG11"])
-        self.assertEqual([r["name"] for r in crops["canola"]], ["KABEL (11)", "Invigor5440"])
-        self.assertFalse(any("GROUP" in r["name"] for r in crops["soybean"]))
+        self.assertEqual([r["name"] for r in catalogs["MZCER048.CUL"][:3]], ["CORNL281", "CP170", "LG11"])
+        self.assertEqual([r["name"] for r in catalogs["CNGRO048.CUL"]], ["KABEL (11)", "Invigor5440"])
+        self.assertFalse(any("GROUP" in r["name"] for r in catalogs["SBGRO048.CUL"]))
 
     def test_missing_cropgro_ecotype_does_not_advertise_a_fallback(self):
         cul = INPUTS / "CNGRO048.CUL"

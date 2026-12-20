@@ -9,6 +9,14 @@
       "description": "Run a treatment of a wheat experiment in Kansas, print its results and plot leaf area, biomass and grain."
     },
     {
+      "file": "wheat_nwheat.py",
+      "icon": "wheat",
+      "title": "Nitrogen response in APSIM-NWheat",
+      "crop": "wheat",
+      "topic": "basics",
+      "description": "Choose the WHAPS model and compare yield and nitrogen uptake across six rainfed and irrigated treatments in Kansas."
+    },
+    {
       "file": "barley_first_simulation.py",
       "icon": "wheat",
       "title": "First simulation: barley",
@@ -47,6 +55,22 @@
       "crop": "soybean",
       "topic": "basics",
       "description": "Run Evans soybean in Minnesota and plot leaf area, above-ground biomass and seed growth alongside field measurements."
+    },
+    {
+      "file": "wheat_cropsim.py",
+      "icon": "wheat",
+      "title": "CROPSIM and CERES wheat",
+      "crop": "wheat",
+      "topic": "basics",
+      "description": "Compare leaf area, biomass and grain yield for Newton wheat in Kansas using the two models and their own genotype files."
+    },
+    {
+      "file": "barley_cropsim.py",
+      "icon": "wheat",
+      "title": "CROPSIM barley in Syria",
+      "crop": "barley",
+      "topic": "basics",
+      "description": "Run CSCRP048 on dryland barley and explore root weight, grain growth and stress from water and nitrogen."
     },
     {
       "file": "compare_treatments.py",
@@ -92,6 +116,14 @@
       "crop": "wheat",
       "topic": "management",
       "description": "Simulate a grid of sowing dates and nitrogen doses and show the yield of each combination as a heatmap."
+    },
+    {
+      "file": "maize_ixim.py",
+      "icon": "maize",
+      "title": "Maize with IXIM",
+      "crop": "maize",
+      "topic": "plots",
+      "description": "Simulate leaf area, biomass and grain with IXIM (MZIXM), using hourly light interception and photosynthesis in Florida."
     },
     {
       "file": "maize_irrigation_scenarios.py",

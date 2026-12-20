@@ -65,6 +65,25 @@ class Mzcer:
         """Read the inputs and start the season (the ``RUNINIT`` and ``SEASINIT`` phases)."""
         self.state = s = State()
         init(s, inputs)
+        if inputs.model == "MZIXM":
+            from cropsimpy.crops.mzixm import grosub as ix_growth
+            from cropsimpy.crops.mzixm import init_ixim
+            from cropsimpy.crops.mzixm import phenol as ix_stages
+
+            init_ixim(s, inputs)
+            self._phenol = ix_stages.phenol
+            self._grosub = ix_growth.grosub
+            self._growth_output = ix_growth.grosub_output
+            self._growth_seasend = ix_growth.grosub_seasend
+            init_stages = ix_stages.phenol_seasinit
+            init_growth = ix_growth.grosub_seasinit
+        else:
+            self._phenol = phenol
+            self._grosub = grosub
+            self._growth_output = grosub_output
+            self._growth_seasend = grosub_seasend
+            init_stages = phenol_seasinit
+            init_growth = grosub_seasinit
         s.nlayr = len(soil.dlayr)
         self.update_soil(soil)
         self.pest = None
@@ -91,8 +110,8 @@ class Mzcer:
 
         s.stgdoy[14] = s.yrsim
         s.mdate = -99
-        phenol_seasinit(s)
-        grosub_seasinit(s)
+        init_stages(s)
+        init_growth(s)
         rootgr_seasinit(s)
         # MZ_OPGROW, MZ_OPNIT
         s.cumsensurf = 0.0
@@ -159,6 +178,16 @@ class Mzcer:
         s.tmin = f(env.tmin)
         s.co2 = f(env.co2)
         s.ozon7 = f(env.ozon7)
+        if env.hourly is not None:
+            weather = env.hourly
+            s.amtrh = weather.amtrh
+            s.azzon = weather.azzon
+            s.beta = weather.beta
+            s.frdifp = weather.frdifp
+            s.parhr = weather.parhr
+            s.sndn = weather.sndn
+            s.snup = weather.snup
+            s.tairhr = weather.tairhr
         s.dayl = f(env.dayl)
         s.twilen = f(env.twilen)
         s.snow = f(env.snow)
@@ -200,10 +229,10 @@ class Mzcer:
             self.pest.damage(s)
 
         if s.yrdoy == s.yrplt or s.istage != 7:
-            phenol(s)
+            self._phenol(s)
 
         if s.istage > 0 and s.istage <= 6:
-            grosub(s)
+            self._grosub(s)
         else:
             s.uno3 = [0.0] * (NL + 1)
             s.unh4 = [0.0] * (NL + 1)
@@ -242,7 +271,7 @@ class Mzcer:
             s.stgdoy[16] = s.yrend
 
         if s.yrdoy >= s.yrplt:
-            grosub_output(s)
+            self._growth_output(s)
             s.pceres.output(s, frop)  # P_Ceres, at the end of MZ_GROSUB's OUTPUT
 
         prints = s.das % frop == 0 or s.yrdoy == s.yrplt or s.yrdoy == s.mdate
@@ -277,7 +306,7 @@ class Mzcer:
         planting option: the simulated and measured values are left in `evaluation`.
         """
         s = self.state
-        grosub_seasend(s)
+        self._growth_seasend(s)
 
         # MZ_OPHARV
         stovsenes = s.senesce_reswt[0]

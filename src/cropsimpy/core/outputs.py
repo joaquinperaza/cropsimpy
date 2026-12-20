@@ -220,6 +220,8 @@ def _plantgro_written(land: Any) -> bool:
     s = land.switches
     if land.fallow:
         return False
+    if land.model == "CSCRP":
+        return (s.idetg != "N" and s.idetl != "0") or s.idetl == "A"
     if land.model == "CSCER":
         return s.idetg != "N" and s.idetl != "0"
     return s.idetg != "N"
@@ -230,6 +232,8 @@ def _plantn_written(land: Any) -> bool:
     s = land.switches
     if land.fallow:
         return False
+    if land.model == "CSCRP":
+        return _plantgro_written(land) and land.iswnit == "Y"
     if land.model == "CSCER":
         return s.idetg != "N" and s.idetl != "0" and land.iswnit == "Y"
     if land.crop_code in CRGRO_CROPS:
@@ -331,7 +335,7 @@ for _name, _attribute, _rule in (
         "Pest.OUT",
         "pest",
         lambda land: (
-            land.model in ("CRGRO", "MZCER", "SGCER")
+            land.model in ("CRGRO", "MZCER", "MZIXM", "SGCER", "WHAPS")
             and land.iswdis == "Y"
             and land.switches.idetd == "Y"
         ),
@@ -370,6 +374,9 @@ _OWN_EVALUATE = ("CSCER", "CSCRP", "CSCAS", "CSYCA")
 def _overview_written(land: Any) -> bool:
     """OVERVIEW.OUT: OPVIEW opens it for IDETO = Y (not for a fallow); CER_Output also for
     VBOSE = A."""
+    if land.model == "CSCRP":
+        s = land.switches
+        return land.plant.cscer.planted and s.ideto != "E" and (s.ideto != "N" or s.idetl == "A")
     if land.model == "CSCER":
         return cscer_overview_written(land)  # of the CSCER block below
     return land.switches.ideto == "Y" and not land.fallow
@@ -379,6 +386,8 @@ def _evaluate_written(land: Any) -> bool:
     """Evaluate.OUT: OPSUM writes it for IDETO = Y or E in text format; CER_Output for any
     IDETO but N, or VBOSE = A, in both formats."""
     switches = land.switches
+    if land.model == "CSCRP":
+        return land.plant.cscer.planted and (switches.ideto != "N" or switches.idetl == "A")
     if land.model == "CSCER":
         return cscer_evaluate_written(land)  # of the CSCER block below
     if land.model in _OWN_EVALUATE:
@@ -491,15 +500,28 @@ def _cscer_sown(land: Any) -> bool:
 def _cscer_daily_written(land: Any) -> bool:
     # PlantGr2.OUT and PlantGrf.OUT, opened on the sowing day with PlantGro.OUT
     s = land.switches
+    if land.model == "CSCRP":
+        return land.plant.cscer.planted and _plantgro_written(land)
     return _cscer_sown(land) and s.idetg != "N" and s.idetl != "0"
 
 
 def _cscer_plantsum_written(land: Any) -> bool:
     s = land.switches
-    return _cscer_sown(land) and ((s.idets != "N" and s.idetl != "0") or s.idetl == "A")
+    sown = land.plant.cscer.planted if land.model == "CSCRP" else _cscer_sown(land)
+    return sown and ((s.idets != "N" and s.idetl != "0") or s.idetl == "A")
+
+
+def _cscrp_phases_written(land: Any) -> bool:
+    return (
+        land.model == "CSCRP"
+        and land.plant.cscer.planted
+        and land.switches.idetl in ("Y", "D", "A")
+    )
 
 
 def _cscer_leaves_written(land: Any) -> bool:
+    if land.model == "CSCRP":
+        return _cscrp_phases_written(land)
     return _cscer_sown(land) and land.switches.idetl in ("Y", "A")
 
 
@@ -507,15 +529,35 @@ def _cscer_measured_written(land: Any) -> bool:
     # Its title is written in the first run of a session, its lines when there is a FileT.
     s = land.switches
     switched = (s.idetg != "N" and s.idetl != "0") or s.idetl in ("D", "A")
+    if land.model == "CSCRP":
+        switched = s.idetg != "N" or s.idetl == "A"
+        return (
+            land.plant.cscer.planted
+            and switched
+            and (land.control.run == 1 or bool(land.observed_daily))
+        )
     return _cscer_sown(land) and switched and (land.control.run == 1 or bool(land.observed_daily))
 
 
 def _cscer_responses_written(land: Any) -> bool:
     # Plantres.OUT and Plantrem.OUT
+    if land.model == "CSCRP":
+        s = land.switches
+        return land.plant.cscer.planted and (s.idetl == "A" or (s.idetl == "D" and s.ideto != "N"))
     return _cscer_sown(land) and land.switches.idetl in ("D", "A")
 
 
+def _measured_responses_written(land: Any) -> bool:
+    if land.model == "CSCRP" and not (
+        land.observed or (land.switches.idetl == "A" and land.observed_daily)
+    ):
+        return False
+    return _cscer_responses_written(land)
+
+
 def _cscer_errors_a_written(land: Any) -> bool:
+    if land.model == "CSCRP":
+        return _measured_responses_written(land) and land.switches.idetl == "A"
     return _cscer_sown(land) and land.switches.idetl == "A"
 
 
@@ -633,9 +675,22 @@ register("PlantGr2.OUT", "plant_gr2", False, _cscer_daily_written)
 register("PlantGrf.OUT", "plant_grf", False, _cscer_daily_written)
 register("Plantsum.OUT", "plant_sum", True, _cscer_plantsum_written)
 register("Leaves.OUT", "leaves", True, _cscer_leaves_written)
+register("Phases.OUT", "phases", True, _cscrp_phases_written)
 register("Measured.OUT", "measured", True, _cscer_measured_written)
 register("Plantres.OUT", "plant_res", True, _cscer_responses_written)
-register("Plantrem.OUT", "plant_rem", True, _cscer_responses_written)
+register("Plantrem.OUT", "plant_rem", True, _measured_responses_written)
+register(
+    "Phenols.OUT",
+    "phenology_simulated",
+    True,
+    lambda land: land.model == "CSCRP" and _cscer_responses_written(land),
+)
+register(
+    "Phenolm.OUT",
+    "phenology_measured",
+    True,
+    lambda land: land.model == "CSCRP" and _measured_responses_written(land),
+)
 register("Plantera.OUT", "plant_errors_a", True, _cscer_errors_a_written)
 register("Plantert.OUT", "plant_errors_t", True, _cscer_errors_t_written)
 
@@ -656,6 +711,8 @@ def _csv(land: Any) -> bool:
 
 
 def _csv_plantgro_written(land: Any) -> bool:
+    if land.model in ("MZIXM", "WHAPS", "CSCRP"):
+        return False
     # CER_Output (CsvOut) and MZ_OPGROW (CsvOut_mzcer); CROPGRO writes none for a fallow.
     if land.model == "CSCER":
         return _csv(land) and _cscer_daily_written(land)
@@ -663,6 +720,8 @@ def _csv_plantgro_written(land: Any) -> bool:
 
 
 def _csv_plantn_written(land: Any) -> bool:
+    if land.model in ("MZIXM", "WHAPS", "CSCRP"):
+        return False
     # CER_Output (CsvOutPlNCsCer) with the N balance; MZ_OPNIT (CsvOutPlNMzCer); OPGROW of
     # CROPGRO (CsvOutPlNCrGro), with its plantgro.csv.
     s = land.switches
@@ -687,10 +746,12 @@ def _etphot_written(land: Any) -> bool:
 
 
 def _csv_cscer_daily_written(land: Any) -> bool:  # CsvOutPlGr2, CsvOutPlGrf
-    return _csv(land) and _cscer_daily_written(land)
+    return land.model == "CSCER" and _csv(land) and _cscer_daily_written(land)
 
 
 def _csv_evaluate_written(land: Any) -> bool:
+    if land.model in ("MZIXM", "WHAPS", "CSCRP"):
+        return False
     # CER_Output (CsvOutEvalCsCer); OPSUM (CsvOutEvOpsum) for the other models.
     if land.model == "CSCER":
         return _csv(land) and cscer_evaluate_written(land)
@@ -716,11 +777,13 @@ def _csv_rule(rule: Callable[[Any], bool]) -> Callable[[Any], bool]:
 def _text_rule(rule: Callable[[Any], bool], cscer: bool = False) -> Callable[[Any], bool]:
     """The rule of a text file that its routine writes only in text format (``FMOPT = A``).
 
-    ``cscer``: CSCER writes it in both formats.
+    ``cscer``: CSCER, CSCRP and WHAPS keep the text reports in CSV mode.
     """
 
     def written(land: Any) -> bool:
-        return rule(land) and (not _csv(land) or (cscer and land.model == "CSCER"))
+        return rule(land) and (
+            not _csv(land) or (cscer and land.model in ("CSCER", "WHAPS", "CSCRP"))
+        )
 
     return written
 

@@ -155,9 +155,13 @@ def init(s: State, inputs: Inputs) -> None:
     # part at the end of a season of a sequence, through `s.senlig`.
     memory = inputs.senlig if inputs.senlig is not None else SenLig()
     s.senlig = partial(senlig_ceres, memory, s.crop, spe)
-    lignin = s.senlig("PLIGLF", "PLIGRT")
-    s.pliglf = lignin["PLIGLF"]
-    s.pligrt = lignin["PLIGRT"]
+    # MZ_IX_GROSUB does not call SenLig_Ceres here. MZ_IX_PHOTSYNT
+    # supplies the in-season values, and only a sequence requests SenLig
+    # for the harvested residues at season end.
+    if inputs.model != "MZIXM":
+        lignin = s.senlig("PLIGLF", "PLIGRT")
+        s.pliglf = lignin["PLIGLF"]
+        s.pligrt = lignin["PLIGRT"]
 
     # OPEN and READ in MZ_CERES store the decimal values as REAL. Convert
     # once here, including the tabulated response curves.
