@@ -70,6 +70,8 @@ COPY tests/data/inputs/WHCER048.CUL tests/data/inputs/WHCER048.ECO \
      tests/data/inputs/MZCER048.CUL tests/data/inputs/MZCER048.ECO \
      tests/data/inputs/SBGRO048.CUL tests/data/inputs/SBGRO048.ECO \
      tests/data/inputs/CNGRO048.CUL tests/data/inputs/CNGRO048.ECO ./tests/data/inputs/
+COPY tests/data/inputs/ITHY8001.SGX tests/data/inputs/SGCER048.CUL tests/data/inputs/SGCER048.ECO ./tests/data/inputs/
+COPY tests/data/inputs/DTSP8502.RIX tests/data/inputs/RICER048.CUL ./tests/data/inputs/
 COPY website/overrides ./website/overrides
 RUN mkdir -p /reference \
  && python website/build_reference.py /reference \
@@ -121,6 +123,8 @@ COPY tests/data/inputs/KSAS8101.WHX tests/data/inputs/KSAS8101.WTH tests/data/in
      tests/data/inputs/CNGRO048.CUL tests/data/inputs/CNGRO048.ECO tests/data/inputs/CNGRO048.SPE \
      ./files/
 COPY tests/data/inputs/soybean/Soil/SOIL.SOL ./files/SB.SOL
+COPY tests/data/inputs/ITHY8001.SGX tests/data/inputs/ITHY8001.SGA tests/data/inputs/ITHY8001.SGT tests/data/inputs/ITHY8001.WTH tests/data/inputs/CERES-SG.SOL tests/data/inputs/SGCER048.CUL tests/data/inputs/SGCER048.ECO tests/data/inputs/SGCER048.SPE ./files/
+COPY tests/data/inputs/DTSP8502.RIX tests/data/inputs/DTSP8502.RIA tests/data/inputs/DTSP8502.RIT tests/data/inputs/DTSP8501.WTH tests/data/inputs/CERES-RI.SOL tests/data/inputs/RICER048.CUL tests/data/inputs/RICER048.SPE ./files/
 COPY website/data/ ./files/
 COPY desktop/package.json /build/ide-package.json
 RUN node -e 'const fs = require("fs"); fs.writeFileSync("runtime.json", JSON.stringify({ \

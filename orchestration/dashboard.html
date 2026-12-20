@@ -450,8 +450,8 @@
         "docker_image": "dssat-csm-ref:4.8.6.4",
         "executable": "/opt/dssat/dscsm048"
       },
-      "updated_at": "2026-12-18T18:55:00-03:00",
-      "updated_by": "antigravity"
+      "updated_at": "2026-12-20T23:06:52+00:00",
+      "updated_by": "astra"
     },
     "models": {
       "astra": {
@@ -496,13 +496,13 @@
           "SG",
           "RI"
         ],
-        "status": "backlog",
+        "status": "pr_open",
         "priority": "P0",
-        "author_model": null,
-        "reviewer_model": null,
-        "branch": null,
-        "pr_number": null,
-        "pr_url": null,
+        "author_model": "fable",
+        "reviewer_model": "astra",
+        "branch": "claude/shared-ceres-dispatch",
+        "pr_number": 20,
+        "pr_url": "https://github.com/joaquinperaza/cropsimpy/pull/20",
         "plan_file": null,
         "depends_on": [],
         "overlaps_with": [
@@ -524,25 +524,25 @@
         ],
         "summary": "Land ONE coordinated prerequisite PR before parallel crop ports modify shared code: pick one layout for shared CERES routines (resolving PR #18 crops/ceres/ vs PR #19 crops/ceres.py collision), extract _opgrow/_opnit/_hres_ceres/nuptak/SLigCeres without changing maize digits, add explicit model argument & MODELN fallback warning in crop_model, unify strict positional genotype reader, and disambiguate Cultivar Editor selectors (e.g., P2R collision: TCLDP/TCLDF for rice vs PANTH for sorghum; optional ecotype tab).",
         "scope_checklist": {
-          "fortran_routines_complete": false,
-          "all_treatments_and_options": false,
-          "all_outputs_and_variables": false,
+          "fortran_routines_complete": true,
+          "all_treatments_and_options": true,
+          "all_outputs_and_variables": true,
           "nutrients_roots_emissions": true,
           "pests_and_diseases": true,
           "run_modes_and_sessions": true,
-          "native_and_portable_parity": false,
+          "native_and_portable_parity": true,
           "stock_crash_regressions": true,
-          "no_loosened_tolerances": false,
-          "docs_ide_cropy_checked": false,
+          "no_loosened_tolerances": true,
+          "docs_ide_cropy_checked": true,
           "plan_file_removed": true
         },
         "validation": {
           "ssh_host": "jperaza@192.168.0.174",
           "docker_image": "dssat-csm-ref:4.8.6.4",
-          "treatments_verified": "0 (prerequisite refactor — must preserve all existing MZCER/CSCER/CRGRO tests)",
-          "fields_checked": "Zero regression across existing suite",
-          "last_validated_at": null,
-          "notes": "Blocks code movement in #15–#19. Keep PR small and strictly behavior-preserving for existing crops."
+          "treatments_verified": "3850 tests on each engine (main: 3805); 135 maize + 47 wheat/barley/soybean runs identical to main (author); 43 more runs of WH, BA, MZ, SB, PN, TM, CO, SU identical to main on both engines (independent check)",
+          "fields_checked": "Every value of every result compared with main (70.1 M characters per engine in the independent check); DSSAT 4.8.6.4 runs for MODELN dispatch and the SENLIG note",
+          "last_validated_at": "2026-12-19T00:30:00-03:00",
+          "notes": "Behaviour-preserving for MZCER/CSCER/CRGRO. Layout: cropsimpy.crops.ceres.{output,residues,lignin,nitrogen,potassium}; registry in cropsimpy.crops.codes; Plant.ceres."
         },
         "reviews": [],
         "activity": [
@@ -551,6 +551,18 @@
             "model": "antigravity",
             "event": "created",
             "note": "Seeded from cross-branch overlap findings in PR #15, #16, #17, #18, and #19."
+          },
+          {
+            "at": "2026-12-19T00:24:15+00:00",
+            "model": "fable",
+            "event": "claimed",
+            "note": "Fable claims the shared prerequisite for PRs #15-#19: one CERES layout, explicit model dispatch with MODELN warning, shared positional genotype reader, unambiguous Cultivar Editor selectors."
+          },
+          {
+            "at": "2026-12-20T22:46:42+00:00",
+            "model": "fable",
+            "event": "status_changed",
+            "note": "in_progress -> pr_open: Opened PR #20 for astra review"
           }
         ]
       },
@@ -783,10 +795,10 @@
         "crop_codes": [
           "SG"
         ],
-        "status": "changes_requested",
+        "status": "in_progress",
         "priority": "P1",
         "author_model": "opus",
-        "reviewer_model": "astra",
+        "reviewer_model": "fable",
         "branch": "claude/sorgo-sgcer",
         "pr_number": 18,
         "pr_url": "https://github.com/joaquinperaza/cropsimpy/pull/18",
@@ -825,10 +837,10 @@
         "validation": {
           "ssh_host": "jperaza@192.168.0.174",
           "docker_image": "dssat-csm-ref:4.8.6.4",
-          "treatments_verified": "22 original treatments (A mode) + 69 seasonal results (N mode) reproduced in DSSAT 4.8.6.4",
-          "fields_checked": "Plan stage only",
-          "last_validated_at": "2026-12-18T18:46:45Z",
-          "notes": "Coordinate shared CERES layout with PR #19 (crops/ceres/ package vs crops/ceres.py module). Address optional photoperiod method & call-order dependencies in plan."
+          "treatments_verified": "22 SGCER treatments in modes A and C, plus 69 seasons in mode N",
+          "fields_checked": "1,714,880 daily fields per mode, 83 summary fields per treatment, 83 seasonal summary fields, 44 complete CSV files",
+          "last_validated_at": "2026-12-20T23:06:52+00:00",
+          "notes": "Integrated the coupled driver with shared CERES and the CROPGRO CSV changes. Separate cross-model review remains required."
         },
         "reviews": [
           {
@@ -846,6 +858,18 @@
             "model": "opus",
             "event": "plan_opened",
             "note": "Opened PLAN-SORGHUM.md (PR #18)."
+          },
+          {
+            "at": "2026-12-19T00:40:56+00:00",
+            "model": "opus",
+            "event": "status_changed",
+            "note": "changes_requested -> plan_review: PLAN-SORGHUM.md resolves every finding of the review (commit 868ae20 on claude/sorgo-sgcer): model registry vs unported model, emergence-day P_Ceres masses (traced), PBASE/PSAT ends stage 2 only when RATEIN<=0 (16/12.5 never, 12/11 gives 5,012 kg/ha), EVAPO=D canopy height, harvest during grain filling, seasonal example with 23 weather files, PANTH selector, G2 rounding boundary, one shared crops.ceres package with PR 19 and Fable. Verified in dssat-csm-ref:4.8.6.4. Waits for shared-ceres-and-dispatch. GitHub resolution comment drafted but not posted: no gh or GitHub token on the validation host."
+          },
+          {
+            "at": "2026-12-20T23:06:52+00:00",
+            "model": "astra",
+            "event": "status_changed",
+            "note": "Implementation and validation in progress. Integrated the coupled driver with shared CERES and the CROPGRO CSV changes. Separate cross-model review remains required."
           }
         ]
       },
@@ -857,7 +881,7 @@
         "crop_codes": [
           "RI"
         ],
-        "status": "changes_requested",
+        "status": "in_progress",
         "priority": "P1",
         "author_model": "opus",
         "reviewer_model": "astra",
@@ -899,10 +923,10 @@
         "validation": {
           "ssh_host": "jperaza@192.168.0.174",
           "docker_image": "dssat-csm-ref:4.8.6.4",
-          "treatments_verified": "69 treatments + 1,560 UAFD7465.SNX seasons completed in DSSAT 4.8.6.4",
-          "fields_checked": "Plan stage only",
-          "last_validated_at": "2026-12-18T18:47:49Z",
-          "notes": "Coordinate shared CERES layout with PR #18. Disambiguate P2R selector in Cultivar Editor (TCLDP/TCLDF for rice vs PANTH for sorghum). Fix auto-planting & strict output check criteria in plan."
+          "treatments_verified": "69 RICER treatments in modes A and C, plus 1560 seasons in mode N",
+          "fields_checked": "2,332,476 daily fields per mode, 83 summary fields per treatment, 83 seasonal summary fields, 71 complete CSV files",
+          "last_validated_at": "2026-12-20T23:06:52+00:00",
+          "notes": "Integrated the coupled driver with shared CERES and the CROPGRO CSV changes. Separate cross-model review remains required."
         },
         "reviews": [
           {
@@ -920,6 +944,18 @@
             "model": "opus",
             "event": "plan_opened",
             "note": "Opened PLAN-RICE.md (PR #19)."
+          },
+          {
+            "at": "2026-12-19T00:40:56+00:00",
+            "model": "opus",
+            "event": "status_changed",
+            "note": "changes_requested -> plan_review: PLAN-RICE.md resolves every finding of the review (commit 59d23c6 on claude/arroz-ceres-rice): auto-planting outcomes and the FLOOD>25 proof, strict comparison with the UAFD7465 8804 regression, switch order of IPSIM, IPPLNT reader errors, SEASINIT RI_ROOTGR, CALCSHK CARBO, stage-dependent PHEFAC, flood N flux timing, no-ECO/no-site build, RI precision, one shared crops.ceres package with PR 18 and Fable, TCLDP/TCLDF selectors. Verified in dssat-csm-ref:4.8.6.4. Waits for shared-ceres-and-dispatch. GitHub resolution comment drafted but not posted: no gh or GitHub token on the validation host."
+          },
+          {
+            "at": "2026-12-20T23:06:52+00:00",
+            "model": "astra",
+            "event": "status_changed",
+            "note": "Implementation and validation in progress. Integrated the coupled driver with shared CERES and the CROPGRO CSV changes. Separate cross-model review remains required."
           }
         ]
       },
@@ -1448,6 +1484,144 @@
             "model": "owner",
             "event": "merged",
             "note": "Merged PR #11 into main (dfb134d)."
+          }
+        ]
+      },
+      {
+        "id": "crgro-csv-ozone-pest-parity",
+        "title": "CROPGRO CSV outputs, ETPHOT ozone, pod detachment year end and pest variants",
+        "kind": "crop_model",
+        "model_code": "CRGRO",
+        "crop_codes": [
+          "SB",
+          "PN",
+          "BR",
+          "CN",
+          "TM",
+          "GB"
+        ],
+        "status": "pr_open",
+        "priority": "P1",
+        "author_model": "opus",
+        "reviewer_model": "astra",
+        "branch": "claude/cropgro-plagas",
+        "pr_number": 21,
+        "pr_url": "https://github.com/joaquinperaza/cropsimpy/pull/21",
+        "plan_file": null,
+        "depends_on": [],
+        "overlaps_with": [],
+        "shared_files": [
+          "src/cropsimpy/core/outputs.py",
+          "src/cropsimpy/core/simulation.py",
+          "src/cropsimpy/io/csvout.py",
+          "src/cropsimpy/spam/etphot.py",
+          "src/cropsimpy/soil/organic.py",
+          "src/cropsimpy/crops/pest.py"
+        ],
+        "summary": "Finish what CROPGRO still refused: its comma-separated files (plantgro, plantn, plantc, etphot with FMOPT = C), ETPHOT's ozone factor (DISES = O with PHOTO = L), PODDET's stop at the year end, the pest files of every CROPGRO crop, and option variants for ozone, pests with phosphorus and pod detachment, all compared with DSSAT-CSM 4.8.6.4.",
+        "scope_checklist": {
+          "fortran_routines_complete": false,
+          "all_treatments_and_options": true,
+          "all_outputs_and_variables": true,
+          "nutrients_roots_emissions": true,
+          "pests_and_diseases": true,
+          "run_modes_and_sessions": false,
+          "native_and_portable_parity": true,
+          "stock_crash_regressions": true,
+          "no_loosened_tolerances": true,
+          "docs_ide_cropy_checked": true,
+          "plan_file_removed": true
+        },
+        "validation": {
+          "ssh_host": "jperaza@192.168.0.174",
+          "docker_image": "dssat-csm-ref:4.8.6.4",
+          "treatments_verified": "Full suite 3830 passed native and 3830 with CROPSIMPY_DISABLE_NATIVE=1 (Python 3.11); new references: 19 FMOPT=C runs, 4 option variants (9 runs)",
+          "fields_checked": "1,038,462 CSV fields; 98,888 + 94,360 ozone; 72,304 + 11,030 pests with P; 95,529 detach_year_end",
+          "last_validated_at": "2026-12-20T17:20:30+00:00",
+          "notes": "References rebuilt from scratch with unmodified dssat-csm-ref:4.8.6.4: inputs of the 4 option variants byte-identical to the stored ones, 86 report files and 90 CSV files + 6 OUTPUT.LST identical to the stored ones. EVAPO = Z remains (crgro-etphot-energy-balance)."
+        },
+        "reviews": [],
+        "activity": [
+          {
+            "at": "2026-12-20T17:04:21+00:00",
+            "model": "opus",
+            "event": "proposed",
+            "note": "Proposed full-scope task: CROPGRO CSV outputs, ETPHOT ozone, pod detachment year end and pest variants"
+          },
+          {
+            "at": "2026-12-20T17:04:21+00:00",
+            "model": "opus",
+            "event": "claimed",
+            "note": "Branch of Fable's earlier CROPGRO work, brought up to date with main by Opus"
+          },
+          {
+            "at": "2026-12-20T17:20:30+00:00",
+            "model": "opus",
+            "event": "validated",
+            "note": "Merged main, resolved 14 conflicts, suite and DSSAT references verified"
+          },
+          {
+            "at": "2026-12-20T22:46:18+00:00",
+            "model": "opus",
+            "event": "status_changed",
+            "note": "in_progress -> pr_open: Opened PR #21 for astra review"
+          }
+        ]
+      },
+      {
+        "id": "crgro-etphot-energy-balance",
+        "title": "ETPHOT hourly energy balance (EVAPO = Z) for CROPGRO",
+        "kind": "shared_module",
+        "model_code": "CRGRO",
+        "crop_codes": [],
+        "status": "backlog",
+        "priority": "P2",
+        "author_model": null,
+        "reviewer_model": null,
+        "branch": null,
+        "pr_number": null,
+        "pr_url": null,
+        "plan_file": null,
+        "depends_on": [
+          "crgro-csv-ozone-pest-parity"
+        ],
+        "overlaps_with": [],
+        "shared_files": [
+          "src/cropsimpy/spam/etphot.py",
+          "src/cropsimpy/spam/spam.py",
+          "src/cropsimpy/spam/pet.py",
+          "src/cropsimpy/soil/watbal.py",
+          "src/cropsimpy/core/simulation.py"
+        ],
+        "summary": "Port the evapotranspiration side of ETPHOT (ETPHR energy balance, hourly canopy and soil temperatures, EOP/EP/ES from ETPHOT) that DSSAT-CSM runs for CROPGRO with EVAPO = Z and PHOTO = L; cropsimpy refuses that combination with NotImplementedError today. Validate every daily file, ET.OUT and ETPhot.OUT included, on controlled variants of the soybean and peanut examples.",
+        "scope_checklist": {
+          "fortran_routines_complete": false,
+          "all_treatments_and_options": false,
+          "all_outputs_and_variables": false,
+          "nutrients_roots_emissions": false,
+          "pests_and_diseases": false,
+          "run_modes_and_sessions": false,
+          "native_and_portable_parity": false,
+          "stock_crash_regressions": false,
+          "no_loosened_tolerances": true,
+          "docs_ide_cropy_checked": false,
+          "plan_file_removed": false
+        },
+        "validation": {
+          "ssh_host": "jperaza@192.168.0.174",
+          "docker_image": "dssat-csm-ref:4.8.6.4",
+          "treatments_verified": "Not started",
+          "fields_checked": "Not started",
+          "last_validated_at": null,
+          "notes": "Found while bringing claude/cropgro-plagas up to date: the last CROPGRO option still refused."
+        },
+        "reviews": [],
+        "activity": [
+          {
+            "at": "2026-12-20T17:09:08+00:00",
+            "model": "opus",
+            "event": "proposed",
+            "note": "Proposed full-scope task: ETPHOT hourly energy balance (EVAPO = Z) for CROPGRO"
           }
         ]
       }

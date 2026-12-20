@@ -1,6 +1,7 @@
 import { element as el } from "./util.js";
 import { baseName, cleanPath } from "./workspace.js";
 import { renderForm } from "./input-forms.js";
+import { withoutEcotype } from "./cultivar-coefficients.js";
 
 const types = {
   soil: {
@@ -23,7 +24,27 @@ const types = {
   },
 };
 
-const crops = { WH: "Wheat", BA: "Barley", MZ: "Maize", SB: "Soybean", CN: "Canola" };
+// The crops with sample files, and the model that reads the genotype files of each.
+const crops = {
+  WH: { name: "Wheat", model: "CSCER" }, BA: { name: "Barley", model: "CSCER" },
+  MZ: { name: "Maize", model: "MZCER" }, SB: { name: "Soybean", model: "CRGRO" },
+  CN: { name: "Canola", model: "CRGRO" },
+  SG: { name: "Sorghum", model: "SGCER" },
+  RI: { name: "Rice", model: "RICER" },
+};
+
+/**
+ * The genotype files that can be created, as [label, crop.extension]. A model without an
+ * ecotype file (CERES-Rice) offers its cultivars only.
+ */
+export function genotypeOptions(table = crops) {
+  const options = [];
+  for (const [code, { name, model }] of Object.entries(table)) {
+    options.push([name + " · Cultivars (.CUL)", code + ".CUL"]);
+    if (!withoutEcotype.has(model)) options.push([name + " · Ecotypes (.ECO)", code + ".ECO"]);
+  }
+  return options;
+}
 
 export function candidate(path) {
   if (/\.(cul|eco)$/i.test(path)) return "cultivar";
@@ -52,14 +73,9 @@ export function gallery({ workspace, create, open, upload }) {
     let picker;
     if (!type.hint) {
       picker = el("select", { "aria-label": genotype ? "Crop and file type" : "Experiment crop" });
-      for (const [code, name] of Object.entries(crops)) {
-        if (genotype) {
-          picker.add(new Option(name + " · Cultivars (.CUL)", code + ".CUL"));
-          picker.add(new Option(name + " · Ecotypes (.ECO)", code + ".ECO"));
-        } else {
-          picker.add(new Option(name, code));
-        }
-      }
+      const options = genotype ? genotypeOptions()
+        : Object.entries(crops).map(([code, { name }]) => [name, code]);
+      for (const [label, value] of options) picker.add(new Option(label, value));
     }
     cards.append(el("article", { class: "input-card " + kind },
       glyph(kind), el("h2", { text: type.title + " Editor" }),
@@ -93,9 +109,12 @@ export function gallery({ workspace, create, open, upload }) {
       button("Open file…", upload)), list);
 }
 
-export async function newInput({ kind, crop, extension, workspace, python, ask }) {
+export async function newInput({ kind, crop, extension, workspace, python, ask, table = crops }) {
   const genotype = kind === "cultivar";
-  const name = genotype ? `${crops[crop]}.${extension}` : types[kind].sample ?? `Experiment.${crop}X`;
+  if (genotype && extension === "ECO" && withoutEcotype.has(table[crop].model)) {
+    throw new Error(`${table[crop].name} has no ecotype file: its model reads cultivars only.`);
+  }
+  const name = genotype ? `${table[crop].name}.${extension}` : types[kind].sample ?? `Experiment.${crop}X`;
   const suggested = workspace.freePath(name);
   const suffix = name.slice(name.lastIndexOf("."));
   const hint = genotype ? `Use ${suffix}.` : `Use ${suffix} or .json.`;
@@ -132,7 +151,7 @@ export function formView(tab, parsed, { files, save, discard, changed }) {
       commit.disabled = !!draft.saving;
     },
   };
-  draft.controls = renderForm(host, { data, kind, files, onChange() {
+  draft.controls = renderForm(host, { data, kind, files, path: tab.path, onChange() {
     draft.version++;
     draft.dirty = true;
     draft.update("Unsaved");

@@ -7,6 +7,13 @@ with their shells and seeds, falls with it. The mass detached leaves the plant i
 the pest damage (``SWIDOT``, ``WSHIDT``) and is reported in ``PlantGro.OUT`` (``PWDD``).
 
 No species file distributed with DSSAT-CSM 4.8.6.4 sets the switch.
+
+``PODDET`` counts its cohorts with the difference of two dates, ``YRDOY - YRNR2``, which is a
+number of days only within a year: on the first day of the year after that of the stage R2
+(``YRNR2``, the first peg of peanut) the difference is 636 or more, the loops leave the arrays of 300 cohorts and DSSAT-CSM, which
+is compiled to check the bounds of its arrays, stops ("Index '301' of dimension 1 of array
+'wtshe' above upper bound of 300", at line 170 of PODDET.for). `poddet` raises ``IndexError``
+on that day.
 """
 
 from dataclasses import dataclass, field
@@ -83,12 +90,16 @@ def poddet(s: State, phase: Phase | int) -> None:
 
         if s.yrnr2 >= 0:
             # The cohorts are counted with the difference of the two dates (YRDOY - YRNR2),
-            # which is the number of days only within a year.
+            # which is the number of days only within a year. Past the end of the year of
+            # the stage R2 (or 300 days after it) the first loop reads WTSHE(301): DSSAT-CSM
+            # stops there, before it changes anything.
             last = s.yrdoy - s.yrnr2
             if last > NCOHORTS:
-                raise ValueError(
-                    "pod detachment after the end of the year of the first seed: PODDET "
-                    "counts its cohorts with the difference of the dates and leaves its arrays"
+                raise IndexError(
+                    f"pod detachment (DETACH = Y) on {s.yrdoy}, with the stage R2 on "
+                    f"{s.yrnr2}: PODDET counts its cohorts with the difference of the two "
+                    f"dates ({last}) and leaves its arrays of {NCOHORTS} cohorts. DSSAT-CSM "
+                    "stops (index 301 of array WTSHE above its upper bound)"
                 )
             for npp in range(1, last + 1):
                 c.tpodm = f(f(c.tpodm + s.wtshe[npp]) + s.wtsd[npp])

@@ -28,6 +28,14 @@ class CultivarIndexTests(unittest.TestCase):
             self.assertEqual(len({r["name"].casefold() for r in records}), len(records))
             self.assertEqual(crops.setdefault(example["crop"], records), records)
             files = re.findall(r"data/([\w.-]+\.(?:CUL|ECO))", example["setup"])
+            if example["crop"] == "rice":
+                self.assertEqual(files, ["RICER048.CUL"])
+                self.assertIn("ecotype = None", example["setup"])
+                self.assertIn("tests/data/inputs/RICER048.CUL", desktop)
+                for record in records:
+                    variety = Cultivar.from_cul(INPUTS / files[0], record["id"])
+                    self.assertEqual(record, dict(id=variety.id, name=variety.name, eco=None))
+                continue
             cul, eco = (INPUTS / name for name in files)
             for path in (cul, eco):
                 self.assertIn(path.relative_to(ROOT).as_posix(), desktop)
@@ -38,7 +46,7 @@ class CultivarIndexTests(unittest.TestCase):
                 self.assertEqual(ecotype.id, variety.eco)
                 self.assertNotEqual(ecotype.id, "DFAULT")
                 self.assertTrue(variety.coefficients and ecotype.coefficients)
-        self.assertEqual(set(crops), {"wheat", "barley", "maize", "soybean", "canola"})
+        self.assertEqual(set(crops), {"wheat", "barley", "maize", "soybean", "canola", "sorghum", "rice"})
         self.assertEqual([r["name"] for r in crops["maize"][:3]], ["CORNL281", "CP170", "LG11"])
         self.assertEqual([r["name"] for r in crops["canola"]], ["KABEL (11)", "Invigor5440"])
         self.assertFalse(any("GROUP" in r["name"] for r in crops["soybean"]))

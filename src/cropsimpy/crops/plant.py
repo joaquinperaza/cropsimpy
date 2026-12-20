@@ -5,13 +5,15 @@ run asks for and hands its results to the soil, the soil-plant-atmosphere and th
 modules in a common form: leaf area index, root length density, extinction coefficients,
 uptake of nitrogen, senesced matter, residues left at harvest and the date of maturity.
 
-Three models are ported:
+The model selected for each crop follows DSSAT-CSM.
 
 | Model   | Crops         | Fortran interface                                    |
 | ------- | ------------- | ---------------------------------------------------- |
 | `CSCER` | wheat, barley | ``CSCERES_Interface`` and ``CSCER``                    |
 | `MZCER` | maize         | ``MZ_CERES``                                           |
-| `CRGRO` | soybean, canola | ``CROPGRO``                                           |
+| `RICER` | rice          | ``RICE``                                               |
+| `SGCER` | sorghum       | ``SG_CERES``                                           |
+| `CRGRO` | 25 crops        | ``CROPGRO``                                           |
 
 They differ in more than their equations. CSCER computes its rates in the ``RATE`` phase and
 integrates them in ``INTEGR``; it decides the harvest itself and gives its senesced matter and
@@ -19,16 +21,24 @@ its harvest residues as carbon. CERES-Maize computes everything in ``INTEGR``; i
 ends when the management module says so, from the maturity date it reports; only its roots
 senesce into the soil during the season, and in a single season it leaves no harvest residues
 to the soil. CROPGRO computes daily canopy photosynthesis or uses hourly leaf fluxes from SPAM. It returns
-the canopy, roots and senesced matter after integration. All three leave water uptake to SPAM
+the canopy, roots and senesced matter after integration. All models leave water uptake to SPAM
 and give it their extinction coefficients and canopy height. ``PLANT`` passes the height on in
-the units of each model, centimetres for CSCER and metres for CERES-Maize and CROPGRO.
+the units of each model, centimetres for CSCER and metres for the other models.
+
+`crop_model` chooses the model of a run as DSSAT-CSM's input module does: the model that the
+experiment names, then the one that the caller asks for, then the default model of the crop.
+DSSAT-CSM's whole table of models and crops, and the part of it that is ported, are in
+`cropsimpy.crops.codes`.
 
 Fortran source: ``Plant/plant.for`` (``PLANT``, ``READ_ASCE_KT``),
-``Plant/CERES-Wheat_Barley/CSCERES_Interface.for``, ``Plant/CERES-Maize/MZ_CERES.for`` and
-``Plant/CROPGRO/CROPGRO.for``.
+``Plant/CERES-Wheat_Barley/CSCERES_Interface.for``, ``Plant/CERES-Maize/MZ_CERES.for``,
+``Plant/CERES-Rice/RICE.for``, ``Plant/CERES-Sorghum/SG_CERES.for``,
+``Plant/CROPGRO/CROPGRO.for``, and for the choice of the model ``InputModule/IPSIM.for``
+and ``InputModule/PATH.for`` (``MODEL_NAME``, ``ValidModel``).
 """
 
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 
 from cropsimpy.core.control import Control
@@ -36,7 +46,10 @@ from cropsimpy.core.dates import to_yrdoy
 from cropsimpy.core.fortran import NL, as_written, single
 from cropsimpy.core.messages import warning
 from cropsimpy.crops import cscer, mzcer
-from cropsimpy.crops.codes import CRGRO_CROPS, FORAGE_DEFAULT_CROPS
+from cropsimpy.crops.ceres.environment import Environment, SoilLayers
+from cropsimpy.crops.ceres.inputs import Inputs
+from cropsimpy.crops.ceres.lignin import SenLig
+from cropsimpy.crops.codes import DSSAT_DEFAULT_MODELS, DSSAT_MODEL_CROPS, PORTED_MODEL_CROPS
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
 from cropsimpy.crops.plantp import OpPlantP, RootSoilVol
 from cropsimpy.crops.summary import Summary
@@ -49,48 +62,104 @@ from cropsimpy.management.experiment import (
     Planting,
     SimulationManagement,
 )
+from cropsimpy.soil.floodn import FloodN
 from cropsimpy.soil.soildyn import SoilProp
 from cropsimpy.weather.weathr import WeatherVars
 
-# The crop model that simulates each crop when the experiment does not name one.
-DEFAULT_MODELS = {
-    "WH": "CSCER",
-    "BA": "CSCER",
-    "MZ": "MZCER",
-    **{crop: "CRGRO" for crop in CRGRO_CROPS if crop not in FORAGE_DEFAULT_CROPS},
-    **{crop: "PRFRM" for crop in FORAGE_DEFAULT_CROPS},
-}
-# Crops that each model simulates.
-MODEL_CROPS = {"CSCER": ("WH", "BA"), "MZCER": ("MZ",), "CRGRO": CRGRO_CROPS}
 
+def _model_argument(name: str | None) -> str:
+    """Return a model name as ``MODEL_NAME`` takes it: in capitals, with its version.
 
-def crop_model(crop_code: str, smodel: str | None) -> str:
-    """Return the crop model (its five-letter code) for a crop.
-
-    ``smodel`` is the model that the simulation controls of the experiment name, if any.
+    A name without three digits after its five letters gets the version of the program
+    (``MZCER`` and ``mzcer`` are ``MZCER048``). A blank name is the empty string.
     """
-    if crop_code == "FA":
-        # A fallow goes with the CROPGRO model, which does nothing for it (IPSIM).
+    name = (name or "")[:8].rstrip().upper()
+    if not name:
+        return ""
+    version = name[5:8]
+    if len(version) != 3 or not version.isdigit():
+        version = "048"
+    return f"{name[:5]:5s}{version}"
+
+
+def crop_model(
+    crop_code: str, smodel: str | None = None, model: str | None = None, *, warn: bool = False
+) -> str:
+    """Return the crop model (its five-letter code) that simulates a crop in a run.
+
+    ``smodel`` is the model that the simulation controls of the experiment name (``SMODEL``),
+    and ``model`` the one that the caller asks for, which is the model on DSSAT-CSM's command
+    line (``dscsm048 MZIXM048 A UFGA8201.MZX``). As ``IPSIM``, the model of the experiment
+    comes first; the caller's counts when the experiment names none or one that does not
+    simulate the crop; and the crop's default of ``DSSATPRO`` when neither is valid
+    (`cropsimpy.crops.codes.DSSAT_DEFAULT_MODELS`).
+
+    A model that does not simulate the crop (``SMODEL = MZCER`` for sorghum, by
+    `cropsimpy.crops.codes.DSSAT_MODEL_CROPS`) does not stop DSSAT-CSM: it writes the warning
+    ``MODELN`` and goes on to the next choice. With ``warn`` the warnings go to the messages
+    of the run, as DSSAT writes them (``MODEL_NAME``), one for each name that it discards.
+
+    A valid choice that cropsimpy has not ported yet is ``NotImplementedError``: a run never
+    takes another model than the one DSSAT-CSM would run
+    (`cropsimpy.crops.codes.PORTED_MODEL_CROPS`).
+
+    Examples:
+        >>> crop_model("MZ")
+        'MZCER'
+        >>> crop_model("WH", "MZCER048")  # MODELN: wheat is not a crop of CERES-Maize
+        'CSCER'
+        >>> crop_model("SB", None, "CRGRO048")
+        'CRGRO'
+        >>> crop_model("FA", "MZCER048")  # MODELN: a fallow goes with CROPGRO
+        'CRGRO'
+    """
+    # A fallow goes with the CROPGRO model, which does nothing for it: SIMULATION.CDE gives it
+    # no other, and IPSIM puts CRGRO in the place of the model of the command line.
+    fallow = crop_code == "FA"
+    chosen = None
+    for name in (_model_argument(smodel), "CRGRO048" if fallow else _model_argument(model)):
+        if not name:
+            continue  # MODEL_NAME: no model given, no warning
+        valid = name[:5] == "CRGRO" if fallow else crop_code in DSSAT_MODEL_CROPS.get(name[:5], ())
+        if valid:  # ValidModel
+            if name[5:] != "048":
+                raise NotImplementedError(
+                    f"Model {name} requires version {name[5:]} genotype files. "
+                    "This implementation supports DSSAT 048 only."
+                )
+            chosen = name[:5]
+            break
+        if warn:
+            warning(
+                "MODELN",
+                [
+                    "Invalid model specified.",
+                    f"Crop: {crop_code[:2]:2s}; Model: {name:8s}",
+                    "Use default model from DSSATPRO.",
+                ],
+            )
+    if fallow:
         return "CRGRO"
-    if smodel and smodel.strip():
-        model = smodel.strip().upper()[:5]
-    else:
-        model = DEFAULT_MODELS.get(crop_code)
-        if model is None:
-            raise NotImplementedError(f"crop {crop_code!r} is not simulated yet")
-    if model not in MODEL_CROPS:
-        raise NotImplementedError(f"crop model {model!r} is not ported yet")
-    if crop_code not in MODEL_CROPS[model]:
-        raise NotImplementedError(f"crop model {model} does not simulate crop {crop_code!r}")
-    return model
+    if chosen is None:
+        chosen = DSSAT_DEFAULT_MODELS.get(crop_code)
+        if chosen is None:
+            # DSSAT-CSM stops: "Code not found in DSSATPRO file."
+            raise NotImplementedError(f"crop {crop_code!r} is not a crop of DSSAT-CSM")
+    if crop_code not in PORTED_MODEL_CROPS.get(chosen, ()):
+        if chosen in PORTED_MODEL_CROPS:
+            raise NotImplementedError(
+                f"crop {crop_code!r} is not ported yet to the crop model {chosen}"
+            )
+        raise NotImplementedError(f"crop model {chosen!r} is not ported yet (crop {crop_code!r})")
+    return chosen
 
 
 @dataclass
 class PlantSetup:
     """What a crop model needs to know about the run."""
 
-    model: str  # Crop model: "CSCER", "MZCER" or "CRGRO"
-    crop_code: str  # "WH", "BA", "MZ", "SB", "CN"; "FA" for a fallow
+    model: str  # Five-letter model code
+    crop_code: str  # Two-letter crop code, or FA for a fallow
     cultivar: Cultivar | None  # A fallow has no genotype
     ecotype: Ecotype | None
     species: Species | None
@@ -140,6 +209,9 @@ class PlantSetup:
     rnmode: str = "B"  # Run mode (RNMODE)
     yrdif: int = 0  # Years between the experiment and a run of a sequence (YRDIF)
     experiment_dir: Path | None = None  # Run directory for local pest coefficients (IPEXP)
+    # What SenLig_Ceres keeps between the runs of a session (the CERES models); a new one if
+    # not given
+    senlig: SenLig | None = None
 
 
 @dataclass
@@ -172,6 +244,9 @@ class PlantDay:
     tgro: list[float] = field(default_factory=lambda: [0.0] * 25)  # Hourly growth temperatures
     tgroav: float = 0.0  # Mean growth temperature, deg C
     harvf: int = 0  # A reported harvest date was reached (AUTHAR, MHARVEST % HARVF)
+    flood: float = 0.0  # Depth of standing water, mm
+    bunded: bool = False
+    floodn: FloodN | None = None  # Shared with FLOOD_CHEM for rice uptake
 
 
 def _or_missing(value: float | None) -> float:
@@ -286,7 +361,7 @@ class Plant:
         self.evaluation = None
 
         self.cscer: cscer.Cscer | None = None
-        self.mzcer: mzcer.Mzcer | None = None
+        self.ceres = None
         self.crgro = None
         self.fallow = setup.crop_code == "FA"  # No crop: the crop model is never called
         if self.fallow:
@@ -374,9 +449,36 @@ class Plant:
                 ),
                 self._cscer_layers(),
             )
-        elif self.model == "MZCER":
-            self.mzcer = mzcer.Mzcer(
-                mzcer.Inputs(
+        elif self.model == "RICER":
+            from cropsimpy.crops.ricer import Inputs as RiceInputs
+            from cropsimpy.crops.ricer import Ricer
+
+            self.ceres = Ricer(
+                RiceInputs(
+                    cultivar=setup.cultivar,
+                    species=setup.species,
+                    senlig=setup.senlig,
+                    planting=planting,
+                    yrsim=setup.yrsim,
+                    yrplt=setup.yrplt,
+                    iswwat=setup.iswwat,
+                    iswnit=setup.iswnit,
+                    iswdis=setup.iswdis,
+                    slpf=soilprop.slpf,
+                    harvfrac=setup.harvfrac,
+                ),
+                self._ceres_layers(),
+                defer_seasinit=True,
+            )
+        elif self.model in ("MZCER", "SGCER"):
+            if self.model == "SGCER":
+                from cropsimpy.crops.sgcer import Sgcer
+
+                model_class = partial(Sgcer, defer_seasinit=True)
+            else:
+                model_class = mzcer.Mzcer
+            self.ceres = model_class(
+                Inputs(
                     crop=setup.crop_code,
                     cultivar=setup.cultivar,
                     ecotype=setup.ecotype,
@@ -402,8 +504,10 @@ class Plant:
                     multi=setup.multi,
                     rnmode=setup.rnmode,
                     yrdif=setup.yrdif,
+                    model=self.model,
+                    senlig=setup.senlig,
                 ),
-                self._mzcer_layers(),
+                self._ceres_layers(),
             )
         elif self.model == "CRGRO":
             from cropsimpy.crops.crgro.model import Crgro
@@ -428,10 +532,15 @@ class Plant:
             shf=soilprop.layers("wr"),
         )
 
-    def _mzcer_layers(self) -> mzcer.SoilLayers:
-        """Return the properties of the soil layers that CERES-Maize needs, as they are today."""
+    @property
+    def mzcer(self) -> mzcer.Mzcer | None:
+        """The maize model, when this is a maize season."""
+        return self.ceres if self.model == "MZCER" else None
+
+    def _ceres_layers(self) -> SoilLayers:
+        """Return today's properties of the soil layers for CERES."""
         soilprop = self.soilprop
-        return mzcer.SoilLayers(
+        return SoilLayers(
             dlayr=soilprop.layers("dlayr"),
             ds=soilprop.layers("ds"),
             ll=soilprop.layers("ll"),
@@ -441,10 +550,26 @@ class Plant:
             kg2ppm=soilprop.layers("kg2ppm"),
         )
 
-    def _mzcer_environment(self, day: PlantDay) -> mzcer.Environment:
+    def _ceres_environment(self, day: PlantDay) -> Environment:
         nlayr = self.soilprop.nlayr
         weather = day.weather
-        return mzcer.Environment(
+        # Only RICE receives the live FLOODN object. Its uptake is applied in
+        # the next RATE phase of FLOOD_CHEM, separately from the soil uptake.
+        if self.model == "RICER":
+            from cropsimpy.crops.ricer import Environment as RiceEnvironment
+
+            environment = RiceEnvironment
+            extra = {
+                "st": day.st[1 : nlayr + 1],
+                "flood": day.flood,
+                "bunded": day.bunded,
+                "floodn": day.floodn,
+            }
+        else:
+            environment = Environment
+            extra = {}
+        return environment(
+            **extra,
             yrdoy=day.yrdoy,
             das=day.das,
             srad=weather.srad,
@@ -476,8 +601,8 @@ class Plant:
         With automatic planting it is not a day of the simulation until the crop is planted.
         """
         self.yrplt = yrplt
-        if self.mzcer is not None:
-            self.mzcer.state.yrplt = yrplt
+        if self.ceres is not None:
+            self.ceres.state.yrplt = yrplt
         if self.crgro is not None:
             self.crgro.state.yrplt = yrplt
 
@@ -487,8 +612,8 @@ class Plant:
         ``MDATE`` is a variable that the management module and the crop model share.
         """
         self.mdate = mdate
-        if self.mzcer is not None:
-            self.mzcer.state.mdate = mdate
+        if self.ceres is not None:
+            self.ceres.state.mdate = mdate
         if self.crgro is not None:
             self.crgro.state.mdate = mdate
 
@@ -497,8 +622,8 @@ class Plant:
         """The dates of the growth stages of the crop, as its model numbers them."""
         if self.cscer is not None:
             return self.cscer.state.stgdoy
-        if self.mzcer is not None:
-            return self.mzcer.state.stgdoy
+        if self.ceres is not None:
+            return self.ceres.state.stgdoy
         if self.crgro is not None:
             return self.crgro.state.stgdoy
         return [9999999] * 21
@@ -516,14 +641,18 @@ class Plant:
             self.rwumx = state.rwumx
             self.xlai = state.lai
             self.xhlai = self.xlai
-        elif self.mzcer is not None:
-            state = self.mzcer.state
-            self.ktrans = state.kep
-            self.ksevap = state.kep
+        elif self.ceres is not None:
+            if self.model in ("SGCER", "RICER"):
+                self.ceres.seasinit()
+            state = self.ceres.state
+            # RICER keeps the defaults from PLANT. SG_CERES and MZ_CERES set KEP.
+            if self.model != "RICER":
+                self.ktrans = state.kep
+                self.ksevap = state.kep
             self.pormin = state.pormin
             self.rwumx = state.rwumx
             self.xlai = state.xlai
-            self.xhlai = state.xhlai
+            self.xhlai = state.xhlai if self.model == "MZCER" else state.xlai
             self.rlv = state.rlv
         elif self.crgro is not None:
             if self.crgro.phosphorus is not None:
@@ -587,9 +716,9 @@ class Plant:
             if self.iswnit == "Y":
                 self.unh4 = list(self.cscer.state.unh4alg)
                 self.uno3 = list(self.cscer.state.uno3alg)
-        elif self.mzcer is not None:
-            # CERES-Maize has no rates: it computes everything when it integrates.
-            self.mzcer.rate()
+        elif self.ceres is not None:
+            # The CERES models compute growth during INTEGR.
+            self.ceres.rate()
         elif self.crgro is not None:
             self.crgro.rate(day)
 
@@ -629,12 +758,12 @@ class Plant:
                 self.senesce_n = [0.0] * (NL + 1)
                 self.senesce_lig = [0.0] * (NL + 1)
                 self.harvested = True
-        elif self.mzcer is not None:
-            self.mzcer.update_soil(self._mzcer_layers())
-            self.mzcer.integrate(self._mzcer_environment(day))
-            state = self.mzcer.state
+        elif self.ceres is not None:
+            self.ceres.update_soil(self._ceres_layers())
+            self.ceres.integrate(self._ceres_environment(day))
+            state = self.ceres.state
             self.xlai = state.xlai
-            self.xhlai = state.xhlai
+            self.xhlai = state.xhlai if self.model == "MZCER" else state.xlai
             self.rlv = state.rlv
             self.unh4 = list(state.unh4)
             self.uno3 = list(state.uno3)
@@ -646,7 +775,7 @@ class Plant:
             self.senesce_lig = list(state.senesce_reslig)
             self.senesce_p = list(state.senesce_resp)
             self.mdate = state.mdate
-            self.cropstatus = state.cropstatus
+            self.cropstatus = state.crop_status if self.model == "RICER" else state.cropstatus
         elif self.crgro is not None:
             self.crgro.integr(day)
             self._crgro_canopy()
@@ -685,8 +814,8 @@ class Plant:
             return self.cscer.daily_output(), self.cscer.daily_output_n()
         if self.crgro is not None:
             return self.crgro.output(day)
-        assert self.mzcer is not None
-        return self.mzcer.output(self._mzcer_environment(day), frop)
+        assert self.ceres is not None
+        return self.ceres.output(self._ceres_environment(day), frop)
 
     def seasend(
         self, yrdoy: int, totir_crop: float, totir: float, cep: float, cumnit: float
@@ -737,11 +866,11 @@ class Plant:
                 self.harvres_lig = list(state.harvres_reslig)
                 self.harvres_p = list(state.harvres_resp)
             return summary
-        assert self.mzcer is not None
-        summary = self.mzcer.summary(yrdoy, totir, cep, cumnit, **self.evaluate_inputs)
-        self.evaluation = self.mzcer.evaluation
+        assert self.ceres is not None
+        summary = self.ceres.summary(yrdoy, totir, cep, cumnit, **self.evaluate_inputs)
+        self.evaluation = self.ceres.evaluation
         self.bwah_sent = summary["BWAH"] / 10.0
-        state = self.mzcer.state
+        state = self.ceres.state
         self.harvres = list(state.harvres_reswt)
         self.harvres_n = list(state.harvres_rese)
         self.harvres_lig = list(state.harvres_reslig)

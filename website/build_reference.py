@@ -153,6 +153,8 @@ def example_setup(tree):
         if name in calls:
             return None  # Multiple setups in one script. Read the source to disambiguate.
         calls[name] = node
+    if "Cultivar.from_cul" in calls and calls["Cultivar.from_cul"].args[0].value.upper().endswith("/RICER048.CUL"):
+        names.pop("Ecotype.from_eco")
     if calls.keys() != names.keys():
         return None
     # Keep literal loader arguments and resolve genotype IDs from the chosen treatment.
@@ -170,6 +172,8 @@ def example_setup(tree):
         setup.append(f"{variable} = {name}({', '.join(args)})")
         if variable == "experiment":
             setup.append("t = experiment.treatment(n)")
+    if "Ecotype.from_eco" not in names:
+        setup.append("ecotype = None")
     return "\n".join(setup)
 
 
@@ -190,6 +194,12 @@ def example_cultivars(cul, eco):
         seen.add(identifier)
         name = variety["name"].casefold()
         if not name or name in names or generic.search(name) or not variety["coefficients"]:
+            continue
+        if eco is None:
+            result.append({"id": identifier, "name": variety["name"], "eco": None})
+            names.add(name)
+            if len(result) == 6:
+                break
             continue
         if not variety["eco"] or variety["eco"] == "DFAULT":
             continue
@@ -301,6 +311,7 @@ def example_baselines():
         t = exp.treatments[0]
         general = exp.simulation_control(t.sm).general
         start = from_yrdoy(simulation_start(exp, t))
+        site = (exp.general.site or "").strip() or "an unspecified site"
         initial = exp.initial_condition(t.ic)
         irrigation = exp.irrigation(t.mi) if t.mi else None
         recorded_mm = sum(event.irval or 0 for event in irrigation.events) if irrigation else 0
@@ -313,7 +324,7 @@ def example_baselines():
             doses.append(f"{app.famn:g} on {when}")
         total = sum(app.famn for app in applications)
         text = (
-            f"Unmodified {path.name} at {exp.general.site.strip()}, treatment n={t.n} "
+            f"Unmodified {path.name} at {site}, treatment n={t.n} "
             f"(SM={t.sm}, IC={t.ic}, MP={t.mp}, MF={t.mf}, MI={t.mi}, CU={t.cu}). "
             f"Recorded irrigation {recorded_mm:g} mm. START={general.start}, SDATE={general.sdate}, simulation starts {start}. "
             f"Soil ICDAT={initial.icdat if initial else 'absent'}, planting PDATE={exp.planting(t.mp).pdate}. "
@@ -321,7 +332,7 @@ def example_baselines():
         )
         if len(text) > 420:
             raise ValueError(f"Shorten the FileX summary for {path.name}.")
-        baselines[f"data/{Path(files[-1]).name}"] = (text, exp.general.site.strip())
+        baselines[f"data/{Path(files[-1]).name}"] = (text, site)
     return baselines
 
 
@@ -444,7 +455,7 @@ def build(folder):
         if setup := example_setup(tree):
             example["setup"] = setup
             genotypes = {Path(a).suffix: a for a in assets if repr("data/" + a) in setup}
-            pair = (inputs / genotypes[".CUL"], inputs / genotypes[".ECO"])
+            pair = (inputs / genotypes[".CUL"], inputs / genotypes[".ECO"] if ".ECO" in genotypes else None)
             if pair not in catalog:
                 catalog[pair] = example_cultivars(*pair)
             example["cultivars"] = catalog[pair]
