@@ -18,6 +18,49 @@ STNAME = (
 )  # fmt: skip
 TRANSPLANT_STNAME = (*STNAME[:15], "Transplant", *STNAME[16:])
 
+# The names of the stages 1 to 13 of the crops that STNAMES tells apart from soybean
+_STAGES_BY_CROP = {
+    ("SU", "SF"): {5: "Star burst", 6: "1st thalam", 7: "1st thalam", 8: "1st Flw/Sd",
+                   9: "End Sd-add"},
+    ("QU",): {5: "Repr. bud ", 6: "1st inflor", 7: "1st inflor", 8: "1st Flw/Sd",
+              9: "End Sd-add"},
+    ("BG", "PN"): {6: "First Peg "},
+    ("CB",): {4: "          ", 5: "          ", 6: "First Head", 7: "Full Head ",
+              8: "          ", 9: "          "},
+    ("BM", "BH", "BR", "NP", "CV"): {2: "First Leaf", 5: "Flowering ", 6: "          ",
+                                     7: "          ", 8: "          ", 9: "          "},
+    ("CO",): {2: "First Leaf", 5: "Flowering ", 6: "Boll > 6mm", 7: "End Flower",
+              9: "Bolls>.5sz", 10: "Cracked Bl", 11: "90%Open Bl"},
+}  # fmt: skip
+# The crops with the names of soybean
+_SOYBEAN_STAGES = (
+    "AM", "BC", "BN", "CH", "CI", "CM", "CN", "CP", "CU", "FB", "FX", "GB", "GY", "HM", "LT",
+    "ON", "PE", "PP", "PR", "RD", "SB", "SR", "TM", "VB",
+)  # fmt: skip
+
+
+def stnames(crop: str, plme: str = "S") -> tuple[str, ...]:
+    """Return the names of the growth stages of a CROPGRO crop (``STNAMES`` in OPHARV.for).
+
+    Index 0 is not used. A crop that ``STNAMES`` does not list has blank names; a
+    transplanted crop is "Transplant"ed instead of sown.
+    """
+    names = ["          "] * 21
+    names[0] = ""
+    if crop == "FA":
+        names[14] = "Start Sim "
+        names[16] = "End Sim   "
+    else:
+        special = next((v for crops, v in _STAGES_BY_CROP.items() if crop in crops), None)
+        if special is not None or crop in _SOYBEAN_STAGES:
+            names[:17] = STNAME[:17]
+            for stage, name in (special or {}).items():
+                names[stage] = name
+    if plme == "T":
+        names[15] = "Transplant"
+    return tuple(names)
+
+
 NVALP0 = 10000  # A stage whose day of simulation has not been assigned.
 NOT_REACHED = 9999999  # A stage whose calendar date has not been assigned.
 

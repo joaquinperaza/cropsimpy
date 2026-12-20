@@ -115,13 +115,33 @@ If treatments share a level, choose **Make a copy** to change it for just one tr
 **Text** saves and returns to the source, where you can edit fields the form omits.
 DSSAT columns have fixed widths, so some values may need fewer digits.
 
+The form and the simulation use the same genotype reader. You can also open
+CROPGRO catalogs from your workspace. The form checks that the headings match
+the positions DSSAT reads. For example, a five-character field after a skipped
+space accepts `2.345`. Entering `12.345` there would lose the leading digit in
+Fortran, so the editor rejects the edit. Comments and untouched cells keep
+their original text.
+
+The catalogs of DSSAT models that cropsimpy does not simulate yet open too:
+CERES-Sorghum (`SGCER048`), CERES-Rice (`RICER048`, which has no ecotype file),
+NWheat (`WHAPS048`) and IXIM (`MZIXM048`). The editor reads them by the positions
+of each model and knows the model from the file name, or from the title line of
+a renamed file. Some of their cells may be left empty, because the model has a
+default for them; an empty cell is saved blank. The two optional photoperiod
+cells of sorghum, `PBASE` and `PSAT`, can be filled independently. The alternate
+photoperiod method requires both values. In IXIM the same five columns hold
+`PEAR` and the integer `CDAY`. The editor preserves these columns when editing
+other fields and rejects independent changes to `PEAR`.
+
 ### Compare and duplicate cultivars
 
 Open a catalog such as `data/WHCER048.CUL`. Select a cultivar, then use
 **Compare with** to see another entry from the same file. The editable column
 shows the selected cultivar’s coefficients. The **Δ** column shows its value
-minus the comparison value. Descriptions and units follow the model’s column
-headings. Unrecognized coefficients keep their original codes.
+minus the comparison value. Descriptions and units are those of the model that
+reads the file: the same code can mean different things in two models (`G2` is
+kernels per plant in maize and a grain weight in rice). Coefficients without a
+description for that model keep their original codes.
 
 **Duplicate** creates an independent copy in the same catalog and selects it
 for editing. The original stays visible for comparison. Give the copy a unique

@@ -97,3 +97,28 @@ def test_legacy_soybean_canopy_reads_the_next_numeric_record(tmp_path):
     legacy = Species.from_spe(path)
     assert legacy.coefficients["NHGT"] == legacy.coefficients["KEP"] == [0.66]
     assert legacy.coefficients["EORATIO"] == [1.1]
+
+
+def test_ipphenol_positions_blanks_and_comments(tmp_path):
+    """IPPHENOL format 3100 uses 1X,F5.0, including for PM06 and R1PPO."""
+    catalog = (INPUTS / "COGRO048.ECO").read_text(encoding="latin-1")
+    line = next(row for row in catalog.splitlines() if row.startswith("CO0005"))
+    # C255 columns 37:42 have a skipped digit, 61:66 and 109:114 are blank.
+    changed = line[:36] + "12.345" + line[42:60] + " " * 6 + line[66:108] + " " * 6 + line[114:]
+    path = tmp_path / "edited.ECO"
+    text = catalog.replace(line, changed.rstrip() + " ! calibrated")
+    path.write_text(text.replace("PL-EM EM-V1", "EM-V1 PL-EM"), encoding="latin-1")
+    values = Ecotype.from_eco(path, "CO0005").coefficients
+    assert values["PL-EM"] == 2.345
+    assert values["EM-V1"] == 4
+    assert values["PM06"] == values["R1PPO"] == 0
+    assert values["PCTLT"] == 40
+    assert "XMAGE" not in values
+
+
+def test_cropgro_reads_short_ids_embedded_blanks_and_legacy_headers():
+    assert Ecotype.from_eco(INPUTS / "CHGRO048.ECO", "DESI").id == "DESI"
+    eco = Ecotype.from_eco(INPUTS / "AMGRO048.ECO", "DFAULT").coefficients
+    assert "THVAR" in eco and "LNGSH" in eco
+    assert Cultivar.from_cul(INPUTS / "BGGRO048.CUL", "BG0001").coefficients["FL-SD"] == 20.5
+    assert Cultivar.from_cul(INPUTS / "FXGRO048.CUL", "FX0001").coefficients["SIZLF"] == 890.6

@@ -28,7 +28,7 @@ from typing import Any
 
 from cropsimpy.core import overview
 from cropsimpy.core.dates import to_yrdoy
-from cropsimpy.core.fortran import nint
+from cropsimpy.core.fortran import nint, single
 from cropsimpy.core.messages import current_log
 from cropsimpy.core.outputs import dssat_outputs
 from cropsimpy.core.overview import CROPD, HeaderInputs, environment_text, input_soil
@@ -41,6 +41,16 @@ CSCER_PLACEHOLDER = "*** The part of OVERVIEW.OUT that CSCER writes is not produ
 
 def _upper(value: str | None, default: str = " ") -> str:
     return (value or default)[:1].upper()
+
+
+def _planting_date(planting, controls) -> int:
+    """The planting date of the experiment: the emergence date when the run starts on it."""
+    if planting is None:
+        return -99
+    day = planting.pdate
+    if (controls.general.start or "").upper() == "E" and planting.edate is not None:
+        day = planting.edate
+    return to_yrdoy(day) if day else -99
 
 
 class Reports:
@@ -64,20 +74,29 @@ class Reports:
             "trtnum": rotnum,
             "iplti": land.autplt.iplti,
         }
-        mz, crgro = plant.mzcer, plant.crgro
+        ceres, crgro = plant.ceres, plant.crgro
+        if crgro is not None:
+            # OPHARV: the block that reads the measurements, which also drops the dates of the
+            # stages that were not reached after planting
+            s = land.switches
+            crgro.compares_measured = (
+                s.ideto in ("Y", "E")
+                or control.rnmode in "IAEBCGDT"
+                or (s.idets in ("A", "Y") and control.crop != "FA")
+            )
         self.opview: OpView | None = None
-        if self.wants_overview or (mz is not None and land.wants("EnvSum.OUT")):
+        if self.wants_overview or (ceres is not None and land.wants("EnvSum.OUT")):
             # OPVIEW reads the name of the treatment from the temporary file one column to
             # the left of where the input module wrote it ('(I3,6X,A25)'): a blank, then
             # its first 24 characters.
             titlet = " " + f"{trt.tname:25s}"[:24]
-            if mz is not None:
-                mz.report("Y" if self.wants_overview else "N", titlet, control.run)
-                self.opview = mz.opview
+            if ceres is not None:
+                ceres.report("Y" if self.wants_overview else "N", titlet, control.run)
+                self.opview = ceres.opview
             elif crgro is not None:
-                from cropsimpy.crops.crgro.stages import STNAME, TRANSPLANT_STNAME
+                from cropsimpy.crops.crgro.stages import stnames
 
-                names = TRANSPLANT_STNAME if crgro.setup.planting.plme == "T" else STNAME
+                names = stnames(crgro.setup.crop_code, crgro.setup.planting.plme or "S")
                 crgro.opstress.seasinit(crgro.plantstres, "Y")
                 self.opview = OpView(list(names), control.crop, titlet, control.run)
         # OVERVIEW.OUT, which the modules write to while the run goes on: OPVIEW opens it for
@@ -220,7 +239,7 @@ class Reports:
             varty=cultivar.id if cultivar is not None else "",
             econo=(cultivar.eco or "") if cultivar is not None else "",
             yrsim=land.yrsim,
-            yrplt=to_yrdoy(planting.pdate) if planting is not None and planting.pdate else -99,
+            yrplt=_planting_date(planting, controls),
             pltpop=_population(planting),
             rowspc=_row_spacing(planting),
             hdate=hdate,
@@ -264,7 +283,7 @@ class Reports:
     def daily(self) -> None:
         """Write today's lines of the crop to ``OVERVIEW.OUT`` (the ``OUTPUT`` phase)."""
         land = self.land
-        mz = land.plant.mzcer
+        ceres = land.plant.ceres
         if self.opview is not None and self.file is not None:
             control = land.control
             if land.yrdoy == land.yrplt and (control.multi > 1 or control.rnmode in "NQFY"):
@@ -273,14 +292,14 @@ class Reports:
                 overview.multirun(
                     self.header, control.run, control.yrsim, land.yrplt, land.weathr.wsta
                 )
-            if mz is not None:
-                mz.overview_day(land.yrdoy, self.header)
+            if ceres is not None:
+                ceres.overview_day(land.yrdoy, self.header)
             else:
                 # OPHARV passes vegetative stage as leaf number, and TOPWT in kg/ha.
                 crgro = land.plant.crgro
                 s = crgro.state
                 self.opview.output(
-                    land.yrdoy, s.yrplt, s.yrsim, crgro.plantstres, s.stgdoy, s.topwt * 10.0,
+                    land.yrdoy, s.yrplt, s.yrsim, crgro.plantstres, s.stgdoy, single(s.topwt * 10.0),
                     s.xlai, s.vstage, s.wtncan, s.rstage, self.header,
                 )  # fmt: skip
 
@@ -306,7 +325,7 @@ class Reports:
         short = [line.rstrip() for line in overview.short_header(self.inputs, self.now)[:7]]
         result.header = "\n".join(["", *short, "  "]) + "\n"
         evaluation = plant.evaluation
-        mz = plant.mzcer
+        ceres = plant.ceres
         record = None
         if land.model != "CSCER" and evaluation is not None:
             record = evaluate_record(
@@ -325,7 +344,7 @@ class Reports:
             if land.wants("Evaluate.OUT"):
                 result.evaluate = record
                 self.evaluate_file = evaluate_text(record, self.experiment.description, self.now)
-        crop_model = mz or plant.crgro
+        crop_model = ceres or plant.crgro
         if crop_model is not None and land.wants("EnvSum.OUT"):
             env = crop_model.opstress.env
             result.env_summary = env_summary_record(
@@ -355,7 +374,7 @@ class Reports:
         """Return the text of ``OVERVIEW.OUT``."""
         land = self.land
         plant = land.plant
-        mz = plant.mzcer
+        ceres = plant.ceres
         crop = land.control.crop
         if self.opview is not None and self.file is not None:
             lines = self.file.lines
@@ -363,8 +382,8 @@ class Reports:
             if errcode > 0:
                 simulated = [""] + ["     -99"] * (len(simulated) - 1)
             lines.extend(self.opview.variables(evaluation.descrip, simulated, evaluation.measured))
-            lines.extend((mz or plant.crgro).opstress.lines)
-            yield_ = mz.state.yield_ if mz is not None else summary["HWAH"]
+            lines.extend((ceres or plant.crgro).opstress.lines)
+            yield_ = ceres.state.yield_ if ceres is not None else summary["HWAH"]
             lines.extend(self.opview.yield_lines(CROPD.get(crop, ""), nint(yield_), errcode))
             return "\n".join(lines) + "\n"
         if plant.cscer is not None:
@@ -389,6 +408,9 @@ class Reports:
                 written.add(name)
             else:
                 written.discard(name)
+        # OPNAMES lists the files that exist: those of the runs before of the session too.
+        written |= self.land.files_written
+        self.land.files_written = set(written)
         return written
 
 
@@ -408,17 +430,19 @@ def _population(planting: Any) -> float:
 def input_messages(land: Any) -> None:
     """Write the warnings of the input module about the experiment of a run.
 
-    They are those of ``IPPLNT`` (a missing row spacing), ``IPSIM`` (the photosynthesis
-    method, the mulch of a sequence) and ``IPRES`` (the incorporation of the residue
-    applications), in that order, dated as the input module dates them: before the run has a
-    date (zero). The soil routines of the input module (``IPSOIL``, ``IPSLIN``) write theirs
-    from `cropsimpy.soil.soildyn.read_soil`, and the weather ones from the weather module.
+    They are those of ``IPPLNT`` (a missing row spacing), ``IPSIM`` (a model that does not
+    simulate the crop, ``MODELN``; the photosynthesis method; the mulch of a sequence) and
+    ``IPRES`` (the incorporation of the residue applications), in that order, dated as the
+    input module dates them: before the run has a date (zero). The soil routines of the input
+    module (``IPSOIL``, ``IPSLIN``) write theirs from `cropsimpy.soil.soildyn.read_soil`, and
+    the weather ones from the weather module.
 
     Fortran source: ``InputModule/ipexp.for`` (``IPPLNT``), ``InputModule/IPSIM.for``,
-    ``InputModule/IPMAN.for`` (``IPRES``).
+    ``InputModule/PATH.for`` (``MODEL_NAME``) and ``InputModule/IPMAN.for`` (``IPRES``).
     """
     from cropsimpy.core.fortran import f_fmt
     from cropsimpy.core.messages import warning
+    from cropsimpy.crops.plant import crop_model
 
     experiment, trt, controls, *_ = land._inputs
     control = land.control
@@ -437,6 +461,9 @@ def input_messages(land: Any) -> None:
                     f"Value set to {f_fmt(rowspc, 8, 1)} cm",
                 ],
             )
+        # MODEL_NAME, which IPSIM calls for the model of the experiment and for the one asked
+        # for: a model that does not simulate the crop is discarded with a warning (MODELN).
+        crop_model(land.crop_code, controls.general.smodel, land.model_argument, warn=True)
         methods = controls.methods
         if _upper(methods.photo) == "L" and model not in ("CRGRO", "PRFRM"):
             warning(

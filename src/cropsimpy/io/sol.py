@@ -121,6 +121,11 @@ def _field(soil: Soil, name: str) -> str:
     return original if original.strip() == value else value
 
 
+def texture_field(soil: Soil) -> str:
+    """Return the five columns of the texture as IPSOIL reads them (SLTXS)."""
+    return _field(soil, "texture")
+
+
 def description_field(soil: Soil) -> str:
     """Return the description as OPHEAD and SOILDYN echo it."""
     return _field(soil, "description")
@@ -141,6 +146,7 @@ def _parse(block: list[str]) -> Soil:
         description=_text(head[37:87]) or "",
     )
     _remember_field(soil, "description", head[37:87])
+    _remember_field(soil, "texture", head[25:30])
     lines = iter(block[1:])
     if next(lines, "").startswith("@"):
         site = next((line for line in lines if not line.startswith("@")), "")

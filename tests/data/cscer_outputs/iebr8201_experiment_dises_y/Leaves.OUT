@@ -1,0 +1,86 @@
+$LEAF SIZES
+
+*RUN 1    :IEBR8201BA 1 Breda, Syria 19 CSCER048                             
+
+! LEAF NUMBER    9.1
+! LEAF NUMBER WHEN INCREASE FACTOR CHANGED   3.5
+! AREA OF LEAF WHEN FACTOR CHANGED   5.32
+
+@ LNUM AREAP AREA1 AREAT AREAS  T#PL  T#AL  WFLF  NFLF  AFLF  TFLF DAYSG
+     1   4.0   1.7   1.7   1.7   1.0   225   0.2   0.0   0.0   0.6  17.0
+     2   4.4   3.0   3.0   3.0   1.0   225   0.0   0.1   0.0   0.4  12.0
+     3   4.8   3.0   3.0   3.0   1.0   225   0.1   0.2   0.1   0.2  11.0
+     4   5.3   3.1   3.1   3.1   1.0   225   0.0   0.1   0.0   0.5  16.0
+     5   6.9   5.3   5.3   5.3   1.0   225   0.0   0.0   0.0   0.4  14.0
+     6   9.0   6.3   8.1   8.1   1.9   438   0.0   0.0   0.0   0.4  15.0
+     7  11.7   7.5  19.3  19.3   3.0   670   0.0   0.0   0.0   0.5  19.0
+     8  15.2  11.6  37.8  37.8   3.3   751   0.0   0.2   0.3   0.0   8.0
+     9  19.8   6.9  23.6  23.6   3.2   727   0.5   0.4   0.5   0.0   8.0
+    10  25.7   0.6   1.9   1.9   2.8   634   1.0   1.0   1.0   1.0   0.0
+  
+! LNUM  = Number of leaf on main axis
+! AREAP = Potential area of leaf (cm2)
+! AREA1 = Area of leaf on main axis (cm2)
+! AREAT = Area of leaves on all axes at leaf position (cm2) 
+! AREAS = Area of leaves senesced at leaf position (cm2)
+! T#PL  = Tiller number/plant at leaf position
+! T#AL  = Tiller number/area(m2) at leaf position
+! WFLF  = Water stress factor for leaf (0-1,0=0 stress)
+! NFLF  = N stress factor for leaf (0-1,0=0 stress)
+! AFLF  = Assimilate factor for leaf (0-1,0=0 no limitation)
+! TFLF  = Temperature factor for leaf (0-1,1=0 no limitation)
+! DAYSG = Number of days of growth   
+
+*RUN 2    :IEBR8201BA 2 Breda, Syria 19 CSCER048                             
+
+! LEAF NUMBER    9.1
+! LEAF NUMBER WHEN INCREASE FACTOR CHANGED   3.5
+! AREA OF LEAF WHEN FACTOR CHANGED   5.32
+
+@ LNUM AREAP AREA1 AREAT AREAS  T#PL  T#AL  WFLF  NFLF  AFLF  TFLF DAYSG
+     1   4.0   1.7   1.7   1.7   1.0   225   0.2   0.0   0.0   0.6  17.0
+     2   4.4   3.0   3.0   3.0   1.0   225   0.0   0.1   0.0   0.4  12.0
+     3   4.8   2.9   2.9   2.9   1.0   225   0.1   0.2   0.1   0.3  14.0
+     4   5.3   3.5   3.5   3.5   1.0   225   0.0   0.1   0.0   0.4  14.0
+     5   6.9   5.3   5.3   5.3   1.0   225   0.0   0.0   0.0   0.4  15.0
+     6   9.0   5.3   6.7   6.7   1.9   434   0.0   0.0   0.0   0.6  21.0
+     7  11.7   9.0  22.5  22.5   3.0   665   0.0   0.0   0.0   0.3  13.0
+     8  15.2  11.2  36.3  36.3   3.3   734   0.0   0.3   0.3   0.1   9.0
+     9  19.8   5.6  18.9  18.9   3.2   713   0.7   0.4   0.6   0.0   6.0
+    10  25.7   0.3   1.0   1.0   2.8   621   1.0   1.0   1.0   1.0   0.0
+
+*RUN 3    :IEBR8201BA 3 Breda, Syria 19 CSCER048                             
+
+! LEAF NUMBER    9.1
+! LEAF NUMBER WHEN INCREASE FACTOR CHANGED   3.5
+! AREA OF LEAF WHEN FACTOR CHANGED   5.32
+
+@ LNUM AREAP AREA1 AREAT AREAS  T#PL  T#AL  WFLF  NFLF  AFLF  TFLF DAYSG
+     1   4.0   1.5   1.5   1.5   1.0   225   0.3   0.0   0.0   0.6  17.0
+     2   4.4   3.0   3.0   3.0   1.0   225   0.0   0.1   0.0   0.4  12.0
+     3   4.8   2.8   2.8   2.8   1.0   225   0.2   0.2   0.1   0.2  11.0
+     4   5.3   3.1   3.1   3.1   1.0   225   0.0   0.1   0.0   0.5  16.0
+     5   6.9   5.3   5.3   5.3   1.0   225   0.0   0.0   0.0   0.4  14.0
+     6   9.0   6.3   8.2   8.2   2.0   439   0.0   0.0   0.0   0.4  15.0
+     7  11.7   7.5  19.3  19.3   3.0   670   0.0   0.0   0.0   0.5  19.0
+     8  15.2  13.8  45.0  45.0   3.4   761   0.0   0.1   0.3   0.0   8.0
+     9  19.8   7.9  26.8  26.8   3.3   737   0.5   0.2   0.4   0.0   8.0
+    10  25.7   0.5   1.9   1.9   2.9   644   1.0   1.0   1.0   1.0   0.0
+
+*RUN 4    :IEBR8201BA 4 Breda, Syria 19 CSCER048                             
+
+! LEAF NUMBER    9.1
+! LEAF NUMBER WHEN INCREASE FACTOR CHANGED   3.5
+! AREA OF LEAF WHEN FACTOR CHANGED   5.32
+
+@ LNUM AREAP AREA1 AREAT AREAS  T#PL  T#AL  WFLF  NFLF  AFLF  TFLF DAYSG
+     1   4.0   1.5   1.5   1.5   1.0   225   0.3   0.0   0.0   0.6  17.0
+     2   4.4   3.0   3.0   3.0   1.0   225   0.0   0.1   0.0   0.4  12.0
+     3   4.8   2.7   2.7   2.7   1.0   225   0.2   0.2   0.1   0.3  14.0
+     4   5.3   3.5   3.5   3.5   1.0   225   0.0   0.1   0.0   0.4  14.0
+     5   6.9   5.3   5.3   5.3   1.0   225   0.0   0.0   0.0   0.4  15.0
+     6   9.0   5.3   6.7   6.7   1.9   435   0.0   0.0   0.0   0.6  21.0
+     7  11.7   9.1  22.7  22.7   3.0   667   0.0   0.0   0.0   0.3  13.0
+     8  15.2  13.4  43.5  43.5   3.3   747   0.0   0.1   0.3   0.1   9.0
+     9  19.8   5.6  19.1  19.1   3.2   726   0.7   0.2   0.4   0.0   6.0
+    10  25.7   0.3   0.9   0.9   2.8   632   1.0   1.0   1.0   1.0   0.0

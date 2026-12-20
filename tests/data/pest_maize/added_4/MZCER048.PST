@@ -1,0 +1,51 @@
+*MAIZE PEST COEFFICIENTS: MZCER048 MODEL
+
+01 ALMD  Act. leaf mass dest. 1 LMD   1.00000000     0.0000    g/m2/day
+02 ALAD  Act. leaf area dest. 1 LAD   1.00000000     0.0000    g/m2/day
+03 PLMD  % leaf mass dest.    3 LMD   1.00000000     0.0000    %/day
+04 PLAD  % leaf area dest.    3 LAD   1.00000000     0.0000    %/day
+05 ASMD  Act. stem mass dest. 1 SMD   1.00000000     0.0000    g/m2/day
+06 PSMD  % Stem mass dest.    3 SMD   1.00000000     0.0000    %/day
+
+07 ARTD  Act. root mass dest. 1 RMD   1.00000000     0.0000    g/m2/day
+08 PRTD  % root mass dest.    3 RMD   1.00000000     0.0000    %/day
+
+09 ASDD  Act. seed mass dest. 1 SDM   1.00000000     0.0000    g/m2/day
+10 PSDD  % seed mass dest.    3 SDM   1.00000000     0.0000    %/day
+
+11 NWPD  #. plants dest.      1 WPDM  1.00000000     0.0000    #/m2/day
+12 PWPD  % plants dest.       3 PPLD  1.00000000     0.0000    %/day
+13 PASM  Assim. reduct.       3 ASM   1.00000000     0.0000    %/day
+14 A1PD  Abs. diseased area   1 PDLA  1.00000000     0.0000
+15 A1RV  Abs. root length vol 1 RLV   1.00000000     0.0000
+16 A1RF  Abs. root flux       1 RLF   1.00000000     0.0000
+17 A1VS  Abs. nodes           1 VSTG  1.00000000     0.0000
+18 A1AS  Abs. assimilate      1 ASM   1.00000000     0.0000
+19 A1WP  Abs. whole plants    1 WPD   1.00000000     0.0000
+20 A1WL  Abs. weed leaf area  1 WLA   1.00000000     0.0000
+21 A1ML  Abs. large seed mass 1 SDML  1.00000000     0.0000
+22 A1DL  Abs. large seed no.  1 SDNL  1.00000000     0.0000
+23 A1XM  Abs. mature shell ma 1 SHMM  1.00000000     0.0000
+24 B2LA  Obs.% leaf area      2 LAD   1.00000000     0.0000
+25 B2SM  Obs.% stem mass      2 SMD   1.00000000     0.0000
+26 C3RV  % root length vol.   3 RLV   1.00000000     0.0000
+27 C3RF  % root length flux   3 RLF   1.00000000     0.0000
+28 C3MM  % mature seed mass   3 SDMM  1.00000000     0.0000
+29 C3VS  % nodes              3 VSTG  1.00000000     0.0000
+30 C3WP  % whole plants       3 WPD   1.00000000     0.0000
+31 C3PN  % pods               3 PPDN  1.00000000     0.0000
+32 C3WL  % weed leaf area     3 WLA   1.00000000     0.0000
+33 C3PD  % diseased leaf area 3 PDLA  1.00000000     0.0000
+34 C3MW  Mowing               3 TOPWT 1.00000000     0.0000
+35 D4LM  Pref. leaf mass      4 LMD   1.00000000     0.0000
+36 D4LA  Pref. leaf area      4 LAD   0.01000000     0.0000
+37 D4CH  Pref. leaf stem root 4 LMD   2.00000000     0.0000
+                                SMD   1.00000000     0.0000
+                                RMD   0.50000000     0.0000
+38 D4VS  Pref. nodes seeds    4 VSTG  0.05000000     0.0000
+                                SDNL  1.00000000     0.0000
+                                SMD   1.00000000     0.0000
+39 C3DS  % small seed no.     3 SDNS  1.00000000     0.0000
+40 A1HS  Abs. small shell no. 1 SHNS  1.00000000     0.0000
+41 A1WM  Abs. plants only x2  1 WPDM  1.00000000     0.0000
+                                RMD   0.50000000     0.0000

@@ -66,6 +66,7 @@ COPY tests/data/soybean/CLMO8501/CLMO8501.SBX ./tests/data/soybean/CLMO8501/
 COPY tests/data/canola/NOTH1201/NOTH1201.CNX ./tests/data/canola/NOTH1201/
 # The catalog uses the exact genotype files distributed below.
 COPY tests/data/inputs/WHCER048.CUL tests/data/inputs/WHCER048.ECO \
+     tests/data/inputs/WHAPS048.CUL tests/data/inputs/WHAPS048.ECO \
      tests/data/inputs/BACER048.CUL tests/data/inputs/BACER048.ECO \
      tests/data/inputs/MZCER048.CUL tests/data/inputs/MZCER048.ECO \
      tests/data/inputs/SBGRO048.CUL tests/data/inputs/SBGRO048.ECO \
@@ -106,6 +107,7 @@ COPY tests/data/inputs/KSAS8101.WHX tests/data/inputs/KSAS8101.WTH tests/data/in
      tests/data/inputs/KSAS8101.WHA tests/data/inputs/KSAS8101.WHT \
      tests/data/inputs/SOIL.SOL \
      tests/data/inputs/WHCER048.CUL tests/data/inputs/WHCER048.ECO tests/data/inputs/WHCER048.SPE \
+     tests/data/inputs/WHAPS048.CUL tests/data/inputs/WHAPS048.ECO tests/data/inputs/WHAPS048.SPE \
      tests/data/inputs/IEBR8201.BAX tests/data/inputs/IEBR8201.BAA \
      tests/data/inputs/IEBR8201.WTH tests/data/inputs/IEBR8301.WTH \
      tests/data/inputs/IB.SOL \

@@ -9,6 +9,14 @@
       "description": "Run a treatment of a wheat experiment in Kansas, print its results and plot leaf area, biomass and grain."
     },
     {
+      "file": "wheat_nwheat.py",
+      "icon": "wheat",
+      "title": "Nitrogen response in APSIM-NWheat",
+      "crop": "wheat",
+      "topic": "basics",
+      "description": "Choose the WHAPS model and compare yield and nitrogen uptake across six rainfed and irrigated treatments in Kansas."
+    },
+    {
       "file": "barley_first_simulation.py",
       "icon": "wheat",
       "title": "First simulation: barley",

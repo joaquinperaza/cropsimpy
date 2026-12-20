@@ -11,7 +11,7 @@ def test_version_matches_pyproject():
     with pyproject.open("rb") as f:
         declared = tomllib.load(f)["project"]["version"]
 
-    assert cropsimpy.__version__ == declared == "0.0.5"
+    assert cropsimpy.__version__ == declared == "0.0.6"
 
 
 def test_phase_is_exported_from_the_package():
