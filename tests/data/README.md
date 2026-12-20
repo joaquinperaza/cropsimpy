@@ -889,6 +889,12 @@ for each format. Keep the original reports from A and all nine CSV files from C.
 The CSV comparisons check every printed digit of the ASCE and dynamic
 Penman-Monteith estimates and their effects on the water and N balances.
 
+`mzixm_rotation.zip` contains the reference outputs for three IXIM seasons
+and a four-phase CENTURY sequence. Use the supplied batch files with the
+corrected ecotype from the IXIM input directory and the commands documented
+in `tests/test_mzixm_rotation.py`. Growth reads the numeric composition row.
+Harvest reads the separate, labelled PLIG coefficients for the residues.
+
 ## Maize (CERES-Maize, model `MZCER048`)
 
 The maize runs follow the three steps of wheat and barley, each with its own reference runs:
