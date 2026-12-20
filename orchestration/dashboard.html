@@ -450,8 +450,8 @@
         "docker_image": "dssat-csm-ref:4.8.6.4",
         "executable": "/opt/dssat/dscsm048"
       },
-      "updated_at": "2026-12-18T18:55:00-03:00",
-      "updated_by": "antigravity"
+      "updated_at": "2026-12-20T17:04:21+00:00",
+      "updated_by": "opus"
     },
     "models": {
       "astra": {
@@ -1448,6 +1448,75 @@
             "model": "owner",
             "event": "merged",
             "note": "Merged PR #11 into main (dfb134d)."
+          }
+        ]
+      },
+      {
+        "id": "crgro-csv-ozone-pest-parity",
+        "title": "CROPGRO CSV outputs, ETPHOT ozone, pod detachment year end and pest variants",
+        "kind": "crop_model",
+        "model_code": "CRGRO",
+        "crop_codes": [
+          "SB",
+          "PN",
+          "BR",
+          "CN",
+          "TM",
+          "GB"
+        ],
+        "status": "in_progress",
+        "priority": "P1",
+        "author_model": "opus",
+        "reviewer_model": "astra",
+        "branch": "claude/cropgro-plagas",
+        "pr_number": null,
+        "pr_url": null,
+        "plan_file": null,
+        "depends_on": [],
+        "overlaps_with": [],
+        "shared_files": [
+          "src/cropsimpy/core/outputs.py",
+          "src/cropsimpy/core/simulation.py",
+          "src/cropsimpy/io/csvout.py",
+          "src/cropsimpy/spam/etphot.py",
+          "src/cropsimpy/soil/organic.py",
+          "src/cropsimpy/crops/pest.py"
+        ],
+        "summary": "Finish what CROPGRO still refused: its comma-separated files (plantgro, plantn, plantc, etphot with FMOPT = C), ETPHOT's ozone factor (DISES = O with PHOTO = L), PODDET's stop at the year end, the pest files of every CROPGRO crop, and option variants for ozone, pests with phosphorus and pod detachment, all compared with DSSAT-CSM 4.8.6.4.",
+        "scope_checklist": {
+          "fortran_routines_complete": false,
+          "all_treatments_and_options": false,
+          "all_outputs_and_variables": false,
+          "nutrients_roots_emissions": false,
+          "pests_and_diseases": false,
+          "run_modes_and_sessions": false,
+          "native_and_portable_parity": false,
+          "stock_crash_regressions": false,
+          "no_loosened_tolerances": true,
+          "docs_ide_cropy_checked": false,
+          "plan_file_removed": false
+        },
+        "validation": {
+          "ssh_host": "jperaza@192.168.0.174",
+          "docker_image": "dssat-csm-ref:4.8.6.4",
+          "treatments_verified": "Not started",
+          "fields_checked": "Not started",
+          "last_validated_at": null,
+          "notes": "Proposed complete-scope task."
+        },
+        "reviews": [],
+        "activity": [
+          {
+            "at": "2026-12-20T17:04:21+00:00",
+            "model": "opus",
+            "event": "proposed",
+            "note": "Proposed full-scope task: CROPGRO CSV outputs, ETPHOT ozone, pod detachment year end and pest variants"
+          },
+          {
+            "at": "2026-12-20T17:04:21+00:00",
+            "model": "opus",
+            "event": "claimed",
+            "note": "Branch of Fable's earlier CROPGRO work, brought up to date with main by Opus"
           }
         ]
       }

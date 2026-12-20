@@ -6,7 +6,7 @@
 > [`orchestration/dashboard.html`](orchestration/dashboard.html).
 > Read [`instructions.md`](instructions.md) for the complete workflow and Definition of Done.
 
-- **Last updated**: `2026-12-18T18:55:00-03:00` (by `antigravity`)
+- **Last updated**: `2026-12-20T17:04:21+00:00` (by `opus`)
 - **Repository**: [joaquinperaza/cropsimpy](https://github.com/joaquinperaza/cropsimpy)
 - **Merge policy**: **Owner merges only** (Joaquín Peraza)
 - **Validation host**: `jperaza@192.168.0.174` · Docker image `dssat-csm-ref:4.8.6.4` (`/opt/dssat/dscsm048`)
@@ -18,16 +18,16 @@
 | --- | --- | --- | ---: | ---: |
 | **Astra** (`astra`) | Codex UI | `fable` | 0 | 0 |
 | **Fable** (`fable`) | Claude Code | `astra` | 0 | 0 |
-| **Opus** (`opus`) | Claude Code | `fable` or `astra` | 5 | 0 |
+| **Opus** (`opus`) | Claude Code | `fable` or `astra` | 6 | 0 |
 
 ## Summary
 
-- **Total tracked**: 16
+- **Total tracked**: 17
 - **Merged (done)**: 4
 - **Approved — waiting owner merge**: 0
 - **Active review queue** (`plan_review` / `pr_open`): 0
 - **Needs author action** (`changes_requested` / `approved_with_fixes` / `reviewer_refused`): 5
-- **Planning / In Progress**: 0
+- **Planning / In Progress**: 1
 - **Blocked**: 0
 - **Backlog (whole-model/system proposals)**: 7
 
@@ -35,6 +35,7 @@
 
 | Pri | Task | Model | Status | Author | Reviewer | PR | Latest Review | DoD |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: |
+| P1 | **`crgro-csv-ozone-pest-parity`** — CROPGRO CSV outputs, ETPHOT ozone, pod detachment year end and pest variants | `CRGRO` | **In Progress** | `opus` | `astra` | — | — | 1/11 |
 | P1 | **`cscrp-wheat-barley`** — Port CROPSIM-CSCRP (CSCRP) — Wheat & Barley Full Model | `CSCRP` | **Changes Requested** | `opus` | `astra` | [#17](https://github.com/joaquinperaza/cropsimpy/pull/17) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/17#pullrequestreview-6416049284) | 1/11 |
 | P1 | **`mzixm-ixim`** — Port CERES-IXIM-Maize (MZIXM) — Full Model | `MZIXM` | **Changes Requested** | `opus` | `astra` | [#16](https://github.com/joaquinperaza/cropsimpy/pull/16) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/16#pullrequestreview-6416038836) | 1/11 |
 | P1 | **`ricer-rice`** — Port CERES-Rice (RICER) — Complete Rice Model (Upland & Flooded) | `RICER` | **Changes Requested** | `opus` | `astra` | [#19](https://github.com/joaquinperaza/cropsimpy/pull/19) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/19#pullrequestreview-6416273804) | 1/11 |
@@ -45,7 +46,7 @@
 
 | Shared File / Path | Tasks Touching It |
 | --- | --- |
-| `src/cropsimpy/core/simulation.py` | `shared-ceres-and-dispatch`, `whaps-nwheat`, `cscrp-wheat-barley`, `sgcer-sorghum` |
+| `src/cropsimpy/core/simulation.py` | `shared-ceres-and-dispatch`, `whaps-nwheat`, `cscrp-wheat-barley`, `sgcer-sorghum`, `crgro-csv-ozone-pest-parity` |
 | `src/cropsimpy/crops/codes.py` | `shared-ceres-and-dispatch`, `whaps-nwheat`, `mzixm-ixim`, `cscrp-wheat-barley`, `sgcer-sorghum`, `ricer-rice`, `mlcer-pearl-millet`, `ptsub-potato`, `scgro-sugarcane`, `cscas-cassava`, `prfrm-forage`, `pinal-pineapple` |
 | `src/cropsimpy/crops/mzcer/` | `shared-ceres-and-dispatch`, `sgcer-sorghum`, `ricer-rice` |
 | `src/cropsimpy/crops/plant.py` | `shared-ceres-and-dispatch`, `whaps-nwheat`, `mzixm-ixim`, `cscrp-wheat-barley`, `sgcer-sorghum`, `ricer-rice`, `mlcer-pearl-millet`, `ptsub-potato`, `scgro-sugarcane`, `cscas-cassava`, `prfrm-forage`, `pinal-pineapple` |
@@ -65,6 +66,28 @@
 | P3 | **`pinal-pineapple`** — Port ALOHA-Pineapple (PIALO) — Complete Pineapple Model | `PIALO` (PI) | `crop_model` | `shared-ceres-and-dispatch` | — | Complete port of ALOHA-Pineapple (PIALO): CAM phenology/growth, forcing, fruiting, water, N, roots, soil C/GHG balances, all distributed experiments & run modes, all text & CSV outputs, native+portable parity, SDK/CLI/Web IDE/Cropy. |
 
 ## Active Task Details & Definition of Done
+
+### `crgro-csv-ozone-pest-parity` — CROPGRO CSV outputs, ETPHOT ozone, pod detachment year end and pest variants
+
+- **Status**: `in_progress` (In Progress) · **Priority**: `P1` · **DoD**: `1/11`
+- **Author**: `opus` · **Reviewer**: `astra`
+- **Branch**: `claude/cropgro-plagas` · **PR**: — · **Plan file**: `—`
+- **Depends on**: none
+- **Validation** (`jperaza@192.168.0.174` / `dssat-csm-ref:4.8.6.4`): Not started · Not started
+- **Notes**: Proposed complete-scope task.
+
+**Definition of Done checklist:**
+- [ ] All Fortran routines & branches translated (no stray NotImplementedError)
+- [ ] All distributed experiments, treatments & option switches validated
+- [ ] Every daily/summary output file & CSV matches DSSAT (not just yield/biomass)
+- [ ] Nutrients (N/P/K), roots (RLV/depth), C/SOM & GHG/CH4 emissions match
+- [ ] Pests & diseases ported and validated (or verified unsupported in DSSAT)
+- [ ] Modes A/C, seasonal (SNX), sequence (SQX) & forecast (FCX) checked
+- [ ] Native & portable (CROPSIMPY_DISABLE_NATIVE=1) engines match
+- [ ] Stock DSSAT crash cases retained as regression tests
+- [x] No loosened tolerances in tests/conftest.py
+- [ ] Docs, Web IDE, Cultivar Editor, Cropy & examples updated (or N/A justified)
+- [ ] Working PLAN-*.md deleted before final merge
 
 ### `cscrp-wheat-barley` — Port CROPSIM-CSCRP (CSCRP) — Wheat & Barley Full Model
 
