@@ -9,7 +9,7 @@ from conftest import DATA, INPUTS, arguments, read_summary
 from cropsimpy.core.fortran import nint
 from cropsimpy.core.outputs import dssat_outputs
 from cropsimpy.core.session import Session
-from cropsimpy.core.simulation import simulate
+from cropsimpy.core.simulation import Land, simulate
 from cropsimpy.io.csvout import write_csv
 from cropsimpy.io.observed import read_observed
 from cropsimpy.io.out import read_balance_report, read_out_text
@@ -450,3 +450,24 @@ def test_method_variants(diagnostics, filex, variant):
         assert int(reference.pop("TRNO")) == run
         compare("Summary.OUT", result.summary.values, reference, run, None)
         compare("Plantsum.OUT", result.plant_sum, plants[run - 1], run, None)
+
+
+def test_wbal_sees_previous_evaporation_but_first_rate_starts_at_zero(monkeypatch):
+    """KSAS8101 mode A. WBAL precedes the MULCH_EVAP reset in LAND.for."""
+    initialized = []
+    seasinit = Land._seasinit
+
+    def capture(land, result):
+        seasinit(land, result)
+        initial = result.soil_water_balance["daily"][0]
+        assert initial["DAS"] == 0
+        initialized.append((f"{initial['MEVAP']:.2f}", land.mulch.mulchevap))
+
+    monkeypatch.setattr(Land, "_seasinit", capture)
+    session = Session("A", outputs=["SoilWatBal.OUT"])
+    for run in (1, 2):
+        kw = inputs("KSAS8101.WHX", run)
+        exp = kw["experiment"]
+        exp.simulation_control(exp.treatment(run).sm).outputs.vbose = "A"
+        session.run(**kw, model="CSCRP048")
+    assert initialized == [("0.00", 0.0), ("0.01", 0.0)]
