@@ -39,7 +39,9 @@ CROPGRO runs all [189 soybean treatments](https://github.com/joaquinperaza/crops
   seasonal summaries, the full `OVERVIEW.OUT`, soil balances, greenhouse gas emissions
   and all eight CSV files produced by those experiments. Enabling diseases with
   `DISES = Y` or `R` stops the stock model in
-  `CSDISEASE.for` before the first crop day. The Python model reports this failure.
+  `CSDISEASE.for` before the first crop day. With 20 soil layers, the reference
+  can stop when root N concentration exceeds its maximum and CROPSIM reads
+  layer 21. Python reports both errors at the same point as DSSAT.
 - **Sorghum** (`SGCER`) simulates growth, water, nitrogen, phosphorus and pest damage.
   The IDE compares the timing of two urea applications at Patancheru.
 - **Rice** (`RICER`) includes direct seeding, transplanting, floodwater and nitrogen uptake.

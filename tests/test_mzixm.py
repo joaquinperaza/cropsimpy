@@ -18,6 +18,7 @@ from test_mzcer_potential import CASES as POTENTIAL
 from test_mzcer_water import CASES as WATER
 from test_options_pet import emsc, ufga
 
+from cropsimpy.core.fortran import nint
 from cropsimpy.core.outputs import default_outputs
 from cropsimpy.core.session import Session
 from cropsimpy.core.simulation import simulate
@@ -78,6 +79,30 @@ def test_ghana_phosphorus_stops_in_ipsim_before_genotype(treatment, tmp_path):
     kw = arguments(DATA / c.folder / c.filex, treatment, weather, c.soil_file, "MZCER048")
     with pytest.raises(ValueError, match="phosphorus model .* not enabled .*MZIXM"):
         simulate(**kw, model="MZIXM")
+
+
+@pytest.mark.parametrize(
+    "depth, edat, adat, mdat, crst, cwam, hwam",
+    [(17, 1982073, 1982139, 1982190, 1, 7294, 965), (18, -99, -99, 1982073, 12, 0, 0)],
+)
+def test_ixim_emergence_depth_limit(depth, edat, adat, mdat, crst, cwam, hwam):
+    # DSSAT-CSM 4.8.6.4: dscsm048 MZIXM048 C UFGA8201.MZX 1 with CORRECTED
+    # and only PLDP changed. P9 = 45 + 6 * PLDP crosses DGET (150 degree-days).
+    args = inputs("UFGA8201", 1)
+    args["experiment"].planting(1).pldp = depth
+    result = simulate(**args, outputs=default_outputs() | {"WARNING.OUT"})
+    summary = result.summary
+    assert tuple(summary[k] for k in ("EDAT", "ADAT", "MDAT", "HDAT", "CRST")) == (
+        edat,
+        adat,
+        mdat,
+        mdat,
+        crst,
+    )
+    assert (nint(summary["CWAM"]), nint(summary["HWAM"])) == (cwam, hwam)
+    warnings = [(m.yrdoy, m.text.strip()) for m in result.messages if m.errkey == "MZPHEN"]
+    expected = [(1982073, "No emergence. Seed ran out of metabolite.")] if depth == 18 else []
+    assert warnings == expected
 
 
 def test_the_correction_preserves_the_coefficients():

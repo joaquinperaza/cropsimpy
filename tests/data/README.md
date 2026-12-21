@@ -3899,8 +3899,20 @@ OUTPUTS records), each as the only change to the distributed FileX.
   digits of Fortran G0 fields.
 
 CRP_Integrate.for:456-465 uses L after looping from 1 through NLAYR. At
-that point L is NLAYR + 1 and SENWALG(L) is the zero beyond the active
-layers. Subtracting the deepest active layer instead first changed
+that point L is NLAYR + 1. With fewer than 20 layers, SENWALG(L) is the
+zero beyond the active layers. Subtracting the deepest active layer first changed
 ROOTNEXCESS on 1982-131 (KSAS8101, treatment 3) and 1983-098 (IEBR8201,
 treatment 1), and later changed N uptake, the inorganic N balance and
 the gas fluxes. The CSV regressions exercise both cases at full precision.
+
+The layer boundary fixture (`cscrp/layer-limit.zip`) uses the same Docker
+image, mode A, KSAS8101.WHX and VBOSE=A. Split IBWH980018 at 5, 15, 20,
+25 cm, then every 10 cm from 30 to 180 cm. Keep every property of the
+original horizons, with the original seven IC depths. For the 19-layer
+control omit only the boundary at 25 cm. All six treatments complete.
+The 20-layer run stops on 1981-291 in treatment 1, when RANC exceeds
+RNCX and CRP_Integrate.for:465 tries to read SENWALG(21) from an array
+declared 0:20. The archive retains the 19-layer Summary.OUT, all 13
+daily tables checked before the failure, and the first two stderr lines.
+OPSUM.for:1389-1390 applies NINT to OCTAM and OCAM. The 19-layer control
+includes the OCAM tie at 79302.5 kg/ha in treatment 6.

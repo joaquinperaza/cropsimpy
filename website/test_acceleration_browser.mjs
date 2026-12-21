@@ -41,12 +41,25 @@ def record(crop, simulation):
     encoded = json.dumps(data, default=str, sort_keys=True).encode()
     print("RESULT", crop, simulation.trtnum, hashlib.sha256(encoded).hexdigest())
 `;
-for (const file of ["maize_first_simulation", "soybean_first_simulation", "canola_nitrogen_response"]) {
-  code += "\n" + await readFile(join(ide, "examples", file + ".py"), "utf8") + "\n";
-  code += file.startsWith("canola")
-    ? 'for r in results: record("canola", r)\n'
-    : `record("${file.split("_")[0]}", result)\n`;
+const examples = [
+  ["maize_first_simulation", 'record("MZCER", result)', 1],
+  ["soybean_first_simulation", 'record("soybean", result)', 1],
+  ["canola_nitrogen_response", 'for r in results: record("canola", r)', 4],
+  ["wheat_nwheat", 'for r in runs: record("WHAPS", r)', 6],
+  ["maize_ixim", 'record("MZIXM", result)', 1],
+  ["wheat_cropsim", 'record("CSCRPWH", cropsim)\nrecord("CSCERWH", ceres)', 2],
+  ["barley_cropsim", 'record("CSCRPBA", result)', 1],
+  ["rice_nitrogen", 'for r in results: record("RICER", r)', 6],
+  ["sorghum_nitrogen", 'for r in results: record("SGCER", r)', 3],
+];
+for (const [file, check] of examples) {
+  const source = await readFile(join(ide, "examples", file + ".py"), "utf8");
+  // Keep variables local to each example so a missing result cannot use a previous run.
+  // Static imports let Pyodide discover plotting and table dependencies.
+  const body = (source + "\n" + check).split("\n").map((line) => "    " + line).join("\n");
+  code += "\ndef " + file + "():\n" + body + "\n" + file + "()\n";
 }
+const treatmentCount = examples.reduce((total, [, , count]) => total + count, 0);
 
 async function simulate(browser, mode) {
   const context = await browser.newContext({ serviceWorkers: "block" });
@@ -89,9 +102,9 @@ async function simulate(browser, mode) {
   });
   try {
     await page.goto(`${origin}/ide/#name=check_${mode}&code=${Buffer.from(code).toString("base64url")}`);
-    await page.locator(".console-ok, .console-error").first().waitFor({ state: "attached", timeout: 120000 });
+    await page.locator(".console-ok, .console-error").first().waitFor({ state: "attached", timeout: 300000 });
     const text = await page.locator("#console").textContent();
-    assert.match(text, /✓ Finished.*3 figures/);
+    assert.match(text, new RegExp(`✓ Finished.*${examples.length} figures`));
     assert.ok(text.includes("Acceleration " + (mode === "native" ? "True" : "False")));
     assert.deepEqual(errors, []);
     if (mode === "native") {
@@ -104,7 +117,7 @@ async function simulate(browser, mode) {
       assert.ok(warnings.some((message) => message.includes("Using Python")));
     }
     const records = text.match(/RESULT \w+ \d+ [a-f0-9]{64}/g) ?? [];
-    assert.equal(records.length, 6, text);
+    assert.equal(records.length, treatmentCount, text);
     return records;
   } finally {
     await context.close();
@@ -118,7 +131,7 @@ try {
   console.log("PASS", wasmWheel, ...reference);
   for (const mode of ["portable", "missing", "broken"]) {
     assert.deepEqual(await simulate(browser, mode), reference, mode);
-    console.log(`PASS ${mode} matches all 6 treatments in the accelerated Web IDE`);
+    console.log(`PASS ${mode} matches all ${treatmentCount} treatments in the accelerated Web IDE`);
   }
 } finally {
   await browser.close();
