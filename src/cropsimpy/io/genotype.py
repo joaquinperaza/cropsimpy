@@ -6,6 +6,10 @@ each with its own header line. That of the CERES models (MZCER) is a series of s
 (``*PHOTOSYNTHESIS PARAMETERS``), each with one coefficient per line: its name and its value
 or values. In CROPGRO, fixed-width rows within each section supply the coefficients.
 
+The cultivar and ecotype tables of CROPGRO, and of the models whose layout
+`cropsimpy.io.genotype_table` declares (CERES-Sorghum, CERES-Rice, NWheat, IXIM), are decoded
+by column position, as their Fortran ``READ`` does; the others by the codes of their header.
+
 The files may have an ``!*EVAPOTRANSPIRATION`` section:
 three lines of two numbers each, which ``PLANT`` reads for the soil-plant-atmosphere module.
 
@@ -325,6 +329,7 @@ def _read_spe_cropsim(lines: list[str]) -> Species:
     name = ""
     coefficients: dict[str, list[float]] = {}
     current: dict[str, list[float]] = {}
+    selectors: dict[str, list[str]] = {}
     for line in lines:
         if line.startswith("*"):
             name = line[1:].split(":", 1)[-1].strip()
@@ -334,13 +339,21 @@ def _read_spe_cropsim(lines: list[str]) -> Species:
                 coefficients.setdefault(code, values)
         elif _is_data(line):
             tokens = _without_comment(line).split()
+            # CROPSIM mixes numbers and strings in its stage and response tables.
+            if current.keys() & {"PSTYP", "SSTYP", "PPSEN"}:
+                for (code, values), token in zip(current.items(), tokens):
+                    if code in {"PSTYP", "SSTYP", "PSNAME", "SSNAME", "PSABV", "SSABV", "PPSEN"}:
+                        selectors.setdefault(code, []).append(token)
+                    else:
+                        values.append(float(token))
+                continue
             numbers = _numbers(tokens)
             if len(numbers) < len(tokens) or len(numbers) > len(current):
                 current = {}  # Not a row of the table above: free text, or another layout.
                 continue
             for values, value in zip(current.values(), numbers):
                 values.append(value)
-    return Species(name=name, coefficients=coefficients)
+    return Species(name=name, coefficients=coefficients, selectors=selectors)
 
 
 def _read_spe_ceres(lines: list[str]) -> Species:
@@ -348,8 +361,14 @@ def _read_spe_ceres(lines: list[str]) -> Species:
     name = ""
     coefficients: dict[str, list[float]] = {}
     first = True
+    # SLigCeres.for uses FIND('*PLANT') once, then reads (2X,A6,F8.0) up to
+    # the next section. Each successful positive assignment replaces the last.
+    lignin = {"PLIGLF", "PLIGST", "PLIGRT", "PLIGSH", "PLIGSD"}
+    composition = found = False
     for line in lines:
         if line.startswith("*"):
+            composition = not found and line.startswith("*PLANT")
+            found = found or composition
             if first:
                 name = line[1:].split(":", 1)[-1].strip()
                 first = False
@@ -357,7 +376,15 @@ def _read_spe_ceres(lines: list[str]) -> Species:
             tokens = _without_comment(line).split()
             if not tokens or _numbers(tokens[:1]):
                 continue  # A line without a name: a table of the phosphorus section.
-            coefficients.setdefault(tokens[0], _numbers(tokens[1:]))
+            if composition and line[2:8] in lignin:
+                try:
+                    value = _real(line[8:16], 0)
+                except ValueError:
+                    continue
+                if value > 0.0:
+                    coefficients[line[2:8]] = [value]
+            elif tokens[0] not in lignin:
+                coefficients.setdefault(tokens[0], _numbers(tokens[1:]))
     coefficients.update(_read_spe_phosphorus(lines))
     return Species(name=name, coefficients=coefficients)
 

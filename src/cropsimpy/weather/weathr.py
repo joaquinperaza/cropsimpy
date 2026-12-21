@@ -47,6 +47,7 @@ from math import asin, cos, exp, log, sin, sqrt, tan
 
 from cropsimpy.core.control import Control
 from cropsimpy.core.dates import from_yrdoy, incyd, to_yrdoy, yr_doy
+from cropsimpy.core.fortran import single
 from cropsimpy.core.messages import warning
 from cropsimpy.core.phases import Phase
 from cropsimpy.crops.codes import CRGRO_CROPS
@@ -889,7 +890,8 @@ class Weathr:
             yrend = self.wthmod.rate(v.yrdoy, v, self.fileww, control, real=self._real)
             if yrend > 0:
                 self.yrend = yrend
-        v.cpred += v.rain
+        # WEATHER % CPRED = WEATHER % CPRED + RAIN, a REAL sum (weather.csv shows its digits)
+        v.cpred = single(v.cpred + single(v.rain)) if self._real else v.cpred + v.rain
         self._derive(doy)
         return v
 

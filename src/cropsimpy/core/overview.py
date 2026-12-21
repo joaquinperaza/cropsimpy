@@ -686,6 +686,23 @@ def _opsoil(inputs: HeaderInputs) -> list[str]:
             f" THRESH :{f_fmt(c['THRSH'], 5, 1)}  SDPRO  :{f_fmt(c['SDPRO'], 5, 3)}"
             f"  SDLIP   :{f_fmt(c['SDLIP'], 5, 3)}"
         )
+    elif model == "CSCRP" and inputs.crop in ("WH", "BA"):
+        # OPHEAD.for:669-687, with GNOWT read from the G#WTS column of the cultivar.
+        for heading, precisions in [
+            (
+                "  VREQ VBASE  VEFF  PPS1  PPS2    P1    P2    P3    P4    P5    P6    P7    P8",
+                (1, 1, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1),
+            ),
+            (" GNOWT  GWTS SHWTS PHINT  LA1S  LAFV  LAFR", (1, 1, 2, 1, 2, 2, 2)),
+        ]:
+            lines.append(heading)
+            codes = heading.replace("GNOWT", "G#WTS").split()
+            lines.append(
+                "".join(
+                    f_fmt(c.get(code, -99.0), 6, digits)
+                    for code, digits in zip(codes, precisions, strict=True)
+                )
+            )
     elif model == "CSCER":
         lines.append("   P1V   P1D    P5    G1    G2    G3 PHINT")
         text = "".join(" " + f_fmt(c[code], 5, 1) for code in ("P1V", "P1D", "P5", "G1", "G2"))

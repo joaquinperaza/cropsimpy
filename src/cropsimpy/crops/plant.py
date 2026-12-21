@@ -23,9 +23,15 @@ the canopy, roots and senesced matter after integration. All three leave water u
 and give it their extinction coefficients and canopy height. ``PLANT`` passes the height on in
 the units of each model, centimetres for CSCER and metres for CERES-Maize and CROPGRO.
 
+`crop_model` chooses the model of a run as DSSAT-CSM's input module does: the model that the
+experiment names, then the one that the caller asks for, then the default model of the crop.
+DSSAT-CSM's whole table of models and crops, and the part of it that is ported, are in
+`cropsimpy.crops.codes`.
+
 Fortran source: ``Plant/plant.for`` (``PLANT``, ``READ_ASCE_KT``),
-``Plant/CERES-Wheat_Barley/CSCERES_Interface.for``, ``Plant/CERES-Maize/MZ_CERES.for`` and
-``Plant/CROPGRO/CROPGRO.for``.
+``Plant/CERES-Wheat_Barley/CSCERES_Interface.for``, ``Plant/CERES-Maize/MZ_CERES.for``,
+``Plant/CROPGRO/CROPGRO.for``, and for the choice of the model ``InputModule/IPSIM.for``
+and ``InputModule/PATH.for`` (``MODEL_NAME``, ``ValidModel``).
 """
 
 from dataclasses import dataclass, field
@@ -35,8 +41,9 @@ from cropsimpy.core.control import Control
 from cropsimpy.core.dates import to_yrdoy
 from cropsimpy.core.fortran import NL, as_written, single
 from cropsimpy.core.messages import warning
-from cropsimpy.crops import cscer, mzcer
-from cropsimpy.crops.codes import CRGRO_CROPS, FORAGE_DEFAULT_CROPS
+from cropsimpy.crops import cscer, cscrp, mzcer
+from cropsimpy.crops.ceres.lignin import SenLig
+from cropsimpy.crops.codes import DSSAT_DEFAULT_MODELS, DSSAT_MODEL_CROPS, PORTED_MODEL_CROPS
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
 from cropsimpy.crops.plantp import OpPlantP, RootSoilVol
 from cropsimpy.crops.summary import Summary
@@ -52,37 +59,92 @@ from cropsimpy.management.experiment import (
 from cropsimpy.soil.soildyn import SoilProp
 from cropsimpy.weather.weathr import WeatherVars
 
-# The crop model that simulates each crop when the experiment does not name one.
-DEFAULT_MODELS = {
-    "WH": "CSCER",
-    "BA": "CSCER",
-    "MZ": "MZCER",
-    **{crop: "CRGRO" for crop in CRGRO_CROPS if crop not in FORAGE_DEFAULT_CROPS},
-    **{crop: "PRFRM" for crop in FORAGE_DEFAULT_CROPS},
-}
-# Crops that each model simulates.
-MODEL_CROPS = {"CSCER": ("WH", "BA"), "MZCER": ("MZ",), "CRGRO": CRGRO_CROPS}
 
+def _model_argument(name: str | None) -> str:
+    """Return a model name as ``MODEL_NAME`` takes it: in capitals, with its version.
 
-def crop_model(crop_code: str, smodel: str | None) -> str:
-    """Return the crop model (its five-letter code) for a crop.
-
-    ``smodel`` is the model that the simulation controls of the experiment name, if any.
+    A name without three digits after its five letters gets the version of the program
+    (``MZCER`` and ``mzcer`` are ``MZCER048``). A blank name is the empty string.
     """
-    if crop_code == "FA":
-        # A fallow goes with the CROPGRO model, which does nothing for it (IPSIM).
+    name = (name or "")[:8].rstrip().upper()
+    if not name:
+        return ""
+    version = name[5:8]
+    if len(version) != 3 or not version.isdigit():
+        version = "048"
+    return f"{name[:5]:5s}{version}"
+
+
+def crop_model(
+    crop_code: str, smodel: str | None = None, model: str | None = None, *, warn: bool = False
+) -> str:
+    """Return the crop model (its five-letter code) that simulates a crop in a run.
+
+    ``smodel`` is the model that the simulation controls of the experiment name (``SMODEL``),
+    and ``model`` the one that the caller asks for, which is the model on DSSAT-CSM's command
+    line (``dscsm048 MZIXM048 A UFGA8201.MZX``). As ``IPSIM``, the model of the experiment
+    comes first; the caller's counts when the experiment names none or one that does not
+    simulate the crop; and the crop's default of ``DSSATPRO`` when neither is valid
+    (`cropsimpy.crops.codes.DSSAT_DEFAULT_MODELS`).
+
+    A model that does not simulate the crop (``SMODEL = MZCER`` for sorghum, by
+    `cropsimpy.crops.codes.DSSAT_MODEL_CROPS`) does not stop DSSAT-CSM: it writes the warning
+    ``MODELN`` and goes on to the next choice. With ``warn`` the warnings go to the messages
+    of the run, as DSSAT writes them (``MODEL_NAME``), one for each name that it discards.
+
+    A valid choice that cropsimpy has not ported yet is ``NotImplementedError``: a run never
+    takes another model than the one DSSAT-CSM would run
+    (`cropsimpy.crops.codes.PORTED_MODEL_CROPS`).
+
+    Examples:
+        >>> crop_model("MZ")
+        'MZCER'
+        >>> crop_model("WH", "MZCER048")  # MODELN: wheat is not a crop of CERES-Maize
+        'CSCER'
+        >>> crop_model("SB", None, "CRGRO048")
+        'CRGRO'
+        >>> crop_model("FA", "MZCER048")  # MODELN: a fallow goes with CROPGRO
+        'CRGRO'
+    """
+    # A fallow goes with the CROPGRO model, which does nothing for it: SIMULATION.CDE gives it
+    # no other, and IPSIM puts CRGRO in the place of the model of the command line.
+    fallow = crop_code == "FA"
+    chosen = None
+    for name in (_model_argument(smodel), "CRGRO048" if fallow else _model_argument(model)):
+        if not name:
+            continue  # MODEL_NAME: no model given, no warning
+        valid = name[:5] == "CRGRO" if fallow else crop_code in DSSAT_MODEL_CROPS.get(name[:5], ())
+        if valid:  # ValidModel
+            if name[5:] != "048":
+                raise NotImplementedError(
+                    f"Model {name} requires version {name[5:]} genotype files. "
+                    "This implementation supports DSSAT 048 only."
+                )
+            chosen = name[:5]
+            break
+        if warn:
+            warning(
+                "MODELN",
+                [
+                    "Invalid model specified.",
+                    f"Crop: {crop_code[:2]:2s}; Model: {name:8s}",
+                    "Use default model from DSSATPRO.",
+                ],
+            )
+    if fallow:
         return "CRGRO"
-    if smodel and smodel.strip():
-        model = smodel.strip().upper()[:5]
-    else:
-        model = DEFAULT_MODELS.get(crop_code)
-        if model is None:
-            raise NotImplementedError(f"crop {crop_code!r} is not simulated yet")
-    if model not in MODEL_CROPS:
-        raise NotImplementedError(f"crop model {model!r} is not ported yet")
-    if crop_code not in MODEL_CROPS[model]:
-        raise NotImplementedError(f"crop model {model} does not simulate crop {crop_code!r}")
-    return model
+    if chosen is None:
+        chosen = DSSAT_DEFAULT_MODELS.get(crop_code)
+        if chosen is None:
+            # DSSAT-CSM stops: "Code not found in DSSATPRO file."
+            raise NotImplementedError(f"crop {crop_code!r} is not a crop of DSSAT-CSM")
+    if crop_code not in PORTED_MODEL_CROPS.get(chosen, ()):
+        if chosen in PORTED_MODEL_CROPS:
+            raise NotImplementedError(
+                f"crop {crop_code!r} is not ported yet to the crop model {chosen}"
+            )
+        raise NotImplementedError(f"crop model {chosen!r} is not ported yet (crop {crop_code!r})")
+    return chosen
 
 
 @dataclass
@@ -140,6 +202,9 @@ class PlantSetup:
     rnmode: str = "B"  # Run mode (RNMODE)
     yrdif: int = 0  # Years between the experiment and a run of a sequence (YRDIF)
     experiment_dir: Path | None = None  # Run directory for local pest coefficients (IPEXP)
+    # What SenLig_Ceres keeps between the runs of a session (the CERES models); a new one if
+    # not given
+    senlig: SenLig | None = None
 
 
 @dataclass
@@ -285,7 +350,7 @@ class Plant:
         self.evaluate_inputs: dict = {}
         self.evaluation = None
 
-        self.cscer: cscer.Cscer | None = None
+        self.cscer: cscer.Cscer | cscrp.Cscrp | None = None
         self.mzcer: mzcer.Mzcer | None = None
         self.crgro = None
         self.fallow = setup.crop_code == "FA"  # No crop: the crop model is never called
@@ -293,7 +358,7 @@ class Plant:
             return
         if planting is None or setup.cultivar is None:
             raise ValueError("a crop needs a planting level and a cultivar")
-        if self.model == "CSCER":
+        if self.model in ("CSCER", "CSCRP"):
             harvest = setup.harvest
             fertilizer = setup.fertilizer
             automatic = setup.automatic_planting
@@ -315,7 +380,19 @@ class Plant:
                 hbpc = _or_missing(first.hbpc)
             else:
                 hdate = -99
-            self.cscer = cscer.Cscer(
+            factory = cscer.Cscer
+            extra = {}
+            if self.model == "CSCRP":
+                factory = cscrp.Cscrp
+                extra = {
+                    "ppoe": _or_missing(planting.ppoe),
+                    "plme": planting.plme,
+                    "plph": _or_missing(planting.plph),
+                    "sprl": _or_missing(planting.sprl),
+                    "photo": setup.mepho,
+                    "albedo": soilprop.msalb,
+                }
+            self.cscer = factory(
                 cscer.Inputs(
                     crop=setup.crop_code,
                     cultivar=setup.cultivar,
@@ -373,6 +450,7 @@ class Plant:
                     edate=to_yrdoy(planting.edate) if planting.edate else -99,
                 ),
                 self._cscer_layers(),
+                **extra,
             )
         elif self.model == "MZCER":
             self.mzcer = mzcer.Mzcer(
@@ -402,6 +480,8 @@ class Plant:
                     multi=setup.multi,
                     rnmode=setup.rnmode,
                     yrdif=setup.yrdif,
+                    model=self.model,
+                    senlig=setup.senlig,
                 ),
                 self._mzcer_layers(),
             )
@@ -414,6 +494,17 @@ class Plant:
                 self.fracrts = self.rootsoilvol.fracrts
         else:
             raise NotImplementedError(f"crop model {self.model!r} is not ported yet")
+
+    @property
+    def ceres(self) -> mzcer.Mzcer | None:
+        """The CERES model of the run, or ``None`` if the crop runs on another model.
+
+        The CERES models that DSSAT-CSM drives like CERES-Maize (``MZ_CERES``, ``SG_CERES``,
+        ``ML_CERES``, ``RICE``) show the driver the same things: ``state``, ``pest``,
+        ``opstress``, ``opview``, ``evaluation`` and the methods ``report``, ``overview_day``,
+        ``output`` and ``summary``. Today CERES-Maize is the only one.
+        """
+        return self.mzcer
 
     def _cscer_layers(self) -> cscer.SoilLayers:
         """Return the properties of the soil layers that CSCER needs, as they are today."""
@@ -476,8 +567,8 @@ class Plant:
         With automatic planting it is not a day of the simulation until the crop is planted.
         """
         self.yrplt = yrplt
-        if self.mzcer is not None:
-            self.mzcer.state.yrplt = yrplt
+        if self.ceres is not None:
+            self.ceres.state.yrplt = yrplt
         if self.crgro is not None:
             self.crgro.state.yrplt = yrplt
 
@@ -487,8 +578,8 @@ class Plant:
         ``MDATE`` is a variable that the management module and the crop model share.
         """
         self.mdate = mdate
-        if self.mzcer is not None:
-            self.mzcer.state.mdate = mdate
+        if self.ceres is not None:
+            self.ceres.state.mdate = mdate
         if self.crgro is not None:
             self.crgro.state.mdate = mdate
 
@@ -497,8 +588,8 @@ class Plant:
         """The dates of the growth stages of the crop, as its model numbers them."""
         if self.cscer is not None:
             return self.cscer.state.stgdoy
-        if self.mzcer is not None:
-            return self.mzcer.state.stgdoy
+        if self.ceres is not None:
+            return self.ceres.state.stgdoy
         if self.crgro is not None:
             return self.crgro.state.stgdoy
         return [9999999] * 21
@@ -563,6 +654,13 @@ class Plant:
             weather = day.weather
             if self.iswwat == "Y":
                 self.cscer.update_soil(self._cscer_layers())
+            if self.model == "CSCRP":
+                s = self.cscer.state
+                s.clouds, s.tdew, s.windsp = map(
+                    single, (weather.clouds, weather.tdew, weather.windsp)
+                )
+                s.es = single(day.evap)
+                s.albedos = single(self.soilprop.msalb)
             self.cscer.rate(
                 cscer.Environment(
                     yeardoy=day.yrdoy,
@@ -603,11 +701,13 @@ class Plant:
         if self.cscer is not None:
             if self.iswwat == "Y":
                 self.cscer.update_soil(self._cscer_layers())
+                if isinstance(self.cscer, cscrp.Cscrp):
+                    self.cscer.state.albedos = single(self.soilprop.msalb)
                 self.cscer.integrate(sw=day.sw[1 : nlayr + 1], et=day.et)
             else:
                 self.cscer.integrate()
             state = self.cscer.state
-            self.xlai = state.lai
+            self.xlai = state.caid if isinstance(self.cscer, cscrp.Cscrp) else state.lai
             self.xhlai = self.xlai
             self.rlv = state.rlv
             # CSCERES_Interface.for converts carbon to dry matter with a

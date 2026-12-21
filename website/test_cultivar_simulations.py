@@ -17,6 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 CASES = (
     ("KSAS8101.WHX", "SOIL.SOL", "WHCER048", ("P5", 545), ("P1", 425)),
     ("IEBR8201.BAX", "IB.SOL", "BACER048", ("PHINT", 94), ("P1", 406)),
+    ("KSAS8101.WHX", "SOIL.SOL", "WHCRP048", ("P1", 420), ("PARUE", 3.1)),
+    ("IEBR8201.BAX", "IB.SOL", "BACRP048", ("P1", 370), ("PARUE", 3.1)),
     ("UFGA8201.MZX", "MZ.SOL", "MZCER048", ("P5", 987.1), ("TBASE", 9)),
     ("CLMO8501.SBX", "SB.SOL", "SBGRO048", ("EM-FL", 18.8), ("PL-EM", 3.2)),
     ("NOTH1201.CNX", "NO.SOL", "CNGRO048", ("EM-FL", 30.5), ("PL-EM", 3.2)),
@@ -61,6 +63,9 @@ class CultivarSimulationTests(unittest.TestCase):
                 ))
                 inputs = dict(weather=weather, species=Species.from_spe(files[family + ".SPE"]),
                               soil=Soil.from_sol(files[soil], exp.field(t.fl).id_soil))
+
+                if family.endswith("CRP048"):
+                    inputs["model"] = "CSCRP048"
 
                 def run(cultivar, ecotype):
                     return simulate(exp, t.n, cultivar=cultivar, ecotype=ecotype, **inputs).summary

@@ -425,7 +425,7 @@ def _genotype_line(line, before, after, layout):
     """Keep the original spelling and alignment of every untouched field."""
     def put(line, span, value):
         width = span.stop - span.start
-        # Optional CROPGRO coefficients can be missing at the end of a short row.
+        # Optional coefficients can be missing at the end of a short row.
         if len(line.rstrip("\r\n").split("!", 1)[0]) < span.stop:
             body, marker, comment = line.rstrip("\r\n").partition("!")
             line = body.ljust(span.stop) + marker + comment + line[len(line.rstrip("\r\n")):]
@@ -453,11 +453,22 @@ def _genotype_line(line, before, after, layout):
             raise ValueError(f"Check {key}. Use a finite number.")
         if value == before["coefficients"][key]:
             continue
+        if layout.model == "MZIXM" and key == "PEAR":
+            # MZ_IX_PHENOL reads these same five characters a second time as I5.
+            # A decimal point aborts DSSAT, and changing the integer also changes CDAY.
+            raise ValueError(
+                "PEAR shares columns 86–90 with CDAY in IXIM. "
+                "An independent PEAR edit would invalidate or change CDAY."
+            )
         if value is None:
             token = "." if key in ("MG", "TM") else ""
         else:
             width = span.stop - span.start
             token = str(value).removesuffix(".0")
+            if layout.decimals.get(key) and "." not in token:
+                # Fw.d: Fortran would take the last d digits of a number without a point
+                # as its decimals.
+                token += "."
             if len(token) >= width:
                 token = re.sub(r"^(-?)0\.", r"\1.", token)
             if len(token) > width - gap:

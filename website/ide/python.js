@@ -14,6 +14,7 @@ const EXPERIMENTS = new Map([
 ]);
 
 const GENOTYPES = new Map([
+  ["WHCRP", "WHCRP048"], ["BACRP", "BACRP048"],
   ["WH", "WHCER048"], ["BA", "BACER048"], ["MZ", "MZCER048"],
   ["SB", "SBGRO048"], ["CN", "CNGRO048"],
 ]);

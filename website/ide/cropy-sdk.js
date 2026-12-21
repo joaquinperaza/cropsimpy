@@ -18,6 +18,12 @@ export async function sdkContext({ question, agent, history = [] }, runtime, wor
     lines.push(text);
     remaining -= text.length + 1;
   }
+  const cropsim = /\b(?:CSCRP(?:048)?|CROPSIM|(?:BA|WH)CRP048)\b/i.test(question);
+  if (cropsim && entries.some(e => e.symbols?.includes("CSCRP048"))) {
+    add('CROPSIM wheat or barley: simulate(..., model="CSCRP048") with WHCRP048 or BACRP048 ' +
+      'for all three files (.CUL, .ECO, .SPE). Check SMODEL in the selected FileX treatment first. ' +
+      'An explicit valid FileX model takes precedence. The default for both crops is CSCER048.');
+  }
   if (agent && runtime.packages?.includes("tqdm")) {
     add("IDE console progress for simulation loops and multi-stage scripts: from tqdm import tqdm " +
       "(bundled, no install). A single tqdm bar updates in place as work completes.");
@@ -58,6 +64,7 @@ export async function sdkContext({ question, agent, history = [] }, runtime, wor
       if (!e.cultivars?.length || (requested.length && !requested.includes(e.crop))) continue;
       const cul = e.setup?.match(/from_cul\('([^']+)'/)?.[1];
       const eco = e.setup?.match(/from_eco\('([^']+)'/)?.[1];
+      if (["wheat", "barley"].includes(e.crop) && /(?:WH|BA)CRP048\.CUL$/.test(cul ?? "") !== cropsim) continue;
       if (!cul || !eco || catalogs.has(cul) || !workspace.isFile(cul) || !workspace.isFile(eco)) continue;
       catalogs.set(cul, e.crop + " " + cul + " " + e.cultivars.map(c => c.id).join(","));
     }

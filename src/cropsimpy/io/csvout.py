@@ -2,14 +2,16 @@
 
 With the output switch ``FMOPT = C`` of the simulation controls, DSSAT-CSM writes some of its
 output files as comma-separated values instead of text (`CSV_FILES`): the daily files of the
-crop (``plantgro.csv``, ``plantn.csv``, ``plantp.csv``, and for wheat and barley ``plantgr2.csv`` and
-``plantgrf.csv``), of the soil water, the soil temperature, the evapotranspiration, the soil
+crop (``plantgro.csv``, ``plantn.csv``, ``plantp.csv``, for wheat and barley ``plantgr2.csv``
+and ``plantgrf.csv``, and for the CROPGRO crops ``plantc.csv`` and ``etphot.csv``), of the soil
+water, the soil temperature, the evapotranspiration, the soil
 inorganic nitrogen, the weather, the soil organic matter, the mulch and the N2O
 (``soilwat.csv``, ``soiltemp.csv``, ``et.csv``, ``soilni.csv``, ``soilpi.csv``, ``weather.csv``,
 ``soilorg.csv``, ``mulch.csv``, ``n2o.csv``), the pools of the CENTURY model (``somlitc.csv``
 and ``somlitn.csv``, written with its N file), and the files of the season (``summary.csv``,
 ``evaluate.csv``, ``EnvSum.csv``). The text files they replace are not written (CSCER, the
-wheat and barley model, writes its text files too); ``Summary.OUT`` is replaced by
+CERES wheat and barley model, writes its text files too). CROPSIM wheat and barley (CSCRP)
+keep the plant and evaluation tables in text only. ``Summary.OUT`` is replaced by
 ``Version.OUT``, which holds the version and the date of the run.
 
 `write_csv` writes a file as DSSAT writes it from the results of a run, or of the runs of a
@@ -32,7 +34,8 @@ with no line are not written.
 Fortran source: ``Utilities/CsvOuts/csvoutput.f90`` (the lines), ``Utilities/CsvOuts/
 csvlinklist.f90`` (the headers and the files, ``CsvOutputs`` of ``csvoutput.f90``), and the
 routines that call them: ``Plant/CERES-Wheat_Barley/CER_Output.for``,
-``Plant/CERES-Maize/MZ_OPGROW.for``, ``MZ_OPNIT.for``, ``Soil/SoilWater/OPWBAL.for``,
+``Plant/CERES-Maize/MZ_OPGROW.for``, ``MZ_OPNIT.for``, ``Plant/CROPGRO/Opgrow.for``,
+``SPAM/OPETPHOT.for``, ``Soil/SoilWater/OPWBAL.for``,
 ``SPAM/OpStemp.for``, ``SPAM/SPSUBS.for`` (``OPSPAM``), ``Soil/Inorganic_N/OPSOILNI.for``,
 ``Weather/OPWEATH.for``, ``Soil/CERES_OrganicMatter/OpSoilOrg.for``,
 ``Plant/Generic-PlantP/OpPlantP.for``, ``Soil/Inorganic_P/OpSoilPi.for``,
@@ -70,6 +73,8 @@ CSV_FILES = (
     "somlitn.csv",
     "plantp.csv",
     "soilpi.csv",
+    "plantc.csv",
+    "etphot.csv",
 )
 
 MAXSTAG = 5  # The phases of EnvSum.csv (MaxStag of ModuleDefs.for)
@@ -180,6 +185,20 @@ def write_csv(results: Any, name: str, path: str | PathLike[str] | None = None) 
                 f"the result holds no values of the comma-separated files: simulate it with "
                 f"outputs that include {name!r}"
             )
+    # CRP_Output never calls CsvOut for its plant or evaluation tables.
+    if (
+        results
+        and _model(results[-1]) == "CSCRP"
+        and name
+        in (
+            "plantgro.csv",
+            "plantn.csv",
+            "plantgr2.csv",
+            "plantgrf.csv",
+            "evaluate.csv",
+        )
+    ):
+        return None
     header, lines = _WRITERS[name](results)
     if not lines:
         return None
@@ -200,8 +219,8 @@ def _run(result: Any) -> dict[str, Any]:
 def _ids(result: Any) -> list[str]:
     """``RUN, EXPNAME, CONTROL%TRTNUM, CONTROL%ROTNUM, CONTROL%REPNO`` of a daily line."""
     run = _run(result)
-    return [str(result.run), run["EXPNAME"], str(run["TRTNUM"]), str(result.rotnum),
-            str(result.repno)]  # fmt: skip
+    return [str(result.run), run["EXPNAME"], str(run.get("TRTNUM", result.trtnum)),
+            str(result.rotnum), str(result.repno)]  # fmt: skip
 
 
 def _date(record: dict) -> list[str]:
@@ -285,18 +304,91 @@ def _cscer_ids(result: Any, excode_length: int = 10) -> list[str]:
             str(run["SN"]), str(run["ON"]), str(run["REP"]), str(run["CN"])]  # fmt: skip
 
 
-def _cropgro_csv(results: list) -> None:
-    """Stop where a crop of CROPGRO would write its comma-separated files.
+_CRGRO_PLANTGRO = (
+    "RUN,EXP,TRTNUM,ROTNUM,REPNO,YEAR,DOY,DAS,DAP,L#SD,GSTD,LAID,LWAD,SWAD,GWAD,LIWAM,LINTP,"
+    "RWAD,VWAD,CWAD,G#AD,GWGD,HIAD,PWAD,P#AD,WSPD,WSGD,NSTD,PST1A,PST2A,KSTD,EWSD,LN%D,SH%D,"
+    "HIPD,PWDD,PWTD,SLAD,CHTD,CWID,NWAD,RDPD,RLAD,SNW0C,SNW1C,"
+)
+# The values of a line of CsvOut_crgro after DAP, before the root length densities: the codes
+# of PlantGro.OUT and how G0 writes them (r: REAL, I: INTEGER; the integers of the record are
+# the NINT that OPGROW and CsvOut_crgro take). LIWAM, LINTP, RLAD, SNW0C and SNW1C come from
+# the values that only the comma-separated file holds (the lint of every crop, and the root
+# length and the senesced matter as REAL).
+_CRGRO_GRO_VALUES = (
+    ("L#SD", "r"), ("GSTD", "I"), ("LAID", "r"), ("LWAD", "I"), ("SWAD", "I"), ("GWAD", "I"),
+    ("LIWAM", "I"), ("LINTP", "r"), ("RWAD", "I"), ("VWAD", "I"), ("CWAD", "I"), ("G#AD", "I"),
+    ("GWGD", "r"), ("HIAD", "r"), ("PWAD", "I"), ("P#AD", "I"), ("WSPD", "r"), ("WSGD", "r"),
+    ("NSTD", "r"), ("PST1A", "r"), ("PST2A", "r"), ("KSTD", "r"), ("EWSD", "r"), ("LN%D", "r"),
+    ("SH%D", "r"), ("HIPD", "r"), ("PWDD", "I"), ("PWTD", "I"), ("SLAD", "r"), ("CHTD", "r"),
+    ("CWID", "r"), ("NWAD", "r"), ("RDPD", "r"), ("RLAD", "r"), ("SNW0C", "r"), ("SNW1C", "r"),
+)  # fmt: skip
+_CRGRO_PLANTN = (
+    "RUN,EXP,TRTNUM,ROTNUM,REPNO,YEAR,DOY,DAS,DAP,CNAD,GNAD,VNAD,GN%D,VN%D,NFXC,NUPC,LNAD,SNAD,"
+    "LN%D,SN%D,SHND,RN%D,NFXD,SNN0C,SNN1C"
+)
+_CRGRO_PLANTC = (
+    "RUN,EXP,TRTNUM,ROTNUM,REPNO,YEAR,DOY,DAS,DAP,TWAD,PHAD,CMAD,CGRD,GRAD,MRAD,CHAD,CL%D,CS%D,"
+    "TGNN,TGAV,GN%D,GL%D,GC%D"
+)
+_ETPHOT = (
+    "RUN,EXP,TRTNUM,ROTNUM,REPNO,YEAR,DOY,DAS,LI%D,PHAD,PHAN,LI%N,SLLN,SLHN,N%LN,N%HN,LMLN,LMHN,"
+    "TGNN,TGAV"
+)
 
-    OPGROW writes ``plantgro.csv``, ``plantn.csv`` and ``plantc.csv`` with ``FMOPT = C``
-    (``CsvOut_crgro``, ``CsvOutPlNCrGro`` and ``CsvOutPlCCrGro`` of Utilities/CsvOuts), which are
-    not ported: only a fallow, which writes no line, goes through.
-    """
-    if any(_model(result) == "CRGRO" and result.daily for result in results):
-        raise NotImplementedError(
-            "the comma-separated files of the CROPGRO crops (plantgro.csv, plantn.csv and "
-            "plantc.csv with FMOPT = C) are not ported: use the text outputs (FMOPT = A)"
-        )
+
+def _crgro_plantgro(results: list) -> tuple[str, list[str]]:
+    """``plantgro.csv`` of the CROPGRO crops (``CsvOut_crgro``, ``ListtofilePlantgrCrGro``)."""
+    nl = min(10, max(4, _max_layers(results)))
+    header = _CRGRO_PLANTGRO + _layer_codes("RL", nl)
+    lines = []
+    for result in results:
+        if _model(result) != "CRGRO" or not result.daily:
+            continue
+        extras = result.csv_values.get("plantgro.csv")
+        if extras is None or len(extras) != len(result.daily):
+            raise ValueError("simulate with outputs that include 'plantgro.csv'")
+        # OPGROW: N_LYR = MIN(10, MAX(4, NLAYR)), with zeros below the profile
+        n_lyr = min(10, max(4, _run(result)["NLAYR"]))
+        for record, extra in zip(result.daily, extras):
+            values = record | extra
+            fields = _ids(result) + _date(record) + [_i(record["DAP"])]
+            fields += [_value(values, code, kind) for code, kind in _CRGRO_GRO_VALUES]
+            fields += [g0(record.get(f"RL{layer}D", 0.0)) for layer in range(1, n_lyr + 1)]
+            lines.append(",".join(fields))
+    return header, lines
+
+
+def _crgro_daily(results: list, header: str, attribute: str) -> tuple[str, list[str]]:
+    """A daily file of the CROPGRO crops whose values are the columns of its text file."""
+    codes = header.split(",")[9:]
+    lines = []
+    for result in results:
+        if _model(result) != "CRGRO":
+            continue
+        for record in getattr(result, attribute):
+            fields = _ids(result) + _date(record) + [_i(record["DAP"])]
+            fields += [_i(record[c]) if c == "TWAD" else g0(record[c]) for c in codes]
+            lines.append(",".join(fields))
+    return header, lines
+
+
+def _plantc(results: list) -> tuple[str, list[str]]:
+    """``plantc.csv`` (``CsvOutPlCCrGro``): CROPGRO, when it is the model of the last run."""
+    if _model(results[-1]) != "CRGRO":
+        return _CRGRO_PLANTC, []
+    return _crgro_daily(results, _CRGRO_PLANTC, "plant_c")
+
+
+def _etphot(results: list) -> tuple[str, list[str]]:
+    """``etphot.csv`` (``CsvOutETPhot``): the leaf photosynthesis of the CROPGRO crops."""
+    # The columns of ETPhot.OUT after DAS: the temperature at noon is TGON there
+    codes = [{"TGNN": "TGON"}.get(code, code) for code in _ETPHOT.split(",")[8:]]
+    lines = []
+    for result in results:
+        for record in result.etphot:
+            fields = _ids(result) + _date(record) + [g0(record[code]) for code in codes]
+            lines.append(",".join(fields))
+    return _ETPHOT, lines
 
 
 def _plantgro(results: list) -> tuple[str, list[str]]:
@@ -326,8 +418,9 @@ def _plantgro(results: list) -> tuple[str, list[str]]:
                 fields += [g0(record.get(f"RL{layer}D", 0.0)) for layer in range(1, n_lyr + 1)]
                 lines.append(",".join(fields))
         return header, lines
-    _cropgro_csv(results)
-    return "", []  # CROPGRO (a fallow) writes no line
+    if model == "CRGRO":
+        return _crgro_plantgro(results)  # no line for a fallow
+    return "", []
 
 
 _CSCER_PLANTN = (
@@ -371,7 +464,8 @@ def _plantn(results: list) -> tuple[str, list[str]]:
                 fields += [g0(record[code]) for code in codes]
                 lines.append(",".join(fields))
         return header, lines
-    _cropgro_csv(results)
+    if model == "CRGRO":
+        return _crgro_daily(results, _CRGRO_PLANTN, "plant_n")
     return "", []
 
 
@@ -579,7 +673,7 @@ def _means(days: list[dict], codes: Sequence[str]) -> dict[str, float]:
     for code in codes:
         total = 0.0
         for day in days:
-            total = single(total + day[code])
+            total = single(total + single(day[code]))  # the value of each day is a REAL
         means[code] = single(total / navwb)
     return means
 
@@ -912,4 +1006,6 @@ _WRITERS: dict[str, Callable[[list], tuple[str, list[str]]]] = {
     "somlitn.csv": _somlitn,
     "plantp.csv": _plantp,
     "soilpi.csv": _soilpi,
+    "plantc.csv": _plantc,
+    "etphot.csv": _etphot,
 }
