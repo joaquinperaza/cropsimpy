@@ -14,7 +14,7 @@ from cropsimpy.core.fortran import single as f
 from cropsimpy.crops.ceres.environment import Environment, SoilLayers
 from cropsimpy.crops.ceres.inputs import Inputs
 from cropsimpy.crops.ceres.model import CeresModel
-from cropsimpy.crops.ceres.output import opgrow, opnit
+from cropsimpy.crops.ceres.output import OpGrow, opgrow, opnit
 from cropsimpy.crops.ceres.pest import CeresPest
 from cropsimpy.crops.ceres.residues import hres_ceres
 from cropsimpy.crops.opstress import OpStress
@@ -89,6 +89,9 @@ class Sgcer(CeresModel):
         s.mdate = -99
         phenol_seasinit(s)
         rootgr_seasinit(s)
+        # SG_CERES calls MZ_OPGROW itself: its count of the days since its last line (COUNT)
+        # is the one of CERES-Maize and IXIM, which the session keeps through its runs.
+        s.opgrow = inputs.opgrow if inputs.opgrow is not None else OpGrow()
         self.opstress.seasinit(self.plantstres)
 
         self._p_masses = None
@@ -106,10 +109,9 @@ class Sgcer(CeresModel):
     def carry_over(self, old: "Sgcer", season: bool = False) -> None:
         """Carry the values left in SAVE storage across runs and seasonal repetitions."""
         s, prev = self.state, old.state
-        # SG_GROSUB counts consecutive saturated days. MZ_OPGROW keeps the
-        # days since the last output, even if a season ended before that output.
+        # SG_GROSUB counts consecutive saturated days. (MZ_OPGROW keeps the days since its
+        # last output too: `cropsimpy.crops.ceres.output.OpGrow`, which the session carries.)
         s.tss[:] = prev.tss
-        s.count_opgrow = prev.count_opgrow
         # SG_PHASEI sets CUMDTT to zero at germination and at maturity, and no SEASINIT does:
         # a season that ends before maturity leaves its thermal time to the next run, where
         # SG_ROOTGR reads it from the planting day to germination.

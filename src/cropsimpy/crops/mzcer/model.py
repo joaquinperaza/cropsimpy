@@ -22,7 +22,7 @@ from cropsimpy.core.dates import timdif
 from cropsimpy.core.fortran import NL, one_based
 from cropsimpy.core.fortran import single as f
 from cropsimpy.crops.ceres.environment import Environment, SoilLayers
-from cropsimpy.crops.ceres.output import opgrow, opnit
+from cropsimpy.crops.ceres.output import OpGrow, opgrow, opnit
 from cropsimpy.crops.ceres.residues import hres_ceres
 from cropsimpy.crops.mzcer.grosub import grosub, grosub_output, grosub_seasend, grosub_seasinit
 from cropsimpy.crops.mzcer.init import Inputs, init
@@ -120,8 +120,9 @@ class Mzcer:
         s.cumsensoiln = 0.0
         # MZ_OPGROW's count of the days since its last line (COUNT). DSSAT never sets it back
         # to zero when a season starts: what a season leaves reaches the first line of the
-        # next, on its planting day, where it divides stresses that are zero then.
-        s.count_opgrow = 0
+        # next, on its planting day, where it divides the stresses of that day. The session
+        # gives the count; a model on its own starts from zero, as the first run of DSSAT.
+        s.opgrow = inputs.opgrow if inputs.opgrow is not None else OpGrow()
         # MZ_OPHARV: it sets the date of silking back to "not reached".
         s.maxlai_opharv = 0.0
         s.yremrg = -99

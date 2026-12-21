@@ -51,6 +51,7 @@ from cropsimpy.crops import cscer, cscrp, mzcer
 from cropsimpy.crops.ceres.environment import Environment, SoilLayers
 from cropsimpy.crops.ceres.inputs import Inputs
 from cropsimpy.crops.ceres.lignin import SenLig
+from cropsimpy.crops.ceres.output import OpGrow
 from cropsimpy.crops.codes import DSSAT_DEFAULT_MODELS, DSSAT_MODEL_CROPS, PORTED_MODEL_CROPS
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
 from cropsimpy.crops.plantp import OpPlantP, RootSoilVol
@@ -215,6 +216,9 @@ class PlantSetup:
     # What SenLig_Ceres keeps between the runs of a session (the CERES models); a new one if
     # not given
     senlig: SenLig | None = None
+    # What MZ_OPGROW keeps between the runs of a session (CERES-Maize and IXIM); a new one if
+    # not given
+    opgrow: OpGrow | None = None
 
 
 @dataclass
@@ -526,6 +530,7 @@ class Plant:
                     model=self.model,
                     plrd=_or_missing(planting.plrd),
                     senlig=setup.senlig,
+                    opgrow=setup.opgrow,
                 ),
                 self._ceres_layers(),
             )

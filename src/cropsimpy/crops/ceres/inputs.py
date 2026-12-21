@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from cropsimpy.crops.ceres.lignin import SenLig
+from cropsimpy.crops.ceres.output import OpGrow
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
 
 
@@ -48,4 +49,7 @@ class Inputs:
     # What SenLig_Ceres keeps between the runs of a session
     # (cropsimpy.crops.ceres.lignin.SenLig): a new one if not given
     senlig: SenLig | None = None
+    # What MZ_OPGROW keeps between the runs of a session
+    # (cropsimpy.crops.ceres.output.OpGrow): a new one if not given
+    opgrow: OpGrow | None = None
     plrd: float = -99.0  # Row direction for IXIM (degrees)

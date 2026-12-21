@@ -38,6 +38,7 @@ from cropsimpy.core.phases import Phase
 from cropsimpy.core.precision import add, crop_real, land_precision, rounded, total
 from cropsimpy.core.reports import Reports, input_messages
 from cropsimpy.crops.ceres.lignin import SenLig
+from cropsimpy.crops.ceres.output import OpGrow
 from cropsimpy.crops.codes import NFIX_CROPS
 from cropsimpy.crops.crgro.stages import stnames
 from cropsimpy.crops.cscer.output import CerOutputMemory
@@ -1011,6 +1012,9 @@ class Land:
         self._last_crgro = previous._last_crgro if previous is not None else None
         # What SenLig_Ceres (the CERES models) keeps from one run of the session to the next
         self.senlig = getattr(previous, "senlig", None) or SenLig()
+        # What MZ_OPGROW keeps from one run of the session to the next, whatever the crop
+        # models of the runs in between
+        self.opgrow = getattr(previous, "opgrow", None) or OpGrow()
         self._init_plant()
         self._carry_crop(previous.plant if previous is not None else None)
 
@@ -1264,6 +1268,7 @@ class Land:
                 rootsoilvol=self.rootsoilvol,
                 plantp_outputs=self._plantp_outputs(),
                 senlig=self.senlig,
+                opgrow=self.opgrow,
                 **_cscer_run(experiment, trt, controls),
             )
         )
