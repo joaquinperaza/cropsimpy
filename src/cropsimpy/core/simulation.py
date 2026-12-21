@@ -907,8 +907,8 @@ class Land:
                 and (control.rnmode not in "QFNY" or (control.run == 1 and control.repno == 1)),
                 iswpho=iswpho,
             )  # fmt: skip
-            # MULCHWATER resets its local evaporation at SEASINIT, not the member
-            # that WBAL reads for the initial row and RATE reads before MULCHEVAP.
+            # WBAL reads the previous mulch evaporation for its day-zero row.
+            # LAND initializes SPAM only after the soil reports are written.
             self.mulch = Mulch(mulchevap=previous.mulch.mulchevap if previous is not None else 0.0)
             self.soildyn = Soildyn(self.soilprop, iswwat, meinf, iswtil)
             self.watbal = Watbal(
@@ -1544,6 +1544,10 @@ class Land:
             self.watbal.sw, self.wvars, self.yrsim % 1000, carry,
             swi=self.watbal.sw_init, mulchmass=self.mulch.mulchmass,
         )  # fmt: skip
+
+        # SPAM.for calls MULCH_EVAP at SEASINIT. Copy its zeroed EM back to
+        # the shared mulch before MULCHWATER uses it in the first RATE step.
+        self.mulch.mulchevap = self.spam.em
 
         # Crop: its extinction coefficient partitions the potential evapotranspiration.
         self.plant.seasinit()

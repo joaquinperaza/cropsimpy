@@ -513,9 +513,9 @@ def test_the_reports_of_the_seasons_of_wheat_match_dssat():
     folder = DATA / "roro7401_seasons_w"
     overview = "\n".join(result.overview.rstrip("\n") for result in results).splitlines()
     expected = report_lines(folder / "OVERVIEW.OUT")
-    # One remaining print tie in the last season: the dry matter per kg
-    # of N taken up is printed as 54.9 rather than DSSAT's 54.8.
-    assert text_differences(expected, overview) == ["line 936"]
+    # The last season includes the reserve overflow calculation in CER_Growth.
+    # Its dry matter per kg of N taken up must print as 54.8 in both models.
+    assert text_differences(expected, overview) == []
     for name, attribute in (("Plantsum.OUT", "plant_sum"), ("Evaluate.OUT", "evaluate")):
         rows = read_run_table(folder / name)
         assert len(rows) == len(results)

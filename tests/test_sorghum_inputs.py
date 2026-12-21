@@ -79,15 +79,16 @@ def test_empty_cell_and_isolated_psat(tmp_path):
     assert sgcer.cultivar_as_read(cultivar)["PSAT"] == -99
 
 
-def test_modeln_fallback_preserves_an_unported_maize_model():
+def test_modeln_fallback_preserves_explicit_alternative_models():
     assert model_name("SG", None) == "SGCER048"
     log = MessageLog(Control())
     with collect(log):
         assert crop_model("SG", "MZCER048", warn=True) == "SGCER"
         assert model_name("SG", "MZCER048") == "SGCER048"
     assert [message.errkey for message in log.messages] == ["MODELN"]
-    with pytest.raises(NotImplementedError, match="MZIXM"):
-        crop_model("MZ", "MZIXM048")
+    assert crop_model("MZ", "MZIXM048") == "MZIXM"
+    with pytest.raises(NotImplementedError, match="MLCER"):
+        crop_model("ML", "MLCER048")
 
 
 def test_growth_requires_the_sorghum_ecotype():
