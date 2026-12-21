@@ -47,6 +47,7 @@ from math import asin, cos, exp, log, sin, sqrt, tan
 
 from cropsimpy.core.control import Control
 from cropsimpy.core.dates import from_yrdoy, incyd, to_yrdoy, yr_doy
+from cropsimpy.core.fortran import single
 from cropsimpy.core.messages import warning
 from cropsimpy.core.phases import Phase
 from cropsimpy.crops.codes import CRGRO_CROPS
@@ -127,6 +128,7 @@ class WeatherVars:
     # Hourly values. Index 0 is not used: hour 1 ends at 1 h and hour 24 at midnight.
     azzon: list[float] = field(default_factory=lambda: [0.0] * (TS + 1))  # Solar azimuth, deg
     beta: list[float] = field(default_factory=lambda: [0.0] * (TS + 1))  # Solar elevation, deg
+    amtrh: list[float] = field(default_factory=lambda: [0.0] * (TS + 1))  # Transmissivity
     parhr: list[float] = field(default_factory=lambda: [0.0] * (TS + 1))  # PAR, umol m-2 s-1
     frdifp: list[float] = field(default_factory=lambda: [0.0] * (TS + 1))  # Diffuse fraction of PAR
     frdifr: list[float] = field(default_factory=lambda: [0.0] * (TS + 1))  # Diffuse solar fraction
@@ -889,7 +891,8 @@ class Weathr:
             yrend = self.wthmod.rate(v.yrdoy, v, self.fileww, control, real=self._real)
             if yrend > 0:
                 self.yrend = yrend
-        v.cpred += v.rain
+        # WEATHER % CPRED = WEATHER % CPRED + RAIN, a REAL sum (weather.csv shows its digits)
+        v.cpred = single(v.cpred + single(v.rain)) if self._real else v.cpred + v.rain
         self._derive(doy)
         return v
 
@@ -1303,6 +1306,7 @@ class Weathr:
             v.frdifp[:],
             v.radhr[:],
             v.frdifr[:],
+            v.amtrh[:],
             v.clouds,
             v.isinb,
         ) = radiation_real(v.dayl, v.dec, v.xlat, v.srad, v.par, v.sndn, v.snup)
@@ -1341,9 +1345,17 @@ class Weathr:
         v.radhr[1:] = radhr[1:]
         # Standalone weather runs also use hourly light quality. Keep these
         # independent of the cached temperatures and total solar radiation.
-        if self.control.crop == "" or self.control.crop in CRGRO_CROPS:
+        if (
+            self.control.crop == ""
+            or self.control.crop in CRGRO_CROPS
+            or self.control.model.startswith("MZIXM")
+        ):
             for h, hs, _ in _HOURS:
                 v.azzon[h], v.beta[h] = hang(v.dec, hs, v.xlat)
+                if v.snup < hs < v.sndn:
+                    v.amtrh[h] = radhr[h] / (v.s0n * sin(RAD * v.beta[h]))
+                else:
+                    v.amtrh[h] = 0.0
                 v.frdifp[h], v.frdifr[h] = fracd(
                     v.beta[h], v.clouds, hs, radhr[h], v.s0n, v.sndn, v.snup
                 )

@@ -74,6 +74,14 @@
       "description": "Simulate a grid of sowing dates and nitrogen doses and show the yield of each combination as a heatmap."
     },
     {
+      "file": "maize_ixim.py",
+      "icon": "maize",
+      "title": "Maize with IXIM",
+      "crop": "maize",
+      "topic": "plots",
+      "description": "Simulate leaf area, biomass and grain with IXIM (MZIXM), using hourly light interception and photosynthesis in Florida."
+    },
+    {
       "file": "maize_irrigation_scenarios.py",
       "icon": "drop",
       "title": "Irrigation scenarios",

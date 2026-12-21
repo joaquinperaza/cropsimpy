@@ -11,7 +11,7 @@ import math
 from contextvars import ContextVar
 from functools import partial, wraps
 
-from cropsimpy.crops.codes import CRGRO_CROPS
+from cropsimpy.crops.codes import crop_is_ported
 
 from .acceleration import native as _accelerator
 from .fortran import single
@@ -35,7 +35,9 @@ def land_precision(method):
             code = (entry.cr or "").upper() if entry else ""
         else:
             code = land.crop_code
-        enabled = code in ("MZ", "WH", "BA", "FA") or code in CRGRO_CROPS
+        # Every crop of a ported model, and a fallow: the registry decides, so that the soil
+        # of a newly ported crop cannot run in double precision by omission.
+        enabled = code == "FA" or crop_is_ported(code)
         if enabled == crop_real():
             return method(land, *args, **kwargs)
         token = _use_real.set(enabled)

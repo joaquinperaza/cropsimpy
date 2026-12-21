@@ -6,6 +6,10 @@ each with its own header line. That of the CERES models (MZCER) is a series of s
 (``*PHOTOSYNTHESIS PARAMETERS``), each with one coefficient per line: its name and its value
 or values. In CROPGRO, fixed-width rows within each section supply the coefficients.
 
+The cultivar and ecotype tables of CROPGRO, and of the models whose layout
+`cropsimpy.io.genotype_table` declares (CERES-Sorghum, CERES-Rice, NWheat, IXIM), are decoded
+by column position, as their Fortran ``READ`` does; the others by the codes of their header.
+
 The files may have an ``!*EVAPOTRANSPIRATION`` section:
 three lines of two numbers each, which ``PLANT`` reads for the soil-plant-atmosphere module.
 
@@ -79,6 +83,11 @@ def read_eco(path: str | PathLike[str], ecotype_id: str) -> Ecotype:
     """Read an ecotype, falling back to DFAULT for CROPGRO as in IPPHENOL."""
     row = _record(path, "ECO", ecotype_id)
     ecotype = Ecotype(id=row["id"], coefficients=row["coefficients"])
+    if "PEAR" in ecotype.coefficients and "PSTM" in ecotype.coefficients:
+        # IXIM reads two fields a second time, under different numeric formats.
+        # Keep the raw cells until PHENOL runs (the P/K checks come first).
+        record = next(line for line in _lines(path) if line[:6].strip() == ecotype.id)
+        ecotype._ixim_fields = (record[79:84], record[85:90])
     if ecotype.id != ecotype_id:
         # Report this at crop initialization, when the run and its date are known.
         ecotype._fallback = (ecotype_id, str(path))
@@ -348,8 +357,14 @@ def _read_spe_ceres(lines: list[str]) -> Species:
     name = ""
     coefficients: dict[str, list[float]] = {}
     first = True
+    # SLigCeres.for uses FIND('*PLANT') once, then reads (2X,A6,F8.0) up to
+    # the next section. Each successful positive assignment replaces the last.
+    lignin = {"PLIGLF", "PLIGST", "PLIGRT", "PLIGSH", "PLIGSD"}
+    composition = found = False
     for line in lines:
         if line.startswith("*"):
+            composition = not found and line.startswith("*PLANT")
+            found = found or composition
             if first:
                 name = line[1:].split(":", 1)[-1].strip()
                 first = False
@@ -357,9 +372,58 @@ def _read_spe_ceres(lines: list[str]) -> Species:
             tokens = _without_comment(line).split()
             if not tokens or _numbers(tokens[:1]):
                 continue  # A line without a name: a table of the phosphorus section.
-            coefficients.setdefault(tokens[0], _numbers(tokens[1:]))
+            if composition and line[2:8] in lignin:
+                try:
+                    value = _real(line[8:16], 0)
+                except ValueError:
+                    continue
+                if value > 0.0:
+                    coefficients[line[2:8]] = [value]
+            elif tokens[0] not in lignin:
+                coefficients.setdefault(tokens[0], _numbers(tokens[1:]))
     coefficients.update(_read_spe_phosphorus(lines))
+    if any(line.startswith("*LEAF AREA PARAMETERS") for line in lines):
+        coefficients.update(_ixim_tables(lines))
     return Species(name=name, coefficients=coefficients)
+
+
+def _ixim_tables(lines: list[str]) -> dict[str, list[float]]:
+    """Read the unlabelled IXIM rows as LEAFAREA, KNUMBER and PHOTSYNT do."""
+    tables = {
+        "*LEAF AREA": (
+            ("A3 A4 AK", 0, 8, 8, 3),
+            ("YK YLL", 0, 8, 8, 3),
+            ("SLAX SLAMX SLAMN", 0, 8, 8, 3),
+        ),
+        "*KERNEL NUMBER": (("ASGDD BSGDD", 0, 8, 6, 1),),
+        "*PLANT COMPOSITION": tuple(
+            (" ".join(prefix + organ for organ in ("LF", "ST", "RT", "EA", "SD")), 0, 6, 6, 3)
+            for prefix in ("PCAR", "PPRO", "PLIP", "PLIG", "POA", "PMIN")
+        ),
+    }
+    result = {}
+    section = ""
+    row = 0
+    for line in lines:
+        if line.startswith("*"):
+            section = line.upper()
+            row = 0
+        elif _is_data(line):
+            if section.startswith("*RESPIRATION") and row == 0:
+                result["RES30C"] = [_real(line[1:9], 6)]
+                result["R30C2"] = [_real(line[9:16], 4)]
+            for label, formats in tables.items():
+                if section.startswith(label) and row < len(formats):
+                    codes, start, stride, width, decimals = formats[row]
+                    for key in codes.split():
+                        # IXIM uses the fourth numeric composition row for growth.
+                        # HRes_Ceres instead reads separate records labelled PLIGxx.
+                        if key.startswith("PLIG"):
+                            key = "IXIM_" + key
+                        result[key] = [_real(line[start : start + width], decimals)]
+                        start += stride
+            row += 1
+    return result
 
 
 # The rows of the phosphorus section, in the order that P_IPPLNT reads them: the optimum and

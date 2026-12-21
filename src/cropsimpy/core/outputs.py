@@ -325,17 +325,15 @@ for _name, _attribute, _rule in (
         lambda land: land.crop_code in CRGRO_CROPS and _nbalsum_written(land),
     ),
     # SPAM only calls OPETPHOT with leaf photosynthesis (PHOTO = L).
-    (
-        "ETPhot.OUT",
-        "etphot",
-        lambda land: land.etphot is not None and land.switches.idetc == "Y",
-    ),
+    ("ETPhot.OUT", "etphot", lambda land: _etphot_written(land)),
     # CSCER reports the requested DISES switch in OVERVIEW but never calls OPPEST.
     (
         "Pest.OUT",
         "pest",
         lambda land: (
-            land.model in ("CRGRO", "MZCER") and land.iswdis == "Y" and land.switches.idetd == "Y"
+            land.model in ("CRGRO", "MZCER", "MZIXM")
+            and land.iswdis == "Y"
+            and land.switches.idetd == "Y"
         ),
     ),
     ("FreshWt.OUT", "fresh_weight", _freshwt_written),
@@ -612,14 +610,14 @@ def _soilpobal_written(land: Any) -> bool:
 
 
 def _somlitp_written(land: Any) -> bool:
-    # OPSOMLIT_C, with phosphorus (N_ELEMS 2)
+    # OPSOMLIT_C, with phosphorus (N_ELEMS 2): in text also with FMOPT = C, which has no
+    # comma-separated file of the organic P
     s = land.switches
     return (
         _century(land)
         and getattr(land, "n_elems", 0) > 1
         and s.idetl not in ("N", "0")
         and s.idetp == "Y"
-        and s.fmopt in "A "
     )
 
 
@@ -658,6 +656,8 @@ def _csv(land: Any) -> bool:
 
 
 def _csv_plantgro_written(land: Any) -> bool:
+    if land.model == "MZIXM":
+        return False
     # CER_Output (CsvOut) and MZ_OPGROW (CsvOut_mzcer); CROPGRO writes none for a fallow.
     if land.model == "CSCER":
         return _csv(land) and _cscer_daily_written(land)
@@ -665,11 +665,29 @@ def _csv_plantgro_written(land: Any) -> bool:
 
 
 def _csv_plantn_written(land: Any) -> bool:
-    # CER_Output (CsvOutPlNCsCer) with the N balance; MZ_OPNIT (CsvOutPlNMzCer).
+    if land.model == "MZIXM":
+        return False
+    # CER_Output (CsvOutPlNCsCer) with the N balance; MZ_OPNIT (CsvOutPlNMzCer); OPGROW of
+    # CROPGRO (CsvOutPlNCrGro), with its plantgro.csv.
     s = land.switches
     if land.model == "CSCER":
         return _csv(land) and _cscer_daily_written(land) and land.iswnit == "Y"
+    if land.crop_code in CRGRO_CROPS:
+        return _csv(land) and not land.fallow and s.idetg != "N"
     return _csv(land) and not land.fallow and s.idetg != "N" and s.idetn != "N"
+
+
+def _csv_plantc_written(land: Any) -> bool:  # OPGROW of CROPGRO (CsvOutPlCCrGro)
+    return _csv(land) and land.crop_code in CRGRO_CROPS and _plantgro_written(land)
+
+
+def _etphot_written(land: Any) -> bool:
+    # SPAM calls ETPHOT, which calls OPETPHOT, only for the leaf photosynthesis.
+    return (
+        land.crop_code in CRGRO_CROPS
+        and land.switches.idetc == "Y"
+        and getattr(land, "etphot", None) is not None
+    )
 
 
 def _csv_cscer_daily_written(land: Any) -> bool:  # CsvOutPlGr2, CsvOutPlGrf
@@ -677,6 +695,8 @@ def _csv_cscer_daily_written(land: Any) -> bool:  # CsvOutPlGr2, CsvOutPlGrf
 
 
 def _csv_evaluate_written(land: Any) -> bool:
+    if land.model == "MZIXM":
+        return False
     # CER_Output (CsvOutEvalCsCer); OPSUM (CsvOutEvOpsum) for the other models.
     if land.model == "CSCER":
         return _csv(land) and cscer_evaluate_written(land)
@@ -733,6 +753,9 @@ for _name, _attribute, _rule in (
     # OpPlantP and OpSoilPi (CsvOutPlantP, CsvOutSoilPi)
     ("plantp.csv", "plant_p", _csv_rule(_plantp_written)),
     ("soilpi.csv", "soil_p", _csv_rule(_soilpi_written)),
+    # OPGROW of CROPGRO (CsvOutPlCCrGro) and OPETPHOT (CsvOutETPhot)
+    ("plantc.csv", "plant_c", _csv_plantc_written),
+    ("etphot.csv", "etphot", lambda land: _csv(land) and _etphot_written(land)),
     # OPSUM writes the version and the date of the run there instead of Summary.OUT's header.
     ("Version.OUT", "summary", _csv_rule(_summary_written)),
 ):
@@ -742,6 +765,10 @@ for _name in (
     "SoilWat.OUT", "ET.OUT", "SoilTemp.OUT", "Weather.OUT", "SoilNi.OUT", "N2O.OUT", "Mulch.OUT",
     "Summary.OUT",
 ):  # fmt: skip
+    _file = OUTPUT_FILES[_name]
+    if _file.written is not None:
+        register(_name, _file.attribute, _file.default, _text_rule(_file.written))
+for _name in ("PlantC.OUT", "ETPhot.OUT"):  # OPGROW of CROPGRO and OPETPHOT
     _file = OUTPUT_FILES[_name]
     if _file.written is not None:
         register(_name, _file.attribute, _file.default, _text_rule(_file.written))
@@ -771,6 +798,8 @@ CSV_SOURCES = {
     "somlitn.csv": "SOMLITN.OUT",
     "plantp.csv": "PlantP.OUT",
     "soilpi.csv": "SoilPi.OUT",
+    "plantc.csv": "PlantC.OUT",
+    "etphot.csv": "ETPhot.OUT",
 }
 
 

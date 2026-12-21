@@ -651,14 +651,21 @@ def _opsoil(inputs: HeaderInputs) -> list[str]:
     )
     c = {code: single(value) for code, value in inputs.coefficients.items()}
     model = inputs.model[:5]
-    if model == "MZCER":
+    if model in ("MZCER", "MZIXM"):
+        extra1 = extra2 = ""
+        if model == "MZIXM":
+            from cropsimpy.crops.mzixm import leaf_parameters
+
+            _, ax, lx = leaf_parameters(c)
+            extra1 = f"  AX     :{f_fmt(ax, 6, 1)}"
+            extra2 = f"  LX     :{f_fmt(lx, 6, 1)}"
         lines.append(
             f" P1     :{f_fmt(c['P1'], 7, 2)}  P2     :{f_fmt(c['P2'], 7, 4)}"
-            f"  P5     :{f_fmt(c['P5'], 7, 2)}"
+            f"  P5     :{f_fmt(c['P5'], 7, 2)}{extra1}"
         )
         lines.append(
             f" G2     :{f_fmt(c['G2'], 7, 2)}  G3     :{f_fmt(c['G3'], 7, 3)}"
-            f"  PHINT  :{f_fmt(c['PHINT'], 7, 3)}"
+            f"  PHINT  :{f_fmt(c['PHINT'], 7, 3)}{extra2}"
         )
     elif model == "CRGRO" and inputs.crop != "FA":
         # OPHEAD: format 851 (SDPDVR with two decimals) for the grain legumes, 852 (one
