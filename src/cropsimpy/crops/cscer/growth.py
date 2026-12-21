@@ -362,7 +362,8 @@ def growth(s: State) -> None:
     # Reserves go to the roots if their concentration is too great (overflow).
     # Chaff is part of the stem, hence not separate here.
     s.rtwtgrs = 0.0
-    living = f(f(f(f(s.lfwt + s.grolf) - s.senlfg) - s.senlfgrs) + f(s.stwt + s.grost))
+    leaf = f(f(f(s.lfwt + s.grolf) - s.senlfg) - s.senlfgrs)
+    living = f(leaf + f(s.stwt + s.grost))
     if f(living + f(s.rswt + s.grors)) > 0.0:
         tvr1 = f(f(f(s.rswt + s.grors) - s.senrs) / f(living + f(s.rswt + s.grors)))
     else:
@@ -371,7 +372,10 @@ def growth(s: State) -> None:
         tvr1 = 0.0
     if tvr1 > f(s.rspcx / 100.0):
         could_be = f(f(s.rswt + s.grors) - s.senrs)
-        should_be = f(f(f(s.rspcx / 100.0) * living) / f(1.0 - f(s.rspcx / 100.0)))
+        # CER_Growth.for 737–755 groups (STWT + GROST) in TVR1. TVR3 adds
+        # them separately. The difference goes to roots and then to CENTURY.
+        shoot = f(f(leaf + s.stwt) + s.grost)
+        should_be = f(f(f(s.rspcx / 100.0) * shoot) / f(1.0 - f(s.rspcx / 100.0)))
         s.rtwtgrs = f(could_be - should_be)
 
     s.grorspm = s.carboapm
