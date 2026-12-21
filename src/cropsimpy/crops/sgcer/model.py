@@ -110,6 +110,10 @@ class Sgcer(CeresModel):
         # days since the last output, even if a season ended before that output.
         s.tss[:] = prev.tss
         s.count_opgrow = prev.count_opgrow
+        # SG_PHASEI sets CUMDTT to zero at germination and at maturity, and no SEASINIT does:
+        # a season that ends before maturity leaves its thermal time to the next run, where
+        # SG_ROOTGR reads it from the planting day to germination.
+        s.cumdtt = prev.cumdtt
         # SG_CERES keeps RTWTO, PODWT and SDWT between runs. P_Ceres reads
         # these on SEASINIT before the new crop replaces them at emergence.
         self._p_masses = (
