@@ -295,11 +295,18 @@ def integrate(s):
             s.senngs = f(s.senngs + s.rtnsl[s.l])
         s.rootnexcess = 0.0
         if s.ranc > s.rncx and s.pltpop > 0.0:
-            # CRP_Integrate:456-465 reads SENWALG(L) *after* DO L=1,NLAYR.
-            # Fortran exits that loop at NLAYR+1. CRP_Growth clears the array
-            # and only fills 0:NLAYR, so this is the unused zero slot, never
-            # senescence in the deepest active layer.
-            s.rootnexcess = f(s.rtwt * f(s.ranc - s.rncx))
+            # CRP_Integrate:456-465 reads SENWALG(L) after DO L=1,NLAYR.
+            # This is the next (normally zero) slot. The checked DSSAT binary
+            # stops if a 20-layer run actually reaches this access.
+            layer = s.nlayr + 1
+            if layer >= len(s.senwalg):
+                raise IndexError(
+                    f"CSCRP {s.yeardoy}: SENWALG({layer}) exceeds the upper bound "
+                    f"{len(s.senwalg) - 1} in CRP_Integrate.for:465"
+                )
+            s.rootnexcess = f(
+                f(s.rtwt - f(s.senwalg[layer] / f(s.pltpop * 10.0))) * f(s.ranc - s.rncx)
+            )
         s.rootn = f(
             f(s.rootn + f(f(f(s.rnuse[0] - s.grainngr) - s.rootns) - s.grolfrtn)) - s.rootnexcess
         )

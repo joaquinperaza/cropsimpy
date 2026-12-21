@@ -1,6 +1,7 @@
 """CROPSIM wheat and barley vs DSSAT-CSM 4.8.6.4, mode A, all five FileX files."""
 
 import re
+from dataclasses import replace
 from zipfile import ZipFile
 
 import pytest
@@ -8,8 +9,9 @@ from conftest import DATA, INPUTS, arguments, read_summary
 
 from cropsimpy.core.fortran import nint
 from cropsimpy.core.outputs import dssat_outputs
+from cropsimpy.core.phases import Phase
 from cropsimpy.core.session import Session
-from cropsimpy.core.simulation import Land, simulate
+from cropsimpy.core.simulation import Land, SimulationResult, simulate
 from cropsimpy.io.csvout import write_csv
 from cropsimpy.io.observed import read_observed
 from cropsimpy.io.out import read_balance_report, read_out_text
@@ -34,7 +36,7 @@ DAILY = {
 # CRP_Output and OPWBAL explicitly apply NINT before writing these integer fields.
 # NINT rounds halfway cases away from zero. F format uses ties to even.
 INTEGERS = {
-    "Summary.OUT": {"OCTAM"},
+    "Summary.OUT": {"OCTAM", "OCAM"},  # OPSUM.for:1389-1390
     # Soil/GHG/GHG_mod.for:743-747 applies NINT before the integer fields.
     "GHG.OUT": {"CO2GED", "CO2END", "CO2EC", "CO2ENC", "CCEQC", "NCEQC", "MCEQC", "TCEQC"},
     "PlantGro.OUT": {
@@ -452,22 +454,75 @@ def test_method_variants(diagnostics, filex, variant):
         compare("Plantsum.OUT", result.plant_sum, plants[run - 1], run, None)
 
 
-def test_wbal_sees_previous_evaporation_but_first_rate_starts_at_zero(monkeypatch):
-    """KSAS8101 mode A. WBAL precedes the MULCH_EVAP reset in LAND.for."""
-    initialized = []
-    seasinit = Land._seasinit
-
-    def capture(land, result):
-        seasinit(land, result)
-        initial = result.soil_water_balance["daily"][0]
-        assert initial["DAS"] == 0
-        initialized.append((f"{initial['MEVAP']:.2f}", land.mulch.mulchevap))
-
-    monkeypatch.setattr(Land, "_seasinit", capture)
+def test_previous_mulch_evaporation_only_reaches_initial_balance(reports):
+    """WBAL sees the last value before SPAM clears it for the first RATE (LAND.for:239-254)."""
+    filex = "KSAS8101.WHX"
     session = Session("A", outputs=["SoilWatBal.OUT"])
-    for run in (1, 2):
-        kw = inputs("KSAS8101.WHX", run)
-        exp = kw["experiment"]
-        exp.simulation_control(exp.treatment(run).sm).outputs.vbose = "A"
-        session.run(**kw, model="CSCRP048")
-    assert initialized == [("0.00", 0.0), ("0.01", 0.0)]
+    session.run(**inputs(filex, 1), model="CSCRP048")
+    last = session.land.mulch.mulchevap
+    assert last > 0.0
+
+    kw = inputs(filex, 2)
+    exp = kw["experiment"]
+    exp.simulation_control(exp.treatment(2).sm).outputs.vbose = "A"
+    next_run = Land(**kw, model="CSCRP048", run=2, previous=session.land, outputs=session.outputs)
+    result = SimulationResult()
+    next_run.run(Phase.SEASINIT, result)
+    first = result.soil_water_balance["daily"][0]
+    expected = read_balance_report(reports / "verbose" / filex[:8] / "SoilWatBal.OUT")[1]
+    compare("SoilWatBal.OUT", first, expected.rows[0], 2, 0)
+    assert first["MEVAP"] == last
+    assert next_run.mulch.mulchevap == next_run.spam.em == 0.0
+
+
+def _layer_case(treatment, count):
+    """Subdivide the original KSAS soil without changing properties or total depth."""
+    kw = inputs("KSAS8101.WHX", treatment)
+    exp = kw["experiment"]
+    exp.simulation_control(exp.treatment(treatment).sm).outputs.vbose = "A"
+    depths = [5, 15, 20, 25, *range(30, 181, 10)]
+    if count == 19:
+        depths.remove(25)
+    original = kw["soil"].layers
+    kw["soil"].layers = [
+        replace(next(layer for layer in original if layer.slb >= depth), slb=float(depth))
+        for depth in depths
+    ]
+    return kw
+
+
+def test_layer_boundary(tmp_path):
+    """The reference completes six treatments with 19 layers and aborts on day 291 with 20."""
+    with ZipFile(DATA / "cscrp/layer-limit.zip") as archive:
+        archive.extractall(tmp_path)
+    session = Session("A", outputs=["Summary.OUT"])
+    for run in range(1, 7):
+        (result,) = session.run(**_layer_case(run, 19), model="CSCRP048")
+        assert session.land.soilprop.nlayr == 19
+        reference = read_summary(tmp_path / "19/Summary.OUT", run - 1)
+        assert int(reference.pop("TRNO")) == run
+        compare("Summary.OUT", result.summary.values, reference, run, None)
+
+    tables = {**DAILY, **DETAILED_DAILY}
+    land = Land(**_layer_case(1, 20), model="CSCRP048", outputs=tables)
+    result = SimulationResult()
+    land.run(Phase.SEASINIT, result)
+    assert land.soilprop.nlayr == 20
+    with pytest.raises(
+        IndexError, match=r"CSCRP 1981291: SENWALG\(21\).*bound 20 in CRP_Integrate.for:465"
+    ):
+        while not land.ended:
+            land.next_day()
+            for phase in (Phase.RATE, Phase.INTEGR, Phase.OUTPUT):
+                land.run(phase, result)
+    assert land.yrdoy == 1981291 and phase is Phase.INTEGR
+    state = land.plant.cscer.state
+    assert state.ranc > state.rncx and state.pltpop > 0.0
+    error = (tmp_path / "20/error.txt").read_text()
+    assert "At line 465" in error and "Index '21' of dimension 1 of array 'senwalg'" in error
+    for name, attribute in tables.items():
+        _, _, codes, rows = read_out_text(tmp_path / "20" / name)[0]
+        actual = getattr(result, attribute)
+        assert list(actual[0]) == codes
+        for day, (row, expected) in enumerate(zip(actual, rows, strict=True)):
+            compare(name, row, expected, 1, day)
