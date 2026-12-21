@@ -411,11 +411,12 @@ def _read_spe_ceres(lines: list[str], model: str = "") -> Species:
     first = True
     # SLigCeres.for uses FIND('*PLANT') once, then reads (2X,A6,F8.0) up to
     # the next section. Each successful positive assignment replaces the last.
+    # FIND compares the first six characters of a line in capitals (UPCASE).
     lignin = {"PLIGLF", "PLIGST", "PLIGRT", "PLIGSH", "PLIGSD"}
     composition = found = False
     for line in lines:
         if line.startswith("*"):
-            composition = not found and line.startswith("*PLANT")
+            composition = not found and line[:6].upper() == "*PLANT"
             found = found or composition
             if first:
                 name = line[1:].split(":", 1)[-1].strip()
