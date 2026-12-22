@@ -1006,6 +1006,8 @@ class Land:
         # The CSCER module survives intervening runs of other crop models.
         self._cscer_state = previous._cscer_state if previous is not None else None
         self._ixim_state = previous._ixim_state if previous is not None else None
+        # The last crop that MZ_CERES simulated in the session, CERES-Maize or IXIM
+        self._mz_ceres_state = previous._mz_ceres_state if previous is not None else None
         self._whaps_state = previous._whaps_state if previous is not None else None
         self._cscrp_state = previous._cscrp_state if previous is not None else None
         # So does CROPGRO: the last crop that it simulated in the session, whatever ran since.
@@ -1403,6 +1405,15 @@ class Land:
                 first = state.lfn + 1
                 state.apk[first:] = self._ixim_state.apk[first:]
             self._ixim_state = state
+        if self.model in ("MZCER", "MZIXM") and self.plant.mzcer is not None:
+            # MZ_CERES keeps KSTRES, and only MZ_GROSUB sets it: MZ_IX_GROSUB does not return
+            # it. IXIM gives MZ_OPGROW the one that the last CERES-Maize of the session left
+            # (1.0 without the potassium model), and zero when none ran before: the KSTD of
+            # PlantGro.OUT is one over the days since the last line, or zero.
+            state = self.plant.mzcer.state
+            if self.model == "MZIXM" and self._mz_ceres_state is not None:
+                state.kstres = self._mz_ceres_state.kstres
+            self._mz_ceres_state = state
         if self.plant.whaps is not None:
             # WH_GROSUB (SAVE) clears LAI but leaves AREAH and the VPD reports
             # intact, even if another model ran since the last NWheat crop.
