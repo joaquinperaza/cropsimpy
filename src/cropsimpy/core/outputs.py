@@ -376,7 +376,8 @@ def _overview_written(land: Any) -> bool:
     VBOSE = A."""
     if land.model == "CSCRP":
         s = land.switches
-        return land.plant.cscer.planted and s.ideto != "E" and (s.ideto != "N" or s.idetl == "A")
+        # CRP_Output, for a crop that was never planted too
+        return s.ideto != "E" and (s.ideto != "N" or s.idetl == "A")
     if land.model == "CSCER":
         return cscer_overview_written(land)  # of the CSCER block below
     return land.switches.ideto == "Y" and not land.fallow
@@ -387,7 +388,7 @@ def _evaluate_written(land: Any) -> bool:
     IDETO but N, or VBOSE = A, in both formats."""
     switches = land.switches
     if land.model == "CSCRP":
-        return land.plant.cscer.planted and (switches.ideto != "N" or switches.idetl == "A")
+        return switches.ideto != "N" or switches.idetl == "A"
     if land.model == "CSCER":
         return cscer_evaluate_written(land)  # of the CSCER block below
     if land.model in _OWN_EVALUATE:
@@ -507,16 +508,13 @@ def _cscer_daily_written(land: Any) -> bool:
 
 def _cscer_plantsum_written(land: Any) -> bool:
     s = land.switches
-    sown = land.plant.cscer.planted if land.model == "CSCRP" else _cscer_sown(land)
+    # CRP_Output writes its end-of-season files for a crop that was never planted too.
+    sown = land.model == "CSCRP" or _cscer_sown(land)
     return sown and ((s.idets != "N" and s.idetl != "0") or s.idetl == "A")
 
 
 def _cscrp_phases_written(land: Any) -> bool:
-    return (
-        land.model == "CSCRP"
-        and land.plant.cscer.planted
-        and land.switches.idetl in ("Y", "D", "A")
-    )
+    return land.model == "CSCRP" and land.switches.idetl in ("Y", "D", "A")
 
 
 def _cscer_leaves_written(land: Any) -> bool:
@@ -531,11 +529,7 @@ def _cscer_measured_written(land: Any) -> bool:
     switched = (s.idetg != "N" and s.idetl != "0") or s.idetl in ("D", "A")
     if land.model == "CSCRP":
         switched = s.idetg != "N" or s.idetl == "A"
-        return (
-            land.plant.cscer.planted
-            and switched
-            and (land.control.run == 1 or bool(land.observed_daily))
-        )
+        return switched and (land.control.run == 1 or bool(land.observed_daily))
     return _cscer_sown(land) and switched and (land.control.run == 1 or bool(land.observed_daily))
 
 
@@ -543,7 +537,7 @@ def _cscer_responses_written(land: Any) -> bool:
     # Plantres.OUT and Plantrem.OUT
     if land.model == "CSCRP":
         s = land.switches
-        return land.plant.cscer.planted and (s.idetl == "A" or (s.idetl == "D" and s.ideto != "N"))
+        return s.idetl == "A" or (s.idetl == "D" and s.ideto != "N")
     return _cscer_sown(land) and land.switches.idetl in ("D", "A")
 
 

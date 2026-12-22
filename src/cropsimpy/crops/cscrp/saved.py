@@ -66,6 +66,8 @@ def carry_over(old, new, season: bool = False) -> None:
             setattr(new, name, copy.deepcopy(value) if isinstance(value, list) else value)
     # CRP_SeasInit sets LAPOTX(1), the first leaf of the new cultivar, and no other.
     new.lapotx[2:] = old.lapotx[2:]
+    # The measured days of the secondary stages are those of the last FileA that was read.
+    new.ssdapm = list(old.ssdapm)
     if new.iplti in ("A", "F"):
         # ... and reads PDATE and EDATE only for a planting on the reported date.
         new.pdate, new.edatmx = old.pdate, old.edatmx

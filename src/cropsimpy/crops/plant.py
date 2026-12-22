@@ -675,6 +675,8 @@ class Plant:
             self.pormin = self.whaps.pormin
             self.rwumx = self.whaps.rwumx
         elif self.cscer is not None:
+            if isinstance(self.cscer, cscrp.Cscrp):
+                self.cscer.start_season()
             # The extinction coefficient of the crop partitions the potential
             # evapotranspiration.
             state = self.cscer.state

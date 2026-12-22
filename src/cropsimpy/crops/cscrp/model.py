@@ -3,6 +3,7 @@
 from cropsimpy.core.dates import cstimdif
 from cropsimpy.core.fortran import one_based
 from cropsimpy.core.fortran import single as f
+from cropsimpy.core.messages import HeldMessages, collect
 from cropsimpy.core.precision import exp
 from cropsimpy.crops.cscer.init import Inputs
 from cropsimpy.crops.cscer.model import Cscer, Environment, SoilLayers
@@ -30,9 +31,13 @@ class Cscrp:
         photo="C",
         albedo=0.0,
     ):
-        self.state = s = init(
-            inputs, ppoe=ppoe, plme=plme, plph=plph, sprl=sprl, photo=photo, albedo=albedo
-        )
+        # CRP_SeasInit writes its warnings when PLANT starts the season, after those of the
+        # weather: they are kept until then (`start_season`).
+        self.held = HeldMessages()
+        with collect(self.held):
+            self.state = s = init(
+                inputs, ppoe=ppoe, plme=plme, plph=plph, sprl=sprl, photo=photo, albedo=albedo
+            )
         s.nlayr = len(soil.dlayr)
         self.update_soil(soil)
         self.bwah_sent = -9.9
@@ -40,6 +45,10 @@ class Cscrp:
     # Both interfaces read the same layers, including the depth of their bottom.
     update_soil = Cscer.update_soil
     overview_preamble = staticmethod(Cscer.overview_preamble)
+
+    def start_season(self) -> None:
+        """Write the warnings of CRP_SeasInit, at the SEASINIT call of PLANT."""
+        self.held.release()
 
     def overview_lines(self) -> list[str]:
         """The part of OVERVIEW.OUT written by CRP_Output at harvest."""

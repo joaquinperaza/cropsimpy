@@ -1,6 +1,8 @@
 """End-of-season tables written by CROPSIM's CRP_Output.for."""
 
+from cropsimpy.core.fortran import f_fmt, i_fmt, nint
 from cropsimpy.core.fortran import single as f
+from cropsimpy.core.messages import warning
 
 
 def stages(s):
@@ -23,8 +25,12 @@ def nitrogen(s):
 
 
 def plant_sum(s, run):
-    """Plantsum.OUT, including the key phases chosen by PSTYP (CRP_Output:1983-2048)."""
-    year, day = divmod(s.plyeardoy, 1000)
+    """Plantsum.OUT, including the key phases chosen by PSTYP (CRP_Output:1983-2048).
+
+    The year and the day of planting are PLYEAR and PLDAY, those of the PDATE that
+    CRP_SeasInit read: with automatic planting they are not those of the planting (`init`).
+    """
+    year, day = s.plyear, s.plday
     _, hnpcm, vnpcm = nitrogen(s)
     has_n = s.iswnit != "N"
     return {
@@ -127,12 +133,11 @@ def phases(s):
     ]
 
 
-def _measured_dap(s, row, code):
-    """AREADI and Dapcalc for key growth stages, CRP_Output:773-804."""
+def _measured_date(s, row, code):
+    """AREADI of the date of a key growth stage, CRP_Output:773-801."""
     from datetime import date
 
     from cropsimpy.core.dates import to_yrdoy
-    from cropsimpy.crops.cscer.output import dapcalc
 
     code = {"TSAT": "TSDAT", "DRAT": "DRDAT"}.get(code, code)
     value = row.get(code)
@@ -150,13 +155,111 @@ def _measured_dap(s, row, code):
             value = int(text[: -len(code) - 2])
     if 0 < value < 1000 and (row.get("YEAR") or 0) > 0:
         value += int(row["YEAR"]) * 1000
-    # The day of planting is that of the PDATE of the experiment (PLDAY), not that of the
-    # planting: with automatic planting CRP_SeasInit does not read it (`init`).
-    return dapcalc(int(value), s.plyear, s.plday)[0]
+    return int(value)
 
 
-def measurements(s, observed, daily, verbose):
-    """Resolve FileA aliases, missing values and FileT supplements in CROPSIM order."""
+def _dap(s, yeardoy):
+    """Dapcalc of a measured date, CRP_Output:789 and 1328-1343.
+
+    The day of planting is that of the PDATE of the experiment (PLDAY), not that of the
+    planting: with automatic planting CRP_SeasInit does not read it (`init`).
+    """
+    from cropsimpy.crops.cscer.output import dapcalc
+
+    return dapcalc(int(yeardoy), s.plyear, s.plday)[0]
+
+
+def _measured_dap(s, row, code):
+    """AREADI and Dapcalc for key growth stages, CRP_Output:773-804."""
+    return _dap(s, _measured_date(s, row, code))
+
+
+def _file_name(s, letter):
+    """FILEA and FILET, in the folder of the run (CRP_Output:662-679 and 810-822)."""
+    return f"{s.excode[:8]}.{s.excode[8:10]}{letter}"
+
+
+def _filet_date(item):
+    """The date of a line of the FileT as CRP_Output:925-940 makes it, or None."""
+    from datetime import date
+
+    from cropsimpy.core.dates import to_yrdoy
+
+    raw = item.get("DATE")
+    if isinstance(raw, date):
+        raw = int(getattr(raw, "text", to_yrdoy(raw) % 100000))
+    if raw is not None:
+        return int(raw) + (1900000 if raw > 40001 else 2000000)
+    if "DOY" in item or "DAY" in item:
+        return int(item["YEAR"] % 100) * 1000 + int(item.get("DOY", item.get("DAY")))
+    return None
+
+
+def _time_course_values(s, daily):
+    """What CRP_Output:978-1008 picks from the FileT of the treatment with VBOSE = A.
+
+    The leaf area index is the largest of the file; the others are the last positive value.
+    The dates of anthesis and of maturity are those of the first line whose growth stage
+    (GSTD) is past them. CRP_Output picks them from a file headed ``*EXP.DATA (T)`` (GROUP),
+    as the files of DSSAT are.
+    """
+    t = dict.fromkeys(("LAIX", "T#AM", "CWAM", "HWAM", "HIAM", "HWUM", "H#AM", "H#UM"), -99.0)
+    dates = {"ADAT": -99, "MDAT": -99}
+    for item in daily:
+        if item.get("TRNO") != s.tn:
+            continue
+
+        def value(code, item=item):
+            number = item.get(code)
+            if number is None and code.startswith("HW"):
+                number = item.get("GW" + code[2:])  # A heading GW.. is read as HW..
+            return f(number) if isinstance(number, int | float) else -99.0
+
+        t["LAIX"] = max(t["LAIX"], value("LAID"))
+        for source, target in (
+            ("T#AD", "T#AM"),
+            ("CWAD", "CWAM"),
+            ("HWAD", "HWAM"),
+            ("HIAD", "HIAM"),
+            ("HWUD", "HWUM"),
+            ("H#AD", "H#AM"),
+            ("H#ED", "H#UM"),
+        ):
+            number = value(source)
+            if number > 0.0:
+                t[target] = number
+            if source == "HIAD" and t["HIAM"] >= 1.0:
+                t["HIAM"] = f(t["HIAM"] / 100.0)
+        stage = value("GSTD")
+        when = _filet_date(item)
+        if when is not None:
+            if stage > float(s.astg * 10) and dates["ADAT"] <= 0:
+                dates["ADAT"] = when
+            if stage > float(s.mstg * 10) and dates["MDAT"] <= 0:
+                dates["MDAT"] = when
+    return t, dates
+
+
+def measurements(
+    s, observed, daily, switches, *, filea=True, filet=True, filet_lines=None, reads=True
+):
+    """Resolve FileA aliases, missing values and FileT supplements in CROPSIM order.
+
+    ``filea`` and ``filet`` tell whether the experiment has a FileA and a FileT, and
+    ``filet_lines`` the lines of the FileT, if known. ``reads`` is false when CRP_Output does
+    not read the measurements (OVVEW = N, CRP_Output:590): nothing is written to WARNING.OUT.
+    """
+
+    def warn(*lines):
+        if reads:
+            warning("CSCRP", list(lines))
+
+    if not filea:
+        # FILEIO is the temporary file that the input module writes for CROPSIM
+        warn(
+            f"Could not find A-file: {_file_name(s, 'A')}",
+            "Experiment file:       DSSAT48.INH",
+        )
     row = next(
         (
             item
@@ -180,11 +283,21 @@ def measurements(s, observed, daily, verbose):
         return value
 
     measured = {"EDAP": _measured_dap(s, row, "EDAT"), "GDAP": _measured_dap(s, row, "GDAT")}
+    if filea:
+        for i in range(1, s.ssnum + 1):
+            s.ssdapm[i] = _measured_dap(s, row, s.ssabv[i])
+    # Without a FileA the days of the secondary stages are not set: they are those of the
+    # last run that had one, or zero (`saved`).
     for i in s.keyss[1:]:
         if i > 0:
-            measured[s.ssabv[i][:-1] + "P"] = _measured_dap(s, row, s.ssabv[i])
+            measured[s.ssabv[i][:-1] + "P"] = s.ssdapm[i]
     for i, code in stages(s):
         measured[code] = _measured_dap(s, row, s.psabv[i])
+    # PSDATM of the anthesis and of the maturity, which the FileT may complete
+    psdatm = {
+        code: _measured_date(s, row, code) if any(code == x.strip() for x in s.psabv[1:]) else None
+        for code in ("ADAT", "MDAT")
+    }
     m = measured
     m["CWAA"], m["CNAA"] = read("CWAA"), read("CNAA")
     m["HWAM"] = read("HWAM", "GWAM")
@@ -203,34 +316,53 @@ def measurements(s, observed, daily, verbose):
     m["HIAM"], m["HINM"], m["CWAC"] = read("HIAM"), -99.0, -99.0
     if m["HIAM"] >= 1:
         m["HIAM"] = f(m["HIAM"] / 100)
-    if verbose == "A":
-        # Only LAID takes the maximum. The others take the last positive observation.
-        supplements = {}
-        for item in daily:
-            if item.get("TRNO") != s.tn:
-                continue
-            for source, target in (
-                ("LAID", "LAIX"),
-                ("T#AD", "T#AM"),
-                ("CWAD", "CWAM"),
-                ("HWAD", "HWAM"),
-                ("HIAD", "HIAM"),
-                ("HWUD", "HWUM"),
-                ("H#AD", "H#AM"),
-                ("H#ED", "H#UM"),
+    # CRP_Output:807-1183: the FileT, read for Measured.OUT and, with VBOSE = A, to complete
+    # the FileA.
+    if switches.idetg != "N" or switches.idetl == "A":
+        if not filet:
+            warn(f"Could not find T-file: {_file_name(s, 'T')}")
+        elif filet_lines is not None and filet_lines < 4:
+            warn("      T-file was empty ")
+    if switches.idetl == "A":
+        t, tdates = _time_course_values(s, daily)
+        if filet:
+            for code, name, final, course in (
+                ("HWAM", "HWAM", "yields", "yield         "),
+                ("CWAM", "CWAMM", "canopy", "canopy       "),
             ):
-                value = item.get(source)
-                if value is None and source.startswith("HW"):
-                    value = item.get("GW" + source[2:])
-                if value is not None and value > 0:
-                    if source == "LAID":
-                        value = max(value, supplements.get(target, 0))
-                    if source == "HIAD" and value >= 1:
-                        value = f(value / 100)
-                    supplements[target] = f(value)
-        for key, value in supplements.items():
-            if m[key] <= 0:
-                m[key] = value
+                if m[code] <= 0.0:
+                    if t[code] > 0.0:
+                        m[code] = t[code]
+                        warn(f"Time-course data used for {name}")
+                elif t[code] > 0.0:
+                    percent = f(f(100.0 * abs(f(m[code] - t[code]))) / m[code])
+                    if abs(percent) > 0.0:
+                        warn(
+                            f"Pc difference between final,time-course {final} ="
+                            + f_fmt(percent, 8, 2),
+                            f"Final {course}" + i_fmt(nint(m[code]), 6),
+                            f"Time-course {course[:-6]}" + i_fmt(nint(t[code]), 6),
+                        )
+            # LNUMSMM never takes the value of the FileT (CRP_Output:1104)
+            for code, message in (
+                ("LAIX", "Time-course data used for LAIXM"),
+                ("T#AM", "Time-course data used for TNUMAMM"),
+                ("HIAM", "Time-course data used for HIAMM"),
+                ("HWUM", "Time-course data used for HWUMM"),
+                ("H#AM", " Time-course data used for H#AT"),
+                ("H#UM", " Time-course data used for H#GMM"),
+            ):
+                if m[code] <= 0.0 and t[code] > 0.0:
+                    m[code] = t[code]
+                    warn(message)
+        for code in ("ADAT", "MDAT"):
+            if psdatm[code] is not None and psdatm[code] <= 0 and tdates[code] > 0:
+                psdatm[code] = tdates[code]
+                warn(f"Time-course data used for {code}M")
+                if code == "MDAT" and s.psabv[s.mstg].strip() == "MDAT":
+                    # MDATM is PSDATM(MSTG) and MDAPM its day after planting
+                    # (CRP_Output:1196 and 1343); the day of Evaluate.OUT (PSDAPM) stays.
+                    m["MDAPM"] = _dap(s, tdates[code])
     if m["VWAM"] > 0 and m["HWAM"] > 0:
         m["CWAM"] = f(m["VWAM"] + m["HWAM"])
     if m["HWAM"] > 0 and m["CWAM"] > 0:
@@ -243,8 +375,10 @@ def measurements(s, observed, daily, verbose):
         m["HWUM"] = f(f(m["HWAM"] * f(0.1)) / m["H#AM"])
     if m["H#AM"] <= 0 and m["H#UM"] > 0 and m["T#AM"] > 0:
         m["H#AM"] = f(m["H#UM"] * m["T#AM"])
+        warn(" ShootNo * product/shoot used for H#AMM")
     if m["H#UM"] <= 0 and m["T#AM"] > 0 and m["H#AM"] > 0:
         m["H#UM"] = f(m["H#AM"] / m["T#AM"])
+        warn("ProductNo/area/ShootNo used for H#GMM ")
     if m["T#AM"] <= 0 and m["H#AM"] > 0 and m["H#UM"] > 0:
         m["T#AM"] = f(m["H#AM"] / m["H#UM"])
     if m["CNAM"] <= 0 and m["VNAM"] > 0 and read("GNAM") > 0:
@@ -256,6 +390,8 @@ def measurements(s, observed, daily, verbose):
     for organ in ("V", "H"):
         if m[organ + "N%M"] <= 0 and m[organ + "WAM"] > 0 and m[organ + "NAM"] > 0:
             m[organ + "N%M"] = f(f(m[organ + "NAM"] / m[organ + "WAM"]) * 100.0)
+    if m["EDAP"] > 200:
+        warn("Measured emergence over 200DAP Maybe reported before planting.Check files")
     return measured
 
 
@@ -296,7 +432,7 @@ def phenology(s, measured=None):
     Even the measured file starts with the crop's fractional germination and
     emergence times. The following dates are integer days after planting.
     """
-    year, day = divmod(s.plyeardoy, 1000)
+    year, day = s.plyear, s.plday  # PLYEAR and PLDAY, as in Plantsum.OUT
     out = {
         "EXCODE": s.excode,
         "TRNO": s.tn,
@@ -324,7 +460,7 @@ def response(s, run, evaluated, measured=None):
         "TRNO": s.tn,
         "RN": s.rn,
         "CR": s.crop,
-        "PDAT": s.plyeardoy % 1000,
+        "PDAT": s.plday,  # PLDAYTMP = PLDAY
         "EDAP": measured["EDAP"] if observed else s.edapfr,
     }
     for _, code in stages(s):
@@ -388,6 +524,8 @@ def errors(s, run, simulated, measured):
     ):
         actual = primary[code] if code in primary else simulated[code]
         target = measured[reference]
+        if code == "MDAP" and target <= 0:
+            target = measured.get("MDAPM", target)  # The maturity of the FileT
         percent = -99.0
         if code == "ADAP":
             # ADATM is never assigned from PSDATM, though Evaluate uses PSDAPM.
@@ -442,8 +580,25 @@ def time_course(s, daily):
     return rows
 
 
-def harvest(s, result, *, run, observed, daily, switches, wants, seasend=False):
-    """Populate the requested CRP_Output tables at harvest or season end."""
+def harvest(
+    s,
+    result,
+    *,
+    run,
+    observed,
+    daily,
+    switches,
+    wants,
+    seasend=False,
+    filea=True,
+    filet=True,
+    filet_lines=None,
+):
+    """Populate the requested CRP_Output tables at harvest or season end.
+
+    ``filea`` and ``filet`` tell whether the experiment has a FileA and a FileT (CRP_Output
+    warns when it finds none), and ``filet_lines`` the lines of the FileT, if known.
+    """
     if seasend and s.ihari == "M":
         # CRP_Output:60-69: the season ended before the harvest at maturity, the cycle was
         # not completed (a crop that was never planted too).
@@ -457,10 +612,24 @@ def harvest(s, result, *, run, observed, daily, switches, wants, seasend=False):
         result.phases = phases(s)
     if wants("Measured.OUT"):
         result.measured = time_course(s, daily)
+    if switches.idetl == "D" and switches.ideto == "N":
+        warning(
+            "CSCRP",
+            [
+                "IDETL flag called for detail files.",
+                "But IDETO flag set at N so thatmeasured data not read.",
+                "Therefore,could not write detailed summaries.",
+            ],
+        )
     verbose = switches.idetl == "A" or (switches.idetl == "D" and switches.ideto != "N")
-    if not wants("Evaluate.OUT") and not wants("OVERVIEW.OUT") and not verbose:
+    # CRP_Output:590 reads the measurements, and writes its warnings about them, with the
+    # overview on or with VBOSE = 0.
+    reads = switches.ideto != "N" or switches.idetl == "0"
+    if not wants("Evaluate.OUT") and not wants("OVERVIEW.OUT") and not verbose and not reads:
         return
-    measured = measurements(s, observed, daily, switches.idetl)
+    measured = measurements(
+        s, observed, daily, switches, filea=filea, filet=filet, filet_lines=filet_lines, reads=reads
+    )
     evaluated = evaluate(s, run, measured)
     if wants("OVERVIEW.OUT"):
         from .overview import overview

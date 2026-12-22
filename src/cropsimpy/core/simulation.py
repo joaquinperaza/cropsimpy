@@ -616,6 +616,11 @@ class Land:
         # The measurements of the experiment: the rows of its FileA and of its FileT
         self.observed = list(observed) if observed is not None else []
         self.observed_daily = list(observed_daily) if observed_daily is not None else []
+        # Whether the experiment has a FileA and a FileT, and the lines of the FileT if its
+        # reader counted them: CSCRP warns of a file that it does not find or that is empty.
+        self.has_observed = observed is not None
+        self.has_observed_daily = observed_daily is not None
+        self.observed_daily_lines: int | None = getattr(observed_daily, "lines", None)
         # The control variable (CONTROL) that the modules read, and the output switches
         self.control = control if control is not None else Control(run=run, trtnum=treatment)
         self.switches = OutputSwitches.from_controls(
@@ -2247,6 +2252,9 @@ class Land:
                 daily=self.observed_daily,
                 switches=self.switches,
                 wants=self.wants,
+                filea=self.has_observed,
+                filet=self.has_observed_daily,
+                filet_lines=self.observed_daily_lines,
             )
             return
         files = cscer.harvest_output(

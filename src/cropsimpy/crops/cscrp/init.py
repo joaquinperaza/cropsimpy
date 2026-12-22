@@ -588,6 +588,9 @@ def coefficients(s, inputs):
     s.ssname = spca("SSNAME", 20)
     s.psabv = spca("PSABV", 20)
     s.ssabv = spca("SSABV", 20)
+    # SSDAPM, the measured days of the secondary stages: CRP_Output sets them when it reads a
+    # FileA and nothing else does (`saved`).
+    s.ssdapm = [0] * len(s.ssabv)
     s.pstyp = spca("PSTYP", 20)
     s.sstyp = spca("SSTYP", 20)
     s.sstg = spa("SSTG", 20)

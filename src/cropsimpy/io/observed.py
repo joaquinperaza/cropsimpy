@@ -169,6 +169,17 @@ def reada(rows: list[dict] | tuple, olab: tuple[str, ...] | list[str], trtnum: i
     return x
 
 
+class ObservedRows(list):
+    """The lines of a FileA or of a FileT, with the number of lines of the file.
+
+    It is a ``list`` of dictionaries in every way; ``lines`` counts every line of the file,
+    with its headings, comments and blank lines: CROPSIM takes a FileT of fewer than four as
+    empty.
+    """
+
+    lines: int = 0
+
+
 def read_observed(path: str | PathLike[str]) -> list[dict]:
     """Read a FileA or a FileT: one dictionary per line, keyed by DSSAT's column codes.
 
@@ -177,9 +188,11 @@ def read_observed(path: str | PathLike[str]) -> list[dict]:
     (-99) is `None`. When the file holds several tables, their lines are returned one after the
     other, each with its own columns.
     """
-    rows: list[dict] = []
+    rows = ObservedRows()
     columns: list[str] = []
-    for line in Path(path).read_text(encoding="latin-1").splitlines():
+    lines = Path(path).read_text(encoding="latin-1").splitlines()
+    rows.lines = len(lines)
+    for line in lines:
         if line.startswith("@"):
             columns = line[1:].split()
         elif columns and line.strip() and line[0] not in "!*$":

@@ -17,6 +17,7 @@ from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
+from typing import TypeVar
 
 from cropsimpy.core.control import Control
 from cropsimpy.io.serialization import JsonMixin
@@ -78,11 +79,41 @@ class MessageLog:
         self.messages.append(Message(kind, errkey.strip(), control.yrdoy, control.run, list(lines)))
 
 
-_LOG: ContextVar[MessageLog | None] = ContextVar("cropsimpy_message_log", default=None)
+class HeldMessages:
+    """Messages kept to be written later, when DSSAT writes them.
+
+    A module that reads its inputs before its Fortran routine does (when the plant is made,
+    not when the season starts) sends its messages here (`collect`) and gives them to the log
+    of the simulation at the moment of the Fortran call (`release`), which dates them.
+    """
+
+    def __init__(self) -> None:
+        outer = _LOG.get()
+        self.control = outer.control if outer is not None else Control()
+        self.calls: list[tuple[str, str, list[str], int]] = []
+
+    def add(self, kind: str, errkey: str, lines: Sequence[str], errcode: int = 0) -> None:
+        self.calls.append((kind, errkey, list(lines), errcode))
+
+    def release(self) -> None:
+        """Give the messages to the log of the simulation that is running."""
+        calls, self.calls = self.calls, []
+        log = _LOG.get()
+        if log is not None:
+            for call in calls:
+                log.add(*call)
+
+
+_LOG: ContextVar["MessageLog | HeldMessages | None"] = ContextVar(
+    "cropsimpy_message_log", default=None
+)
+
+
+_Log = TypeVar("_Log", MessageLog, HeldMessages)
 
 
 @contextmanager
-def collect(log: MessageLog) -> Iterator[MessageLog]:
+def collect(log: _Log) -> Iterator[_Log]:
     """Send the messages of the modules to ``log`` while the block runs."""
     token = _LOG.set(log)
     try:
@@ -131,4 +162,5 @@ def current_control() -> Control | None:
 
 def current_log() -> MessageLog | None:
     """Return the log of the simulation that is running, if one is."""
-    return _LOG.get()
+    log = _LOG.get()
+    return log if isinstance(log, MessageLog) else None
