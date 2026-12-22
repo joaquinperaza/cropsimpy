@@ -12,6 +12,7 @@ from .growth import growth
 from .init import init
 from .integrate import integrate
 from .physics import canopy_layers
+from .saved import carry_over
 
 
 class Cscrp:
@@ -45,19 +46,17 @@ class Cscrp:
         return list(self.state.overview)
 
     def carry_over(self, previous, season):
-        """CRP_VarInit resets SNO3PROFILE twice but never SNH4PROFILE.
+        """Start with what the module kept from the CSCRP crop before (see `saved`).
 
-        The old ammonium concentration is visible in SNXD from planting to
-        the first N uptake calculation. A fresh DSSAT process starts at zero.
+        CRP_VarInit resets SNO3PROFILE twice but never SNH4PROFILE: the old ammonium
+        concentration is visible in SNXD from planting to the first N uptake calculation.
+        It resets PARMJIC but not the partial-day radiation adjustment. CRP_Integrate:943
+        adds each day's ET to a module array that it never clears: only the phase table in
+        OVERVIEW carries this sum forward. And the potential areas of the leaves after the
+        first are those of the crop before until CRP_Growth sets them again.
+        A fresh DSSAT process starts with all of them at zero.
         """
-        self.state.snh4profile = previous.snh4profile
-        # CRP_VarInit resets PARMJIC but not the partial-day radiation adjustment.
-        self.state.parmjiadj = previous.parmjiadj
-        # CRP_Integrate:943 adds each day's ET to a module array that CRP_VarInit
-        # never clears. Only the phase table in OVERVIEW carries this sum forward.
-        self.state.etpc = previous.etpc.copy()
-        if season:
-            self.state.yearsim = previous.yearsim
+        carry_over(previous, self.state, season)
 
     def rate(self, env: Environment) -> None:
         """Supply the current CSM fields, preserving yesterday's YEARDOY until CRP_Growth."""
