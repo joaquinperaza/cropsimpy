@@ -2972,6 +2972,7 @@ replication as one table), and every value of `Summary.OUT`.
 | `ebaf1101_sequence/` | `dssat-csm-data/Sequence/EBAF1101.SQX` with `NYERS = 12` and `NREPS = 2` instead of 50 and 15, and the daily outputs on (`OUTPUTS` line); the folder's `SOIL.SOL` holds profile `IBMZ910032` | DSSAT's sequence example: maize and fallow. The soil goes on from one run to the next, the maize leaves its residues to the fallow, the second replication starts again from the soil of the file. `Summary.OUT`, `RunList.OUT`, `INFO.OUT` and five daily files |
 | `ksas8101_session_a/` | `KSAS8101.WHX`, mode `A` | Six treatments in one session: what a run keeps from the run before. `PlantGro.OUT`, `N2O.OUT` and `Summary.OUT` |
 | `uyle66_sequence_cropgro/soybean_barley/`, `uyle66_sequence_cropgro/soybean_fallow/` | Soybean (Evans) and barley (A.Abiad), and soybean and a fallow, at La Estanzuela from 1966 with `NYERS = 3` (`UYLE6607.SQX`, `UYLE6701.SQX`), mode `Q`; the weather and the soil are those of `website/data` (the weather files with station `UYLE`, `TAV` 16.4 and `AMP` 12.5, and `UY.SOL` as `WI.SOL`) | What CROPGRO keeps while another crop model or a fallow runs: `PlantC.OUT` of the four and of the three soybean seasons, and `Summary.OUT` (`tests/test_sequence_cropgro_memory.py`). The barley of 1969 is harvested on day 288, before the day of the year on which the sequence started (290), so DSSAT-CSM starts a seventh run |
+| `uyle_sequence_models/ixim_maize/`, `rice_wheat/`, `sorghum_nwheat/`, `barley_barley/` | Four sequences at La Estanzuela, mode `Q`, with the weather and the soil of `uyle66_sequence_cropgro`: IXIM and CERES-Maize (`UYTS6601.SQX`, from 1966, `NYERS = 2`, `FROPT` 7); rice and wheat (`UYTS8001.SQX`, from 1980, `NYERS = 4`, `FROPT` 7); sorghum and NWheat with CENTURY (`UYTS6603.SQX`, from 1966, `NYERS = 2`); two CROPSIM barleys, the second sown on day 46 (`UYTS6606.SQX`, from 1966, `NYERS = 2`). The genotype files are those of `inputs/` (IXIM with the ecotype file of `inputs/mzixm_corrected/`) | What the models of the other crops keep, or read anew, from run to run (see below): `Summary.OUT`, and `PlantGro.OUT` and `PlantN.OUT` in `reports.zip`, of every run (`tests/test_sequence_model_memory.py`) |
 
 What DSSAT carries from one run (or season) to the next, and cropsimpy reproduces:
 
@@ -3003,6 +3004,30 @@ What DSSAT carries from one run (or season) to the next, and cropsimpy reproduce
   `PlantC.OUT`) is that of the `SDPROR` of the soybean of the year before, 4.0474 g/m2/d on day
   31 of 1968 against 4.0484 with none, after a barley and after a fallow alike; no other value
   of the runs depends on it.
+- What the CERES models of sorghum and rice keep (`SAVE`), through the runs of other models
+  too (`Sgcer.carry_over`, `Ricer.carry_over`): the growth stage and the thermal time of sorghum, which no
+  `SEASINIT` sets (`tests/test_sgcer_saved_stage.py`), and the anthesis date (`ISDATE`) and the
+  mean temperature of the grain filling (`TSGRWT`) of rice. In `uyle_sequence_models/rice_wheat/`
+  the rice of the third run does not germinate: its `ADAT` is that of the rice of the first run
+  (1981099, before the start of its own run) and its `HWUM` 0.0218, with a wheat in between.
+- The potassium stress of `MZ_CERES` (`KSTRES`), which only CERES-Maize sets: `MZ_IX_GROSUB`
+  does not return it, and IXIM writes the `KSTD` of `PlantGro.OUT` with the one that the last
+  CERES-Maize of the process left, or zero when none ran. In `uyle_sequence_models/ixim_maize/`
+  the `KSTD` of the first IXIM is one over the days since the line before (1.000, 0.333, 0.143)
+  and that of the IXIM after a CERES-Maize is 0.000.
+- The variables of the module of CSCRP that neither `clear_CRP_First_Trans_m` nor
+  `CRP_VarInit`, `CRP_RunInit` and `CRP_SeasInit` set (`cropsimpy.crops.cscrp.saved`). The
+  initialization sets the potential area of the first leaf only (`LAPOTX(1)`), and `CRP_Growth`
+  that of the leaf after the youngest one. When more than one leaf appears in a day a leaf is
+  skipped, and its potential area is that of the CSCRP crop before (zero in the first run of a
+  process, in which that leaf and those after it do not grow). In
+  `uyle_sequence_models/barley_barley/` the second barley, sown in February, yields 6765 kg/ha
+  of tops with the leaves of the first.
+- Nothing of the soil is kept by NWheat: `WH_APSIM` and `WH_GROSUB` copy the layers of
+  `SOILPROP` on every call (`DLAYR`, `LL`, `DUL`, `SAT`, `WR`, `KG2PPM`, and `BD` in
+  `nwheats_fac`), which `SOILDYN` changes when the organic matter of a layer grows or the soil is
+  tilled. In `uyle_sequence_models/sorghum_nwheat/` the second wheat (9279 kg/ha of tops) grows
+  with layers that are no longer those of the start of its run.
 - CSCER's flag of initialization: `CER_Init` sets it at the end of an initialization and
   returns at once, initializing nothing, while it is set; `CER_Growth` clears it on the first day
   the crop is in the field. A season that ends before planting leaves it set, and the next season
