@@ -2,6 +2,7 @@
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal, InvalidOperation
 from math import isfinite
 from pathlib import Path
 from types import SimpleNamespace
@@ -169,6 +170,25 @@ def check(case: Case, file: str, simulated: list[dict[str, float]], days: int, c
         f"{len(found)} differences:\n" + "\n".join(found[:20])
     )
     return codes
+
+
+def as_written(text: str, value) -> bool:
+    """Whether a number is written with the digits of ``text`` (Fortran: an exact half to even).
+
+    A field without decimals may be an integer that the model rounded, half away from zero.
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return True
+    try:
+        expected = Decimal(text)
+        digits = len(text.partition(".")[2])
+        unit = Decimal(1).scaleb(-digits)
+        exact = Decimal(value)
+        if exact.quantize(unit, rounding=ROUND_HALF_EVEN) == expected:
+            return True
+        return not digits and exact.quantize(unit, rounding=ROUND_HALF_UP) == expected
+    except (InvalidOperation, ValueError):
+        return True  # Text, or asterisks: the comparison of the values has classified it
 
 
 def read_summary(path: Path, run: int = -1) -> dict[str, str]:

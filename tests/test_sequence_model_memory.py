@@ -33,13 +33,12 @@ The references are those of ``dscsm048 Q BATCH.v48`` (DSSAT-CSM v4.8.6.4; see
 of every run is compared as DSSAT writes it.
 """
 
-from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal, InvalidOperation
 from functools import cache
 from zipfile import Path as ZipPath
 from zipfile import ZipFile
 
 import pytest
-from conftest import DATA, INPUTS
+from conftest import DATA, INPUTS, as_written
 from reference.validate_soybean import DAILY, difference, read_reference
 
 from cropsimpy.core.session import simulate_sequence
@@ -90,25 +89,6 @@ def sequence(folder: str):
     with ZipFile(CASES / folder / "reports.zip") as archive:
         reference = read_reference(CASES / folder, ZipPath(archive))
     return runs, reference
-
-
-def as_written(text: str, value) -> bool:
-    """Whether a number is written with the digits of ``text`` (Fortran: an exact half to even).
-
-    A field without decimals may be an integer that the model rounded, half away from zero.
-    """
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return True
-    try:
-        expected = Decimal(text)
-        digits = len(text.partition(".")[2])
-        unit = Decimal(1).scaleb(-digits)
-        exact = Decimal(value)
-        if exact.quantize(unit, rounding=ROUND_HALF_EVEN) == expected:
-            return True
-        return not digits and exact.quantize(unit, rounding=ROUND_HALF_UP) == expected
-    except (InvalidOperation, ValueError):
-        return True  # Text, or asterisks: `difference` has classified it
 
 
 @pytest.mark.parametrize("folder", SEQUENCES)

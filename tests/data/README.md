@@ -4097,3 +4097,41 @@ declared 0:20. The archive retains the 19-layer Summary.OUT, all 13
 daily tables checked before the failure, and the first two stderr lines.
 OPSUM.for:1389-1390 applies NINT to OCTAM and OCAM. The 19-layer control
 includes the OCAM tie at 79302.5 kg/ha in treatment 6.
+
+### Automatic planting (`cscrp_automatic_planting/`, `tests/test_cscrp_automatic_planting.py`)
+
+Two more mode-A runs of CSCRP wheat (`dscsm048 CSCRP048 A <FileX>`, DSSAT-CSM v4.8.6.4
+compiled with gfortran 13 as above), each with its FileX, its `Summary.OUT` and a
+`reports.zip` with `Evaluate.OUT` and `OVERVIEW.OUT`. Every value of `Summary.OUT`,
+`Evaluate.OUT` and `PlantGro.OUT` is compared as DSSAT writes it, and `OVERVIEW.OUT` line by
+line.
+
+| Folder | FileX | What it shows |
+| --- | --- | --- |
+| `KSAS8101/` | The stock file with a second level of simulation controls. Level 1 has PLANT = A (treatments 1, 3, 4 and 6) and level 2 the reported planting (treatments 2 and 5). The stock file ends with a Ctrl-Z, which is removed: it is no blank line for `IGNORE`, and DSSAT does not find the second level after it. | The planting date that CSCRP keeps (`PlantGro.OUT` is in the archive too) |
+| `SWSW7501/` | The stock file with PLANT = A | A crop that is never planted (the archive has the `fort.93` of the run too) |
+
+What the runs show of DSSAT-CSM, which cropsimpy reproduces:
+
+- `CRP_SeasInit.for:63-81` reads `PDATE` and `EDATE` only when the planting is not automatic.
+  With PLANT = A or F they are those of the CSCRP crop before in the process, and zero in its
+  first run. `CRP_Output` counts the days after planting of the measured dates of
+  `Evaluate.OUT` and of the stages of `OVERVIEW.OUT` from the day of the year of that `PDATE`
+  (`Dapcalc(..., PLYEAR, PLDAY)`), not from the day on which the crop was planted. In
+  `KSAS8101/` the first run, planted on 1981-282, has its measured anthesis of 1982-141 at 506
+  days, its measured maturity at 539 and its measured emergence (none in the file) at 365, and
+  its germination of 1981-283 on day 283; the simulated ones (`ADAPS` 224) count from the
+  planting. The run 3, an automatic planting after the reported one of 1981-289, has them at
+  217 and 250 days, and its germination, six days before that date, on day 359.
+- A crop that is never planted ends its season in the output files. In `SWSW7501/` the soil
+  is colder than 10 °C during the whole window (1975-138 to 1975-152). `CRP_Output` is called at
+  the end of the season as for any crop that does not reach its harvest: `Summary.OUT` has the
+  seed sown (`DWAP` 71), zeros for `BWAH` and `GNAM`, and -99 in the variables that
+  `CRP_Output.for:60-69` sets for a cycle that was not completed; `Evaluate.OUT` has a line of
+  the run, and `OVERVIEW.OUT` its header and tables.
+- `CRP_Output.for:1800-1880` closes `OVERVIEW.OUT` only after the lines of a crop that reached
+  maturity or was harvested on the day. The unit stays open after any other crop, and `GETLUN`
+  gives the same unit to the file name and to the alias (`OUTO`) with which `AUTPLT` and
+  `AUTHAR` write their messages. The message of `AUTPLT` of the first run of a process goes to
+  a file of the unit (`fort.93`); that of each run after one that left the unit open is in
+  `OVERVIEW.OUT`, before the lines of its run: 13 messages for the 14 runs of `SWSW7501/`.
