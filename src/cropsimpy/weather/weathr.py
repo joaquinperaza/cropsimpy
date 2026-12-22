@@ -621,6 +621,10 @@ class Weathr:
                 self._ipwth_seasinit(start)
                 if self.yrend == yrdoy:
                     return v  # WEATHR returns before it computes the weather of the day.
+        # CONTROL2 = CONTROL: at the start of a season WEATHR gives IPWTH and WGEN a copy of the
+        # control variable. A weather error sets its error code in that copy (WeatherError), not
+        # in the control variable of the main program, which the reports of the end read.
+        control2 = replace(control)
         if mewth in ("S", "W"):
             # Set default values for REFHT and WINDHT
             v.refht = 1.5
@@ -636,13 +640,13 @@ class Weathr:
             filew = self._climate_name()
             self.wsta = filew[:8]  # WGEN: WSTAT = FILEW(1:8)
             v.tamp, v.tav, self.xlat_wgen, _xlong = self.wgen.seasinit(
-                control, climate, filew, mewth, control.multi, control.run, control.repno,
+                control2, climate, filew, mewth, control.multi, control.run, control.repno,
                 control.rnmode, self.rseed1, self.rseed,
             )  # fmt: skip
             # The latitude as the other routines use it; WGEN computes with its REAL value.
             v.xlat = climate.lat
             v.xlong = climate.long
-            self._generate(yrdoy, yrsim, filew)
+            self._generate(control2, yrdoy, yrsim, filew)
 
         if control.rnmode not in ("Q", "F", "N", "Y") or (control.run == 1 and control.repno == 1):
             # Substitute default values if TAV or TAMP are missing (LE, as STEMP did).
@@ -681,7 +685,8 @@ class Weathr:
         with errors is replaced with the record that follows it in the series; if that one has
         errors too, or there is none, the season ends before its first day (`yrend`).
         """
-        control = self.control
+        # CONTROL2 = CONTROL: IPWTH works on a copy of the control variable (see `seasinit`).
+        control = replace(self.control)
         v = self.vars
         # Don't re-initialize for sequence runs.
         if control.rnmode in ("F", "Q") and control.run > 1:
@@ -903,7 +908,7 @@ class Weathr:
                     v.rain = -99.0
                     v.par = -99.0
                     # WGEN names the observed weather file (FILEW) in its messages.
-                    self._generate(yrdoy, yrsim, self._filew)
+                    self._generate(control, yrdoy, yrsim, self._filew)
         elif self.mewth in ("M", "G"):
             self._ipwth_rate(day)
             if self.yrend == yrdoy:
@@ -914,7 +919,9 @@ class Weathr:
             v.tmin = -99.0
             v.rain = -99.0
             v.par = -99.0
-            self._generate(yrdoy, yrsim, self._climate_name())
+            # CALL WGEN (CONTROL, ...): on a day of the season WGEN gets the control variable
+            # itself, and an error in the generated weather leaves its code in it.
+            self._generate(control, yrdoy, yrsim, self._climate_name())
         v.yrdoy = yrdoy
         doy = v.yrdoy % 1000
         v.dayl, v.dec, v.sndn, v.snup = self._daylen(doy, v.xlat)
@@ -941,11 +948,15 @@ class Weathr:
         self._derive(doy)
         return v
 
-    def _generate(self, yrdoy: int, yrsim: int, filew: str) -> None:
-        """Generate the weather of a day (``WGEN``)."""
+    def _generate(self, control: Control, yrdoy: int, yrsim: int, filew: str) -> None:
+        """Generate the weather of a day (``WGEN``).
+
+        ``control`` is the control variable that WEATHR gives WGEN: a copy at the start of a
+        season (``CONTROL2``) and its own on the days of the season.
+        """
         v = self.vars
         v.par, v.rain, v.srad, v.tmax, v.tmin, yrend = self.wgen.generate(
-            self.control, filew, self.rseed, yrdoy, yrsim, self.xlat_wgen,
+            control, filew, self.rseed, yrdoy, yrsim, self.xlat_wgen,
             v.par, v.rain, v.srad, v.tmax, v.tmin,
         )  # fmt: skip
         if yrend > 0:
@@ -963,8 +974,13 @@ class Weathr:
         is where IPWTH opens the weather file of the next year: if that file has a record dated
         before the one above it, the season ends (error 8). The record found is checked
         (`daily_weather_check`).
+
+        IPWTH works on a copy of the control variable (``CONTROL2 = CONTROL`` in WEATHR): the
+        error code of a weather error (``WeatherError``) stays in the copy. The control
+        variable of the main program keeps its own, so the season ends as any other for the
+        reports of its end (``Evaluate.OUT``, the overview, the end of the run).
         """
-        control = self.control
+        control = replace(self.control)
         v = self.vars
         yrdoy = to_yrdoy(day)
         yrsim = control.yrsim if control.yrsim > 0 else yrdoy
@@ -1006,7 +1022,7 @@ class Weathr:
             found = record
             break
         if found is None:
-            self._end_of_records(yrdoy)
+            self._end_of_records(control, yrdoy)
             return
         if source is not None and source is not self.current:
             # IPWTH opens the weather file of the next year and reads its records (IpWRec),
@@ -1047,13 +1063,13 @@ class Weathr:
         v.srad, v.tmax, v.tmin, v.rain, v.tdew, v.windsp, v.par = saved[:7]
         v.rhum, v.vapr, v.dco2, v.ozon7 = saved[7:]
 
-    def _end_of_records(self, yrdoy: int) -> None:
+    def _end_of_records(self, control: Control, yrdoy: int) -> None:
         """The series has no record left for the day: IPWTH looks for another file.
 
         The file of the year of the day is missing (``WeatherError`` 30) when the last record
         was of another year, or the file has no more records (``WeatherError`` 10).
+        ``control`` is the copy of the control variable that IPWTH works on.
         """
-        control = self.control
         last = to_yrdoy(self.weather.days[-1].date) if self.weather.days else yrdoy
         if yrdoy // 1000 != last // 1000 and not _long_file(self.fileww):
             name = _next_file(self.fileww, yrdoy // 1000)

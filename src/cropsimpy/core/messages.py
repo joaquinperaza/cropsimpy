@@ -56,10 +56,19 @@ class MessageLog:
         # in a seasonal run (MULTIRUN), which the overview of the run may show.
         self.first_warning_hook: Callable[[], None] | None = None
 
-    def add(self, kind: str, errkey: str, lines: Sequence[str]) -> None:
+    def add(self, kind: str, errkey: str, lines: Sequence[str], errcode: int = 0) -> None:
         if kind == "INFO" and self.idetl in ("0", "N"):
             return
-        if kind == "WARNING" and self.idetl == "0" and self.control.errcode <= 0:
+        if (
+            kind == "WARNING"
+            and self.idetl == "0"
+            and self.control.run not in self.warned
+            and self.control.errcode <= 0
+            and errcode <= 0
+        ):
+            # WARNING opens the file for a run at its first message (FIRST); with VBOSE = 0 it
+            # does so only when the control variable in store (GET) has an error code. From
+            # then on it writes every warning of the run.
             return
         if kind == "WARNING" and self.control.run not in self.warned:
             self.warned.add(self.control.run)
@@ -96,11 +105,15 @@ def message_path(path: str, width: int = 78) -> str:
     return os.path.basename(path)[:width]
 
 
-def warning(errkey: str, lines: Sequence[str]) -> None:
-    """Record a warning, as ``CALL WARNING(ICOUNT, ERRKEY, MESSAGE)`` writes it."""
+def warning(errkey: str, lines: Sequence[str], errcode: int = 0) -> None:
+    """Record a warning, as ``CALL WARNING(ICOUNT, ERRKEY, MESSAGE)`` writes it.
+
+    ``errcode`` is the error code of a control variable that the caller has just stored
+    (``PUT``) and that is not the one of the main program: WARNING reads the stored one.
+    """
     log = _LOG.get()
     if log is not None:
-        log.add("WARNING", errkey, lines)
+        log.add("WARNING", errkey, lines, errcode)
 
 
 def info(errkey: str, lines: Sequence[str]) -> None:

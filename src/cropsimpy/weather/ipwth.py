@@ -263,6 +263,12 @@ def weather_error(control: "Control", errcode: int, fileww: str, lnum: int, yrdo
     Writes the warning, sets the error code and the crop status (200) of the control variable
     and returns ``YREND``, the day being simulated. In a sequence or a yield forecast the error
     stops DSSAT-CSM: ``ValueError``.
+
+    ``control`` is the control variable that the caller got. IPWTH, and WGEN at the start of a
+    season, get a copy from WEATHR (``CONTROL2``): the error code then stays out of the control
+    variable of the main program, and the season ends as any other for ``Evaluate.OUT``, the
+    overview and the end of the run. WeatherError stores the variable it changed (``PUT``)
+    before it warns, so its warning is written even with ``VBOSE = 0``.
     """
     yry, doyy = yr_doy(yrdoyw)
     code = errcode - 80 if errcode > 80 else errcode - 70 if errcode > 70 else errcode
@@ -277,7 +283,7 @@ def weather_error(control: "Control", errcode: int, fileww: str, lnum: int, yrdo
     yrend = control.yrdoy
     control.errcode = errcode
     control.cropstatus = 200
-    warning(ERRKEY, msg)
+    warning(ERRKEY, msg, errcode=errcode)
     if control.rnmode in ("F", "Q", "Y"):
         # CALL ERROR(ERRKEY,ErrCode,FILEWW(J:I),LNUM): the run stops.
         raise ValueError(f"error {errcode} in the weather data: {msg[0]} ({fileww}, line {lnum})")
