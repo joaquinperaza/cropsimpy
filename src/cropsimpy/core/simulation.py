@@ -1010,6 +1010,8 @@ class Land:
         self._cscrp_state = previous._cscrp_state if previous is not None else None
         # So does CROPGRO: the last crop that it simulated in the session, whatever ran since.
         self._last_crgro = previous._last_crgro if previous is not None else None
+        # And CERES-Sorghum and CERES-Rice: the last crop of each model in the session
+        self._last_ceres = dict(previous._last_ceres) if previous is not None else {}
         # What SenLig_Ceres (the CERES models) keeps from one run of the session to the next
         self.senlig = getattr(previous, "senlig", None) or SenLig()
         # What MZ_OPGROW keeps from one run of the session to the next, whatever the crop
@@ -1375,8 +1377,11 @@ class Land:
     def _carry_crop(self, old: Plant | None, season: bool = False) -> None:
         """Take from the crop model what it keeps from its last run of the session.
 
-        ``old`` is the crop of the run before, from which CERES-Sorghum and CERES-Rice take
-        what they keep. CSCER keeps the variables of its module that its initialization does not set (see
+        ``old`` is the crop of the run before. CERES-Sorghum and CERES-Rice take what they
+        keep (``SAVE``, see their ``carry_over``) from their own last crop of the session,
+        whatever ran since: the rice that follows a wheat in a rotation and does not germinate
+        ends with the anthesis date and the grain weight of the rice of the year before.
+        CSCER keeps the variables of its module that its initialization does not set (see
         `cropsimpy.crops.cscer.saved`): the crop of a run after the first starts with those
         that the crop of the run before left, for example its cold hardening. ``season`` is a
         season of a seasonal run after the first, which no ``RUNINIT`` precedes.
@@ -1413,8 +1418,11 @@ class Land:
             if self._last_crgro is not None:
                 crgro.carry_over(self._last_crgro, season)
             self._last_crgro = crgro
-        if self.model in ("SGCER", "RICER") and old is not None and old.model == self.model:
-            self.plant.ceres.carry_over(old.ceres, season)
+        if self.model in ("SGCER", "RICER"):
+            last = self._last_ceres.get(self.model)
+            if last is not None:
+                self.plant.ceres.carry_over(last, season)
+            self._last_ceres[self.model] = self.plant.ceres
         cscer = self.plant.cscer
         if cscer is not None and self.model == "CSCER":
             if self._cscer_state is not None:

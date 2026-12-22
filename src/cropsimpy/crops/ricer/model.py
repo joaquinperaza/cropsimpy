@@ -76,6 +76,10 @@ class Ricer(RiceOutputs):
         s.p3 = previous.p3
         s.p4 = previous.p4
         s.isdate = previous.isdate
+        # RI_PHENOL sets TSGRWT, the mean temperature of the grain filling, when it ends. A
+        # crop that does not germinate goes to maturity without it: RI_GROSUB sizes its grain
+        # (GSIZE, SKERWT) with that of the last crop that filled grain.
+        s.tsgrwt = previous.tsgrwt
         s.root_l1 = previous.root_l1
         s.till_b = previous.till_b
         s.ti = previous.ti
