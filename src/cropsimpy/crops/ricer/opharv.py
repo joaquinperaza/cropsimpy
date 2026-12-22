@@ -93,11 +93,17 @@ def evaluate(
         date = reada_dates(x[index], s.yrplt if index == 2 else s.yrsim)
         days = timdif(s.yrplt, date) if date > 0 and iplti == "R" and isens == 0 else -99
         measured[index] = i_fmt(days, 8)
+    # RI_OPHARV:356-369 asks for a planting date only for the maturity: the days to the panicle
+    # initiation and to the anthesis of a crop that was never planted are TIMDIF from a YRPLT
+    # of -99 (3653232 to a stage that did not happen, 99 to an anthesis date of zero).
+    dnr0 = timdif(s.yrplt, s.stgdoy[2])
+    dnr1 = timdif(s.yrplt, s.isdate)
+    dnr7 = timdif(s.yrplt, s.mdate)
     simulated = [
         "",
-        i_fmt(_dap(s.yrplt, s.stgdoy[2]), 8),
-        i_fmt(_dap(s.yrplt, s.isdate), 8),
-        i_fmt(_dap(s.yrplt, s.mdate), 8),
+        i_fmt(dnr0 if dnr0 > 0 else -99, 8),
+        i_fmt(dnr1 if dnr1 > 0 else -99, 8),
+        i_fmt(dnr7 if dnr7 > 0 and s.yrplt >= 0 else -99, 8),
         i_fmt(nint(s.dyield), 8),
         f_fmt(s.skerwt, 8, 4),
         i_fmt(nint(s.gpsm), 8),
