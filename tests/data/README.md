@@ -4102,9 +4102,10 @@ includes the OCAM tie at 79302.5 kg/ha in treatment 6.
 
 Two more mode-A runs of CSCRP wheat (`dscsm048 CSCRP048 A <FileX>`, DSSAT-CSM v4.8.6.4
 compiled with gfortran 13 as above), each with its FileX, its `Summary.OUT` and a
-`reports.zip` with `Evaluate.OUT` and `OVERVIEW.OUT`. Every value of `Summary.OUT`,
-`Evaluate.OUT` and `PlantGro.OUT` is compared as DSSAT writes it, and `OVERVIEW.OUT` line by
-line.
+`reports.zip` with `Evaluate.OUT`, `OVERVIEW.OUT`, `Plantsum.OUT`, `Leaves.OUT`, `Phases.OUT`
+and `WARNING.OUT`. Every value of `Summary.OUT`, `Evaluate.OUT`, `PlantGro.OUT` and
+`Plantsum.OUT` is compared as DSSAT writes it, `OVERVIEW.OUT` line by line, and the warnings
+of CSCRP one by one.
 
 | Folder | FileX | What it shows |
 | --- | --- | --- |
@@ -4135,6 +4136,25 @@ What the runs show of DSSAT-CSM, which cropsimpy reproduces:
   `AUTHAR` write their messages. The message of `AUTPLT` of the first run of a process goes to
   a file of the unit (`fort.93`); that of each run after one that left the unit open is in
   `OVERVIEW.OUT`, before the lines of its run: 13 messages for the 14 runs of `SWSW7501/`.
+- `CRP_Output.for:2011-2013` writes `PLYEAR` and `PLDAY`, the year and the day of that `PDATE`,
+  as the planting date of `Plantsum.OUT`: day 0 in the first run of `KSAS8101/` and 289, the
+  reported date, in the automatic plantings after it, all of 1981-282. It warns of a measured
+  emergence more than 200 days after planting (`CRP_Output.for:1329`) in the first run, whose
+  emergence of the experiment is 365 days after day zero.
+- For the crop that is never planted `CRP_Output` also writes `Plantsum.OUT`, and `Leaves.OUT`
+  and `Phases.OUT` with their headings and no line.
+
+### Warnings about the measurements (`cscrp_messages/`, `tests/test_cscrp_messages.py`)
+
+The `WARNING.OUT` of three mode-A runs of CSCRP wheat (DSSAT-CSM v4.8.6.4, as above), one
+archive each. Every warning of every run is compared: its routine, its day, its place among
+the others and its lines (but for the path of the weather file).
+
+| Archive | Run | What it shows |
+| --- | --- | --- |
+| `roro7401.zip` | The stock `RORO7401.WHX`, which has no FileT | `Could not find T-file: RORO7401.WHT` on the day of the harvest (`CRP_Output.for:825-828`), and the warning of `CRP_SeasInit` after those of the weather of the first day |
+| `roro7401_no_files.zip` | The same without `RORO7401.WHA` beside the FileX (with `Evaluate.OUT`) | `Could not find A-file: RORO7401.WHA`, with `DSSAT48.INH` as the experiment file (`CRP_Output.for:682-687`). `CRP_Output` then sets no measured day of the secondary stages (`SSDAPM`): `DRAPM` of `Evaluate.OUT` is the zero that the process starts with |
+| `ksas8101_vbose_a.zip` | The stock `KSAS8101.WHX` with VBOSE = A | The FileT completes the FileA (`Time-course data used for TNUMAMM`) and is compared with it (`Pc difference between final,time-course yields =`), `CRP_Output.for:1028-1158` |
 ## The products that the evaluation rounds (`brpi0202_ixim_autoplant/`, `tests/test_evaluate_real_products.py`)
 
 `Summary.OUT` and `Evaluate.OUT` of `dscsm048 MZIXM048 A BRPI0202.MZX` (DSSAT-CSM v4.8.6.4,

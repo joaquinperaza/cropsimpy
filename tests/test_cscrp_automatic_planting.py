@@ -26,10 +26,15 @@ The day of the year of ``PDATE`` (``PLDAY``) is the origin of the days after pla
     the message of the first run goes to a file of that unit (``fort.93``), and that of each
     run after it, written to the open unit, is in ``OVERVIEW.OUT`` before the lines of its run.
 
+``CRP_Output`` also writes the year and the day of that ``PDATE`` as the planting date of
+``Plantsum.OUT`` (day zero in a first run), warns of a measured emergence more than 200 days
+"after planting", and writes its files of leaves and of phases, without a line, for the crop
+that was never planted.
+
 DSSAT-CSM does this, and cropsimpy reproduces it. The references are those of
 ``dscsm048 CSCRP048 A <FileX>`` (DSSAT-CSM v4.8.6.4; see ``tests/data/README.md``). Every value
-of ``Summary.OUT``, ``Evaluate.OUT`` and ``PlantGro.OUT`` is compared as DSSAT writes it, and
-``OVERVIEW.OUT`` line by line.
+of ``Summary.OUT``, ``Evaluate.OUT``, ``PlantGro.OUT`` and ``Plantsum.OUT`` is compared as DSSAT
+writes it, ``OVERVIEW.OUT`` line by line, and the warnings of CSCRP one by one.
 """
 
 import re
@@ -40,13 +45,27 @@ from zipfile import ZipFile
 import pytest
 from conftest import DATA, INPUTS, arguments, as_written
 from reference.validate_soybean import difference, read_reference
+from test_cscrp import compare, plant_summaries
 
+from cropsimpy.core.outputs import OUTPUT_FILES
 from cropsimpy.core.session import Session
 from cropsimpy.io.observed import read_observed
+from cropsimpy.io.out import read_messages
 
 CASES = DATA / "cscrp_automatic_planting"
 RUNS = {"KSAS8101": 6, "SWSW7501": 14}
 MESSAGE = "     Conditions not met during defined window for planting"
+OUTPUTS = ["Summary.OUT", "PlantGro.OUT", "Evaluate.OUT", "OVERVIEW.OUT", "WARNING.OUT"]
+OUTPUTS += ["Plantsum.OUT", "Leaves.OUT", "Phases.OUT", "Measured.OUT"]
+LANDS = {}  # The land of the last run of each experiment
+
+
+def decoded(data: bytes) -> str:
+    """The text of a file of DSSAT: AUTPLT writes its degree sign as one byte."""
+    try:
+        return data.decode("utf8")
+    except UnicodeDecodeError:
+        return data.decode("latin-1")
 
 
 @cache
@@ -56,7 +75,7 @@ def experiment(name: str):
     weather = sorted(path.name for path in INPUTS.glob(f"{name[:4]}*.WTH"))
     observed = read_observed(INPUTS / f"{name}.WHA")
     daily = read_observed(INPUTS / f"{name}.WHT")
-    session = Session("A", outputs=["Summary.OUT", "PlantGro.OUT", "Evaluate.OUT", "OVERVIEW.OUT"])
+    session = Session("A", outputs=OUTPUTS)
     runs = []
     for treatment in range(1, RUNS[name] + 1):
         kw = arguments(folder / f"{name}.WHX", treatment, weather, "SOIL.SOL", "WHCRP048")
@@ -65,7 +84,8 @@ def experiment(name: str):
     with ZipFile(folder / "reports.zip") as archive:
         reports = ZipPath(archive)
         reference = read_reference(folder, reports)
-        files = {path.name: path.read_text(encoding="utf8") for path in reports.iterdir()}
+        files = {path.name: decoded(path.read_bytes()) for path in reports.iterdir()}
+    LANDS[name] = session.land
     return runs, reference, files
 
 
@@ -156,3 +176,53 @@ def test_the_overview_file_that_cscrp_leaves_open_takes_the_message_of_the_next_
     (alone,) = Session("A", outputs=["Summary.OUT", "OVERVIEW.OUT"]).run(**kw, model="CSCRP048")
     assert MESSAGE not in alone.overview
     assert "RUN TERMINATED PREMATURELY" in alone.overview
+
+
+@pytest.mark.parametrize("name", RUNS)
+def test_the_plant_summary_has_the_planting_date_that_cscrp_read(name, tmp_path):
+    runs, _, files = experiment(name)
+    (tmp_path / "Plantsum.OUT").write_bytes(files["Plantsum.OUT"].encode("utf8"))
+    printed = list(plant_summaries(tmp_path))
+    for number, (run, row) in enumerate(zip(runs, printed, strict=True), 1):
+        assert list(run.plant_sum) == list(row)
+        compare("Plantsum.OUT", run.plant_sum, row, number, None)
+    planting = [(row["PYEAR"], row["PDAT"]) for row in printed]
+    if name == "KSAS8101":
+        # Day zero in the first run, then the reported date, which no run plants on but two
+        assert planting == [("1981", "0")] + [("1981", "289")] * 5
+        assert [run.summary["PDAT"] % 1000 for run in runs] == [282, 289, 282, 282, 289, 282]
+    else:
+        assert planting == [("1975", "0")] * 14
+
+
+@pytest.mark.parametrize("name", RUNS)
+def test_the_warnings_of_cscrp_are_those_of_dssat(name, tmp_path):
+    runs, _, files = experiment(name)
+    (tmp_path / "WARNING.OUT").write_bytes(files["WARNING.OUT"].encode("utf8"))
+    expected = [m for m in read_messages(tmp_path / "WARNING.OUT") if m.errkey == "CSCRP"]
+    for number, run in enumerate(runs, 1):
+        mine = [
+            (m.yrdoy, [line.rstrip() for line in m.lines])
+            for m in run.messages
+            if m.kind == "WARNING" and m.errkey == "CSCRP"
+        ]
+        assert mine == [(m.yrdoy, m.lines) for m in expected if m.run == number], number
+    late = "Measured emergence over 200DAP Maybe reported before planting.Check files"
+    warned = [m.run for m in expected if m.lines == [late]]
+    # The emergence of the experiment, 365 days after day zero of the year of the first run
+    assert warned == ([1] if name == "KSAS8101" else list(range(1, 15)))
+
+
+def test_a_crop_that_is_never_planted_has_its_files_of_leaves_and_of_phases():
+    runs, _, files = experiment("SWSW7501")
+    for name in ("Leaves.OUT", "Phases.OUT"):
+        assert len(re.findall(r"^\*RUN", files[name], re.MULTILINE)) == 14
+    assert files["Leaves.OUT"].count("! LEAF NUMBER    0.0") == 14
+    assert not re.search(r"^ +\d", files["Phases.OUT"], re.MULTILINE)  # No line of a phase
+    for run in runs:
+        assert run.phases == []
+        assert run.leaves["L#SD"] == 0.0 and run.leaves["LEAVES"] == []
+    land = LANDS["SWSW7501"]
+    for name in ("Plantsum.OUT", "Leaves.OUT", "Phases.OUT", "Evaluate.OUT", "OVERVIEW.OUT"):
+        assert OUTPUT_FILES[name].written(land), name
+    assert OUTPUT_FILES["Measured.OUT"].written(land)  # The experiment has a FileT
