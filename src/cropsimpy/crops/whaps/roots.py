@@ -124,6 +124,10 @@ class Roots:
             water = self._available(i, sw) if e["RTDP1"] == 0 else self._swf(i, sw)
             ratio = min(stress, water, self.wr[i])
             increase = f(f(f(2.2) * ratio) * p.dtt)
+        elif p.istage == 6:
+            # RTRATE(mature) is zero: the roots only follow the bottom of the profile, which
+            # WH_GROSUB still bounds them with on the day of maturity.
+            increase = 0.0
         else:
             return
         new_depth = min(f(self.depth + increase), f(self.water_table + e["P3AF"]))
