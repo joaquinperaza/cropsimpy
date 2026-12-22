@@ -2136,6 +2136,48 @@ Each folder keeps the modified `UFGA8201.WTH`, the experiment file (unchanged),
 `Summary.OUT`, `MgmtEvent.OUT` and the daily files of the modules the weather reaches. Every
 value agrees.
 
+#### The reports of a season that the weather ends (`ufga8201_weather_ends/`, `tests/test_weather_ends_reports.py`)
+
+`WEATHR` gives `IPWTH` a copy of the control variable (`CONTROL2 = CONTROL`, at the start of a
+season and on each of its days; `WGEN` gets the copy at the start of a season and the variable
+itself on its days, and `WTHMOD` always the variable itself). `WeatherError` sets the error
+code and the crop status (200) in the variable it got, stores it (`PUT`) and warns; the main
+program stores its own again before the next phase (`CSM`). So a missing record ends the
+season with no error code where the reports of its end look for one: `OPSUM` writes the
+simulated values of `Evaluate.OUT` (for a run with an error code it writes -99 for each),
+`OPVIEW` the table of the main variables of `OVERVIEW.OUT` and the yield (not "SIMULATION
+ABORTED, ERROR CODE"), `OPSTRESS` its tables, and `LAND` notes "Normal end of run" in
+`INFO.OUT`. `WARNING` reads the stored variable: with `VBOSE = 0` it writes nothing for a run
+until a warning comes while an error code is stored, which is the one of `WeatherError`.
+
+Treatment 1 of UFGA8201 with every report (the experiment file of `ufga8201_trt1_reports/`),
+the FileA of `inputs/` beside it and the weather file of 1982 in the folder of the run, cut:
+
+| Folder         | Weather file              | What DSSAT-CSM does |
+| -------------- | ------------------------- | ------------------- |
+| `rate/`        | Ends on 9 June (day 160)  | The season ends on day 161, 28 days after silking: anthesis 76 days after planting, no maturity, 1064 kg/ha of grain and 5233 kg/ha of biomass in `Evaluate.OUT` and in the table of `OVERVIEW.OUT`, whose last stage is the harvest |
+| `rate_vbose0/` | The same, with `VBOSE = 0` | `Evaluate.OUT`, `EnvSum.OUT` and `Summary.OUT` as above; `WARNING.OUT` has only the warning of the weather error, and there is no `INFO.OUT` |
+| `seasinit/`    | Begins on 1 March (day 60); the simulation starts on day 56 | The season lasts its first day: every simulated value of `Evaluate.OUT` is 0 or, for the dates, -99, and the table of `OVERVIEW.OUT` is written |
+
+```bash
+dscsm048 C UFGA8201.MZX 1
+```
+
+Each folder keeps the experiment file, the weather file, `Evaluate.OUT`, `EnvSum.OUT`,
+`Summary.OUT`, `WARNING.OUT` and, but with `VBOSE = 0`, `OVERVIEW.OUT` and `INFO.OUT`. Every
+line of the three reports is compared as text (but the one with the date of the run), every
+warning and note (the paths of the files they name cut to their names), and ten values of
+`Summary.OUT`. The same run with the whole weather file gives the `OVERVIEW.OUT`,
+`Evaluate.OUT` and `EnvSum.OUT` of `ufga8201_trt1_reports/`, byte for byte.
+
+Before this was ported the error code went to the control variable of the run: the three
+folders gave -99 for every simulated value of `Evaluate.OUT`, no table in `OVERVIEW.OUT` and
+"Simulation ended with error code 10". The maize experiments distributed with DSSAT never
+show it, as all their seasons mature; with a cultivar that never matures (`P5` = 9999 in every
+row of `MZCER048.CUL`) 16 of their 76 treatments end with the weather file (BRPI0202 1 to 8,
+IBWA8301 1 to 6, FLSC8101 1 and 2): 272 values of `Evaluate.OUT` and 2001 lines of
+`OVERVIEW.OUT` differed, none now (6,758,818 values compared).
+
 ### A plastic mulch (`*_pmulch_*`)
 
 A field may have a plastic mulch: the third line of `*FIELDS` (header `PMALB  PMWD`) gives its
