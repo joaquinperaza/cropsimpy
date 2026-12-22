@@ -24,6 +24,8 @@ Fortran source: ``Plant/CROPSIM/CRP_First_Trans_m.for``, ``CRP_VarInit.for``,
 
 import copy
 
+from .init import unread_planting_date
+
 SAVED = tuple(
     """
     adapfr adayefr aedapfr ah2oprofile ah2orootzone avgsw baselayer carbobegia carbolsd
@@ -64,5 +66,9 @@ def carry_over(old, new, season: bool = False) -> None:
             setattr(new, name, copy.deepcopy(value) if isinstance(value, list) else value)
     # CRP_SeasInit sets LAPOTX(1), the first leaf of the new cultivar, and no other.
     new.lapotx[2:] = old.lapotx[2:]
+    if new.iplti in ("A", "F"):
+        # ... and reads PDATE and EDATE only for a planting on the reported date.
+        new.pdate, new.edatmx = old.pdate, old.edatmx
+        unread_planting_date(new)
     if season:
         new.yearsim = old.yearsim

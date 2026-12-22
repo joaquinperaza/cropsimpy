@@ -709,6 +709,8 @@ class Land:
         self.residue_note = getattr(previous, "residue_note", False)
         # The output files written so far in the session (OUTPUT.LST lists those that exist)
         self.files_written: set[str] = set(getattr(previous, "files_written", ()))
+        # Whether a run before left OVERVIEW.OUT open (`cropsimpy.core.reports`)
+        self.overview_open: bool = getattr(previous, "overview_open", False)
         # The pest codes that PEST keeps from the last pest file read in the session (PID)
         self.pest_pid = getattr(previous, "pest_pid", None)
         self.residue_p_note = getattr(previous, "residue_p_note", False)
@@ -2302,12 +2304,17 @@ class Land:
                 result.mulch.append(self._mulch_record(self.yrdoy, das))
             if self.floodwat.nbund > 0:
                 result.flood.append(self._flood_record())
-        if plant.cscer is not None and plant.cscer.planted and not plant.harvested:
+        if (
+            plant.cscer is not None
+            and (plant.cscer.planted or self.model == "CSCRP")
+            and not plant.harvested
+        ):
             # The season ended without CSCER harvesting the crop: the management module ended
             # it on a date or at a growth stage. CER_Output is called once more, at the end of
             # the season, and writes the daily outputs of the last day again if it is one of
-            # its days.
-            prints = plant.cscer.prints_today(frop)
+            # its days. CRP_Output writes its end of season for a crop that was never planted
+            # too (an automatic planting that found no day in its window).
+            prints = plant.cscer.planted and plant.cscer.prints_today(frop)
             if prints:
                 result.daily.append(plant.cscer.daily_output())
                 if self.iswnit == "Y":

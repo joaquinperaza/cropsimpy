@@ -68,9 +68,16 @@ def init(inputs: Inputs, *, ppoe, plme, plph, sprl, photo, albedo):
         s.ihari = "M"
     s.spnumhfac = f(0.1)
     if s.iplti in ("A", "F"):
+        # CRP_SeasInit reads PDATE and EDATE only for a planting on the reported date. With
+        # automatic planting they are those of the CSCRP crop before (`saved.carry_over`),
+        # and zero in the first run of a process: the day of planting (PLDAY) is then zero.
         s.plyeardoyt = 9999999
+        s.pdate = s.edatmx = 0
+        unread_planting_date(s)
     else:
-        plyearread, plday = divmod(expand_year(inputs.pdate), 1000)
+        s.pdate = expand_year(inputs.pdate)
+        plyearread, plday = divmod(s.pdate, 1000)
+        s.plday = plday
         s.plyear = max(s.year, plyearread)
         s.plyeardoyt = (s.plyear if plday >= s.doy else s.year + 1) * 1000 + plday
         if s.yeardoyharf > 0:
@@ -82,6 +89,28 @@ def init(inputs: Inputs, *, ppoe, plme, plph, sprl, photo, albedo):
     s.stgdoy = s.stgyeardoy
     s.senlgalg = s.senlalg
     return s
+
+
+def unread_planting_date(s) -> None:
+    """The dates that CRP_SeasInit:289-349 takes from a PDATE that it did not read.
+
+    The year and the day of planting are those of the PDATE that the module holds, and the
+    final harvest moves by the years between that PDATE and the start of the simulation.
+    """
+    plyearread = int(s.pdate / 1000)  # YR_DOY
+    s.plday = s.pdate - plyearread * 1000
+    s.plyear = max(s.year, plyearread)
+    harvest = s.hyeardoy[1]
+    hyear = int(harvest / 1000)
+    hday = harvest - hyear * 1000
+    if s.ihari == "D":
+        last = 366 if s.plyear % 4 == 0 else 365  # CSENDYR
+        if s.plday + hday > last:
+            s.yeardoyharf = (s.year + 1) * 1000 + (s.plday + hday - last)
+        else:
+            s.yeardoyharf = s.pdate + hday
+    else:
+        s.yeardoyharf = (s.plyear + hyear - plyearread) * 1000 + hday
 
 
 def coefficients(s, inputs):

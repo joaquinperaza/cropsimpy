@@ -919,8 +919,9 @@ class Plant:
             )
             return _fallow_summary(yrdoy)
         if self.cscer is not None:
-            if not self.cscer.planted:
-                # A crop that was never planted: CSCER sends nothing to Summary.OUT.
+            if not self.cscer.planted and self.model != "CSCRP":
+                # A crop that was never planted: CSCER sends nothing to Summary.OUT. CSCRP
+                # does, as for any season that ends before its harvest (CRP_Output:582).
                 return _unplanted_summary()
             summary = self.cscer.summary(totir_crop, self.harvested)
             self.bwah_sent = self.cscer.bwah_sent

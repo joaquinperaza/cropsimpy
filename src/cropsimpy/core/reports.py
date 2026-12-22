@@ -111,6 +111,10 @@ class Reports:
                 if control.run == 1:
                     # The title of the file, which the first run of a session opens
                     self.file.lines.append("*SIMULATION OVERVIEW FILE")
+            elif land.overview_open:
+                # CRP_Output left the file open in a run before (`_overview`): what the
+                # management module writes to it in this run is not lost.
+                self.file.open = True
         self.inputs = self._header_inputs(land.soil_input, cultivar)
         # CO2Header: the concentration of the start of the season
         self.inputs.co2 = land.wvars.co2
@@ -387,16 +391,26 @@ class Reports:
             lines.extend((ceres or plant.crgro).opstress.lines)
             yield_ = ceres.state.yield_ if ceres is not None else summary["HWAH"]
             lines.extend(self.opview.yield_lines(CROPD.get(crop, ""), nint(yield_), errcode))
+            land.overview_open = False  # OPVIEW closes the file at the end of the season
             return "\n".join(lines) + "\n"
         if plant.cscer is not None and land.model in ("CSCER", "CSCRP"):
             # CER_Output and CRP_Output write the header of the run (HEADER) and their own parts.
             # The title of the file only in the first run of a session, and nothing in a run
             # whose crop wrote nothing.
+            # CRP_Output closes the file only after the lines of a crop that reached maturity
+            # or its harvest day (`cropsimpy.crops.cscrp.overview`). OVERVIEW.OUT and the
+            # alias of AUTPLT and AUTHAR (OUTO) are one unit (GETLUN), so that what these
+            # write in the runs after a crop that left it open is in the file, before the
+            # lines of the crop of that run.
+            written = list(self.file.lines) if self.file is not None else []
             own = plant.cscer.overview_lines()
-            if not own:
-                return ""
-            lines = [*plant.cscer.overview_preamble(land.control.run), "", *self.header, *own]
-            return "\n".join(lines) + "\n"
+            if own:
+                written += [*plant.cscer.overview_preamble(land.control.run), "", *self.header]
+                written += own
+                land.overview_open = getattr(plant.cscer.state, "overview_open", False)
+            return "\n".join(written) + "\n" if written else ""
+        if self.file is not None and self.file.lines:
+            return "\n".join(self.file.lines) + "\n"
         return ""
 
     def _written(self, result: Any) -> set[str]:

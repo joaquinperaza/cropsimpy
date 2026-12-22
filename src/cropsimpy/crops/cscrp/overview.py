@@ -31,7 +31,7 @@ def _stage(s, index):
         lai, leaves = s.lai, s.lnum
         water, nitrogen = s.wfpcav, s.nfpcav
     day, month = calendar(*divmod(yrdoy, 1000))
-    dap = dapcalc(yrdoy, *divmod(s.plyeardoy, 1000))[0]
+    dap = dapcalc(yrdoy, s.plyeardoy // 1000, s.plday)[0]
     concentration = f(f(cnad / cwad) * 100.0) if cwad > 0 else 0.0
     return (
         f"{_iw(yrdoy, 8)}{_iw(day, 4)} {month}{_iw(dap, 4)} {_iw(index, 1)} {_aw(name, 13)}"
@@ -60,7 +60,7 @@ def _variables(s, m, evaluated, harvest):
             break
         yield pair(_aw(s.psname[index], 13) + "(dap)", s.psdap[index], m[code])
     if harvest:
-        days = dapcalc(s.yeardoy, *divmod(s.plyeardoy, 1000))[0]
+        days = dapcalc(s.yeardoy, s.plyeardoy // 1000, s.plday)[0]
         yield pair(_aw(s.psname[s.mstg], 13) + "(dap)", days, days)
 
     yield pair("AboveGround (kg dm/ha)", s.cwam, m["CWAM"])
@@ -225,7 +225,11 @@ def overview(s, run, measured, evaluated, seasend):
     for i in range(1, s.mstg + 1):
         if s.pdays[i] > 0:
             lines.append(_phase(s, i))
-    if s.pdays[s.mstg] > 0 or harvest:
+    # CRP_Output:1800-1880 closes the file after the line of the whole cycle, the resource
+    # productivity and the yield: a crop that did not reach maturity and was not harvested
+    # today (one that was never planted) leaves it open for the runs that follow.
+    s.overview_open = not (s.pdays[s.mstg] > 0 or harvest)
+    if not s.overview_open:
         lines.extend(["  ", _phase(s)])
         lines.extend(_resources(s))
     return lines

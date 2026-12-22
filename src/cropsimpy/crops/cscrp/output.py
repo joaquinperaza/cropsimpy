@@ -150,7 +150,9 @@ def _measured_dap(s, row, code):
             value = int(text[: -len(code) - 2])
     if 0 < value < 1000 and (row.get("YEAR") or 0) > 0:
         value += int(row["YEAR"]) * 1000
-    return dapcalc(int(value), *divmod(s.plyeardoy, 1000))[0]
+    # The day of planting is that of the PDATE of the experiment (PLDAY), not that of the
+    # planting: with automatic planting CRP_SeasInit does not read it (`init`).
+    return dapcalc(int(value), s.plyear, s.plday)[0]
 
 
 def measurements(s, observed, daily, verbose):
@@ -442,6 +444,11 @@ def time_course(s, daily):
 
 def harvest(s, result, *, run, observed, daily, switches, wants, seasend=False):
     """Populate the requested CRP_Output tables at harvest or season end."""
+    if seasend and s.ihari == "M":
+        # CRP_Output:60-69: the season ended before the harvest at maturity, the cycle was
+        # not completed (a crop that was never planted too).
+        s.laix = s.cwahc = s.nupac = s.hwam = s.hiam = s.sennatc = -99.0
+        s.gfdur = -99
     if wants("Plantsum.OUT"):
         result.plant_sum = plant_sum(s, run)
     if wants("Leaves.OUT"):
