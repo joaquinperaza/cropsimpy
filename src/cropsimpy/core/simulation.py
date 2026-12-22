@@ -2037,6 +2037,9 @@ class Land:
             growth, nitrogen = self.plant.output(self._plant_day(), frop)
             if growth is not None:
                 result.daily.append(growth)
+        elif self.model == "SGCER" and not self.fallow:
+            # SG_OPHARV, before the planting day: the phase that the last season left
+            self.plant.output_before_planting(self._plant_day())
         # CROPGRO sets the harvest stage in OUTPUT. OPVIEW must see it before OpMgmt.
         result.management_events.extend(self._management_events())
         self.reports.daily()  # OPVIEW: the lines of the crop in OVERVIEW.OUT

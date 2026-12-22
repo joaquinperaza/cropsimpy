@@ -116,6 +116,11 @@ class Sgcer(CeresModel):
         # a season that ends before maturity leaves its thermal time to the next run, where
         # SG_ROOTGR reads it from the planting day to germination.
         s.cumdtt = prev.cumdtt
+        # No SEASINIT sets ISTAGE either (MZ_PHENOL and RI_PHENOL set theirs to 7): it is 7
+        # after a maturity, and the phase in which the season ended when it ended before
+        # (the weather file ended, a harvest date). SG_CERES sets it to 7 on the planting
+        # day; until then SG_OPHARV reads the one of the season before (`before_planting`).
+        s.istage = prev.istage
         # SG_CERES keeps RTWTO, PODWT and SDWT between runs. P_Ceres reads
         # these on SEASINIT before the new crop replaces them at emergence.
         self._p_masses = (
@@ -153,6 +158,24 @@ class Sgcer(CeresModel):
         self.opview.output(
             yrdoy, s.yrplt, s.yrsim, plantstres, s.stgdoy, f(s.topwt * 10.0), s.xlai, s.xn,
             s.wtncan, s.istage, header,
+        )  # fmt: skip
+
+    def before_planting(self, env: Environment) -> None:
+        """Sum today's environment in the phase that the season before left (``OUTPUT``).
+
+        LAND calls the crop model for its outputs every day, also before the planting day,
+        and SG_OPHARV marks the phase of ``ISTAGE`` as active for OPSTRESS. In a run after
+        one that ended in a phase from 1 to 5 the days from the start of the simulation to
+        the planting day count for that phase in ``EnvSum.OUT`` and in the table of phases of
+        ``OVERVIEW.OUT``.
+        """
+        s = self.state
+        if not 0 < s.istage < 6:
+            return
+        s.yrdoy = env.yrdoy
+        self.opstress.output(
+            plant_stres(s, self.plantstres), env.tmax, env.tmin, env.rain, env.dayl, env.srad,
+            env.co2, env.et, env.ep, env.eo, env.evap,
         )  # fmt: skip
 
     def integrate(self, env: Environment) -> None:

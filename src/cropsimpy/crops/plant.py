@@ -886,6 +886,16 @@ class Plant:
         assert self.ceres is not None
         return self.ceres.output(self._ceres_environment(day), frop)
 
+    def output_before_planting(self, day: PlantDay) -> None:
+        """Let the crop model see a day before its planting day (``OUTPUT`` phase).
+
+        LAND calls the crop model for its outputs every day; CERES-Sorghum sums the
+        environment of those days in the phase that its last season left
+        (`cropsimpy.crops.sgcer.model.Sgcer.before_planting`).
+        """
+        if self.model == "SGCER" and self.ceres is not None:
+            self.ceres.before_planting(self._ceres_environment(day))
+
     def seasend(
         self, yrdoy: int, totir_crop: float, totir: float, cep: float, cumnit: float
     ) -> Summary:
