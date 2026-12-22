@@ -4135,3 +4135,16 @@ What the runs show of DSSAT-CSM, which cropsimpy reproduces:
   `AUTHAR` write their messages. The message of `AUTPLT` of the first run of a process goes to
   a file of the unit (`fort.93`); that of each run after one that left the unit open is in
   `OVERVIEW.OUT`, before the lines of its run: 13 messages for the 14 runs of `SWSW7501/`.
+## The products that the evaluation rounds (`brpi0202_ixim_autoplant/`, `tests/test_evaluate_real_products.py`)
+
+`Summary.OUT` and `Evaluate.OUT` of `dscsm048 MZIXM048 A BRPI0202.MZX` (DSSAT-CSM v4.8.6.4,
+with the ecotype file of `inputs/mzixm_corrected/`), with PLANT = A and a planting window from
+the start of the simulation (PFRST 02060, PLAST 02105) as the only changes to the stock file.
+Every value of both files is compared as DSSAT writes it, for the eight treatments.
+
+`MZ_OPHARV.for:442-450` writes `NINT(WTNCAN*10.)`, `NINT(CANWAA*10)` and `NINT(CANNAA*10)` to
+`Evaluate.OUT` and to the table of `OVERVIEW.OUT` (`WH_OPHARV` of NWheat does the same), and
+`OPVIEW.for:293` `NINT(WTNCAN*10.)` to the line of each growth stage. The products are single
+precision. In treatment 1 the tops at anthesis are 568.3499755859375 g/m2; ten times that is
+5683.499755859375, the nearest single is 5683.5, and DSSAT writes 5684 kg/ha. A product in
+double precision rounds to 5683.
