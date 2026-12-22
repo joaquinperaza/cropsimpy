@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from cropsimpy.core.dates import expand_year, timdif, to_yrdoy
-from cropsimpy.core.fortran import a_fmt, f_fmt, i_fmt, nint
+from cropsimpy.core.fortran import a_fmt, f_fmt, i_fmt, nint, single
 from cropsimpy.crops.mzcer.state import State
 from cropsimpy.crops.opstress import PlantStres
 from cropsimpy.io.observed import reada
@@ -203,11 +203,13 @@ def evaluate(
     simulated[13], measured[13] = f_fmt(s.hi, 8, 3), text(13)
     simulated[14], measured[14] = i_fmt(-99, 8), i_fmt(-99, 8)
     simulated[15], measured[15] = i_fmt(nint(s.gnup), 8), text(15)
-    simulated[16], measured[16] = i_fmt(nint(s.wtncan * 10.0), 8), text(16)
+    # NINT(WTNCAN*10.), NINT(CANWAA*10) and NINT(CANNAA*10): the product is a REAL, which
+    # may be the half that NINT rounds up when the exact product is just below it.
+    simulated[16], measured[16] = i_fmt(nint(single(s.wtncan * 10.0)), 8), text(16)
     simulated[17], measured[17] = i_fmt(nint(s.aptnup), 8), text(17)
     simulated[18], measured[18] = f_fmt(s.xgnp, 8, 1), text(18)
-    simulated[19], measured[19] = i_fmt(nint(s.canwaa * 10), 8), text(19)
-    simulated[20], measured[20] = i_fmt(nint(s.cannaa * 10), 8), text(20)
+    simulated[19], measured[19] = i_fmt(nint(single(s.canwaa * 10.0)), 8), text(19)
+    simulated[20], measured[20] = i_fmt(nint(single(s.cannaa * 10.0)), 8), text(20)
     simulated[21], measured[21] = f_fmt(s.xn, 8, 2), text(21)
     simulated[22], measured[22] = i_fmt(dnr0, 8), i_fmt(demrg, 8)
     return Evaluation(olap=olap, descrip=descrip, simulated=simulated, measured=measured)

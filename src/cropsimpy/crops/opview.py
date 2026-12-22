@@ -126,7 +126,7 @@ class OpView:
             self.simtext = (
                 f" {i_fmt(ipx, 2)} {rmm} {i_fmt(dap, 4)} {fit(self.stname[i], 10)}"
                 f"{i_fmt(nint(biomas), 8)} {f_fmt(xlai, 6, 2)} {f_fmt(lfnum, 5, 1)}"
-                f" {i_fmt(nint(wtncan * 10.0), 4)} {f_fmt(wtn, 4, 1)} {f_fmt(avdstr, 5, 2)}"
+                f" {i_fmt(nint(single(wtncan * 10.0)), 4)} {f_fmt(wtn, 4, 1)} {f_fmt(avdstr, 5, 2)}"
                 f" {f_fmt(avnstr, 5, 2)} {f_fmt(avpstr1, 5, 2)} {f_fmt(avpstr2, 5, 2)}"
                 f"{i_fmt(rstage, 6)}"
             )
