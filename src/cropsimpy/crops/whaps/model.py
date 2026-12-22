@@ -51,6 +51,8 @@ class Whaps:
         "Harvest   ",
     )
     pest = None
+    # The layer properties that WH_APSIM, WH_GROSUB and nwheats_fac copy from SOILPROP.
+    soil_properties = ("dlayr", "ll", "dul", "sat", "wr", "bd", "kg2ppm")
 
     @property
     def state(self):
@@ -87,6 +89,7 @@ class Whaps:
         )
         g.ozone = setup.iswdis == "O"
         g.swfac = 1.0
+        self.soil_seen = [soil.layers(name) for name in self.soil_properties]
         self.snow = self.canht = self.maxlai = self.topwt = 0.0
         self.n = soil.nlayr
         self.kep = f(f(f(0.85) / f(1.0 - f(0.07))) * f(1.0 - f(0.25)))
@@ -205,9 +208,23 @@ class Whaps:
                 stress = f(f(f(1.0 / threshold) * day.trwup) / ep1)
                 self.turfac = f(int(f(stress * 1000)) / 1000.0)
 
+    def read_soil(self):
+        """Give the crop today's soil layers.
+
+        The NWheat routines copy SOILPROP on every call. SOILDYN changes the thickness, the
+        bulk density and the water limits of a layer when its organic matter grows or when
+        it is tilled, so the values of the first day do not hold for the season.
+        """
+        soil = self.setup.soilprop
+        layers = [soil.layers(name) for name in self.soil_properties]
+        if layers != self.soil_seen:
+            self.soil_seen = layers
+            self.growth.read_soil(soil)
+
     def rate(self, day):
         p, g, w = self.phen, self.growth, day.weather
         if p.istage in (8, 9):
+            self.read_soil()
             g.rate(f(w.co2), day.sw[1 : self.n + 1])
             g.co2_response(f(w.tmax), f(w.tmin), f(w.co2))
 
@@ -216,6 +233,7 @@ class Whaps:
         date = day.yrdoy
         if date != self.yrplt and p.istage == 7:
             return
+        self.read_soil()
         end = self.n + 1
         sw = list(map(f, day.sw[1:end]))
         high, low = f(w.tmax), f(w.tmin)

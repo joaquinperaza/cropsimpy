@@ -119,20 +119,11 @@ class Phenology:
         self.use_snow = scalar(sp, "SNOW") == 1
         self.water = water
         self.sdepth = f(sdepth)
-        self.ll = list(map(f, ll))
-        self.width = [f(f(x) * 10) for x in dlayr]
-        # WH_temp passes SDEPTH unscaled alongside DLAYR*10. WH_PHENOL
-        # also checks the actual sowing layer with a strict inequality.
-        self.slayer = level(self.sdepth, self.width)
-        total = 0.0
-        self.l0 = 0
-        for index, thickness in enumerate(dlayr):
-            total = f(total + f(thickness))
-            if self.sdepth < total:
-                self.l0 = index
-                break
-        else:
-            raise ValueError("NWheat sowing depth is outside the soil profile")
+        self.dlayr: list[float] = []
+        self.ll: list[float] = []
+        self.width: list[float] = []
+        self.read_soil(dlayr, ll)
+        self.l0 = self._seed_layer()
         self.pgdd = [
             0.0,
             c["P1"],
@@ -159,6 +150,26 @@ class Phenology:
         self.xstage = 0.1
         self.vegfrac = self.seedfrac = self.sind = 0.0
         self.rue, self.kvalue = e["RUE1"], e["KVAL1"]
+
+    def read_soil(self, dlayr: Sequence[float], ll: Sequence[float]) -> None:
+        """Take the layers as they are today.
+
+        WH_APSIM copies SOILPROP on every call, and SOILDYN changes the thickness and the
+        water limits of a layer whose organic matter grows, or that is tilled. The lists
+        are updated in place: `Roots` shares them.
+        """
+        self.dlayr[:] = map(f, dlayr)
+        self.ll[:] = map(f, ll)
+        self.width[:] = [f(x * 10) for x in self.dlayr]
+
+    def _seed_layer(self) -> int:
+        """The layer of the seed, L0: WH_PHENOL finds it on the planting day."""
+        total = 0.0
+        for index, thickness in enumerate(self.dlayr):
+            total = f(total + thickness)
+            if self.sdepth < total:
+                return index
+        raise ValueError("NWheat sowing depth is outside the soil profile")
 
     def _cold(self, high: float, low: float) -> None:
         """Vernalization and de-vernalization in WH_COLD.for."""
@@ -201,7 +212,8 @@ class Phenology:
         """WH_temp.for nwheats_germn, which tests extractable water per mm."""
         if not self.stgdur[8]:
             return False
-        i = self.slayer
+        # WH_temp passes SDEPTH unscaled alongside DLAYR*10.
+        i = level(self.sdepth, self.width)
         here = f(f(f(sw[i]) - self.ll[i]) / self.width[i])
         below = f(f(f(sw[i + 1]) - self.ll[i + 1]) / self.width[i + 1])
         weighted = f(f(here * f(0.65)) + f(below * f(1.0 - f(0.65))))
@@ -235,6 +247,7 @@ class Phenology:
             gdd[s] = f(gdd[s] + tt)
             self._flags()
             self.istage, self.stgdoy[8], self.sumdtt = 8, yrdoy, 0.0
+            self.l0 = self._seed_layer()
             return
         if s == 8:
             if self._germinates(sw):

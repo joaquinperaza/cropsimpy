@@ -43,6 +43,12 @@ class Growth:
         self.pest = None
         self.kg2ppm = list(map(f, soil.layers("kg2ppm")))
 
+    def read_soil(self, soil) -> None:
+        """Take the layers as SOILDYN left them: WH_GROSUB copies SOILPROP on every call."""
+        self.p.read_soil(soil.layers("dlayr"), soil.layers("ll"))
+        self.roots.read_soil(soil)
+        self.kg2ppm[:] = map(f, soil.layers("kg2ppm"))
+
     @property
     def green(self):
         return f(self.pl_la - self.sen_la)

@@ -39,18 +39,30 @@ class Roots:
         self.phen = phen
         self.width = phen.width
         self.ll = phen.ll
-        self.dul = list(map(f, soil.layers("dul")))
-        self.sat = list(map(f, soil.layers("sat")))
-        self.wr = list(map(f, soil.layers("wr")))
-        self.fac = [f(100.0 / f(f(bd) * w)) for bd, w in zip(soil.layers("bd"), self.width)]
+        self.dul: list[float] = []
+        self.sat: list[float] = []
+        self.wr: list[float] = []
+        self.fac: list[float] = []
+        self.read_soil(soil)
         self.depth = f(phen.sdepth * 10.0)
-        self.bottom = total(self.width[: sum(x > 0 for x in self.wr)])
         self.rlv = [0.0] * len(self.width)
         self.uptake = [0.0] * len(self.width)
         self.adf = [1.0] * len(self.width)
         self.submerged = [0] * len(self.width)
         self.photo = self.expansion = self.tiller = 1.0
         self.water_table = self.demand = self.vpd = 0.0
+
+    def read_soil(self, soil: SoilProp) -> None:
+        """Take the layers as they are today, after `Phenology.read_soil`.
+
+        WH_GROSUB copies SOILPROP on every call and nwheats_fac reads its bulk density, so
+        that the layers follow what SOILDYN does to them during the season.
+        """
+        self.dul[:] = map(f, soil.layers("dul"))
+        self.sat[:] = map(f, soil.layers("sat"))
+        self.wr[:] = map(f, soil.layers("wr"))
+        self.fac[:] = [f(100.0 / f(f(bd) * w)) for bd, w in zip(soil.layers("bd"), self.width)]
+        self.bottom = total(self.width[: sum(x > 0 for x in self.wr)])
 
     def _fraction(self, i: int) -> float:
         """Portion rooted in the deepest layer."""
