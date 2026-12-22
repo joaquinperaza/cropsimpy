@@ -108,3 +108,58 @@ def test_pudltime_survives_init_in_the_same_session():
     fresh = window(first=1986246, last=1986252)
     assert day(fresh, 1986246, 26) == 9999999
     assert day(fresh, 1986251) == 1986251
+
+
+def test_a_crop_that_is_never_planted_has_the_days_that_ri_opharv_writes():
+    """``dscsm048 RICER048 A DTSP8502.RIX`` with PLANT = A and the window 1985-246 to 1985-291.
+
+    No flood stays long enough in the window and no treatment is planted: YRPLT is -99.
+    RI_OPHARV:356-369 asks for a planting date only for the days to maturity. Those to the
+    panicle initiation are ``TIMDIF(-99, 9999999)``, 3653232, and those to an anthesis date
+    of zero ``TIMDIF(-99, 0)``, 99: DSSAT-CSM 4.8.6.4 writes them in ``Evaluate.OUT`` and in
+    ``OVERVIEW.OUT``. Every value of ``Summary.OUT`` and ``Evaluate.OUT`` of the six
+    treatments is compared as DSSAT writes it.
+    """
+    from conftest import DATA, INPUTS, as_written
+    from reference.validate_soybean import difference, read_reference
+    from test_ceres_coupled import _genotypes, _soil
+
+    from cropsimpy.core.session import simulate_treatments
+    from cropsimpy.io.observed import read_observed_text
+    from cropsimpy.management import Experiment
+    from cropsimpy.weather import Weather
+
+    experiment = Experiment.from_filex(INPUTS / "DTSP8502.RIX")
+    for controls in experiment.simulation_controls:
+        controls.management.plant = "A"
+        controls.planting.pfrst = from_yrdoy(1985246)
+        controls.planting.plast = from_yrdoy(1985291)
+    profiles = [_soil(experiment, t, "RI") for t in experiment.treatments]
+    results = simulate_treatments(
+        experiment,
+        weather=Weather.from_wth(INPUTS / "DTSP8501.WTH"),
+        soil={soil.id: soil for soil in profiles},
+        genotypes=_genotypes,
+        observed=read_observed_text(INPUTS / "DTSP8502.RIA"),
+        rnmode="A",
+    )
+    reference = read_reference(DATA / "dtsp8502_rice_unplanted")
+    assert sorted(reference) == [1, 2, 3, 4, 5, 6]
+    compared = 0
+    for number, run in enumerate(results, 1):
+        assert reference[number]["Summary"]["PDAT"] == "-99"
+        assert (reference[number]["Evaluate"]["IDAPS"], run.evaluate["IDAPS"]) == (
+            "3653232",
+            3653232,
+        )
+        assert (reference[number]["Evaluate"]["ADAPS"], run.evaluate["ADAPS"]) == ("99", 99)
+        assert (reference[number]["Evaluate"]["MDAPS"], run.evaluate["MDAPS"]) == ("-99", -99)
+        (line,) = [x for x in run.overview.splitlines() if "Panicle Initiation day" in x]
+        assert line.split()[-2:] == ["3653232", "-99"]
+        for report, row in (("Summary", run.summary), ("Evaluate", run.evaluate)):
+            for code, text in reference[number][report].items():
+                value = row.get(code)
+                assert difference(text, value, code)[0] == "match", (number, report, code)
+                assert as_written(text, value), (number, report, code, text, value)
+                compared += 1
+    assert compared > 700

@@ -4168,3 +4168,11 @@ Every value of both files is compared as DSSAT writes it, for the eight treatmen
 precision. In treatment 1 the tops at anthesis are 568.3499755859375 g/m2; ten times that is
 5683.499755859375, the nearest single is 5683.5, and DSSAT writes 5684 kg/ha. A product in
 double precision rounds to 5683.
+## A rice crop that is never planted (`dtsp8502_rice_unplanted/`, `tests/test_rice_autoplant.py`)
+
+`Summary.OUT` and `Evaluate.OUT` of `dscsm048 RICER048 A DTSP8502.RIX` (DSSAT-CSM v4.8.6.4) with
+PLANT = A and the planting window 85246 to 85291 as the only changes to the stock file. No
+treatment is planted and `YRPLT` stays at -99. `RI_Opharv.for:356-369` asks for a planting date
+only for the days to maturity: the days to the panicle initiation are `TIMDIF(-99, 9999999)`,
+3653232, and those to an anthesis date of zero are 99. DSSAT writes them in `Evaluate.OUT` and
+in the table of `OVERVIEW.OUT`, and cropsimpy does too.
