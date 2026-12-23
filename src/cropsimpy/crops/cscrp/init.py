@@ -62,6 +62,11 @@ def init(inputs: Inputs, *, ppoe, plme, plph, sprl, photo, albedo):
     """Read the active crop's inputs in DSSAT48.INP order."""
     s = SimpleNamespace()
     reset(s)
+    # The resource productivity, which CRP_Output works out at the end of a crop that
+    # matured or was harvested and nothing clears (`output.resource_productivity`).
+    for name in ("rain", "et", "ep", "irr", "napp", "nupt"):
+        setattr(s, "dmp_" + name, 0.0)
+        setattr(s, "grp_" + name, 0.0)
     s.fileiot = "DS4"
     s.cflpdate = "P"
     s.iswwatcrop = "Y"

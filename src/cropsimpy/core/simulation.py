@@ -2372,6 +2372,8 @@ class Land:
             # the season, and writes the daily outputs of the last day again if it is one of
             # its days. CRP_Output writes its end of season for a crop that was never planted
             # too (an automatic planting that found no day in its window).
+            if self.model == "CSCRP":
+                plant.cscer.season_ended()
             prints = plant.cscer.planted and plant.cscer.prints_today(frop)
             if prints:
                 result.daily.append(plant.cscer.daily_output())

@@ -580,6 +580,47 @@ def time_course(s, daily):
     return rows
 
 
+PRODUCTIVITY = (
+    ("DMPPM", "YPPM", "rain"),
+    ("DMPEM", "YPEM", "et"),
+    ("DMPTM", "YPTM", "ep"),
+    ("DMPIM", "YPIM", "irr"),
+    ("DPNAM", "YPNAM", "napp"),
+    ("DPNUM", "YPNUM", "nupt"),
+)
+
+
+def cycle_not_completed(s) -> None:
+    """CRP_Output:59-68: a season that ended before a harvest at maturity.
+
+    At the start of the last call of the season, before its daily lines: a crop that was
+    never planted too.
+    """
+    if s.ihari == "M":
+        s.laix = s.cwahc = s.nupac = s.hwam = s.hiam = s.sennatc = -99.0
+        s.gfdur = -99
+
+
+def resource_productivity(s) -> None:
+    """Dry matter and yield per unit of rain, ET, transpiration, irrigation and N.
+
+    ``DMP_Rain`` to ``GrP_NUpt`` of the module, which nothing clears between runs.
+    """
+    nitrogen = s.iswnit != "N"
+    amounts = {
+        "rain": s.raincc,
+        "et": s.etcc,
+        "ep": s.epcc,
+        "irr": s.irramtc,
+        "napp": s.amtnit if nitrogen else 0.0,
+        "nupt": s.nupac if nitrogen else 0.0,
+    }
+    for name, amount in amounts.items():
+        used = amount > f(1e-3)
+        setattr(s, "dmp_" + name, f(s.cwam / amount) if used else -99.0)
+        setattr(s, "grp_" + name, f(s.hwam / amount) if used else -99.0)
+
+
 def harvest(
     s,
     result,
@@ -596,14 +637,10 @@ def harvest(
 ):
     """Populate the requested CRP_Output tables at harvest or season end.
 
+    At the end of a season `cycle_not_completed` comes first, before the daily lines.
     ``filea`` and ``filet`` tell whether the experiment has a FileA and a FileT (CRP_Output
     warns when it finds none), and ``filet_lines`` the lines of the FileT, if known.
     """
-    if seasend and s.ihari == "M":
-        # CRP_Output:60-69: the season ended before the harvest at maturity, the cycle was
-        # not completed (a crop that was never planted too).
-        s.laix = s.cwahc = s.nupac = s.hwam = s.hiam = s.sennatc = -99.0
-        s.gfdur = -99
     if wants("Plantsum.OUT"):
         result.plant_sum = plant_sum(s, run)
     if wants("Leaves.OUT"):
@@ -625,6 +662,12 @@ def harvest(
     # CRP_Output:590 reads the measurements, and writes its warnings about them, with the
     # overview on or with VBOSE = 0.
     reads = switches.ideto != "N" or switches.idetl == "0"
+    if switches.ideto in ("E", "N") or s.pdays[s.mstg] > 0 or s.yeardoyharf == s.yeardoy:
+        # CRP_Output works out the resource productivity with the last lines of the overview
+        # (1800-1853), which it writes for a crop that matured or was harvested today, and
+        # for Summary.OUT when there is no overview (3292-3332). Otherwise the module keeps
+        # that of the crop before.
+        resource_productivity(s)
     if not wants("Evaluate.OUT") and not wants("OVERVIEW.OUT") and not verbose and not reads:
         return
     measured = measurements(

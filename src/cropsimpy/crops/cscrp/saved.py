@@ -30,9 +30,11 @@ SAVED = tuple(
     """
     adapfr adayefr aedapfr ah2oprofile ah2orootzone avgsw baselayer carbobegia carbolsd
     carbopm carbotmp carbotmpi carbotmpm carbotmpr cflhar chrswad co2air co2cav co2fpi
-    co2int cumdep cumsw cwadgs das daylcav daylprev dfnext didoy dlayrtmp dom drdap drf1
+    co2int cumdep cumsw cwadgs das daylcav daylprev dfnext didoy dlayrtmp dmp_ep dmp_et
+    dmp_irr dmp_napp dmp_nupt dmp_rain dom drdap drf1
     drf2 drf3 drstage dtry duphase dupnext dwrph earlyn earlyw eppc etpc fac flnaitken fnh4
     fno3 fsoilh2o gdapfr gfdapfr gnam gnogm gnopas gnopm gnowtm grainndemlsr grochfr grogra
+    grp_ep grp_et grp_irr grp_napp grp_nupt grp_rain
     grogrrs grolfp grolfrs grolfrt grolfrtn grols grolsp grorsprm grostp grostpstore gwta
     h2oa h2oprofile h2orootzone hadoy hafr hanum hardilos hawad hayear hnc hnumad hnumpm
     hwad hwud isoilh2o iswnitearly iswwatearly lageg laia lapd laph lapotxchange lapstmp

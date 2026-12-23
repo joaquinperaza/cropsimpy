@@ -12,6 +12,7 @@ from cropsimpy.crops.summary import Summary
 from .growth import growth
 from .init import init
 from .integrate import integrate
+from .output import PRODUCTIVITY, cycle_not_completed
 from .physics import canopy_layers
 from .saved import carry_over
 
@@ -66,6 +67,15 @@ class Cscrp:
         A fresh DSSAT process starts with all of them at zero.
         """
         carry_over(previous, self.state, season)
+
+    def season_ended(self) -> None:
+        """Start the last call of a season that ended before the harvest of the model.
+
+        CRP_Output marks first what a cycle that was not completed leaves unknown, the N
+        uptake among it, and writes the daily lines of the last day after that: again when
+        it is one of its days, now with the N uptake missing.
+        """
+        cycle_not_completed(self.state)
 
     def rate(self, env: Environment) -> None:
         """Supply the current CSM fields, preserving yesterday's YEARDOY until CRP_Growth."""
@@ -336,14 +346,10 @@ class Cscrp:
         for code in ("ED", "AD", "MD"):
             day = values[code + "AT"]
             values[code + "AP"] = cstimdif(s.plyeardoy, day) if day > 0 else -99
-        for crop, grain, total in [
-            ("DMPPM", "YPPM", s.raincc),
-            ("DMPEM", "YPEM", s.etcc),
-            ("DMPTM", "YPTM", s.epcc),
-            ("DMPIM", "YPIM", s.irramtc),
-            ("DPNAM", "YPNAM", s.amtnit if s.iswnit != "N" else 0),
-            ("DPNUM", "YPNUM", s.nupac if s.iswnit != "N" else 0),
-        ]:
-            values[crop] = f(s.cwam / total) if total > 1e-3 else -99.0
-            values[grain] = f(s.hwam / total) if total > 1e-3 else -99.0
+        # The resource productivity as CRP_Output last worked it out
+        # (`cropsimpy.crops.cscrp.output.resource_productivity`): that of the crop before
+        # when this one neither matured nor was harvested by the model.
+        for crop, grain, name in PRODUCTIVITY:
+            values[crop] = getattr(s, "dmp_" + name)
+            values[grain] = getattr(s, "grp_" + name)
         return Summary(values)
