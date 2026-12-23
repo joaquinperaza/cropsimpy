@@ -1038,6 +1038,8 @@ class Land:
         self._last_crgro = previous._last_crgro if previous is not None else None
         # And CERES-Sorghum and CERES-Rice: the last crop of each model in the session
         self._last_ceres = dict(previous._last_ceres) if previous is not None else {}
+        # And P_Plant, which the crop models share: that of the last crop that ran it
+        self._last_pplant = previous._last_pplant if previous is not None else None
         # What SenLig_Ceres (the CERES models) keeps from one run of the session to the next
         self.senlig = getattr(previous, "senlig", None) or SenLig()
         # What MZ_OPGROW keeps from one run of the session to the next, whatever the crop
@@ -1429,6 +1431,11 @@ class Land:
         the soybean that follows a wheat or a fallow in a rotation starts with what the soybean
         of the year before left, for example the ``SDPROR`` with which ``GROW`` computes the
         respiration cost of the seed (``CPFSD1``) when the run starts.
+
+        ``P_Plant``, the phosphorus of the plant, is one routine for the crop models that call
+        it (CERES-Maize, IXIM, CERES-Sorghum and CROPGRO): what it keeps (see
+        `cropsimpy.crops.plantp.PPlant.carry_over`) goes from the last crop that ran it to the
+        next one, of whatever model.
         """
         if self.model == "MZIXM" and self.plant.mzcer is not None:
             # MZ_IX_GROSUB retains green-leaf weight across RUNINIT/SEASINIT.
@@ -1480,6 +1487,13 @@ class Land:
             if self._cscrp_state is not None:
                 cscer.carry_over(self._cscrp_state, season)
             self._cscrp_state = cscer.state
+        pplant = self.plant.pplant
+        if pplant is not None:
+            # One routine for all the crop models that call it: what it keeps goes from a
+            # maize to the sorghum or the soybean after it.
+            if self._last_pplant is not None:
+                pplant.carry_over(self._last_pplant)
+            self._last_pplant = pplant
 
     def start_season(self) -> None:
         """Start a season after the first of a seasonal run (``MULTI`` > 1).

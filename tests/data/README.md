@@ -4846,3 +4846,26 @@ file, `OVERVIEW.OUT` (compressed) if DSSAT-CSM made one, and `OUTPUT.LST`.
 
 The same twelve sessions that `overview_mixed.py` of the review ran (those of the table, and
 others with `OVVEW = E`, with `VBOSE = A` and with IXIM) give the same lines in both engines.
+
+## Pests and phosphorus between runs (`itsa1415_pests_p_session/`, `tests/test_plant_p_session.py`)
+
+The treatments 7 and 8 of `ITSA1415.SGX` (CERES-Sorghum with phosphorus) in one process, from
+a batch file (`dscsm048 SGCER048 B BATCH.v48`), with `DISES = Y`, `VBOSE = D` (the daily tables
+of the balances) and a file of pests (`ITSA1415.SGT`) that has six pests of `SGCER048.PST` on
+treatment 7 from 2014-224 to 2014-287 and the assimilate loss on treatment 8. The folder keeps
+the three inputs, `Summary.OUT` and, compressed, `PlantPBal.OUT` and `SoilPoBal.OUT`.
+
+- **A crop starts with the P that pests took from the crop before on its last day.** `P_Plant`
+  (`Plant/Generic-PlantP/P_Plant.for`) computes `PestShutP`, `PestRootP`, `PestShelP` and
+  `PestSeedP` only in its integration, keeps them (`SAVE`) and does not set them when a
+  season starts. `OpPlantP` adds them to the losses of the season in every call for the
+  outputs from the planting day on. Treatment 7 is harvested while its pests feed, with a loss
+  of 0.013084 kg P/ha on its last day; treatment 8 counts that loss on its five days from
+  planting to the eve of its first integration (0.065 kg/ha), when it has no P at all:
+  `PlantPBal.OUT` reports `Pest / disease damage - 0.065 0.065` and `Total P balance 0.065`
+  for a crop whose pest takes no tissue. `P_Plant` is one routine for CERES-Maize, IXIM,
+  CERES-Sorghum (`P_Ceres`) and CROPGRO (`P_CGRO`): the value goes from the last crop that ran
+  it to the next one, of whatever model, through the runs with no phosphorus between them.
+  This is a defect of DSSAT-CSM, reproduced as it is; cropsimpy started every crop with zero
+  (0.000 in both lines of the 16 treatments of the experiment with those pests: runs 8 and
+  15).

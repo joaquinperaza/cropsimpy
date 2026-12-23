@@ -623,6 +623,20 @@ class Plant:
         )
 
     @property
+    def pplant(self):
+        """The generic plant phosphorus model of the crop model (``P_Plant``), if it runs one.
+
+        CERES-Maize, IXIM and CERES-Sorghum have it whether phosphorus is simulated or not
+        (``P_Ceres`` initializes it every season), CROPGRO when it is simulated.
+        """
+        if self.crgro is not None:
+            phosphorus = self.crgro.phosphorus
+            return phosphorus.pp if phosphorus is not None else None
+        if self.model in ("MZCER", "MZIXM", "SGCER") and self._ceres is not None:
+            return self._ceres.state.pceres.pp
+        return None
+
+    @property
     def mzcer(self) -> mzcer.Mzcer | None:
         """The maize model, when this is a maize season."""
         return self.ceres if self.model in ("MZCER", "MZIXM") else None

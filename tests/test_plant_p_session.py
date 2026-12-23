@@ -1,0 +1,78 @@
+"""The phosphorus reports of a session of crops with pests, against DSSAT-CSM v4.8.6.4.
+
+``P_Plant`` computes the P that pests take from the plant (``PestShutP``, ``PestRootP``,
+``PestShelP``, ``PestSeedP``) in its integration and nowhere else, and keeps its variables from
+one run to the next. A crop that ends while a pest feeds on it leaves the loss of its last day
+to the next crop whose P is simulated, and ``OpPlantP`` adds it to the losses of that crop
+every day from its planting to its first integration, when the plant has no P to lose yet:
+``PlantPBal.OUT`` reports a loss to pests that the crop never had, and its balance does not
+close by that amount. That is a defect of DSSAT-CSM, reproduced here as it is.
+
+
+DSSAT-CSM ran the treatments 7 and 8 of ``ITSA1415.SGX`` (CERES-Sorghum, with phosphorus) from
+a batch file, with pests on both (``ITSA1415.SGT``, ``DISES = Y``) and the daily tables of the
+balances (``VBOSE = D``): ``tests/data/itsa1415_pests_p_session``. See "Pests and phosphorus
+between runs" in ``tests/data/README.md``.
+"""
+
+import gzip
+from functools import cache
+
+import pytest
+from conftest import DATA, arguments, as_written, read_summary
+from reference.phosphorus import check_balance
+
+from cropsimpy.core.session import Session
+from cropsimpy.io.out import read_balance_report
+
+FOLDER = DATA / "itsa1415_pests_p_session"
+WEATHER = ("SMKO1401.WTH", "SMKO1501.WTH")
+OUTPUTS = {"PlantPBal.OUT", "Summary.OUT", "Pest.OUT"}
+
+
+@cache
+def runs():
+    session = Session("B", OUTPUTS)
+    results = []
+    for treatment in (7, 8):
+        kw = arguments(FOLDER / "ITSA1415.SGX", treatment, WEATHER, "CERES-SG.SOL", "SGCER048")
+        results.extend(session.run(**kw))
+    return results
+
+
+@pytest.fixture(scope="module")
+def folder(tmp_path_factory):
+    """The reports of DSSAT-CSM, unpacked."""
+    folder = tmp_path_factory.mktemp("pests_p_session")
+    packed = FOLDER / "PlantPBal.OUT.gz"
+    (folder / "PlantPBal.OUT").write_bytes(gzip.decompress(packed.read_bytes()))
+    return folder
+
+
+def test_the_session_is_that_of_dssat():
+    for position, result in enumerate(runs()):
+        expected = read_summary(FOLDER / "Summary.OUT", position)
+        for code in ("PDAT", "MDAT", "HWAM", "CWAM", "PI#M", "PICM", "PUPC", "SPAM"):
+            assert as_written(expected[code], result.summary[code]), (position, code)
+
+
+def test_a_crop_starts_with_the_pest_loss_of_p_of_the_crop_before(folder):
+    first, second = runs()
+    # The pests of the first crop take P from it until its last day
+    last = first.plant_p_balance["daily"][-1]
+    assert last["PPest"] > 0.01
+    # ... and the second crop counts that loss on each of its days before its emergence,
+    # when it has no P: the same value, five times
+    start = second.plant_p_balance["daily"][:6]
+    assert [row["DAP"] for row in start] == [0, 1, 2, 3, 4, 5]
+    assert [row["PPest"] == last["PPest"] for row in start] == [True] * 5 + [False]
+    assert [row["TOTPAD"] for row in start[:5]] == [0.0] * 5
+    # Every day and the seasonal report of both runs, as DSSAT-CSM wrote them
+    check_balance(folder, [first, second], "PlantPBal.OUT")
+    season = second.plant_p_balance["season"].splitlines()
+    expected = read_balance_report(folder / "PlantPBal.OUT")[1].season
+    for label in ("Pest / disease damage", "Total P balance"):
+        (line,) = [x.rstrip() for x in season if label in x]
+        assert line in expected, label
+    assert "   Pest / disease damage          -   0.065   0.065   0.000   0.000   0.000" in season
+    assert " Total P balance                      0.065" in season

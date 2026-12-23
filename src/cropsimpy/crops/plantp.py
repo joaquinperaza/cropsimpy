@@ -618,7 +618,24 @@ class PPlant:
         self.sensurfp = 0.0  # P in the leaves senesced today, kg/ha
         self.phfrac1 = 0.0
         self.phfrac2 = 0.0
+        # The P lost to pests today (PestShutP...), which only the integration sets: the
+        # seasonal initialization leaves that of the last day of the crop before (`carry_over`)
         self.pestshutp = self.pestrootp = self.pestshelp = self.pestseedp = 0.0
+
+    def carry_over(self, last: "PPlant") -> None:
+        """Take what ``P_Plant`` keeps from the last crop whose P it simulated in the session.
+
+        ``P_Plant`` computes the P lost to pests in its integration and nowhere else, and its
+        variables are saved: a crop starts with the loss of the last day of the crop before,
+        of whatever crop model, and ``OpPlantP`` adds it to the losses of the season every day
+        from the planting day until the first integration of the crop. The balance of
+        ``PlantPBal.OUT`` then shows a loss to pests that the plant never had, and does not
+        close by that amount.
+        """
+        self.pestshutp = last.pestshutp
+        self.pestrootp = last.pestrootp
+        self.pestshelp = last.pestshelp
+        self.pestseedp = last.pestseedp
 
     def seasinit(self, iswpho: str, crop: str, species: Species | None) -> None:
         """Start the season (``SEASINIT``): read the coefficients and set everything to zero."""
