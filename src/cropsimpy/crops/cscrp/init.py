@@ -1,14 +1,61 @@
 """Initial state, FileX inputs and coefficient precedence (CRP_RunInit and CRP_SeasInit)."""
 
+import re
 from math import log
 from types import SimpleNamespace
 
 from cropsimpy.core.dates import expand_year
-from cropsimpy.core.fortran import as_written
+from cropsimpy.core.fortran import as_written, f_fmt
 from cropsimpy.core.fortran import single as f
 from cropsimpy.core.messages import warning
 from cropsimpy.crops.cscer.init import Inputs
 from cropsimpy.io.genotype import MISSING, array, scalar
+
+# DSSAT-CSM does not hand the cultivar file to CROPSIM. Its input module reads twenty
+# coefficients by their position in the line (IPVAR, format 810) and writes them to its
+# temporary file with these decimals, by their position too (OPTEMPXY2K, format 164), under
+# the header of the cultivar file. CRP_SeasInit reads that line by the names of the header.
+_CULTIVAR_DECIMALS = (1,) * 10 + (2,) + (1,) * 4 + (2,) * 3 + (1,) * 2
+_NUMBER = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)")
+
+
+def cultivar_cells(cultivar) -> dict[str, str]:
+    """Return the cells of the cultivar line of the temporary file, by the code above each.
+
+    The reader of CROPSIM (XREADR, with STANDC) does not take the cells by their columns: it
+    takes the words of the line, cut at twelve characters, and gives the n-th word to the n-th
+    code of the header. A number that fills its six characters (-99 with two decimals, or
+    1000 with one) has no blank before it: it makes one word with the number before, which
+    is then no number, and every code after it gets the cell of the next one.
+    """
+    codes = list(cultivar.coefficients)
+    values = [*cultivar.coefficients.values()][: len(_CULTIVAR_DECIMALS)]
+    values += [0.0] * (len(_CULTIVAR_DECIMALS) - len(values))
+    line = f" {cultivar.eco or MISSING:<6}" + "".join(
+        f_fmt(f(value), 6, decimals)
+        for value, decimals in zip(values, _CULTIVAR_DECIMALS, strict=True)
+    )
+    words = [word[i : i + 12] for word in line.split() for i in range(0, len(word), 12)]
+    return dict(zip(["ECO#", *codes], words, strict=False))
+
+
+def cell_value(cell: str | None) -> float:
+    """Return the number of a cell as XREADR does: -99, with two warnings, if it is none."""
+    if cell is None:
+        return f(MISSING)
+    text = (cell[:-1] if cell[-1] in "Rr" else cell)[:10]
+    if _NUMBER.fullmatch(text):
+        return f(float(text))
+    for function in ("Tvrfromccde", "Tvrfromc"):
+        warning(
+            "CSUTS",
+            [
+                f"Problem in {function} (real<-character)!",
+                f"Trying to convert: {text}",
+                "Returned -99. This may affect results",
+            ],
+        )
+    return f(MISSING)
 
 
 def init(inputs: Inputs, *, ppoe, plme, plph, sprl, photo, albedo):
@@ -123,8 +170,10 @@ def coefficients(s, inputs):
     spe = inputs.species.coefficients
     selectors = inputs.species.selectors
 
+    cells = cultivar_cells(inputs.cultivar)
+
     def cu(code):
-        return f(inputs.cultivar.coefficients.get(code, MISSING))
+        return cell_value(cells.get(code))
 
     def ec(code):
         return f(scalar(inputs.ecotype.coefficients, code))
