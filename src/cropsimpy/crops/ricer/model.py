@@ -75,6 +75,12 @@ class Ricer(RiceOutputs):
             s.depmax = previous.depmax
         s.p3 = previous.p3
         s.p4 = previous.p4
+        # RI_PHENOL computes P8, the thermal time of the germination, on the day that a sown
+        # seed germinates (TRNSPL_PHENOL, on the day of a transplanting) and nothing sets it
+        # when a run starts. A pregerminated crop (PLME = P) starts with its thermal time less
+        # P8 (RI_Phenol.for:216): that of the last rice crop of the process, and none (0) when
+        # it is the first.
+        s.p8 = previous.p8
         s.isdate = previous.isdate
         # RI_PHENOL sets TSGRWT, the mean temperature of the grain filling, when it ends. A
         # crop that does not germinate goes to maturity without it: RI_GROSUB sizes its grain

@@ -4586,7 +4586,7 @@ CERES-IXIM (`MZIXM048`, with the ecotype file whose row of `IB0001` is complete)
 (`SGCER048`) and CERES-Rice (`RICER048`). CERES-IXIM with 400 plants per m2 or more stops
 DSSAT-CSM itself (a floating point exception), and those three runs have no reference.
 
-Eighteen cases are kept as tests, each a folder with the file that DSSAT-CSM ran, the profiles
+Twenty cases are kept as tests, each a folder with the file that DSSAT-CSM ran, the profiles
 of its soils (`SOIL.SOL`, which DSSAT-CSM read from the folder of the run), its `Summary.OUT`,
 and `PlantGro.OUT`, `Evaluate.OUT`, `OVERVIEW.OUT`, `WARNING.OUT` and the reports named below
 in `reports.zip` (`beyond_fixtures.py`). The weather files with no rain of the dry cases are in
@@ -4612,6 +4612,8 @@ in `reports.zip` (`beyond_fixtures.py`). The weather files with no rain of the d
 | `sorghum_seed_below_the_profile` | SGCER048 | `ITHY8001` 1 on `IB00000003`, sown 55 and 65 cm deep | 2 | `N2O.OUT` |
 | `rice_seed_below_the_profile` | RICER048 | `IRPI8001` 1 on `IB00000003`, sown 55 and 65 cm deep | 2 | |
 | `nwheat_seed_below_the_profile` | WHAPS048 | `KSAS8101` 1 on `IB00000003`, sown 55 and 65 cm deep | 2 | |
+| `rice_pregerminated_after_sown` | RICER048 | `IRPI8001` 1 as it is (`PLME = S`) and with pregerminated seed (`PLME = P`), in one process | 2 | |
+| `rice_pregerminated` | RICER048 | `IRPI8001` 1 with pregerminated seed, alone | 1 | |
 
 ### What the runs show of DSSAT-CSM
 
@@ -4689,6 +4691,20 @@ in `reports.zip` (`beyond_fixtures.py`). The weather files with no rain of the d
   the planting depth is not positive or is over 100 cm, for every crop but sugarcane and
   before a crop model reads it: the treatments sown 120 cm deep stop DSSAT-CSM for the seven
   pairs of model and crop, on both profiles.
+- **Pregerminated rice starts with the germination of the rice crop before it.** `RI_PHENOL`
+  starts a pregerminated crop (`PLME = P`) on its planting day with the thermal time of the
+  phase less `P8` (`RI_Phenol.for:216`, `SUMDTT = SUMDTT - P8`). `P8` is the thermal time
+  from sowing to germination, which the routine computes on the day that a sown seed
+  germinates (and `TRNSPL_PHENOL` for a transplanted crop) and keeps (`SAVE`): nothing sets
+  it when a run starts. The pregerminated treatment 1 of `IRPI8001` emerges on day 11 of
+  1980 and matures on day 115 when it is the first crop of the process, and on days 13 and
+  117 after its sown version in the same process (`dscsm048 RICER048 A IRPI8001.RIX`, whose
+  sown treatment emerges on day 16 and matures on day 119). cropsimpy keeps `P8` from one
+  rice crop to the next of a session. With the last planting of each experiment
+  pregerminated and the others as they are (the experiments with several: `IRPI8001`,
+  `UAFD0011`, `UAFD0012`, 39 treatments), 173,473 of 1,421,213 values differed before, in
+  the 14 pregerminated treatments, and none of 1,427,079 differs now; with every planting
+  pregerminated (7 experiments, 69 treatments, 2,582,537 values) none differed.
 
 ### Changes to the comparison
 

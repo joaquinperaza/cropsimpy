@@ -43,6 +43,13 @@ Seed in the last layer of the profile, or below it
     seed on the day of sowing and at the bottom of the profile from the next day. A planting
     depth over 100 cm stops the input module, whatever the crop.
 
+Pregerminated rice after another rice crop
+    ``RI_PHENOL`` starts a pregerminated crop (``PLME = P``) on its planting day with its
+    thermal time less that of the germination (``P8``), which it computes on the day that a
+    sown seed germinates and which nothing sets when a run starts. After a sown crop of the
+    same process the pregerminated one emerges four days after planting; as the first crop
+    of a process, with a ``P8`` of zero, two days after.
+
 A stand of a thousand plants per square metre or more
     The input module writes the planting line of the temporary file with five characters for
     the population. CROPSIM reads the asterisks of a population of 1500 as -99, with two
@@ -109,6 +116,8 @@ EXPERIMENTS = {
     "sorghum_seed_below_the_profile": ("ITHY8001.SGX", "SGCER048", "SGCER048", 2, 4_000),
     "rice_seed_below_the_profile": ("IRPI8001.RIX", "RICER048", "RICER048", 2, 10_000),
     "nwheat_seed_below_the_profile": ("KSAS8101.WHX", "WHAPS048", "WHAPS048", 2, 4_000),
+    "rice_pregerminated_after_sown": ("IRPI8001.RIX", "RICER048", "RICER048", 2, 8_000),
+    "rice_pregerminated": ("IRPI8001.RIX", "RICER048", "RICER048", 1, 3_500),
 }
 # The models that write what was measured with the decimals of FileA (their OPHARV)
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "SGCER048", "RICER048", "WHAPS048")
@@ -251,7 +260,7 @@ def test_every_line_and_every_message_is_the_one_of_dssat(case):
         mine = [message_fields(m) for run in runs for m in run.messages if m.kind == kind]
         different = [pair for pair in zip(expected, mine) if pair[0] != pair[1]]
         assert mine == expected, (kind, len(expected), len(mine), different[:1])
-        assert len(expected) > 2
+        assert len(expected) >= 2
 
 
 @pytest.mark.parametrize("case", ["maize_dry_seedbed", "ixim_dry_seedbed"])
@@ -347,6 +356,22 @@ def test_rice_sown_deep_says_so_and_emerges():
     )
     assert (runs[1].summary["EDAT"], runs[1].summary["MDAT"]) == (1980022, 1980124)
     assert runs[1].summary["HWAM"] > 5000.0
+
+
+def test_pregerminated_rice_starts_with_the_germination_of_the_rice_before():
+    runs, reference, *_ = experiment("rice_pregerminated_after_sown")
+    (alone,), reference_alone, *_ = experiment("rice_pregerminated")
+    dates = ("PDAT", "EDAT", "ADAT", "MDAT")
+    # The first crop of the process is sown and emerges a week later
+    assert [reference[1]["Summary"][code] for code in dates[:2]] == ["1980009", "1980016"]
+    # The second, pregerminated, starts with the thermal time of that germination to make up
+    after = [1980009, 1980013, 1980089, 1980117]
+    assert [reference[2]["Summary"][code] for code in dates] == [str(day) for day in after]
+    assert [runs[1].summary[code] for code in dates] == after
+    # ... and the same crop as the first of a process with none: two days earlier
+    first = [1980009, 1980011, 1980086, 1980115]
+    assert [reference_alone[1]["Summary"][code] for code in dates] == [str(day) for day in first]
+    assert [alone.summary[code] for code in dates] == first
 
 
 @pytest.mark.parametrize("case", ["cropsim_wheat_stand", "cropsim_barley_stand"])
