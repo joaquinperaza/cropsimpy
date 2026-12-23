@@ -165,13 +165,26 @@ class Phenology:
         self.width[:] = [f(x * 10) for x in self.dlayr]
 
     def _seed_layer(self) -> int:
-        """The layer of the seed, L0: WH_PHENOL finds it on the planting day."""
+        """The layer of the seed, L0 (from 0): WH_PHENOL finds it on the planting day.
+
+        A seed below the profile is in the layer after the last one, where the DO loop ends.
+        """
         total = 0.0
         for index, thickness in enumerate(self.dlayr):
             total = f(total + thickness)
             if self.sdepth < total:
                 return index
-        raise ValueError("NWheat sowing depth is outside the soil profile")
+        return len(self.dlayr)
+
+    def _layer_water(self, sw: Sequence[float], index: int) -> tuple[float, float]:
+        """SW and LL of a layer (from 0), as WH_PHENOL reads them for the germination.
+
+        A layer that the profile does not have (the one after the seed's, or the seed's own)
+        holds no water and has the lower limit of -99 that SOILDYN starts every layer with.
+        """
+        if index >= len(self.ll):
+            return 0.0, f(-99.0)
+        return f(sw[index]), self.ll[index]
 
     def _cold(self, high: float, low: float) -> None:
         """Vernalization and de-vernalization in WH_COLD.for."""
@@ -257,12 +270,10 @@ class Phenology:
                 self._cold(high, low)
             gdd[s] = f(gdd[s] + tt)
             self._flags()
-            i = self.l0
-            if self.water and f(sw[i]) <= self.ll[i]:
-                swsd = f(
-                    f(f(f(sw[i]) - self.ll[i]) * f(0.65))
-                    + f(f(f(sw[i + 1]) - self.ll[i + 1]) * f(0.35))
-                )
+            here, limit = self._layer_water(sw, self.l0)
+            if self.water and here <= limit:
+                below, limit_below = self._layer_water(sw, self.l0 + 1)
+                swsd = f(f(f(here - limit) * f(0.65)) + f(f(below - limit_below) * f(0.35)))
                 self.ndas += 1
                 if self.ndas >= self.dsgt:
                     self.istage, self.mdate, self.status = 6, yrdoy, 12

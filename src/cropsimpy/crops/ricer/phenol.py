@@ -6,6 +6,7 @@ from cropsimpy.core.fortran import single as r
 from cropsimpy.core.messages import warning
 from cropsimpy.crops.crgro._power import exp_real, pow_real
 from cropsimpy.crops.ricer.state import State
+from cropsimpy.crops.utils import layer_water
 from cropsimpy.weather._real import sinf
 
 
@@ -158,25 +159,26 @@ def seedling(
             if not dlayr:
                 raise ValueError("rice sowing with WATER=Y requires layer thicknesses")
             cumdep = 0.0
-            for layer in range(1, len(dlayr)):
+            # A seed below the profile is in the layer after the last (the DO loop ended)
+            nlayr = s.nlayr or len(dlayr) - 1
+            for layer in range(1, nlayr + 1):
                 cumdep = r(cumdep + r(dlayr[layer]))
                 if s.sdepth < cumdep:
                     s.l0 = layer
                     break
             else:
-                s.l0 = len(dlayr)
+                s.l0 = nlayr + 1
         return
     if s.istage == 8:
         swsd = 1.0
         if s.iswwat != "N":
             if sw is None or ll is None:
                 raise ValueError("rice germination with WATER=Y requires SW and LL")
-            l0 = s.l0
-            if s.iswwat == "Y" or sw[l0] <= ll[l0]:
-                swsd = r(
-                    r(r(r(sw[l0]) - r(ll[l0])) * r(0.65))
-                    + r(r(r(sw[l0 + 1]) - r(ll[l0 + 1])) * r(0.35))
-                )
+            nlayr = s.nlayr or len(sw) - 1
+            sw0, ll0 = layer_water(sw, ll, s.l0, nlayr)
+            if s.iswwat == "Y" or sw0 <= ll0:
+                sw1, ll1 = layer_water(sw, ll, s.l0 + 1, nlayr)
+                swsd = r(r(r(r(sw0) - r(ll0)) * r(0.65)) + r(r(r(sw1) - r(ll1)) * r(0.35)))
         s.ndas += 1
         if s.ndas < 40:
             if s.itrans == 2:

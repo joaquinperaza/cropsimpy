@@ -10,6 +10,21 @@ from cropsimpy.core.acceleration import native
 from cropsimpy.core.fortran import single
 
 
+def layer_water(
+    sw: Sequence[float], ll: Sequence[float], layer: int, nlayr: int
+) -> tuple[float, float]:
+    """Return ``SW`` and ``LL`` of a layer (from 1), as a crop reads them to germinate its seed.
+
+    The crop looks at the layer of its seed and at the next one, and the seed may be in the
+    last layer or below the profile (``L0 = NLAYR + 1``). A layer that the profile does not
+    have holds no water, and its lower limit is the -99 that ``SOILDYN`` gives to every
+    property before it reads the layers: there the water is never short.
+    """
+    if layer > nlayr:
+        return 0.0, -99.0
+    return sw[layer], ll[layer]
+
+
 def tabex(val: Sequence[float], arg: Sequence[float], dummy: float, k: int) -> float:
     """Interpolate linearly in a table of ``k`` points (indices 1 to ``k``).
 

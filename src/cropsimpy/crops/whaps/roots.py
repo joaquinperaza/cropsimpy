@@ -128,6 +128,13 @@ class Roots:
             # RTRATE(mature) is zero: the roots only follow the bottom of the profile, which
             # WH_GROSUB still bounds them with on the day of maturity.
             increase = 0.0
+        elif p.istage == 8:
+            # RTRATE(sowing) is zero too, and WH_GROSUB bounds the depth as on any other day:
+            # the roots of a seed sown below the root zone are at its bottom from the day
+            # after sowing. nwheats_rtdp sets the depth again on the first day of the stage.
+            if p.stgdur[8] == 1:
+                self.depth = f(p.sdepth * 10.0)
+            increase = 0.0
         else:
             return
         new_depth = min(f(self.depth + increase), f(self.water_table + e["P3AF"]))

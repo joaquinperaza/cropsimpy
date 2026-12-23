@@ -30,6 +30,18 @@ Seed sown too deep
     blanks before it in both files). CERES-Rice writes the same sentence, with a full stop,
     to both files and goes on: the crop emerges.
 
+Seed in the last layer of the profile, or below it
+    The CERES models and NWheat look for the layer of the seed with a loop over the layers
+    that ends one past the last when the seed is below them all, and germinate the seed with
+    the water of that layer and of the next. ``SOILDYN`` gives every property of the twenty
+    layers -99 before it reads those of the profile, and nothing gives water to a layer that
+    the profile does not have: there the water (0) is above the lower limit (-99), and the
+    seed germinates the day after sowing, in a dry soil as well. Sown 55 and 65 cm deep in a
+    profile of 60 cm, maize, sorghum and NWheat run out of reserves before they emerge and
+    rice emerges. The roots of maize and of rice start at the seed and go on from there,
+    below the profile; those of sorghum stop at its bottom, and those of NWheat are at the
+    seed on the day of sowing and at the bottom of the profile from the next day.
+
 A stand of a thousand plants per square metre or more
     The input module writes the planting line of the temporary file with five characters for
     the population. CROPSIM reads the asterisks of a population of 1500 as -99, with two
@@ -91,6 +103,11 @@ EXPERIMENTS = {
     "ixim_air_dry_topsoil": ("UFGA8201.MZX", "MZIXM048", "MZIXM048", 1, 9_000),
     "sorghum_air_dry_topsoil": ("ITHY8001.SGX", "SGCER048", "SGCER048", 1, 7_000),
     "cropsim_soil_message": ("KSAS8101.WHX", "CSCRP048", "WHCRP048", 1, 6_000),
+    "maize_seed_below_the_profile": ("UFGA8201.MZX", "MZCER048", "MZCER048", 3, 8_000),
+    "ixim_seed_below_the_profile": ("UFGA8201.MZX", "MZIXM048", "MZIXM048", 2, 6_000),
+    "sorghum_seed_below_the_profile": ("ITHY8001.SGX", "SGCER048", "SGCER048", 2, 4_000),
+    "rice_seed_below_the_profile": ("IRPI8001.RIX", "RICER048", "RICER048", 2, 10_000),
+    "nwheat_seed_below_the_profile": ("KSAS8101.WHX", "WHAPS048", "WHAPS048", 2, 4_000),
 }
 # The models that write what was measured with the decimals of FileA (their OPHARV)
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "SGCER048", "RICER048", "WHAPS048")
@@ -480,6 +497,94 @@ def test_the_note_of_the_soil_layers_is_written_from_single_precision():
     assert notes[0][5].split()[:2] == ["2", "25.5"]
     assert f_fmt(25.45, 6, 1) == "  25.4" and f_fmt(single(25.45), 6, 1) == "  25.5"
     assert mine == notes and len(notes) == 1
+
+
+# case: the routine that writes the message, its sentence, and the day that each crop ends
+OUT_OF_RESERVES = {
+    "maize_seed_below_the_profile": (
+        "MZPHEN",
+        " " * 10 + "No emergence. Seed ran out of metabolite.",
+        [1982077, 1982089, 1982093],
+    ),
+    "ixim_seed_below_the_profile": (
+        "MZPHEN",
+        " " * 10 + "No emergence. Seed ran out of metabolite.",
+        [1982089, 1982093],
+    ),
+    "sorghum_seed_below_the_profile": (
+        "SGPHEN",
+        " " * 10 + "Seed ran out of metabolite due to deep planting",
+        [1980189, 1980192],
+    ),
+    "nwheat_seed_below_the_profile": (
+        "WHPHEN",
+        " " * 10 + "Seed ran out of metabolite due to deep planting",
+        [1981326, 1981336],
+    ),
+}
+
+
+@pytest.mark.parametrize("case", OUT_OF_RESERVES)
+def test_seed_in_the_last_layer_or_below_the_profile_germinates_and_runs_out_of_reserves(case):
+    runs, reference, texts, messages, _ = experiment(case)
+    key, sentence, ends = OUT_OF_RESERVES[case]
+    found = [(m[0], m[2], m[3]) for m in messages["WARNING"] if m[1] == key]
+    assert found == [(n, day, [sentence]) for n, day in enumerate(ends, 1)]
+    for number, (run, day) in enumerate(zip(runs, ends), 1):
+        printed = reference[number]["Summary"]
+        assert (printed["EDAT"], printed["MDAT"], printed["CWAM"]) == ("-99", str(day), "0")
+        assert (run.summary["EDAT"], run.summary["MDAT"], run.summary["CWAM"]) == (-99, day, 0.0)
+        # The seed germinated: the crop ends on the day that it was to emerge
+        assert sentence in of_run(texts["OVERVIEW.OUT"], number)
+        assert sentence in of_run(run.overview, 1) and NO_GERMINATION not in run.overview
+    # The deeper the seed, the later the day on which it was to emerge
+    assert ends == sorted(ends) and len(set(ends)) == len(ends)
+
+
+@pytest.mark.parametrize("case", ["maize_seed_below_the_profile", "ixim_seed_below_the_profile"])
+def test_the_roots_of_maize_sown_below_the_profile_grow_from_the_seed(case):
+    run = EXPERIMENTS[case][3]  # the last crop, sown 65 cm deep in a profile of 60 cm
+    printed, mine = daily(case, "PlantGro", run)
+    first = ["0.65", "0.66", "0.68", "0.69", "0.70", "0.71", "0.73"]
+    assert [line["RDPD"] for line in printed[:7]] == first
+    assert all(same(line["RDPD"], row["RDPD"], "RDPD") for line, row in zip(printed, mine))
+    assert float(printed[-1]["RDPD"]) > 1.0 and len(printed) == len(mine) > 30
+
+
+def test_the_roots_of_sorghum_sown_below_the_profile_are_at_its_bottom():
+    for run, first in ((1, "0.55"), (2, "0.60")):
+        printed, mine = daily("sorghum_seed_below_the_profile", "PlantGro", run)
+        assert printed[0]["RDPD"] == first and {line["RDPD"] for line in printed[3:]} == {"0.60"}
+        assert all(same(line["RDPD"], row["RDPD"], "RDPD") for line, row in zip(printed, mine))
+
+
+def test_the_roots_of_nwheat_sown_below_the_profile_are_at_its_bottom_from_the_next_day():
+    printed, mine = daily("nwheat_seed_below_the_profile", "PlantGro", 2)
+    assert printed[0]["RDPD"] == "0.6500" and {line["RDPD"] for line in printed[1:]} == {"0.6000"}
+    assert (mine[0]["RDPD"], mine[1]["RDPD"]) == (single(0.65), single(0.6))
+    # Sown in the last layer, the roots stay at the seed
+    printed, mine = daily("nwheat_seed_below_the_profile", "PlantGro", 1)
+    assert {line["RDPD"] for line in printed} == {"0.5500"}
+    assert {row["RDPD"] for row in mine} == {single(0.55)}
+
+
+def test_rice_sown_below_the_profile_emerges():
+    runs, reference, _, messages, _ = experiment("rice_seed_below_the_profile")
+    sentence = "Seed ran out of metabolite due to deep planting."
+    assert [(m[0], m[2], m[3]) for m in messages["WARNING"] if m[1] == "RIPHEN"] == [
+        (1, 1980046, [sentence]),
+        (2, 1980052, [sentence]),
+    ]
+    for number, emerged, matured in ((1, 1980046, 1980146), (2, 1980052, 1980150)):
+        printed, mine = reference[number]["Summary"], runs[number - 1].summary
+        assert (printed["EDAT"], printed["MDAT"]) == (str(emerged), str(matured))
+        assert (mine["EDAT"], mine["MDAT"]) == (emerged, matured)
+        assert mine["HWAM"] > 4000.0
+    # The roots start at the seed, 5 cm below the profile
+    printed, mine = daily("rice_seed_below_the_profile", "PlantGro", 2)
+    first = ["0.65", "0.65", "0.65", "0.65", "0.68", "0.70", "0.73"]
+    assert [line["RDPD"] for line in printed[:7]] == first
+    assert all(same(line["RDPD"], row["RDPD"], "RDPD") for line, row in zip(printed, mine))
 
 
 def test_the_validator_takes_a_soil_from_the_file_that_dssat_reads():

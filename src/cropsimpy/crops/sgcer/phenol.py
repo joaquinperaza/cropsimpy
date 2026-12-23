@@ -10,6 +10,7 @@ from cropsimpy.core.fortran import single as f
 from cropsimpy.core.messages import warning
 from cropsimpy.crops.sgcer.phasei import flowering_time, phasei
 from cropsimpy.crops.sgcer.state import State
+from cropsimpy.crops.utils import layer_water
 from cropsimpy.weather._real import sinf
 
 
@@ -119,11 +120,10 @@ def phenol(s: State) -> None:
                 s.l0 = s.nlayr + 1
         return
     if s.istage == 8:
-        if s.iswwat != "N" and s.sw[s.l0] <= s.ll[s.l0]:
-            s.swsd = f(
-                f(f(s.sw[s.l0] - s.ll[s.l0]) * f(0.65))
-                + f(f(s.sw[s.l0 + 1] - s.ll[s.l0 + 1]) * f(0.35))
-            )
+        sw0, ll0 = layer_water(s.sw, s.ll, s.l0, s.nlayr)
+        if s.iswwat != "N" and sw0 <= ll0:
+            sw1, ll1 = layer_water(s.sw, s.ll, s.l0 + 1, s.nlayr)
+            s.swsd = f(f(f(sw0 - ll0) * f(0.65)) + f(f(sw1 - ll1) * f(0.35)))
             if s.swsd < s.swcg:
                 return
         s.stgdoy[8] = s.yrdoy
