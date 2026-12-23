@@ -162,7 +162,11 @@ def growth(s):
             s.eompcrpco2h2oc = f(s.eompcrpco2h2oc + s.eompcrpco2h2o)
             s.eoebudcrpco2h2oc = f(s.eoebudcrpco2h2oc + s.eoebudcrpco2h2o)
             s.tvr1 = f(f(s.trwu * 10.0) + s.es)
-            s.tvr1, s.tvr2, s.tvr3, s.tvr4, s.tcan = evapo(
+            # With the task 'C' EVAPO works out the energy budget and the canopy temperature
+            # only: EOPEN, EOMP and EOPT, which are TVR1 to TVR3 in this call, keep their
+            # values. TVR1 is then the evapotranspiration of the day, which the overflow of
+            # the reserves to the roots reads as a concentration when the crop has no tops
+            *_, s.tvr4, s.tcan = evapo(
                 s, f(f(f(s.rcrop * s.rlfc) / s.rlf) * f(1.0 + f(1.0 - s.wfp))), "C"
             )
         if s.eo > 0.0:
