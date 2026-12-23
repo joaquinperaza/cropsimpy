@@ -4023,6 +4023,29 @@ error` on 1975-233, 1975-237 and 1975-238: the last one only when the uptake of 
 the bit that `powf` gives (from then on the nitrate of the upper layers and the nitrogen of
 the roots differ by one to four units in the last place, which no output file shows).
 
+### Pests (`whaps_pests.zip`, `tests/test_whaps_pests.py`)
+
+The distributed experiments of NWheat have no pests. `KSAS8101/` and `RORO7401/` are the two
+experiments with `DISES = Y`, `DIOUT = Y` and a FileT (`.WHT`) that gives one pest of
+`WHAPS048.PST` to each treatment, from a day of the season to its end: `ALMD`, `ALAD`, `PLMD`,
+`PLAD`, `PWPD` and `PSMD` in the six treatments of KSAS8101; `ARTD`, `PRTD`, `ASDD`, `PSDD`,
+`PNLA` and `PASM` in the first six of RORO7401, and two of them together in its last two.
+DSSAT-CSM v4.8.6.4 ran all the treatments of each in one run (`dscsm048 WHAPS048 A <FileX>`,
+with the FileX and the FileT of the folder). The test compares every day and column of
+`Pest.OUT`, `PlantGro.OUT` and `PlantN.OUT` at the precision DSSAT-CSM printed, and the lines
+of `Summary.OUT`, `Evaluate.OUT` and `EnvSum.OUT`.
+
+Three more folders hold the inputs of a run of one treatment that stops DSSAT-CSM
+(`dscsm048 WHAPS048 C <FileX> <treatment>`), and `DSSAT.txt`: its exit code, the end of its
+`WARNING.OUT` or of its standard output, and the last day whose growth a build that writes it
+reached. cropsimpy raises an error that names the same day.
+
+| Folder | The run | How DSSAT-CSM ends |
+| ------ | ------- | ------------------ |
+| `RORO7401-overflow/` | Treatment 7 with the six pests at once | The two pests of the roots take more than the roots grow in a day. `WH_GROSUB` takes the nitrogen of the roots in the proportion of the mass taken to the mass that there is: more than all of it, and the nitrogen changes sign and grows from day to day until it does not fit in a REAL. Floating-point exception (SIGFPE, exit code 3) after day 103 of 1975, in `WH_OPNIT`, which multiplies the g/m2 by ten for `PlantN.OUT` |
+| `RORO7401-overflow-no-report/` | The same without `PlantN.OUT` (`NIOUT = N`) | The same exception two days later (after day 105), in the g/m2 of `WH_GROSUB` |
+| `KSAS8101-stem/` | Treatment 5 with `ASMD`, 0.3 g/m2 of stem a day from 82032 | The wheat, sown in October, has no stem yet: error 99 of NWheat the next day ("plant top wt is zero" in `WARNING.OUT`) |
+
 ## CROPSIM wheat and barley (CSCRP)
 
 `cscrp/reference.zip` contains the original text tables from the unmodified

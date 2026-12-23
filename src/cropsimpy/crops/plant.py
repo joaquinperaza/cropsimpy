@@ -198,6 +198,8 @@ class PlantSetup:
     treatment_number: int = 1
     frop: int = 1  # CROPGRO output interval and averaging period for stress factors
     idetl: str = "Y"  # Switch of the detailed outputs (FreshWt.OUT of CROPGRO)
+    # The growth and the nitrogen outputs are both on: NWheat computes its PlantN.OUT line
+    nitrogen_report: bool = True
     # The run, which the outputs of CSCER name
     excode: str = ""  # Experiment code and crop, e.g. "KSAS8101WH"
     ename: str = ""  # Experiment description

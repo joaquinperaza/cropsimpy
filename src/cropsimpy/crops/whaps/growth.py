@@ -8,7 +8,16 @@ CO2 response used after emergence is the one from the last such RATE.
 from cropsimpy.core.fortran import single as f
 from cropsimpy.core.messages import warning
 from cropsimpy.core.precision import exp, power, powf
-from cropsimpy.crops.whaps.nitrogen import GRAIN, LEAF, ROOT, SEED, SHEATH, STEM, Nitrogen
+from cropsimpy.crops.whaps.nitrogen import (
+    GRAIN,
+    LEAF,
+    ROOT,
+    SEED,
+    SHEATH,
+    STEM,
+    Nitrogen,
+    trapped,
+)
 from cropsimpy.crops.whaps.phenology import Phenology, alin
 from cropsimpy.crops.whaps.roots import Roots, total, unit
 from cropsimpy.io.genotype import scalar
@@ -367,7 +376,10 @@ class Growth:
                 self.pl_la = max(0.0, f(self.pl_la - f(f(area * 100.0) / self.pop)))
                 self.lai = max(0.0, f(self.lai - f(area / 10000.0)))
             if w[j] > 0:
-                n[j] = f(n[j] - f(f(n[j] * loss) / w[j]))
+                n[j] = trapped(
+                    f(n[j] - f(f(n[j] * loss) / w[j])),
+                    "the nitrogen that the pests leave in an organ",
+                )
                 if j == GRAIN:
                     self.gpp = f(self.gpp - f(f(self.gpp * loss) / w[j]))
             w[j] = max(0.0, f(w[j] - loss))
@@ -415,8 +427,12 @@ class Growth:
         fraction = f(losses / w[ROOT]) if w[ROOT] > 0.0 else 0.0
         w[ROOT] = f(w[ROOT] - losses)
         n.pool[ROOT] = f(n.pool[ROOT] - f(fraction * n.pool[ROOT]))
-        self.wtncan = f(total(n.pool[LEAF : GRAIN + 1]) * self.pop)
-        self.nitrogen_by_part = [f(x * self.pop) for x in n.pool]
+        self.wtncan = trapped(
+            f(total(n.pool[LEAF : GRAIN + 1]) * self.pop), "the nitrogen of the tops"
+        )
+        self.nitrogen_by_part = [
+            trapped(f(x * self.pop), "the nitrogen of an organ per unit area") for x in n.pool
+        ]
         for i in range(sum(x > 0 for x in roots.rlv)):
             roots.rlv[i] = f(roots.rlv[i] * f(1.0 - fraction))
         for j in range(6):

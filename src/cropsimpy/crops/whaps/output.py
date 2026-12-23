@@ -3,12 +3,17 @@
 from cropsimpy.core.fortran import nint
 from cropsimpy.core.fortran import single as f
 from cropsimpy.crops.whaps.growth import Growth
-from cropsimpy.crops.whaps.nitrogen import GRAIN, LEAF, ROOT, SHEATH, STEM
+from cropsimpy.crops.whaps.nitrogen import GRAIN, LEAF, ROOT, SHEATH, STEM, trapped
 from cropsimpy.crops.whaps.roots import total
 
 
-def daily(g: Growth, date: int, das: int, dap: int):
-    """PlantGro and PlantN records, before field-width formatting."""
+def daily(g: Growth, date: int, das: int, dap: int, nitrogen_report: bool = True):
+    """PlantGro and PlantN records, before field-width formatting.
+
+    ``nitrogen_report`` says whether WH_OPNIT computes its line: it returns at once without
+    the growth or the nitrogen outputs (GROUT or NIOUT = N), and a nitrogen that does not fit
+    in single precision in kg/ha does not stop the run there (`nitrogen.trapped`).
+    """
     p, n, r = g.p, g.nitrogen, g.roots
     wt = [f(x * g.pop) for x in g.weight]
     top = max(0.0, total(wt[LEAF : GRAIN + 1]))
@@ -59,9 +64,13 @@ def daily(g: Growth, date: int, das: int, dap: int):
         grow[f"RL{i + 1}D"] = r.rlv[i] if i < len(r.rlv) else 0.0
     grow.update(CDAD=0, LDAD=0, SDAD=0, SNW0C=0, SNW1C=0, DTTD=p.dtt, SUMDTT=p.sumstgdtt[p.istage])
     parts = [f(x * 10.0) for x in g.nitrogen_by_part]
+    canopy = f(g.wtncan * 10.0)
+    if nitrogen_report:
+        for value in (canopy, *parts):
+            trapped(value, "the nitrogen of an organ in kg/ha (WH_OPNIT)")
     nitrogen = {
         **time,
-        "CNAD": f(g.wtncan * 10.0),
+        "CNAD": canopy,
         "GNAD": parts[GRAIN],
         "GN%D": pct[GRAIN],
         "VN%D": vn,

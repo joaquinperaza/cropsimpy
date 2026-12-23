@@ -14,6 +14,24 @@ from cropsimpy.crops.whaps.roots import Roots, total, unit
 ROOT, LEAF, SHEATH, STEM, GRAIN, SEED = range(6)
 
 
+def trapped(value: float, what: str) -> float:
+    """Return the result of an operation, or stop if it overflowed the single precision.
+
+    DSSAT-CSM is compiled to stop on a floating-point exception: the operation whose result
+    does not fit in a REAL ends the run (SIGFPE). The nitrogen of an organ can grow that far
+    under pests. WH_GROSUB takes it in the proportion of the mass that the pests take in a
+    day to the mass of the organ, and that proportion has no bound: with more damage than
+    mass the nitrogen changes sign and grows, day after day, in an organ that has no mass
+    left but the growth of the day.
+    """
+    if value - value != 0.0:  # an infinity, or what follows from one
+        raise FloatingPointError(
+            f"NWheat: {what} does not fit in single precision. DSSAT-CSM stops here with a "
+            "floating-point exception (the pests take more of the organ than there is)"
+        )
+    return value
+
+
 class Nitrogen:
     """Living N, critical and minimum concentrations, demand and uptake."""
 

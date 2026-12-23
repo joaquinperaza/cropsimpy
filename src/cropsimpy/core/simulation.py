@@ -1289,6 +1289,7 @@ class Land:
                 yrdif=self.control.yrdif,
                 frop=self.frop,
                 idetl=self.switches.idetl,
+                nitrogen_report=self.switches.idetg != "N" and self.switches.idetn != "N",
                 harvfrac=self.authar.harvfrac,
                 automatic_planting=controls.planting,
                 automatic_harvest=controls.harvest,

@@ -264,19 +264,23 @@ class Whaps:
             g.gpp = 1.0
         self.stresses(day)
         g.swfac = self.swfac
-        g.integrate(
-            date,
-            high,
-            low,
-            f(w.srad),
-            sw,
-            day.no3[1:end],
-            day.nh4[1:end],
-            day.wtdep,
-            day.eo,
-            day.es,
-            w.ozon7,
-        )
+        try:
+            g.integrate(
+                date,
+                high,
+                low,
+                f(w.srad),
+                sw,
+                day.no3[1:end],
+                day.nh4[1:end],
+                day.wtdep,
+                day.eo,
+                day.es,
+                w.ozon7,
+            )
+        except (FloatingPointError, ValueError) as stop:
+            # Where DSSAT-CSM stops (`nitrogen.trapped`, and its error 99): say on which day
+            raise type(stop)(f"{stop}, on day {date}") from None
         self.topwt = max(0.0, total(f(x * g.pop) for x in g.weight[LEAF : GRAIN + 1]))
         self.maxlai = max(self.maxlai, g.lai)
         if 1 <= p.istage <= 6 and date != p.mdate:
@@ -308,7 +312,12 @@ class Whaps:
         if day.das % frop != 0 and date not in (self.yrplt, self.phen.mdate):
             return None, None
         dap = max(0, timdif(self.yrplt, date))
-        grow, nitrogen = daily(self.growth, date, day.das, dap if dap <= day.das else 0)
+        try:
+            grow, nitrogen = daily(
+                self.growth, date, day.das, dap if dap <= day.das else 0, self.setup.nitrogen_report
+            )
+        except FloatingPointError as stop:
+            raise FloatingPointError(f"{stop}, on day {date}") from None
         # WH_OPGROW resets all accumulators *outside* the print block
         # (lines 257–266). Only COUNT persists between two printed days.
         for key in ("WSPD", "NSTD", "WSGD", "KSTD"):
