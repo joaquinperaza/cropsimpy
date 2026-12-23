@@ -1,6 +1,7 @@
 """State updates and balances of Plant/CROPSIM/CRP_Integrate.for."""
 
 from cropsimpy.core.dates import cstimdif, from_yrdoy
+from cropsimpy.core.fortran import f_fmt, i_fmt
 from cropsimpy.core.fortran import single as f
 from cropsimpy.core.messages import warning
 from cropsimpy.core.precision import exp
@@ -29,6 +30,10 @@ def integrate(s):
             s.lfwt = f(f(f(f(s.lfwt + s.grolf) - s.senlfg) - s.senlfgrs) - s.lwph)
             s.lwphc = f(s.lwphc + s.lwph)
             if s.lfwt < -f(1e-08):
+                warning(
+                    "CSCRP",
+                    [f"Leaf weight less than 0! Weight of {f_fmt(s.lfwt, 4, 1)} reset to zero"],
+                )
                 s.lfwt = 0.0
             s.rswt = f(f(f(f(f(s.rswt + s.grors) + s.grorsgr) - s.senrs) - s.rswph) - s.rtwtgrs)
             s.rswphc = f(s.rswphc + s.rswph)
@@ -52,6 +57,9 @@ def integrate(s):
                 s.strswt = f(f(s.rswt - s.llrswt) - s.lshrswt)
                 s.chrswt = 0.0
             if s.rswt < 0.0 and abs(s.rswt) > f(1e-06):
+                warning(
+                    "CSCRP", [f"Reserves weight reset to zero.Weight was {f_fmt(s.rswt, 12, 9)}"]
+                )
                 s.rswt = 0.0
             s.rswtx = max(s.rswtx, s.rswt)
             s.stwt = f(f(f(f(s.stwt + s.grost) - s.senstg) - s.senstgrs) - s.swph)
@@ -241,6 +249,14 @@ def integrate(s):
         s.pltpop = f(s.pltpop - s.pltloss)
         if s.pltpop <= 0.0:
             s.cflfail = "Y"
+            warning(
+                "CSCRP",
+                [
+                    "Plant population < 0.0 ",
+                    f"Plant loss: {f_fmt(s.pltloss, 4, 1)}",
+                    "Crop failure assumed",
+                ],
+            )
         if s.sdepth > 0.0 and s.rtdep <= 0.0:
             s.rtdep = s.sdepth
         s.rtdep = min(f(s.rtdep + s.rtdepg), s.depmax)
@@ -393,6 +409,14 @@ def integrate(s):
                 s.ccountv = s.ccountv + 1
                 if s.ccountv == 50 and s.vreq > 0.0:
                     s.cflfail = "Y"
+                    warning(
+                        "CSCRP",
+                        [
+                            "50 days after maximum leaf number ",
+                            "Presumably vernalization requirement could not be met ",
+                            "Will assume crop failure.",
+                        ],
+                    )
             s.drf1 = f(1.9)
             s.drf2 = f(0.058)
             s.drf3 = f(3.3)
@@ -638,6 +662,13 @@ def integrate(s):
                 if f(f(f(s.lfwt + s.stwt) * s.pltpop) * 10.0) > 0.0:
                     s.vanc = f(s.vnad / f(f(f(s.lfwt + s.stwt) * s.pltpop) * 10.0))
                 if s.lanc < 0.0:
+                    warning(
+                        "CSCRP",
+                        [
+                            f"LANC below 0 with value of {f_fmt(s.lanc, 4, 1)}",
+                            f"LEAFN,LFWT had values of   {f_fmt(s.leafn, 5, 1)}{f_fmt(s.lfwt, 5, 1)}",
+                        ],
+                    )
                     s.lanc = max(0.0, s.lanc)
                 if f(s.lfwt + s.stwt) > 0.0:
                     s.vcnc = f(
@@ -674,12 +705,15 @@ def integrate(s):
             s.yeardoyharf = s.yeardoy
         if s.dap >= 150 and s.gestage < 1.0:
             s.cflfail = "Y"
+            warning("CSCRP", [" No germination within 150 days of sowing"])
         if s.ihari != "A" and s.mdat >= 0 and (s.dap - s.mdap >= 90):
             s.cflfail = "Y"
+            warning("CSCRP", ["90 days after end of grain fill ", "Harvesting triggered."])
         if (s.ihari != "A" and s.cumdu >= s.pstart[s.mstg - 1]) and (
             s.tt20 <= -98.0 and s.tt20 <= 0.0
         ):
             s.cflfail = "Y"
+            warning("CSCRP", ["20day thermal time mean = 0 "])
         s.cflhar = "N"
         if (
             s.ihari == "R"
@@ -694,6 +728,8 @@ def integrate(s):
             s.cumdu > s.pstart[s.mstg] and s.cflharmsg != "Y"
         ):
             s.cflharmsg = "Y"
+            harvest = i_fmt(s.yeardoyharf, 7)
+            warning("CSCRP", [f"Maturity reached but waiting for reported harvest on: {harvest}"])
         if s.cflfail == "Y" or s.cflhar == "Y":
             if s.cflfail == "Y" and s.rstage <= 12 and (s.rstage > 0):
                 s.stgyeardoy[12] = s.yeardoy

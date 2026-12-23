@@ -35,7 +35,6 @@ def init(inputs: Inputs, *, ppoe, plme, plph, sprl, photo, albedo):
     s.edatmx = inputs.edate
     s.mephs = photo
     if s.mephs not in ("I", "M", "R"):
-        warning("CSCRP", [f"Photosynthesis method {photo} not an option  Changed to R (RUE)"])
         s.mephs = "R"
     s.crop = inputs.crop.upper()
     s.tn, s.sn, s.rn, s.on, s.cn, s.rep = inputs.tn, inputs.sn, 0, 1, 1, 1
@@ -86,6 +85,12 @@ def init(inputs: Inputs, *, ppoe, plme, plph, sprl, photo, albedo):
     s.diffacr = [-99.0] * 4
     s.digfac = [1.0] * 4
     coefficients(s, inputs)
+    # CRP_SeasInit:2124-2158 tells of the method and of the harvest it changed after the
+    # warnings about the coefficients. Of the two lines about the harvest it writes one.
+    if photo not in ("I", "M", "R"):
+        warning("CSCRP", [f"Photosynthesis method {photo[:1]} not an option  Changed to R (RUE)"])
+    if inputs.ihari != "M" and s.hnumber <= 0:
+        warning("CSCRP", [f"No harvest date set although plantingflag set to: {inputs.ihari[:1]}"])
     s.stgdoy = s.stgyeardoy
     s.senlgalg = s.senlalg
     return s
@@ -827,6 +832,7 @@ def coefficients(s, inputs):
         s.ppexp = 2.0
     if s.ppfpe < 0.0:
         s.ppfpe = 1.0
+        warning("CSCRP", ["Pre-emergence development factor missing. Set to 1."])
     s.veend = max(0.0, s.veend)
     s.veff = max(s.veff, 0.0)
     s.veff = min(s.veff, 1.0)
@@ -853,6 +859,7 @@ def coefficients(s, inputs):
         s.ptfxs = 6.0
     if s.la1s <= 0.0:
         s.la1s = 5.0
+        warning("CSCRP", ["Initial leaf size (LA1S) missing. Set to 5 cm2."])
     if s.lafv < 0.0:
         s.lafv = f(0.1)
     if s.lafr < -90.0:
@@ -875,6 +882,7 @@ def coefficients(s, inputs):
         s.lsphsdu = 99999
     if s.g3 <= 0.0:
         s.g3 = 1.0
+        warning("CSCRP", ["Standard shoot weight missing. Set to 1.0"])
     s.tdfac = max(s.tdfac, 0.0)
     if s.tdsf < 0.0:
         s.tdsf = 1.0
@@ -909,11 +917,13 @@ def coefficients(s, inputs):
         s.gmpch = 15.0
     if s.gwts <= 0.0:
         s.gwts = 30.0
+        warning("CSCRP", ["Grain weight missing. Set to 30.0"])
     if s.gwtat < 0.0:
         s.gwtat = 20.0
     s.gwtaf = max(s.gwtaf, 0.0)
     if s.gnowts <= 0.0:
         s.gnowts = 20.0
+        warning("CSCRP", ["Grain number per unit weight missing. Set to 20.0"])
     s.gnorf = max(s.gnorf, 0.0)
     if s.gnort < 0.0:
         s.gnort = 10.0
