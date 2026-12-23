@@ -4808,3 +4808,41 @@ every day of the case of dim light in `weather_without_light/`.
   two characters of its code otherwise. `UFBG760002` and `UFON780006` are in `SOIL.SOL` and
   in `UF.SOL` with other values: `validate_soybean.soil_file` gives the comparison of the
   experiments the file that DSSAT-CSM read.
+
+## The title of `OVERVIEW.OUT` (`overview_sessions/`, `tests/test_overview_sessions.py`)
+
+Sessions of mode A whose first run does not write `OVERVIEW.OUT`. Each treatment has its own
+level of simulation controls, with its crop model (`SMODEL`) and its `OVVEW`; DSSAT-CSM ran the
+file with no model on the command line (`dscsm048 A <FileX>`). Each folder keeps the experiment
+file, `OVERVIEW.OUT` (compressed) if DSSAT-CSM made one, and `OUTPUT.LST`.
+
+| Folder | Runs | `OVERVIEW.OUT` of DSSAT-CSM |
+|---|---|---|
+| `maize-silent-then-loud` | `UFGA8201` 1 and 2, CERES-Maize, `OVVEW` = N and Y | title and run 2 |
+| `maize-fallows-first` | `EBPL8501` with its treatments in the opposite order: two fallows and two maize crops | title, runs 3 and 4 |
+| `cscrp-silent-then-loud` | `KSAS8101` 1 and 2, CROPSIM, N and Y | title and run 2 |
+| `cscer-silent-then-loud` | `KSAS8101` 1 and 2, CSCER, N and Y | no file (`fort.505`) |
+| `cscer-loud-silent-loud` | `KSAS8101` 1 to 3, CSCER, Y, N and Y | title, runs 1 and 3 |
+| `wheat-three-models` | `KSAS8101` 1 to 5: CROPSIM and NWheat with N, then CSCER, CROPSIM and NWheat with Y | title, runs 4 and 5 (`fort.506`) |
+
+- **The run that makes the file writes its title.** `OPVIEW` (`Utilities/OPVIEW.for`, the
+  generic report) asks whether the file exists when the season starts: it adds to it, or makes
+  it and writes `*SIMULATION OVERVIEW FILE`. `CRP_Output` (CROPSIM) does the same in every
+  run but the first, in which it opens the file and writes the title. A session that starts
+  with fallows (which have no overview) or with runs of `OVVEW = N` has its title with the
+  first run that writes. cropsimpy wrote it only with run 1: the file of `EBPL8501` in the
+  opposite order had 288 lines for the 289 of DSSAT-CSM.
+- **CSCER writes to a file that it did not open.** `CER_Output` opens `OVERVIEW.OUT` and writes
+  the title in run 1 (`RUN.EQ.1`); in a later run it opens the file to add to it only if it
+  exists. With no file (the first run had `OVVEW = N` or `E`, or was of another model with
+  `OVVEW = N`), the unit is never connected and the lines of the run go to the file that
+  gfortran gives an unconnected unit, `fort.505` (`fort.506` when another crop model ran
+  before and took a unit number): the session has no `OVERVIEW.OUT`, or one without the runs
+  of CSCER, and `OUTPUT.LST` does not list it. In `wheat-three-models` the wheat of CSCER is
+  in `fort.506` and CROPSIM, the run after it, makes `OVERVIEW.OUT` with its title. This is a
+  defect of DSSAT-CSM, reproduced as it is: the rule of `cropsimpy.core.outputs` for the
+  overview of CSCER says that the run does not write it (`result.overview` has the text, as
+  for every file that is asked for).
+
+The same twelve sessions that `overview_mixed.py` of the review ran (those of the table, and
+others with `OVVEW = E`, with `VBOSE = A` and with IXIM) give the same lines in both engines.

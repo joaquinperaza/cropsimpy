@@ -326,12 +326,22 @@ class Cscer:
         ``*SIMULATION OVERVIEW FILE`` in the first run of a session and a line with two blanks
         (`overview_preamble`). Empty until `harvest_output` has run, and for a crop that was
         never sown.
+
+        In a run after the first ``CER_Output`` opens the file only if it exists. Without it
+        (no run before wrote to it: a fallow, or runs with ``OVVEW = N``) the unit stays
+        closed and these lines go to the file that the compiler gives a unit without one
+        (``fort.505`` with gfortran): ``OVERVIEW.OUT`` does not have them, nor is it made
+        (`cropsimpy.core.outputs.cscer_overview_written`).
         """
         return list(self.harvest_files.overview) if self.harvest_files else []
 
     @staticmethod
-    def overview_preamble(run: int) -> list[str]:
-        """Return the lines that CSCER writes to ``OVERVIEW.OUT`` before the header of a run."""
+    def overview_preamble(run: int, exists: bool = True) -> list[str]:
+        """Return the lines that CSCER writes to ``OVERVIEW.OUT`` before the header of a run.
+
+        ``exists`` is whether a run before of the session wrote to the file: ``CER_Output``
+        writes the title in the first run only, whether the file exists or not.
+        """
         return ["*SIMULATION OVERVIEW FILE", "  "] if run == 1 else ["  "]
 
     def summary(self, totir: float = 0.0, harvested: bool = True) -> Summary:

@@ -30,7 +30,7 @@ from cropsimpy.core import overview
 from cropsimpy.core.dates import to_yrdoy
 from cropsimpy.core.fortran import nint, single
 from cropsimpy.core.messages import current_log
-from cropsimpy.core.outputs import CSV_CROP_FILES, csv_crop_files, dssat_outputs
+from cropsimpy.core.outputs import CSV_CROP_FILES, OUTPUT_FILES, csv_crop_files, dssat_outputs
 from cropsimpy.core.overview import CROPD, HeaderInputs, environment_text, input_soil
 from cropsimpy.crops.opview import OpView
 from cropsimpy.io.sol import description_field
@@ -108,8 +108,10 @@ class Reports:
             self._token = overview.open_file(self.file)
             if self.opview is not None:
                 self.file.open = True
-                if control.run == 1:
-                    # The title of the file, which the first run of a session opens
+                if not land.overview_exists:
+                    # The title of the file, which OPVIEW writes when it makes it: in the first
+                    # run of the session that writes to it, which is not the first run after a
+                    # fallow or after a run without the file (OVVEW = N)
                     self.file.lines.append("*SIMULATION OVERVIEW FILE")
             elif land.overview_open:
                 # CRP_Output left the file open in a run before (`_overview`): what the
@@ -379,6 +381,9 @@ class Reports:
             self.env_summary_file = env_summary_text(result.env_summary, self.now)
         if self.wants_overview:
             result.overview = self._overview(evaluation, errcode, result.summary)
+        written = OUTPUT_FILES["OVERVIEW.OUT"].written
+        if written is not None and written(land):
+            land.overview_exists = True  # for the runs of the session after this one
         if land.wants("OUTPUT.LST"):
             result.output_list = overview.output_list(
                 self._written(result),
@@ -406,8 +411,8 @@ class Reports:
             return "\n".join(lines) + "\n"
         if plant.cscer is not None and land.model in ("CSCER", "CSCRP"):
             # CER_Output and CRP_Output write the header of the run (HEADER) and their own parts.
-            # The title of the file only in the first run of a session, and nothing in a run
-            # whose crop wrote nothing.
+            # The title of the file in the first run of a session (CRP_Output also in the run
+            # that finds no file), and nothing in a run whose crop wrote nothing.
             # CRP_Output closes the file only after the lines of a crop that reached maturity
             # or its harvest day (`cropsimpy.crops.cscrp.overview`). OVERVIEW.OUT and the
             # alias of AUTPLT and AUTHAR (OUTO) are one unit (GETLUN), so that what these
@@ -416,7 +421,8 @@ class Reports:
             written = list(self.file.lines) if self.file is not None else []
             own = plant.cscer.overview_lines()
             if own:
-                written += [*plant.cscer.overview_preamble(land.control.run), "", *self.header]
+                preamble = plant.cscer.overview_preamble(land.control.run, land.overview_exists)
+                written += [*preamble, "", *self.header]
                 written += own
                 land.overview_open = getattr(plant.cscer.state, "overview_open", False)
             return "\n".join(written) + "\n" if written else ""

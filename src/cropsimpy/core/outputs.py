@@ -562,9 +562,16 @@ def _cscer_errors_t_written(land: Any) -> bool:
 
 
 def cscer_overview_written(land: Any) -> bool:
-    """Whether CSCER writes its part of ``OVERVIEW.OUT`` (``OVVEW = Y``, or ``VBOSE = A``)."""
+    """Whether CSCER writes its part of ``OVERVIEW.OUT`` (``OVVEW = Y``, or ``VBOSE = A``).
+
+    ``CER_Output`` makes the file in the first run of a session. In a run after it opens the
+    file if it exists, and without it writes to a unit that no file is open on: its lines are
+    not in ``OVERVIEW.OUT``, which that run does not make.
+    """
     s = land.switches
-    return _cscer_sown(land) and (s.ideto == "Y" or s.idetl == "A")
+    if not (_cscer_sown(land) and (s.ideto == "Y" or s.idetl == "A")):
+        return False
+    return land.control.run == 1 or getattr(land, "overview_exists", False)
 
 
 def cscer_evaluate_written(land: Any) -> bool:

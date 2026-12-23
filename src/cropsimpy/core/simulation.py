@@ -720,6 +720,9 @@ class Land:
         self.csv_crop_lists: set[tuple[str, str]] = set(getattr(previous, "csv_crop_lists", ()))
         # Whether a run before left OVERVIEW.OUT open (`cropsimpy.core.reports`)
         self.overview_open: bool = getattr(previous, "overview_open", False)
+        # Whether a run before of the session wrote to OVERVIEW.OUT, by the rules of DSSAT-CSM:
+        # the run that makes the file writes its title
+        self.overview_exists: bool = getattr(previous, "overview_exists", False)
         # The pest codes that PEST keeps from the last pest file read in the session (PID)
         self.pest_pid = getattr(previous, "pest_pid", None)
         self.residue_p_note = getattr(previous, "residue_p_note", False)

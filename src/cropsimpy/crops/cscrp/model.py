@@ -46,7 +46,15 @@ class Cscrp:
 
     # Both interfaces read the same layers, including the depth of their bottom.
     update_soil = Cscer.update_soil
-    overview_preamble = staticmethod(Cscer.overview_preamble)
+
+    @staticmethod
+    def overview_preamble(run: int, exists: bool = True) -> list[str]:
+        """Return the lines that CSCRP writes to ``OVERVIEW.OUT`` before the header of a run.
+
+        ``exists`` is whether a run before of the session wrote to the file: ``CRP_Output``
+        writes the title in the first run and in the run that makes the file.
+        """
+        return ["*SIMULATION OVERVIEW FILE", "  "] if run == 1 or not exists else ["  "]
 
     def start_season(self) -> None:
         """Write the warnings of CRP_SeasInit, at the SEASINIT call of PLANT."""
