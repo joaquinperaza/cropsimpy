@@ -2521,6 +2521,16 @@ seasons, and runs with weather files that DSSAT-CSM warns about. The climate fil
 | `ufga8201_seasonal_w` | `Seasonal/UFGA8201.SNX` 1 | `NYERS` 3 (30), outputs `FNAME = N`, `GROUT = Y`, `VBOSE = Y` | Three seasons of WGEN (seed 4317) |
 | `dtcm0301_seasonal_s` | `Seasonal/DTCM0301.SNX` 1 | `NYERS` 3 (50), the same outputs, `FROPT` 1 (5) | Three seasons of SIMMETEO (`DTCM.CLI`, without heights of the measurements) |
 
+`weather_bits.txt.gz`, in the folders of the two seasonal runs, is the weather that DSSAT-CSM
+generated each day, bit by bit: a build whose `WEATHR` writes, at the end of its rates, the
+run, the date and `SRAD`, `TMAX`, `TMIN`, `RAIN` and `PAR` in hexadecimal (`Z8.8`) ran the
+experiment of the folder (399 and 530 days; its `Weather.OUT` is that of the folder).
+`Weather.OUT` prints one decimal, and the crop models follow the bits that it hides. WGEN and
+SIMMETEO take their logarithms, exponentials, powers and trigonometric functions from the
+mathematical library of the executable (see "The REAL functions of the reference library"
+below): with the functions of Python rounded to single precision, 8 of the 399 days of
+`ufga8201_seasonal_w` had other bits.
+
 The output switches change which files DSSAT-CSM writes, not what it simulates. Each folder
 keeps the experiment file that was run (or the weather file, with the experiment of `inputs/`),
 `Summary.OUT`, `WARNING.OUT`, `INFO.OUT` and the daily files that show the weather and its
@@ -2629,6 +2639,34 @@ values as `OPSUM` writes them. Every value of the kept files of the run agrees.
 - The messages of the variants of the management section with environmental modifications, a
   weather file of 26 years and CO2 from the weather file are kept (`weather_messages/`); those of
   the other runs of this section agree too.
+
+## The REAL functions of the reference library (`glibc236_real_functions.json.gz`, `tests/test_real_functions.py`)
+
+gfortran calls the single-precision functions of the C library for the intrinsic functions
+of a REAL argument, and the reference executable of DSSAT-CSM v4.8.6.4 is linked to glibc
+2.36, whose functions (`sysdeps/ieee754/flt-32`, the variants for a processor with FMA) do
+not always give the single-precision number nearest to the result. The function of Python
+rounded to single precision is then another number, by the last bit:
+
+| Function | Other bits with the function of Python | Where cropsimpy has it |
+| -------- | -------------------------------------- | ---------------------- |
+| `cosf` | 5,598 of 500,000 arguments | `weather/_real.py` |
+| `sinf` | 6,401 of 500,000 | `weather/_real.py` |
+| `logf` | 1,433 of 400,000 | `spam/_optics.py` |
+| `expf` | 193 of 300,000 | `crops/crgro/_power.py`, and the extension |
+| `asinf` | 16,237 of 300,006 | `weather/_real.py` |
+| `atanf` | 3,270 of 200,000 | `spam/_optics.py` |
+| `atan2f` | 73,024 of 400,008 | `weather/_real.py` |
+| `powf` | 197 of 300,000 | `crops/crgro/_power.py`, and the extension up to an exponent of 6 |
+
+The arguments of those counts are those of the weather generator and wider intervals; the
+functions of cropsimpy gave the bits of the library for all of them. The file keeps, for each
+function, a list of arguments (as hexadecimal floating-point numbers) and the bits of the
+result of the library: special arguments (zeros, the ends of the domain, an arctangent beyond
+2**25, the quadrants and the extreme quotients of `atan2f`), 120 arguments for which the
+function of Python gives another number, and 120 at random. It was made by calling the
+functions of a library built from the sources of glibc 2.36 with the options of the reference
+executable.
 
 ## The reports of the soil modules (`tests/test_soil_outputs.py`)
 

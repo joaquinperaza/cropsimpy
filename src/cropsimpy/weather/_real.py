@@ -30,7 +30,7 @@ DSSAT sources: Weather/SOLAR.for and Weather/HMET.for.
 # SOFTWARE.
 
 from functools import lru_cache
-from math import copysign, pi, sqrt
+from math import copysign, isnan, pi, sqrt
 from struct import Struct
 
 from cropsimpy.core.fortran import single
@@ -225,6 +225,48 @@ _ACOS_P = tuple(
 _ACOS_Q = tuple(map(_real, (0x3F800000, 0xC019D139, 0x4001572D, 0xBF303361, 0x3D9DC62E)))
 _HALF_PI_HI = _real(0x3FC90FDA)
 _HALF_PI_LO = _real(0x33A22168)
+_INFINITY = float("inf")
+
+
+# The quadrants of ATAN2 in the reference build: glibc 2.36,
+# sysdeps/ieee754/flt-32/e_atan2f.c (the notice of SunPro above).
+_ATAN2_PI = _real(0x40490FDB)
+_ATAN2_PI_LO = _real(0xB3BBBD2E)
+_ATAN2_HALF_PI = _real(0x3FC90FDB)
+_ATAN2_QUARTER_PI = _real(0x3F490FDB)
+
+
+def atan2f(y: float, x: float) -> float:
+    """REAL angle of the point ``(x, y)``, the phase of the Fourier series of WGEN (FOURCF)."""
+    y, x = single(y), single(x)
+    if isnan(x) or isnan(y):
+        return x + y
+    if x == 1.0:
+        return atanf(y)
+    below, left = copysign(1.0, y) < 0.0, copysign(1.0, x) < 0.0
+    if y == 0.0:
+        return copysign(_ATAN2_PI, y) if left else y
+    if x == 0.0:
+        return copysign(_ATAN2_HALF_PI, y)
+    if abs(x) == _INFINITY:
+        if abs(y) == _INFINITY:
+            return copysign(single(3.0 * _ATAN2_QUARTER_PI) if left else _ATAN2_QUARTER_PI, y)
+        return copysign(_ATAN2_PI if left else 0.0, y)
+    if abs(y) == _INFINITY:
+        return copysign(_ATAN2_HALF_PI, y)
+    # The difference of the exponents: beyond 2**60 the quotient is not computed
+    k = (_U32.unpack(_F32.pack(abs(y)))[0] - _U32.unpack(_F32.pack(abs(x)))[0]) >> 23
+    if k > 60:
+        z = single(_ATAN2_HALF_PI + single(0.5 * _ATAN2_PI_LO))
+    elif left and k < -60:
+        z = 0.0
+    else:
+        z = atanf(abs(single(y / x)))
+    if not left:
+        return -z if below else z
+    if below:
+        return single(single(z - _ATAN2_PI_LO) - _ATAN2_PI)
+    return single(_ATAN2_PI - single(z - _ATAN2_PI_LO))
 
 
 def _acosf(x: float) -> float:

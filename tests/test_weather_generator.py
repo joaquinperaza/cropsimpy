@@ -12,7 +12,9 @@ weather routines in ``WARNING.OUT`` and ``INFO.OUT`` are compared line by line. 
 "Generated weather and the messages of the weather module" of ``tests/data/README.md``.
 """
 
+import gzip
 import os
+import struct
 from dataclasses import dataclass, field
 from datetime import timedelta
 from functools import cache
@@ -281,13 +283,18 @@ SEASONAL = [
 ]
 
 
-def seasons(folder: str, filex: str, cli: str, reseed: bool = False):
+# The variables that the generator gives, and PAR, which WEATHR derives from the radiation
+GENERATED = ("srad", "tmax", "tmin", "rain", "par")
+
+
+def seasons(folder: str, filex: str, cli: str, reseed: bool = False, bits: dict | None = None):
     """Drive the weather module over the seasons of a seasonal run, as CSM.for does.
 
     The run mode is N; each season is a run (RUN and MULTI 1, 2, 3) that starts on the date
     of the first season moved to its year. ``reseed`` builds the module again every season,
     which sets the seeds of the generator again. Returns DSSAT's tables and cropsimpy's
-    records, by season.
+    records, by season. ``bits`` receives the weather of each day as single-precision bits,
+    by run and date.
     """
     experiment = Experiment.from_filex(DATA / folder / filex)
     controls = experiment.simulation_control(1)
@@ -314,7 +321,11 @@ def seasons(folder: str, filex: str, cli: str, reseed: bool = False):
         for das in range(1, len(expected) + 1):
             day = start + timedelta(days=das - 1)
             control.yrdoy, control.das = to_yrdoy(day), das
-            weathr.rate(day)
+            values = weathr.rate(day)
+            if bits is not None:
+                bits[run, to_yrdoy(day)] = tuple(
+                    struct.pack(">f", getattr(values, name)).hex().upper() for name in GENERATED
+                )
             records.append(weathr.daily_output(to_yrdoy(day), das))
         out.append((codes, expected, records))
     return out
@@ -327,6 +338,28 @@ def test_the_weather_of_every_season_of_a_seasonal_run_matches_dssat(folder, fil
         assert len(expected) > 100
         found += differences(expected, records, codes)
     assert found == []
+
+
+@pytest.mark.parametrize(("folder", "filex", "cli"), SEASONAL)
+def test_the_generated_weather_has_the_bits_of_dssat(folder, filex, cli):
+    # A build of DSSAT-CSM whose WEATHR writes, at the end of its rates, the run, the date and
+    # SRAD, TMAX, TMIN, RAIN and PAR in hexadecimal, ran the experiment of the folder. The
+    # printed weather hides the last bits, and the crop models follow them: WGEN and SIMMETEO
+    # take their logarithms, exponentials, powers and trigonometric functions from the
+    # mathematical library of the executable, not those of Python rounded to single precision
+    lines = gzip.decompress((DATA / folder / "weather_bits.txt.gz").read_bytes()).decode()
+    expected = {
+        (int(run), int(day)): tuple(cells)
+        for run, day, *cells in map(str.split, lines.splitlines())
+    }
+    generated = {}
+    seasons(folder, filex, cli, bits=generated)
+    assert len(expected) > 390
+    assert generated.keys() == expected.keys()
+    different = {
+        key: (expected[key], generated[key]) for key in expected if generated[key] != expected[key]
+    }
+    assert different == {}
 
 
 @pytest.mark.parametrize(("folder", "filex", "cli"), SEASONAL)

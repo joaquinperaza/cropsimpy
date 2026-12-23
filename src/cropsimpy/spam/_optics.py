@@ -99,6 +99,7 @@ def logf(value: float) -> float:
 # is preserved.
 _ATAN_HI = tuple(map(f, (4.6364760399e-01, 7.8539812565e-01, 9.8279368877e-01, 1.5707962513)))
 _ATAN_LO = tuple(map(f, (5.0121582440e-09, 3.7748947079e-08, 3.4473217170e-08, 7.5497894159e-08)))
+_ATAN_BIG = f(_ATAN_HI[3] + _ATAN_LO[3])
 _ATAN_COEFF = tuple(
     map(
         f,
@@ -129,6 +130,10 @@ def _horner(x: float, coeff: tuple[float, ...]) -> float:
 def atanf(angle: float) -> float:
     """Scalar arctangent for the SHADOW projection, in radians."""
     x = abs(f(angle))
+    if x >= 2.0**25:
+        # s_atanf.c returns the sum of its last table entry: the reduction below would give
+        # the number before it
+        return copysign(_ATAN_BIG, angle)
     if x < 7 / 16:
         idx = -1
     elif x < 11 / 16:
