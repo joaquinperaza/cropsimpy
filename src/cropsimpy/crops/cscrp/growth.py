@@ -4,10 +4,31 @@ from math import sqrt
 
 from cropsimpy.core.fortran import single as f
 from cropsimpy.core.messages import warning
-from cropsimpy.core.precision import exp
+from cropsimpy.core.precision import exp, powf
 from cropsimpy.crops.csuts import tfac4, yvalxy
 
 from .physics import csidlayr, csvpsat, csyval, evapo, root_water
+
+
+def daylength_power(hours, exponent):
+    """Return ``(PPTHR-DAYLT)**PPEXP``, the hours below the threshold to the exponent of the species.
+
+    PPEXP is a variable (2.0 in the species files): the program calls ``powf``, whose square
+    is not always the rounded product. A day longer than the threshold gives a negative
+    number, which ``powf`` raises to a whole exponent as its absolute value, with its sign
+    if the exponent is odd; with any other exponent the result is not a number, and
+    DSSAT-CSM stops (floating-point exception).
+    """
+    if hours >= 0.0:
+        return powf(hours, exponent)
+    if exponent != int(exponent):
+        raise FloatingPointError(
+            "CSCRP: a day longer than the photoperiod threshold (PPTHR) with an exponent "
+            "(PPEXP) that is not a whole number. DSSAT-CSM stops here with a floating-point "
+            "exception"
+        )
+    value = powf(-hours, exponent)
+    return -value if int(exponent) % 2 else value
 
 
 def growth(s):
@@ -268,7 +289,7 @@ def growth(s):
                             1.0
                             - f(
                                 f(s.pps[int(s.rstagetmp)] / 10000.0)
-                                * f(f(s.ppthr - s.daylt) ** s.ppexp)
+                                * daylength_power(f(s.ppthr - s.daylt), s.ppexp)
                             )
                         ),
                     ),
@@ -282,7 +303,7 @@ def growth(s):
                                 1.0
                                 - f(
                                     f(s.pps[int(f(s.rstagetmp + 1))] / 10000.0)
-                                    * f(f(s.ppthr - s.daylt) ** s.ppexp)
+                                    * daylength_power(f(s.ppthr - s.daylt), s.ppexp)
                                 )
                             ),
                         ),

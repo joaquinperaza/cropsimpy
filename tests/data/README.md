@@ -4251,6 +4251,22 @@ of both files is compared as DSSAT writes it, for the six treatments.
 The line of the cultivar in the `DSSAT48.INH` of each run is in the test. To regenerate, put
 the cultivar file of the folder beside the experiment files and run
 `dscsm048 CSCRP048 A KSAS8101.WHX`.
+
+### The daylength factor (`cscrp_daylength_factor.zip`, `tests/test_cscrp.py`)
+
+`CRP_Growth.for:488-491` computes the daylength factor of the long-day response of the wheat
+and barley species files (`PPSEN = LQ`) with `(PPTHR-DAYLT)**PPEXP`. `PPEXP` is a variable,
+read from the species file (2.0): the program calls `powf`, whose square is not always the
+rounded product. A build of DSSAT-CSM v4.8.6.4 whose `CRP_Growth` writes the date and `DF`,
+`DFNEXT`, `DAYLT`, `PPTHR` and `PPEXP` in hexadecimal after those statements ran
+`dscsm048 CSCRP048 C RORO7401.WHX 1`:
+
+| File | The species file | The run |
+| ---- | ---------------- | ------- |
+| `stock.txt` | As distributed (`PPTHR` 20, `PPEXP` 2) | 268 days. On day 26 of 1975 `DF` is `0x3E24A0D8`, and `0x3E24A0E0` with the product: the only day of the 12,513 of the five experiments (every treatment) where the two differ, in each of the eight treatments of `RORO7401.WHX` |
+| `threshold14_exponent2.txt` | `PPTHR` 14, `PPEXP` 2 | 243 days, 97 of them longer than the threshold: `powf` raises the negative difference to a whole exponent, and the factor is limited to the interval from 0 to 1 |
+| `threshold14_exponent3.txt` | `PPTHR` 14, `PPEXP` 3 | 256 days, 110 of them longer than the threshold |
+| `threshold14_exponent1.5.txt` | `PPTHR` 14, `PPEXP` 1.5 | `powf` gives no number for a negative base and an exponent that is not whole: DSSAT-CSM stops with a floating-point exception (exit code 3) on day 93 of 1975, the first that is longer than the threshold; the file ends the day before. cropsimpy raises `FloatingPointError` that day |
 ## The products that the evaluation rounds (`brpi0202_ixim_autoplant/`, `tests/test_evaluate_real_products.py`)
 
 `Summary.OUT` and `Evaluate.OUT` of `dscsm048 MZIXM048 A BRPI0202.MZX` (DSSAT-CSM v4.8.6.4,

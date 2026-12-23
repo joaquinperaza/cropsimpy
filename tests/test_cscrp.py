@@ -1,6 +1,7 @@
 """CROPSIM wheat and barley vs DSSAT-CSM 4.8.6.4, mode A, all five FileX files."""
 
 import re
+import struct
 from dataclasses import replace
 from zipfile import ZipFile
 
@@ -201,6 +202,74 @@ def test_all_treatments(reference, reports, filex):
             for day, (row, record) in enumerate(zip(rows, records, strict=True)):
                 compare(filename, row, record, run, day)
     check_overview(reports / "refs" / filex[:8], overviews)
+
+
+def daylength_factors(monkeypatch, tmp_path, case, threshold=None, exponent=None):
+    """The daylength factor of each day of treatment 1 of RORO7401, in DSSAT-CSM and here.
+
+    A build of DSSAT-CSM whose CRP_Growth writes the date and DF and DFNEXT in hexadecimal
+    ran ``dscsm048 CSCRP048 C RORO7401.WHX 1``, with the species file as it is (``stock``)
+    or with another photoperiod threshold (PPTHR) and exponent (PPEXP).
+    """
+    from cropsimpy.crops.cscrp import model
+    from cropsimpy.crops.genotype import Species
+
+    with ZipFile(DATA / "cscrp_daylength_factor.zip") as archive:
+        lines = archive.read(f"{case}.txt").decode().splitlines()
+    expected = {int(day): (df, following) for day, df, following, *_ in map(str.split, lines)}
+    kw = inputs("RORO7401.WHX", 1)
+    if threshold is not None:
+        text = (INPUTS / "WHCRP048.SPE").read_text(encoding="latin1").split("\n")
+        at = next(i for i, line in enumerate(text) if line.startswith("@PPFPE PPTHR PPSEN PPEXP"))
+        row = text[at + 2]
+        text[at + 2] = row[:6] + f"{threshold:6.1f}" + row[12:18] + f"{exponent:6.1f}" + row[24:]
+        (tmp_path / "WHCRP048.SPE").write_text("\n".join(text), encoding="latin1", newline="")
+        kw["species"] = Species.from_spe(tmp_path / "WHCRP048.SPE")
+    found = {}
+    growth = model.growth
+
+    def recorded(s):
+        growth(s)
+        found[s.yeardoy] = tuple(struct.pack(">f", x).hex().upper() for x in (s.df, s.dfnext))
+
+    monkeypatch.setattr(model, "growth", recorded)
+    return expected, found, lambda: simulate(**kw, model="CSCRP048")
+
+
+def test_the_daylength_factor_has_the_bits_of_dssat(monkeypatch, tmp_path):
+    # (PPTHR-DAYLT)**PPEXP: the exponent is a variable, read from the species file, and the
+    # program calls powf, whose square is not always the rounded product. On day 26 of 1975
+    # the product gives 0x3E24A0E0.
+    expected, found, run = daylength_factors(monkeypatch, tmp_path, "stock")
+    run()
+    assert len(expected) == 268
+    assert expected[1975026][0] == "3E24A0D8"
+    assert {day: found[day] for day in expected} == expected
+
+
+@pytest.mark.parametrize(("exponent", "days"), [(2, 243), (3, 256)])
+def test_a_day_longer_than_the_photoperiod_threshold(monkeypatch, tmp_path, exponent, days):
+    # With a threshold of 14 h the days of spring are longer (97 and 110 days of these runs):
+    # powf raises the negative difference to a whole exponent, and the factor is limited to
+    # the interval from 0 to 1
+    expected, found, run = daylength_factors(
+        monkeypatch, tmp_path, f"threshold14_exponent{exponent}", 14.0, float(exponent)
+    )
+    run()
+    assert len(expected) == days
+    assert {day: found[day] for day in expected} == expected
+
+
+def test_a_longer_day_with_an_exponent_that_is_not_whole_stops_as_dssat(monkeypatch, tmp_path):
+    # powf gives no number for a negative base and an exponent of 1.5: DSSAT-CSM stops with a
+    # floating-point exception the first day that is longer than the threshold (1975093)
+    expected, found, run = daylength_factors(
+        monkeypatch, tmp_path, "threshold14_exponent1.5", 14.0, 1.5
+    )
+    with pytest.raises(FloatingPointError, match="PPEXP"):
+        run()
+    assert max(expected) == max(found) == 1975092
+    assert {day: found[day] for day in expected} == expected
 
 
 @pytest.mark.parametrize("filex", RUNS)
