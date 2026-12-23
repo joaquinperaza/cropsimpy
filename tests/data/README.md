@@ -4300,6 +4300,25 @@ rounded product. A build of DSSAT-CSM v4.8.6.4 whose `CRP_Growth` writes the dat
 | `threshold14_exponent2.txt` | `PPTHR` 14, `PPEXP` 2 | 243 days, 97 of them longer than the threshold: `powf` raises the negative difference to a whole exponent, and the factor is limited to the interval from 0 to 1 |
 | `threshold14_exponent3.txt` | `PPTHR` 14, `PPEXP` 3 | 256 days, 110 of them longer than the threshold |
 | `threshold14_exponent1.5.txt` | `PPTHR` 14, `PPEXP` 1.5 | `powf` gives no number for a negative base and an exponent that is not whole: DSSAT-CSM stops with a floating-point exception (exit code 3) on day 93 of 1975, the first that is longer than the threshold; the file ends the day before. cropsimpy raises `FloatingPointError` that day |
+
+### The evaporation from the soil (`cscrp_surface_residue.zip`, `tests/test_cscrp.py`)
+
+`plant.for` gives CSCRP the evaporation from the soil (`ES`), which `CRP_Growth.for:287` adds
+to the water that the roots take (`TVR1 = (TRWU*10.0+ES)`) before its fifth call of `EVAPO`.
+With residue on the surface the mulch evaporates too (`EMAA` of `ET.OUT`), and the
+evaporation of the day, which cropsimpy gave the model, is not that of the soil.
+`cscrp_surface_residue.zip` is `KSAS8101.WHX` with the 6500 kg/ha of residue of its initial
+conditions left on the surface (`ICRIP` 0), and `ET.OUT`, `PlantGro.OUT` and `Summary.OUT`
+of `dscsm048 CSCRP048 C KSAS8101.WHX 1` (DSSAT-CSM v4.8.6.4): 261 days, 224 with
+evaporation from the mulch. The test compares every day and column of both daily files and
+what the model is given with `ESAA` of each day.
+
+That call computes the canopy temperature from `EO`, and the sum stays in a variable that a
+crop with no tops compares with its maximum concentration of reserves
+(`CRP_Growth.for:1900-1905`). No output of the experiments followed the other number: with
+the residue on the surface the five experiments of CROPSIM and those of the other new models
+agreed with DSSAT-CSM in every value (17,256,388, with CERES-Maize) before and after.
+
 ## The products that the evaluation rounds (`brpi0202_ixim_autoplant/`, `tests/test_evaluate_real_products.py`)
 
 `Summary.OUT` and `Evaluate.OUT` of `dscsm048 MZIXM048 A BRPI0202.MZX` (DSSAT-CSM v4.8.6.4,

@@ -272,6 +272,44 @@ def test_a_longer_day_with_an_exponent_that_is_not_whole_stops_as_dssat(monkeypa
     assert {day: found[day] for day in expected} == expected
 
 
+def test_cropsim_takes_the_evaporation_of_the_soil_alone(monkeypatch, tmp_path):
+    # plant.for gives CSCRP the evaporation from the soil (ES), which CRP_Growth adds to the
+    # water that the roots take before its fifth call of EVAPO. With residue on the surface
+    # the mulch evaporates too, and the two are not the same number: treatment 1 of KSAS8101
+    # with its 6500 kg/ha of residue left on the soil (ICRIP = 0),
+    # `dscsm048 CSCRP048 C KSAS8101.WHX 1`.
+    from cropsimpy.crops.cscrp import model
+    from cropsimpy.management import Experiment
+
+    with ZipFile(DATA / "cscrp_surface_residue.zip") as archive:
+        archive.extractall(tmp_path)
+    kw = inputs("KSAS8101.WHX", 1)
+    kw["experiment"] = Experiment.from_filex(tmp_path / "KSAS8101.WHX")
+    given = {}
+    growth = model.growth
+
+    def recorded(s):
+        growth(s)
+        given[s.yeardoy] = s.es
+
+    monkeypatch.setattr(model, "growth", recorded)
+    files = {"ET.OUT": "et", "PlantGro.OUT": "daily"}
+    (result,) = Session("A", outputs=["Summary.OUT", *files]).run(**kw, model="CSCRP048")
+    for name, attribute in files.items():
+        ((_, _, codes, printed),) = read_out_text(tmp_path / name)
+        rows = getattr(result, attribute)
+        assert len(rows) == len(printed) and list(rows[0]) == codes
+        for day, (row, line) in enumerate(zip(rows, printed, strict=True)):
+            compare(name, row, line, 1, day)
+    ((_, _, _, printed),) = read_out_text(tmp_path / "ET.OUT")
+    days = {int(line["YEAR"]) * 1000 + int(line["DOY"]): line for line in printed}
+    assert len(printed) == 261 and len(given) > 200
+    for day, soil in given.items():
+        assert f"{soil:.3f}" == days[day]["ESAA"], (day, soil, days[day]["ESAA"])
+    # On most of those days the mulch evaporates as well
+    assert sum(float(days[day]["EMAA"]) > 0.0 for day in given) > 150
+
+
 @pytest.mark.parametrize("filex", RUNS)
 @pytest.mark.parametrize("disease", ["Y", "R"])
 def test_disease_stops_before_rate(filex, disease):

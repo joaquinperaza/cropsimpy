@@ -797,7 +797,9 @@ class Plant:
                 s.clouds, s.tdew, s.windsp = map(
                     single, (weather.clouds, weather.tdew, weather.windsp)
                 )
-                s.es = single(day.evap)
+                # plant.for gives CSCRP the evaporation from the soil alone (ES), without that
+                # of the mulch and of the flood water
+                s.es = single(day.es)
                 s.albedos = single(self.soilprop.msalb)
             self.cscer.rate(
                 cscer.Environment(
