@@ -1,7 +1,7 @@
 """Every pest of NWheat against DSSAT-CSM 4.8.6.4, and the pests that stop it.
 
 ``whaps_pests.zip`` has two experiments with a pest of ``WHAPS048.PST`` in each treatment,
-which DSSAT-CSM ran whole (``dscsm048 WHAPS048 A <FileX>``), and the inputs of three runs of
+which DSSAT-CSM ran whole (``dscsm048 WHAPS048 A <FileX>``), and the inputs of four runs of
 one treatment that stop it, each with a ``DSSAT.txt`` that says how it ended:
 `tests/data/README.md` says how they were made.
 """
@@ -130,4 +130,19 @@ def test_a_pest_that_takes_more_stem_than_there_is_stops_the_run(reference):
     assert "NWheat  YEAR DOY = 1982  33" in dssat
     assert "plant top wt is zero" in dssat
     with pytest.raises(ValueError, match="plant top wt is zero, on day 1982033$"):
+        simulate(**args, model="WHAPS048")
+
+
+def test_a_seventh_pest_in_the_file_stops_the_run(reference):
+    # Treatment 1 of RORO7401 with seven pests of WHAPS048.PST in its FileT. IPPROG keeps
+    # the column, the header and the number of each pest in arrays of six elements (PCOL,
+    # PSTHD, PNO): the reference build, which checks the bounds of its arrays, stops at the
+    # seventh, when it reads the file.
+    folder, args = _stop(reference, "RORO7401-seven-pests", "RORO7401", 1)
+    dssat = (folder / "DSSAT.txt").read_text()
+    assert "exit code: 2" in dssat
+    assert "Index '7' of dimension 1 of array 'pcol' above upper bound of 6" in dssat
+    header = (folder / "RORO7401.WHT").read_text().splitlines()[2].split()
+    assert len(header) == 2 + 7
+    with pytest.raises(ValueError, match="at most six damage columns"):
         simulate(**args, model="WHAPS048")

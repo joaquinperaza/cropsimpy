@@ -4104,16 +4104,18 @@ with the FileX and the FileT of the folder). The test compares every day and col
 `Pest.OUT`, `PlantGro.OUT` and `PlantN.OUT` at the precision DSSAT-CSM printed, and the lines
 of `Summary.OUT`, `Evaluate.OUT` and `EnvSum.OUT`.
 
-Three more folders hold the inputs of a run of one treatment that stops DSSAT-CSM
+Four more folders hold the inputs of a run of one treatment that stops DSSAT-CSM
 (`dscsm048 WHAPS048 C <FileX> <treatment>`), and `DSSAT.txt`: its exit code, the end of its
 `WARNING.OUT` or of its standard output, and the last day whose growth a build that writes it
-reached. cropsimpy raises an error that names the same day.
+reached. cropsimpy raises an error that names the same day, and for the fourth one when it
+reads the file, as DSSAT-CSM.
 
 | Folder | The run | How DSSAT-CSM ends |
 | ------ | ------- | ------------------ |
 | `RORO7401-overflow/` | Treatment 7 with the six pests at once | The two pests of the roots take more than the roots grow in a day. `WH_GROSUB` takes the nitrogen of the roots in the proportion of the mass taken to the mass that there is: more than all of it, and the nitrogen changes sign and grows from day to day until it does not fit in a REAL. Floating-point exception (SIGFPE, exit code 3) after day 103 of 1975, in `WH_OPNIT`, which multiplies the g/m2 by ten for `PlantN.OUT` |
 | `RORO7401-overflow-no-report/` | The same without `PlantN.OUT` (`NIOUT = N`) | The same exception two days later (after day 105), in the g/m2 of `WH_GROSUB` |
 | `KSAS8101-stem/` | Treatment 5 with `ASMD`, 0.3 g/m2 of stem a day from 82032 | The wheat, sown in October, has no stem yet: error 99 of NWheat the next day ("plant top wt is zero" in `WARNING.OUT`) |
+| `RORO7401-seven-pests/` | Treatment 1 with seven pests in the FileT (`ALMD`, `ALAD`, `PLMD`, `PLAD`, `PSMD`, `PRTD`, `PWPD`) | `IPPROG` keeps the column, the header and the number of each pest of the file in arrays of six elements (`PCOL`, `PSTHD`, `PNO`). The reference build checks the bounds of its arrays and stops at the seventh (exit code 2, `Index '7' of dimension 1 of array 'pcol' above upper bound of 6`); so it does with CERES-Maize, CERES-IXIM and CERES-Sorghum. A build without the check would write past the arrays |
 
 ## CROPSIM wheat and barley (CSCRP)
 
