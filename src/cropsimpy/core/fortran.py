@@ -7,7 +7,7 @@ a formatted ``WRITE`` leaves of it. These helpers reproduce those cases.
 
 from array import array
 from functools import lru_cache
-from math import isinf, isnan
+from math import copysign, isinf, isnan
 
 from .acceleration import native
 
@@ -71,18 +71,24 @@ def anint(value: float) -> float:
 # and a value is reproduced only if it is written as gfortran writes it.
 
 
-# Daily balance tables repeat the same values and field widths across
-# layers. Bound the cache and retain only immutable formatted strings.
-@lru_cache(maxsize=2048)
 def f_fmt(value: float, width: int, decimals: int) -> str:
     """Write a number as ``Fw.d`` does: right-justified, ``*`` when it does not fit.
 
     Both gfortran and Python round to the nearest, ties to even, from the exact binary value.
     A value of magnitude below one is written with a leading zero only if the field has room
     for it (``F4.3`` writes 0.309 as ``.309``); with no decimals the number ends with a point
-    (``F5.0`` writes ``"  90."``); a value that rounds to zero keeps its sign. A value that is
-    not a number is written ``NaN``, an infinity ``Infinity`` or ``Inf``.
+    (``F5.0`` writes ``"  90."``); a value that rounds to zero keeps its sign, and so does a
+    negative zero (``F7.1`` writes ``"   -0.0"``). A value that is not a number is written
+    ``NaN``, an infinity ``Infinity`` or ``Inf``.
     """
+    # A negative zero equals zero: it is told apart here, for the cache to keep the two texts.
+    return _f_fmt(value, width, decimals, value == 0.0 and copysign(1.0, value) < 0.0)
+
+
+# Daily balance tables repeat the same values and field widths across
+# layers. Bound the cache and retain only immutable formatted strings.
+@lru_cache(maxsize=2048)
+def _f_fmt(value: float, width: int, decimals: int, negative_zero: bool) -> str:
     if isnan(value):
         return "NaN".rjust(width)
     if isinf(value):
@@ -91,7 +97,7 @@ def f_fmt(value: float, width: int, decimals: int) -> str:
     text = f"{abs(value):.{decimals}f}"
     if decimals == 0:
         text = text + "."
-    negative = value < 0.0  # gfortran keeps the sign of a value that rounds to zero
+    negative = value < 0.0 or negative_zero  # gfortran keeps the sign of what rounds to zero
     if text.startswith("0.") and len(text) + negative > width:
         text = text[1:]
     if negative:
