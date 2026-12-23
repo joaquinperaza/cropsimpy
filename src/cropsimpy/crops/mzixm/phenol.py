@@ -136,7 +136,9 @@ def phenol(s: State) -> None:
                 s.gpp = 1.0
                 message = f"Crop failure because of lack of germination within{s.dsgt:7.3f} days of sowing."
                 warning("MZPHEN", [message])
-                overview.write(message)
+                # WRITE (NOUTDO,3500) gives no value to the F7.3 of the format, and the line
+                # of OVERVIEW.OUT ends where the number of days would start.
+                overview.write("Crop failure because of lack of germination within")
                 s.mdate = s.yrdoy
                 s.cropstatus = 12
                 return
