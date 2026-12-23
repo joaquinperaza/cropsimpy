@@ -4605,7 +4605,7 @@ CERES-IXIM (`MZIXM048`, with the ecotype file whose row of `IB0001` is complete)
 (`SGCER048`) and CERES-Rice (`RICER048`). CERES-IXIM with 400 plants per m2 or more stops
 DSSAT-CSM itself (a floating point exception), and those three runs have no reference.
 
-Twenty-two cases are kept as tests, each a folder with the file that DSSAT-CSM ran, the
+Twenty-three cases are kept as tests, each a folder with the file that DSSAT-CSM ran, the
 profiles of its soils (`SOIL.SOL`, which DSSAT-CSM read from the folder of the run), its
 `Summary.OUT`, and `PlantGro.OUT`, `Evaluate.OUT`, `OVERVIEW.OUT`, `WARNING.OUT` and the
 reports named below in `reports.zip` (`beyond_fixtures.py`). The weather files with no rain of
@@ -4636,6 +4636,7 @@ every day of the case of dim light in `weather_without_light/`.
 | `rice_pregerminated` | RICER048 | `IRPI8001` 1 with pregerminated seed, alone | 1 | |
 | `rice_old_seedlings_first` | RICER048 | `IRPL8501` 1 (seedlings of 23 days) with seedlings of 60 days, alone | 1 | |
 | `rice_dim_light` | RICER048 | `IRPI8001` 1 under 0.5 MJ/m2 of radiation a day, with 200, 5 and 1 plants per m2 | 3 | |
+| `rice_old_seedlings` | RICER048 | `IRPL8501` 1 with seedlings of 45, 60 and 100 days, in one process | 3 | |
 
 ### What the runs show of DSSAT-CSM
 
@@ -4753,6 +4754,26 @@ every day of the case of dim light in `weather_without_light/`.
   reference build of DSSAT-CSM stops with a floating point exception before it writes a day
   of `PlantGro.OUT`, and cropsimpy with a division by zero in the leaf nitrogen of its first
   day of output: those runs have no reference.
+- **Rice transplanted too late starts with the senescence of the rice crop before it.**
+  `RI_GROSUB` computes the factors of the leaf senescence (`SLFW`, `SLFT`, `SLFN`) at the end
+  of each day of growth (`RI_Grosub.for:1149-1180`), and `TCARB1`: zero through the phase
+  that ends at the panicle initiation, the assimilate that the tillers did not take in the
+  one that ends at heading, and the assimilate of the day while the grain of the main culm
+  fills (lines 839, 899, 947). The four are kept (`SAVE`) and nothing sets them when a run
+  starts. A crop that starts in the phase that ends at heading reads them on its first
+  day before it computes them: `RI_TILLSUB` for the tillers that die (`RI_Tillsub.for:119`)
+  and `RI_GROSUB` for the leaf and the stem (lines 842-847). The seedlings of 60 days of
+  `IRPL8501` have 75 tillers per m2 on their first day when they are the first crop of the
+  process, with factors of zero, and 83 after the crop of 45 days, with those of its last
+  day; the day after, 349 and 361 kg/ha of leaf and 49 and 36 of stem. The season ends with
+  6265 kg/ha of tops and 2912 of grain in the first case and with 6272 and 2906 in the
+  second, on the same days. cropsimpy keeps the four from one rice crop to the next of a
+  session. Seedlings of 45 days are transplanted before the panicle initiation (their first
+  day is in growth stage 2, and nothing is written), and those of 100 days, the third crop
+  of the case, too late. With every transplanting of the experiments of `dssat-csm-data`
+  aged (6 experiments, 60 treatments), 55,159 of 1,714,507 values differed before with
+  seedlings of 60 days, in 18 treatments, and 131,755 values and 104 rows with seedlings
+  of 100 days, in 54; with those of 45 days none of 1,824,052 did. None differs now.
 
 ### Changes to the comparison
 

@@ -89,6 +89,18 @@ class Ricer(RiceOutputs):
         s.root_l1 = previous.root_l1
         s.till_b = previous.till_b
         s.ti = previous.ti
+        # RI_GROSUB computes the factors of the leaf senescence (SLFW, SLFT, SLFN) at the end
+        # of each day of growth and nothing sets them when a run starts. RI_TILLSUB reads
+        # them before that, for the tillers that die after the panicle initiation
+        # (RI_Tillsub.for:119): seedlings transplanted past it have, on their first day, the
+        # factors of the last day of the last rice crop of the process, and none (0, which
+        # leaves them no tiller that day) when they are the first.
+        s.slfw, s.slft, s.slfn = previous.slfw, previous.slft, previous.slfn
+        # TCARB1, the assimilate that the tillers left the day before, is zero through the
+        # days before the panicle initiation and the assimilate of the day while the main
+        # culm fills its grain (RI_Grosub.for:839, 899, 947). The same seedlings add it to
+        # their leaf and their stem on their first day (lines 842-847).
+        s.tcarb1 = previous.tcarb1
 
     def update_soil(self, soil: SoilLayers) -> None:
         """Refresh soil properties after today's change of layer thickness or density."""

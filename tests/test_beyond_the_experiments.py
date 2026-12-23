@@ -62,6 +62,15 @@ Rice that fails at heading
     severe stress.``, with its day before, in both files): a stand of five plants per square
     metre or of one, under a radiation of 0.5 MJ/m2 a day.
 
+What rice transplanted too late has of the rice before it
+    Seedlings transplanted after the panicle initiation start in the phase that ends at
+    heading, where ``RI_TILLSUB`` and ``RI_GROSUB`` read what the days before left: the
+    factors of the leaf senescence, with which the tillers die, and the assimilate that the
+    tillers did not take. Nothing sets them when a run starts. On their first day the
+    seedlings have those of the last day of the rice crop before them in the process, and
+    none when they are the first: the same crop has 6272 kg/ha of tops at maturity after
+    another and 6265 alone.
+
 A stand of a thousand plants per square metre or more
     The input module writes the planting line of the temporary file with five characters for
     the population. CROPSIM reads the asterisks of a population of 1500 as -99, with two
@@ -132,6 +141,7 @@ EXPERIMENTS = {
     "rice_pregerminated": ("IRPI8001.RIX", "RICER048", "RICER048", 1, 3_500),
     "rice_old_seedlings_first": ("IRPL8501.RIX", "RICER048", "RICER048", 1, 2_400),
     "rice_dim_light": ("IRPI8001.RIX", "RICER048", "RICER048", 3, 10_000),
+    "rice_old_seedlings": ("IRPL8501.RIX", "RICER048", "RICER048", 3, 7_500),
 }
 # The models that write what was measured with the decimals of FileA (their OPHARV)
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "SGCER048", "RICER048", "WHAPS048")
@@ -430,6 +440,66 @@ def test_rice_that_fails_at_heading_says_so_in_the_overview():
         summary, result = reference[number]["Summary"], runs[number - 1].summary
         assert (summary["ADAT"], summary["MDAT"], summary["HWAM"]) == ("1980091", "1980092", "0")
         assert (result["ADAT"], result["MDAT"], result["HWAM"]) == (1980091, 1980092, 0.0)
+
+
+def test_rice_says_that_it_was_transplanted_too_late_before_the_header_of_its_run():
+    runs, _, texts, *_ = experiment("rice_old_seedlings")
+    printed = lines(texts["OVERVIEW.OUT"])
+    # The sentence of a crop that is not the first of its process closes the run before
+    assert [i for i, line in enumerate(printed) if line == TOO_LATE] == [139, 276]
+    assert printed[138] == printed[275] == "*" * 110
+    assert printed[143].startswith("*RUN   2") and printed[280].startswith("*RUN   3")
+    assert TOO_LATE in of_run(texts["OVERVIEW.OUT"], 1) and TOO_LATE in of_run(
+        texts["OVERVIEW.OUT"], 2
+    )
+    assert TOO_LATE not in of_run(texts["OVERVIEW.OUT"], 3)
+    assert TOO_LATE not in runs[0].overview
+    for run in runs[1:]:
+        assert lines(run.overview)[:2] == [TOO_LATE, ""]
+        assert run.overview.count(TOO_LATE) == 1
+
+
+def test_rice_transplanted_too_late_starts_with_what_the_rice_before_left():
+    runs, reference, _, messages, _ = experiment("rice_old_seedlings")
+    (alone,), reference_alone, *_ = experiment("rice_old_seedlings_first")
+    # Seedlings of 45 days are transplanted in the phase that ends at the panicle initiation;
+    # those of 60 and of 100 days in the next one
+    assert [(m[0], m[2], m[3]) for m in messages["WARNING"] if m[1] == "RIPHEN"] == [
+        (2, 1985035, [TOO_LATE]),
+        (3, 1985035, [TOO_LATE]),
+    ]
+    assert [daily("rice_old_seedlings", "PlantGro", run)[0][0]["GSTD"] for run in (1, 2, 3)] == [
+        "2",
+        "3",
+        "3",
+    ]
+    # The same seedlings of 60 days after the crop of 45 and as the first crop of a process.
+    # On their first day the tillers stay with the senescence factors of the last day of the
+    # crop before, and die with none
+    printed, mine = daily("rice_old_seedlings", "PlantGro", 2)
+    printed_alone, mine_alone = daily("rice_old_seedlings_first", "PlantGro", 1)
+    assert (printed[0]["T#AD"], printed_alone[0]["T#AD"]) == ("83", "75")
+    assert mine[0]["T#AD"] > 82.5 and mine_alone[0]["T#AD"] == 75.0
+    # ... and on the next day the leaves have the assimilate that the tillers of that crop left
+    assert (printed[0]["LWAD"], printed_alone[0]["LWAD"]) == ("345", "345")
+    assert (printed[1]["LWAD"], printed_alone[1]["LWAD"]) == ("361", "349")
+    assert (printed[1]["SWAD"], printed_alone[1]["SWAD"]) == ("36", "49")
+    assert mine[1]["LWAD"] - mine_alone[1]["LWAD"] == pytest.approx(12.0, abs=1.0)
+    for code in ("T#AD", "LWAD", "SWAD", "LAID"):
+        assert all(same(line[code], row[code], code) for line, row in zip(printed, mine))
+        assert all(same(x[code], row[code], code) for x, row in zip(printed_alone, mine_alone))
+    # The two crops differ to the end of the season
+    after, first = reference[2]["Summary"], reference_alone[1]["Summary"]
+    assert (after["CWAM"], after["HWAM"]) == ("6272", "2906")
+    assert (first["CWAM"], first["HWAM"]) == ("6265", "2912")
+    assert (
+        (after["ADAT"], after["MDAT"]) == (first["ADAT"], first["MDAT"]) == ("1985070", "1985099")
+    )
+    assert runs[1].summary["CWAM"] == pytest.approx(6272.0, abs=0.5)
+    assert alone.summary["CWAM"] == pytest.approx(6265.0, abs=0.5)
+    # Seedlings of 100 days, after the two
+    assert (reference[3]["Summary"]["CWAM"], reference[3]["Summary"]["HWAM"]) == ("4394", "712")
+    assert runs[2].summary["HWAM"] == pytest.approx(712.0, abs=0.5)
 
 
 @pytest.mark.parametrize("case", ["cropsim_wheat_stand", "cropsim_barley_stand"])
