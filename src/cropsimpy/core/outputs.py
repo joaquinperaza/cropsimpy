@@ -714,7 +714,9 @@ def _csv_plantgro_written(land: Any) -> bool:
 
 
 def _csv_plantn_written(land: Any) -> bool:
-    if land.model in ("MZIXM", "WHAPS", "CSCRP"):
+    # CsvOutputs writes the plantgro.csv of CERES-Rice and no other file of the crop: the
+    # calls for its plantn.csv and its evaluate.csv are commented out
+    if land.model in ("MZIXM", "WHAPS", "CSCRP", "RICER"):
         return False
     # CER_Output (CsvOutPlNCsCer) with the N balance; MZ_OPNIT (CsvOutPlNMzCer); OPGROW of
     # CROPGRO (CsvOutPlNCrGro), with its plantgro.csv.
@@ -744,7 +746,7 @@ def _csv_cscer_daily_written(land: Any) -> bool:  # CsvOutPlGr2, CsvOutPlGrf
 
 
 def _csv_evaluate_written(land: Any) -> bool:
-    if land.model in ("MZIXM", "WHAPS", "CSCRP"):
+    if land.model in ("MZIXM", "WHAPS", "CSCRP", "RICER"):
         return False
     # CER_Output (CsvOutEvalCsCer); OPSUM (CsvOutEvOpsum) for the other models.
     if land.model == "CSCER":
@@ -768,15 +770,20 @@ def _csv_rule(rule: Callable[[Any], bool]) -> Callable[[Any], bool]:
     return written
 
 
-def _text_rule(rule: Callable[[Any], bool], cscer: bool = False) -> Callable[[Any], bool]:
+def _text_rule(
+    rule: Callable[[Any], bool], cscer: bool = False, rice: bool = False
+) -> Callable[[Any], bool]:
     """The rule of a text file that its routine writes only in text format (``FMOPT = A``).
 
-    ``cscer``: CSCER, CSCRP and WHAPS keep the text reports in CSV mode.
+    ``cscer``: CSCER, CSCRP and WHAPS keep the text reports in CSV mode. ``rice``: CERES-Rice
+    keeps this one (``RI_OPGROW`` writes ``PlantN.OUT`` whatever the format).
     """
 
     def written(land: Any) -> bool:
         return rule(land) and (
-            not _csv(land) or (cscer and land.model in ("CSCER", "WHAPS", "CSCRP"))
+            not _csv(land)
+            or (cscer and land.model in ("CSCER", "WHAPS", "CSCRP"))
+            or (rice and land.model == "RICER")
         )
 
     return written
@@ -826,7 +833,9 @@ for _name in ("PlantC.OUT", "ETPhot.OUT"):  # OPGROW of CROPGRO and OPETPHOT
 for _name in ("PlantGro.OUT", "PlantN.OUT"):  # MZ_OPGROW and MZ_OPNIT; CER_Output writes both
     _file = OUTPUT_FILES[_name]
     if _file.written is not None:
-        register(_name, _file.attribute, _file.default, _text_rule(_file.written, cscer=True))
+        _rice = _name == "PlantN.OUT"
+        _kept = _text_rule(_file.written, cscer=True, rice=_rice)
+        register(_name, _file.attribute, _file.default, _kept)
 
 # The text file whose records a comma-separated file is made of
 CSV_SOURCES = {

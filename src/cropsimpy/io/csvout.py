@@ -199,6 +199,9 @@ def write_csv(results: Any, name: str, path: str | PathLike[str] | None = None) 
         )
     ):
         return None
+    # CsvOutputs writes the plantgro.csv of CERES-Rice only
+    if results and _model(results[-1]) == "RICER" and name in ("plantn.csv", "evaluate.csv"):
+        return None
     header, lines = _WRITERS[name](results)
     if not lines:
         return None
