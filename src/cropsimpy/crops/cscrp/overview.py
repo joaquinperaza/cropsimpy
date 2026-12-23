@@ -101,7 +101,8 @@ def _phase(s, index=None):
     """Format 600. The final line spans the whole cycle, including germination."""
     if index is None:
         start = s.psname[1]
-        stop = s.psname[s.mstg] if s.pdays[s.mstg] > 0 else "Harvest"
+        # A constant of seven characters in a field of ten (A10) is written to the right
+        stop = s.psname[s.mstg] if s.pdays[s.mstg] > 0 else "Harvest".rjust(10)
         days = s.cdays
         temps = s.tmaxcav, s.tmincav, s.sradcav
         daylength, rain, et = s.daylcav, s.raincc, s.etcc
