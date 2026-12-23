@@ -302,8 +302,17 @@ class Reports:
                 # OPHARV passes vegetative stage as leaf number, and TOPWT in kg/ha.
                 crgro = land.plant.crgro
                 s = crgro.state
+                stgdoy, yrplt = s.stgdoy, s.yrplt
+                if land.yrdoy == land.yrend and not land.planted:
+                    # CROPGRO, OUTPUT: the harvest stage is the last day of the season, also
+                    # of a crop that was never planted, whose outputs are not called here.
+                    # OPVIEW writes its line once the planting date is -99, that is, when the
+                    # window of the automatic planting closed (YRDOY >= YRPLT).
+                    stgdoy = list(stgdoy)
+                    stgdoy[16] = land.yrend
+                    yrplt = land.yrplt
                 self.opview.output(
-                    land.yrdoy, s.yrplt, s.yrsim, crgro.plantstres, s.stgdoy, single(s.topwt * 10.0),
+                    land.yrdoy, yrplt, s.yrsim, crgro.plantstres, stgdoy, single(s.topwt * 10.0),
                     s.xlai, s.vstage, s.wtncan, s.rstage, self.header,
                 )  # fmt: skip
 

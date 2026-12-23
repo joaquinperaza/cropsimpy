@@ -2185,7 +2185,13 @@ class Land:
         elif self.plant.crgro is not None:
             planting = self.plant.crgro.setup.planting
             names = stnames(self.crop_code, planting.plme or "S")
-            opmgmt.opview(self.yrdoy, self.plant.stgdoy, names)
+            stgdoy = self.plant.stgdoy
+            if self.yrdoy == self.yrend and not self.planted:
+                # CROPGRO, OUTPUT: the harvest stage is the last day of the season, also of a
+                # crop that was never planted, whose outputs are not called here.
+                stgdoy = list(stgdoy)
+                stgdoy[16] = self.yrend
+            opmgmt.opview(self.yrdoy, stgdoy, names)
         fertdata = self.fertdata
         fert_n = fert_p = fert_k = 0.0
         if self.yrdoy == fertdata.fertday:
