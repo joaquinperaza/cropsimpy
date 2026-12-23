@@ -1276,6 +1276,8 @@ class Land:
                 automatic_planting=controls.planting,
                 automatic_harvest=controls.harvest,
                 meevp=self.meevp,
+                mesom=self.mesom,
+                runinit=self.control.multi <= 1,
                 rootsoilvol=self.rootsoilvol,
                 plantp_outputs=self._plantp_outputs(),
                 senlig=self.senlig,

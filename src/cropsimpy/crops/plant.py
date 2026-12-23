@@ -184,6 +184,8 @@ class PlantSetup:
     automatic_planting: AutomaticPlanting | None = None  # Window and limits, with PLANT = A or F
     automatic_harvest: AutomaticHarvest | None = None  # Window of the automatic harvest
     meevp: str = "R"  # Method of evapotranspiration (simulation option EVAPO)
+    mesom: str = "G"  # Method of the soil organic matter (P is CENTURY)
+    runinit: bool = True  # The run starts here: not so in a later season of a seasonal run
     mepho: str = "C"  # Canopy or leaf-level photosynthesis
     isimi: str = "S"  # Start of the simulation
     iswsym: str = "N"  # Symbiotic nitrogen fixation
@@ -328,6 +330,21 @@ class Plant:
                     "transpiration method, which requires canopy height.",
                     f"The {setup.crop_code[:2]:2s} crop routine does not calculate this ",
                     "value.  A default value will be used.",
+                ],
+            )
+        if (
+            setup.model == "CSCRP"
+            and setup.mesom == "P"
+            and setup.runinit
+            and setup.crop_code != "FA"
+        ):
+            # CSCRP_Interface:119-125, each time a run starts
+            warning(
+                "WHCER ",
+                [
+                    "You have selected the Century soil nutrient model. ",
+                    "The CSCER (wheat/barley) routines have not been ",
+                    "calibrated for use with this model.",
                 ],
             )
         # Crop coefficient parameters of the ASCE methods, for SPAM (PET).
