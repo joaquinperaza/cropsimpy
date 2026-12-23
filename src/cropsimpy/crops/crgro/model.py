@@ -355,37 +355,33 @@ class Crgro:
         self.phenology.stages.mdate = s.mdate
         self.phenology.stages.cropstatus = s.cropstatus
 
-    def output(self, day: "PlantDay") -> tuple[dict[str, float] | None, dict[str, float] | None]:
-        """Accumulate daily stresses and emit OPGROW records on its reporting dates."""
-        from cropsimpy.core.dates import timdif
-        from cropsimpy.core.fortran import nint
+    def before_planting(self, day: "PlantDay") -> None:
+        """A day before the planting day (``OUTPUT`` phase), on which LAND calls CROPGRO too.
 
+        OPHARV gives OPSTRESS the phases of the day. That of cabbage starts after the planting
+        stage, whose date is -9999999 until an automatic planting happens (AUTPLT): every day
+        before it belongs to that phase, which has no name in ``OVERVIEW.OUT``. No other crop
+        has a phase before its planting day.
+        """
+        if self.state.crop == "CB":
+            self._opharv(day, day.yrdoy)
+
+    def _opharv(self, day: "PlantDay", yrdoy: int) -> None:
+        """Give OPSTRESS today's environment and the phases it belongs to (OPHARV, OUTPUT)."""
         s, w = self.state, day.weather
-        s.yrend = day.yrend
-        if s.yrdoy == s.yrend:
-            s.stgdoy[16] = s.yrend
-        if self.phosphorus is not None:
-            self.phosphorus.output(s, self.setup.frop)
-        interval = s.das % self.setup.frop == 0
-        # PODS, OUTPUT phase: FRESHWT writes its record once the first seed has been reached.
-        self.fresh_output = None
-        if s.yrdoy >= s.yrnr2 > 0:
-            self.fresh_output = freshwt(s, Phase.OUTPUT, idetl=s.idetl, frop=s.frop)
-        # OPPEST only writes on the regular interval. OPGROW also writes
-        # on planting and maturity, even if they fall between intervals.
-        self.pest_output = s.pest.output(s) if s.pest is not None and interval else {}
-        active = s.yrplt <= s.yrdoy <= s.stgdoy[16]
+        planted = s.stgdoy[15]  # The planting date, which RSTAGES sets on the planting day
+        active = planted <= yrdoy <= s.stgdoy[16] and planted > -99
         ps = self.plantstres
         if ps is not None:
             ps.active = [False] * len(ps.active)
             ps.active[0] = active
             if s.crop in _FLOWERING_CROPS:
                 for i, (first, last) in enumerate(((1, 5), (5, 8), (8, 10), (1, 10)), 1):
-                    ps.active[i] = s.stgdoy[first] < s.yrdoy <= s.stgdoy[last]
+                    ps.active[i] = s.stgdoy[first] < yrdoy <= s.stgdoy[last]
             elif s.crop == "CB":
-                ps.active[1] = s.stgdoy[15] < s.yrdoy <= s.stgdoy[16]
+                ps.active[1] = planted < yrdoy <= s.stgdoy[16]
             elif s.crop in ("BM", "BH", "BR", "NP", "CV"):
-                ps.active[1] = s.stgdoy[1] < s.yrdoy <= s.stgdoy[16]
+                ps.active[1] = s.stgdoy[1] < yrdoy <= s.stgdoy[16]
             ps.w_grow, ps.w_phot = s.turfac, s.swfac
             ps.n_grow, ps.n_phot = s.nstres, s.agefac
             ps.p_grow, ps.p_phot = s.pstres2, s.pstres1
@@ -402,6 +398,27 @@ class Crgro:
             day.eo,
             day.evap,
         )
+
+    def output(self, day: "PlantDay") -> tuple[dict[str, float] | None, dict[str, float] | None]:
+        """Accumulate daily stresses and emit OPGROW records on its reporting dates."""
+        from cropsimpy.core.dates import timdif
+        from cropsimpy.core.fortran import nint
+
+        s = self.state
+        s.yrend = day.yrend
+        if s.yrdoy == s.yrend:
+            s.stgdoy[16] = s.yrend
+        if self.phosphorus is not None:
+            self.phosphorus.output(s, self.setup.frop)
+        interval = s.das % self.setup.frop == 0
+        # PODS, OUTPUT phase: FRESHWT writes its record once the first seed has been reached.
+        self.fresh_output = None
+        if s.yrdoy >= s.yrnr2 > 0:
+            self.fresh_output = freshwt(s, Phase.OUTPUT, idetl=s.idetl, frop=s.frop)
+        # OPPEST only writes on the regular interval. OPGROW also writes
+        # on planting and maturity, even if they fall between intervals.
+        self.pest_output = s.pest.output(s) if s.pest is not None and interval else {}
+        self._opharv(day, s.yrdoy)
         year, doy = divmod(s.yrdoy, 1000)
         dap = max(0, timdif(s.yrplt, s.yrdoy))
         date = {"YEAR": year, "DOY": doy, "DAS": s.das, "DAP": dap if dap <= s.das else 0}

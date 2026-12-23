@@ -688,6 +688,9 @@ class Plant:
             self.ceres.state.yrplt = yrplt
         if self.crgro is not None:
             self.crgro.state.yrplt = yrplt
+            # RSTAGES and VSTAGES take YRPLT in every call: the planting stage, and the
+            # transplanting, are those of the day on which the crop is planted
+            self.crgro.phenology.stages.yrplt = yrplt
 
     def set_mdate(self, mdate: int) -> None:
         """Set the maturity date, as the planting module does when the crop is not planted.
@@ -943,6 +946,13 @@ class Plant:
         """
         if self.model == "SGCER" and self.ceres is not None:
             self.ceres.before_planting(self._ceres_environment(day))
+        elif self.crgro is not None:
+            self.crgro.before_planting(day)
+
+    @property
+    def sees_days_before_planting(self) -> bool:
+        """Whether the outputs of the crop model use the days before its planting day."""
+        return self.model == "SGCER" or (self.crgro is not None and self.crgro.state.crop == "CB")
 
     def seasend(
         self, yrdoy: int, totir_crop: float, totir: float, cep: float, cumnit: float
