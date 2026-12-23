@@ -996,6 +996,10 @@ class Plant:
                 # A crop that was never planted: CSCER sends nothing to Summary.OUT. CSCRP
                 # does, as for any season that ends before its harvest (CRP_Output:582).
                 return _unplanted_summary()
+            if self.model == "CSCRP" and not self.cscer.reported:
+                # ... but for the seasons of a seasonal run after the first, in which CSCRP
+                # does not call CRP_Output at the end of a season (`writes_season_end`).
+                return _unplanted_summary()
             summary = self.cscer.summary(totir_crop, self.harvested)
             self.bwah_sent = self.cscer.bwah_sent
             return summary

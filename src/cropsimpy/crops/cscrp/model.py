@@ -42,6 +42,7 @@ class Cscrp:
         s.nlayr = len(soil.dlayr)
         self.update_soil(soil)
         self.bwah_sent = -9.9
+        self.reported = False  # CRP_Output wrote the end of this season (`season_end_written`)
 
     # Both interfaces read the same layers, including the depth of their bottom.
     update_soil = Cscer.update_soil
@@ -67,6 +68,25 @@ class Cscrp:
         A fresh DSSAT process starts with all of them at zero.
         """
         carry_over(previous, self.state, season)
+
+    @property
+    def writes_season_end(self) -> bool:
+        """Whether CRP_Output is called at the end of a season that the model did not harvest.
+
+        CSCRP calls it then only while its flag ``SEASENDOUT`` is not ``Y`` (CSCRP.for:230).
+        CRP_Output sets the flag when it writes the end of a season, on the harvest day or in
+        that last call, and only CRP_RunInit clears it: in a seasonal run (mode N), whose
+        seasons follow one another without a ``RUNINIT``, it stays set after the first
+        season. A later season that ends before its harvest (the weather ran out, the crop
+        was never planted) writes nothing: no line in Evaluate.OUT or Plantsum.OUT, no
+        overview, and nothing for Summary.OUT, which has only what OPSUM knows of the season.
+        """
+        return self.state.seasendout != "Y"
+
+    def season_end_written(self) -> None:
+        """CRP_Output wrote the end of the season (CRP_Output:3421, ``SEASENDOUT = 'Y'``)."""
+        self.state.seasendout = "Y"
+        self.reported = True
 
     def season_ended(self) -> None:
         """Start the last call of a season that ended before the harvest of the model.

@@ -4489,6 +4489,32 @@ again (`gen_cultivar_rows_tests.py`).
   `IB9998` of `MZIXM048.CUL` (ecotypes `DFAULT`, `IB0099` and `IB0098`; error 7 of `MZPHEN`).
   `Ecotype.from_eco` raises `KeyError` for them.
 
+## Seasonal runs of the new crop models (`seasonal_models.zip`, `tests/test_seasonal_models.py`)
+
+The seasonal experiments of DSSAT (`Seasonal/`) are of the crops of the older models. One
+treatment of an experiment of NWheat, CERES-IXIM and CROPSIM was run for several seasons with
+DSSAT-CSM v4.8.6.4 (`dscsm048 <MODEL> N BATCH.v48`, a batch file with treatment 1): the
+experiment file with the number of seasons in `NYERS`, `FNAME = N`, `GROUT = Y`, `NIOUT = Y`
+and `VBOSE = N`, and nothing else changed but the weather method of the wheat. Each folder of
+the archive keeps the experiment file that was run, `Summary.OUT`, `PlantGro.OUT` and
+`PlantN.OUT`. The test compares every field of the summary from `SDAT` on as DSSAT-CSM wrote
+it, and every day and column of the two daily files at the precision it printed.
+
+| Folder | Experiment, model | Seasons | What it exercises |
+| ------ | ----------------- | ------- | ----------------- |
+| `nwheat/` | `Wheat/RORO7401.WHX` 1, `WHAPS048` | 3, `WTHER = S` (`RORO.CLI`) | The state of NWheat and of the generator from season to season. The model follows the last bits of the generated weather: with the functions of Python rounded to single precision 20 of the 814 days had other bits, and the stem weight of day 89 of 1975 (`VWAD`, `CWAD`) was printed as 647 where DSSAT-CSM prints 648 |
+| `cscrp-wheat/` | The same, `CSCRP048` | 3, `WTHER = S` | CROPSIM over three seasons that it harvests |
+| `ixim/` | `Seasonal/UFGA8201.SNX` 1, `MZIXM048` | 3, `WTHER = W` (`UFGA.CLI`) | CERES-IXIM in a seasonal experiment of maize, with the ecotype file of `inputs/mzixm_corrected/` |
+| `cscrp-barley/` | `Barley/IEBR8201.BAX` 1, `CSCRP048` | 2, its weather files | The weather ends on day 274 of 1983: the second season starts on day 298, finds no weather and ends there. `Evaluate.OUT` and `Plantsum.OUT` of the run are in the folder too |
+
+CROPSIM is called to write the end of a season that it did not harvest only if it has not
+written the end of one in the run (`CSCRP.for:229`, `SEASENDOUT.NE.'Y'`): `CRP_Output.for:3421`
+sets the flag after the first harvest, and only `CRP_RunInit.for:414` clears it, once in a
+seasonal run. The second season of `cscrp-barley/` has no line in `Evaluate.OUT` and
+`Plantsum.OUT`, and its line of `Summary.OUT` holds what `OPSUM` starts a season with: -99 in
+the fields of the crop, the planting date of the experiment moved by a year (`PDAT` 1983319)
+and the day the season ended (`HDAT` 1983298).
+
 ## Inputs beyond those of the experiments (`beyond_the_experiments/`, `tests/test_beyond_the_experiments.py`)
 
 The experiments of DSSAT sow their crops in a narrow range of conditions. One treatment of an

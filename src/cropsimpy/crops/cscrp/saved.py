@@ -65,7 +65,8 @@ def carry_over(old, new, season: bool = False) -> None:
     """Give the state of a new run what CSCRP keeps from the run before.
 
     ``season`` is a season of a seasonal run after the first, which no ``RUNINIT`` precedes:
-    the start of the simulation is then that of the first season.
+    the start of the simulation is then that of the first season, and the flag of the end of
+    a season (``SEASENDOUT``) the one that the season before left.
     """
     missing = object()
     for name in SAVED:
@@ -87,3 +88,6 @@ def carry_over(old, new, season: bool = False) -> None:
             setattr(new, name, getattr(old, name))
     if season:
         new.yearsim = old.yearsim
+        # ... and the end of a season has been written already (SEASENDOUT, see
+        # `Cscrp.writes_season_end`)
+        new.seasendout = old.seasendout

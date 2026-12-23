@@ -86,6 +86,8 @@ def init(inputs: Inputs, *, ppoe, plme, plph, sprl, photo, albedo):
     s.parmjfac = 0.5
     s.stday = 20.0
     s.yearsim = inputs.yeardoy
+    # CRP_RunInit:414, and nowhere else: the end of a season has been written in this run
+    s.seasendout = "N"
     s.year, s.doy = divmod(inputs.yeardoy, 1000)
     s.iswwat, s.iswnit = inputs.iswwat, inputs.iswnit
     s.iswdis = "N"

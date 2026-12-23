@@ -2306,6 +2306,7 @@ class Land:
                 filet=self.has_observed_daily,
                 filet_lines=self.observed_daily_lines,
             )
+            cscer.season_end_written()
             return
         files = cscer.harvest_output(
             seasend=seasend,
@@ -2366,6 +2367,8 @@ class Land:
             plant.cscer is not None
             and (plant.cscer.planted or self.model == "CSCRP")
             and not plant.harvested
+            # (CSCRP: only the first season of a seasonal run, see `writes_season_end`)
+            and (self.model != "CSCRP" or plant.cscer.writes_season_end)
         ):
             # The season ended without CSCER harvesting the crop: the management module ended
             # it on a date or at a growth stage. CER_Output is called once more, at the end of
