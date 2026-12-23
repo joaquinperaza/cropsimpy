@@ -121,6 +121,9 @@ class Sgcer(CeresModel):
         # (the weather file ended, a harvest date). SG_CERES sets it to 7 on the planting
         # day; until then SG_OPHARV reads the one of the season before (`before_planting`).
         s.istage = prev.istage
+        # SG_PHENOL works out the N of the grain (GNUP) on the day of maturity and nothing
+        # sets it before: a crop that does not mature reports that of the crop before.
+        s.gnup = prev.gnup
         # SG_CERES keeps RTWTO, PODWT and SDWT between runs. P_Ceres reads
         # these on SEASINIT before the new crop replaces them at emergence.
         self._p_masses = (
