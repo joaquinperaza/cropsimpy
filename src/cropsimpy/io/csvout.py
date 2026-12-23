@@ -970,11 +970,12 @@ def _summary(results: list) -> tuple[str, list[str]]:
             site["XLAT"].rjust(15)[:15], site["LONG"].rjust(15)[:15], site["ELEV"].rjust(9)[:9],
         ]  # fmt: skip
         for code in _SUMMARY.split(",")[16:]:
-            value = values.get(code, -9.9 if code == "BWAH" else -99.0)
+            value = values.get(code, -99.0)
             if code == "BWAH":
-                if value < -1.0:
-                    value = -9.9
-                fields.append(_n(value * 10.0))
+                # The crops keep the by-product harvested as Summary.OUT prints it: ten times
+                # what OPSUM holds, which it replaces with -9.9 when it is below -1.
+                # CsvOutSumOpsum writes NINT of ten times that too, the same number.
+                fields.append(_n(-99.0 if value < -10.0 else value))
             elif code in _SUMMARY_REALS:
                 fields.append(g0(value))
             elif code == "CRST":

@@ -1,0 +1,11 @@
+*Output file list
+
+@FILENAME          DESCRIPTION
+plantgro.csv       Daily plant growth output file in CSV format      
+evaluate.csv       Evaluation output file (simulated vs. measured)   
+weather.csv        Daily weather output file in CSV format           
+OVERVIEW.OUT       Seasonal overview output file                     
+summary.csv        Summary output file in CSV format                 
+Version.OUT        Version number for simulation                     
+INFO.OUT           Information output file                           
+WARNING.OUT        Warning messages                                  

@@ -294,7 +294,8 @@ class Sgcer(CeresModel):
             "CWAM": f(s.topwt * 10.0),
             "HWAM": f(sdwtam * 10.0),
             "HWAH": f(s.sdwtah * 10.0),
-            "BWAH": s.bwah,  # kg/ha as printed by OPSUM after its conversion from g/m².
+            # SG_OPHARV sends a tenth of the by-product and OPSUM writes ten times that
+            "BWAH": f(f(s.bwah / 10.0) * 10.0),
             "HWUM": s.skerwt,
             "H#AM": s.seedno,
             "H#UM": s.gpp,
