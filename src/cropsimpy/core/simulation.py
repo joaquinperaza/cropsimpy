@@ -80,7 +80,7 @@ from cropsimpy.spam.stemp import Stemp
 from cropsimpy.weather.climate import Climate
 from cropsimpy.weather.co2 import Co2Table, Co2Val
 from cropsimpy.weather.weather import Weather
-from cropsimpy.weather.weathr import WeatherVars, Weathr, makefilew
+from cropsimpy.weather.weathr import WeatherVars, Weathr, first_weather_date, makefilew
 from cropsimpy.weather.wthmod import WthMod
 
 
@@ -839,6 +839,11 @@ class Land:
             previous.input_filew if previous is not None else None,
             field.wsta if field else None,
         )  # fmt: skip
+        # The first date of that file, which Y4K_DOY takes the century of the dates from
+        self.first_weather_date = first_weather_date(
+            weather, climate, self.iswitch["mewth"], from_yrdoy(self.yrsim_input),
+            field.wsta if field else None,
+        )  # fmt: skip
         # RUNINIT is dated with the start of the run, or in a run of a sequence after the
         # first with the last day of the run before (CSM).
         sequence = previous is not None and control.rnmode == "Q" and control.run > 1
@@ -1089,6 +1094,7 @@ class Land:
             yrsim,
             plme=planting.plme if planting else None,
             pudltime=pudltime,
+            first_weather_date=self.first_weather_date,
         )
         self.autplt.move_dates(control)
         self.yrplt = self.autplt.yrplt
@@ -1097,7 +1103,10 @@ class Land:
             raise ValueError("the planting date is before the start of the simulation")
         # The management module ends the season from the maturity date that the crop reports,
         # or on a date of its own (AUTHAR). CSCER also ends it itself, when it harvests.
-        self.authar = AutHar(harvest, controls.harvest, ihari, yrsim, controls.planting)
+        self.authar = AutHar(
+            harvest, controls.harvest, ihari, yrsim, controls.planting,
+            first_weather_date=self.first_weather_date,
+        )  # fmt: skip
         self.authar.move_dates(control)
         self.authar.harvf = getattr(self, "_prior_harvf", 0)
         # Chemical option (IPSIM): in capitals. The applications change nothing (Chemical).
@@ -1278,6 +1287,7 @@ class Land:
                 meevp=self.meevp,
                 mesom=self.mesom,
                 runinit=self.control.multi <= 1,
+                first_weather_date=self.first_weather_date,
                 rootsoilvol=self.rootsoilvol,
                 plantp_outputs=self._plantp_outputs(),
                 senlig=self.senlig,

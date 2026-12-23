@@ -40,11 +40,12 @@ and ``InputModule/PATH.for`` (``MODEL_NAME``, ``ValidModel``).
 """
 
 from dataclasses import dataclass, field
+from datetime import date
 from functools import partial
 from pathlib import Path
 
 from cropsimpy.core.control import Control
-from cropsimpy.core.dates import to_yrdoy
+from cropsimpy.core.dates import to_yrdoy, weather_century
 from cropsimpy.core.fortran import NL, as_written, single
 from cropsimpy.core.messages import warning
 from cropsimpy.crops import cscer, cscrp, mzcer
@@ -186,6 +187,8 @@ class PlantSetup:
     meevp: str = "R"  # Method of evapotranspiration (simulation option EVAPO)
     mesom: str = "G"  # Method of the soil organic matter (P is CENTURY)
     runinit: bool = True  # The run starts here: not so in a later season of a seasonal run
+    # The first date of the weather file when its dates have seven digits (FirstWeatherDate)
+    first_weather_date: int = -99
     mepho: str = "C"  # Canopy or leaf-level photosynthesis
     isimi: str = "S"  # Start of the simulation
     iswsym: str = "N"  # Symbiotic nitrogen fixation
@@ -405,6 +408,22 @@ class Plant:
                 given = getattr(automatic, name) if automatic is not None else None
                 return as_written(-99.0 if given is None else given, 0)
 
+            # CRP_SeasInit reads the dates of the automatic management in FileX, whatever the
+            # options. CER_Init has them from the input module, which reads them as dates of
+            # the weather file only for an automatic planting or harvest (IPSIM).
+            own_reading = self.model == "CSCRP"
+            read_as_dates = {
+                "planting": own_reading or (management.plant or "").upper() in ("A", "F"),
+                "harvest": own_reading or (management.harvs or "").upper() in ("A", "F"),
+            }
+
+            def century(day: date | None, operation: str) -> int:
+                if not day:
+                    return -99
+                if read_as_dates[operation]:
+                    return weather_century(to_yrdoy(day), setup.first_weather_date)
+                return to_yrdoy(day)
+
             # CER_Init reads the date and the percentages of the first harvest of the level.
             hpc = hbpc = -99.0
             if harvest and harvest.events:
@@ -456,15 +475,16 @@ class Plant:
                     hbpc=hbpc,
                     harvfrac=setup.harvfrac,
                     # The window and the limits of the automatic planting and harvest
-                    pfrst=to_yrdoy(automatic.pfrst) if automatic and automatic.pfrst else -99,
-                    plast=to_yrdoy(automatic.plast) if automatic and automatic.plast else -99,
+                    # CER_Init and CRP_SeasInit: with the century of Y4K_DOY
+                    pfrst=century(automatic.pfrst if automatic else None, "planting"),
+                    plast=century(automatic.plast if automatic else None, "planting"),
                     ph2ol=limit("ph2ol"),
                     ph2ou=limit("ph2ou"),
                     ph2od=limit("ph2od"),
                     pstmx=limit("pstmx"),
                     pstmn=limit("pstmn"),
                     hfrst=-99 if window is None or window.hfrst is None else window.hfrst,
-                    hlast=to_yrdoy(window.hlast) if window and window.hlast else -99,
+                    hlast=century(window.hlast if window else None, "harvest"),
                     iferi=management.ferti,
                     # The amounts reach the crop without decimals, as the input module writes
                     # them.

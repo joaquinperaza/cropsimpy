@@ -366,8 +366,41 @@ def makefilew(
     series that was not read from a file is taken as one with dates of five digits.
     Return the file name that MAKEFILEW saves between runs, independently of IPWTH.
     """
+    filew, y4k, _ = _input_file(weather, climate, mewth, start, station)
+    if (mewth or " ").upper() in METHODS and filew != lastfilew:
+        _makefilew_note(y4k)
+    return filew
+
+
+def first_weather_date(
+    weather: Weather | None,
+    climate: Climate | None,
+    mewth: str | None,
+    start: date,
+    station: str | None = None,
+) -> int:
+    """Return the first date that the input module finds in the weather file of the run.
+
+    ``MAKEFILEW`` reads it (``FirstWeatherDate``) from the file that `makefilew` looks at, when
+    that file has a ``$WEATHER`` title and dates of seven digits; otherwise, and with a climate
+    file or a series that was not read from a file, there is none (-99). ``Y4K_DOY`` takes the
+    century of the dates of the experiment from it (`cropsimpy.core.dates.y4k_doy`).
+    """
+    return _input_file(weather, climate, mewth, start, station)[2]
+
+
+def _input_file(
+    weather: Weather | None,
+    climate: Climate | None,
+    mewth: str | None,
+    start: date,
+    station: str | None,
+) -> tuple[str, bool, int]:
+    """Return the weather file that MAKEFILEW names, whether its dates have seven digits and
+    the first of them (-99 if they have five)."""
     mewth = (mewth or " ").upper()
     y4k = False
+    first_date = -99
     filew = ""
     if mewth in ("M", "G") and weather is not None:
         filew = weather.insi + (".WTH" if mewth == "M" else ".WTG")
@@ -389,11 +422,10 @@ def makefilew(
             if source is not None:
                 filew = os.path.basename(source.path)
                 y4k = source.y4k
+                first_date = source.first_date if y4k else -99
     elif mewth in ("S", "W") and climate is not None:
         filew = os.path.basename(getattr(climate, "_path", "")) or climate.insi + ".CLI"
-    if mewth in METHODS and filew != lastfilew:
-        _makefilew_note(y4k)
-    return filew
+    return filew, y4k, first_date
 
 
 class Weathr:

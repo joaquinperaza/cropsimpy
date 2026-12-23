@@ -109,7 +109,8 @@ def _read_file(path: str | PathLike[str]) -> Weather:
     title, columns, station, daily, days = "", None, None, None, []
     headers: list[tuple[str, int, int]] = []
     lines = _text(path).replace("\x00", " ").splitlines()
-    source = WeatherSource(os.fspath(path), headers, _y4k(lines))
+    first_date = _first_date(lines)
+    source = WeatherSource(os.fspath(path), headers, first_date > 0, first_date=first_date)
     previous = 0
     for number, line in enumerate(lines, start=1):
         if line.startswith("\x1a"):  # Ctrl-Z, the end-of-file mark of DOS
@@ -156,11 +157,11 @@ def _read_file(path: str | PathLike[str]) -> Weather:
     return weather
 
 
-def _y4k(lines: list[str]) -> bool:
-    """Return whether ``MAKEFILEW`` finds a first date of seven digits in the file.
+def _first_date(lines: list[str]) -> int:
+    """Return the first date of seven digits that ``MAKEFILEW`` finds in the file, or -99.
 
-    It does when a "$WEATHER" title comes before the header of the dates, and the line after
-    that header begins with seven characters without a blank.
+    It finds one when a "$WEATHER" title comes before the header of the dates, and the line
+    after that header begins with seven characters without a blank.
     """
     found = False  # ICASAF
     for number, line in enumerate(lines):
@@ -168,12 +169,14 @@ def _y4k(lines: list[str]) -> bool:
             found = True
         elif found and line[:1] == "@" and "DATE" in line:
             first = lines[number + 1][:7].ljust(7) if number + 1 < len(lines) else " " * 7
-            return " " not in first and first.isdigit() and int(first) > 0
+            return int(first) if " " not in first and first.isdigit() and int(first) > 0 else -99
         elif found and line[:1] == "@" and "YEAR" in line:
             following = lines[number + 1] if number + 1 < len(lines) else ""
             year, doy = following[:4].strip(), following[5:8].strip()
-            return year.isdigit() and doy.isdigit() and int(year) * 1000 + int(doy) > 0
-    return False
+            if year.isdigit() and doy.isdigit() and int(year) * 1000 + int(doy) > 0:
+                return int(year) * 1000 + int(doy)
+            return -99
+    return -99
 
 
 def _text(path: str | PathLike[str]) -> str:

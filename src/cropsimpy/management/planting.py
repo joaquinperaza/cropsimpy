@@ -29,7 +29,7 @@ from collections.abc import Sequence
 
 from cropsimpy.core import overview
 from cropsimpy.core.control import Control
-from cropsimpy.core.dates import add_years, timdif, to_yrdoy
+from cropsimpy.core.dates import add_years, timdif, to_yrdoy, weather_century
 from cropsimpy.core.fortran import as_written, f_fmt, single
 from cropsimpy.core.messages import warning
 from cropsimpy.management.experiment import AutomaticPlanting
@@ -48,6 +48,7 @@ class AutPlt:
         *,
         plme: str | None = None,
         pudltime: int = 0,
+        first_weather_date: int = -99,
     ) -> None:
         """Read the planting window of the experiment (the ``SEASINIT`` phase).
 
@@ -56,6 +57,9 @@ class AutPlt:
         planting date (-99 if there is none) and ``yrsim`` the start of the simulation.
         ``plme`` is the method in the planting details. AUTPLT saves ``pudltime`` across
         runs in the same session, even through a season of a different crop.
+        ``first_weather_date`` is the first date of the weather file when its dates have seven
+        digits: IPSIM takes the century of the window from it (``Y4K_DOY``), so that a window
+        written before the weather file is one of a hundred years later.
         """
         self.iplti = iplti
         self.crop = crop
@@ -73,8 +77,8 @@ class AutPlt:
             # Input module (IPSIM): the window must lie in the simulated period.
             if automatic is None or automatic.pfrst is None or automatic.plast is None:
                 raise ValueError("automatic planting (PLANT = A or F) needs a planting window")
-            self.pwdinf = to_yrdoy(automatic.pfrst)
-            self.pwdinl = to_yrdoy(automatic.plast)
+            self.pwdinf = weather_century(to_yrdoy(automatic.pfrst), first_weather_date)
+            self.pwdinl = weather_century(to_yrdoy(automatic.plast), first_weather_date)
             if self.pwdinf < yrsim or self.pwdinl < yrsim:
                 raise ValueError("the planting window starts before the simulation")
             if self.pwdinf > self.pwdinl:

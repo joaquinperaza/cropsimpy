@@ -37,7 +37,12 @@ It departs from the Fortran code in these places:
   code in DSSAT's files: they are read under the headers ``AVWAT`` and ``IFREQ``, the names
   that ``IPSIM`` gives them.
 * The century of a two-digit year is the one that `cropsimpy.core.dates.from_yrdoy` gives.
-  ``Y4K_DOY`` prefers the century that puts the date after the first day of the weather file.
+  ``Y4K_DOY`` prefers the century that puts the date after the first day of a weather file
+  with dates of seven digits. The simulation does so for the dates that this moves in the
+  experiments of DSSAT-CSM, the window of the automatic planting and the latest date of the
+  automatic harvest (`cropsimpy.core.dates.weather_century`), when it reads them; the dates
+  of the events, of the initial conditions and of the start of the simulation, which it moves
+  in none of them, keep the century of the reader.
 * The date of an irrigation, a fertilizer or residue application or a harvest is a number of
   days after planting when written with fewer than four digits or entirely with zeros.
   DSSAT reads the latter as day 0 at planting under management option ``D``. Parsing
@@ -73,7 +78,8 @@ the ``FORMAT`` of each input routine reads every value:
   end of a line. Text is UTF-8, and its columns are counted in bytes, as Fortran counts them.
 * A date is written as ``YYDDD``, because the input routines read dates with ``I5``: DSSAT
   takes the century from the weather file (``Y4K_DOY``), the reader from
-  `cropsimpy.core.dates.from_yrdoy`, which give back the same date from 1936 to 2035. The
+  `cropsimpy.core.dates.from_yrdoy`, which give back the same date from 1936 to 2035 (a
+  later window of the automatic management is written with the two digits of its year). The
   dates of the line ``SIMDATES`` are the exception: ``IPSIM`` reads them with ``I8`` and DSSAT's
   files write them as ``YYYYDDD``. Where a date is missing and the number of days after planting
   is given (``iday``, ``fday``, ``rday``, ``hday``), the days are written in its place.

@@ -26,7 +26,7 @@ from collections.abc import Sequence
 
 from cropsimpy.core import overview
 from cropsimpy.core.control import Control
-from cropsimpy.core.dates import add_years, timdif, to_yrdoy
+from cropsimpy.core.dates import add_years, timdif, to_yrdoy, weather_century
 from cropsimpy.core.fortran import as_written
 from cropsimpy.core.messages import warning
 from cropsimpy.management.experiment import AutomaticHarvest, AutomaticPlanting, Harvest
@@ -45,6 +45,7 @@ class AutHar:
         ihari: str,
         yrsim: int,
         planting: AutomaticPlanting | None = None,
+        first_weather_date: int = -99,
     ) -> None:
         """Read the harvest of the experiment (the ``SEASINIT`` phase).
 
@@ -52,7 +53,9 @@ class AutHar:
         harvest line of the automatic management, ``ihari`` the harvest option of the
         simulation controls and ``yrsim`` the start of the simulation. ``planting`` is the
         planting line of the automatic management: the automatic harvest uses its limits of
-        soil water.
+        soil water. ``first_weather_date`` is the first date of the weather file when its dates
+        have seven digits: IPSIM takes the century of the latest date of the automatic harvest
+        from it (``Y4K_DOY``).
         """
         if ihari not in ("M", "D", "G", "A", *_REPORTED):
             # DSSAT-CSM stops on the first day: invalid harvest code.
@@ -129,7 +132,7 @@ class AutHar:
         if ihari == "A":
             if automatic is None or automatic.hlast is None:
                 raise ValueError("automatic harvest (HARVS = A) needs its latest date (HLAST)")
-            self.hlate = to_yrdoy(automatic.hlast)
+            self.hlate = weather_century(to_yrdoy(automatic.hlast), first_weather_date)
 
         def limit(name: str) -> float:
             given = getattr(planting, name) if planting is not None else None

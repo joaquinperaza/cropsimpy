@@ -36,7 +36,8 @@ here raise ``IndexError``, ``ValueError`` or ``FloatingPointError`` with a messa
 what stops DSSAT-CSM.
 
 Two-digit years of a FileT take their century as `cropsimpy.core.dates.expand_year` gives it,
-as in the rest of the package (``Y4K_DOY`` prefers the century of the weather file).
+as the dates of the events of an experiment (``Y4K_DOY`` prefers the century of the weather
+file; see `cropsimpy.io.filex`).
 """
 
 from importlib import resources

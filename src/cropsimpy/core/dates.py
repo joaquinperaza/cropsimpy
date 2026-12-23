@@ -38,6 +38,42 @@ def expand_year(yrdoy: int) -> int:
     return yrdoy
 
 
+def y4k_doy(yrdoy: int, first_weather_date: int = -99) -> int:
+    """Return a date of five digits with the year that ``Y4K_DOY`` gives it.
+
+    ``first_weather_date`` is the first date of the weather file of the run when the input
+    module found it with seven digits (``FirstWeatherDate``, see
+    `cropsimpy.weather.weathr.first_weather_date`): the date then lies in the hundred years that
+    start on it, and DSSAT-CSM stops if it does not. Without it the year is the one of
+    `expand_year`.
+    """
+    if first_weather_date > 0 and 0 < yrdoy <= 99366:
+        new = first_weather_date // 100000 * 100000 + yrdoy
+        if new < first_weather_date:
+            new = (first_weather_date + 99000) // 100000 * 100000 + yrdoy
+        if new < first_weather_date or new > first_weather_date + 99000:
+            raise ValueError(
+                f"the date {yrdoy:05d} is not in the hundred years that start on the first "
+                f"date of the weather file, {first_weather_date} (Y4K_DOY)"
+            )
+        return new
+    return expand_year(yrdoy)
+
+
+def weather_century(yrdoy: int, first_weather_date: int = -99) -> int:
+    """Return a date of an experiment as DSSAT-CSM reads it from its five digits in FileX.
+
+    A FileX holds a date as ``YYDDD``. With a weather file whose dates have seven digits the
+    input module puts it in the hundred years that start on the first date of that file
+    (`y4k_doy`), which is another year than the one of the date when the date is before the
+    weather file. A missing date, and any date when the weather file gives no first date, stay
+    as they are.
+    """
+    if first_weather_date <= 0 or yrdoy <= 0:
+        return yrdoy
+    return y4k_doy(yrdoy % 100000, first_weather_date)
+
+
 def yr_doy(yrdoy: int) -> tuple[int, int]:
     """Split a ``YRDOY`` integer into ``(year, day of year)``."""
     return divmod(yrdoy, 1000)

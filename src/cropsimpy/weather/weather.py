@@ -27,6 +27,7 @@ class WeatherSource:
     path: str  # the path the file was read from
     headers: list[tuple[str, int, int]]  # daily headers, with their first and last column
     y4k: bool = False  # a "$WEATHER" title and a first date of seven digits (MAKEFILEW)
+    first_date: int = -99  # that first date, YRDOY (FirstWeatherDate)
     lat_error: bool = False  # the latitude is NaN: IPWTH takes zero and warns
     # The first record dated before the one above it: its number and date, and those of the
     # record above it (IpWRec stops on it).
