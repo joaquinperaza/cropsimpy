@@ -131,6 +131,18 @@ def _dates(path):
     return days[0], days[-1]
 
 
+def soil_file(code, paths):
+    """Return the file that DSSAT reads a soil profile from, among those that have it.
+
+    ipexp.for takes SOIL.SOL when the soil folder has one, and IPSOIL_Inp.for goes on to the
+    file named by the first two characters of the identifier when the profile is not there:
+    a profile that both files describe is that of SOIL.SOL. One that only another file has is
+    still given, from the last of them.
+    """
+    by_name = {path.name.upper(): path for path in paths}
+    return by_name.get("SOIL.SOL") or by_name.get(f"{code[:2].upper()}.SOL") or paths[-1]
+
+
 class Inputs:
     """Resolve FileX fields using the DSSAT data distribution."""
 
@@ -142,11 +154,12 @@ class Inputs:
         self.soil = cache(self.soil)
         self.weather = cache(self.weather)
         self.genotype = cache(self.genotype)
-        self.profiles = {}
+        found = {}
         for path in sorted((data / "Soil").glob("*.SOL")):
             for line in path.read_text(encoding="latin-1").splitlines():
                 if line.startswith("*"):
-                    self.profiles[line[1:11].strip()] = path
+                    found.setdefault(line[1:11].strip(), []).append(path)
+        self.profiles = {code: soil_file(code, paths) for code, paths in found.items()}
         if not self.profiles:
             raise FileNotFoundError(f"no soil profiles under {data / 'Soil'}")
 
