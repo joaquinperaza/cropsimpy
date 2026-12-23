@@ -21,7 +21,7 @@ zero when none did.
 
 The references are the ``WARNING.OUT`` of ``dscsm048 CSCRP048 A <FileX>`` (DSSAT-CSM v4.8.6.4;
 see ``tests/data/README.md``): the stock ``RORO7401`` (it has no FileT), the same experiment
-without its FileA, and ``KSAS8101`` with ``VBOSE`` = A.
+without its FileA, and ``KSAS8101`` with ``VBOSE`` = A and with ``HARVS`` = A.
 """
 
 import re
@@ -37,18 +37,19 @@ from cropsimpy.io.observed import read_observed
 from cropsimpy.io.out import read_messages, read_out_text
 
 CASES = DATA / "cscrp_messages"
-# case: FileX, VBOSE, whether the files of measurements are beside the FileX
+# case: FileX, VBOSE, whether the files of measurements are beside the FileX, HARVS
 SETUPS = {
-    "roro7401": ("RORO7401.WHX", None, True),
-    "roro7401_no_files": ("RORO7401.WHX", None, False),
-    "ksas8101_vbose_a": ("KSAS8101.WHX", "A", True),
+    "roro7401": ("RORO7401.WHX", None, True, None),
+    "roro7401_no_files": ("RORO7401.WHX", None, False, None),
+    "ksas8101_vbose_a": ("KSAS8101.WHX", "A", True, None),
+    "ksas8101_harvs_a": ("KSAS8101.WHX", None, True, "A"),
 }
 
 
 @cache
 def simulated(case: str):
     """The runs of the experiment of a case, in one process."""
-    filex, vbose, measured = SETUPS[case]
+    filex, vbose, measured, harvs = SETUPS[case]
     observed = daily = None
     if measured:
         observed = read_observed(INPUTS / (filex[:-1] + "A"))
@@ -58,10 +59,12 @@ def simulated(case: str):
     runs = []
     for treatment in range(1, RUNS[filex] + 1):
         kw = inputs(filex, treatment)
+        experiment = kw["experiment"]
+        controls = experiment.simulation_control(experiment.treatment(treatment).sm)
         if vbose:
-            experiment = kw["experiment"]
-            controls = experiment.simulation_control(experiment.treatment(treatment).sm)
             controls.outputs.vbose = vbose
+        if harvs:
+            controls.management.harvs = harvs
         runs.extend(session.run(**kw, model="CSCRP048", observed=observed, observed_daily=daily))
     return runs
 
@@ -144,6 +147,22 @@ def test_a_missing_filea_is_told_with_the_file_of_the_run(reference):
             assert run.evaluate[code] in (-99, -99.0), code
     # With the FileA it is the day that the file gives, or -99.
     assert {run.evaluate["DRAPM"] for run in simulated("roro7401")} == {-99}
+
+
+def test_an_automatic_harvest_without_a_date_is_at_maturity(reference):
+    """CRP_SeasInit:2143-2158 writes the first of its two lines, after the method it changed."""
+    expected = read_messages(reference / "ksas8101_harvs_a" / "WARNING.OUT")
+    stock = simulated("ksas8101_vbose_a")
+    for number, run in enumerate(simulated("ksas8101_harvs_a"), 1):
+        mine = [text(m) for m in warnings(run) if m.errkey == "CSCRP"]
+        theirs = [text(m) for m in expected if m.run == number and m.errkey == "CSCRP"]
+        assert mine == theirs
+        assert mine[:2] == [
+            ["Photosynthesis method C not an option  Changed to R (RUE)"],
+            ["No harvest date set although plantingflag set to: A"],
+        ]
+        # The harvest is the one at maturity of the stock experiment
+        assert run.summary["HDAT"] == stock[number - 1].summary["HDAT"] == run.summary["MDAT"]
 
 
 def test_the_time_course_completes_the_filea_with_all_the_files():

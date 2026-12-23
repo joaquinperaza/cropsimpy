@@ -4146,7 +4146,7 @@ What the runs show of DSSAT-CSM, which cropsimpy reproduces:
 
 ### Warnings about the measurements (`cscrp_messages/`, `tests/test_cscrp_messages.py`)
 
-The `WARNING.OUT` of three mode-A runs of CSCRP wheat (DSSAT-CSM v4.8.6.4, as above), one
+The `WARNING.OUT` of four mode-A runs of CSCRP wheat (DSSAT-CSM v4.8.6.4, as above), one
 archive each. Every warning of every run is compared: its routine, its day, its place among
 the others and its lines (but for the path of the weather file).
 
@@ -4155,6 +4155,22 @@ the others and its lines (but for the path of the weather file).
 | `roro7401.zip` | The stock `RORO7401.WHX`, which has no FileT | `Could not find T-file: RORO7401.WHT` on the day of the harvest (`CRP_Output.for:825-828`), and the warning of `CRP_SeasInit` after those of the weather of the first day |
 | `roro7401_no_files.zip` | The same without `RORO7401.WHA` beside the FileX (with `Evaluate.OUT`) | `Could not find A-file: RORO7401.WHA`, with `DSSAT48.INH` as the experiment file (`CRP_Output.for:682-687`). `CRP_Output` then sets no measured day of the secondary stages (`SSDAPM`): `DRAPM` of `Evaluate.OUT` is the zero that the process starts with |
 | `ksas8101_vbose_a.zip` | The stock `KSAS8101.WHX` with VBOSE = A | The FileT completes the FileA (`Time-course data used for TNUMAMM`) and is compared with it (`Pc difference between final,time-course yields =`), `CRP_Output.for:1028-1158` |
+| `ksas8101_harvs_a.zip` | The stock `KSAS8101.WHX` with HARVS = A | `No harvest date set although plantingflag set to: A` after the warning about the photosynthesis method (`CRP_SeasInit.for:2124-2158`, which writes the first of its two lines and harvests at maturity) |
+
+### The cultivar that CROPSIM reads (`cscrp_cultivar/`, `tests/test_cscrp_cultivar.py`)
+
+`Summary.OUT` and `Evaluate.OUT` of `dscsm048 CSCRP048 A KSAS8101.WHX` (DSSAT-CSM v4.8.6.4)
+with the `WHCRP048.CUL` of each folder beside the FileX, and nothing else changed. Every value
+of both files is compared as DSSAT writes it, for the six treatments.
+
+| Folder | The cultivar file | What it shows |
+| --- | --- | --- |
+| `decimals/` | The stock file with more digits in every coefficient below 100 (71.0 is 71.05, 0.25 is 0.295, 3.20 is 3.245), in the six columns of each | `OPTEMPXY2K.for:279-286` writes the twenty coefficients to `DSSAT48.INH` with the decimals of their position (`10F6.1, F6.2, 3F6.1, F6.1, 3F6.2, 2F6.1`) and `CRP_SeasInit` reads that file: P2 is 71.1, VEFF 1.04, LAFV 0.29, SHWTS 3.24 |
+| `nocoeff/` | The stock file with -99 for LA1S, SHWTS, G#WTS and GWTS (and `warning.zip`, the `WARNING.OUT` of the run) | `XREADR` (`CSREADS.for`, with `STANDC` of `CSUTS.for`) takes the words of the line of `DSSAT48.INH`, not its columns. SHWTS is written `-99.00`, with no blank after the `0.00` of LAFR: `0.00-99.00` is no number, LAFR is -99 with two warnings of `CSUTS` (and then the 0.1 that `CRP_SeasInit` gives a missing LAFR), and every code after it gets the cell of the next one. `CRP_SeasInit.for:1774-1852` then sets the four coefficients and tells of each |
+
+The line of the cultivar in the `DSSAT48.INH` of each run is in the test. To regenerate, put
+the cultivar file of the folder beside the experiment files and run
+`dscsm048 CSCRP048 A KSAS8101.WHX`.
 ## The products that the evaluation rounds (`brpi0202_ixim_autoplant/`, `tests/test_evaluate_real_products.py`)
 
 `Summary.OUT` and `Evaluate.OUT` of `dscsm048 MZIXM048 A BRPI0202.MZX` (DSSAT-CSM v4.8.6.4,
