@@ -8,6 +8,10 @@ every day from its planting to its first integration, when the plant has no P to
 ``PlantPBal.OUT`` reports a loss to pests that the crop never had, and its balance does not
 close by that amount. That is a defect of DSSAT-CSM, reproduced here as it is.
 
+``P_Ceres`` sums the P of the roots senesced in a day over the layers and adds the sum to the
+total of the season (``SENESCE % CumResE(P)``), in single precision. ``SoilPoBal.OUT`` writes
+the difference of that total from a day to the next (``SENESP``): on a day without senescence
+it is exactly zero, and never a negative zero.
 
 DSSAT-CSM ran the treatments 7 and 8 of ``ITSA1415.SGX`` (CERES-Sorghum, with phosphorus) from
 a batch file, with pests on both (``ITSA1415.SGT``, ``DISES = Y``) and the daily tables of the
@@ -22,12 +26,13 @@ import pytest
 from conftest import DATA, arguments, as_written, read_summary
 from reference.phosphorus import check_balance
 
+from cropsimpy.core.fortran import f_fmt
 from cropsimpy.core.session import Session
 from cropsimpy.io.out import read_balance_report
 
 FOLDER = DATA / "itsa1415_pests_p_session"
 WEATHER = ("SMKO1401.WTH", "SMKO1501.WTH")
-OUTPUTS = {"PlantPBal.OUT", "Summary.OUT", "Pest.OUT"}
+OUTPUTS = {"PlantPBal.OUT", "SoilPoBal.OUT", "Summary.OUT", "Pest.OUT"}
 
 
 @cache
@@ -44,8 +49,8 @@ def runs():
 def folder(tmp_path_factory):
     """The reports of DSSAT-CSM, unpacked."""
     folder = tmp_path_factory.mktemp("pests_p_session")
-    packed = FOLDER / "PlantPBal.OUT.gz"
-    (folder / "PlantPBal.OUT").write_bytes(gzip.decompress(packed.read_bytes()))
+    for name in ("PlantPBal.OUT", "SoilPoBal.OUT"):
+        (folder / name).write_bytes(gzip.decompress((FOLDER / f"{name}.gz").read_bytes()))
     return folder
 
 
@@ -76,3 +81,20 @@ def test_a_crop_starts_with_the_pest_loss_of_p_of_the_crop_before(folder):
         assert line in expected, label
     assert "   Pest / disease damage          -   0.065   0.065   0.000   0.000   0.000" in season
     assert " Total P balance                      0.065" in season
+
+
+def test_the_senesced_p_of_a_day_is_written_as_dssat_writes_it(folder):
+    results = runs()
+    check_balance(folder, results, "SoilPoBal.OUT")
+    reports = read_balance_report(folder / "SoilPoBal.OUT")
+    days = 0
+    for report, result in zip(reports, results, strict=True):
+        rows = result.organic_p_balance["daily"]
+        assert len(rows) == len(report.rows) > 100
+        for expected, row in zip(report.rows, rows, strict=True):
+            # The field as SoilPoBal_C writes it (F8.3). A day without senescence leaves the
+            # total of the season as it was: 0.000, where a sum in double precision is off by
+            # some 1e-11 kg/ha on a few days of each run and is written -0.000.
+            assert f_fmt(row["SENESP"], 8, 3).strip() == expected["SENESP"], (report.run, row)
+            days += float(expected["SENESP"]) > 0.0
+    assert days > 10  # the roots of both crops senesce

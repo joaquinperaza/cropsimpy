@@ -23,7 +23,7 @@ from typing import Any
 
 from cropsimpy.core.control import Control
 from cropsimpy.core.dates import from_yrdoy, incyd, to_yrdoy, yr_doy
-from cropsimpy.core.fortran import NL, nint
+from cropsimpy.core.fortran import NL, nint, single
 from cropsimpy.core.messages import Message, MessageLog, collect, info, warning
 from cropsimpy.core.outputs import (
     EVERY_FROP,
@@ -1981,13 +1981,18 @@ class Land:
                 # WH_PHENOL writes the shared SNOW variable. When its SNOW
                 # switch is off, no pack survives to melt on the next day.
                 self.watbal.snow = plant.whaps.snow
-            if self.n_elems > 1 and plant.ceres is not None:
-                # P_Ceres adds the P of the roots senesced today to SENESCE % CumResE(P).
+            if self.n_elems > 1 and (plant.ceres is not None or plant.crgro is not None):
+                # P_Ceres adds the P of the roots senesced today (SenSoilP, their sum over the
+                # layers) to SENESCE % CumResE(P), and P_CGRO the P of the surface before it:
+                # sums of REAL, on which the day that adds nothing leaves the total as it was
+                # (SoilPoBal.OUT writes the difference from a day to the next).
+                roots = 0.0
                 for layer in range(1, self.soilprop.nlayr + 1):
-                    self.senesce_cumresp = self.senesce_cumresp + plant.senesce_p[layer]
-            elif self.n_elems > 1 and plant.crgro is not None:
-                # P_CGRO accounts for both surface and root senescence.
-                self.senesce_cumresp += sum(plant.senesce_p)
+                    roots = single(roots + plant.senesce_p[layer])
+                total = self.senesce_cumresp
+                if plant.crgro is not None:
+                    total = single(total + plant.senesce_p[0])
+                self.senesce_cumresp = single(total + roots)
             if plant.harvested:
                 # CSCERES_Interface sets the end of the season, YREND, which the harvest
                 # module shares: it then has nothing more to decide today.

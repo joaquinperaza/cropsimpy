@@ -4869,3 +4869,9 @@ the three inputs, `Summary.OUT` and, compressed, `PlantPBal.OUT` and `SoilPoBal.
   This is a defect of DSSAT-CSM, reproduced as it is; cropsimpy started every crop with zero
   (0.000 in both lines of the 16 treatments of the experiment with those pests: runs 8 and
   15).
+- **The senesced P of a day is a difference of sums in single precision.** `P_Ceres` sums the
+  P of the roots senesced today over the layers and adds the sum to `SENESCE % CumResE(P)`;
+  `P_CGRO` adds the P of the surface and then that of the roots. `SoilPoBal.OUT` writes the
+  total of today minus that of yesterday (`SENESP`, `F8.3`). cropsimpy added each layer to the
+  total in double precision: on a day without senescence the difference was some -1e-11 kg/ha
+  in place of zero, written `-0.000` (4 days of these two runs, 27 of the 16 treatments).
