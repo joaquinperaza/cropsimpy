@@ -1,9 +1,10 @@
 """Soil layers, canopy energy balance and CROPSIM utilities from CSCRP.for and CSUTS.for."""
 
-from math import log, sqrt
+from math import sqrt
 
 from cropsimpy.core.fortran import single as f
 from cropsimpy.core.precision import exp
+from cropsimpy.spam._optics import logf
 from cropsimpy.weather._real import vpslop_real as vpslop
 
 
@@ -127,7 +128,7 @@ def root_water(s):
             swcon2 = 45.0 if s.ll[l] > f(0.3) else f(120.0 - f(250.0 * s.ll[l]))
             rwup = f(
                 f(f(1.32e-3) * f(exp(min(f(swcon2 * f(s.sw[l] - s.ll[l])), 40.0))))
-                / f(f(7.01) - f(log(s.rlv[l])))
+                / f(f(7.01) - logf(s.rlv[l]))
             )
             wfewu = 1.0
             if s.rwupm > 0:

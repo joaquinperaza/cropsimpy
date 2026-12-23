@@ -1,7 +1,6 @@
 """Initial state, FileX inputs and coefficient precedence (CRP_RunInit and CRP_SeasInit)."""
 
 import re
-from math import log
 from types import SimpleNamespace
 
 from cropsimpy.core.dates import expand_year
@@ -10,6 +9,7 @@ from cropsimpy.core.fortran import single as f
 from cropsimpy.core.messages import warning
 from cropsimpy.crops.cscer.init import Inputs
 from cropsimpy.io.genotype import MISSING, array, scalar
+from cropsimpy.spam._optics import logf
 
 # DSSAT-CSM does not hand the cultivar file to CROPSIM. Its input module reads twenty
 # coefficients by their position in the line (IPVAR, format 810) and writes them to its
@@ -1097,7 +1097,7 @@ def coefficients(s, inputs):
         s.tkgf = 45.0
     s.lapotx[1] = s.la1s
     if s.laixx <= 0.0:
-        s.laixx = f(f(log(f(1.0 - s.parix))) / -s.kcan)
+        s.laixx = f(logf(f(1.0 - s.parix)) / -s.kcan)
     for l_index in range(1, 5 + 1):
         s.l = l_index
         if s.phintl[s.l] <= 0.0:

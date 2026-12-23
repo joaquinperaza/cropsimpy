@@ -3,14 +3,13 @@
 Fortran sources: Plant/CROPGRO/GROW.for, Plant/CROPGRO/SENES.for, Plant/CROPGRO/FREEZE.for.
 """
 
-from math import log
-
 from cropsimpy.core import overview
 from cropsimpy.core.dates import timdif
 from cropsimpy.core.fortran import f_fmt, i_fmt, single
 from cropsimpy.core.messages import warning
 from cropsimpy.core.phases import Phase
 from cropsimpy.crops.utils import tabex_real as tabex
+from cropsimpy.spam._optics import logf
 
 from .state import EMERG, State
 
@@ -843,7 +842,7 @@ def senes(s: State, phase: Phase | int) -> None:
             s.sldot = min(s.wtlf, s.sldot)
             c.ltsen = 0.0
             if s.par > 0.0:
-                c.lcmp = single(-single(1.0 / s.kcan) * single(log(single(c.icmp / s.par))))
+                c.lcmp = single(-single(1.0 / s.kcan) * logf(single(c.icmp / s.par)))
                 c.ltsen = single(single(s.dtx * single(s.xlai - c.lcmp)) / c.tcmp)
                 c.ltsen = max(0.0, c.ltsen)
             s.sldot = single(s.sldot + single(single(c.ltsen * 10000.0) / s.slaad))

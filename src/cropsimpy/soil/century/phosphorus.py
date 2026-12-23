@@ -4,11 +4,11 @@ Unlike N, phosphorus is shared between SOM2 and SOM3 in a single stable pool.
 Concentrations in the soil profile are mg/kg and the pools and fluxes are kg/ha.
 """
 
-from math import exp
 from typing import TYPE_CHECKING
 
 from cropsimpy.core.fortran import f_fmt, i_fmt, single
 from cropsimpy.core.messages import info, warning
+from cropsimpy.crops.crgro._power import exp_real
 from cropsimpy.soil.layers import lmatch
 
 if TYPE_CHECKING:
@@ -120,8 +120,8 @@ def sominit_p(c: "Century", kg2ppm: list[float]) -> None:
                 msg.append("Organic P read from soil file: " + f_fmt(organic, 6, 2) + " ppm")
             else:
                 a, b, x, width, rate = _ESTIMATE.get(kind, (520.0, 1.5, 7.0, 8.0, 0.135))
-                ph_factor = f(exp(f(-f(b) * f(f(f(ph - x) / width) ** 2))))
-                c_factor = f(1.0 - f(exp(f(-f(rate) * oc))))
+                ph_factor = exp_real(f(-f(b) * f(f(f(ph - x) / width) ** 2)))
+                c_factor = f(1.0 - exp_real(f(-f(rate) * oc)))
                 organic = f(f(a * ph_factor) * c_factor)
                 msg.extend(
                     [
