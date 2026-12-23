@@ -4210,3 +4210,56 @@ treatment is planted and `YRPLT` stays at -99. `RI_Opharv.for:356-369` asks for 
 only for the days to maturity: the days to the panicle initiation are `TIMDIF(-99, 9999999)`,
 3653232, and those to an anthesis date of zero are 99. DSSAT writes them in `Evaluate.OUT` and
 in the table of `OVERVIEW.OUT`, and cropsimpy does too.
+
+## Two-digit years of the automatic management (`two_digit_years/`, `tests/test_two_digit_years.py`)
+
+`Y4K_DOY` (`Utilities/DATES.for`) gives its century to a date that an experiment file writes
+with five digits. With a weather file whose dates have seven digits, `MAKEFILEW` keeps the first
+date of the file (`FirstWeatherDate`) and the date is placed in the hundred years that start on
+it; a date outside them stops DSSAT-CSM. Without one, the years up to 35 are of this century.
+In the 1,866 treatments of `dssat-csm-data` this moves a date in 119 treatments of 27 files, and
+only the window of the automatic planting (`PFRST`, `PLAST`) and the latest date of the automatic
+harvest (`HLAST`): placeholders that DSSAT-CSM reads only with `PLANT` or `HARVS` = A or F
+(`IPSIM`; CROPSIM reads them always). cropsimpy gives them that century
+(`cropsimpy.core.dates.weather_century`).
+
+Each case is a stock experiment with `PLANT = A` or `HARVS = A` as its only change, run with
+`dscsm048 A <FileX>` (DSSAT-CSM v4.8.6.4), in the layout of `crgro/`: a folder per experiment
+with the file that DSSAT-CSM ran and its `Summary.OUT`, the numeric reports in `reports.zip` and
+the reports that are text in `supplemental.zip`. Every value is compared at the precision that
+DSSAT prints, and `OVERVIEW.OUT`, `EnvSum.OUT`, `WARNING.OUT`, `INFO.OUT`, `MgmtEvent.OUT` and
+the balances as text.
+
+| Case | Experiment | What it shows |
+|---|---|---|
+| `planting_sb` | `GAGR0201.SBX` (6 treatments) | `PFRST` 82050 with weather from 1996001: a window of 2082. Never planted, the season ends on the reported harvest date |
+| `planting_sb` | `LQBR1905.SBX`, treatments 1 to 4 | The window (2018-001) closes without a planting: `YRPLT` = -99, and CROPGRO sets its harvest stage on that day, which `OPVIEW` writes to `OVERVIEW.OUT` (`YRDOY >= YRPLT`) and `OpMgmt` to `MgmtEvent.OUT` |
+| `planting_su` | `TRKO1601.SUX` (2) | `PFRST` 15001 with weather from 2016001: a window of 2115. The weather ends first: the harvest stage is an event and not a line of `OVERVIEW.OUT` (`YRPLT` is still 9999999) |
+| `planting_mz` | `GAGR0201.MZX` (6) | The same window with CERES-Maize: `Summary.OUT`, `Evaluate.OUT`, `EnvSum.OUT` and `OVERVIEW.OUT` |
+| `harvest_fx` | `GSDX2001.FXX` (1) | `HLAST` 02001 with weather from 2020001: harvested at maturity, before a latest date of 2102 |
+| `harvest_su` | `TRKO1501.SUX` (2) | `HLAST` 01001 is 2101. The first treatment is never harvested and `DEMAND` ends its run with an error code |
+| `stopped` | `LQBR1905.SBX`, treatment 5 | Starts after its window: `ERROR.OUT` of DSSAT-CSM ("Automatic planting date is defined prior to the start of simulation"), and a `ValueError` here |
+
+The first four treatments of `LQBR1905` are run from a copy of the file that has only those four
+lines in its section of treatments, because DSSAT-CSM stops at the fifth.
+
+### What the runs show of DSSAT-CSM
+
+- **A run that a module ends with an error code.** `DEMAND.for:257-263` has room for 300 cohorts
+  of flowers. On the day after the 300th from the first flower it warns ("Number of flower
+  cohorts exceeds maximum limit of  300") and calls `ErrorCode` (`Utilities/ERROR.for`), which
+  sets `CONTROL % ErrCode` to 100, the end of the season to that day, and warns "Run       1
+  will be terminated.". With an error code `SUMVALS` (`OPSUM.for:1326-1333`) stores -99 for every
+  value that a module sends at the end of the season, so `Summary.OUT` keeps only what `LAND`
+  gave it (the start of the simulation, the planting date and the last day); `EnvSum.OUT` has
+  -99 in every column; `OPVIEW` and `OPSTRESS` write "*** SIMULATION ABORTED, ERROR CODE 100
+  ***" and "See Warning.OUT file for additional information." in the place of their tables;
+  `Evaluate.OUT` has -99 for the simulated values; `OpMgmt` reports the yield that `OPSUM` has,
+  -99 kg/ha, and ten times its by-product, -990 kg/ha; and `LAND` ends with "Simulation ended
+  with error code 100" in `WARNING.OUT` and `INFO.OUT`.
+- **`EnvSum.OUT` after a first run without a crop.** `OPSUM` writes the line of a first run that
+  was never planted, or that ended with an error code, in the line of the header of the file.
+  The file is compared as text.
+
+`scripts` of the review: the scan of the dates is `y4k_scan.py`, the references are those of
+`gen_y4k_refs.py`, and `gen_two_digit_tests.py` builds this folder from them.
