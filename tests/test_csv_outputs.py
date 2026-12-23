@@ -22,6 +22,7 @@ from conftest import DATA, INPUTS, arguments
 from test_runs import genotype
 
 from cropsimpy.core.outputs import (
+    CSV_CROP_FILES,
     CSV_SOURCES,
     OUTPUT_FILES,
     default_outputs,
@@ -29,14 +30,17 @@ from cropsimpy.core.outputs import (
     selected,
 )
 from cropsimpy.core.phases import Phase
-from cropsimpy.core.session import simulate_treatments
+from cropsimpy.core.session import simulate_sequence, simulate_treatments
 from cropsimpy.core.simulation import Land, SimulationResult, simulate
+from cropsimpy.crops.genotype import Ecotype
 from cropsimpy.io.csvout import CSV_FILES, g0, write_csv
+from cropsimpy.io.observed import read_observed, read_observed_text
 from cropsimpy.management.experiment import Experiment
 from cropsimpy.soil.soil import Soil
 from cropsimpy.weather.weather import Weather
 
 KSAS = ("KSAS8101.WTH", "KSAS8201.WTH")
+SITE = DATA.parents[1] / "website" / "data"
 
 
 @dataclass(frozen=True)
@@ -389,6 +393,115 @@ def test_output_lst_lists_the_files_of_dssat(case):
     # comma-separated files and Version.OUT instead of the text files, but CSCER's.
     expected = (DATA / case.folder / "OUTPUT.LST").read_text(encoding="latin-1")
     assert result(case).output_list == expected
+
+
+def maize_of_its_model(cultivar, model):
+    """The genotype of a maize of IXIM (with the ecotype file that DSSAT-CSM can read:
+    ``tests/test_mzixm.py``) or of CERES-Maize."""
+    if model[:5] != "MZIXM":
+        return genotype("MZCER048", cultivar.ingeno)
+    entry, _, species = genotype("MZIXM048", cultivar.ingeno)
+    return entry, Ecotype.from_eco(INPUTS / "mzixm_corrected" / "MZIXM048.ECO", entry.eco), species
+
+
+@cache
+def models(folder: str) -> list[SimulationResult]:
+    """A session whose runs have more than one crop model, with every comma-separated file."""
+    outputs = default_outputs() | set(CSV_FILES)
+    if folder.startswith("ufga8201_csv_"):  # Two treatments, of IXIM and of CERES-Maize, mode A
+        return simulate_treatments(
+            Experiment.from_filex(DATA / folder / "UFGA8201.MZX"),
+            weather=Weather.from_wth(INPUTS / "UFGA8201.WTH"),
+            soil=Soil.from_sol(INPUTS / "MZ.SOL", "IBMZ910014"),
+            genotypes=maize_of_its_model,
+            outputs=outputs,
+            observed=read_observed_text(INPUTS / "UFGA8201.MZA"),
+            observed_daily=read_observed(INPUTS / "UFGA8201.MZT"),
+        )
+    if folder == "ebpl8501_csv_session_a":  # Two treatments of maize and two fallows, mode A
+        return simulate_treatments(
+            Experiment.from_filex(DATA / folder / "EBPL8501.MZX"),
+            weather=Weather.from_wth(INPUTS / "EBCH8401.WTH", INPUTS / "EBCH8501.WTH"),
+            soil=Soil.from_sol(INPUTS / "MZ.SOL", "EBMZ850001"),
+            genotypes={"MZ": genotype("MZCER048", "IB0070")},
+            outputs=outputs,
+        )
+    # Soybean or maize and then wheat, mode Q (the rotations of tests/test_rainfed_sequence.py)
+    experiment = Experiment.from_filex(DATA / folder / f"{folder[:8].upper()}.SQX")
+    weather = Weather.from_wth(SITE / "UYLE8001.WTH", SITE / "UYLE8101.WTH")
+    weather.tav, weather.amp = 16.4, 12.5
+    first = experiment.cultivar(1)
+    return simulate_sequence(
+        experiment,
+        weather=weather,
+        soil=Soil.from_sol(SITE / "UY.SOL", "WI_PHUY047"),
+        genotypes={
+            first.cr: genotype({"SB": "SBGRO048", "MZ": "MZCER048"}[first.cr], first.ingeno),
+            "WH": genotype("WHCER048", "IB0488"),
+        },
+        outputs=outputs,
+    )
+
+
+def listed(output_list: str) -> set[str]:
+    """The files of an ``OUTPUT.LST``."""
+    return {line.split()[0] for line in output_list.splitlines()[3:] if line.strip()}
+
+
+@pytest.mark.parametrize(
+    "folder,before,gone",
+    [
+        # Maize and then a fallow (CROPGRO, which has no line of the files of the crop)
+        ("ebpl8501_csv_session_a", 2, {"plantgro.csv", "plantn.csv"}),
+        # Soybean and then wheat (CSCER, which has no plantc.csv)
+        ("uyle8001_csv_sequence", 1, {"plantc.csv"}),
+        # Maize and then wheat: the plantgro.csv and the plantn.csv of the session are CSCER's
+        ("uyle8002_csv_sequence", 1, set()),
+    ],
+)
+def test_output_lst_has_the_files_of_the_crop_model_of_the_last_run(folder, before, gone):
+    # CsvOutputs writes the files of the crop when the session ends, from the lists of the crop
+    # model of its last run: OUTPUT.LST, which OPNAMES writes after it, has not those that
+    # the runs of another crop model would have left had the session ended with them.
+    runs = models(folder)
+    expected = (DATA / folder / "OUTPUT.LST").read_text(encoding="latin-1")
+    assert runs[-1].output_list == expected
+    assert gone <= listed(runs[before - 1].output_list)
+    assert not gone & listed(expected)
+    # ... and write_csv gives the files of the list (OUTPUT.CDE, the file of the names that
+    # OPNAMES looks for, has not EnvSum.csv, somlitc.csv and somlitn.csv)
+    for name in set(CSV_FILES) - {"EnvSum.csv", "somlitc.csv", "somlitn.csv"}:
+        assert (write_csv(runs, name) is not None) == (name in listed(expected)), name
+
+
+@pytest.mark.parametrize(
+    "folder,written",
+    [
+        ("ufga8201_csv_ixim_then_maize", {"evaluate.csv", "plantgro.csv", "plantn.csv"}),
+        ("ufga8201_csv_maize_then_ixim", set()),
+    ],
+)
+def test_ixim_adds_its_lines_to_the_lists_of_ceres_maize(folder, written):
+    # IXIM runs in MZ_CERES: MZ_OPGROW and MZ_OPNIT keep its lines with those of CERES-Maize,
+    # and OPSUM its evaluation. CsvOutputs writes them when the session ends with CERES-Maize,
+    # and has no lists for IXIM: a session that ends with it has no file of the crop.
+    runs = models(folder)
+    assert [run.summary.site["MODEL"][:5] for run in runs] == (
+        ["MZIXM", "MZCER"] if written else ["MZCER", "MZIXM"]
+    )
+    assert runs[-1].output_list == (DATA / folder / "OUTPUT.LST").read_text(encoding="latin-1")
+    assert {name for name in CSV_CROP_FILES if write_csv(runs, name) is not None} == written
+    for name in sorted(written):  # every line and every digit of both runs
+        expected = text(DATA / folder / name)
+        assert {line.split(",")[0] for line in expected.splitlines()[1:]} == {"1", "2"}
+        assert write_csv(runs, name) == expected, name
+
+
+def test_the_files_of_the_crop_come_back_with_their_crop_model():
+    # Maize, a fallow and maize again: the list of CERES-Maize keeps the lines of both
+    maize, fallow = result(CASES[2]), result(CASES[4])
+    lines = write_csv(maize, "plantgro.csv").count("\n") - 1
+    assert write_csv([maize, fallow, maize], "plantgro.csv").count("\n") - 1 == 2 * lines
 
 
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case.folder)

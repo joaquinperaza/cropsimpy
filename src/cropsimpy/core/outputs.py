@@ -704,32 +704,117 @@ def _csv(land: Any) -> bool:
     return land.switches.fmopt == "C"
 
 
-def _csv_plantgro_written(land: Any) -> bool:
-    if land.model in ("MZIXM", "WHAPS", "CSCRP"):
-        return False
-    # CER_Output (CsvOut) and MZ_OPGROW (CsvOut_mzcer); CROPGRO writes none for a fallow.
-    if land.model == "CSCER":
-        return _csv(land) and _cscer_daily_written(land)
-    return _csv(land) and not land.fallow and land.switches.idetg != "N"
+# The comma-separated files of the crop. The routine that writes a text file of the crop adds
+# the lines of its run to a list of its own (csvoutput.f90), and CsvOutputs writes, when the
+# session ends, the lists of the crop model of its last run: those that have a line. IXIM runs
+# in MZ_CERES, so its lines go with those of CERES-Maize (MZ_OPGROW, MZ_OPNIT), as those of
+# CERES-Sorghum do, and OPSUM keeps the evaluation of every model that does not write its
+# own. CsvOutputs has no lists for IXIM, CSCRP and NWheat, and of CERES-Rice only its
+# plantgro.csv (the calls for its plantn.csv and its evaluate.csv are commented out). So a run
+# of IXIM writes no file of the crop, and a session of IXIM and then CERES-Maize has the
+# lines of both in its plantgro.csv, and the evaluation of both in its evaluate.csv.
+CSV_CROP_FILES = (
+    "plantgro.csv",
+    "plantn.csv",
+    "plantc.csv",
+    "plantgr2.csv",
+    "plantgrf.csv",
+    "evaluate.csv",
+)
+# The list that the routines of a crop model add their lines to: file -> crop model -> list
+# (evaluate.csv: `csv_evaluation_list`)
+CSV_LIST_OF_MODEL: dict[str, dict[str, str]] = {
+    "plantgro.csv": {
+        "CRGRO": "CRGRO",
+        "CSCER": "CSCER",
+        "MZCER": "MZCER",
+        "SGCER": "MZCER",
+        "MZIXM": "MZCER",
+        "RICER": "RICER",
+    },
+    "plantn.csv": {
+        "CRGRO": "CRGRO",
+        "CSCER": "CSCER",
+        "MZCER": "MZCER",
+        "SGCER": "MZCER",
+        "MZIXM": "MZCER",
+    },
+    "plantc.csv": {"CRGRO": "CRGRO"},
+    "plantgr2.csv": {"CSCER": "CSCER"},
+    "plantgrf.csv": {"CSCER": "CSCER"},
+}
+# The lists that CsvOutputs writes for the crop model of the last run of the session:
+# crop model -> file -> list
+CSV_CROP_LISTS: dict[str, dict[str, str]] = {
+    "CRGRO": {
+        "plantgro.csv": "CRGRO",
+        "plantn.csv": "CRGRO",
+        "plantc.csv": "CRGRO",
+        "evaluate.csv": "OPSUM",
+    },
+    "CSCER": {
+        "plantgro.csv": "CSCER",
+        "plantn.csv": "CSCER",
+        "plantgr2.csv": "CSCER",
+        "plantgrf.csv": "CSCER",
+        "evaluate.csv": "CSCER",
+    },
+    "MZCER": {"plantgro.csv": "MZCER", "plantn.csv": "MZCER", "evaluate.csv": "OPSUM"},
+    "SGCER": {"plantgro.csv": "MZCER", "plantn.csv": "MZCER", "evaluate.csv": "OPSUM"},
+    "RICER": {"plantgro.csv": "RICER"},
+}
 
 
-def _csv_plantn_written(land: Any) -> bool:
-    # CsvOutputs writes the plantgro.csv of CERES-Rice and no other file of the crop: the
-    # calls for its plantn.csv and its evaluate.csv are commented out
-    if land.model in ("MZIXM", "WHAPS", "CSCRP", "RICER"):
-        return False
-    # CER_Output (CsvOutPlNCsCer) with the N balance; MZ_OPNIT (CsvOutPlNMzCer); OPGROW of
-    # CROPGRO (CsvOutPlNCrGro), with its plantgro.csv.
-    s = land.switches
-    if land.model == "CSCER":
-        return _csv(land) and _cscer_daily_written(land) and land.iswnit == "Y"
-    if land.crop_code in CRGRO_CROPS:
-        return _csv(land) and not land.fallow and s.idetg != "N"
-    return _csv(land) and not land.fallow and s.idetg != "N" and s.idetn != "N"
+def csv_evaluation_list(model: str) -> str | None:
+    """Return the list that keeps the evaluation of a crop model for ``evaluate.csv``.
+
+    CSCER has its own (``CER_Output``), OPSUM that of the models whose ``Evaluate.OUT`` it
+    writes; the other models that write theirs (CSCRP) have none.
+    """
+    if model == "CSCER":
+        return "CSCER"
+    return None if model in _OWN_EVALUATE else "OPSUM"
 
 
-def _csv_plantc_written(land: Any) -> bool:  # OPGROW of CROPGRO (CsvOutPlCCrGro)
-    return _csv(land) and land.crop_code in CRGRO_CROPS and _plantgro_written(land)
+def csv_crop_list(land: Any, name: str) -> str | None:
+    """Return the list that the run of ``land`` adds its lines of a file of the crop to.
+
+    ``name`` is one of `CSV_CROP_FILES`. ``None``: the run adds no line (its output switches,
+    or a crop model whose routines have no such file).
+    """
+    if not _csv(land):
+        return None
+    model, s = land.model, land.switches
+    if name == "evaluate.csv":
+        # CER_Output (CsvOutEvalCsCer); OPSUM (CsvOutEvOpsum) for the other models
+        written = cscer_evaluate_written(land) if model == "CSCER" else s.ideto in ("Y", "E")
+        return csv_evaluation_list(model) if written else None
+    fed = CSV_LIST_OF_MODEL[name].get(model)
+    if fed is None:
+        return None
+    if model == "CSCER":
+        # CER_Output: CsvOut, CsvOutPlGr2, CsvOutPlGrf, and CsvOutPlNCsCer with the N balance
+        written = _cscer_daily_written(land) and (name != "plantn.csv" or land.iswnit == "Y")
+    elif name == "plantc.csv":  # OPGROW of CROPGRO (CsvOutPlCCrGro)
+        written = land.crop_code in CRGRO_CROPS and _plantgro_written(land)
+    elif name == "plantn.csv" and land.crop_code not in CRGRO_CROPS:  # MZ_OPNIT (CsvOutPlNMzCer)
+        written = not land.fallow and s.idetg != "N" and s.idetn != "N"
+    else:
+        # MZ_OPGROW (CsvOut_mzcer), RI_OPGROW (CsvOut_RICER), and OPGROW of CROPGRO (CsvOut and,
+        # with its plantgro.csv, CsvOutPlNCrGro), which writes none for a fallow
+        written = not land.fallow and s.idetg != "N"
+    return fed if written else None
+
+
+def _csv_crop_rule(name: str) -> Callable[[Any], bool]:
+    """The rule of a file of the crop: the run adds lines to a list that CsvOutputs writes for
+    its crop model (the file of a session that ends with this run: `csv_crop_files`)."""
+
+    def written(land: Any) -> bool:
+        fed = csv_crop_list(land, name)
+        return fed is not None and CSV_CROP_LISTS.get(land.model, {}).get(name) == fed
+
+    return written
 
 
 def _etphot_written(land: Any) -> bool:
@@ -739,19 +824,6 @@ def _etphot_written(land: Any) -> bool:
         and land.switches.idetc == "Y"
         and getattr(land, "etphot", None) is not None
     )
-
-
-def _csv_cscer_daily_written(land: Any) -> bool:  # CsvOutPlGr2, CsvOutPlGrf
-    return land.model == "CSCER" and _csv(land) and _cscer_daily_written(land)
-
-
-def _csv_evaluate_written(land: Any) -> bool:
-    if land.model in ("MZIXM", "WHAPS", "CSCRP", "RICER"):
-        return False
-    # CER_Output (CsvOutEvalCsCer); OPSUM (CsvOutEvOpsum) for the other models.
-    if land.model == "CSCER":
-        return _csv(land) and cscer_evaluate_written(land)
-    return _csv(land) and land.switches.ideto in ("Y", "E")
 
 
 def _csv_env_summary_written(land: Any) -> bool:  # OPSUM (CsvOutEnvSum)
@@ -790,11 +862,11 @@ def _text_rule(
 
 
 for _name, _attribute, _rule in (
-    ("plantgro.csv", "daily", _csv_plantgro_written),
-    ("plantn.csv", "plant_n", _csv_plantn_written),
-    ("plantgr2.csv", "plant_gr2", _csv_cscer_daily_written),
-    ("plantgrf.csv", "plant_grf", _csv_cscer_daily_written),
-    ("evaluate.csv", "evaluate", _csv_evaluate_written),
+    ("plantgro.csv", "daily", _csv_crop_rule("plantgro.csv")),
+    ("plantn.csv", "plant_n", _csv_crop_rule("plantn.csv")),
+    ("plantgr2.csv", "plant_gr2", _csv_crop_rule("plantgr2.csv")),
+    ("plantgrf.csv", "plant_grf", _csv_crop_rule("plantgrf.csv")),
+    ("evaluate.csv", "evaluate", _csv_crop_rule("evaluate.csv")),
     ("soilwat.csv", "soil_water", _csv_rule(_soilwat_written)),
     ("soiltemp.csv", "soil_temperature", _csv_rule(_soiltemp_written)),
     ("et.csv", "et", _csv_rule(_et_written)),
@@ -812,7 +884,7 @@ for _name, _attribute, _rule in (
     ("plantp.csv", "plant_p", _csv_rule(_plantp_written)),
     ("soilpi.csv", "soil_p", _csv_rule(_soilpi_written)),
     # OPGROW of CROPGRO (CsvOutPlCCrGro) and OPETPHOT (CsvOutETPhot)
-    ("plantc.csv", "plant_c", _csv_plantc_written),
+    ("plantc.csv", "plant_c", _csv_crop_rule("plantc.csv")),
     ("etphot.csv", "etphot", lambda land: _csv(land) and _etphot_written(land)),
     # OPSUM writes the version and the date of the run there instead of Summary.OUT's header.
     ("Version.OUT", "summary", _csv_rule(_summary_written)),
@@ -905,4 +977,25 @@ def dssat_outputs(land: Any) -> frozenset[str]:
         name
         for name, file in OUTPUT_FILES.items()
         if file.written is not None and file.written(land)
+    )
+
+
+def csv_crop_files(land: Any, lists: set[tuple[str, str]]) -> frozenset[str]:
+    """Return the comma-separated files of the crop of a session that ends with a run.
+
+    ``land`` is the `cropsimpy.core.simulation.Land` of that run and ``lists`` the lists that
+    got a line in the runs of the session before it (file, list: `csv_crop_list`), to which
+    those of this run are added. DSSAT-CSM writes these files when the session ends, from the
+    lists of the crop model of the last run (`CSV_CROP_LISTS`): a session of maize that ends
+    with a fallow (CROPGRO) has an ``evaluate.csv``, with the lines of the maize, and no
+    ``plantgro.csv``; one of wheat and then soybean has the ``plantgro.csv`` of the soybean
+    and no ``plantgr2.csv``; one of IXIM and then CERES-Maize has the lines of both in its
+    ``plantgro.csv``, and ends with IXIM it has no file of the crop.
+    """
+    for name in CSV_CROP_FILES:
+        fed = csv_crop_list(land, name)
+        if fed is not None:
+            lists.add((name, fed))
+    return frozenset(
+        name for name, fed in CSV_CROP_LISTS.get(land.model, {}).items() if (name, fed) in lists
     )

@@ -3576,6 +3576,9 @@ experiment.to_filex("ksas8101_csv_trt3/KSAS8101.WHX")
 ```bash
 dscsm048 CSCER048 C KSAS8101.WHX 3
 dscsm048 CSCER048 A KSAS8101.WHX   # ksas8101_csv_session_a: every level of simulation controls
+dscsm048 MZCER048 A EBPL8501.MZX   # ebpl8501_csv_session_a
+dscsm048 Q BATCH.v48               # uyle8001_csv_sequence, uyle8002_csv_sequence: both components
+dscsm048 A UFGA8201.MZX            # ufga8201_csv_ixim_then_maize, ..._maize_then_ixim: no model
 ```
 
 | Folder | Made from | What it exercises | Files kept |
@@ -3591,6 +3594,9 @@ dscsm048 CSCER048 A KSAS8101.WHX   # ksas8101_csv_session_a: every level of simu
 | `ufga8201_csv_fropt3_trt4/` | `ufga8201_trt4`, `VBOSE = Y`, `FROPT = 3`, `CAOUT = Y` | The daily files every three days, with the means of `OPSPAM` | `et`, `mulch`, `n2o`, `soilwat`, `plantgro`, `soilorg`, `summary` |
 | `ksas8101_csv_session_a/` | `inputs/KSAS8101.WHX`, mode `A` | Six runs in one file | `summary`, `evaluate`, `mulch` |
 | `ksas8101_century_csv_trt3/` | `inputs/KSAS8101.WHX` with `MESOM = P`, `VBOSE = D` and the output switches on, treatment 3 | The pools of CENTURY (`somlitc.csv`, `somlitn.csv`) and its `soilorg.csv` | `somlitc`, `somlitn`, `soilorg` |
+| `ebpl8501_csv_session_a/` | `inputs/EBPL8501.MZX`, mode `A` | Two runs of maize and then two fallows (CROPGRO): the files of the crop of a session, by the crop model of its last run | none (`OUTPUT.LST`) |
+| `uyle8001_csv_sequence/`, `uyle8002_csv_sequence/` | `uyle80_sequence/UYLE8001.SQX` and `UYLE8002.SQX`, mode `Q` | Soybean, or maize, and then wheat (CSCER): the same in a rotation | none (`OUTPUT.LST`) |
+| `ufga8201_csv_ixim_then_maize/`, `ufga8201_csv_maize_then_ixim/` | `inputs/UFGA8201.MZX`, treatments 1 and 2, each with a level of simulation controls that names its model (`MZIXM048` with `inputs/mzixm_corrected/MZIXM048.ECO`, and `MZCER048`), mode `A` | The lines of IXIM in the files of CERES-Maize, and no file of the crop when the session ends with IXIM | `evaluate`, `plantgro`, `plantn` of the first (`OUTPUT.LST` of both) |
 
 Each folder keeps the experiment file, `OUTPUT.LST` and the files of the last column (the daily
 ones compressed, `.csv.gz`).
@@ -3621,6 +3627,20 @@ it is the same text. `OUTPUT.LST` of each run, and the rules of `cropsimpy.core.
   model of the last run: a session that ends with a fallow writes no `plantgro.csv`, and the
   lines of the maize before it are lost. The header of `evaluate.csv` of `OPSUM` has the headings
   of the last run and is padded to 700 characters.
+- The routine that writes a text file of the crop adds the lines of its run to a list of its own,
+  and `CsvOutputs` writes the lists of the crop model of the last run (`CSV_LIST_OF_MODEL` and
+  `CSV_CROP_LISTS` of `cropsimpy.core.outputs`). IXIM runs in `MZ_CERES`: `MZ_OPGROW` and
+  `MZ_OPNIT`, which CERES-Sorghum calls too, keep its lines with those of CERES-Maize, and
+  `OPSUM` keeps the evaluation of every model that does not write its own. So a session of IXIM
+  and then CERES-Maize has the lines of both in `plantgro.csv`, `plantn.csv` and `evaluate.csv`
+  (`ufga8201_csv_ixim_then_maize`, every line and every digit of them), also when the run of
+  CERES-Maize adds none (`GROUT = N`, `OVVEW = N`); `CsvOutputs` has no lists for IXIM, CSCRP and
+  NWheat, and only the `plantgro.csv` of CERES-Rice, so a session that ends with IXIM writes no
+  file of the crop (`ufga8201_csv_maize_then_ixim`). `OUTPUT.LST`, which `OPNAMES` writes after
+  them, lists the files of the crop that the session wrote: not the `plantgro.csv` that the
+  maize of `ebpl8501_csv_session_a` would have left had the session ended with it, nor the
+  `plantc.csv` of the soybean of `uyle8001_csv_sequence`. In a rotation (mode `Q`) the output
+  switches are those of its first component.
 - `G0` writes nine significant digits, the trailing zeros kept, an exponent below 0.1 and from
   10^9 (`0.600464344E-1`); the integers that the routines round (`NINT`) and the texts as they
   are, with their blanks (`TNAM` in 25 characters, the coordinates right-justified in 15, the

@@ -715,6 +715,9 @@ class Land:
         self.residue_note = getattr(previous, "residue_note", False)
         # The output files written so far in the session (OUTPUT.LST lists those that exist)
         self.files_written: set[str] = set(getattr(previous, "files_written", ()))
+        # ... and the lists of the comma-separated files of the crop that have a line
+        # (`cropsimpy.core.outputs.csv_crop_files`)
+        self.csv_crop_lists: set[tuple[str, str]] = set(getattr(previous, "csv_crop_lists", ()))
         # Whether a run before left OVERVIEW.OUT open (`cropsimpy.core.reports`)
         self.overview_open: bool = getattr(previous, "overview_open", False)
         # The pest codes that PEST keeps from the last pest file read in the session (PID)

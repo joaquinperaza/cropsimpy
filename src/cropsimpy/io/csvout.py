@@ -28,8 +28,12 @@ DSSAT keeps the lines of every run of a session in memory and writes the files w
 session ends. Their headers name the columns of the soil layers by the largest number of
 layers among the runs, and the files of the crop (``plantgro.csv``, ``plantn.csv``,
 ``evaluate.csv``) are those of the crop model of the last run: a session that ends with a
-fallow (a model, CROPGRO, that writes no ``plantgro.csv``) writes no ``plantgro.csv``. Files
-with no line are not written.
+fallow (a model, CROPGRO, that writes no ``plantgro.csv``) writes no ``plantgro.csv``. Their
+lines are those of the runs whose routines share the list of that model
+(`cropsimpy.core.outputs.CSV_LIST_OF_MODEL`): IXIM runs in the routines of CERES-Maize, so a
+session of IXIM and then CERES-Maize has the lines of both in its ``plantgro.csv``, and one
+that ends with IXIM, for which DSSAT has no list, no file of the crop. Files with no line are
+not written.
 
 Fortran source: ``Utilities/CsvOuts/csvoutput.f90`` (the lines), ``Utilities/CsvOuts/
 csvlinklist.f90`` (the headers and the files, ``CsvOutputs`` of ``csvoutput.f90``), and the
@@ -50,6 +54,12 @@ from pathlib import Path
 from typing import Any
 
 from cropsimpy.core.fortran import f_fmt, nint, single
+from cropsimpy.core.outputs import (
+    CSV_CROP_FILES,
+    CSV_CROP_LISTS,
+    CSV_LIST_OF_MODEL,
+    csv_evaluation_list,
+)
 from cropsimpy.crops.cscer.output import csopline
 
 # The comma-separated files that DSSAT-CSM writes for the modules that cropsimpy has
@@ -185,22 +195,9 @@ def write_csv(results: Any, name: str, path: str | PathLike[str] | None = None) 
                 f"the result holds no values of the comma-separated files: simulate it with "
                 f"outputs that include {name!r}"
             )
-    # These models do not call the plant and evaluation CSV writers.
-    if (
-        results
-        and _model(results[-1]) in ("CSCRP", "MZIXM", "WHAPS")
-        and name
-        in (
-            "plantgro.csv",
-            "plantn.csv",
-            "plantgr2.csv",
-            "plantgrf.csv",
-            "evaluate.csv",
-        )
-    ):
-        return None
-    # CsvOutputs writes the plantgro.csv of CERES-Rice only
-    if results and _model(results[-1]) == "RICER" and name in ("plantn.csv", "evaluate.csv"):
+    # CsvOutputs writes the files of the crop from the lists of the crop model of the last
+    # run: none for IXIM, CSCRP and NWheat, and only the plantgro.csv of CERES-Rice
+    if results and name in CSV_CROP_FILES and _list_written(results, name) is None:
         return None
     header, lines = _WRITERS[name](results)
     if not lines:
@@ -245,6 +242,20 @@ def _layer_codes(prefix: str, count: int) -> str:
 
 def _model(result: Any) -> str:
     return result.summary.site.get("MODEL", "")[:5]
+
+
+def _list_written(results: list, name: str) -> str | None:
+    """The list of a file of the crop that CsvOutputs writes for the last run, if any."""
+    return CSV_CROP_LISTS.get(_model(results[-1]), {}).get(name)
+
+
+def _in_list(results: list, name: str) -> list:
+    """The runs whose routines add their lines of a file of the crop to the list that
+    CsvOutputs writes: those of IXIM and CERES-Sorghum too, when it is CERES-Maize's."""
+    written = _list_written(results, name)
+    if name == "evaluate.csv":
+        return [r for r in results if csv_evaluation_list(_model(r)) == written]
+    return [r for r in results if CSV_LIST_OF_MODEL[name].get(_model(r)) == written]
 
 
 # ----------------------------------------------------------------------------------------------
@@ -450,9 +461,7 @@ def _plantgro(results: list) -> tuple[str, list[str]]:
     if model in ("MZCER", "SGCER"):
         nl = min(10, max(4, _max_layers(results)))
         header = _MZCER_PLANTGRO + _layer_codes("RL", nl)
-        for result in results:
-            if _model(result) not in ("MZCER", "SGCER"):
-                continue
+        for result in _in_list(results, "plantgro.csv"):  # MZ_OPGROW: IXIM too
             n_lyr = min(10, max(4, _run(result)["NLAYR"]))
             for record in result.daily:
                 fields = _ids(result) + _date(record) + [_i(record["DAP"])]
@@ -500,9 +509,7 @@ def _plantn(results: list) -> tuple[str, list[str]]:
     if model in ("MZCER", "SGCER"):
         header = _MZCER_PLANTN
         codes = header.split(",")[9:]
-        for result in results:
-            if _model(result) not in ("MZCER", "SGCER"):
-                continue
+        for result in _in_list(results, "plantn.csv"):  # MZ_OPNIT: IXIM too
             for record in result.plant_n:
                 fields = _ids(result) + _date(record) + [_i(record["DAP"])]
                 fields += [g0(record[code]) for code in codes]
@@ -602,9 +609,9 @@ def _evaluate(results: list) -> tuple[str, list[str]]:
     # OPSUM (CsvOutEvOpsum): CERES-Maize and CROPGRO (a fallow). The header names the values
     # of the last run that sent some (csvOLAP), padded to 700 characters.
     olap: list[str] = []
-    for result in results:
+    for result in _in_list(results, "evaluate.csv"):
         record = result.evaluate
-        if _model(result) == "CSCER" or not record:
+        if not record:
             continue
         if "OLAP" not in record:
             raise ValueError("simulate with outputs that include 'evaluate.csv'")

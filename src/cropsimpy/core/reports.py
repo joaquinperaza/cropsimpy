@@ -30,7 +30,7 @@ from cropsimpy.core import overview
 from cropsimpy.core.dates import to_yrdoy
 from cropsimpy.core.fortran import nint, single
 from cropsimpy.core.messages import current_log
-from cropsimpy.core.outputs import dssat_outputs
+from cropsimpy.core.outputs import CSV_CROP_FILES, csv_crop_files, dssat_outputs
 from cropsimpy.core.overview import CROPD, HeaderInputs, environment_text, input_soil
 from cropsimpy.crops.opview import OpView
 from cropsimpy.io.sol import description_field
@@ -437,6 +437,10 @@ class Reports:
                 written.discard(name)
         # OPNAMES lists the files that exist: those of the runs before of the session too.
         written |= self.land.files_written
+        # CsvOutputs writes the comma-separated files of the crop when the session ends, from
+        # the lists of the crop model of its last run: those of this run, were it the last.
+        written -= set(CSV_CROP_FILES)
+        written |= csv_crop_files(self.land, self.land.csv_crop_lists)
         self.land.files_written = set(written)
         return written
 
