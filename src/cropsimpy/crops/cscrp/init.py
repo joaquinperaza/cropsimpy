@@ -58,6 +58,18 @@ def cell_value(cell: str | None) -> float:
     return f(MISSING)
 
 
+def planting_cell(value: float, decimals: int) -> float:
+    """Return a number of the planting line of the temporary file as XREADR reads it.
+
+    OPTEMPXY2K writes each of them in five characters (F5.1 or F5.0). A number that does not
+    fit is written as asterisks, which XREADR returns as -99 with two warnings: a population
+    of 1000 plants/m2 or more is then no population, and CRP_Integrate fails the crop on the
+    day of planting.
+    """
+    text = f_fmt(f(value), 5, decimals)
+    return cell_value(text) if "*" in text else f(as_written(value, decimals))
+
+
 def init(inputs: Inputs, *, ppoe, plme, plph, sprl, photo, albedo):
     """Read the active crop's inputs in DSSAT48.INP order."""
     s = SimpleNamespace()
@@ -102,11 +114,11 @@ def init(inputs: Inputs, *, ppoe, plme, plph, sprl, photo, albedo):
     # The only assignment in CRP_Growth:1637 is commented out in DSSAT-CSM 4.8.6.4.
     s.lapotxchange = 0.0
     s.iplti = inputs.iplti
-    s.pltpopp = f(as_written(inputs.ppop, 1))
-    s.pltpope = f(as_written(ppoe, 1))
-    s.sdepth = f(as_written(inputs.pldp, 1))
+    s.pltpopp = planting_cell(inputs.ppop, 1)
+    s.pltpope = planting_cell(ppoe, 1)
+    s.sdepth = planting_cell(inputs.pldp, 1)
+    s.sdrate = planting_cell(inputs.plwt, 0)
     s.plph, s.plme, s.sprl = f(plph), plme, f(sprl)
-    s.sdrate = f(as_written(inputs.plwt, 0))
     s.plmage = f(inputs.page) if inputs.page > -98.0 else 0.0
     s.ihari = inputs.ihari
     s.hlast = 0

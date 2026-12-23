@@ -209,8 +209,13 @@ def integrate(s):
                 if f(s.lcoa[s.l] - s.lcoas[s.l]) > 0.0:
                     s.lcoas[s.l] = f(s.lcoas[s.l] + f(f(s.lcoa[s.l] - s.lcoas[s.l]) * s.hafr))
         s.lapd = max(0.0, f(f(s.pla - s.senla) - s.laphc))
-        s.lai = max(0.0, f(f(f(f(s.pla - s.senla) - s.laphc) * s.pltpop) * f(0.0001)))
-        s.laix = max(s.laix, s.lai)
+        # The compiled AMAX1 of these two statements gives its second argument when both are
+        # zero, as `max` gives its first: with a population of -99 (one that did not fit the
+        # temporary file, see `init.planting_cell`) the area index is a negative zero, and so
+        # is its maximum. The order of the arguments is what keeps the sign.
+        area = f(f(f(f(s.pla - s.senla) - s.laphc) * s.pltpop) * f(0.0001))
+        s.lai = max(area, 0.0)
+        s.laix = max(s.lai, s.laix)
         s.sla = -99.0
         if s.lfwt > f(1e-06):
             s.sla = f(f(f(s.pla - s.senla) - s.laphc) / f(s.lfwt * f(1.0 - s.lshfr)))
