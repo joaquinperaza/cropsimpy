@@ -1,5 +1,6 @@
 """Rice establishment and thermal time from Plant/CERES-Rice/RI_Phenol.for."""
 
+from cropsimpy.core import overview
 from cropsimpy.core.dates import incyd
 from cropsimpy.core.fortran import single as r
 from cropsimpy.core.messages import warning
@@ -203,4 +204,6 @@ def seedling(
     s.istage = 1
     s.sumdtt = r(s.sumdtt - s.p9)
     if s.p9 > 150.0 and s.presow:
-        warning("RIPHEN", ["Seed ran out of metabolite due to deep planting."])
+        message = "Seed ran out of metabolite due to deep planting."
+        warning("RIPHEN", [message])
+        overview.write(f"{message:<78}")  # WRITE (NOUTDO,'(A78)') MSG(1)
