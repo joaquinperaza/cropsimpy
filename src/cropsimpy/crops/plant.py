@@ -400,6 +400,10 @@ class Plant:
             return
         if planting is None or setup.cultivar is None:
             raise ValueError("a crop needs a planting level and a cultivar")
+        # IPEXP stops the run of any crop whose planting depth is not positive or is over
+        # 100 cm (its error 14), before the crop model reads it
+        if planting.pldp is None or not 0.0 < single(planting.pldp) <= 100.0:
+            raise ValueError("the planting depth must be positive and at most 100 cm")
         if self.model in ("CSCER", "CSCRP"):
             harvest = setup.harvest
             fertilizer = setup.fertilizer

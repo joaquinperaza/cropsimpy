@@ -40,7 +40,8 @@ Seed in the last layer of the profile, or below it
     profile of 60 cm, maize, sorghum and NWheat run out of reserves before they emerge and
     rice emerges. The roots of maize and of rice start at the seed and go on from there,
     below the profile; those of sorghum stop at its bottom, and those of NWheat are at the
-    seed on the day of sowing and at the bottom of the profile from the next day.
+    seed on the day of sowing and at the bottom of the profile from the next day. A planting
+    depth over 100 cm stops the input module, whatever the crop.
 
 A stand of a thousand plants per square metre or more
     The input module writes the planting line of the temporary file with five characters for
@@ -585,6 +586,35 @@ def test_rice_sown_below_the_profile_emerges():
     first = ["0.65", "0.65", "0.65", "0.65", "0.68", "0.70", "0.73"]
     assert [line["RDPD"] for line in printed[:7]] == first
     assert all(same(line["RDPD"], row["RDPD"], "RDPD") for line, row in zip(printed, mine))
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "maize_seed_below_the_profile",
+        "ixim_seed_below_the_profile",
+        "sorghum_seed_below_the_profile",
+        "rice_seed_below_the_profile",
+        "nwheat_seed_below_the_profile",
+        "cropsim_wheat_stand",
+        "cropsim_barley_stand",
+    ],
+)
+def test_a_planting_depth_over_100_cm_stops_the_run(case):
+    # IPEXP refuses it before any model reads it (its error 14); 100 cm is the last depth
+    # that it takes
+    def run(depth):
+        kw = inputs(case, 1)
+        planting = kw["experiment"].planting(kw["experiment"].treatment(1).mp)
+        planting.pldp = depth
+        return Session("A", outputs=["Summary.OUT"]).run(**kw)
+
+    with pytest.raises(ValueError, match="planting depth must be positive and at most 100 cm"):
+        run(100.1)
+    with pytest.raises(ValueError, match="planting depth must be positive and at most 100 cm"):
+        run(0.0)
+    (result,) = run(100.0)
+    assert result.summary["PDAT"] > 0
 
 
 def test_the_validator_takes_a_soil_from_the_file_that_dssat_reads():
