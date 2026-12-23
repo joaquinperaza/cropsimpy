@@ -12,6 +12,24 @@ def stages(s):
             yield index, s.psabv[index][:-1] + "P"
 
 
+def as_written(row, codes):
+    """A copy of a line with the values that CRP_Output writes as text.
+
+    It makes the text of ``AMAX1(-99.0, value)`` (CRP_Output:1380-1391): a value below -99,
+    which only a crop with negative weights has, is written as missing.
+    """
+    row = dict(row)
+    for code in codes:
+        row[code] = max(-99.0, row[code])
+    return row
+
+
+# The values that Evaluate.OUT, Plantres.OUT and Plantrem.OUT have as that text
+EVALUATE_TEXT = ("HWUMM", "HIAMS", "HIAMM", "HN%MS", "HN%MM", "VN%MS", "VN%MM", "HINMS", "HINMM")
+RESPONSE_TEXT = ("LAIX", "HIAM", "HN%M", "HINM")
+MEASURED_RESPONSE_TEXT = ("HWUM", *RESPONSE_TEXT)
+
+
 def nitrogen(s):
     """CRP_Output:1352-1378 recomputes VNPCM even with the N balance off."""
     crop_n = f(f(s.leafn + s.stemn) + s.rsn)
@@ -70,8 +88,8 @@ def plant_sum(s, run):
         "RNAM": s.rnam if has_n else -99.0,
         "TNAM": max(-99.0, f(s.cnam + s.rnam)) if has_n else -99.0,
         "NUCM": s.nupac if has_n else -99.0,
-        "HN%M": hnpcm,
-        "VN%M": vnpcm,
+        "HN%M": max(-99.0, hnpcm),  # HNPCMCHAR and VNPCMCHAR (`as_written`)
+        "VN%M": max(-99.0, vnpcm),
         "TMAXG": s.tmaxgfill,
         "SRADA": s.sradcav,
         "TAVA": s.tmeancav,
@@ -679,7 +697,7 @@ def harvest(
 
         s.overview = overview(s, run, measured, evaluated, seasend)
     if wants("Evaluate.OUT"):
-        result.evaluate = evaluated
+        result.evaluate = as_written(evaluated, EVALUATE_TEXT)
     if not verbose:
         return
     has_data = bool(observed) or (switches.idetl == "A" and bool(daily))
@@ -690,8 +708,8 @@ def harvest(
     if wants("Plantres.OUT") or wants("Plantera.OUT"):
         simulated = response(s, run, evaluated)
         if wants("Plantres.OUT"):
-            result.plant_res = simulated
+            result.plant_res = as_written(simulated, RESPONSE_TEXT)
         if has_data and switches.idetl == "A" and wants("Plantera.OUT"):
             result.plant_errors_a = errors(s, run, simulated, measured)
     if has_data and wants("Plantrem.OUT"):
-        result.plant_rem = response(s, run, evaluated, measured)
+        result.plant_rem = as_written(response(s, run, evaluated, measured), MEASURED_RESPONSE_TEXT)
