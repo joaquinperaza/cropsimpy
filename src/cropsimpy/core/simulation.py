@@ -966,6 +966,11 @@ class Land:
             self.soilpi = SoilPi(
                 self.soilprop, iswpho, self.rootsoilvol, hedley, filex_name(experiment.name)
             )
+        # FLOODN % NDAT, the days from transplanting that the rice model gives LAND, which
+        # keeps them from run to run (see `floodn_ndat`)
+        self._floodn_ndat = previous.floodn_ndat if previous is not None else 0
+        if self.soilni is not None:
+            self.soilni.floodchem.floodn.ndat = self._floodn_ndat
         self.mesom = mesom
         self.century = self.soilorg if isinstance(self.soilorg, Century) else None
         if self.century is not None:
@@ -1208,6 +1213,8 @@ class Land:
 
     def _init_plant(self) -> None:
         """Create the crop model of the season (``PLANT``, ``RUNINIT`` and ``SEASINIT``)."""
+        if getattr(self, "plant", None) is not None:
+            self._floodn_ndat = self.floodn_ndat  # What the season before left in LAND
         experiment, trt, controls, cultivar, ecotype, species = self._inputs
         options, management = controls.options, controls.management
         iswnit = self.iswnit
@@ -1297,6 +1304,8 @@ class Land:
             )
         )
         self.plant.control = self.control
+        if self.model == "RICER" and self.soilni is None and self.plant.ceres is not None:
+            self.plant.ceres.state.floodn.ndat = self._floodn_ndat
         if self.plant.cscer is not None:
             # What CER_Output keeps from the runs before
             if self.model == "CSCER":
@@ -1494,6 +1503,23 @@ class Land:
     def planted(self) -> bool:
         """True from the planting day on: the crop model is called. Never in a fallow."""
         return not self.fallow and self.yrdoy >= self.yrplt and self.yrplt != -99
+
+    @property
+    def floodn_ndat(self) -> int:
+        """``FLOODN % NDAT``: the days from transplanting that the rice model last gave.
+
+        LAND keeps the record of the flood water from run to run, and only the rice model
+        writes this number in it, from its planting day on. Until then FLOOD_CHEM reads that
+        of the rice crop before: a puddled soil is taken to have settled for as many days as
+        that crop was in the field, and its bulk density (``FLBD`` of ``FloodN.OUT``) is not
+        that of the soil when that crop was harvested before 65 days.
+        """
+        if self.soilni is not None:
+            return self.soilni.floodchem.floodn.ndat
+        plant = getattr(self, "plant", None)
+        if self.model == "RICER" and plant is not None and plant.ceres is not None:
+            return plant.ceres.state.floodn.ndat
+        return self._floodn_ndat
 
     def wants(self, name: str) -> bool:
         """Return whether the simulation produces an output file (see `cropsimpy.core.outputs`)."""
