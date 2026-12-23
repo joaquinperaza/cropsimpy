@@ -204,8 +204,9 @@ class Watbal:
             self.cumnetlatflow = 0.0
             self.tiledrain.tdfd = 0.0
             record = self._record(mulch)
-            # The water that the initial water table added is the first lateral flow (OPWBAL).
-            self.cumnetlatflow = self.cumnetlatflow + self.netlatflow
+            # The water that the initial water table added is the first lateral flow (OPWBAL),
+            # a sum that it keeps in single precision.
+            self.cumnetlatflow = r32(self.cumnetlatflow + r32(self.netlatflow))
             # OPWBAL starts the sums of the depth of the water table at the end of SEASINIT.
             self.navwb = 0
             self.avwtd = 0.0
@@ -507,7 +508,7 @@ class Watbal:
         if r32(self.irramt) > r32(1.0e-4):
             self.totir = r32(self.totir + r32(self.irramt))
             self.nap = self.nap + 1
-        self.cumnetlatflow = self.cumnetlatflow + self.netlatflow
+        self.cumnetlatflow = r32(self.cumnetlatflow + r32(self.netlatflow))
         if self.means:
             watertable = min(self.actwtd, self.wtdep)
             if watertable > 1.0e-6:

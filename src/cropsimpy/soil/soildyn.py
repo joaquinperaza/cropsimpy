@@ -463,8 +463,9 @@ def read_soil(
                     "Layer  Init SW       LL   AirDry  Init SW",
                 ]
             if layer == 1:
-                # The top layer can be as dry as air-dry soil.
-                swad = 0.30 * s.ll[layer]
+                # The top layer can be as dry as air-dry soil: SWAD = 0.30 * LL(L), a REAL
+                # product that is not always the nearest REAL to the decimal product.
+                swad = r32(r32(0.30) * r32(s.ll[layer]))
                 if sw[layer] < swad:
                     swnew = swad
                     msg.append(
@@ -1020,8 +1021,9 @@ def _print_soilprop(
     for layer in range(1, nlayr + 1):
         msg.append(
             i_fmt(layer, 3)
-            + f_fmt(s.cec[layer], 6, 1)
-            + f_fmt(s.adcoef[layer], 6, 1)
+            # REAL values: an exchange capacity read as 25.45 is written 25.5
+            + f_fmt(single(s.cec[layer]), 6, 1)
+            + f_fmt(single(s.adcoef[layer]), 6, 1)
             + f_fmt(s.kg2ppm[layer], 7, 2)
         )
     count = 0
