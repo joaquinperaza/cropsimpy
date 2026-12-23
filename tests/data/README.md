@@ -4350,8 +4350,8 @@ and the second one alone.
 the simulation (`gen_crgro_autoplant.py`), run with `dscsm048 A IBMC9601.CBX`. The folder has the
 file, its two weather files, the profile of its soil (`SOIL.SOL`), `Summary.OUT`, and
 `Evaluate.OUT`, `OVERVIEW.OUT` and `PlantGro.OUT` in `reports.zip`. The same change was run in
-31 other experiments of ten crops, transplanted and sown (1.3 million values), which agree with
-DSSAT-CSM.
+31 other experiments, transplanted and sown: the 32, of ten crops, agree with DSSAT-CSM in their
+147 treatments (7.1 million values).
 
 - **The planting stage of an automatic planting.** `RSTAGES` sets `STGDOY(15)` to the planting
   date when the season starts and on the planting day, and `AUTPLT` gives -9999999 until the
@@ -4360,3 +4360,69 @@ DSSAT-CSM.
   and `OPHARV.for:302` has every day after the planting stage in the first phase of cabbage,
   which has no name: the days before an automatic planting are in it (six here, of 99), and
   the planting day is not. A cabbage that is never planted has the whole season in it.
+
+## Every row of the cultivar files (`cultivar_rows/`, `tests/test_cultivar_rows.py`)
+
+The experiments of `dssat-csm-data` use a handful of the cultivars of each genotype file. One
+treatment of an experiment of each of these models was run with every row of its cultivar file,
+the rows of the limits and of the defaults included, as treatments 1 to N of a copy of the
+experiment file (`gen_cultivar_sweep.py`, `dscsm048 <MODEL> A <experiment>`, DSSAT-CSM
+v4.8.6.4). Every output file is compared at the precision that DSSAT prints.
+
+| Model | Experiment and treatment | Cultivar file | Rows run | Rows that stop DSSAT-CSM | Values compared |
+|---|---|---|---|---|---|
+| WHAPS048 | `KSAS8101` 2 | `WHAPS048.CUL` | 15 | 2 | 1,308,413 |
+| CSCRP048 | `KSAS8101` 2 | `WHCRP048.CUL` | 7 | 2 | 378,117 |
+| CSCRP048 | `IEBR8201` 1 | `BACRP048.CUL` | 6 | 0 | 498,162 |
+| MZIXM048 | `FLSC8101` 2 | `MZIXM048.CUL` | 130 | 4 | 5,369,120 |
+| SGCER048 | `CSKU8201` 1 | `SGCER048.CUL` | 57 | 0 | 2,832,946 |
+| RICER048 | `IRPL8501` 1 | `RICER048.CUL` | 57 | 0 | 2,281,505 |
+
+IXIM was run with the ecotype file whose row of `IB0001` is complete (see the section of
+CERES-IXIM-Maize). Three cases are kept as tests, each a folder with the file that DSSAT-CSM
+ran, its `Summary.OUT`, and `Evaluate.OUT`, `OVERVIEW.OUT`, `PlantGro.OUT` and (CROPSIM)
+`PlantN.OUT` in `reports.zip`: `cropsim_wheat` and `cropsim_barley`, the two runs of CROPSIM of
+the table, and `sorghum`, which is `CSKU8201` treatment 1 with `MAXIMA`, `MINIMA` and `MAXIMA`
+again (`gen_cultivar_rows_tests.py`).
+
+### What the runs show of DSSAT-CSM
+
+- **CROPSIM reports the resource productivity of the last crop that matured.**
+  `CRP_Output.for:1819-1853` works out the dry matter and the yield per unit of rain, of
+  evapotranspiration, of transpiration, of irrigation, of N applied and of N uptake with the
+  last lines of the overview, which it writes for a crop that matured or that the model
+  harvested (`PDAYS(MSTG)` > 0 or a harvest today), and lines 3292-3332 for a run without
+  overview. They are variables of the module, and nothing clears them: a crop that fails or
+  that the weather file ends sends those of the crop before to `Summary.OUT` (`DMPPM` to
+  `YPNUM`), and nothing (-99) in the first runs of a process. In `cropsim_wheat` only `NEWTON`,
+  the fifth, matures: the four crops before it have no productivity, and the two after it, which
+  the winter kills with 46 kg/ha of dry matter, have that of `NEWTON`.
+- **CROPSIM writes the last day twice, the second time without the N uptake.** When a season
+  ends that the model did not harvest, `CRP_Output` is called once more. It starts by marking
+  as unknown what a cycle that was not completed leaves so (`CRP_Output.for:59-68`: the maximum
+  leaf area, the N uptake, the yield), and then writes the daily lines of the day again:
+  `PlantN.OUT` ends with two lines of the same day, with `NUAC` 227.2 and -99.0 for `MAXIMA`.
+- **`EVAPO` leaves its potential evaporations as they are when it is asked for the canopy
+  temperature.** `CRP_Growth.for:287-290` sets `TVR1` to the evapotranspiration of the day and
+  calls `EVAPO` with it, `TVR2` and `TVR3` in the place of the three potential evaporations and
+  with the task `C`, with which `EVAPO` (`CSCRP.for:619`) works out the energy budget only.
+  `TVR1` is also the concentration of reserves that `CRP_Growth.for:1900` works out when the
+  crop has tops, to send to the roots what exceeds `RSPCX`. A crop without tops (the row of
+  defaults of barley, whose weights turn negative in winter) is left with the
+  evapotranspiration, which is above that fraction: its reserves, negative, go to the roots
+  (`RWAD` from -2432 to -1751 kg/ha on 1983-041, and `LWAD` -1135).
+- **CROPSIM writes as text some values of its seasonal files** (`Csopline` of
+  `AMAX1(-99.0, value)`, `CRP_Output.for:1380-1391`): a value below -99 is missing in
+  `Evaluate.OUT`, `Plantres.OUT`, `Plantrem.OUT` and `Plantsum.OUT`, as the N harvest index of
+  -147 of that barley crop, and is written as it is in `OVERVIEW.OUT`.
+- **A sorghum crop that does not mature reports the grain N of the crop before.**
+  `SG_PHENOL.for:724-731` works out `GNUP` on the day of maturity, and no initialization of
+  CERES-Sorghum sets it (`SG_OPHARV.for:218-230` clears the other products). `MAXIMA`, in the
+  field when the weather file ends, has a `GNAM` of 0 in the first run and the 35 kg/ha of
+  `MINIMA` in the third.
+- **Eight rows name an ecotype that the ecotype file of their model does not have**, and
+  DSSAT-CSM stops when it is asked for one of them: `999991` and `999992` of `WHAPS048.CUL`
+  (ecotypes `999991` and `999992`; error 7 of `WHAPS`), `AW0071` and `CI0001` of `WHCRP048.CUL`
+  (ecotype `CI0001`; `AMAKE1` does not find the level), and `999991`, `999992`, `IB9999` and
+  `IB9998` of `MZIXM048.CUL` (ecotypes `DFAULT`, `IB0099` and `IB0098`; error 7 of `MZPHEN`).
+  `Ecotype.from_eco` raises `KeyError` for them.
