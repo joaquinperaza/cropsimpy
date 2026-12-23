@@ -99,6 +99,17 @@ where printed, management events, warnings and information messages. To regenera
 the compressed secondary reports from the reference output directories, run
 `PYTHONPATH=src:tests python tests/reference/ceres_secondary.py <output-root>`.
 
+`sgcer_seasons_pests/` is treatment 1 of `Seasonal/ITHY7501.SNX` for three seasons
+(`NYERS = 3`) with `DISES = Y`, the daily reports and a FileT (`ITHY7501.SNT`) whose pests
+destroy 5 % of the plants a day from day 200 to day 210, which `IPPROG` moves by a year each
+season (`dscsm048 SGCER048 N BATCH.v48`). `SG_CERES` reads the planting details when the run
+starts (`RUNINIT`) and not in its seasons (the reading of its `SEASINIT` is commented out), so
+a season starts with the population that the one before left: of the 18 plants per m2, 10.2
+reach the end of the first season, 5.8 that of the second and 3.3 that of the third, and the
+grains per plant (`H#UM`) are 2421.1, 4065.6 and 7221.2. The test compares the 83 fields of
+the summary of each season and every day and column of `PlantGro.OUT`, `PlantN.OUT` and
+`Pest.OUT`.
+
 ## Canola seasons
 
 The five original `.CNX` experiments in `canola/` have 14 treatments. The three Ontario
@@ -3724,6 +3735,26 @@ done
 #   sed '/^@N OUTPUTS/{n;s/A\(\r\?\)$/C\1/;s/^\( *[0-9]* OU  *[A-Z]  *[A-Z]  *[A-Z]  *\)1 /\13 /}'
 ```
 
+### The by-product of `summary.csv` and the files of rice (`gagr0201_csv_summary/`, `pulu0001_csv_files/`)
+
+Every comma-separated file of the experiments of the new crop models and of CERES-Maize was
+compared with DSSAT-CSM v4.8.6.4 (`FMOPT = C`, `dscsm048 <MODEL> A <experiment>`, every cell
+with the nine digits of its `REAL`). Two differences are kept as tests:
+
+- `gagr0201_csv_summary/` (`tests/test_csv_byproduct.py`): `GAGR0201.MZX` with `FMOPT = C`,
+  and the `summary.csv` and `OUTPUT.LST` that `dscsm048 A GAGR0201.MZX` wrote for its six
+  treatments. A crop model sends `OPSUM` a tenth of the by-product that it harvested, and
+  `OPSUM` writes `NINT(BWAH * 10.0)` to `Summary.OUT` and to `summary.csv` alike. `GAGR0201`
+  is the only maize experiment that harvests by-product (`HBPC = 100`): its `BWAH` is `1266`
+  in both files.
+- `pulu0001_csv_files/` (`tests/test_csv_rice.py`): `PULU0001.RIX` with `FMOPT = C` and the
+  `OUTPUT.LST` that `dscsm048 RICER048 A PULU0001.RIX` wrote. `CsvOutputs`
+  (`Utilities/CsvOuts/csvoutput.f90`) writes the files of the crop for the crop model of the
+  last run, and for CERES-Rice it writes `plantgro.csv` alone: the calls that write
+  `plantn.csv` and `evaluate.csv` for the other CERES models are commented out, and
+  `RI_OPGROW` writes `PlantN.OUT` whatever the format. The list of the files of cropsimpy is
+  the text of that `OUTPUT.LST`.
+
 ## The CENTURY organic matter (`*_century*/`, `cape840*_n3/`, `quky1101_crash/`, `tests/test_century.py`)
 
 With `MESOM = P` DSSAT-CSM simulates the soil organic matter with its CENTURY-based module
@@ -4543,6 +4574,7 @@ the precision that DSSAT prints:
 | Sowing date | 24, every 15 days through a year, emergence simulated | `RORO7401` 1 (NWheat and CROPSIM wheat), `IEBR8201` 1, `SIAZ9501` 1, `ITHY8001` 1, `UAFD0011` 1 |
 | Sowing date with no rain and no irrigation | 12, every 15 days, with weather files of `RAIN` 0 | those of the sowing date, rice with `IRPI8001` 1; also CERES-Maize with `SIAZ9501` 1 |
 | Sowing depth | 13, from 0.5 to 30 cm | `KSAS8101` 1 (NWheat and CROPSIM wheat), `IEBR8201` 1, `UFGA8201` 1, `ITHY8001` 1, `IRPI8001` 1 |
+| Sowing depth on a shallow profile | 9, from 20 to 120 cm, on `IBRI910001` (50 cm deep) and on `IB00000003` (60 cm) | those of the sowing depth; also CERES-Maize with `UFGA8201` 1 |
 | Population | 13, from 0.1 to 1500 plants per m2 | those of the sowing depth |
 | Soil | 124, each profile of `SOIL.SOL` | those of the sowing depth, rice with `IRPL8501` 1 |
 | Initial water table (`ICWD`) | 10, from 15 to 300 cm deep | those of the soil |
@@ -4552,7 +4584,7 @@ CERES-IXIM (`MZIXM048`, with the ecotype file whose row of `IB0001` is complete)
 (`SGCER048`) and CERES-Rice (`RICER048`). CERES-IXIM with 400 plants per m2 or more stops
 DSSAT-CSM itself (a floating point exception), and those three runs have no reference.
 
-Thirteen cases are kept as tests, each a folder with the file that DSSAT-CSM ran, the profiles
+Eighteen cases are kept as tests, each a folder with the file that DSSAT-CSM ran, the profiles
 of its soils (`SOIL.SOL`, which DSSAT-CSM read from the folder of the run), its `Summary.OUT`,
 and `PlantGro.OUT`, `Evaluate.OUT`, `OVERVIEW.OUT`, `WARNING.OUT` and the reports named below
 in `reports.zip` (`beyond_fixtures.py`). The weather files with no rain of the dry cases are in
@@ -4573,6 +4605,11 @@ in `reports.zip` (`beyond_fixtures.py`). The weather files with no rain of the d
 | `ixim_air_dry_topsoil` | MZIXM048 | `UFGA8201` 1 on `IBAR910043` | 1 | `GHG.OUT`, `SoilWat.OUT` |
 | `sorghum_air_dry_topsoil` | SGCER048 | `ITHY8001` 1 on `IBAR910043` | 1 | `GHG.OUT`, `SoilWat.OUT` |
 | `cropsim_soil_message` | CSCRP048 | `KSAS8101` 1 on `IB00830002` | 1 | `INFO.OUT` |
+| `maize_seed_below_the_profile` | MZCER048 | `UFGA8201` 1 on `IB00000003`, sown 20, 55 and 65 cm deep | 3 | `N2O.OUT` |
+| `ixim_seed_below_the_profile` | MZIXM048 | `UFGA8201` 1 on `IB00000003`, sown 55 and 65 cm deep | 2 | `N2O.OUT` |
+| `sorghum_seed_below_the_profile` | SGCER048 | `ITHY8001` 1 on `IB00000003`, sown 55 and 65 cm deep | 2 | `N2O.OUT` |
+| `rice_seed_below_the_profile` | RICER048 | `IRPI8001` 1 on `IB00000003`, sown 55 and 65 cm deep | 2 | |
+| `nwheat_seed_below_the_profile` | WHAPS048 | `KSAS8101` 1 on `IB00000003`, sown 55 and 65 cm deep | 2 | |
 
 ### What the runs show of DSSAT-CSM
 
@@ -4631,6 +4668,25 @@ in `reports.zip` (`beyond_fixtures.py`). The weather files with no rain of the d
   what it leaves follows the last bit of its inputs: the methane fluxes of every day of the
   season (`CH4GED` and `CH4EC` of `GHG.OUT`, of either sign with CERES-IXIM, and the
   equivalents of CO2 that include them) are those of DSSAT-CSM only with that product.
+- **A seed in the last layer of the profile, or below it, germinates the day after sowing.**
+  `MZ_PHENOL`, `MZ_IX_PHENOL`, `SG_PHENOL`, `RI_Phenol` and `WH_PHENOL` look for the layer of
+  the seed with a `DO` loop over the layers of the profile, which ends at `NLAYR + 1` when
+  the seed is below them all, and germinate the seed with the water of that layer and of the
+  next one (`SW(L0) - LL(L0)` and `SW(L0+1) - LL(L0+1)`). `SOILDYN` gives -99 to every
+  property of the 20 layers before it reads the profile, and nothing gives water to a layer
+  that the profile does not have: there the water (0) is above the lower limit (-99). Sown 55
+  and 65 cm deep in the profile of 60 cm, maize, sorghum and NWheat run out of reserves
+  before they emerge (`No emergence. Seed ran out of metabolite.` and `Seed ran out of
+  metabolite due to deep planting`, in `WARNING.OUT` and in the overview), and rice emerges
+  37 and 43 days after sowing. The roots of maize and of rice start at the seed and go on from
+  there, below the profile (`RDPD` of 0.65 m on the first day); those of sorghum stop at the
+  bottom of the profile; those of NWheat are at the seed on the day of sowing and at the bottom
+  from the next day, since `WH_GROSUB` bounds the root depth with the bottom of the root zone
+  after `nwheats_rtdp` sets it to the sowing depth.
+- **A planting depth over 100 cm stops the run.** `IPEXP` ends the run with its error 14 when
+  the planting depth is not positive or is over 100 cm, for every crop but sugarcane and
+  before a crop model reads it: the treatments sown 120 cm deep stop DSSAT-CSM for the seven
+  pairs of model and crop, on both profiles.
 
 ### Changes to the comparison
 
