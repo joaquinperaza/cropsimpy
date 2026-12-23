@@ -183,6 +183,16 @@ def leafarea(s: State) -> None:
                 s.slal
                 * f(s.slamn + f(f(s.slamx - s.slamn) * exp(f(-s.slasl * f(f(i) / f(s.lfn))))))
             )
+            if s.lsla[i] - s.lsla[i] != 0.0:  # an infinity
+                # DSSAT-CSM is compiled to stop on a floating-point exception. SLASL, 9 less
+                # 0.275 times the population, is the exponent of this area: in a stand of
+                # some 330 plants per m2 that of the top leaves does not fit in a REAL (with
+                # the SLAMX and SLAMN of the species file), before AMIN1 bounds it.
+                raise FloatingPointError(
+                    f"IXIM: the specific leaf area of leaf {i} does not fit in single "
+                    f"precision with {s.pltpop:g} plants per m2. DSSAT-CSM stops here with "
+                    f"a floating-point exception, on day {s.yrdoy}"
+                )
             s.lsla[i] = min(s.lsla[i], s.slax)
             if s.tempm < 32.0:
                 s.slaint = f(

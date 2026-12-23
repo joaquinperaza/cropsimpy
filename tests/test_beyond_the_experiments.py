@@ -78,6 +78,14 @@ A stand of a thousand plants per square metre or more
     index of that crop is the product of a negative population and of no area: a negative
     zero, which gfortran writes with its sign (``Maximum leaf area index -0.0``).
 
+A stand of IXIM of more than 330 plants per square metre
+    ``MZ_IX_LEAFAREA`` raises the specific leaf area of a leaf to an exponent that grows with
+    the population (``SLASL = 9.0 - 0.275*PLTPOP``) before it bounds it. DSSAT-CSM is compiled
+    to stop on a floating-point exception, and ends there when that area does not fit in
+    single precision: on the day of emergence with 333 plants per square metre or more, and
+    with a few less on the first day whose light raises the factor of the day enough (ten
+    days later with 332, twenty-five with 331). 330 plants grow.
+
 A water table
     The water table that NWheat asks for is the one that the water balance manages
     (``WaterTable``), 1000 cm deep when the experiment gives none, and not the depth to the
@@ -530,6 +538,43 @@ def test_cropsim_reads_a_population_of_four_digits_as_missing(case):
     index = [x for x in of_run(texts["OVERVIEW.OUT"], 2) if "Maximum leaf area index" in x]
     assert len(index) == 1 and index[0].split()[4] == "-0.0"
     assert index[0] in of_run(runs[1].overview, 1)
+
+
+def dense_ixim(population: float):
+    """Treatment 1 of UFGA8201.MZX with IXIM (``ixim_air_dry_topsoil``) at a population."""
+    kw = inputs("ixim_air_dry_topsoil", 1)
+    planting = kw["experiment"].planting(kw["experiment"].treatment(1).mp)
+    planting.ppop = planting.ppoe = population
+    return Session("A", outputs=["Summary.OUT", "PlantGro.OUT"]).run(**kw)
+
+
+@pytest.mark.parametrize(
+    "population,day",
+    [
+        (350.0, 1982073),
+        (333.0, 1982073),
+        (332.9, 1982081),
+        (332.0, 1982083),
+        (331.0, 1982098),
+    ],
+)
+def test_ixim_stops_where_the_specific_leaf_area_of_a_dense_stand_overflows(population, day):
+    # dscsm048 MZIXM048 A UFGA8201.MZX with these populations ends with "Program received
+    # signal SIGFPE: Floating-point exception" (exit code 3) and no Summary.OUT. Its daily
+    # reports, written without a buffer (GFORTRAN_UNBUFFERED_ALL=1), end the day before:
+    # 072, 072, 080, 082 and 097 of 1982.
+    with pytest.raises(FloatingPointError, match=f"specific leaf area .* on day {day}$"):
+        dense_ixim(population)
+
+
+def test_ixim_grows_a_stand_of_330_plants_per_square_metre():
+    # DSSAT-CSM: anthesis 81 and maturity 133 days after planting, 15932 kg/ha of tops and
+    # 49 kg/ha of grain
+    (result,) = dense_ixim(330.0)
+    summary = result.summary
+    assert (summary["ADAT"], summary["MDAT"]) == (1982138, 1982190)
+    assert (round(summary["CWAM"]), round(summary["HWAM"])) == (15932, 49)
+    assert (result.daily[-1]["YEAR"], result.daily[-1]["DOY"]) == (1982, 190)
 
 
 @pytest.mark.parametrize(
