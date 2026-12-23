@@ -1,0 +1,18 @@
+*RUN-TIME ERRORS OUTPUT FILE
+
+
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 22, 2026 23:38:53
+
+*RUN   1        : DRYLAND  - 0 KG N/HA               KSAS8101    1
+
+ EXPERIMENT     : KSAS8101 WH N RESPONSE,KANSAS STATE  3FE(N)*2IR  (DSSAT3)
+ DATA PATH      :
+ TREATMENT  1   : DRYLAND  - 0 KG N/HA
+  
+KSAS8101.WHX, Trt    0
+
+ Input date is greather than 99 years after start simulation date.               
+File: KSAS8101.WHX   Line:    91   Error key: Y4KDOY
+
+Additional information may be available in WARNING.OUT file.

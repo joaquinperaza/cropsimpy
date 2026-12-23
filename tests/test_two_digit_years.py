@@ -27,6 +27,12 @@ seasons that the examples do not have:
     9999999).
 ``planting_mz``
     ``GAGR0201`` with CERES-Maize.
+``planting_cscrp``
+    ``KSAS8101`` with CROPSIM (CSCRP), a window of the year 80 and its weather files written
+    with dates of seven digits, which the files of DSSAT of that experiment do not have: the
+    window is of 2080, the crop is never planted and the season ends with the weather. With a
+    window that starts on the day 279 of the year 80 (``late``), more than 99 years after the
+    first date of the weather file, DSSAT-CSM stops in ``Y4K_DOY``, and cropsimpy raises.
 ``harvest_fx``
     ``GSDX2001``, harvested at maturity with a latest date of 2102.
 ``harvest_su``
@@ -48,6 +54,7 @@ from types import SimpleNamespace
 
 import pytest
 from conftest import DATA, INPUTS, as_written
+from conftest import arguments as wheat_arguments
 from reference.validate_soybean import Inputs, difference, open_reports, validate
 from test_crgro_crops import SUPPLEMENTAL, compare_texts
 from test_mzcer_outputs import arguments as maize_arguments
@@ -55,6 +62,7 @@ from test_mzcer_outputs import same_text, text_lines
 
 from cropsimpy.core.dates import from_yrdoy, weather_century, y4k_doy
 from cropsimpy.core.session import Session
+from cropsimpy.io.observed import read_observed
 from cropsimpy.io.out import read_messages, read_summary_text
 from cropsimpy.management import Experiment
 from cropsimpy.weather import Weather
@@ -74,6 +82,7 @@ COUNTS = {
     "harvest_fx": (1, 47_443, 155),
     "harvest_su": (2, 230_958, 247),
 }
+STATION = ["KSAS8101.WTH"]  # Replaced by the files of the case, with dates of seven digits
 ABORTED = "*** SIMULATION ABORTED, ERROR CODE 100 ***"
 HARVEST_LINE = (
     "  1 JAN    0 Harvest          0   0.00   0.0    0  0.0  0.00  0.00  0.00  0.00     0"
@@ -342,3 +351,47 @@ def test_a_window_before_the_simulation_stops_the_run_as_in_dssat():
     assert inputs.run(experiment, 4).summary["PDAT"] == -99
     with pytest.raises(ValueError, match="planting window starts before the simulation"):
         inputs.run(experiment, 5)
+
+
+@pytest.fixture(scope="module")
+def cropsim():
+    """KSAS8101 with CROPSIM, an automatic planting and weather with dates of seven digits."""
+    folder = CASES / "planting_cscrp"
+    weather = Weather.from_wth(folder / "KSAS8101.WTH", folder / "KSAS8201.WTH")
+    observed = read_observed(INPUTS / "KSAS8101.WHA")
+    daily = read_observed(INPUTS / "KSAS8101.WHT")
+    session = Session("A", outputs=["Summary.OUT", "Evaluate.OUT", "OVERVIEW.OUT"])
+    runs = []
+    for treatment in range(1, 7):
+        kw = wheat_arguments(folder / "KSAS8101.WHX", treatment, STATION, "SOIL.SOL", "WHCRP048")
+        kw |= {"weather": weather, "observed": observed, "observed_daily": daily}
+        runs.append(session.run(**kw, model="CSCRP048")[0])
+    return folder, runs, session.land, weather
+
+
+def test_cropsim_with_a_window_a_hundred_years_on_is_never_planted(cropsim):
+    folder, runs, land, _ = cropsim
+    assert land.first_weather_date == 1981274
+    assert (land.autplt.pwdinf, land.autplt.pwdinl) == (2080200, 2080230)  # 80200 and 80230
+    printed = read_summary_text(folder / "Summary.OUT")
+    compared = 0
+    for run, row in zip(runs, printed, strict=True):
+        assert (row["PDAT"], row["HDAT"]) == ("9999999", "1982213")  # The weather ends
+        for code, text in row.items():
+            value = run.summary.get(code)
+            assert difference(text, value, code)[0] == "match", (run.run, code, text, value)
+            assert as_written(text, value), (run.run, code, text, value)
+            compared += 1
+    assert compared == 594
+    produced = "".join(run.overview for run in runs).splitlines()
+    assert not same_text(text_lines(folder / "OVERVIEW.OUT"), produced)
+
+
+def test_a_window_out_of_the_hundred_years_stops_cropsim_as_dssat(cropsim):
+    folder, _, _, weather = cropsim
+    error = (folder / "late" / "ERROR.OUT").read_text("latin-1")
+    assert "Input date is greather than 99 years after start simulation date." in error
+    assert "Error key: Y4KDOY" in error
+    kw = wheat_arguments(folder / "late" / "KSAS8101.WHX", 1, STATION, "SOIL.SOL", "WHCRP048")
+    with pytest.raises(ValueError, match="80279 is not in the hundred years.*Y4K_DOY"):
+        Session("A", outputs=["Summary.OUT"]).run(**(kw | {"weather": weather}), model="CSCRP048")
