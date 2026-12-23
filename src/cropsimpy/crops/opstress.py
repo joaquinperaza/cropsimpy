@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 
 from cropsimpy.core.fortran import f_fmt, fit, i_fmt, nint
 from cropsimpy.core.fortran import single as sgl
+from cropsimpy.core.messages import current_control
 
 MAXSTAG = 5  # Most development phases reported (MaxStag of ModuleDefs)
 
@@ -183,6 +184,10 @@ class OpStress:
         crop (kg/ha), as OPSUM keeps it. The lines that OPSTRESS writes to ``OVERVIEW.OUT``
         are left in `lines`, and the values of ``EnvSum.OUT`` in `env`.
         """
+        if errcode == 0:
+            # CONTROL % ErrCode: a run that a module ended with an error code (ErrorCode)
+            control = current_control()
+            errcode = control.errcode if control is not None else 0
         missing = -99.0
         dmp_rain = grp_rain = dmp_et = grp_et = dmp_ep = grp_ep = missing
         dmp_irr = grp_irr = dmp_napp = grp_napp = dmp_nupt = grp_nupt = missing

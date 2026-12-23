@@ -6,6 +6,7 @@ Fortran sources: Plant/CROPGRO/DEMAND.for, Plant/CROPGRO/SDCOMP.for, Plant/CROPG
 from collections.abc import Callable
 
 from cropsimpy.core.fortran import single
+from cropsimpy.core.messages import error_code, warning
 from cropsimpy.core.phases import Phase
 from cropsimpy.crops.utils import curv_real as curv
 from cropsimpy.crops.utils import tabex_real as tabex
@@ -88,6 +89,11 @@ def demand(s: State, phase: Phase | int) -> None:
         s.nminep = single(s.nmobr * single(single(single(s.wnrlf + s.wnrst) + s.wnrrt) + s.wnrsh))
         if s.das >= s.nr1:
             if single(single(s.das - s.nr1) + 1) > NCOHORTS:
+                warning(
+                    "DEMAND",
+                    [f"Number of flower cohorts exceeds maximum limit of{NCOHORTS:5d}"],
+                )
+                error_code(100, "DEMAND")
                 s.yrend = s.yrdoy
                 s.cropstatus = 100
                 return

@@ -154,6 +154,24 @@ def info(errkey: str, lines: Sequence[str]) -> None:
         log.add("INFO", errkey, lines)
 
 
+def error_code(errcode: int, errkey: str) -> None:
+    """End the run on this day with an error code (``ErrorCode`` of ``Utilities/ERROR.for``).
+
+    The control variable of the run takes the code, which the reports of the end of the season
+    read, and WARNING.OUT tells that the run is terminated. The caller sets the last day of the
+    season. DSSAT-CSM stops instead in a sequence (run modes ``F`` and ``Q``).
+    """
+    control = current_control()
+    if control is None:
+        return
+    control.errcode = errcode
+    if control.rnmode in ("F", "Q"):
+        raise RuntimeError(
+            f"{errkey.strip()}: error {errcode} in a run of a sequence, in which DSSAT-CSM stops"
+        )
+    warning(errkey, [f"Run{control.run:8d} will be terminated."])
+
+
 def current_control() -> Control | None:
     """Return the control variable of the simulation that is running, if one is."""
     log = _LOG.get()

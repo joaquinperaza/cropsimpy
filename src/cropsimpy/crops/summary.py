@@ -51,6 +51,37 @@ SITE_CODES = [
 ]
 
 
+# The columns that the modules send to OPSUM at the end of a season (the labels of SUMVALS,
+# but the coordinates and the elevation, which are sent when the run starts)
+SUMVALS_AT_SEASEND = frozenset({
+    "EDAT", "ADAT", "MDAT", "DWAP", "CWAM", "HWAM", "HWAH", "BWAH", "HWUM", "H#AM", "H#UM", "NFXM",
+    "NUCM", "CNAM", "GNAM", "PWAM", "LAIX", "HIAM", "FCWAM", "FHWAM", "HWAHF", "FBWAH", "FPWAM",
+    "IR#M", "IRCM", "ETCM", "EPCM", "ESCM", "PRCM", "ROCM", "DRCM", "SWXM", "NI#M", "NICM", "NLCM",
+    "NIAM", "NMINC", "RECM", "OCTAM", "OCAM", "ONTAM", "ONAM", "OPTAM", "OPAM", "PI#M", "PICM",
+    "PUPC", "SPAM", "KI#M", "KICM", "KUPC", "SKAM", "DMPPM", "DMPEM", "DMPTM", "DMPIM", "DPNAM",
+    "DPNUM", "YPPM", "YPEM", "YPTM", "YPIM", "YPNAM", "YPNUM", "NDCH", "TMINA", "TMAXA", "SRADA",
+    "DAYLA", "CO2A", "PRCP", "ETCP", "ESCP", "EPCP", "N2OEM", "CO2EM", "CH4EM", "TCEQM", "CRST",
+    "EYLDH",
+})  # fmt: skip
+
+
+def aborted(summary: "Summary") -> None:
+    """Leave as missing what a run that ended with an error code sent to OPSUM (``SUMVALS``).
+
+    "Simulation terminated abnormally, computed values are meaningless": every value that a
+    module sends at the end of such a season is stored as -99. The start of the simulation,
+    the planting date of the management and the last day of the season, which OPSUM has from
+    LAND, stay, and so do the days after planting that cropsimpy adds to the dates.
+    """
+    values = summary.values
+    for code in values:
+        if code in SUMVALS_AT_SEASEND:
+            values[code] = -99 if isinstance(values[code], int) else -99.0
+    for code in ("EDAP", "ADAP", "MDAP"):
+        if code in values:
+            values[code] = -99
+
+
 @dataclass
 class Summary:
     """End-of-season results, named with the codes of DSSAT's ``Summary.OUT``.

@@ -141,7 +141,18 @@ class OpView:
         The three lists hold, from index 1, the descriptions and the values as ``OPVIEW``
         prints them (``CHARACTER*8``).
         """
-        if self.crop == "FA" or errcode != 0:
+        if self.crop == "FA":
+            return []
+        if errcode > 0:
+            # FORMAT 90: the run ended with an error code, and the table is not written
+            return [
+                "",
+                "",
+                f"*** SIMULATION ABORTED, ERROR CODE {i_fmt(errcode, 3)} ***",
+                "See Warning.OUT file for additional information.",
+                "",
+            ]
+        if errcode != 0:
             return []
         lines = [
             "",

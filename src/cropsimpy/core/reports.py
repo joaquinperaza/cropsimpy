@@ -387,7 +387,9 @@ class Reports:
             simulated = evaluation.simulated
             if errcode > 0:
                 simulated = [""] + ["     -99"] * (len(simulated) - 1)
-            lines.extend(self.opview.variables(evaluation.descrip, simulated, evaluation.measured))
+            lines.extend(
+                self.opview.variables(evaluation.descrip, simulated, evaluation.measured, errcode)
+            )
             lines.extend((ceres or plant.crgro).opstress.lines)
             yield_ = ceres.state.yield_ if ceres is not None else summary["HWAH"]
             lines.extend(self.opview.yield_lines(CROPD.get(crop, ""), nint(yield_), errcode))

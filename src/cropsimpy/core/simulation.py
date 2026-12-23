@@ -47,7 +47,7 @@ from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
 from cropsimpy.crops.mzcer.model import STNAME as MZ_STNAME
 from cropsimpy.crops.plant import Plant, PlantDay, PlantSetup, crop_model
 from cropsimpy.crops.plantp import OpPlantP, RootSoilVol
-from cropsimpy.crops.summary import SiteData, Summary, with_defaults
+from cropsimpy.crops.summary import SiteData, Summary, aborted, with_defaults
 from cropsimpy.management.chemical import Chemical
 from cropsimpy.management.experiment import Experiment, Treatment
 from cropsimpy.management.fertilizer import FertData, FertPlace
@@ -499,6 +499,7 @@ def end_run(control: Control) -> None:
     if control.errcode > 0:
         lines = [f"End of run {control.run:8d}"]
         lines.append(f"Simulation ended with error code {control.errcode:3d}")
+        warning("ENDRUN", lines)
         info("ENDRUN", lines)
     else:
         info("ENDRUN", [f"Normal end of run {control.run:8d}"])
@@ -1946,6 +1947,10 @@ class Land:
                 # module shares: it then has nothing more to decide today.
                 self.ended = True
                 self.authar.yrend = self.yrdoy
+            elif plant.crgro is not None and plant.crgro.state.cropstatus == 100:
+                # CROPGRO ended the run with an error code (ErrorCode in DEMAND): YREND
+                # is today for the harvest module too.
+                self.authar.yrend = self.yrdoy
 
         # Management. The crop knows the irrigation applied up to yesterday.
         self.totir = self.irrig.totir
@@ -2427,13 +2432,15 @@ class Land:
         result.summary.values["CH4EM"] = self.methane.cumch4emission
         # MgmtOps: the irrigations, with or without a water balance.
         result.summary.values.update({"IR#M": self.irrig.nap, "IRCM": self.irrig.totir})
-        # OpMgmt: the end of the simulation and the harvest, with the yield as OPSUM has it.
+        # OpMgmt: the end of the simulation and the harvest, with the yield as OPSUM has it,
+        # which is missing in a run that ended with an error code (SUMVALS).
+        ended_in_error = self.control.errcode > 0
         result.management_events.extend(
             self.opmgmt.seasend(
                 self.das,
                 self.authar.harvfrac,
-                result.summary.values.get("HWAH", -99.0),
-                plant.bwah_sent,
+                -99.0 if ended_in_error else result.summary.values.get("HWAH", -99.0),
+                -99.0 if ended_in_error else plant.bwah_sent,
                 plant.harvres if self.control.sequence else (),
                 self.yrdoy,
                 *self._in_season_harvest(),
@@ -2470,6 +2477,8 @@ class Land:
                 k: result.summary.get(k, -99.0) for k in ("CH4EM", "N2OEM")
             }
         with_defaults(result.summary)
+        if self.control.errcode > 0:
+            aborted(result.summary)  # SUMVALS
         self.reports.seasend(result)  # OVERVIEW.OUT, Evaluate.OUT, EnvSum.OUT, OUTPUT.LST
 
 
