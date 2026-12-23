@@ -180,7 +180,13 @@ class Whaps:
         g, p = self.growth, self.phen
         sp = g.sp
         self.istage = p.istage
-        if day.yrdoy == self.mdate or not 1 <= p.istage <= 6:
+        if not 1 <= p.istage <= 6:
+            # WH_APSIM, when WH_GROSUB is not called (before emergence, and from the maturity
+            # day on, whose stage is 7 once WH_PHENOL has run): SWFAC = 1.0, and the other
+            # factors keep the values of the last day of growth
+            self.swfac = 1.0
+            return
+        if day.yrdoy == self.mdate:
             return
         if day.yrdoy == self.stgdoy[3]:
             self.canwaa = scalar(sp, "STMWTE")
@@ -350,6 +356,9 @@ class Whaps:
         number = f(g.gpp * g.pop)
         canopy = f(self.topwt * 10.0)
         self.yield_ = yield_
+        # WH_GROSUB works out the N of the grain (GNUP and XGNP) on the maturity day, in
+        # whatever phase it is called: a crop harvested before maturity has none
+        matured = p.mdate > 0
         values = {
             "PDAT": self.yrplt,
             "HDAT": hdate,
@@ -368,7 +377,7 @@ class Whaps:
             "NFXM": 0.0,
             "NUCM": f(f(g.nitrogen.uptake / 10.0) * 10.0),
             "CNAM": f(g.wtncan * 10.0),
-            "GNAM": f(f(g.nitrogen.pool[GRAIN] * g.pop) * 10.0),
+            "GNAM": f(f(g.nitrogen.pool[GRAIN] * g.pop) * 10.0) if matured else 0.0,
             "PWAM": f(f(g.weight[SHEATH] * g.pop) * 10.0),
             "LAIX": self.maxlai,
             "HIAM": f(yield_ / canopy) if canopy > 0 else 0.0,
@@ -392,7 +401,7 @@ class Whaps:
             wtncan=g.wtncan,
             aptnup=0.0,
             xgnp=f(f(g.nitrogen.pool[GRAIN] * 100) / g.weight[GRAIN])
-            if g.weight[GRAIN] > 0
+            if matured and g.weight[GRAIN] > 0
             else 0.0,
             canwaa=self.canwaa,
             cannaa=self.cannaa,
