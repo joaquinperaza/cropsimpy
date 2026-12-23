@@ -21,6 +21,7 @@ SENLGALG argument of CSCER) with SAVE. CER_Growth clears a separate local array.
 
 import copy
 
+from cropsimpy.crops.cscer.init import harvest_date
 from cropsimpy.crops.cscer.state import NOT_REACHED, State
 
 SAVED = tuple(
@@ -43,6 +44,11 @@ SAVED = tuple(
     wfrg xstagep yrharff
     """.split()  # noqa: SIM905
 )
+
+
+# CER_Init reads these with PLANT = A or F only, and these with any other option.
+AUTOMATIC_ONLY = ("pwdinf", "pwdinl", "swpltl", "swplth", "swpltd", "ptx", "pttn", "hfirst")
+GIVEN_DATE_ONLY = ("plyear", "plyearread", "emdatm")
 
 
 def carry_over(old: State, new: State, season: bool = False) -> State:
@@ -69,6 +75,14 @@ def carry_over(old: State, new: State, season: bool = False) -> State:
     for name in SAVED:
         value = getattr(old, name)
         setattr(new, name, list(value) if isinstance(value, list) else value)
+    # What CER_Init reads for one planting option only is that of the crop before with the
+    # other: the planting and emergence dates with an automatic planting, and the window
+    # and the limits of the automatic planting, which the automatic harvest also uses, with a
+    # planting on a given date.
+    for name in AUTOMATIC_ONLY if new.iplti not in ("A", "F") else GIVEN_DATE_ONLY:
+        setattr(new, name, getattr(old, name))
+    if new.iplti in ("A", "F"):
+        new.yearharf = harvest_date(new)
     if season:
         new.yearsim = old.yearsim  # YEARSIM = YEARDOY, in RUNINIT only
     return new

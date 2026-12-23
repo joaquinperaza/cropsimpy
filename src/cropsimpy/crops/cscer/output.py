@@ -558,6 +558,7 @@ def harvest_outputs(
         s.laix = s.carboac = s.cwaa = s.lnpca = s.stress20a = -99.0
 
     plyear, plday = _yr_doy(s.stgdoy[7])
+    s.plyear = plyear  # PLYEAR, which CER_Init uses again if the next planting is automatic
     hayear, haday = _yr_doy(s.stgdoy[11])
 
     # PLANT SUMMARY

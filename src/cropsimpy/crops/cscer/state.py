@@ -53,7 +53,7 @@ _REALS = """
 _INTEGERS = """
     adat10 ccountv ch2olim dae dap dapm das gedsum gfdsum gmdsum hfirst icsdur icsdur0 istagep
     l1 lcnum llife nfert nlayr nlimit pwdinf pwdinl tlimit tnumout ttnum yeardoy yearharf
-    yearpltcsm yearsim yrharf
+    yearpltcsm yearsim yrharf plyear plyearread
 """.split()
 
 # Values that are neither zero nor blank when the season starts.

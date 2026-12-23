@@ -83,12 +83,17 @@ class AutHar:
         # the product harvested defaults to 100% and the by-product to none.
         for event in level.events if level is not None else []:
             if ihari == "D":
-                # The reported value is a number of days after planting.
-                if event.hday is None:
+                # The reported value is a number of days after planting. IPHAR reads the
+                # cell as a number whatever it looks like: one that the reader of the file
+                # took for a date (00200) is the number of its five digits.
+                if event.hday is not None:
+                    date = event.hday
+                elif event.hdate is not None:
+                    date = to_yrdoy(event.hdate) % 100000
+                else:
                     raise ValueError(
                         "harvest on days after planting (HARVS = D) needs a number of days"
                     )
-                date = event.hday
             elif event.hdate is None:
                 if ihari in _REPORTED:
                     raise ValueError("a harvest has no date")

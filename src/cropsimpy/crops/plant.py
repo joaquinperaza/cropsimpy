@@ -45,7 +45,7 @@ from functools import partial
 from pathlib import Path
 
 from cropsimpy.core.control import Control
-from cropsimpy.core.dates import to_yrdoy, weather_century
+from cropsimpy.core.dates import to_yrdoy, weather_century, y4k_doy
 from cropsimpy.core.fortran import NL, as_written, single
 from cropsimpy.core.messages import warning
 from cropsimpy.crops import cscer, cscrp, mzcer
@@ -408,14 +408,21 @@ class Plant:
                 given = getattr(automatic, name) if automatic is not None else None
                 return as_written(-99.0 if given is None else given, 0)
 
-            # CRP_SeasInit reads the dates of the automatic management in FileX, whatever the
-            # options. CER_Init has them from the input module, which reads them as dates of
-            # the weather file only for an automatic planting or harvest (IPSIM).
+            # CRP_SeasInit reads the dates of the automatic management in FileX itself, and
+            # gives them the century of the weather file; it uses them only for an automatic
+            # planting (`cropsimpy.crops.cscrp.init`). CER_Init has them from the input
+            # module, which reads them as dates of the weather file only for an automatic
+            # planting or harvest (IPSIM).
             own_reading = self.model == "CSCRP"
             read_as_dates = {
                 "planting": own_reading or (management.plant or "").upper() in ("A", "F"),
                 "harvest": own_reading or (management.harvs or "").upper() in ("A", "F"),
             }
+
+            # HFRST, a number of days that CRP_SeasInit reads as a date, also of five digits
+            hfrst = -99 if window is None or window.hfrst is None else window.hfrst
+            if own_reading and hfrst > 0:
+                hfrst = y4k_doy(hfrst, setup.first_weather_date)
 
             def century(day: date | None, operation: str) -> int:
                 if not day:
@@ -483,7 +490,7 @@ class Plant:
                     ph2od=limit("ph2od"),
                     pstmx=limit("pstmx"),
                     pstmn=limit("pstmn"),
-                    hfrst=-99 if window is None or window.hfrst is None else window.hfrst,
+                    hfrst=hfrst,
                     hlast=century(window.hlast if window else None, "harvest"),
                     iferi=management.ferti,
                     # The amounts reach the crop without decimals, as the input module writes
@@ -841,16 +848,18 @@ class Plant:
                 self.senesce[layer] = f(f(state.sencalg[layer] + state.rescalg[layer]) / cfrac)
                 self.senesce_n[layer] = f(state.sennalg[layer] + state.resnalg[layer])
                 self.senesce_lig[layer] = f(state.senlgalg[layer] + state.reslgalg[layer])
-            if self.cscer.harvested:
-                # On the harvest day what the crop leaves is its harvest residue: it is not
-                # added to the soil of this season.
+            if self.cscer.harvested or day.yrend == day.yrdoy:
+                # CSCERES_Interface and CSCRP_Interface, with YREND = YRDOY: on the last day
+                # of the season what the crop leaves is its harvest residue, which is not
+                # added to the soil of this season. The last day is the harvest of the crop
+                # model, or the day on which the weather or the management ended the season.
                 self.harvres = self.senesce
                 self.harvres_n = self.senesce_n
                 self.harvres_lig = self.senesce_lig
                 self.senesce = [0.0] * (NL + 1)
                 self.senesce_n = [0.0] * (NL + 1)
                 self.senesce_lig = [0.0] * (NL + 1)
-                self.harvested = True
+                self.harvested = self.cscer.harvested
         elif self._ceres is not None:
             self.ceres.update_soil(self._ceres_layers())
             self.ceres.integrate(self._ceres_environment(day))

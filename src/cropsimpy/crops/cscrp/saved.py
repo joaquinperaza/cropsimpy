@@ -24,7 +24,7 @@ Fortran source: ``Plant/CROPSIM/CRP_First_Trans_m.for``, ``CRP_VarInit.for``,
 
 import copy
 
-from .init import unread_planting_date
+from .init import dates_from_pdate
 
 SAVED = tuple(
     """
@@ -53,6 +53,12 @@ SAVED = tuple(
 )
 
 
+# CRP_SeasInit reads these with PLANT = A or F only.
+AUTOMATIC_ONLY = (
+    "pwdinf", "pwdinl", "swpltl", "swplth", "swpltd", "ptx", "pttn", "hfirst", "hlast"
+)  # fmt: skip
+
+
 def carry_over(old, new, season: bool = False) -> None:
     """Give the state of a new run what CSCRP keeps from the run before.
 
@@ -71,6 +77,11 @@ def carry_over(old, new, season: bool = False) -> None:
     if new.iplti in ("A", "F"):
         # ... and reads PDATE and EDATE only for a planting on the reported date.
         new.pdate, new.edatmx = old.pdate, old.edatmx
-        unread_planting_date(new)
+        dates_from_pdate(new)
+    else:
+        # ... and the window and the limits of the automatic planting, which the automatic
+        # harvest also uses, only for an automatic planting.
+        for name in AUTOMATIC_ONLY:
+            setattr(new, name, getattr(old, name))
     if season:
         new.yearsim = old.yearsim

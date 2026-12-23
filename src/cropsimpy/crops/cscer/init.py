@@ -106,6 +106,21 @@ def _reset_coefficients(s: State) -> None:
         setattr(s, name, MISSING)
 
 
+def harvest_date(s: State) -> int:
+    """The harvest date of the file moved to the year of the planting (``YEARHARF``).
+
+    ``CER_Init`` adds to the planting year (``PLYEAR``) the years from the planting date as
+    read (``PLYEARREAD``) to the harvest date. It sets both years from the planting date of
+    the file, which it reads only for a planting on a given date: with an automatic planting
+    they are those that the crop before left (see `cropsimpy.crops.cscer.saved`), the year of
+    its planting (``CER_Output``) and the year it read, and zero in the first run of a
+    session.
+    """
+    hyear = int(s.yrharf / 1000)  # Truncates towards zero, so -99 gives year 0, day -99.
+    hday = s.yrharf - hyear * 1000
+    return (s.plyear + hyear - s.plyearread) * 1000 + hday
+
+
 def init(s: State, inputs: Inputs) -> None:
     """Fill a fresh `State` with the coefficients and the starting values of a run."""
     cul = cultivar_as_read(inputs.cultivar)
@@ -166,7 +181,8 @@ def init(s: State, inputs: Inputs) -> None:
     # The run: the outputs of CER_Output name it. CER_Init reads the treatment from the
     # temporary file of the input module, which has the treatment number and its rotation
     # column; the replicate is 0 and the option and crop component 1.
-    s.emdatm = inputs.edate
+    # CER_Init reads EDATE with PDATE, for a planting on a given date (see `saved`).
+    s.emdatm = inputs.edate if s.iplti not in ("A", "F") else 0
     s.tn = inputs.tn
     s.rn = 0
     s.sn = inputs.sn
@@ -187,9 +203,8 @@ def init(s: State, inputs: Inputs) -> None:
 
     # Harvest
     s.yrharf = expand_year(inputs.hdate)
-    hyear = int(s.yrharf / 1000)  # Truncates towards zero, so -99 gives year 0, day -99.
-    hday = s.yrharf - hyear * 1000
-    s.yearharf = (plyear + hyear - plyearread) * 1000 + hday
+    s.plyear, s.plyearread = plyear, plyearread
+    s.yearharf = harvest_date(s)
     s.ihari = inputs.ihari
     s.hpc = inputs.hpc if inputs.hpc >= 0.0 else 100.0
     s.hbpc = max(inputs.hbpc, 0.0)
