@@ -4220,7 +4220,7 @@ it; a date outside them stops DSSAT-CSM. Without one, the years up to 35 are of 
 In the 1,866 treatments of `dssat-csm-data` this moves a date in 119 treatments of 27 files, and
 only the window of the automatic planting (`PFRST`, `PLAST`) and the latest date of the automatic
 harvest (`HLAST`): placeholders that DSSAT-CSM reads only with `PLANT` or `HARVS` = A or F
-(`IPSIM`; CROPSIM reads them always). cropsimpy gives them that century
+(`IPSIM`; CROPSIM reads its own with `PLANT` = A or F, `CRP_SeasInit`). cropsimpy gives them that century
 (`cropsimpy.core.dates.weather_century`).
 
 Each case is a stock experiment with `PLANT = A` or `HARVS = A` as its only change, run with
@@ -4239,6 +4239,8 @@ the balances as text.
 | `harvest_fx` | `GSDX2001.FXX` (1) | `HLAST` 02001 with weather from 2020001: harvested at maturity, before a latest date of 2102 |
 | `harvest_su` | `TRKO1501.SUX` (2) | `HLAST` 01001 is 2101. The first treatment is never harvested and `DEMAND` ends its run with an error code |
 | `stopped` | `LQBR1905.SBX`, treatment 5 | Starts after its window: `ERROR.OUT` of DSSAT-CSM ("Automatic planting date is defined prior to the start of simulation"), and a `ValueError` here |
+| `planting_cscrp` | `KSAS8101.WHX` (6) with CROPSIM, `PFRST` 80200 and `PLAST` 80230 | Its weather files rewritten with dates of seven digits (`KSAS8101.WTH`, `KSAS8201.WTH` of the folder), which no wheat experiment has: a window of 2080, never planted, and the season ends with the weather |
+| `planting_cscrp/late` | The same with `PFRST` 80279 | More than 99 years after the first date of the weather file: `ERROR.OUT` of DSSAT-CSM ("Input date is greather than 99 years after start simulation date", key `Y4KDOY`), and a `ValueError` here |
 
 The first four treatments of `LQBR1905` are run from a copy of the file that has only those four
 lines in its section of treatments, because DSSAT-CSM stops at the fifth.
@@ -4262,4 +4264,99 @@ lines in its section of treatments, because DSSAT-CSM stops at the fifth.
   The file is compared as text.
 
 `scripts` of the review: the scan of the dates is `y4k_scan.py`, the references are those of
-`gen_y4k_refs.py`, and `gen_two_digit_tests.py` builds this folder from them.
+`gen_y4k_refs.py` and `gen_cscrp_y4k.py`, and `gen_two_digit_tests.py` builds this folder from
+them.
+
+## Wheat with a harvest level (`wheat_harvest/`, `tests/test_wheat_harvest_level.py`)
+
+No wheat or barley experiment of `dssat-csm-data` has harvest details, so the stock files never
+reach what CERES-Wheat (CSCER), CROPSIM (CSCRP) and NWheat (WHAPS) do with a harvest date. Each
+case is `KSAS8101.WHX` with a harvest level of one date in its six treatments and other
+simulation controls, run with `dscsm048 <MODEL> A KSAS8101.WHX` (DSSAT-CSM v4.8.6.4). The folder
+of a case has the file that DSSAT-CSM ran and its `Summary.OUT`; `Evaluate.OUT`, `OVERVIEW.OUT`,
+`PlantGro.OUT`, `WARNING.OUT` and, in one case, the seasonal N balances are in `reports.zip`.
+Every value is compared at the precision that DSSAT prints, and `OVERVIEW.OUT` and the balances
+line by line.
+
+| Case | Model | Controls | Harvest of DSSAT-CSM |
+|---|---|---|---|
+| `cscer_automatic` | CSCER048 | `PLANT` = A, `HARVS` = A, harvest date 82190 | 1982-190 in the first run, and the last day of the weather (1982-213) in the other five |
+| `cscrp_automatic` | CSCRP048 | The same, `PH2OL` = 0 | At maturity, 1982-174 |
+| `cscrp_given_date` | CSCRP048 | `PLANT` = R, `HARVS` = A, `PH2OL` = 0 | 1982-190 |
+| `cscrp_stage` | CSCRP048 | `HARVS` = G, a stage that the crop does not reach | The weather ends on 1982-213 |
+| `cscrp_days` | CSCRP048 | `HARVS` = D, 200 days written `00200` | 1982-124, before anthesis |
+| `nwheat_before_maturity` | WHAPS048 | `HARVS` = R, harvest date 82150 | 1982-150, after anthesis |
+| `nwheat_after_maturity` | WHAPS048 | `HARVS` = R, harvest date 82190 | 1982-190, 16 days after maturity |
+
+### What the runs show of DSSAT-CSM
+
+- **CERES-Wheat keeps the planting year of the crop before.** `CER_Init.for:321-323` moves the
+  harvest date to the year of the planting (`PLYEAR + HYEAR - PLYEARREAD`), and reads the
+  planting date, and with it `PLYEARREAD` and the emergence date, only when the planting is not
+  automatic. `CER_Output.for:744` leaves in `PLYEAR` the year in which the crop was planted.
+  With an automatic planting the first run has both years zero and harvests on its date; every
+  run after it adds the planting year of the crop before to a `PLYEARREAD` that is still zero,
+  and its harvest date is in the year 3963.
+- **CROPSIM reads the limits of the automatic planting only for an automatic planting**
+  (`CRP_SeasInit.for:61-76`, `PFRST` to `PSTMN`, `HFRST` and `HLAST`), and keeps those of the
+  crop before otherwise (zero in a first run). `CRP_Integrate.for:1074-1079` harvests an
+  automatic harvest once the crop is mature and the water of the first layer, a fraction, is
+  between the limits of soil water, which are percentages: on the day of maturity with a lower
+  limit of zero, and never with the usual 40, when the season ends on the harvest date.
+- **The last day of a season leaves no senesced matter to the soil.** `CSCRP_Interface.for:236`
+  and `CSCERES_Interface.for:161` move what the crop senesced to its harvest residue on the day
+  on which the season ends (`YREND` = `YRDOY`), whatever ends it: the harvest of the crop model,
+  the weather or the management.
+- **A number of days after planting may have five digits.** `IPHAR` (`IPMAN.for:650`) reads the
+  cell as a number and gives it a century only when `HARVS` is not D.
+- **CROPSIM turns the days after planting into a date** (`CRP_SeasInit.for:336-349`), which
+  `CRP_Integrate.for:1119` compares with the days after planting: the crop model never harvests
+  by itself, and the management ends the season. On that date, though, `CRP_Integrate.for:1492`
+  works out what is harvested and `CRP_Output` writes the lines of a harvest: the season ends
+  with the products of the crop as it stands.
+- **The phase of the whole cycle of a crop that is not mature** ends in `Harvest`, which
+  `CRP_Output.for:1808` writes as a constant of seven characters in a field of ten: to the
+  right, unlike the names of the stages.
+- **NWheat has no N in the grain of a crop harvested before maturity.** `WH_GROSUB.for:3410`
+  works out `GNUP` and `XGNP` only on the day of maturity; they are zero otherwise
+  (`Summary.OUT`, `Evaluate.OUT` and `OVERVIEW.OUT`), with a grain yield that is not.
+- **NWheat has no water stress of photosynthesis from the day of maturity on.** `WH_PHENOL`
+  leaves the stage of grain filling on that day, and `WH_APSIM.for:743-749` then sets `SWFAC`
+  to 1 instead of calling `WH_GROSUB`; the other factors keep their values. The phase from
+  planting to harvest of `OVERVIEW.OUT` ends the day before the harvest (`WH_OPHARV.for:267`),
+  so the day of maturity and those after it are part of it only with a later harvest.
+
+The other models of the review were run with the same seven harvests (`gen_cscrp_harvest.py
+--others`: `CSKU8201.SGX`, `IRPL8501.RIX` and `FLSC8101.MZX` with IXIM) and agree with DSSAT-CSM
+in every value, but for the rice case below.
+
+## Rice harvested early, and the run after it (`rice_days_from_transplanting/`, `tests/test_rice_days_from_transplanting.py`)
+
+`IRPL8501.RIX` with a harvest 60 days after planting in its ten treatments (`HARVS` = D), run
+with `dscsm048 RICER048 A IRPL8501.RIX`; the folder has the file, its `Summary.OUT` and
+`FloodN.OUT` in `reports.zip`. `FLOOD_CHEM` (`Flood_Chem.for:186-195`) takes the bulk density of
+the two top layers of a puddled soil from the days after transplanting (`FLOODN % NDAT`), with
+which the soil settles in 65 days. `LAND` keeps the record of the flood water from run to run,
+and only the rice model writes those days in it, from its planting day on (`RICE.for:369`).
+Before the planting of a run `FLOOD_CHEM` reads the days of the rice crop before: nothing shows
+when that crop stood 65 days or more, as in every stock experiment; after one that was harvested
+at 60 days, the density of the first layer (`FLBD`) is 0.73 and 0.93 g/cm3 in the days in which
+that of the first run is 0.75 and 0.95. The test runs the first three treatments in one process
+and the second one alone.
+
+## Cabbage planted automatically (`cabbage_automatic_planting/`, `tests/test_cabbage_automatic_planting.py`)
+
+`IBMC9601.CBX`, a transplanted crop, with `PLANT` = A and a window of 45 days from the start of
+the simulation (`gen_crgro_autoplant.py`), run with `dscsm048 A IBMC9601.CBX`. The folder has the
+file, its two weather files, the profile of its soil (`SOIL.SOL`), `Summary.OUT`, and
+`Evaluate.OUT`, `OVERVIEW.OUT` and `PlantGro.OUT` in `reports.zip`. The same change was run in
+31 other experiments of ten crops, transplanted and sown (1.3 million values), which agree with
+DSSAT-CSM.
+
+- **The planting stage of an automatic planting.** `RSTAGES` sets `STGDOY(15)` to the planting
+  date when the season starts and on the planting day, and `AUTPLT` gives -9999999 until the
+  crop is planted. The transplanting (`RSTAGES`, `VSTAGES`, `PHENOL`) happens on that day.
+- **The phase of cabbage before its planting.** `LAND` calls CROPGRO for its outputs every day,
+  and `OPHARV.for:302` has every day after the planting stage in the first phase of cabbage,
+  which has no name: the days before an automatic planting are in it (six here, of 99), and
+  the planting day is not. A cabbage that is never planted has the whole season in it.
