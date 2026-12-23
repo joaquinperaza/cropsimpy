@@ -7,8 +7,10 @@ unadjusted SUMDTT used in allocation is a different variable.
 
 from collections.abc import Sequence
 
+from cropsimpy.core import overview
 from cropsimpy.core.fortran import as_written
 from cropsimpy.core.fortran import single as f
+from cropsimpy.core.messages import warning
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
 from cropsimpy.io.genotype import array, scalar
 
@@ -264,6 +266,10 @@ class Phenology:
                 self.ndas += 1
                 if self.ndas >= self.dsgt:
                     self.istage, self.mdate, self.status = 6, yrdoy, 12
+                    # FORMAT 3500 of WH_PHENOL, which names its own number of days
+                    message = "Crop failure because of lack of germination within 15 days of sowing"
+                    warning("MZPHEN", [message])
+                    overview.write(message)
                     return
                 if swsd < self.swcg:
                     return
@@ -289,6 +295,9 @@ class Phenology:
                 return
             if target[s] > self.dget:
                 self.istage, self.mdate, self.status = 6, yrdoy, 12
+                message = " " * 10 + "Seed ran out of metabolite due to deep planting"
+                warning("WHPHEN", [message])
+                overview.write(message)
                 return
             self.stgdoy[1] = self.yremrg = yrdoy
             self.sumdtt = f(self.sumdtt - target[9])

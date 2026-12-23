@@ -100,8 +100,10 @@ class WeatherVars:
     co2: float = 0.0  # vpm
     dco2: float = -99.0  # CO2 of the day in the weather file, vpm
     ozon7: float = -99.0  # Mean ozone concentration from 9:00 to 16:00, ppb
-    vpdf: float = 0.0  # Vapor pressure deficit factor (set by crop models not ported)
-    vpd_transp: float = 0.0  # Vapor pressure deficit of transpiration, kPa (likewise)
+    # What NWheat reports (WH_GROSUB): they keep the values of its last day of growth through
+    # the runs that follow, of any crop model, until an NWheat crop grows again.
+    vpdf: float = 0.0  # Vapor pressure deficit factor
+    vpd_transp: float = 0.0  # Vapor pressure deficit of transpiration, kPa
     dayl: float = 0.0  # Day length from sunrise to sunset, h
     twilen: float = 0.0  # Day length including civil twilight, h
     dec: float = 0.0  # Solar declination, degrees

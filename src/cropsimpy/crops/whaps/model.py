@@ -73,7 +73,6 @@ class Whaps:
         if setup.ecotype is None or setup.species is None:
             raise ValueError("WHAPS requires its ecotype and species coefficients")
         self.yrplt = setup.yrplt
-        self.previous_vpd = (0.0, 0.0)
         self.phen = p = Phenology(
             setup.cultivar,
             setup.ecotype,
@@ -260,7 +259,9 @@ class Whaps:
         if date == p.yremrg:
             self.rtwto = f(scalar(g.sp, "RTWTE") * g.pop)
         if p.status == 12:
+            # No germination or no emergence (WH_PHENOL): PLTPOP = 0.00 and GPP = 1.0
             g.pop = 0.0
+            g.gpp = 1.0
         self.stresses(day)
         g.swfac = self.swfac
         g.integrate(
@@ -278,7 +279,10 @@ class Whaps:
         )
         self.topwt = max(0.0, total(f(x * g.pop) for x in g.weight[LEAF : GRAIN + 1]))
         self.maxlai = max(self.maxlai, g.lai)
-        if 1 <= p.istage <= 6:
+        if 1 <= p.istage <= 6 and date != p.mdate:
+            # WH_GROSUB returns before these on the day that WH_PHENOL ends a crop that did
+            # not germinate or emerge (IF (MDATE == YRDOY) RETURN): the weather keeps its own
+            # temperature of that day and the VPD reports of the last day of growth.
             w.tgroav, w.vpdf, w.vpd_transp = g.canopy, g.vpdf, g.roots.vpd
 
     def output(self, day, frop):

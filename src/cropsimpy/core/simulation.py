@@ -1444,14 +1444,15 @@ class Land:
                 state.kstres = self._mz_ceres_state.kstres
             self._mz_ceres_state = state
         if self.plant.whaps is not None:
-            # WH_GROSUB (SAVE) clears LAI but leaves AREAH and the VPD reports
-            # intact, even if another model ran since the last NWheat crop.
-            # SPAM sees XHLAI = AREAH / 10000 before PLANT clears the canopy.
+            # WH_GROSUB (SAVE) clears LAI but leaves AREAH intact, even if another model ran
+            # since the last NWheat crop. SPAM sees XHLAI = AREAH / 10000 before PLANT clears
+            # the canopy. The VPD that it reports stays in the weather variables of LAND
+            # (`Weathr.vars`, which the runs of a session share): nothing sets them again
+            # until an NWheat crop grows, not even a run of NWheat whose crop never emerges.
             saved = self._whaps_state
             growth = self.plant.whaps.growth
             if saved is not None:
                 self.plant.xhlai = growth.xhlai = saved.xhlai
-                self.plant.whaps.previous_vpd = (saved.vpdf, saved.roots.vpd)
             self._whaps_state = growth
         crgro = self.plant.crgro
         if crgro is not None:
@@ -1633,8 +1634,6 @@ class Land:
 
         # Crop: its extinction coefficient partitions the potential evapotranspiration.
         self.plant.seasinit()
-        if self.plant.whaps is not None:
-            self.wvars.vpdf, self.wvars.vpd_transp = self.plant.whaps.previous_vpd
 
         # The reports of the run (OVERVIEW.OUT, Evaluate.OUT, EnvSum.OUT, OUTPUT.LST)
         self.reports = Reports(self)
@@ -1904,7 +1903,7 @@ class Land:
             das=self.das,
             weather=self.wvars,
             snow=watbal.snow,
-            wtdep=watbal.wtdep,
+            wtdep=watbal.actwtd,
             es=spam.es,
             sw=watbal.sw,
             st=spam.st,

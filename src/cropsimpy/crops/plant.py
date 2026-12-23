@@ -255,7 +255,9 @@ class PlantDay:
     pcinpd: float = 0.0  # Percentage of PAR intercepted
     tgro: list[float] = field(default_factory=lambda: [0.0] * 25)  # Hourly growth temperatures
     tgroav: float = 0.0  # Mean growth temperature, deg C
-    wtdep: float = 9999.0  # Depth of the saturated zone (cm)
+    # Depth of the water table that WaterTable keeps, cm: GET('WATER','WTDEP'). It is 1000 cm
+    # without a managed water table, whatever saturates at the bottom of the profile.
+    wtdep: float = 1000.0
     es: float = 0.0  # Evaporation directly from the soil (mm/d)
     harvf: int = 0  # A reported harvest date was reached (AUTHAR, MHARVEST % HARVF)
     flood: float = 0.0  # Depth of standing water, mm
