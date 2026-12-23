@@ -7,6 +7,7 @@ water balance supply inputs to these routines independently.
 
 from dataclasses import dataclass
 
+from cropsimpy.core import overview
 from cropsimpy.core.fortran import single as r
 from cropsimpy.core.messages import warning
 from cropsimpy.crops.crgro._power import exp_real, pow_real
@@ -56,6 +57,9 @@ def water_stress(s: State, day: DevelopmentDay) -> None:
         s.turfac = r(r(r(1.0 / s.rwuep1) * trwup) / ep1)
     if ep1 >= trwup:
         s.swfac = ratio
+
+
+_TOO_LATE = "Seedlings were transplanted too late."
 
 
 def _stress(s: State) -> None:
@@ -150,7 +154,8 @@ def develop(
         if s.itrans != 1 and yrdoy == s.yrplt:
             s.sind = r(r(s.sumdtt - s.p1) * s.ratein)
             if s.sind > 1.0:
-                warning("RIPHEN", ["Seedlings were transplanted too late."])
+                warning("RIPHEN", [_TOO_LATE])
+                overview.write(f"{_TOO_LATE:<78}")  # WRITE (NOUTDO,'(A78)') MSG(1)
         else:
             s.sind = r(s.sind + r(s.ratein * pdtt))
         s.vegfrac = max(s.vegfrac, r(s.xstage / 4.5))
@@ -187,7 +192,8 @@ def develop(
                 s.cumtmp = r(s.cumtmp + r(s.tcldf - tcanopy))
         if s.itrans == 2 and yrdoy == s.yrplt:
             s.p3 = r(s.p3 + r(s.p1 - s.p1t))
-            warning("RIPHEN", ["Seedlings were transplanted too late."])
+            warning("RIPHEN", [_TOO_LATE])
+            overview.write(f"{_TOO_LATE:<78}")
         s.vegfrac = max(s.vegfrac, r(s.xstage / 4.5))
         if s.sumdtt < s.p3:
             return
@@ -204,9 +210,10 @@ def develop(
             s.plants = 0.0
             if s.presow:
                 yr, doy = divmod(yrdoy, 1000)
-                warning(
-                    "RIPHEN", [f"Day {yr:4} {doy:3}:", "Crop failure because of severe stress."]
-                )
+                failure = [f"Day {yr:4} {doy:3}:", "Crop failure because of severe stress."]
+                warning("RIPHEN", failure)
+                # WRITE (NOUTDO,'(/,A78,/,A78,/)') MSG(1), MSG(2)
+                overview.write("", f"{failure[0]:<78}", f"{failure[1]:<78}", "")
             _stress(s)
             s.istage = 6
         else:

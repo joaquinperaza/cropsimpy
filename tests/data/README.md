@@ -4605,11 +4605,12 @@ CERES-IXIM (`MZIXM048`, with the ecotype file whose row of `IB0001` is complete)
 (`SGCER048`) and CERES-Rice (`RICER048`). CERES-IXIM with 400 plants per m2 or more stops
 DSSAT-CSM itself (a floating point exception), and those three runs have no reference.
 
-Twenty cases are kept as tests, each a folder with the file that DSSAT-CSM ran, the profiles
-of its soils (`SOIL.SOL`, which DSSAT-CSM read from the folder of the run), its `Summary.OUT`,
-and `PlantGro.OUT`, `Evaluate.OUT`, `OVERVIEW.OUT`, `WARNING.OUT` and the reports named below
-in `reports.zip` (`beyond_fixtures.py`). The weather files with no rain of the dry cases are in
-`weather_without_rain/`.
+Twenty-two cases are kept as tests, each a folder with the file that DSSAT-CSM ran, the
+profiles of its soils (`SOIL.SOL`, which DSSAT-CSM read from the folder of the run), its
+`Summary.OUT`, and `PlantGro.OUT`, `Evaluate.OUT`, `OVERVIEW.OUT`, `WARNING.OUT` and the
+reports named below in `reports.zip` (`beyond_fixtures.py`). The weather files with no rain of
+the dry cases are in `weather_without_rain/`, and the one with a radiation of 0.5 MJ/m2 on
+every day of the case of dim light in `weather_without_light/`.
 
 | Case | Model | Treatment | Runs | Also compared |
 |---|---|---|---|---|
@@ -4633,6 +4634,8 @@ in `reports.zip` (`beyond_fixtures.py`). The weather files with no rain of the d
 | `nwheat_seed_below_the_profile` | WHAPS048 | `KSAS8101` 1 on `IB00000003`, sown 55 and 65 cm deep | 2 | |
 | `rice_pregerminated_after_sown` | RICER048 | `IRPI8001` 1 as it is (`PLME = S`) and with pregerminated seed (`PLME = P`), in one process | 2 | |
 | `rice_pregerminated` | RICER048 | `IRPI8001` 1 with pregerminated seed, alone | 1 | |
+| `rice_old_seedlings_first` | RICER048 | `IRPL8501` 1 (seedlings of 23 days) with seedlings of 60 days, alone | 1 | |
+| `rice_dim_light` | RICER048 | `IRPI8001` 1 under 0.5 MJ/m2 of radiation a day, with 200, 5 and 1 plants per m2 | 3 | |
 
 ### What the runs show of DSSAT-CSM
 
@@ -4724,6 +4727,32 @@ in `reports.zip` (`beyond_fixtures.py`). The weather files with no rain of the d
   `UAFD0011`, `UAFD0012`, 39 treatments), 173,473 of 1,421,213 values differed before, in
   the 14 pregerminated treatments, and none of 1,427,079 differs now; with every planting
   pregerminated (7 experiments, 69 treatments, 2,582,537 values) none differed.
+- **CERES-Rice says that the seedlings were transplanted too late before the header of their
+  run.** A transplanted crop (`PLME = T`) starts on its planting day with the thermal time
+  that `TRNSPL_PHENOL` estimates from the age of the seedlings (`PAGE`) and the temperature
+  of the nursery. Past the thermal time of the juvenile phase it starts in the phase that
+  ends at the panicle initiation and, when the photoperiod induction that the routine
+  computes that day is already over (`SIND > 1.0`), `RI_Phenol.for:516-524` writes
+  `Seedlings were transplanted too late.` to `WARNING.OUT` and, with `(A78)`, to the
+  overview, and the crop goes on in the next phase, which ends at heading. `OPVIEW` writes
+  the header of the run in the output step of that day, after the sentence: in
+  `OVERVIEW.OUT` it is the last line of the run before, below the line of asterisks that
+  ends it, and the second line of the file, below `*SIMULATION OVERVIEW FILE`, in the first
+  run of a process. With the seedlings of 23 days of `IRPL8501` aged to 60 days the
+  sentence is written, and the first day of the crop is in growth stage 3. The same lines
+  for a crop whose nursery the model would simulate from its sowing (`PLME = N`,
+  `RI_Phenol.for:618-625`) are never reached: `LAND` calls the crop from the planting day
+  on, when such a crop is at its sowing.
+- **CERES-Rice ends a crop that weighs nothing at heading.** `RI_Phenol.for:655-667`: with
+  1 g/m2 of tops or less at the end of the phase before heading the crop goes to maturity,
+  and the routine writes the day (`Day 1980  91:`) and `Crop failure because of severe
+  stress.` to `WARNING.OUT` and, between two blank lines (`'(/,A78,/,A78,/)'`), to the
+  overview. Under a radiation of 0.5 MJ/m2 a day `IRPI8001` 1 matures with its 200 plants
+  per m2 (58 kg/ha of grain) and fails at heading with 5 and with 1 (maturity the next day,
+  no yield). With 0.03 plants per m2 or fewer and the radiation of the experiment the
+  reference build of DSSAT-CSM stops with a floating point exception before it writes a day
+  of `PlantGro.OUT`, and cropsimpy with a division by zero in the leaf nitrogen of its first
+  day of output: those runs have no reference.
 
 ### Changes to the comparison
 

@@ -50,6 +50,18 @@ Pregerminated rice after another rice crop
     same process the pregerminated one emerges four days after planting; as the first crop
     of a process, with a ``P8`` of zero, two days after.
 
+Rice seedlings transplanted after the panicle initiation
+    Seedlings of 45 days are transplanted before it; those of 60 and of 100 days after it,
+    and ``RI_PHENOL`` says so (``Seedlings were transplanted too late.``) on the day of the
+    transplanting, before ``OPVIEW`` writes the header of the run: in ``OVERVIEW.OUT`` the
+    sentence is the last line of the run before, and it follows the title of the file in the
+    first run of a process.
+
+Rice that fails at heading
+    A crop with 1 g/m2 of tops or less when it heads ends there (``Crop failure because of
+    severe stress.``, with its day before, in both files): a stand of five plants per square
+    metre or of one, under a radiation of 0.5 MJ/m2 a day.
+
 A stand of a thousand plants per square metre or more
     The input module writes the planting line of the temporary file with five characters for
     the population. CROPSIM reads the asterisks of a population of 1500 as -99, with two
@@ -118,11 +130,14 @@ EXPERIMENTS = {
     "nwheat_seed_below_the_profile": ("KSAS8101.WHX", "WHAPS048", "WHAPS048", 2, 4_000),
     "rice_pregerminated_after_sown": ("IRPI8001.RIX", "RICER048", "RICER048", 2, 8_000),
     "rice_pregerminated": ("IRPI8001.RIX", "RICER048", "RICER048", 1, 3_500),
+    "rice_old_seedlings_first": ("IRPL8501.RIX", "RICER048", "RICER048", 1, 2_400),
+    "rice_dim_light": ("IRPI8001.RIX", "RICER048", "RICER048", 3, 10_000),
 }
 # The models that write what was measured with the decimals of FileA (their OPHARV)
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "SGCER048", "RICER048", "WHAPS048")
 TEXT_REPORTS = ("OVERVIEW.OUT", "WARNING.OUT", "INFO.OUT")
 NO_GERMINATION = "Crop failure because of lack of germination within"
+TOO_LATE = "Seedlings were transplanted too late."
 
 
 def decoded(data: bytes) -> str:
@@ -143,9 +158,14 @@ def inputs(case: str, treatment: int) -> dict:
     ecotypes = INPUTS / f"{genotype}.ECO"  # CERES-Rice has none
     if model == "MZIXM048":
         ecotypes = INPUTS / "mzixm_corrected" / "MZIXM048.ECO"
-    # The weather of the year of the experiment and of the year after it
-    folder = CASES / "weather_without_rain" if case.endswith("dry_seedbed") else INPUTS
-    weather = [folder / f"{stem[:4]}{(int(stem[4:6]) + n) % 100:02d}{stem[6:]}.WTH" for n in (0, 1)]
+    # The weather of the station of the field, of the year of the experiment and of the next
+    station = experiment.field(level.fl).wsta[:4]
+    folder = INPUTS
+    if case.endswith("dry_seedbed"):
+        folder = CASES / "weather_without_rain"
+    elif case.endswith("dim_light"):
+        folder = CASES / "weather_without_light"
+    weather = [folder / f"{station}{(int(stem[4:6]) + n) % 100:02d}{stem[6:]}.WTH" for n in (0, 1)]
     kw = {
         "experiment": experiment,
         "treatment": treatment,
@@ -372,6 +392,44 @@ def test_pregerminated_rice_starts_with_the_germination_of_the_rice_before():
     first = [1980009, 1980011, 1980086, 1980115]
     assert [reference_alone[1]["Summary"][code] for code in dates] == [str(day) for day in first]
     assert [alone.summary[code] for code in dates] == first
+
+
+def test_rice_transplanted_too_late_says_so_below_the_title_of_the_overview():
+    (alone,), _, texts, messages, _ = experiment("rice_old_seedlings_first")
+    assert [(m[0], m[2], m[3]) for m in messages["WARNING"] if m[1] == "RIPHEN"] == [
+        (1, 1985035, [TOO_LATE]),
+    ]
+    # Seedlings of 60 days start in the phase that ends at heading
+    assert daily("rice_old_seedlings_first", "PlantGro", 1)[0][0]["GSTD"] == "3"
+    # RI_PHENOL writes the sentence on the day of the transplanting and OPVIEW the header of
+    # the run after it: in the first run of a process it follows the title of the file
+    assert lines(texts["OVERVIEW.OUT"])[:3] == ["*SIMULATION OVERVIEW FILE", TOO_LATE, ""]
+    assert lines(alone.overview)[:3] == ["*SIMULATION OVERVIEW FILE", TOO_LATE, ""]
+    assert alone.overview.count(TOO_LATE) == 1
+
+
+def test_rice_that_fails_at_heading_says_so_in_the_overview():
+    runs, reference, texts, messages, _ = experiment("rice_dim_light")
+    failure = ["Day 1980  91:", "Crop failure because of severe stress."]
+    assert [(m[0], m[2], m[3]) for m in messages["WARNING"] if m[1] == "RIPHEN"] == [
+        (2, 1980091, failure),
+        (3, 1980091, failure),
+    ]
+    # With 0.5 MJ/m2 of radiation a day 200 plants per m2 reach maturity
+    assert reference[1]["Summary"]["MDAT"] == "1980119" and runs[0].summary["HWAM"] > 50.0
+    assert failure[1] not in runs[0].overview
+    # ... and 5 plants and 1 plant per m2 do not weigh 1 g/m2 when they head
+    for number in (2, 3):
+        printed = of_run(texts["OVERVIEW.OUT"], number)
+        mine = of_run(runs[number - 1].overview, 1)
+        for text in (printed, mine):
+            at = text.index(failure[1])
+            # WRITE (NOUTDO,'(/,A78,/,A78,/)'): a blank line before the two and one after
+            assert text[at - 2 : at + 2] == ["", failure[0], failure[1], ""]
+            assert text[at + 2].split()[3] == "Heading"
+        summary, result = reference[number]["Summary"], runs[number - 1].summary
+        assert (summary["ADAT"], summary["MDAT"], summary["HWAM"]) == ("1980091", "1980092", "0")
+        assert (result["ADAT"], result["MDAT"], result["HWAM"]) == (1980091, 1980092, 0.0)
 
 
 @pytest.mark.parametrize("case", ["cropsim_wheat_stand", "cropsim_barley_stand"])
