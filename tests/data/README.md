@@ -3579,6 +3579,7 @@ dscsm048 CSCER048 A KSAS8101.WHX   # ksas8101_csv_session_a: every level of simu
 dscsm048 MZCER048 A EBPL8501.MZX   # ebpl8501_csv_session_a
 dscsm048 Q BATCH.v48               # uyle8001_csv_sequence, uyle8002_csv_sequence: both components
 dscsm048 A UFGA8201.MZX            # ufga8201_csv_ixim_then_maize, ..._maize_then_ixim: no model
+dscsm048 MZCER048 A UFGA8201.MZX   # ufga8201_csv_then_text, ufga8201_csv_text_csv
 ```
 
 | Folder | Made from | What it exercises | Files kept |
@@ -3597,6 +3598,7 @@ dscsm048 A UFGA8201.MZX            # ufga8201_csv_ixim_then_maize, ..._maize_the
 | `ebpl8501_csv_session_a/` | `inputs/EBPL8501.MZX`, mode `A` | Two runs of maize and then two fallows (CROPGRO): the files of the crop of a session, by the crop model of its last run | none (`OUTPUT.LST`) |
 | `uyle8001_csv_sequence/`, `uyle8002_csv_sequence/` | `uyle80_sequence/UYLE8001.SQX` and `UYLE8002.SQX`, mode `Q` | Soybean, or maize, and then wheat (CSCER): the same in a rotation | none (`OUTPUT.LST`) |
 | `ufga8201_csv_ixim_then_maize/`, `ufga8201_csv_maize_then_ixim/` | `inputs/UFGA8201.MZX`, treatments 1 and 2, each with a level of simulation controls that names its model (`MZIXM048` with `inputs/mzixm_corrected/MZIXM048.ECO`, and `MZCER048`), mode `A` | The lines of IXIM in the files of CERES-Maize, and no file of the crop when the session ends with IXIM | `evaluate`, `plantgro`, `plantn` of the first (`OUTPUT.LST` of both) |
+| `ufga8201_csv_then_text/`, `ufga8201_csv_text_csv/` | `inputs/UFGA8201.MZX`, treatments 1 and 2, or 1 to 3, each with a level of simulation controls that has its `FMOPT` (`C` and `A`; `C`, `A` and `C`), mode `A` | A session writes its comma-separated files only when its last run has `FMOPT = C` | none (`OUTPUT.LST`) |
 
 Each folder keeps the experiment file, `OUTPUT.LST` and the files of the last column (the daily
 ones compressed, `.csv.gz`).
@@ -3641,6 +3643,11 @@ it is the same text. `OUTPUT.LST` of each run, and the rules of `cropsimpy.core.
   maize of `ebpl8501_csv_session_a` would have left had the session ended with it, nor the
   `plantc.csv` of the soybean of `uyle8001_csv_sequence`. In a rotation (mode `Q`) the output
   switches are those of its first component.
+- `LAND` calls `CsvOutputs` when the session ends, and only with `FMOPT = C` in the last run.
+  A run with `FMOPT = C` and then one with `FMOPT = A` (`ufga8201_csv_then_text`) leave no
+  comma-separated file at all, not even `summary.csv`: the lines of the first run are lost,
+  and it has no text file either. With a third run that has `FMOPT = C`
+  (`ufga8201_csv_text_csv`) the files have the lines of the first and of the third.
 - `G0` writes nine significant digits, the trailing zeros kept, an exponent below 0.1 and from
   10^9 (`0.600464344E-1`); the integers that the routines round (`NINT`) and the texts as they
   are, with their blanks (`TNAM` in 25 characters, the coordinates right-justified in 15, the

@@ -497,6 +497,25 @@ def test_ixim_adds_its_lines_to_the_lists_of_ceres_maize(folder, written):
         assert write_csv(runs, name) == expected, name
 
 
+@pytest.mark.parametrize(
+    "folder,formats",
+    [("ufga8201_csv_then_text", "CA"), ("ufga8201_csv_text_csv", "CAC")],
+)
+def test_a_session_writes_its_csv_files_when_its_last_run_has_them(folder, formats):
+    # LAND calls CsvOutputs, which writes every comma-separated file, when the session ends
+    # and FMOPT = C in its last run. Three treatments of CERES-Maize, each with its FMOPT: a
+    # session that ends with a run of text files has no comma-separated file (the lines of
+    # the run before are lost, summary.csv too), and one that goes on with FMOPT = C has them.
+    runs = models(folder)
+    assert len(runs) == len(formats)
+    assert runs[-1].output_list == (DATA / folder / "OUTPUT.LST").read_text(encoding="latin-1")
+    for run, fmopt in zip(runs, formats):
+        files = listed(run.output_list)
+        assert bool({name for name in files if name.endswith(".csv")}) == (fmopt == "C")
+        assert {"summary.csv", "plantgro.csv", "soilwat.csv"} <= files or fmopt == "A"
+        assert "PlantGro.OUT" in files or run is runs[0]  # the text files stay
+
+
 def test_the_files_of_the_crop_come_back_with_their_crop_model():
     # Maize, a fallow and maize again: the list of CERES-Maize keeps the lines of both
     maize, fallow = result(CASES[2]), result(CASES[4])

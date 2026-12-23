@@ -990,12 +990,16 @@ def csv_crop_files(land: Any, lists: set[tuple[str, str]]) -> frozenset[str]:
     with a fallow (CROPGRO) has an ``evaluate.csv``, with the lines of the maize, and no
     ``plantgro.csv``; one of wheat and then soybean has the ``plantgro.csv`` of the soybean
     and no ``plantgr2.csv``; one of IXIM and then CERES-Maize has the lines of both in its
-    ``plantgro.csv``, and ends with IXIM it has no file of the crop.
+    ``plantgro.csv``, and ends with IXIM it has no file of the crop. ``LAND`` calls
+    ``CsvOutputs`` only when the last run has ``FMOPT = C``: a session that ends with a run
+    of text files has none, and the lists keep their lines for a later run that has it.
     """
     for name in CSV_CROP_FILES:
         fed = csv_crop_list(land, name)
         if fed is not None:
             lists.add((name, fed))
+    if not _csv(land):
+        return frozenset()
     return frozenset(
         name for name, fed in CSV_CROP_LISTS.get(land.model, {}).items() if (name, fed) in lists
     )

@@ -442,6 +442,11 @@ class Reports:
         written -= set(CSV_CROP_FILES)
         written |= csv_crop_files(self.land, self.land.csv_crop_lists)
         self.land.files_written = set(written)
+        if self.land.switches.fmopt != "C":
+            # LAND calls CsvOutputs, which writes every comma-separated file, when the session
+            # ends with FMOPT = C: after a run of text files there is none, and the lines of
+            # the runs before wait in their lists for a later run that has it.
+            written = {name for name in written if not name.endswith(".csv")}
         return written
 
 
