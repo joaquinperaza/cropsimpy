@@ -70,6 +70,26 @@ def power(base, exponent):
     return pow_real(base, exponent)
 
 
+def powf(base, exponent):
+    """Return ``base**exponent`` when the exponent is a variable of the Fortran program.
+
+    `power` takes an exponent of two as the product that gfortran writes for a constant. With
+    a variable the program calls ``powf`` whatever its value, a coefficient of a genotype file
+    that is 2.0 too, and ``powf`` does not always give the rounded product.
+    """
+    if not crop_real():
+        return base**exponent
+    if exponent == 0:
+        return 1.0
+    if _accelerator is not None:
+        result = _accelerator.pow_real(base, exponent)
+        if result is not None:
+            return result
+    from cropsimpy.crops.crgro._power import pow_real
+
+    return pow_real(base, exponent)
+
+
 def total(values, start=0):
     """Fortran adds items in sequence with an assignment after each addition."""
     if not crop_real():

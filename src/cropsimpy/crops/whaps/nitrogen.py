@@ -8,7 +8,7 @@ from math import sqrt
 
 from cropsimpy.core.fortran import single as f
 from cropsimpy.core.messages import warning
-from cropsimpy.core.precision import exp, power
+from cropsimpy.core.precision import exp, powf
 from cropsimpy.crops.whaps.roots import Roots, total, unit
 
 ROOT, LEAF, SHEATH, STEM, GRAIN, SEED = range(6)
@@ -165,7 +165,7 @@ class Nitrogen:
                 fraction = f(f(sw[i] - low) / f(mid - low))
             else:
                 fraction = f(f(high - sw[i]) / f(high - mid))
-            moisture = power(unit(fraction), e["WFNU"])
+            moisture = powf(unit(fraction), e["WFNU"])
             length = f(f(f(roots.rlv[i] * roots.width[i]) / f(1e-6)) / f(1e-4))
             for pool, ion, flux in ((no3, "NO3", self.uno3), (nh4, "NH4", self.unh4)):
                 concentration = f(f(pool[i] * roots.fac[i]) - e["MN" + ion])

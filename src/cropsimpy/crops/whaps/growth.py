@@ -7,7 +7,7 @@ CO2 response used after emergence is the one from the last such RATE.
 
 from cropsimpy.core.fortran import single as f
 from cropsimpy.core.messages import warning
-from cropsimpy.core.precision import exp, power
+from cropsimpy.core.precision import exp, power, powf
 from cropsimpy.crops.whaps.nitrogen import GRAIN, LEAF, ROOT, SEED, SHEATH, STEM, Nitrogen
 from cropsimpy.crops.whaps.phenology import Phenology, alin
 from cropsimpy.crops.whaps.roots import Roots, total, unit
@@ -157,7 +157,7 @@ class Growth:
         lai = self._lai()
         healthy = f(max(0.0, f(f(lai * 10000.0) - area_loss)) / 10000.0)
         intercepted = f(f(1.0 - exp(f(-p.kvalue * healthy))) * srad)
-        tops = min(f(p.rue * f(power(srad, p.kvalue) / srad)), 2.0) if srad else 2.0
+        tops = min(f(p.rue * f(powf(srad, p.kvalue) / srad)), 2.0) if srad else 2.0
         fraction = self.rootfr[s]
         below = f(tops * f(fraction / f(1.0 - fraction))) if fraction > 0.0 else 0.0
         potential = (
@@ -214,7 +214,7 @@ class Growth:
         if s == 1:
             temperature = unit(f(f(1.2) - f(f(0.0042) * f(f(mean - 17) ** 2))))
             factor = min(roots.expansion, n[1], e["ADLAI"], temperature)
-            area = f(f(f(e["PLGP1"] * power(self.cumph, e["PLGP2"])) * ti) * factor)
+            area = f(f(f(e["PLGP1"] * powf(self.cumph, e["PLGP2"])) * ti) * factor)
             area = f(area * f(f(0.3) + f(f(0.7) * self.tiln)))
             final_sla = f(e["SLAP2"] * 100.0)
             initial = f(f(p.cul["SLAP1"] * 100.0) - final_sla)
