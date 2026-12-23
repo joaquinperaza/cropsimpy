@@ -1,0 +1,14 @@
+*SOILS: the profiles of the treatments of this experiment
+
+*IBRI910024  IBSNAT      -99      51 Suphan Lowland
+@SITE        COUNTRY          LAT     LONG SCS FAMILY
+ -99         -99              -99      -99 Fine, Mixed, Non-acid, Isohyper., Aeric Tropaquept
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE
+   -99  0.10   7.5  0.00  60.0  1.00  1.00 IB001 IB001 IB001
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC
+     5   -99 0.245 0.332 0.398 1.000   -99  1.41  1.81   -99   -99   -99   -99   -99   -99   5.0   -99 
+     8   -99 0.245 0.332 0.398 1.000   -99  1.41  1.81   -99   -99   -99   -99   -99   -99   -99   -99 
+    19   -99 0.210 0.341 0.402 0.361   -99  1.49  0.79   -99   -99   -99   -99   -99   -99   -99   -99 
+    28   -99 0.242 0.369 0.404 0.200   -99  1.39  0.54   -99   -99   -99   -99   -99   -99   -99   -99 
+    38   -99 0.242 0.369 0.404 0.100   -99  1.39  0.54   -99   -99   -99   -99   -99   -99   -99   -99 
+    51   -99 0.218 0.344 0.388 0.100   -99  1.34  0.32   -99   -99   -99   -99   -99   -99   -99   -99

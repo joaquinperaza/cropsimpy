@@ -1,0 +1,494 @@
+"""Inputs beyond those of the experiments of DSSAT: dry seedbeds, deep seed, dense stands, soils.
+
+The experiments of DSSAT sow their crops in a narrow range of conditions. A treatment of an
+experiment of each model, run over a range of one input (the sowing date through a year with
+and without rain, the sowing depth, the population, every profile of ``SOIL.SOL`` and a water
+table at several depths), takes the models to where those experiments never go. These cases
+are a few treatments of those ranges, each run with ``dscsm048 <MODEL> A <experiment>``
+(DSSAT-CSM v4.8.6.4, ``tests/data/README.md``); the soil of each treatment is in the
+``SOIL.SOL`` of its folder, where DSSAT-CSM read it. Every value of ``Summary.OUT`` and of the
+daily reports of each case is compared as DSSAT writes it, ``OVERVIEW.OUT`` line by line, and
+the warnings and the notes message by message.
+
+What DSSAT-CSM does there, and cropsimpy reproduces:
+
+Seed that does not germinate
+    ``MZ_PHENOL`` and ``MZ_IX_PHENOL`` write the failure to ``WARNING.OUT`` and to
+    ``OVERVIEW.OUT`` with a format that has a number in it. The statement of the overview
+    gives it no number, and the line ends where the number was to be: ``Crop failure because
+    of lack of germination within``.
+
+    ``WH_PHENOL`` (NWheat) ends the crop with no plants. ``WH_GROSUB`` is the only routine
+    that gives the weather module the temperature of the canopy and the two reports of the
+    vapour pressure deficit, and it returns before them on the day that the crop fails: the
+    weather report of that day has the temperature of the weather module, and the two
+    reports keep the values of the last day of growth of the crop before it in the process,
+    from the first day of the season.
+
+Seed sown too deep
+    NWheat ends the crop (``Seed ran out of metabolite due to deep planting``, with ten
+    blanks before it in both files). CERES-Rice writes the same sentence, with a full stop,
+    to both files and goes on: the crop emerges.
+
+A stand of a thousand plants per square metre or more
+    The input module writes the planting line of the temporary file with five characters for
+    the population. CROPSIM reads the asterisks of a population of 1500 as -99, with two
+    warnings each time, and assumes a crop failure on the day of planting. The leaf area
+    index of that crop is the product of a negative population and of no area: a negative
+    zero, which gfortran writes with its sign (``Maximum leaf area index -0.0``).
+
+A water table
+    The water table that NWheat asks for is the one that the water balance manages
+    (``WaterTable``), 1000 cm deep when the experiment gives none, and not the depth to the
+    first saturated layer: on a lowland soil 51 cm deep, whose lower layers saturate, the roots
+    grow through layers that the other one would have flooded. ``OPWBAL`` adds the lateral flow
+    that keeps a water table in single precision.
+
+A topsoil drier than air-dry soil
+    ``SOILDYN`` raises the initial water of the top layer to ``0.30 * LL``, a product of
+    single precision that is not always the number nearest to the decimal product. The
+    solver of the methane model does not converge to a steady state in an aerated soil, and
+    its fluxes follow the last bit of the water of the first day through the season.
+    ``SOILDYN`` also writes the properties of the layers of its note from single precision:
+    a cation exchange capacity of 25.45 is written 25.5.
+"""
+
+import math
+import re
+import tempfile
+from functools import cache
+from pathlib import Path
+from zipfile import ZipFile
+
+import pytest
+from conftest import DATA, INPUTS, as_written
+from reference.supplemental_reports import message_fields
+from reference.validate_soybean import DAILY, difference, read_reference, soil_file
+
+from cropsimpy.core.fortran import f_fmt, single
+from cropsimpy.core.session import Session
+from cropsimpy.crops.cscrp.init import planting_cell
+from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
+from cropsimpy.io.observed import read_observed, read_observed_text
+from cropsimpy.io.out import read_messages
+from cropsimpy.management import Experiment
+from cropsimpy.soil import Soil
+from cropsimpy.weather import Weather
+
+CASES = DATA / "beyond_the_experiments"
+# case: experiment file, model, genotype files, runs, numeric values compared at least
+EXPERIMENTS = {
+    "maize_dry_seedbed": ("SIAZ9501.MZX", "MZCER048", "MZCER048", 2, 4_000),
+    "ixim_dry_seedbed": ("SIAZ9501.MZX", "MZIXM048", "MZIXM048", 2, 4_000),
+    "nwheat_dry_seedbed": ("RORO7401.WHX", "WHAPS048", "WHAPS048", 3, 20_000),
+    "nwheat_deep_sowing": ("KSAS8101.WHX", "WHAPS048", "WHAPS048", 3, 15_000),
+    "rice_deep_sowing": ("IRPI8001.RIX", "RICER048", "RICER048", 2, 8_000),
+    "cropsim_wheat_stand": ("KSAS8101.WHX", "CSCRP048", "WHCRP048", 2, 6_000),
+    "cropsim_barley_stand": ("IEBR8201.BAX", "CSCRP048", "BACRP048", 2, 5_000),
+    "nwheat_lowland_soil": ("KSAS8101.WHX", "WHAPS048", "WHAPS048", 1, 12_000),
+    "nwheat_water_table": ("KSAS8101.WHX", "WHAPS048", "WHAPS048", 2, 24_000),
+    "cropsim_water_table": ("KSAS8101.WHX", "CSCRP048", "WHCRP048", 2, 24_000),
+    "ixim_air_dry_topsoil": ("UFGA8201.MZX", "MZIXM048", "MZIXM048", 1, 9_000),
+    "sorghum_air_dry_topsoil": ("ITHY8001.SGX", "SGCER048", "SGCER048", 1, 7_000),
+    "cropsim_soil_message": ("KSAS8101.WHX", "CSCRP048", "WHCRP048", 1, 6_000),
+}
+# The models that write what was measured with the decimals of FileA (their OPHARV)
+TEXT_OBSERVED = ("MZCER048", "MZIXM048", "SGCER048", "RICER048", "WHAPS048")
+TEXT_REPORTS = ("OVERVIEW.OUT", "WARNING.OUT", "INFO.OUT")
+NO_GERMINATION = "Crop failure because of lack of germination within"
+
+
+def decoded(data: bytes) -> str:
+    """The text of a file of DSSAT, whose degree signs are of one byte or of two."""
+    try:
+        return data.decode("utf8")
+    except UnicodeDecodeError:
+        return data.decode("latin-1")
+
+
+def inputs(case: str, treatment: int) -> dict:
+    """The arguments of a run of a case, with what was measured in its experiment."""
+    filex, model, genotype, *_ = EXPERIMENTS[case]
+    stem, crop = filex[:8], filex[9:11]
+    experiment = Experiment.from_filex(CASES / case / filex)
+    level = experiment.treatment(treatment)
+    cultivar = Cultivar.from_cul(INPUTS / f"{genotype}.CUL", experiment.cultivar(level.cu).ingeno)
+    ecotypes = INPUTS / f"{genotype}.ECO"  # CERES-Rice has none
+    if model == "MZIXM048":
+        ecotypes = INPUTS / "mzixm_corrected" / "MZIXM048.ECO"
+    # The weather of the year of the experiment and of the year after it
+    folder = CASES / "weather_without_rain" if case.endswith("dry_seedbed") else INPUTS
+    weather = [folder / f"{stem[:4]}{(int(stem[4:6]) + n) % 100:02d}{stem[6:]}.WTH" for n in (0, 1)]
+    kw = {
+        "experiment": experiment,
+        "treatment": treatment,
+        "weather": Weather.from_wth(*(path for path in weather if path.is_file())),
+        "soil": Soil.from_sol(CASES / case / "SOIL.SOL", experiment.field(level.fl).id_soil),
+        "cultivar": cultivar,
+        "ecotype": Ecotype.from_eco(ecotypes, cultivar.eco) if ecotypes.is_file() else None,
+        "species": Species.from_spe(INPUTS / f"{genotype}.SPE"),
+    }
+    if model != "MZCER048":  # The model of maize when the command line names none
+        kw["model"] = model
+    file_a, file_t = INPUTS / f"{stem}.{crop}A", INPUTS / f"{stem}.{crop}T"
+    if model in TEXT_OBSERVED:
+        kw["observed"] = read_observed_text(file_a)
+    else:
+        kw["observed"] = read_observed(file_a)
+        if file_t.is_file():
+            kw["observed_daily"] = read_observed(file_t)
+    return kw
+
+
+@cache
+def experiment(case: str):
+    """The runs of a case in one process, and what DSSAT-CSM wrote for them."""
+    with ZipFile(CASES / case / "reports.zip") as archive:
+        files = {name: archive.read(name) for name in archive.namelist()}
+    session = Session("A", outputs=["Summary.OUT", *files])
+    runs = []
+    for treatment in range(1, EXPERIMENTS[case][3] + 1):
+        (result,) = session.run(**inputs(case, treatment))
+        runs.append(result)
+    with tempfile.TemporaryDirectory() as folder:
+        for name, data in files.items():
+            (Path(folder) / name).write_bytes(data)
+        reference = read_reference(CASES / case, Path(folder))
+        messages = {
+            name[:-4]: [message_fields(m) for m in read_messages(Path(folder) / name)]
+            for name in files
+            if name in ("WARNING.OUT", "INFO.OUT")
+        }
+    texts = {name: decoded(data) for name, data in files.items() if name in TEXT_REPORTS}
+    return runs, reference, texts, messages, session.land
+
+
+def same(text: str, value, code: str, decimals: int | None = None) -> bool:
+    """Whether cropsimpy has the value that DSSAT printed, written as DSSAT writes it.
+
+    Where DSSAT printed asterisks the value of cropsimpy must not fit the field either, with
+    the ``decimals`` of its column.
+    """
+    status = difference(text, value, code)[0]
+    if status == "overflow":
+        return decimals is not None and len(f"{float(value):.{decimals}f}") > len(text)
+    return status in ("match", "missing") and as_written(text, value)
+
+
+def decimals(table: list[dict], code: str) -> int | None:
+    """The decimals of a column of a report, from its first line that shows a number."""
+    for line in table:
+        text = line[code]
+        if set(text) != {"*"} and "." in text:
+            return len(text.partition(".")[2])
+    return None
+
+
+def lines(text: str) -> list[str]:
+    """The lines of ``OVERVIEW.OUT`` without the time of the run and the trailing blanks."""
+    return [re.sub(r"(?<=-HEAD)  [A-Z]{3} .*", "", line.rstrip()) for line in text.splitlines()]
+
+
+def of_run(text: str, run: int) -> list[str]:
+    """The lines of a run of ``OVERVIEW.OUT``."""
+    parts = re.split(r"(?m)^(?=\*RUN +\d+ )", text)
+    return [line.rstrip() for line in parts[run].splitlines()]
+
+
+def daily(case: str, report: str, run: int) -> tuple[list[dict], list[dict]]:
+    """The lines of a daily report of a run: those of DSSAT-CSM and those of cropsimpy."""
+    runs, reference, *_ = experiment(case)
+    return reference[run][report], getattr(runs[run - 1], DAILY[report])
+
+
+@pytest.mark.parametrize("case", EXPERIMENTS)
+def test_every_value_is_the_one_of_dssat(case):
+    runs, reference, *_ = experiment(case)
+    compared = 0
+    for number, run in enumerate(runs, 1):
+        tables = reference[number]
+        rows = [("Summary", tables["Summary"], run.summary)]
+        rows += [("Evaluate", tables["Evaluate"], run.evaluate)]
+        for report, attribute in DAILY.items():
+            if report in tables:
+                mine = getattr(run, attribute)
+                assert len(mine) == len(tables[report]), (number, report)
+                rows += [(report, line, row) for line, row in zip(tables[report], mine)]
+        for report, line, row in rows:
+            for code, text in line.items():
+                where = (number, report, line.get("YEAR"), line.get("DOY"), code, text)
+                digits = None
+                if set(text) == {"*"} and report in DAILY:
+                    digits = decimals(tables[report], code)
+                assert same(text, row.get(code), code, digits), (*where, row.get(code))
+                compared += 1
+    assert compared > EXPERIMENTS[case][4]
+
+
+@pytest.mark.parametrize("case", EXPERIMENTS)
+def test_every_line_and_every_message_is_the_one_of_dssat(case):
+    runs, _, texts, messages, _ = experiment(case)
+    assert lines("".join(run.overview for run in runs)) == lines(texts["OVERVIEW.OUT"])
+    for kind, expected in messages.items():
+        mine = [message_fields(m) for run in runs for m in run.messages if m.kind == kind]
+        different = [pair for pair in zip(expected, mine) if pair[0] != pair[1]]
+        assert mine == expected, (kind, len(expected), len(mine), different[:1])
+        assert len(expected) > 2
+
+
+@pytest.mark.parametrize("case", ["maize_dry_seedbed", "ixim_dry_seedbed"])
+def test_the_overview_of_maize_that_does_not_germinate_has_a_line_cut_short(case):
+    runs, reference, texts, messages, _ = experiment(case)
+    # Sown in dry soil without rain or irrigation: the crop fails 21 days after sowing
+    assert (reference[2]["Summary"]["PDAT"], reference[2]["Summary"]["MDAT"]) == (
+        "1995152",
+        "1995173",
+    )
+    assert reference[2]["Summary"]["EDAT"] == "-99"
+    assert (runs[1].summary["EDAT"], runs[1].summary["MDAT"]) == (-99, 1995173)
+    whole = NO_GERMINATION + " 21.000 days of sowing."
+    assert [m[3] for m in messages["WARNING"] if m[1] == "MZPHEN"] == [[whole]]
+    # The overview has the sentence without the days, and not that of the warning
+    assert NO_GERMINATION in of_run(texts["OVERVIEW.OUT"], 2)
+    assert "days of sowing" not in texts["OVERVIEW.OUT"]
+    assert NO_GERMINATION in of_run("".join(run.overview for run in runs), 2)
+    assert NO_GERMINATION not in runs[0].overview
+
+
+def test_nwheat_that_does_not_germinate_ends_without_plants():
+    runs, reference, texts, messages, _ = experiment("nwheat_dry_seedbed")
+    whole = NO_GERMINATION + " 15 days of sowing"
+    assert [(m[0], m[2], m[3]) for m in messages["WARNING"] if m[1] == "MZPHEN"] == [
+        (2, 1975086, [whole]),
+        (3, 1975101, [whole]),
+    ]
+    assert whole in of_run(texts["OVERVIEW.OUT"], 2) and whole in of_run(runs[1].overview, 1)
+    for number, sown, ended in ((2, 1975065, 1975086), (3, 1975080, 1975101)):
+        printed, mine = reference[number]["Summary"], runs[number - 1].summary
+        assert (printed["PDAT"], printed["EDAT"], printed["MDAT"]) == (str(sown), "-99", str(ended))
+        assert (mine["PDAT"], mine["EDAT"], mine["MDAT"]) == (sown, -99, ended)
+        assert (printed["HWAM"], printed["CWAM"]) == ("0", "0")
+        assert mine["HWAM"] == mine["CWAM"] == 0.0
+    # The first crop, sown a month before, emerged and matured
+    assert reference[1]["Summary"]["EDAT"] == "1975051" and runs[0].summary["HWAM"] > 1000.0
+
+
+def test_nwheat_reports_the_vapour_pressure_deficit_of_the_last_day_of_growth_before():
+    runs, *_ = experiment("nwheat_dry_seedbed")
+    printed, mine = daily("nwheat_dry_seedbed", "Weather", 1)
+    # The first crop of the process starts with no reports, and has them while it grows
+    assert (printed[0]["VPDF"], printed[0]["VPD"]) == ("0.00", "0.00")
+    assert (printed[-1]["VPDF"], printed[-1]["VPD"]) == ("0.46", "2.34")
+    assert (mine[0]["VPDF"], mine[0]["VPD"]) == (0.0, 0.0)
+    assert len({line["VPDF"] for line in printed}) > 20
+    last = (mine[-1]["VPDF"], mine[-1]["VPD"])
+    for run in (2, 3):
+        printed, mine = daily("nwheat_dry_seedbed", "Weather", run)
+        # A crop that does not germinate: every day of its season has those of the crop before
+        assert {(line["VPDF"], line["VPD"]) for line in printed} == {("0.46", "2.34")}
+        assert {(row["VPDF"], row["VPD"]) for row in mine} == {last}
+        # ... and the temperature of the weather module, also on the day that the crop ends
+        assert mine[-1]["YEAR"] * 1000 + mine[-1]["DOY"] == runs[run - 1].summary["MDAT"]
+        assert all(same(line["TGAD"], row["TGAD"], "TGAD") for line, row in zip(printed, mine))
+    # The same crop as the first of a process reports none
+    (alone,) = Session("A", outputs=["Weather.OUT"]).run(**inputs("nwheat_dry_seedbed", 2))
+    assert {(row["VPDF"], row["VPD"]) for row in alone.weather} == {(0.0, 0.0)}
+
+
+def test_nwheat_sown_too_deep_ends_when_the_seed_runs_out_of_reserves():
+    runs, reference, texts, messages, _ = experiment("nwheat_deep_sowing")
+    sentence = " " * 10 + "Seed ran out of metabolite due to deep planting"
+    assert [(m[0], m[2], m[3]) for m in messages["WARNING"] if m[1] == "WHPHEN"] == [
+        (2, 1981305, [sentence]),
+        (3, 1981307, [sentence]),
+    ]
+    # Sown 18 cm deep the crop emerges after 15 days; 21 and 25 cm deep it does not
+    assert [reference[n]["Summary"]["EDAT"] for n in (1, 2, 3)] == ["1981304", "-99", "-99"]
+    assert [run.summary["EDAT"] for run in runs] == [1981304, -99, -99]
+    assert [run.summary["MDAT"] for run in runs] == [1982176, 1981305, 1981307]
+    assert sentence not in of_run(texts["OVERVIEW.OUT"], 1)
+    for run in (2, 3):
+        assert sentence in of_run(texts["OVERVIEW.OUT"], run)
+        assert sentence in of_run(runs[run - 1].overview, 1)
+        assert runs[run - 1].summary["CWAM"] == 0.0
+
+
+def test_rice_sown_deep_says_so_and_emerges():
+    runs, reference, texts, messages, _ = experiment("rice_deep_sowing")
+    sentence = "Seed ran out of metabolite due to deep planting."
+    assert [(m[0], m[2], m[3]) for m in messages["WARNING"] if m[1] == "RIPHEN"] == [
+        (2, 1980022, [sentence])
+    ]
+    assert sentence not in of_run(texts["OVERVIEW.OUT"], 1)
+    assert sentence in of_run(texts["OVERVIEW.OUT"], 2)
+    assert sentence not in runs[0].overview and sentence in of_run(runs[1].overview, 1)
+    # The message is of the day of emergence: the crop goes on to maturity
+    assert (reference[2]["Summary"]["EDAT"], reference[2]["Summary"]["MDAT"]) == (
+        "1980022",
+        "1980124",
+    )
+    assert (runs[1].summary["EDAT"], runs[1].summary["MDAT"]) == (1980022, 1980124)
+    assert runs[1].summary["HWAM"] > 5000.0
+
+
+@pytest.mark.parametrize("case", ["cropsim_wheat_stand", "cropsim_barley_stand"])
+def test_cropsim_reads_a_population_of_four_digits_as_missing(case):
+    runs, reference, texts, messages, _ = experiment(case)
+    dense, missing = reference[1]["Summary"], reference[2]["Summary"]
+    # 800 plants per m2 fit the five characters of the temporary file: a crop
+    assert dense["MDAT"] != "-99" and runs[0].summary["HWAM"] > 2000.0
+    # 1500 do not: two readings of the asterisks, each with its two warnings
+    problems = [m[3] for m in messages["WARNING"] if m[0] == 2 and m[1] == "CSUTS"]
+    assert [x[0] for x in problems] == [
+        "Problem in Tvrfromccde (real<-character)!",
+        "Problem in Tvrfromc (real<-character)!",
+    ] * 2
+    assert {tuple(x[1:]) for x in problems} == {
+        ("Trying to convert: *****", "Returned -99. This may affect results")
+    }
+    failure = ["Plant population < 0.0", "Plant loss:  0.0", "Crop failure assumed"]
+    assert failure in [m[3] for m in messages["WARNING"] if m[0] == 2 and m[1] == "CSCRP"]
+    # The crop fails on the day of planting
+    assert missing["PDAT"] == missing["HDAT"] and missing["MDAT"] == "-99"
+    assert runs[1].summary["HDAT"] == runs[1].summary["PDAT"] == int(missing["PDAT"])
+    assert (missing["CWAM"], missing["HWAM"]) == ("0", "0")
+    # ... with a leaf area index of negative zero, written with its sign
+    assert missing["LAIX"] == "-0.0"
+    laix = runs[1].summary["LAIX"]
+    assert laix == 0.0 and math.copysign(1.0, laix) < 0.0
+    index = [x for x in of_run(texts["OVERVIEW.OUT"], 2) if "Maximum leaf area index" in x]
+    assert len(index) == 1 and index[0].split()[4] == "-0.0"
+    assert index[0] in of_run(runs[1].overview, 1)
+
+
+@pytest.mark.parametrize(
+    "value,digits,read",
+    [
+        (800.0, 1, 800.0),
+        (999.9, 1, single(999.9)),
+        (999.96, 1, -99.0),  # Written 1000.0, which takes six characters
+        (1500.0, 1, -99.0),
+        (5.26, 1, single(5.3)),  # The planting line has one decimal
+        (9999.4, 0, 9999.0),
+        (10000.0, 0, -99.0),
+    ],
+)
+def test_a_number_of_the_planting_line_has_five_characters(value, digits, read):
+    # OPTEMPXY2K writes the populations and the depth with F5.1 and the seed weight with F5.0
+    assert planting_cell(value, digits) == read
+
+
+@pytest.mark.parametrize(
+    "value,width,digits,written",
+    [
+        (-0.0, 7, 1, "   -0.0"),  # CRP_Output, the leaf area index of the overview
+        (-0.0, 5, 0, "  -0."),
+        (-0.0, 4, 3, "****"),  # The sign leaves no room for the digits
+        (0.0, 7, 1, "    0.0"),
+        (0.0, 5, 0, "   0."),
+        (-0.04, 7, 1, "   -0.0"),
+        (0.04, 7, 1, "    0.0"),
+    ],
+)
+def test_a_negative_zero_is_written_with_its_sign(value, width, digits, written):
+    # gfortran 13: WRITE (*,'(F7.1)') -0.0 gives "   -0.0"
+    assert f_fmt(value, width, digits) == written
+
+
+def test_nwheat_takes_the_managed_water_table_and_not_the_perched_one():
+    runs, reference, _, _, land = experiment("nwheat_lowland_soil")
+    printed, mine = daily("nwheat_lowland_soil", "SoilWat", 1)
+    # The lower layers of this soil, 51 cm deep, are saturated a third of the season
+    depths = [float(line["DTWT"]) for line in printed]
+    assert (min(depths), max(depths)) == (41.0, 51.0)
+    assert sum(depth < 51.0 for depth in depths) > 80
+    assert all(same(line["DTWT"], row["DTWT"], "DTWT") for line, row in zip(printed, mine))
+    # The experiment has no water table: the one that NWheat reads is 1000 cm deep
+    assert land.watbal.actwtd == 1000.0 and land.watbal.wtdep < 51.0
+    # ... and its roots reach the bottom of the profile, through the saturated layers
+    printed, mine = daily("nwheat_lowland_soil", "PlantGro", 1)
+    assert max(float(line["RDPD"]) for line in printed) == float(printed[-1]["RDPD"]) == 0.51
+    assert all(same(line["RDPD"], row["RDPD"], "RDPD") for line, row in zip(printed, mine))
+    assert reference[1]["Summary"]["HWAM"] == "2196"
+    assert runs[0].summary["HWAM"] == pytest.approx(2196.0, abs=0.5)
+
+
+def test_nwheat_with_a_water_table_in_its_root_zone():
+    runs, reference, *_ = experiment("nwheat_water_table")
+    # A water table 30 or 80 cm deep leaves less than half of the 2000 kg/ha of the treatment
+    assert [reference[n]["Summary"]["HWAM"] for n in (1, 2)] == ["740", "858"]
+    assert [run.summary["HWAM"] for run in runs] == pytest.approx([740.0, 858.0], abs=0.5)
+    assert [reference[n]["Summary"]["CWAM"] for n in (1, 2)] == ["1645", "1901"]
+    assert [run.summary["CWAM"] for run in runs] == pytest.approx([1645.0, 1901.0], abs=0.5)
+    printed, mine = daily("nwheat_water_table", "SoilWat", 1)
+    assert {line["DTWT"] for line in printed[:30]} == {"30"}
+    assert all(same(line["DTWT"], row["DTWT"], "DTWT") for line, row in zip(printed, mine))
+
+
+def test_the_lateral_flow_of_a_water_table_is_added_in_single_precision():
+    compared = 0
+    for run in (1, 2):
+        printed, mine = daily("cropsim_water_table", "SoilWat", run)
+        assert float(printed[-1]["LATFC"]) > 3000.0  # mm that came in to keep the water table
+        for line, row in zip(printed, mine, strict=True):
+            assert same(line["LATFC"], row["LATFC"], "LATFC"), (run, line["DOY"])
+            # The sum is a REAL: no more than 24 significant binary digits
+            assert row["LATFC"] == single(row["LATFC"])
+            compared += 1
+    assert compared > 500
+    # On 1982-146 the sum of the daily flows in double precision is 6117.498; the REAL sum is
+    # 6117.5, which DSSAT wrote as 6118
+    printed, mine = daily("cropsim_water_table", "SoilWat", 2)
+    day = next(
+        i for i, line in enumerate(printed) if (line["YEAR"], line["DOY"]) == ("1982", "146")
+    )
+    assert printed[day]["LATFC"] == "6118" and mine[day]["LATFC"] == 6117.5
+
+
+@pytest.mark.parametrize("case", ["ixim_air_dry_topsoil", "sorghum_air_dry_topsoil"])
+def test_the_topsoil_starts_at_the_single_precision_product_of_air_dry_soil(case):
+    messages = experiment(case)[3]
+    # The initial water of the top layer is below 0.30 of its lower limit, 0.305
+    raised = [m[3] for m in messages["WARNING"] if m[3][0] == "Initial soil water content < LL."]
+    assert len(raised) == 1 and raised[0][4].split()[:4] == [
+        "1",
+        raised[0][4].split()[1],
+        "0.305",
+        "0.092",
+    ]
+    soil = inputs(case, 1)["soil"]
+    assert soil.layers[0].slll == 0.305
+    # 0.30 * 0.305 in single precision is one unit of the last place above the REAL of 0.0915
+    product = single(single(0.30) * single(0.305))
+    assert product == 0.09150000661611557 and single(0.30 * 0.305) == 0.09149999916553497
+    # The methane of every day follows from it: the fluxes of an aerated soil are those of a
+    # solver that does not converge, of either sign
+    printed, mine = daily(case, "GHG", 1)
+    assert len(printed) == len(mine) > 100
+    fluxes = [float(line["CH4GED"]) for line in printed]
+    assert max(fluxes) > 30.0 and (min(fluxes) < -1000.0 or case.startswith("sorghum"))
+    for line, row in zip(printed, mine):
+        for code in ("CH4GED", "CH4EC", "CO2GED", "MCEQC", "TCEQC"):
+            assert same(line[code], row[code], code), (line["DOY"], code, line[code], row[code])
+
+
+def test_the_note_of_the_soil_layers_is_written_from_single_precision():
+    runs, _, _, messages, _ = experiment("cropsim_soil_message")
+    notes = [m[3] for m in messages["INFO"] if m[3][0] == "Additional soil properties"]
+    mine = [m.lines for m in runs[0].messages if m.kind == "INFO" and m.lines[0] == notes[0][0]]
+    # The layer from 5 to 15 cm is half of one of 26.4 cmol/kg and half of one of 24.5: 25.45
+    assert notes[0][5].split()[:2] == ["2", "25.5"]
+    assert f_fmt(25.45, 6, 1) == "  25.4" and f_fmt(single(25.45), 6, 1) == "  25.5"
+    assert mine == notes and len(notes) == 1
+
+
+def test_the_validator_takes_a_soil_from_the_file_that_dssat_reads():
+    # DSSAT-CSM reads a profile from SOIL.SOL when it is there, and from the file of the
+    # first two characters of its code otherwise: UFON780006 is in SOIL.SOL and in UF.SOL,
+    # with other values.
+    folder = Path("Soil")
+    both = [folder / "SOIL.SOL", folder / "UF.SOL"]
+    assert soil_file("UFON780006", both) == folder / "SOIL.SOL"
+    assert soil_file("UFON780006", both[::-1]) == folder / "SOIL.SOL"
+    assert soil_file("UFBG760002", [folder / "SG.SOL", folder / "UF.SOL"]) == folder / "UF.SOL"
+    assert soil_file("IBMZ910014", [folder / "MZ.SOL"]) == folder / "MZ.SOL"

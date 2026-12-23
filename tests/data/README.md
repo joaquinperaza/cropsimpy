@@ -4426,3 +4426,111 @@ again (`gen_cultivar_rows_tests.py`).
   (ecotype `CI0001`; `AMAKE1` does not find the level), and `999991`, `999992`, `IB9999` and
   `IB9998` of `MZIXM048.CUL` (ecotypes `DFAULT`, `IB0099` and `IB0098`; error 7 of `MZPHEN`).
   `Ecotype.from_eco` raises `KeyError` for them.
+
+## Inputs beyond those of the experiments (`beyond_the_experiments/`, `tests/test_beyond_the_experiments.py`)
+
+The experiments of DSSAT sow their crops in a narrow range of conditions. One treatment of an
+experiment of each new model was run with DSSAT-CSM v4.8.6.4 over a range of one input
+(`gen_input_sweeps.py`, `dscsm048 <MODEL> A <experiment>`), and every output file compared at
+the precision that DSSAT prints:
+
+| Range | Runs of each model | Treatment |
+|---|---|---|
+| Sowing date | 24, every 15 days through a year, emergence simulated | `RORO7401` 1 (NWheat and CROPSIM wheat), `IEBR8201` 1, `SIAZ9501` 1, `ITHY8001` 1, `UAFD0011` 1 |
+| Sowing date with no rain and no irrigation | 12, every 15 days, with weather files of `RAIN` 0 | those of the sowing date, rice with `IRPI8001` 1; also CERES-Maize with `SIAZ9501` 1 |
+| Sowing depth | 13, from 0.5 to 30 cm | `KSAS8101` 1 (NWheat and CROPSIM wheat), `IEBR8201` 1, `UFGA8201` 1, `ITHY8001` 1, `IRPI8001` 1 |
+| Population | 13, from 0.1 to 1500 plants per m2 | those of the sowing depth |
+| Soil | 124, each profile of `SOIL.SOL` | those of the sowing depth, rice with `IRPL8501` 1 |
+| Initial water table (`ICWD`) | 10, from 15 to 300 cm deep | those of the soil |
+
+The models are APSIM-NWheat (`WHAPS048`), CROPSIM (`CSCRP048`) with wheat and with barley,
+CERES-IXIM (`MZIXM048`, with the ecotype file whose row of `IB0001` is complete), CERES-Sorghum
+(`SGCER048`) and CERES-Rice (`RICER048`). CERES-IXIM with 400 plants per m2 or more stops
+DSSAT-CSM itself (a floating point exception), and those three runs have no reference.
+
+Thirteen cases are kept as tests, each a folder with the file that DSSAT-CSM ran, the profiles
+of its soils (`SOIL.SOL`, which DSSAT-CSM read from the folder of the run), its `Summary.OUT`,
+and `PlantGro.OUT`, `Evaluate.OUT`, `OVERVIEW.OUT`, `WARNING.OUT` and the reports named below
+in `reports.zip` (`beyond_fixtures.py`). The weather files with no rain of the dry cases are in
+`weather_without_rain/`.
+
+| Case | Model | Treatment | Runs | Also compared |
+|---|---|---|---|---|
+| `maize_dry_seedbed` | MZCER048 | `SIAZ9501` 1 with no rain, sown on its date and 15 days later | 2 | |
+| `ixim_dry_seedbed` | MZIXM048 | the same | 2 | |
+| `nwheat_dry_seedbed` | WHAPS048 | `RORO7401` 1 with no rain, sown 90, 120 and 135 days later | 3 | `Weather.OUT` |
+| `nwheat_deep_sowing` | WHAPS048 | `KSAS8101` 1 sown 18, 21 and 25 cm deep | 3 | `Weather.OUT` |
+| `rice_deep_sowing` | RICER048 | `IRPI8001` 1 sown 12 and 15 cm deep | 2 | |
+| `cropsim_wheat_stand` | CSCRP048 | `KSAS8101` 1 with 800 and 1500 plants per m2 | 2 | |
+| `cropsim_barley_stand` | CSCRP048 | `IEBR8201` 1 with 800 and 1500 plants per m2 | 2 | |
+| `nwheat_lowland_soil` | WHAPS048 | `KSAS8101` 1 on `IBRI910024` | 1 | `SoilWat.OUT` |
+| `nwheat_water_table` | WHAPS048 | `KSAS8101` 1 with a water table 30 and 80 cm deep | 2 | `SoilWat.OUT` |
+| `cropsim_water_table` | CSCRP048 | `KSAS8101` 1 with a water table 60 and 80 cm deep | 2 | `SoilWat.OUT` |
+| `ixim_air_dry_topsoil` | MZIXM048 | `UFGA8201` 1 on `IBAR910043` | 1 | `GHG.OUT`, `SoilWat.OUT` |
+| `sorghum_air_dry_topsoil` | SGCER048 | `ITHY8001` 1 on `IBAR910043` | 1 | `GHG.OUT`, `SoilWat.OUT` |
+| `cropsim_soil_message` | CSCRP048 | `KSAS8101` 1 on `IB00830002` | 1 | `INFO.OUT` |
+
+### What the runs show of DSSAT-CSM
+
+- **The overview of a maize crop that does not germinate has a line cut short.** `MZ_PHENOL`
+  and `MZ_IX_PHENOL` write the failure with `FORMAT 3500`, which has the days in it
+  (`F7.3`): `WRITE (MESSAGE(1),3500) DSGT` for `WARNING.OUT`, and `WRITE (NOUTDO,3500)`, with
+  no number, for the overview (`MZ_PHENOL.for:575-582`). The line of `OVERVIEW.OUT` ends where
+  the number was to be: `Crop failure because of lack of germination within`.
+- **NWheat ends a crop that does not germinate, or whose seed is too deep, with no plants.**
+  `WH_PHENOL.for:907-927` and `993-1006` set `PLTPOP = 0.00` and `GPP = 1.0`, and write
+  `Crop failure because of lack of germination within 15 days of sowing` (with the key
+  `MZPHEN`) or, with ten blanks before it, `Seed ran out of metabolite due to deep planting`
+  (key `WHPHEN`) to `WARNING.OUT` and to `OVERVIEW.OUT`.
+- **NWheat reports the vapour pressure deficit of the last day of growth of the crop before.**
+  `WH_GROSUB.for:3198-3214` is the only place that gives the weather module the temperature of
+  the canopy and the two reports of the vapour pressure deficit (`VPDF` and `VPD` of
+  `Weather.OUT`), in the `WEATHER` variable of `LAND`, which no run of a process clears. It
+  returns before them on the day that the crop fails (`WH_GROSUB.for:1754`,
+  `IF (MDATE == YRDOY) RETURN`). A crop that does not germinate has, from the first day of its
+  season, the factor of 0.46 and the 2.34 kPa of the last day of the crop before it in the
+  process, and 0.00 if it is the first.
+- **The water table that NWheat asks for is the managed one.** `WH_GROSUB` reads
+  `GET('WATER','WTDEP')`, which `WaterTable` sets to the depth of the water table that it
+  keeps, 1000 cm when the experiment has none, and not the depth to the first saturated layer
+  that `SoilWat.OUT` reports (`DTWT`). On the lowland soil `IBRI910024`, 51 cm deep, whose lower
+  layers are saturated on 89 of the 262 days of the run (`DTWT` of 41 to 50 cm), the roots
+  reach the bottom of the profile.
+- **CERES-Rice says that the seed ran out of reserves, and the crop goes on.**
+  `RI_Phenol.for:451-459` writes `Seed ran out of metabolite due to deep planting.` to
+  `WARNING.OUT` and, with `(A78)`, to the overview on the day of emergence of a crop sown
+  15 cm deep; the crop matures.
+- **CROPSIM reads a population of 1000 plants per m2 or more as missing.** The input module
+  writes the populations and the depth of the planting line of the temporary file with `F5.1`
+  and the seed weight with `F5.0`. A population of 1500 is five asterisks, which the reader of
+  CROPSIM returns as -99 with two warnings each time that it reads them (`Problem in
+  Tvrfromccde` and `Problem in Tvrfromc`, key `CSUTS`). `CRP_Integrate` assumes a crop failure
+  on the day of planting (`Plant population < 0.0`). The leaf area index of that day is the
+  product of no area and of a negative population, a negative zero, of which the compiled
+  `AMAX1(0.0, ...)` of `CRP_Integrate.for:342-343` makes its maximum: `Summary.OUT` has a
+  `LAIX` of `-0.0`, and the overview `Maximum leaf area index -0.0`. gfortran writes the sign of
+  a negative zero in every `F` field.
+- **`OPWBAL` adds the lateral flow of a water table in single precision.**
+  `OPWBAL.for:286` accumulates `CumNetLatFlow`, the water that comes in to keep a managed
+  water table (`LATFC` of `SoilWat.OUT`), in a `REAL`: with a water table 80 cm deep the sum
+  of 1982-146 is 6117.5 mm, written `6118`, where the sum in double precision is 6117.498.
+- **The note of the soil layers is written from single precision.** `SOILDYN.for:1774-1778`
+  writes the cation exchange capacity and the adsorption coefficient of each layer of the
+  model to `INFO.OUT` with one decimal. A layer that is half of one of 26.4 cmol/kg and half
+  of one of 24.5 has 25.45, which the `REAL` nearest to it makes `25.5`.
+- **A topsoil drier than air-dry soil starts at a product of single precision.**
+  `SOILDYN.for:379` (and `WBSUBS.for:173`) raise the initial water of the top layer to
+  `SWAD = 0.30 * LL(L)`. With the lower limit of 0.305 of `IBAR910043` the product of the two
+  `REAL` numbers is 0.09150000662, one unit of the last place above the `REAL` nearest to
+  0.0915. The solver of the methane model (`Methmod.for`) does not converge to a steady state
+  in an aerated soil, where it stops when the difference between two iterations grows, and
+  what it leaves follows the last bit of its inputs: the methane fluxes of every day of the
+  season (`CH4GED` and `CH4EC` of `GHG.OUT`, of either sign with CERES-IXIM, and the
+  equivalents of CO2 that include them) are those of DSSAT-CSM only with that product.
+
+### Changes to the comparison
+
+- DSSAT-CSM reads a profile from `SOIL.SOL` when it is there, and from the file of the first
+  two characters of its code otherwise. `UFBG760002` and `UFON780006` are in `SOIL.SOL` and
+  in `UF.SOL` with other values: `validate_soybean.soil_file` gives the comparison of the
+  experiments the file that DSSAT-CSM read.
