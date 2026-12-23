@@ -4005,6 +4005,23 @@ SOMLITN. On day 69 of 1998 CERES sends surplus reserves to the roots. The
 separate additions of STWT and GROST in TVR3 of CER_Growth.for affect root
 senescence and later soil C, mineral N and evaporation.
 
+### Powers with an exponent of the ecotype file (`whaps_autoplant/`, `tests/test_whaps_power.py`)
+
+`WH_temp.for:1208` and `:1221` limit the nitrogen that a layer gives with `smdfr**WFNU`, and
+`WFNU` is 2.0 in `WHAPS048.ECO`. For a constant (`x**2.0`) gfortran 13.3 writes the product;
+for a variable it calls `powf`, and that of glibc 2.36 is not always the rounded product (28
+of 30,000 random values differ by the last bit). The pairs of the test are the output of a
+program with both expressions, compiled with `gfortran -O3` and linked with that `powf`; the
+port of `powf` in cropsimpy (Python and C) gave the same bits as the library in 210,000 values
+with the exponents 2, 0.63, 0.6, 1, 3, 0.5 and 1.5.
+
+`swsw7501.zip` holds the `WARNING.OUT` of `dscsm048 WHAPS048 A SWSW7501.WHX` (DSSAT-CSM
+v4.8.6.4) with PLANT = A and a planting window of 45 days from the start of the simulation
+(PFRST 75132, PLAST 75177). In treatment 8 `nwheats_grnit` writes `pnout bound check >navl
+error` on 1975-233, 1975-237 and 1975-238: the last one only when the uptake of 1975-219 has
+the bit that `powf` gives (from then on the nitrate of the upper layers and the nitrogen of
+the roots differ by one to four units in the last place, which no output file shows).
+
 ## CROPSIM wheat and barley (CSCRP)
 
 `cscrp/reference.zip` contains the original text tables from the unmodified
@@ -4156,6 +4173,7 @@ the others and its lines (but for the path of the weather file).
 | `roro7401_no_files.zip` | The same without `RORO7401.WHA` beside the FileX (with `Evaluate.OUT`) | `Could not find A-file: RORO7401.WHA`, with `DSSAT48.INH` as the experiment file (`CRP_Output.for:682-687`). `CRP_Output` then sets no measured day of the secondary stages (`SSDAPM`): `DRAPM` of `Evaluate.OUT` is the zero that the process starts with |
 | `ksas8101_vbose_a.zip` | The stock `KSAS8101.WHX` with VBOSE = A | The FileT completes the FileA (`Time-course data used for TNUMAMM`) and is compared with it (`Pc difference between final,time-course yields =`), `CRP_Output.for:1028-1158` |
 | `ksas8101_harvs_a.zip` | The stock `KSAS8101.WHX` with HARVS = A | `No harvest date set although plantingflag set to: A` after the warning about the photosynthesis method (`CRP_SeasInit.for:2124-2158`, which writes the first of its two lines and harvests at maturity) |
+| `ksas8101_century.zip` | The stock `KSAS8101.WHX` with MESOM = P | `CSCRP_Interface.for:119-125` writes, each time a run starts and with the key of CSCER (`WHCER`), that the routines are not calibrated for CENTURY: after the warning of SOILDYN about the texture and before that of SOILNI |
 
 ### The cultivar that CROPSIM reads (`cscrp_cultivar/`, `tests/test_cscrp_cultivar.py`)
 

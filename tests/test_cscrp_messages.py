@@ -21,7 +21,9 @@ zero when none did.
 
 The references are the ``WARNING.OUT`` of ``dscsm048 CSCRP048 A <FileX>`` (DSSAT-CSM v4.8.6.4;
 see ``tests/data/README.md``): the stock ``RORO7401`` (it has no FileT), the same experiment
-without its FileA, and ``KSAS8101`` with ``VBOSE`` = A and with ``HARVS`` = A.
+without its FileA, and ``KSAS8101`` with ``VBOSE`` = A, with ``HARVS`` = A and with the organic
+matter of CENTURY (``MESOM`` = P), where ``CSCRP_Interface`` tells each time a run starts that
+the routines are not calibrated for it, with the key of CSCER (``WHCER``).
 """
 
 import re
@@ -37,19 +39,20 @@ from cropsimpy.io.observed import read_observed
 from cropsimpy.io.out import read_messages, read_out_text
 
 CASES = DATA / "cscrp_messages"
-# case: FileX, VBOSE, whether the files of measurements are beside the FileX, HARVS
+# case: FileX, VBOSE, whether the files of measurements are beside the FileX, HARVS, MESOM
 SETUPS = {
-    "roro7401": ("RORO7401.WHX", None, True, None),
-    "roro7401_no_files": ("RORO7401.WHX", None, False, None),
-    "ksas8101_vbose_a": ("KSAS8101.WHX", "A", True, None),
-    "ksas8101_harvs_a": ("KSAS8101.WHX", None, True, "A"),
+    "roro7401": ("RORO7401.WHX", None, True, None, None),
+    "roro7401_no_files": ("RORO7401.WHX", None, False, None, None),
+    "ksas8101_vbose_a": ("KSAS8101.WHX", "A", True, None, None),
+    "ksas8101_harvs_a": ("KSAS8101.WHX", None, True, "A", None),
+    "ksas8101_century": ("KSAS8101.WHX", None, True, None, "P"),
 }
 
 
 @cache
 def simulated(case: str):
     """The runs of the experiment of a case, in one process."""
-    filex, vbose, measured, harvs = SETUPS[case]
+    filex, vbose, measured, harvs, mesom = SETUPS[case]
     observed = daily = None
     if measured:
         observed = read_observed(INPUTS / (filex[:-1] + "A"))
@@ -65,6 +68,8 @@ def simulated(case: str):
             controls.outputs.vbose = vbose
         if harvs:
             controls.management.harvs = harvs
+        if mesom:
+            controls.methods.mesom = mesom
         runs.extend(session.run(**kw, model="CSCRP048", observed=observed, observed_daily=daily))
     return runs
 
@@ -163,6 +168,24 @@ def test_an_automatic_harvest_without_a_date_is_at_maturity(reference):
         ]
         # The harvest is the one at maturity of the stock experiment
         assert run.summary["HDAT"] == stock[number - 1].summary["HDAT"] == run.summary["MDAT"]
+
+
+def test_century_is_told_as_not_calibrated_each_time_a_run_starts(reference):
+    """CSCRP_Interface:119-125 writes it in RUNINIT, before SOILNI starts the season."""
+    expected = read_messages(reference / "ksas8101_century" / "WARNING.OUT")
+    for number, run in enumerate(simulated("ksas8101_century"), 1):
+        theirs = [m for m in expected if m.run == number]
+        mine = warnings(run)
+        (note,) = [m for m in mine if m.errkey == "WHCER"]
+        assert [line.rstrip() for line in note.lines] == [
+            "You have selected the Century soil nutrient model.",
+            "The CSCER (wheat/barley) routines have not been",
+            "calibrated for use with this model.",
+        ]
+        (there,) = [i for i, m in enumerate(theirs) if m.errkey == "WHCER"]
+        assert mine.index(note) == there
+        assert (note.yrdoy, theirs[there].yrdoy) == (1981279, 1981279)
+    assert not [m for m in warnings(simulated("ksas8101_harvs_a")[0]) if m.errkey == "WHCER"]
 
 
 def test_the_time_course_completes_the_filea_with_all_the_files():

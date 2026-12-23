@@ -16,7 +16,7 @@ from cropsimpy.core.outputs import default_outputs, dssat_outputs
 from cropsimpy.core.session import simulate_sequence, simulate_treatments
 from cropsimpy.core.simulation import Land, simulate
 from cropsimpy.crops.genotype import Species
-from cropsimpy.crops.whaps.phenology import Phenology
+from cropsimpy.crops.whaps.phenology import Phenology, level
 from cropsimpy.io.csvout import write_csv
 from cropsimpy.io.observed import read_observed
 from cropsimpy.io.out import read_balance_report, read_out_text, read_summary_text
@@ -234,7 +234,8 @@ def test_no_germination_below_lower_limit():
 def test_sowing_depth_and_extraction_depth_are_in_different_units():
     model, _, _, _ = season("KSAS8101", 1, "stock")
     assert model.sdepth == 5.5
-    assert (model.slayer, model.l0) == (0, 1)
+    # The layer that WH_temp checks is found each day, with the layers of that day.
+    assert (level(model.sdepth, model.width), model.l0) == (0, 1)
     assert model.cul["VSEN"] == 1.25
     assert model.pgdd[9] == 73.0
     # WH_temp checks the top layer using DLAYR * 10. At 5.5 cm planting
