@@ -133,6 +133,13 @@ class Sgcer(CeresModel):
         )
         pp = s.pceres.pp
         pp.root_kg, pp.shel_kg, pp.seed_kg = self._p_masses
+        if season:
+            # SG_CERES reads the planting details when the run starts (RUNINIT) and not
+            # again in the seasons of the run: the reading of its SEASINIT is commented
+            # out. Of what it reads there only the population changes afterwards: the
+            # plants that the pests destroy (SG_GROSUB) and a seed that runs out of
+            # reserves (SG_PHENOL sets it to zero) are missing in every season that follows.
+            s.pltpop = prev.pltpop
 
     def report(self, ideto: str, titlet: str, run: int = 1) -> None:
         """Report the season to ``OVERVIEW.OUT`` and ``EnvSum.OUT`` (``OPVIEW``, ``OPSTRESS``).
