@@ -46,7 +46,7 @@ from pathlib import Path
 
 from cropsimpy.core.control import Control
 from cropsimpy.core.dates import to_yrdoy, weather_century, y4k_doy
-from cropsimpy.core.fortran import NL, as_written, single
+from cropsimpy.core.fortran import NL, as_written, one_based, single
 from cropsimpy.core.messages import warning
 from cropsimpy.crops import cscer, cscrp, mzcer
 from cropsimpy.crops.ceres.environment import Environment, SoilLayers
@@ -823,11 +823,18 @@ class Plant:
                 self.uno3 = list(self.cscer.state.uno3alg)
         elif self._ceres is not None:
             # The CERES models compute growth during INTEGR.
+            self._pest_layers(self.ceres.pest)
             self.ceres.rate()
         elif self.crgro is not None:
             self.crgro.rate(day)
         elif self.whaps is not None:
+            self._pest_layers(self.whaps.pest)
             self.whaps.rate(day)
+
+    def _pest_layers(self, pest) -> None:
+        """Give ``PEST`` the soil layers of the RATE phase (`cropsimpy.crops.pest.Pest`)."""
+        if pest is not None:
+            pest.rate_layers(one_based(map(single, self.soilprop.layers("dlayr"))))
 
     def integr(self, day: PlantDay) -> None:
         """Update the crop with today's rates (the ``INTEGR`` phase). From planting on.

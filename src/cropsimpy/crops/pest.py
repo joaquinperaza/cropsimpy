@@ -503,6 +503,9 @@ class Pest:
         # ROOTDM
         self.rtfrac = [0.0] * 21
         self.cumdep = 0.0
+        # The thickness of the layers in the RATE phase, for the crop models that run
+        # both phases of PEST together (`rate_layers`)
+        self.rate_dlayr: list[float] | None = None
 
     # ------------------------------------------------------------------------------------
     # PEST
@@ -521,6 +524,20 @@ class Pest:
         self._seeddm_seasinit(a)
         self._vegdm_seasinit(a)
         self._rootdm_seasinit(a)
+
+    def rate_layers(self, dlayr: list[float]) -> None:
+        """Take the thickness of the soil layers as the ``RATE`` phase of the day sees them.
+
+        The CERES models and NWheat call ``PEST`` in their RATE phase and again in their
+        INTEGR phase, and compute nothing else in between: cropsimpy runs both calls
+        together, in INTEGR. The crop is the same in both, but the soil is not: SOILDYN
+        changes the thickness of the layers of a tilled soil in its INTEGR phase, as the rain
+        settles it. ROOTDM adds up the root length and shares it among the layers (``TRLV``,
+        ``RTFRAC``) in RATE, with the layers of the day before, and takes it from each layer
+        in INTEGR, with those of the day. The driver gives the first ones here, in the RATE
+        phase of every day (``dlayr`` from 1).
+        """
+        self.rate_dlayr = dlayr
 
     def rate(self, a: Any) -> None:
         """Compute the damage of the day from the pest levels (the ``RATE`` phase)."""
@@ -1385,7 +1402,8 @@ class Pest:
     def _rootdm_rate(self, a: Any) -> None:
         """Calculate the root damage due to pests."""
         v = self
-        nlayr, dlayr, rlv, rtwt, cumdep = a.nlayr, a.dlayr, a.rlv, a.rtwt, v.cumdep
+        nlayr, rlv, rtwt, cumdep = a.nlayr, a.rlv, a.rtwt, v.cumdep
+        dlayr = a.dlayr if v.rate_dlayr is None else v.rate_dlayr
         v.rlvdot = 0.0
         v.rlfdot = 0.0
         a.wridot = 0.0
