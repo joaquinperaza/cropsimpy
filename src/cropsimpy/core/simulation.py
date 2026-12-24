@@ -990,11 +990,13 @@ class Land:
                 # CENTURY, which does nothing without the water balance. What its routines
                 # keep for the session goes on from the run before.
                 memory = getattr(previous, "century_memory", None) or CenturyMemory()
+                before = getattr(previous, "soilorg", None)
                 nh4i, no3i = initial_nitrogen(initial, self.soilprop.input_depths, iswwat, iswnit)
                 self.soilorg = Century(
                     self.soilprop, crop_code, initial, iswnit, iswwat, control,
                     field_history=_field_history(field_),
-                    memory=memory, nh4i=nh4i, no3i=no3i, iswpho=iswpho, hedley=hedley,
+                    memory=memory, somlite=before.somlite if before is not None else None,
+                    nh4i=nh4i, no3i=no3i, iswpho=iswpho, hedley=hedley,
                 )  # fmt: skip
             else:
                 # SoilOrg runs without a water balance too: its switch of the water balance
