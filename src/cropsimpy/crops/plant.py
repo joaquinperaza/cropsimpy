@@ -479,14 +479,11 @@ class Plant:
                     yeardoy=setup.runinit_yrdoy or setup.yrsim,
                     ppop=planting.ppop,
                     pldp=planting.pldp,
-                    # CER_Init reads the original PDATE and HDATE together.
-                    # It shifts the harvest by the change in planting year,
-                    # which can differ from the date advanced by AUTHAR.
-                    pdate=(
-                        to_yrdoy(planting.pdate)
-                        if management.harvs == "R" and planting.pdate is not None
-                        else setup.yrplt
-                    ),
+                    # CER_Init and CRP_SeasInit read the original PDATE and HDATE together, in
+                    # each season. They shift the harvest by the change in planting year,
+                    # which can differ from the date advanced by AUTHAR, and keep the date as
+                    # read for a crop with automatic planting after this one.
+                    pdate=(to_yrdoy(planting.pdate) if planting.pdate is not None else setup.yrplt),
                     plrs=_or_missing(planting.plrs),
                     plwt=_or_missing(planting.plwt),
                     page=_or_missing(planting.page),
