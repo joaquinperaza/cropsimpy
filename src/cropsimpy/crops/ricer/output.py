@@ -27,8 +27,13 @@ class RiceOutputs:
 
     state: State
 
-    def start_outputs(self) -> None:
-        """Start the RI_OPGROW accumulators and the RI_OPHARV phases at SEASINIT."""
+    def start_outputs(self, growth_report: bool = True) -> None:
+        """Start the RI_OPGROW accumulators and the RI_OPHARV phases at SEASINIT.
+
+        Without the daily growth output (GROUT = N, or VBOSE = 0) RI_OPGROW returns at once, and
+        GPP, the grains per panicle, which it shares with the crop, keeps the 1.0 of RI_GROSUB
+        until the panicle has its own: a crop that ends before that reports H#UM = 1.
+        """
         self.plantstres = new_plant_stres()
         self.opstress = OpStress(phases=False)
         self.opstress.seasinit(self.plantstres)
@@ -37,7 +42,9 @@ class RiceOutputs:
         self.dttc = 0
         self.cumsensurf = self.cumsensoil = 0.0
         self.cumsensurfn = self.cumsensoiln = 0.0
-        self.state.gpp = self.state.canht = self.state.maxlai = 0.0
+        self.state.canht = self.state.maxlai = 0.0
+        if growth_report:
+            self.state.gpp = 0.0
 
     def report(self, ideto: str, titlet: str, run: int = 1) -> None:
         """Enable the stage records and phase summaries of OVERVIEW.OUT and EnvSum.OUT."""

@@ -57,6 +57,7 @@ class Inputs:
     iswdis: str = "N"
     senlig: SenLig | None = None
     harvfrac: tuple[float, float] = (1.0, 0.0)
+    growth_report: bool = True
 
 
 def cultivar_as_read(cultivar: Cultivar) -> dict[str, float]:

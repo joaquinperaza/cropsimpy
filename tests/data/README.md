@@ -4904,6 +4904,11 @@ crops were run with DSSAT-CSM v4.8.6.4 and compared value by value, and the orig
 difference was looked for in the Fortran. The cases of this folder are the smallest run that
 shows each of them: an experiment of DSSAT with one or two options changed.
 
+The rows from `rice_without_growth_report` on come from other sets, drawn with other seeds when
+the differences of the first ones were gone: 635 experiments and 1,212 treatments (50,036,536
+values, with one mismatch, that of the rice) and 40 rotations (516 seasons, 25,421,497 values,
+none).
+
 | Case | Experiment and treatments | What changes in the FileX | What differed before |
 |---|---|---|---|
 | `wheat_asce_weather_ends`, `nwheat_asce_weather_ends` | `RORO7401` 1, 5 (CSCER, NWheat) | `EVAPO` S; sown on day 160 of 1975, no fertilizer: `RORO7501.WTH` ends on day 245 | the evapotranspiration of the last day |
@@ -4927,6 +4932,7 @@ shows each of them: an experiment of DSSAT with one or two options changed.
 | `wheat_methane_second_run` | `KSAS8101` 2, 3 (CSCER) | a flooded field; `NITRO` N in 2 | the methane of treatment 3: 35.9 kg/ha of carbon in place of 35.6 |
 | `wheat_layer_without_water` | `KSAS8101` 1 (CSCER) | `WATER` N, `NITRO` N; the second layer of `SOIL.SOL` with `SDUL` = `SLLL` = 0.070 | cropsimpy ran it; DSSAT-CSM stops with a floating point exception |
 | `wheat_layer_with_water` | `KSAS8101` 1 (CSCER) | that soil with the water balance | nothing: DSSAT-CSM lowers the lower limit |
+| `rice_without_growth_report` | `DTSP8502` 2 (CERES-Rice) | `GROUT` N; planted on day 308 of 1985: `DTSP8501.WTH` ends before the panicle | the grains per panicle of a crop without grain (`H#UM` of `Summary.OUT`): 0 and not 1 |
 
 Each folder has the FileX, the soil profile in a `SOIL.SOL`, the FileA and the FileT when they are
 not those of `inputs/`, `Summary.OUT` and, in `reports.zip`, the reports compared. All the runs

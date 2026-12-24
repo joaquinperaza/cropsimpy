@@ -49,7 +49,7 @@ class Ricer(RiceOutputs):
         # root geometry and saved values from the previous run.
         rootgr_seasinit(s)
         grosub_seasinit(s)
-        self.start_outputs()
+        self.start_outputs(inputs.growth_report)
         if not defer_seasinit:
             self.seasinit()
 

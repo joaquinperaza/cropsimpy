@@ -91,6 +91,11 @@ A layer without available water
 
 A soil on the border of two texture classes
     ``TEXTURECLASS`` compares sums of single precision with the limits of the classes.
+
+CERES-Rice without the growth report
+    ``RI_OPGROW`` starts the potential growth of the panicle and the grains per panicle that
+    ``RI_OPHARV`` reports, and with ``GROUT = N`` it returns before: a crop without grain has
+    the ones that it was called with, and not zero.
 """
 
 import gzip
@@ -144,6 +149,7 @@ EXPERIMENTS = {
     "soybean_other_after_leaf": ("UFPV7801.SBX", "UFGA7801", "CRGRO048", 12_000),
     "wheat_methane_second_run": ("KSME8101.WHX", "KSAS8101", "CSCER048", 25_000),
     "wheat_layer_with_water": ("KSDW8101.WHX", "KSAS8101", "CSCER048", 10_000),
+    "rice_without_growth_report": ("DTNG8502.RIX", "DTSP8502", "RICER048", 1_500),
 }
 # The models that write what was measured with the decimals of FileA
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")
@@ -181,9 +187,10 @@ def inputs(case: str, treatment: int, filex: str, measured: str, model: str) -> 
         "weather": Weather.from_wth(*(path for path in weather if path.is_file())),
         "soil": Soil.from_sol(folder / "SOIL.SOL", experiment.field(level.fl).id_soil),
         "cultivar": cultivar,
-        "ecotype": Ecotype.from_eco(ecotypes, cultivar.eco),
         "species": Species.from_spe(species),
     }
+    if ecotypes.is_file():  # CERES-Rice has none
+        kw["ecotype"] = Ecotype.from_eco(ecotypes, cultivar.eco)
     if model not in ("MZCER048", "CRGRO048"):  # The models that no command line has to name
         kw["model"] = model
     file_a, file_t = (
