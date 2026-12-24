@@ -664,12 +664,16 @@ def cscer_overview_written(land: Any) -> bool:
 
     ``CER_Output`` makes the file in the first run of a session. In a run after it opens the
     file if it exists, and without it writes to a unit that no file is open on: its lines are
-    not in ``OVERVIEW.OUT``, which that run does not make.
+    not in ``OVERVIEW.OUT``, which that run does not make. The same happens if the file is open,
+    as CSCRP leaves it after a crop without maturity nor harvest: ``CER_Output`` then takes its
+    own unit for that of the file.
     """
     s = land.switches
     if not (_cscer_sown(land) and (s.ideto == "Y" or s.idetl == "A")):
         return False
-    return land.control.run == 1 or getattr(land, "overview_exists", False)
+    if land.control.run == 1:
+        return True
+    return getattr(land, "overview_exists", False) and not getattr(land, "overview_open", False)
 
 
 def cscer_evaluate_written(land: Any) -> bool:

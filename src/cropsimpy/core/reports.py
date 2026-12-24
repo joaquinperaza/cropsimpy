@@ -470,7 +470,8 @@ class Reports:
                 preamble = plant.cscer.overview_preamble(land.control.run, land.overview_exists)
                 written += [*preamble, "", *self.header]
                 written += own
-                land.overview_open = getattr(plant.cscer.state, "overview_open", False)
+                if land.model == "CSCRP":  # (CER_Output closes its own unit)
+                    land.overview_open = getattr(plant.cscer.state, "overview_open", False)
             return "\n".join(written) + "\n" if written else ""
         if self.file is not None and self.file.lines:
             return "\n".join(self.file.lines) + "\n"
