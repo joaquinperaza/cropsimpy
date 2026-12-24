@@ -17,8 +17,11 @@ DSSAT-CSM ran the treatments 7 and 8 of ``ITSA1415.SGX`` (CERES-Sorghum, with ph
 a batch file, with pests on both (``ITSA1415.SGT``, ``DISES = Y``) and the daily tables of the
 balances (``VBOSE = D``): ``tests/data/itsa1415_pests_p_session``. ``P_CGRO`` calls the same
 ``P_Plant``: DSSAT-CSM also ran the treatments 4 and 5 of ``GHWA0205.PNX`` (CROPGRO peanut, with
-phosphorus) with pests (``GHWA0205.PNT``): ``tests/data/ghwa0205_pests_p_session``. See "Pests
-and phosphorus between runs" in ``tests/data/README.md``.
+phosphorus) with pests (``GHWA0205.PNT``): ``tests/data/ghwa0205_pests_p_session``. And the
+loss goes from one model to another through a crop without phosphorus: DSSAT-CSM ran that peanut,
+a CERES-Maize crop whose P is not simulated and another whose P is
+(``tests/data/p_pests_between_models``). See "Pests and phosphorus between runs" in
+``tests/data/README.md``.
 """
 
 import gzip
@@ -38,6 +41,7 @@ FOLDER = DATA / "itsa1415_pests_p_session"
 WEATHER = ("SMKO1401.WTH", "SMKO1501.WTH")
 OUTPUTS = {"PlantPBal.OUT", "SoilPoBal.OUT", "Summary.OUT", "Pest.OUT"}
 PEANUT = DATA / "ghwa0205_pests_p_session"
+BETWEEN = DATA / "p_pests_between_models"
 
 
 @cache
@@ -136,3 +140,47 @@ def test_a_cropgro_crop_starts_with_the_pest_loss_of_p_of_the_crop_before(tmp_pa
     season = second.plant_p_balance["season"].splitlines()
     assert "   Pest / disease damage          -  -0.015   0.000  -0.015   0.000   0.000" in season
     assert " Total P balance                     -0.015" in season
+
+
+def test_the_pest_loss_of_p_goes_from_one_model_to_another(tmp_path):
+    """Peanut with phosphorus and pests, maize without phosphorus, maize with it and no pest."""
+    filex = PEANUT / "GHWA0205.PNX"
+    peanut = Inputs(INPUTS / "crgro", INPUTS, "PN")
+    peanut.start_experiment(filex)
+    session = peanut.session = Session("B", OUTPUTS)
+    runs = [peanut.run(Experiment.from_filex(filex), 4)]
+    florida = arguments(INPUTS / "UFGA8201.MZX", 1, ("UFGA8201.WTH",), "MZ.SOL", "MZCER048")
+    weather = []
+    for year in ("03", "04"):
+        plain = tmp_path / f"GHWA{year}01.WTH"
+        plain.write_bytes(
+            gzip.decompress((DATA / f"ghwa0401_century/GHWA{year}01.WTH.gz").read_bytes())
+        )
+        weather.append(str(plain))
+    soil = "../ghwa0401_century/GH.SOL"
+    ghana = arguments(BETWEEN / "GHWA0401.MZX", 3, weather, soil, "MZCER048")
+    for kw in (florida, ghana):
+        runs.extend(session.run(**kw))
+    for position, result in enumerate(runs):
+        expected = read_summary(BETWEEN / "Summary.OUT", position)
+        for code in ("PDAT", "MDAT", "HDAT", "HWAM", "CWAM", "PI#M", "PICM", "PUPC", "SPAM"):
+            assert as_written(expected[code], result.summary[code]), (position, code)
+    first, without, last = runs
+    loss = first.plant_p_balance["daily"][-1]["PPest"]
+    assert round(loss, 5) == -0.0025
+    assert not without.plant_p_balance
+    start = [row for row in last.plant_p_balance["daily"] if row["PPest"] != 0.0]
+    assert {row["PPest"] for row in start} == {loss}
+    assert [row["DAP"] for row in start] == list(range(len(start)))
+    (tmp_path / "PlantPBal.OUT").write_bytes(
+        gzip.decompress((BETWEEN / "PlantPBal.OUT.gz").read_bytes())
+    )
+    reports = read_balance_report(tmp_path / "PlantPBal.OUT")
+    assert [report.run for report in reports] == [1, 3]
+    for report, result in zip(reports, (first, last), strict=True):
+        season = [line.rstrip() for line in result.plant_p_balance["season"].splitlines()]
+        assert [line for line in report.season if line not in season] == []
+        for expected, row in zip(report.rows, result.plant_p_balance["daily"], strict=True):
+            assert all(as_written(text, row[code]) for code, text in expected.items()), expected
+    assert "   Pest / disease damage          -  -0.012   0.000  -0.012   0.000   0.000" in season
+    assert " Total P balance                     -0.012" in season

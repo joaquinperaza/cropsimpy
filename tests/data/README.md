@@ -4847,7 +4847,7 @@ file, `OVERVIEW.OUT` (compressed) if DSSAT-CSM made one, and `OUTPUT.LST`.
 The same twelve sessions that `overview_mixed.py` of the review ran (those of the table, and
 others with `OVVEW = E`, with `VBOSE = A` and with IXIM) give the same lines in both engines.
 
-## Pests and phosphorus between runs (`itsa1415_pests_p_session/`, `ghwa0205_pests_p_session/`, `tests/test_plant_p_session.py`)
+## Pests and phosphorus between runs (`itsa1415_pests_p_session/`, `ghwa0205_pests_p_session/`, `p_pests_between_models/`, `tests/test_plant_p_session.py`)
 
 The treatments 7 and 8 of `ITSA1415.SGX` (CERES-Sorghum with phosphorus) in one process, from
 a batch file (`dscsm048 SGCER048 B BATCH.v48`), with `DISES = Y`, `VBOSE = D` (the daily tables
@@ -4887,3 +4887,9 @@ the three inputs, `Summary.OUT` and, compressed, `PlantPBal.OUT` and `SoilPoBal.
   `GHWA0305`: 16 treatments with pests) cropsimpy, which started every crop with zero, had 224
   values and 4 lines of `PlantPBal.OUT` that were not those of DSSAT-CSM. The folder keeps the
   three inputs, `Summary.OUT` and, compressed, `PlantPBal.OUT`.
+- **From one model to another** (`p_pests_between_models/`). Treatment 4 of that peanut, then
+  treatment 1 of `UFGA8201.MZX` (CERES-Maize, whose phosphorus is not simulated) and treatment 3
+  of `GHWA0401.MZX` (CERES-Maize with phosphorus and no pest), from a batch file
+  (`dscsm048 B BATCH.v48`). `PlantPBal.OUT` has no table for the second run, and the third one
+  counts the -0.0025 kg/ha of the peanut on its days before emergence:
+  `Pest / disease damage - -0.012 0.000 -0.012` and `Total P balance -0.012`.
