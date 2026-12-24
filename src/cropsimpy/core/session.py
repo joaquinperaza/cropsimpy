@@ -240,7 +240,12 @@ class Session:
 
         results: list[SimulationResult] = []
         result = SimulationResult()
-        switches = _switches(experiment, treatment, c.rnmode, rotation)
+        if self.land is not None and c.rnmode in ("F", "Q"):
+            # FILL_ISWITCH: the runs of a sequence keep the output switches of the first one,
+            # with the verbosity that decides their warnings and notes.
+            switches = self.land.switches
+        else:
+            switches = _switches(experiment, treatment, c.rnmode, rotation)
         log = MessageLog(c, result.messages, switches.idetl)
         filex = f"{experiment.name[:8]}.{experiment.name[8:10]}X"
         if filex != self._filex_last:
