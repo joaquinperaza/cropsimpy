@@ -169,6 +169,10 @@ A soil without bulk densities
 CERES-Rice in a season that ends before the grain
     The weight of a grain is that of the last crop that had grain, and ``Summary.OUT`` derives
     the seed from it.
+
+CERES-Sorghum in a season that ends on its first day
+    The panicles and the grains per area are computed with the outputs of the day, that the
+    season does not have: ``Summary.OUT`` reports those of the crop before.
 """
 
 import gzip
@@ -245,6 +249,7 @@ EXPERIMENTS = {
     "lentil_second_season_without_weather": ("SWRY2101.LTX", "SWIF2101", "CRGRO048", 7_000),
     "soybean_unknown_ecotype": ("UFEC7801.SBX", "UFGA7801", "CRGRO048", 12_000),
     "rice_second_season_without_weather": ("DTNY8502.RIX", "DTSP8502", "RICER048", 3_000),
+    "sorghum_second_season_without_weather": ("CSNY8201.SGX", "CSKU8201", "SGCER048", 7_000),
 }
 # The models that write what was measured with the decimals of FileA
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")

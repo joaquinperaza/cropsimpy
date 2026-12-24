@@ -124,8 +124,14 @@ class Sgcer(CeresModel):
         # SG_PHENOL works out the N of the grain (GNUP) on the day of maturity and nothing
         # sets it before: a crop that does not mature reports that of the crop before.
         s.gnup = prev.gnup
-        # SG_CERES keeps RTWTO, PODWT and SDWT between runs. P_Ceres reads
-        # these on SEASINIT before the new crop replaces them at emergence.
+        # SG_CERES computes the weights per area in its OUTPUT phase alone, and no
+        # initialization clears them. SG_OPHARV reports the panicles and the number of grains
+        # (PWAM and H#AM) of the crop before for a season that ends before its first day.
+        s.rtwto = prev.rtwto
+        s.podwt = prev.podwt
+        s.gpsm = prev.gpsm
+        s.seedno = prev.seedno
+        # P_Ceres reads RTWTO, PODWT and SDWT on SEASINIT, before the new crop replaces them.
         self._p_masses = (
             f(prev.rtwto * 10.0),
             f(f(prev.podwt - prev.sdwt) * 10.0),
@@ -177,12 +183,16 @@ class Sgcer(CeresModel):
         and SG_OPHARV marks the phase of ``ISTAGE`` as active for OPSTRESS. In a run after
         one that ended in a phase from 1 to 5 the days from the start of the simulation to
         the planting day count for that phase in ``EnvSum.OUT`` and in the table of phases of
-        ``OVERVIEW.OUT``.
+        ``OVERVIEW.OUT``. Those outputs also replace the weights per area of the crop before
+        with those of a crop that has none yet.
         """
         s = self.state
+        s.yrdoy = env.yrdoy
+        if s.yrdoy == env.yrend:
+            s.stgdoy[20] = env.yrend  # The season ends without a crop
+        _area_masses(s)
         if not 0 < s.istage < 6:
             return
-        s.yrdoy = env.yrdoy
         self.opstress.output(
             plant_stres(s, self.plantstres), env.tmax, env.tmin, env.rain, env.dayl, env.srad,
             env.co2, env.et, env.ep, env.eo, env.evap,
@@ -336,6 +346,15 @@ class Sgcer(CeresModel):
         return Summary(values)
 
 
+def _area_masses(s: State) -> None:
+    """Translate the weights of the roots, the panicle and the grain to the area basis."""
+    s.rtwto = f(s.rtwt * s.pltpop)
+    s.podwt = f(s.panwt * s.pltpop)
+    s.sdwt = f(s.podwt * f(0.8))
+    s.gpsm = f(s.gpp * s.pltpop)
+    s.seedno = s.gpsm
+
+
 def _daily_state(s: State) -> None:
     """Translate organ masses and N to the area basis of MZ_OPGROW and MZ_OPNIT."""
     s.dm = f(s.biomas * 10.0)
@@ -345,11 +364,7 @@ def _daily_state(s: State) -> None:
     s.rstage = s.istage if s.leafno > 0 else 0
     s.wtlf = f(s.lfwt * s.pltpop)
     s.stmwto = f(s.stmwt * s.pltpop)
-    s.rtwto = f(s.rtwt * s.pltpop)
-    s.podwt = f(s.panwt * s.pltpop)
-    s.sdwt = f(s.podwt * f(0.8))
-    s.gpsm = f(s.gpp * s.pltpop)
-    s.seedno = s.gpsm
+    _area_masses(s)
     s.podno = f(s.seedno / s.gpp) if s.gpp > 0.0 else 0.0
     s.sla = f(f(s.lai * 10000.0) / s.wtlf) if s.wtlf > 0.0 else 0.0
     s.topwt = s.biomas
