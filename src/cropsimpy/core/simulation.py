@@ -964,9 +964,17 @@ class Land:
                 iswpho=iswpho,
             )  # fmt: skip
             # WBAL reads the previous mulch evaporation for its day-zero row.
-            # LAND initializes SPAM only after the soil reports are written.
-            self.mulch = Mulch(mulchevap=previous.mulch.mulchevap if previous is not None else 0.0)
+            # LAND initializes SPAM only after the soil reports are written. MULCHWATER sets the
+            # water that comes with new residues when a season starts only for an infiltration
+            # method that accounts for the mulch: with another one WBAL goes on adding every
+            # day the water of the last day of the run before.
+            self.mulch = Mulch()
+            if previous is not None:
+                self.mulch.mulchevap = previous.mulch.mulchevap
+                self.mulch.newmulchwat = previous.mulch.newmulchwat
             self.soildyn = Soildyn(self.soilprop, iswwat, meinf, iswtil)
+            if previous is not None:
+                self.soildyn.carry_over(previous.soildyn)
             self.watbal = Watbal(
                 self.soilprop,
                 sw,

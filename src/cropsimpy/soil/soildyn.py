@@ -1233,6 +1233,16 @@ class Soildyn:
         # A layer settled after tillage: SoilDyn.OUT prints the day whatever its frequency
         self.print_today = False
 
+    def carry_over(self, old: "Soildyn") -> None:
+        """Take the cover of the soil that ``SOILDYN`` keeps from the run before.
+
+        It takes that of the mulch of the day only with an infiltration method that accounts
+        for the mulch (``INFIL`` = R, S or M). With another one the soil has, all through the
+        run, the cover of the last day of the last run that had it: ``SoilDyn.OUT`` prints it,
+        and it protects a tilled soil from the rain.
+        """
+        self.mulchcover, self.soilcov = old.mulchcover, old.soilcov
+
     def seasinit(self, ntil: int = 0, iswtil: str | None = None, carry: bool = False) -> None:
         """Start a season. ``ntil`` is the number of tillage operations of the experiment.
 
