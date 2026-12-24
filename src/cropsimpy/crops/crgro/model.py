@@ -60,7 +60,7 @@ class Crgro:
             raise ValueError("CROPGRO requires planting depth")
         genotype = setup.cultivar, setup.ecotype, setup.species
         fallback = getattr(setup.ecotype, "_fallback", None)
-        if fallback is not None:
+        if fallback is not None and setup.runinit:  # IPPLNT reads the genotype once a run
             requested, path = fallback
             warning(
                 "IPPLNT",

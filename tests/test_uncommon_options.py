@@ -157,6 +157,9 @@ An organic amendment on the last day of a season
 The messages of the management of a season
     The management reads its inputs after the weather, and its messages follow those on the
     weather file that the season does not have.
+
+An ecotype that the file does not have
+    CROPGRO reads the genotype once a run, and warns once, whatever the seasons.
 """
 
 import gzip
@@ -231,6 +234,7 @@ EXPERIMENTS = {
     "nwheat_never_planted": ("KSSN8101.WHX", "KSAS8101", "WHAPS048", 5_000),
     "soybean_residue_on_the_last_day": ("UFRE7801.SBX", "UFGA7801", "CRGRO048", 15_000),
     "lentil_second_season_without_weather": ("SWRY2101.LTX", "SWIF2101", "CRGRO048", 7_000),
+    "soybean_unknown_ecotype": ("UFEC7801.SBX", "UFGA7801", "CRGRO048", 12_000),
 }
 # The models that write what was measured with the decimals of FileA
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")
@@ -526,3 +530,9 @@ def test_the_shoots_of_the_leaf_table():
         for code, text in zip(codes, line.split(), strict=True):
             assert same(text, leaf[code], code), (line, code, leaf[code])
     assert len(leaves) == 12 and table[start + 13].strip() == ""
+
+
+def test_the_ecotype_is_looked_for_once_a_run():
+    runs = experiment("soybean_unknown_ecotype")[0]
+    warnings = [[m.errkey for m in run.messages if "SB8801" in m.text] for run in runs]
+    assert len(runs) == 2 and len(warnings[0]) == 1 and warnings[1] == []

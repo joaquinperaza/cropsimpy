@@ -4959,6 +4959,7 @@ suggested.
 | `nwheat_never_planted` | `KSAS8101` 4, 5 (NWheat) | 5 starts in 1981 and is sown on day 60 of 1982 in an automatic window that never opens | the thermal time and the growth stage of a crop that does not exist: 23.6 and 90, those of treatment 4 |
 | `soybean_residue_on_the_last_day` | `UFGA7801` 1 (CROPGRO) | `NYERS` 2; harvested on day 290, the day of a residue | the residue of the second season: 2000 kg/ha and not 1000 |
 | `lentil_second_season_without_weather` | `SWIF2101` 6 (CROPGRO) | `NYERS` 2 without the weather of the second; an option of the residues that does not exist | the order of the messages of the second season, and its emissions |
+| `soybean_unknown_ecotype` | `UFGA7801` 1 (CROPGRO) | `NYERS` 2, with a cultivar whose ecotype is not in the file | the warning, twice and not once |
 
 Each folder has the FileX, the soil profile in a `SOIL.SOL`, the FileA and the FileT when they are
 not those of `inputs/`, the weather files that `inputs/` does not have, `Summary.OUT` and, in `reports.zip`, the reports compared. All the runs
