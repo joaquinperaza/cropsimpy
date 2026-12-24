@@ -418,7 +418,8 @@ register("OUTPUT.LST", "output_list", True, _output_list_written)
 
 
 # The list of the runs of a session (Utilities/RunList.for): one line per run, written when the
-# run starts. DSSAT deletes the file at the end of the session with VBOSE = 0 or N.
+# run starts, whatever its switches. DSSAT deletes the file at the end of a session whose last
+# run has VBOSE = 0 or N, and INFO.OUT with it.
 def _run_list_written(land: Any) -> bool:
     return land.switches.idetl not in ("0", "N")
 

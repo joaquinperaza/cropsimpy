@@ -462,21 +462,22 @@ def start_run(
 ) -> None:
     """What ``CSM`` does when a run starts, after the input module: ``RunList.OUT``.
 
-    The start of the simulation is put in ``control`` if it is not there yet.
+    The start of the simulation is put in ``control`` if it is not there yet. The line of
+    ``RunList.OUT`` is that of every run, whatever its verbosity: only the last run of a
+    session can delete the file (`cropsimpy.core.outputs`).
     """
     entry = treatment_entry(experiment, treatment, rotation)
     if control.yrsim <= 0:
         control.yrsim = simulation_start(experiment, entry)
-    if switches.idetl not in ("0", "N"):
-        # RUNLIST, with the number of seasons of the run
-        result.run_list = {
-            "NREP": control.run,
-            "EXP": expno,
-            # CSM's TRTNUM: the position of the treatment in modes A and I, else its number
-            "TRT": control.trtnum,
-            "NYR": control.nyrs,
-            "FILEX": f"{experiment.name[:8]}.{experiment.name[8:10]}X",
-        }
+    # RUNLIST, with the number of seasons of the run
+    result.run_list = {
+        "NREP": control.run,
+        "EXP": expno,
+        # CSM's TRTNUM: the position of the treatment in modes A and I, else its number
+        "TRT": control.trtnum,
+        "NYR": control.nyrs,
+        "FILEX": f"{experiment.name[:8]}.{experiment.name[8:10]}X",
+    }
 
 
 def csm_note(
