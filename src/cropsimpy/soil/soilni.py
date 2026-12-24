@@ -901,5 +901,4 @@ class SoilNi:
             "NLCM": self.cleach,
             "NIAM": self.tnh4no3,
             "NMINC": self.cnetminrn,
-            "N2OEM": self.n2o.cn2o_emitted,
         }

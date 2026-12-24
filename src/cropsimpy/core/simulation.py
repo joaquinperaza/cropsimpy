@@ -1060,6 +1060,16 @@ class Land:
         self.tsomc_init = 0.0  # Carbon in the humus when the season starts, kg/ha
         self.co2enc = 0.0  # Net CO2 emitted since then, estimated from that carbon, kg C/ha
         self.co2enc_y = 0.0  # The same, the day before
+        # What the output phase of the last day leaves for the end of the season: the emissions
+        # (OpN2O, OpGHG) and the organic C of the soil and the surface (SOILCBAL). A season that
+        # ends before its first day reports those of the last day simulated before it, of its
+        # run or of another run of the session.
+        self.emissions: dict[str, float] = (
+            previous.emissions
+            if previous is not None
+            else {"N2OEM": 0.0, "CO2EM": 0.0, "TCEQM": 0.0}
+        )
+        self.soilcbal_totalc: float = previous.soilcbal_totalc if previous is not None else 0.0
         self.totir = 0.0  # Irrigation applied, as the crop knows it, mm
         self.irramt = 0.0  # Irrigation that reaches the soil today, mm
         # The dry matter of the tops of the crop as ModuleData holds it (PLANT BIOMAS, kg/ha),
@@ -2480,15 +2490,16 @@ class Land:
             )  # fmt: skip
         if self.soilni is not None and self.soilorg is not None:
             result.summary.values.update(self.soilni.summary(self.fertdata))
-            result.summary.values["CO2EM"] = self.co2enc
-            # OpGHG: the CO2-equivalent emissions of the season, which EnvSum.OUT writes
-            result.summary.values["TCEQM"] = ghg_output(
-                self.methane,
-                self.soilni.n2o.n2o_emitted,
-                self.soilni.n2o.cn2o_emitted,
-                self.co2enc,
-                self.co2enc_y,
-            )["TCEQC"]
+            if self.das > 0:
+                # OpGHG: the CO2-equivalent emissions of the season, which EnvSum.OUT writes
+                n2o = self.soilni.n2o
+                ghg = ghg_output(
+                    self.methane, n2o.n2o_emitted, n2o.cn2o_emitted, self.co2enc, self.co2enc_y
+                )
+                self.emissions = {
+                    "N2OEM": n2o.cn2o_emitted, "CO2EM": self.co2enc, "TCEQM": ghg["TCEQC"]
+                }  # fmt: skip
+            result.summary.values.update(self.emissions)
             if self.century is not None:
                 # SoilNoBal_C, whose balance SoilNBalSum takes
                 self.soilnobal_c_report = self.soilnobal_c.seasend(

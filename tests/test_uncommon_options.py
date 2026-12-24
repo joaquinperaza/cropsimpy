@@ -125,6 +125,10 @@ The initial water of the seasons after the first
     ``SOILDYN`` limits the initial water of a layer to its saturation in the first season alone.
     In the ones after it the water balance starts with the water of the experiment, above the
     saturation if it is.
+
+A season without weather
+    It ends on its first day, before anything computes the emissions and the carbon of the soil:
+    ``Summary.OUT`` reports those of the season, or the run, before.
 """
 
 import gzip
@@ -186,6 +190,7 @@ EXPERIMENTS = {
     "wheat_weather_ends_then_a_dark_day": ("ROLN7401.WHX", "RORO7401", "CSCER048", 15_000),
     "nwheat_no_pests_in_filet": ("ROPW7401.WHX", "RORO7401", "WHAPS048", 10_000),
     "maize_wet_layers_two_seasons": ("UFSW8201.MZX", "UFGA8201", "MZCER048", 15_000),
+    "nwheat_file_of_two_years": ("WXTH7901.WHX", "KSAS8101", "WHAPS048", 800),
     "maize_two_station_headers": ("UFTA0601.MZX", "UFGA8201", "MZCER048", 15_000),
     "wheat_record_out_of_order": ("WXTH8001.WHX", "KSAS8101", "CSCER048", 300),
     "wheat_record_out_of_order_at_once": ("WXTH7902.WHX", "KSAS8101", "CSCER048", 150),

@@ -238,12 +238,15 @@ def evaluate(
     simulated = [""]
     dates = (s.yremrg, s.yrnr1, s.yrnr3, s.yrnr5, s.yrnr7, s.mdate)
     for code, stage in zip(_DATE_CODES, dates, strict=True):
+        # The planting date of a crop that the automatic planting did not look at is -9999999:
+        # only the emergence and the harvest maturity need a date after zero.
+        planted = s.yrplt > 0 or code not in ("EDAT", "R8AT")
         idat = _date(x.get(code, "-99"), s.yrsim)
         day = -99
         if idat > 0 and s.yrplt > 0 and iplti == "R" and isens == 0:
             day = timdif(s.yrplt, idat)
         measured.append(_write(day))
-        dap = timdif(s.yrplt, stage) if s.yrplt > 0 and stage > 0 else -99
+        dap = timdif(s.yrplt, stage) if planted else -99
         simulated.append(_write(dap if dap > 0 else -99))
 
     for code in olap[7:]:

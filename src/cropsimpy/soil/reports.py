@@ -89,7 +89,12 @@ class SoilReports:
         self.carbon_summary = wants("SoilCBalSum.OUT") and not century_off
         self.soilcbal = (
             # CENTURY calls the methane module before SOILCBAL in its OUTPUT phase
-            SoilCBal(idetl == "D" and self.carbon_report, self.frop, century is not None)
+            SoilCBal(
+                idetl == "D" and self.carbon_report,
+                self.frop,
+                century is not None,
+                land.soilcbal_totalc,
+            )
             if self.carbon_report or self.carbon_summary
             else None
         )
@@ -296,6 +301,7 @@ class SoilReports:
                 result.organic_p_balance["season"] = text
         if self.soilcbal is not None:
             text, summary = self.soilcbal.seasend(soilorg, land.methane, omadata.cumreswt, control)
+            land.soilcbal_totalc = self.soilcbal.totalc
             if self.carbon_report:
                 result.carbon_balance["season"] = text
             if self.carbon_summary:

@@ -76,9 +76,17 @@ class SoilCBal:
 
     ``daily`` is true when DSSAT-CSM writes the daily table of ``SoilCBal.OUT`` (``VBOSE``,
     ``IDETL``, is ``D``) and ``frop`` is the frequency of the daily outputs, days.
+    ``totalc`` is the C of the last day simulated before the season, which SOILCBAL reports as
+    the final one if the season ends before its first day.
     """
 
-    def __init__(self, daily: bool, frop: int = 1, methane_first: bool = False) -> None:
+    def __init__(
+        self,
+        daily: bool,
+        frop: int = 1,
+        methane_first: bool = False,
+        totalc: float = 0.0,
+    ) -> None:
         self.daily_table = daily
         self.frop = frop
         # The methane module writes its variables before SOILCBAL (CENTURY), not after
@@ -96,7 +104,7 @@ class SoilCBal:
         self.totalc_init = 0.0
         self.somc0t_y = self.somct_y = self.lc0d_y = self.lctd_y = 0.0
         self.totalcy = 0.0
-        self.totalc = 0.0  # Organic C of the soil and the surface, kg/ha
+        self.totalc = totalc  # Organic C of the soil and the surface, kg/ha
         self.cumbal = 0.0  # Sum of the daily balances, kg C/ha
         self.outputs = 0  # Days written by the methane module since the season started
 
