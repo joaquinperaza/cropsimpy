@@ -199,6 +199,9 @@ class PlantSetup:
     idetl: str = "Y"  # Switch of the detailed outputs (FreshWt.OUT of CROPGRO)
     # The growth output is on (GROUT = Y, VBOSE other than 0): RICER starts its variables
     growth_report: bool = True
+    # The switch itself (IDETG: GROUT, or N with VBOSE = 0), which CSCRP asks for more than its
+    # reports and without which MZ_OPGROW and WH_OPGROW do not count the days
+    idetg: str = "Y"
     # The growth and the nitrogen outputs are both on: NWheat computes its PlantN.OUT line
     nitrogen_report: bool = True
     # The run, which the outputs of CSCER name
@@ -465,6 +468,7 @@ class Plant:
                     "sprl": _or_missing(planting.sprl),
                     "photo": setup.mepho,
                     "albedo": soilprop.msalb,
+                    "idetg": setup.idetg,
                 }
             self.cscer = factory(
                 cscer.Inputs(

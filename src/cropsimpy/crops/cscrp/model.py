@@ -31,13 +31,21 @@ class Cscrp:
         sprl=-99.0,
         photo="C",
         albedo=0.0,
+        idetg="Y",
     ):
         # CRP_SeasInit writes its warnings when PLANT starts the season, after those of the
         # weather: they are kept until then (`start_season`).
         self.held = HeldMessages()
         with collect(self.held):
             self.state = s = init(
-                inputs, ppoe=ppoe, plme=plme, plph=plph, sprl=sprl, photo=photo, albedo=albedo
+                inputs,
+                ppoe=ppoe,
+                plme=plme,
+                plph=plph,
+                sprl=sprl,
+                photo=photo,
+                albedo=albedo,
+                idetg=idetg,
             )
         s.nlayr = len(soil.dlayr)
         self.update_soil(soil)

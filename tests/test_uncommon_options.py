@@ -181,6 +181,10 @@ The inorganic phosphorus of a season that ends on its first day
 
 Numbers that do not fit in a message
     They are asterisks, as in any other output.
+
+CROPSIM without the growth reports
+    ``GROUT = N`` (or ``VBOSE = 0``) also turns off the evapotranspiration by other methods and
+    the canopy temperature, that CROPSIM computes to report them.
 """
 
 import gzip
@@ -262,6 +266,7 @@ EXPERIMENTS = {
     "rice_second_season_without_weather": ("DTNY8502.RIX", "DTSP8502", "RICER048", 3_000),
     "sorghum_second_season_without_weather": ("CSNY8201.SGX", "CSKU8201", "SGCER048", 7_000),
     "maize_phosphorus_seasons_without_weather": ("GHNY0401.MZX", "GHWA0401", "MZCER048", 8_000),
+    "cropsim_barley_no_growth_reports": ("HCVB8201.BAX", "IEBR8201", "CSCRP048", 500),
 }
 # The models that write what was measured with the decimals of FileA
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")

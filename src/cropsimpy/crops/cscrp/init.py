@@ -70,8 +70,12 @@ def planting_cell(value: float, decimals: int) -> float:
     return cell_value(text) if "*" in text else f(as_written(value, decimals))
 
 
-def init(inputs: Inputs, *, ppoe, plme, plph, sprl, photo, albedo):
-    """Read the active crop's inputs in DSSAT48.INP order."""
+def init(inputs: Inputs, *, ppoe, plme, plph, sprl, photo, albedo, idetg="Y"):
+    """Read the active crop's inputs in DSSAT48.INP order.
+
+    ``idetg`` is the switch of the growth reports. CRP_Growth works out the evaporation that
+    it compares, and the temperature of the canopy, only for a run that writes them.
+    """
     s = SimpleNamespace()
     reset(s)
     # The resource productivity, which CRP_Output works out at the end of a crop that
@@ -96,7 +100,7 @@ def init(inputs: Inputs, *, ppoe, plme, plph, sprl, photo, albedo):
     s.iswwat, s.iswnit = inputs.iswwat, inputs.iswnit
     s.iswdis = "N"
     s.rnmode = "A"
-    s.idetg = "Y"
+    s.idetg = idetg
     s.slpf, s.albedos = f(inputs.slpf), f(albedo)
     s.albedo = s.albedos
     s.hamt = [-99.0] * 41
