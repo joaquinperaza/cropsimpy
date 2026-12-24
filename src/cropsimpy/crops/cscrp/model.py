@@ -357,24 +357,10 @@ class Cscrp:
             "PWAM": f(s.hwam + f(f(s.chwt * s.pltpop) * 10)),
             "LAIX": s.laix,
             "HIAM": s.hiam,
-            # OPSUM takes environment columns from ESData, not the identically
-            # named SUMVALS fields. CSCRP does not call OPSTRESS to fill ESData.
-            **dict.fromkeys(
-                (
-                    "NDCH",
-                    "TMINA",
-                    "TMAXA",
-                    "SRADA",
-                    "DAYLA",
-                    "CO2A",
-                    "PRCP",
-                    "ETCP",
-                    "ESCP",
-                    "EPCP",
-                ),
-                -99.0,
-            ),
-            "NFXM": -99.0,
+            # OPSUM takes the environment (NDCH, TMINA...) from ESData, not from the values of
+            # the same names that CSCRP sends to SUMVALS. CSCRP does not call OPSTRESS, which
+            # fills ESData, and sends no N fixation: both are left to OPSUM
+            # (`cropsimpy.crops.summary.Opsum`).
             "T#AM": -99.0,
             "RWAM": -99.0,
             "L#SM": -99.0,

@@ -13,7 +13,10 @@ Which model writes what:
   ``OPSTRESS`` (`cropsimpy.crops.opview`, `cropsimpy.crops.opstress`) and send their simulated and
   measured values to ``OPSUM``, which writes ``Evaluate.OUT`` and ``EnvSum.OUT``.
 - CSCER and CSCRP (wheat and barley) write their own ``OVERVIEW.OUT`` and ``Evaluate.OUT`` and have no
-  ``EnvSum.OUT``: ``OPSUM`` leaves out the models that do not use ``OPSTRESS``.
+  ``EnvSum.OUT``: ``OPSUM`` leaves out the models that do not use ``OPSTRESS``. In a run without
+  summary (``SUMRY = N``) ``OPSUM`` does not know which model it is: it adds a line of its own
+  to ``Evaluate.OUT`` (``evaluate_opsum``) and writes ``EnvSum.OUT``
+  (`cropsimpy.crops.summary.Opsum`).
 - A fallow has no ``OVERVIEW.OUT`` and no ``EnvSum.OUT``; CROPGRO, which DSSAT-CSM calls for
   it, sends ``OPSUM`` the values of an absent crop for ``Evaluate.OUT``, which has then no
   header line.
@@ -30,7 +33,14 @@ from cropsimpy.core import overview
 from cropsimpy.core.dates import to_yrdoy
 from cropsimpy.core.fortran import nint, single
 from cropsimpy.core.messages import current_log
-from cropsimpy.core.outputs import CSV_CROP_FILES, OUTPUT_FILES, csv_crop_files, dssat_outputs
+from cropsimpy.core.outputs import (
+    CSV_CROP_FILES,
+    OUTPUT_FILES,
+    csv_crop_files,
+    dssat_outputs,
+    opsum_env_summary,
+    opsum_evaluates,
+)
 from cropsimpy.core.overview import CROPD, HeaderInputs, environment_text, input_soil
 from cropsimpy.crops.opview import OpView
 from cropsimpy.io.sol import description_field
@@ -340,28 +350,43 @@ class Reports:
         short = [line.rstrip() for line in overview.short_header(self.inputs, self.now)[:7]]
         result.header = "\n".join(["", *short, "  "]) + "\n"
         evaluation = plant.evaluation
-        ceres = plant.ceres
-        record = None
-        if land.model != "CSCER" and evaluation is not None:
+        crop_model = plant.ceres or plant.crgro
+        opsum = land.opsum
+        # OPSUM writes the evaluation and the environment by what it notes with the summary: a
+        # run without it (SUMRY = N) has those of the runs before
+        stale = not opsum.summarizes(land.switches.idets)
+        adds_evaluation = opsum_evaluates(land)
+        if evaluation is not None:
+            simulated, measured = evaluation.simulated, evaluation.measured
+            if plant.crgro is None or self._crgro_evaluates():
+                opsum.olap = evaluation.olap
+        else:
+            # The crop model writes its own, and sends OPSUM none (EvaluateDat): the headings
+            # that it has are those of the last model that did, without values
+            simulated = measured = ["     -99"] * len(opsum.olap)
+        if evaluation is not None or adds_evaluation:
             record = evaluate_record(
                 control.run,
                 self.experiment.name[:10],
                 trt.n,
                 trt.r,
                 crop,
-                evaluation.olap,
-                evaluation.simulated,
-                evaluation.measured,
+                opsum.olap if evaluation is None else evaluation.olap,
+                simulated,
+                measured,
                 errcode,
-                header=crop != "FA",
+                header=opsum.new_model if adds_evaluation else crop != "FA",
                 csv=land.wants("evaluate.csv"),  # the crop group, a column of evaluate.csv
             )
             if land.wants("Evaluate.OUT"):
-                result.evaluate = record
+                if evaluation is not None:
+                    result.evaluate = record
+                else:
+                    result.evaluate_opsum = record
                 self.evaluate_file = evaluate_text(record, self.experiment.description, self.now)
-        crop_model = ceres or plant.crgro
-        if crop_model is not None and land.wants("EnvSum.OUT"):
-            env = crop_model.opstress.env
+        writes_env = opsum_env_summary(land)
+        if (crop_model is not None or writes_env) and land.wants("EnvSum.OUT"):
+            old = stale and writes_env
             result.env_summary = env_summary_record(
                 control.run,
                 trt.n,
@@ -369,16 +394,18 @@ class Reports:
                 trt.o,
                 control.repno,
                 crop,
-                self.inputs.model,
+                opsum.model if old else self.inputs.model,
                 self.experiment.name[:8],
                 land.yrdoy,
-                result.summary,
-                env,
+                opsum.values,
+                opsum.env,
                 raw=land.wants("EnvSum.csv"),  # the values as EnvSum.csv writes them
+                texts=opsum.texts if old else None,
+                header=opsum.new_crop or opsum.new_model if writes_env else True,
             )
-            if land.wants("EnvSum.csv"):
-                result.env_summary["RAW"].update(result.csv_values["EnvSum.csv"])
             self.env_summary_file = env_summary_text(result.env_summary, self.now)
+        if writes_env and land.switches.fmopt == "A":
+            opsum.env_summary_written()
         if self.wants_overview:
             result.overview = self._overview(evaluation, errcode, result.summary)
         written = OUTPUT_FILES["OVERVIEW.OUT"].written
@@ -389,6 +416,11 @@ class Reports:
                 self._written(result),
                 self.experiment.name[:8] if land.switches.fname == "Y" else "OVERVIEW",
             )
+
+    def _crgro_evaluates(self) -> bool:
+        """Whether CROPGRO sends OPSUM its evaluation (``OPHARV``, ``EvaluateDat``)."""
+        land = self.land
+        return land.switches.ideto in ("Y", "E") or land.control.rnmode in "IAEBCGD"
 
     def _overview(self, evaluation: Any, errcode: int, summary: Any) -> str:
         """Return the text of ``OVERVIEW.OUT``."""

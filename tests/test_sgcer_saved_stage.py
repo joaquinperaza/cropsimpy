@@ -60,10 +60,17 @@ def run(session, treatment):
     return result
 
 
-def phase_2(result):
-    """The values of phase 2 of the line of the run in ``EnvSum.OUT``, as written."""
-    lines = env_summary_text(result.env_summary, datetime.now()).splitlines()
-    head = next(line for line in lines if line.startswith("@"))
+def phase_2(*results):
+    """The values of phase 2 in ``EnvSum.OUT``, as written, of the last of some runs.
+
+    The file has its headings once, before the line of the first run with the crop.
+    """
+    lines = [
+        line
+        for result in results
+        for line in env_summary_text(result.env_summary, datetime.now()).splitlines()
+    ]
+    (head,) = [line for line in lines if line.startswith("@")]
     values = dict(zip(head[1:].split(), lines[-1].split(), strict=True))
     return [values[code] for code in CODES]
 
@@ -77,8 +84,8 @@ def test_a_season_that_ends_in_phase_2_counts_the_days_to_the_next_planting_in_i
     session = Session("A")
     first, second, third = (run(session, treatment) for treatment in (1, 2, 3))
     assert phase_2(first) == ENVSUM["first"]
-    assert phase_2(second) == ENVSUM["second"]
-    assert phase_2(third) == ENVSUM["third"]
+    assert phase_2(first, second) == ENVSUM["second"]
+    assert phase_2(first, second, third) == ENVSUM["third"]
     assert phase_2_of_overview(first) == OVERVIEW["first"]
     assert phase_2_of_overview(second) == OVERVIEW["second"]
 

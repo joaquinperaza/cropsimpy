@@ -57,7 +57,7 @@ from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
 from cropsimpy.crops.mzcer.model import STNAME as MZ_STNAME
 from cropsimpy.crops.plant import Plant, PlantDay, PlantSetup, crop_model
 from cropsimpy.crops.plantp import OpPlantP, RootSoilVol
-from cropsimpy.crops.summary import SiteData, Summary, aborted, with_defaults
+from cropsimpy.crops.summary import Opsum, SiteData, Summary, aborted, with_defaults
 from cropsimpy.management.chemical import Chemical
 from cropsimpy.management.experiment import Experiment, Treatment
 from cropsimpy.management.fertilizer import FertData, FertPlace
@@ -224,6 +224,9 @@ class SimulationResult:
     plant_errors_a: dict[str, Any] = field(default_factory=dict)  # Plantera.OUT: the line
     plant_errors_t: list[dict[str, Any]] = field(default_factory=list)  # Plantert.OUT
     # The reports of the run (see cropsimpy.core.reports)
+    # The line that OPSUM adds to the Evaluate.OUT of a model that writes its own (CSCER and
+    # CSCRP without summary: cropsimpy.crops.summary.Opsum)
+    evaluate_opsum: dict[str, Any] = field(default_factory=dict)
     env_summary: dict[str, Any] = field(default_factory=dict)  # EnvSum.OUT: the line of the run
     output_list: str = ""  # OUTPUT.LST, as text: the output files of the run
     header: str = ""  # The header of the run that the daily output files carry, as text
@@ -904,6 +907,8 @@ class Land:
         self.site = previous.site if previous is not None else SiteData()
         if not carry:
             self.site.ipfld(field_)
+        # What OPSUM keeps from one run of a session to the next
+        self.opsum = previous.opsum if previous is not None else Opsum()
         # Tillage option (IPSIM): in capitals, and N if it is blank. Y and R switch it on.
         iswtil = (options.till or "N").upper()
         # The fraction of each layer in contact with roots (FracRts of LAND), which the plant
@@ -1638,6 +1643,7 @@ class Land:
         self.wvars = self.weathr.seasinit(self.start)
         # The coordinates of the weather file or the climate, and the station (SiteData)
         self.site.season(self.weathr, lastfilew, self.control, field_.wsta if field_ else None)
+        self.opsum.seasinit(self.switches.idets, self.site.wsta)
 
         # Management: its inputs are read by now, and the flood water starts at zero every season.
         self.management_messages.release()
@@ -2259,17 +2265,7 @@ class Land:
                     "REP": s.rep, "CN": s.cn}  # fmt: skip
         result.csv_values["run"] = run
         if self.wants("summary.csv"):
-            values = dict(result.summary.values)
-            crop = self.plant.ceres or self.plant.crgro
-            if crop is not None:
-                # OPSTRESS: the productivities as it sends them, and the environment of the
-                # season as OPSUM takes it from ESData
-                values |= getattr(crop.opstress, "productivity", {})
-                env = crop.opstress.env
-                for code in ("NDCH", "TMAXA", "TMINA", "SRADA", "DAYLA", "CO2A", "PRCP", "ETCP",
-                             "ESCP", "EPCP"):  # fmt: skip
-                    values[code] = env[code.lower()][0]
-            result.csv_values["summary.csv"] = values
+            result.csv_values["summary.csv"] = dict(result.summary.values)
 
     def _management_record(self) -> dict[str, float] | None:
         """Return the values that DSSAT writes to ``MgmtOps.OUT`` today (``OpMgmt``)."""
@@ -2574,17 +2570,15 @@ class Land:
         result.summary.values["CH4EM"] = self.methane.cumch4emission
         # MgmtOps: the irrigations, with or without a water balance.
         result.summary.values.update({"IR#M": self.irrig.nap, "IRCM": self.irrig.totir})
-        # OpMgmt: the end of the simulation and the harvest, with the yield as OPSUM has it,
-        # which is missing in a run that ended with an error code (SUMVALS).
-        # OPSUM has its own default for the by-product of a crop that sent it nothing.
-        ended_in_error = self.control.errcode > 0
-        bwah = -9.9 if plant.bwah_sent is None else -99.0 if ended_in_error else plant.bwah_sent
+        # OpMgmt: the end of the simulation and the harvest, with the yield as OPSUM has it
+        opsum = self.opsum
+        opsum.sumvals(result.summary.values, plant.bwah_sent, self.control.errcode)
         result.management_events.extend(
             self.opmgmt.seasend(
                 self.das,
                 self.authar.harvfrac,
-                -99.0 if ended_in_error else result.summary.values.get("HWAH", -99.0),
-                bwah,
+                opsum.values["HWAH"],
+                opsum.values["BWAH"],
                 plant.harvres if self.control.sequence else (),
                 self.yrdoy,
                 *self._in_season_harvest(),
@@ -2612,17 +2606,21 @@ class Land:
         result.summary.site = self.site.columns(
             self.control, trt, self.crop_code, model, experiment.name, wyear
         )
-        if self.csv:
-            self._csv_seasend(result)
-        # OPSUM formats negative fluxes as missing in the text reports, but
-        # CsvOutEnvSum receives their signed values before PrintFlex.
-        if self.wants("EnvSum.csv"):
-            result.csv_values["EnvSum.csv"] = {
-                k: result.summary.get(k, -99.0) for k in ("CH4EM", "N2OEM")
-            }
-        with_defaults(result.summary)
         if self.control.errcode > 0:
             aborted(result.summary)  # SUMVALS
+        opsum.sumvals(result.summary.values, plant.bwah_sent, self.control.errcode)
+        crop = plant.ceres or plant.crgro
+        if crop is not None:
+            # OPSTRESS: the productivities as it sends them, and the environment of the season
+            # (EnvSumDat), but for a season without a day in the field
+            opsum.sumvals(crop.opstress.productivity, None, self.control.errcode)
+            if crop.opstress.env_sent:
+                opsum.env = crop.opstress.env
+        if opsum.summarizes(self.switches.idets):
+            opsum.summary(result.summary, model, self.crop_code, self.switches.fmopt)
+        if self.csv:
+            self._csv_seasend(result)
+        with_defaults(result.summary)
         self.reports.seasend(result)  # OVERVIEW.OUT, Evaluate.OUT, EnvSum.OUT, OUTPUT.LST
         # MgmtOps calls OM_Place again, once the soil and the crop have ended their season: what
         # it applies on this day starts the sums of the next season (`OmPlace.keep`).

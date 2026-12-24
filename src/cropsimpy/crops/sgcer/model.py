@@ -312,6 +312,7 @@ class Sgcer(CeresModel):
             "IDAP": days_after_planting(s.stgdoy[2]),
             "ADAP": days_after_planting(yrnr1),
             "MDAP": days_after_planting(s.mdate),
+            "DWAP": -99.0,
             "CWAM": f(s.topwt * 10.0),
             "HWAM": f(sdwtam * 10.0),
             "HWAH": f(s.sdwtah * 10.0),

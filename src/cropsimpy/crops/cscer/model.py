@@ -445,8 +445,6 @@ class Cscer:
                 "CNAM": cnam,
                 "GNAM": gnam,
                 # CSCER sends no N fixation and none of the environment from planting to
-                # harvest: OPSUM's defaults.
-                **dict.fromkeys(("NFXM", "NDCH", "TMAXA", "TMINA", "SRADA", "DAYLA"), -99.0),
-                **dict.fromkeys(("CO2A", "PRCP", "ETCP", "ESCP", "EPCP"), -99.0),
+                # harvest, which are left to OPSUM (`cropsimpy.crops.summary.Opsum`).
             }
         )

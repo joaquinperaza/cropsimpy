@@ -174,7 +174,7 @@ def test_env_summary_matches_dssat(run):
         # A run without phases: the line of the run follows the header on the same line.
         line = line[line.index("NSTA") + 4 :]
     numbers = line.split()[9:]  # after the identifiers and the harvest date
-    codes = [code for code in record if code not in ("TEXT",) and not code.startswith("Phase")]
+    codes = [c for c in record if c not in ("TEXT", "HEADER") and not c.startswith("Phase")]
     assert len(numbers) == len(codes) - 9
     for code, text in zip(codes[9:], numbers, strict=True):
         assert record[code] == pytest.approx(float(text), abs=printed_tolerance(text)), code

@@ -58,7 +58,6 @@ from cropsimpy.core.outputs import (
     CSV_CROP_FILES,
     CSV_CROP_LISTS,
     CSV_LIST_OF_MODEL,
-    csv_evaluation_list,
 )
 from cropsimpy.crops.cscer.output import csopline
 
@@ -253,8 +252,6 @@ def _in_list(results: list, name: str) -> list:
     """The runs whose routines add their lines of a file of the crop to the list that
     CsvOutputs writes: those of IXIM and CERES-Sorghum too, when it is CERES-Maize's."""
     written = _list_written(results, name)
-    if name == "evaluate.csv":
-        return [r for r in results if csv_evaluation_list(_model(r)) == written]
     return [r for r in results if CSV_LIST_OF_MODEL[name].get(_model(r)) == written]
 
 
@@ -609,8 +606,9 @@ def _evaluate(results: list) -> tuple[str, list[str]]:
     # OPSUM (CsvOutEvOpsum): CERES-Maize and CROPGRO (a fallow). The header names the values
     # of the last run that sent some (csvOLAP), padded to 700 characters.
     olap: list[str] = []
-    for result in _in_list(results, "evaluate.csv"):
-        record = result.evaluate
+    for result in results:
+        own = _model(result) in ("CSCER", "CSCRP")
+        record = result.evaluate_opsum if own else result.evaluate
         if not record:
             continue
         if "OLAP" not in record:

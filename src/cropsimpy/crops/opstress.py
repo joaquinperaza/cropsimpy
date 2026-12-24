@@ -57,6 +57,7 @@ class OpStress:
         self.phases = phases
         self.lines: list[str] = []  # What OPSTRESS writes to OVERVIEW.OUT at the end
         self.env: dict = {}  # The values that OPSUM writes to EnvSum.OUT (ESData)
+        self.env_sent = False  # Whether OPSTRESS sent them (EnvSumDat)
         self.seasinit()
 
     def seasinit(self, plantstres: PlantStres | None = None, ideto: str = "N") -> None:
@@ -95,7 +96,8 @@ class OpStress:
         self.lines = []
         # EnvSumDat is not called when the season has no day in the field: ESData keeps the
         # values of OPSUM's SEASINIT.
-        self.env = _missing_env()
+        self.env = missing_env()
+        self.env_sent = False
 
     def output(
         self,
@@ -340,6 +342,7 @@ class OpStress:
                 "wsga": list(self.w_growr),
                 "nsta": list(self.n_growr),
             }
+            self.env_sent = True
 
         if errcode > 0:
             # SUMVALS: the values of a run that ended abnormally are meaningless.
@@ -417,13 +420,17 @@ class OpStress:
         return text
 
 
-def _missing_env() -> dict:
-    """Return the values of ``EnvSum.OUT`` that OPSUM's SEASINIT gives (``ESData``)."""
-    missing = [-99.0] * (MAXSTAG + 1)
+def missing_env(value: int = -99) -> dict:
+    """Return the values of ``EnvSum.OUT`` that OPSUM's SEASINIT gives (``ESData``).
+
+    With ``value`` 0, those that ``ESData`` has before any SEASINIT: zero bytes, also in the
+    names of the phases (which only ``EnvSum.csv`` shows for a run without phases).
+    """
+    missing = [float(value)] * (MAXSTAG + 1)
     return {
-        "phasecount": -99,
-        "phasename": [""] * (MAXSTAG + 1),
-        "ndch": [-99] * (MAXSTAG + 1),
+        "phasecount": value,
+        "phasename": ["" if value else "\0" * 23] * (MAXSTAG + 1),
+        "ndch": [value] * (MAXSTAG + 1),
         **{
             name: list(missing)
             for name in (

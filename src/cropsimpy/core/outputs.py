@@ -383,26 +383,47 @@ def _overview_written(land: Any) -> bool:
     return land.switches.ideto == "Y" and not land.fallow
 
 
+def _opsum_model(land: Any) -> str:
+    """The crop model by which OPSUM knows whether it writes the evaluation of a run.
+
+    That of the run if it writes Summary.OUT (SUMRY = Y, A or D). OPSUM notes the model there:
+    without it (SUMRY = N), that of the last run of the session with a summary, or none
+    (`cropsimpy.crops.summary.Opsum`).
+    """
+    if land.switches.idets in ("A", "D", "Y"):
+        return land.model
+    return land.opsum.model[:5]
+
+
+def opsum_evaluates(land: Any) -> bool:
+    """Whether OPSUM writes the evaluation of a run, in the format of its outputs."""
+    return land.switches.ideto in ("Y", "E") and _opsum_model(land) not in _OWN_EVALUATE
+
+
+def opsum_env_summary(land: Any) -> bool:
+    """Whether OPSUM writes the environmental summary of a run, in the format of its outputs:
+    not for the models that do not use OPSTRESS (CSCER among them) nor for a fallow."""
+    return opsum_evaluates(land) and _opsum_model(land) != "PRFRM" and not land.fallow
+
+
+def _cscrp_evaluates(land: Any) -> bool:
+    # CRP_Output, for any IDETO but N or for VBOSE = A
+    return land.switches.ideto != "N" or land.switches.idetl == "A"
+
+
 def _evaluate_written(land: Any) -> bool:
     """Evaluate.OUT: OPSUM writes it for IDETO = Y or E in text format; CER_Output for any
-    IDETO but N, or VBOSE = A, in both formats."""
-    switches = land.switches
-    if land.model == "CSCRP":
-        return switches.ideto != "N" or switches.idetl == "A"
+    IDETO but N, or VBOSE = A, in both formats; and CRP_Output likewise."""
+    if opsum_evaluates(land) and land.switches.fmopt == "A":
+        return True
     if land.model == "CSCER":
         return cscer_evaluate_written(land)  # of the CSCER block below
-    if land.model in _OWN_EVALUATE:
-        return switches.ideto != "N" or switches.idetl == "A"
-    return switches.ideto in ("Y", "E") and switches.fmopt == "A"
+    return land.model == "CSCRP" and _cscrp_evaluates(land)
 
 
 def _env_summary_written(land: Any) -> bool:
-    """EnvSum.OUT: OPSUM writes it for IDETO = Y or E in text format, but for the models that
-    do not use OPSTRESS (CSCER among them) and for a fallow."""
-    switches = land.switches
-    if land.model in (*_OWN_EVALUATE, "PRFRM") or land.fallow:
-        return False
-    return switches.ideto in ("Y", "E") and switches.fmopt == "A"
+    """EnvSum.OUT: OPSUM writes it for IDETO = Y or E in text format."""
+    return opsum_env_summary(land) and land.switches.fmopt == "A"
 
 
 def _output_list_written(land: Any) -> bool:
@@ -730,7 +751,7 @@ CSV_CROP_FILES = (
     "evaluate.csv",
 )
 # The list that the routines of a crop model add their lines to: file -> crop model -> list
-# (evaluate.csv: `csv_evaluation_list`)
+# (evaluate.csv: `csv_crop_list`)
 CSV_LIST_OF_MODEL: dict[str, dict[str, str]] = {
     "plantgro.csv": {
         "CRGRO": "CRGRO",
@@ -773,33 +794,25 @@ CSV_CROP_LISTS: dict[str, dict[str, str]] = {
 }
 
 
-def csv_evaluation_list(model: str) -> str | None:
-    """Return the list that keeps the evaluation of a crop model for ``evaluate.csv``.
+def csv_crop_list(land: Any, name: str) -> frozenset[str]:
+    """Return the lists that the run of ``land`` adds its lines of a file of the crop to.
 
-    CSCER has its own (``CER_Output``), OPSUM that of the models whose ``Evaluate.OUT`` it
-    writes; the other models that write theirs (CSCRP) have none.
-    """
-    if model == "CSCER":
-        return "CSCER"
-    return None if model in _OWN_EVALUATE else "OPSUM"
-
-
-def csv_crop_list(land: Any, name: str) -> str | None:
-    """Return the list that the run of ``land`` adds its lines of a file of the crop to.
-
-    ``name`` is one of `CSV_CROP_FILES`. ``None``: the run adds no line (its output switches,
-    or a crop model whose routines have no such file).
+    ``name`` is one of `CSV_CROP_FILES`. None: the run adds no line (its output switches, or a
+    crop model whose routines have no such file). Two: a run of CSCER without summary, whose
+    evaluation CSCER and OPSUM both write (`cropsimpy.crops.summary.Opsum`).
     """
     if not _csv(land):
-        return None
+        return frozenset()
     model, s = land.model, land.switches
     if name == "evaluate.csv":
-        # CER_Output (CsvOutEvalCsCer); OPSUM (CsvOutEvOpsum) for the other models
-        written = cscer_evaluate_written(land) if model == "CSCER" else s.ideto in ("Y", "E")
-        return csv_evaluation_list(model) if written else None
+        # CER_Output (CsvOutEvalCsCer), and OPSUM (CsvOutEvOpsum) for the models whose
+        # Evaluate.OUT it writes; the other models that write theirs (CSCRP) have no list
+        own = model == "CSCER" and cscer_evaluate_written(land)
+        lists = {"CSCER": own, "OPSUM": opsum_evaluates(land)}
+        return frozenset(fed for fed, written in lists.items() if written)
     fed = CSV_LIST_OF_MODEL[name].get(model)
     if fed is None:
-        return None
+        return frozenset()
     if model == "CSCER":
         # CER_Output: CsvOut, CsvOutPlGr2, CsvOutPlGrf, and CsvOutPlNCsCer with the N balance
         written = _cscer_daily_written(land) and (name != "plantn.csv" or land.iswnit == "Y")
@@ -819,8 +832,7 @@ def _csv_crop_rule(name: str) -> Callable[[Any], bool]:
     its crop model (the file of a session that ends with this run: `csv_crop_files`)."""
 
     def written(land: Any) -> bool:
-        fed = csv_crop_list(land, name)
-        return fed is not None and CSV_CROP_LISTS.get(land.model, {}).get(name) == fed
+        return CSV_CROP_LISTS.get(land.model, {}).get(name) in csv_crop_list(land, name)
 
     return written
 
@@ -835,10 +847,7 @@ def _etphot_written(land: Any) -> bool:
 
 
 def _csv_env_summary_written(land: Any) -> bool:  # OPSUM (CsvOutEnvSum)
-    s = land.switches
-    if land.model in (*_OWN_EVALUATE, "PRFRM") or land.fallow:
-        return False
-    return _csv(land) and s.ideto in ("Y", "E")
+    return _csv(land) and opsum_env_summary(land)
 
 
 def _csv_rule(rule: Callable[[Any], bool]) -> Callable[[Any], bool]:
@@ -1003,9 +1012,7 @@ def csv_crop_files(land: Any, lists: set[tuple[str, str]]) -> frozenset[str]:
     of text files has none, and the lists keep their lines for a later run that has it.
     """
     for name in CSV_CROP_FILES:
-        fed = csv_crop_list(land, name)
-        if fed is not None:
-            lists.add((name, fed))
+        lists.update((name, fed) for fed in csv_crop_list(land, name))
     if not _csv(land):
         return frozenset()
     return frozenset(

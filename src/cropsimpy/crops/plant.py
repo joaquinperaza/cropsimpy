@@ -1055,11 +1055,11 @@ class Plant:
             if not self.cscer.planted and self.model != "CSCRP":
                 # A crop that was never planted: CSCER sends nothing to Summary.OUT. CSCRP
                 # does, as for any season that ends before its harvest (CRP_Output:582).
-                return _unplanted_summary()
+                return Summary()
             if self.model == "CSCRP" and not self.cscer.reported:
                 # ... but for the seasons of a seasonal run after the first, in which CSCRP
                 # does not call CRP_Output at the end of a season (`writes_season_end`).
-                return _unplanted_summary()
+                return Summary()
             summary = self.cscer.summary(totir_crop, self.harvested)
             self.bwah_sent = self.cscer.bwah_sent
             return summary
@@ -1130,6 +1130,7 @@ def _fallow_summary(yrdoy: int) -> Summary:
         "H#UM": 0.0,
         "HIAM": 0.0,
         "LAIX": 0.0,
+        "EYLDH": -99.0,
         "NFXM": 0.0,
         "NUCM": 0.0,
         "CNAM": 0.0,
@@ -1137,29 +1138,7 @@ def _fallow_summary(yrdoy: int) -> Summary:
     }
     for code in ("DMPPM", "DMPEM", "DMPTM", "DMPIM", "YPPM", "YPEM", "YPTM", "YPIM"):
         values[code] = -99.0
-    for code in ("DPNAM", "DPNUM", "YPNAM", "YPNUM", "NDCH", "TMAXA", "TMINA", "SRADA"):
-        values[code] = -99.0
-    for code in ("DAYLA", "CO2A", "PRCP", "ETCP", "ESCP", "EPCP"):
-        values[code] = -99.0
-    return Summary(values)
-
-
-def _unplanted_summary() -> Summary:
-    """Return the end-of-season results of a wheat or barley crop that was never planted.
-
-    CSCER sends nothing to ``Summary.OUT``: what ``OPSUM`` writes for the crop is missing.
-    """
-    values: dict[str, float] = dict.fromkeys(
-        ("PDAT", "EDAT", "ADAT", "MDAT", "DWAP", "CWAM", "HWAM", "HWAH", "PWAM", "HWUM"), -99.0
-    )
-    values |= dict.fromkeys(("H#AM", "H#UM", "HIAM", "LAIX", "NUCM", "CNAM", "GNAM"), -99.0)
-    # OPSUM's default of the by-product harvested, -9.9, which it prints times 10.
-    values["BWAH"] = -99.0
-    for code in ("DMPPM", "DMPEM", "DMPTM", "DMPIM", "YPPM", "YPEM", "YPTM", "YPIM"):
-        values[code] = -99.0
-    for code in ("DPNAM", "DPNUM", "YPNAM", "YPNUM", "NDCH", "TMAXA", "TMINA", "SRADA"):
-        values[code] = -99.0
-    for code in ("DAYLA", "CO2A", "PRCP", "ETCP", "ESCP", "EPCP"):
+    for code in ("DPNAM", "DPNUM", "YPNAM", "YPNUM"):
         values[code] = -99.0
     return Summary(values)
 
