@@ -79,6 +79,9 @@ def init(inputs: Inputs, *, ppoe, plme, plph, sprl, photo, albedo):
     for name in ("rain", "et", "ep", "irr", "napp", "nupt"):
         setattr(s, "dmp_" + name, 0.0)
         setattr(s, "grp_" + name, 0.0)
+    # The text of three values of Plantsum.OUT, blank until a run makes it
+    # (`output.maturity_values`).
+    s.hwumchar = s.hnpcmchar = s.vnpcmchar = None
     s.fileiot = "DS4"
     s.cflpdate = "P"
     s.iswwatcrop = "Y"

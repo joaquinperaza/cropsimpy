@@ -37,8 +37,15 @@ Layers that end at half a centimetre
     The input module divides the layers of some soils in two (``MESOL = 1``), and a layer of 35
     cm gives one that ends at 137.5 cm. It distributes the initial ammonium and nitrate over
     those depths, and writes them rounded for the rest of the model.
+
+CROPSIM without the overview
+    The part of ``CRP_Output`` that takes the values of the nitrogen from a crop without the
+    nitrogen balance, and that turns three values of ``Plantsum.OUT`` into text, belongs to the
+    overview. With ``OVVEW = N`` the season has a nitrogen uptake of zero, and not missing, and
+    ``Plantsum.OUT`` has the texts of the run before, or no character at all in the first run.
 """
 
+import re
 import tempfile
 from functools import cache
 from pathlib import Path
@@ -70,6 +77,8 @@ EXPERIMENTS = {
     "wheat_no_water_balance": ("KSWN8101.WHX", "KSAS8101", "CSCER048", 20_000),
     "cropsim_no_water_balance": ("KSWN8101.WHX", "KSAS8101", "CSCRP048", 20_000),
     "wheat_half_centimetres": ("ROIN7401.WHX", "RORO7401", "CSCER048", 20_000),
+    "cropsim_no_overview": ("KSOW8101.WHX", "KSAS8101", "CSCRP048", 15_000),
+    "cropsim_no_overview_then_one": ("KSOV8101.WHX", "KSAS8101", "CSCRP048", 20_000),
 }
 # The models that write what was measured with the decimals of FileA
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")
@@ -205,3 +214,34 @@ def test_a_crop_without_leaves_leaves_the_default_canopy_height_to_the_next():
 def test_wheat_without_the_water_balance_has_no_nitrogen_stress(case):
     unfertilized, fertilized = (run.summary["CWAM"] for run in experiment(case)[0])
     assert unfertilized == fertilized > 10_000
+
+
+def plant_summaries(text: str) -> list[dict[str, str]]:
+    """The lines of ``Plantsum.OUT`` of CROPSIM by column, from the place of its headings."""
+    table = text.splitlines()
+    heading = next(line for line in table if line.startswith("@"))
+    heading = heading.replace("@", " ")
+    ends = [m.end() for m in re.finditer(r"\S+", heading)]
+    codes = heading.split()
+    return [
+        {code: line[a:b].strip(" \0") for code, a, b in zip(codes, [0, *ends], ends)}
+        for line in table
+        if line[:6].strip().isdigit()
+    ]
+
+
+@pytest.mark.parametrize("case", ["cropsim_no_overview", "cropsim_no_overview_then_one"])
+def test_the_plant_summary_without_the_overview(case):
+    runs, _, texts, *_ = experiment(case)
+    expected = plant_summaries(texts["Plantsum.OUT"])
+    assert len(expected) == len(runs)
+    for line, run in zip(expected, runs, strict=True):
+        for code in ("HWAM", "SDNAP", "CNAM", "HNAM", "RNAM", "TNAM", "NUCM"):
+            assert same(line[code], run.plant_sum[code], code), (code, run.plant_sum[code])
+        for code in ("HWUM", "HN%M", "VN%M"):  # The text of the run before, or none
+            value = run.plant_sum[code]
+            assert (value is None) == (line[code] == ""), (code, value)
+            assert value is None or same(line[code], value, code), (code, value)
+    # The first run has no text, nor the ones after it until a run writes an overview
+    has_text = [run.plant_sum["HWUM"] is not None for run in runs]
+    assert has_text == ([False, False] if case == "cropsim_no_overview" else [False, True, True])

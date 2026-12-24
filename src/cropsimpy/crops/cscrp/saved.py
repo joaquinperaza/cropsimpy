@@ -37,7 +37,7 @@ SAVED = tuple(
     grp_ep grp_et grp_irr grp_napp grp_nupt grp_rain
     grogrrs grolfp grolfrs grolfrt grolfrtn grols grolsp grorsprm grostp grostpstore gwta
     h2oa h2oprofile h2orootzone hadoy hafr hanum hardilos hawad hayear hnc hnumad hnumpm
-    hwad hwud isoilh2o iswnitearly iswwatearly lageg laia lapd laph lapotxchange lapstmp
+    hnpcmchar hwad hwud hwumchar isoilh2o iswnitearly iswwatearly lageg laia lapd laph lapotxchange lapstmp
     lawl leafnexcess lfendfr lfgsdu lfwta lfwtae llifeg lncgl lncgu lncpl lncpu lncsen
     lncsenf lnctl lnctu lnph lnumneed lrtip lshaw lwph mdapfr nfgcav nfrg npooll npoolr
     npools nuleft nusefac pariprev pariued parmjiadj paruec parurfr pd3aitken pd3new pdfs
@@ -50,7 +50,7 @@ SAVED = tuple(
     swph swprtip swpsd tfdf tfdnext tfgem tfgf tfgn tfh tflaw tflflife tfv tildap tilifac
     tilsw tilwt tilwtgs tilwtr timeneed tlag tlagp tmean20 tmean20p tmean20s tmeancav
     tmeansurf tnumiff tnumpm tomin trldf trlv trwu tsdep tt20s ttlflife ttout tvr2 tvr3 tvr4
-    tvr5 vdlos vfnext vpd wavr wfgcav wfge wflaw wfnu wfrg wuprd xdep xdepl xmin yeardoy
+    tvr5 vdlos vfnext vnpcmchar vpd wavr wfgcav wfge wflaw wfnu wfrg wuprd xdep xdepl xmin yeardoy
     """.split()  # noqa: SIM905
 )
 

@@ -343,8 +343,8 @@ class Cscrp:
             "HWUM": s.hwum,
             "H#AM": s.hnumam,
             "H#UM": s.hnumgm,
-            "NUCM": s.nupac if s.iswnit != "N" else -99.0,
-            "CNAM": s.cnam if s.iswnit != "N" else -99.0,
+            "NUCM": s.nupac,  # (without a nitrogen balance: see `output.maturity_values`)
+            "CNAM": s.cnam,
             "GNAM": s.gnam,
             "PWAM": f(s.hwam + f(f(s.chwt * s.pltpop) * 10)),
             "LAIX": s.laix,

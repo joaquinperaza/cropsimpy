@@ -42,6 +42,22 @@ def nitrogen(s):
     return hinm, s.hnpcm, vnpcm
 
 
+def maturity_values(s) -> None:
+    """What CRP_Output does to the crop with its observations (CRP_Output:1351-1391).
+
+    That part runs with the overview on, or with VBOSE = 0, and only then does a crop without
+    nitrogen balance lose the values of its nitrogen, which Summary.OUT and Plantsum.OUT have
+    afterwards, and are three values of Plantsum.OUT turned into text: with OVVEW = N that
+    file has the text of the run before, or blanks (``None`` here) if no run made it.
+    """
+    _, hnpcm, vnpcm = nitrogen(s)
+    if s.iswnit == "N":
+        s.cnam = s.hnam = s.sdnap = s.rnam = s.nupac = -99.0
+    s.hwumchar = s.hwum
+    s.hnpcmchar = max(-99.0, hnpcm)
+    s.vnpcmchar = max(-99.0, vnpcm)
+
+
 def plant_sum(s, run):
     """Plantsum.OUT, including the key phases chosen by PSTYP (CRP_Output:1983-2048).
 
@@ -49,8 +65,6 @@ def plant_sum(s, run):
     CRP_SeasInit read: with automatic planting they are not those of the planting (`init`).
     """
     year, day = s.plyear, s.plday
-    _, hnpcm, vnpcm = nitrogen(s)
-    has_n = s.iswnit != "N"
     return {
         "RUN": run,
         "EXCODE": s.excode,
@@ -79,17 +93,17 @@ def plant_sum(s, run):
         "HWAM": s.hwam,
         "HWAH": f(f(s.hwam * s.hpcf) / 100.0),
         "VWAM": s.vwam,
-        "HWUM": s.hwum,
+        "HWUM": s.hwumchar,
         "H#AM": s.hnumam,
         "H#UM": s.hnumgm,
-        "SDNAP": s.sdnap if has_n else -99.0,
-        "CNAM": s.cnam if has_n else -99.0,
-        "HNAM": s.hnam if has_n else -99.0,
-        "RNAM": s.rnam if has_n else -99.0,
-        "TNAM": max(-99.0, f(s.cnam + s.rnam)) if has_n else -99.0,
-        "NUCM": s.nupac if has_n else -99.0,
-        "HN%M": max(-99.0, hnpcm),  # HNPCMCHAR and VNPCMCHAR (`as_written`)
-        "VN%M": max(-99.0, vnpcm),
+        "SDNAP": s.sdnap,
+        "CNAM": s.cnam,
+        "HNAM": s.hnam,
+        "RNAM": s.rnam,
+        "TNAM": max(-99.0, f(s.cnam + s.rnam)),
+        "NUCM": s.nupac,
+        "HN%M": s.hnpcmchar,
+        "VN%M": s.vnpcmchar,
         "TMAXG": s.tmaxgfill,
         "SRADA": s.sradcav,
         "TAVA": s.tmeancav,
@@ -659,6 +673,11 @@ def harvest(
     ``filea`` and ``filet`` tell whether the experiment has a FileA and a FileT (CRP_Output
     warns when it finds none), and ``filet_lines`` the lines of the FileT, if known.
     """
+    # CRP_Output:590 reads the measurements, and writes its warnings about them, with the
+    # overview on or with VBOSE = 0.
+    reads = switches.ideto != "N" or switches.idetl == "0"
+    if reads:
+        maturity_values(s)
     if wants("Plantsum.OUT"):
         result.plant_sum = plant_sum(s, run)
     if wants("Leaves.OUT"):
@@ -677,9 +696,6 @@ def harvest(
             ],
         )
     verbose = switches.idetl == "A" or (switches.idetl == "D" and switches.ideto != "N")
-    # CRP_Output:590 reads the measurements, and writes its warnings about them, with the
-    # overview on or with VBOSE = 0.
-    reads = switches.ideto != "N" or switches.idetl == "0"
     if switches.ideto in ("E", "N") or s.pdays[s.mstg] > 0 or s.yeardoyharf == s.yeardoy:
         # CRP_Output works out the resource productivity with the last lines of the overview
         # (1800-1853), which it writes for a crop that matured or was harvested today, and
