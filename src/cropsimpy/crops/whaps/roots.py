@@ -205,8 +205,16 @@ class Roots:
         self.demand = f(f(f(carbon * topsfr) * pop) / efficiency) if efficiency > 0.0 else 0.0
         potential = [0.0] * len(sw)
         for i in range(sum(x > 0 for x in self.rlv)):
-            if sw[i] <= self.ll[i] or self.rlv[i] <= 0.0:
+            if sw[i] <= self.ll[i]:
                 continue
+            if self.rlv[i] <= 0.0:
+                # The layers with roots are counted, not looked for: a layer among the first
+                # of them can have no root density, or a negative one.
+                raise FloatingPointError(
+                    f"NWheat, nwheats_cwpot: the root length density of layer {i + 1} is "
+                    f"{self.rlv[i]:g} mm/mm3, and DSSAT-CSM stops with a floating point "
+                    "exception (the logarithm of a number that is not positive)"
+                )
             available = f(sw[i] - self.ll[i])
             density = f(self.rlv[i] * 100.0)
             water = f(available / self.width[i])
