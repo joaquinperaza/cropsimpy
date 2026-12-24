@@ -7,7 +7,7 @@ The reader follows the input routines of DSSAT-CSM v4.8.6.4: ``IPEXP``, ``IPPLNT
 ``InputModule/IPSLIN.for``, and ``FIND`` and ``IGNORE`` in ``Utilities/READS.for``:
 
 * A section starts at a line with ``*`` in column 1 and is known by the five characters that
-  follow it. Blank lines and lines that start with ``!`` are skipped, and a line that starts
+  follow it. If a file has a section twice, only the first is read. Blank lines and lines that start with ``!`` are skipped, and a line that starts
   with the character 26 (Ctrl-Z) ends the file.
 * A data line starts with its level number, in the first three characters. The treatments are
   the exception: their number takes two characters, as it does when DSSAT runs a sequence
@@ -194,6 +194,7 @@ def read_filex(path: str | PathLike[str]) -> Experiment:
     """Read a DSSAT experiment file. Raises ``ValueError`` if a line cannot be read."""
     experiment = Experiment(name="")
     section = ""
+    found: set[str] = set()
     columns: list[tuple[str, int | None]] = []
     # A line is decoded as Latin-1, one character per byte, so that columns count bytes.
     for number, raw in enumerate(Path(path).read_bytes().splitlines(), 1):
@@ -204,6 +205,9 @@ def read_filex(path: str | PathLike[str]) -> Experiment:
             continue
         if line[0] in "*$":
             section, columns = line[1:6].upper(), []
+            if section in found:
+                section = ""  # FIND looks for a section from the start of the file
+            found.add(section)
             if section == "EXP.D":
                 name, _, description = line.partition(":")[2].strip().partition(" ")
                 experiment.name, experiment.description = name, _text(description.strip())
