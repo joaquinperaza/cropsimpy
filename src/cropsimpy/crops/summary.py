@@ -296,6 +296,9 @@ class SiteData:
         self.elev = -99.0
         # The station header that IPWTH read last (its SAVEd XLAT, XLONG, XELEV, CYCRD...)
         self.station: tuple[float, float, float, str, str, str] | None = None
+        # What IPWTH sent OPSUM last (its SAVEd VALUE): it sends it again with what it does
+        # not find missing
+        self.sent: dict[str, float] = {}
         self.fldnam = ""  # Field identifier (FLDNAM)
         self.slno = ""  # Soil identifier (SLNO)
         self.wsta = ""  # Weather station: the weather file of the season (WSTA)
@@ -419,9 +422,19 @@ class SiteData:
         self.station = (xlat, xlong, xelev, cycrd, cxcrd, celev)
 
     def ipwth(self) -> None:
-        """Put the coordinates of the station header that the field did not give (``IPWTH``)."""
-        if self.station is not None:
-            self._from_weather(*self.station)
+        """Put the coordinates of the station header that the field did not give (``IPWTH``).
+
+        ``IPWTH`` sends its three values to ``OPSUM`` whether it set them or not. For a field
+        with an elevation those are the ones of the last field without it, in a run before:
+        if that station had none either, the elevation of the field is missing from the second
+        season on, which take that of their weather file.
+        """
+        if self.station is None:
+            return
+        self.sent.update(self._from_weather(*self.station))
+        self.ycrd = self.sent.get("ycrd", self.ycrd)
+        self.xcrd = self.sent.get("xcrd", self.xcrd)
+        self.elev = self.sent.get("elev", self.elev)
 
     def wgenin(self, climate: Any) -> None:
         """Put the coordinates of the climate file that the field did not give (``WGENIN``)."""
@@ -435,7 +448,9 @@ class SiteData:
 
     def _from_weather(
         self, xlat: float, xlong: float, xelev: float, cycrd: str, cxcrd: str, celev: str
-    ) -> None:
+    ) -> dict[str, float]:
+        """Put what the field did not give, and return the numbers sent to ``OPSUM`` for it."""
+        sent: dict[str, float] = {}
         # Check if LAT and LONG are correct in FileX
         if self.ycrd <= -99.0 or self.xcrd <= -999.0:
             if (
@@ -448,12 +463,15 @@ class SiteData:
                 self.cycrd, self.cxcrd, self.ycrd, self.xcrd = cycrd, cxcrd, xlat, xlong
             else:
                 self.cycrd, self.cxcrd, self.ycrd, self.xcrd = "-99", "-99", -99.0, -999.0
+            sent |= {"ycrd": self.ycrd, "xcrd": self.xcrd}
         # Check if ELEV are correct in FileX
         if self.elev <= -99.0:
             if xelev > -99.0 and celev:
                 self.celev, self.elev = celev, xelev
             else:
                 self.celev, self.elev = "-99", -99.0
+            sent["elev"] = self.elev
+        return sent
 
 
 @dataclass
