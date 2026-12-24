@@ -774,6 +774,10 @@ class Plant:
             self.xlai = state.lai
             self.xhlai = self.xlai
         elif self._ceres is not None:
+            # SOILDYN sets the layers again at the start of every season, and PLANT comes after
+            # it: the roots start with them, not with those that the season before left.
+            self._ceres.update_soil(self._ceres_layers())
+            self._ceres.start_roots()
             if self.model in ("SGCER", "RICER"):
                 self.ceres.seasinit()
             state = self.ceres.state

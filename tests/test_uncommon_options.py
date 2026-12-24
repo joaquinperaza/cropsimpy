@@ -185,6 +185,11 @@ Numbers that do not fit in a message
 CROPSIM without the growth reports
     ``GROUT = N`` (or ``VBOSE = 0``) also turns off the evapotranspiration by other methods and
     the canopy temperature, that CROPSIM computes to report them.
+
+The layers in which the roots of maize start
+    Tillage and organic matter change the layers of a treatment, and the soil sets them again
+    when the season starts, before the crop: the water that a layer can hold for the roots is
+    that of the new season.
 """
 
 import gzip
@@ -267,6 +272,7 @@ EXPERIMENTS = {
     "sorghum_second_season_without_weather": ("CSNY8201.SGX", "CSKU8201", "SGCER048", 7_000),
     "maize_phosphorus_seasons_without_weather": ("GHNY0401.MZX", "GHWA0401", "MZCER048", 8_000),
     "cropsim_barley_no_growth_reports": ("HCVB8201.BAX", "IEBR8201", "CSCRP048", 500),
+    "ixim_roots_after_the_soil": ("HDLY8501.MZX", "EBPL8501", "MZIXM048", 20_000),
 }
 # The models that write what was measured with the decimals of FileA
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")

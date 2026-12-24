@@ -60,19 +60,21 @@ class Ricer(RiceOutputs):
         s.pliglf = lignin["PLIGLF"]
         s.pligrt = lignin["PLIGRT"]
 
-    def carry_over(self, old: "Ricer", season: bool = False) -> None:
-        """Keep the saved variables that RICE does not reset at SEASINIT.
+    def start_roots(self) -> None:
+        """Keep for the season the thickness of the layers and their depth as they are now.
 
-        For a multi-year treatment RI_ROOTGR starts every season with the
-        original layer thicknesses and maximum depth. When the driver builds
-        the next crop the soil still has the previous season's puddling and
-        compaction. Its new daily properties reach the crop in update_soil.
+        RI_ROOTGR takes them when the season starts, after SOILDYN has set the layers again:
+        without the puddling and the compaction of the season before. The other properties
+        reach it every day (`update_soil`).
         """
         s = self.state
+        s.root_dlayr = s.dlayr.copy()
+        s.depmax = s.ds[s.nlayr]
+
+    def carry_over(self, old: "Ricer", season: bool = False) -> None:
+        """Keep the saved variables that RICE does not reset at SEASINIT."""
+        s = self.state
         previous = old.state
-        if season:
-            s.root_dlayr = previous.root_dlayr.copy()
-            s.depmax = previous.depmax
         s.p3 = previous.p3
         s.p4 = previous.p4
         # RI_PHENOL computes P8, the thermal time of the germination, on the day that a sown

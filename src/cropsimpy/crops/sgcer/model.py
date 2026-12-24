@@ -106,6 +106,10 @@ class Sgcer(CeresModel):
             pp = s.pceres.pp
             pp.root_kg, pp.shel_kg, pp.seed_kg = self._p_masses
 
+    def start_roots(self) -> None:
+        """Keep for the season the extractable water of the layers as they are now."""
+        rootgr_seasinit(self.state)
+
     def carry_over(self, old: "Sgcer", season: bool = False) -> None:
         """Carry the values left in SAVE storage across runs and seasonal repetitions."""
         s, prev = self.state, old.state

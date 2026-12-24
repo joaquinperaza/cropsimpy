@@ -4965,6 +4965,7 @@ suggested.
 | `sorghum_second_season_without_weather` | `CSKU8201` 1 (CERES-Sorghum) | `NYERS` 2: there is no `CSKU8301.WTH` | the panicles and the grains per area of the second season in `Summary.OUT` |
 | `maize_phosphorus_seasons_without_weather` | `GHWA0401` 5 (CERES-Maize) | `NYERS` 3: there is no `GHWA0501.WTH` | the inorganic phosphorus of the third season in `SoilPBalSum.OUT` |
 | `cropsim_barley_no_growth_reports` | `IEBR8201` 2, 3 (CROPSIM) | `VBOSE` 0, `NYERS` 3, treatment 2 without fertilizer and another soil and sowing (from a random combination) | a warning, and the nitrogen of a crop without tops in `Evaluate.OUT`; before that, a ratio of three figures in a message |
+| `ixim_roots_after_the_soil` | `EBPL8501` 2 (IXIM) | `NYERS` 2, with tillage and `EVAPO` S (from a random combination) | the second season: 1453 kg/ha of tops in place of 1450 |
 
 Each folder has the FileX, the soil profile in a `SOIL.SOL`, the FileA and the FileT when they are
 not those of `inputs/`, the weather files that `inputs/` does not have, `Summary.OUT` and, in `reports.zip`, the reports compared. All the runs

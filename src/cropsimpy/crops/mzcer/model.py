@@ -170,6 +170,13 @@ class Mzcer:
         s.shf = one_based(map(f, soil.shf))
         s.kg2ppm = one_based(map(f, soil.kg2ppm))
 
+    def start_roots(self) -> None:
+        """Start the roots in the layers of the soil as they are now (``MZ_ROOTGR``).
+
+        It keeps the water that a layer can hold for the roots (``ESW``) for the season.
+        """
+        rootgr_seasinit(self.state)
+
     def _take(self, env: Environment) -> None:
         s = self.state
         s.yrdoy = env.yrdoy
