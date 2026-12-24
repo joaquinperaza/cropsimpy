@@ -1751,6 +1751,16 @@ class Weathr:
         else:
             self.vars.tgroav = self._tgroav
 
+    @property
+    def rain_written(self) -> float:
+        """The rain that the modules see in the ``OUTPUT`` phase of the day, mm.
+
+        WEATHR gives its variables to them in every phase but the one that finds errors in the
+        record of the day: the soil works that last day out with the rain of the day before, and
+        FloodW.OUT and the balance of SoilWatBal.OUT have the rain of the record.
+        """
+        return self.vars.rain if self._printed is None else self._printed["PRED"]
+
     def daily_output(self, yrdoy: int, das: int) -> dict[str, float]:
         """Return the values of the variables DSSAT writes to ``Weather.OUT`` for a day.
 

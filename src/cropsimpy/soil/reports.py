@@ -238,7 +238,7 @@ class SoilReports:
                 mulch.mulchevap,
                 mulch.newmulchwat,
                 land.irramt,
-                land.wvars.rain,
+                land.weathr.rain_written,
                 watbal.netlatflow,
                 watbal.drain,
                 watbal.runoff,

@@ -2402,7 +2402,7 @@ class Land:
         """Return today's values of ``FloodW.OUT`` (``PADDY_MGMT`` and ``OpFlood``)."""
         year, doy = yr_doy(self.yrdoy)
         return {"YEAR": year, "DOY": doy, "DAS": self.das} | PaddyMgmt.daily_output(
-            self.floodwat, self.wvars.rain, self.irramt
+            self.floodwat, self.weathr.rain_written, self.irramt
         )
 
     def _cscer_outputs(self, result: SimulationResult, seasend: bool, prints: bool) -> None:
