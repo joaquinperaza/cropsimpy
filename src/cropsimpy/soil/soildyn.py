@@ -65,6 +65,9 @@ class SoilProp:
         self.clay: list[float] = [0.0] * (NL + 1)  # %
         self.dlayr: list[float] = [0.0] * (NL + 1)  # Thickness, cm
         self.ds: list[float] = [0.0] * (NL + 1)  # Depth of the base, cm
+        # The same as the input module has it (no index 0): a layer divided in two can end at
+        # 41.5 cm, which the temporary file rounds to 42
+        self.input_depths: list[float] = []
         # Alternative electron acceptors, mol Ceq/m3 (methane production)
         self.saea: list[float] = [26.5] * (NL + 1)
         self.dul: list[float] = [0.0] * (NL + 1)  # Drained upper limit, cm3/cm3
@@ -394,6 +397,7 @@ def read_soil(
     s.dmod = as_written(slnf, 2)
     s.slpf = as_written(slpf, 2)
     s.ds = one_based(written(depths, 0))
+    s.input_depths = list(depths)
     s.ll = one_based(written(ll, 3))
     s.dul = one_based(written(dul, 3))
     s.sat = one_based(written(sat, 3))
@@ -1065,7 +1069,8 @@ def initial_nitrogen(
 ) -> tuple[list[float], list[float]]:
     """Return the initial ammonium and nitrate of the model's layers, mg N per kg of soil.
 
-    ``depths`` holds the depths of the bases of the model's layers. The values are those that
+    ``depths`` holds the depths of the bases of the model's layers, those of the input module
+    (`SoilProp.input_depths`), not rounded yet. The values are those that
     the modules read from the temporary file: the initial conditions of the experiment moved to
     the model's layers (``IPSLIN``), checked (``INSOIL``) and written with one to three
     decimals, depending on their size (``OPTEMPY2K``). The lists keep the Fortran indices.

@@ -32,6 +32,11 @@ No water balance, with the nitrogen balance asked for
     ``INPUT`` turns the nitrogen balance off with that of the water (``ISWNIT``), and CSCER and
     CROPSIM grow without nitrogen stress. cropsimpy gave them the option of the experiment: the
     crop found no nitrogen in the soil, and died.
+
+Layers that end at half a centimetre
+    The input module divides the layers of some soils in two (``MESOL = 1``), and a layer of 35
+    cm gives one that ends at 137.5 cm. It distributes the initial ammonium and nitrate over
+    those depths, and writes them rounded for the rest of the model.
 """
 
 import tempfile
@@ -64,6 +69,7 @@ EXPERIMENTS = {
     "nwheat_with_leaves_at_maturity": ("KSLA8101.WHX", "KSAS8101", "WHAPS048", 20_000),
     "wheat_no_water_balance": ("KSWN8101.WHX", "KSAS8101", "CSCER048", 20_000),
     "cropsim_no_water_balance": ("KSWN8101.WHX", "KSAS8101", "CSCRP048", 20_000),
+    "wheat_half_centimetres": ("ROIN7401.WHX", "RORO7401", "CSCER048", 20_000),
 }
 # The models that write what was measured with the decimals of FileA
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")

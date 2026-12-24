@@ -945,9 +945,7 @@ class Land:
                 # CENTURY, which does nothing without the water balance. What its routines
                 # keep for the session goes on from the run before.
                 memory = getattr(previous, "century_memory", None) or CenturyMemory()
-                nh4i, no3i = initial_nitrogen(
-                    initial, self.soilprop.ds[1 : self.soilprop.nlayr + 1], iswwat, iswnit
-                )
+                nh4i, no3i = initial_nitrogen(initial, self.soilprop.input_depths, iswwat, iswnit)
                 self.soilorg = Century(
                     self.soilprop, crop_code, initial, iswnit, iswwat, control,
                     field_history=_field_history(field_),

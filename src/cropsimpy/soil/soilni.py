@@ -81,9 +81,7 @@ class SoilNi:
         self.nswitch = nswitch
         self.yrsim = yrsim
         # Initial concentrations, as read from the temporary file of the input module.
-        self.nh4_init, self.no3_init = initial_nitrogen(
-            initial, soilprop.ds[1 : soilprop.nlayr + 1], iswwat, "Y"
-        )
+        self.nh4_init, self.no3_init = initial_nitrogen(initial, soilprop.input_depths, iswwat, "Y")
 
         self.nh4: list[float] = [0.0] * (NL + 1)  # Ammonium, mg N per kg of soil
         self.no3: list[float] = [0.0] * (NL + 1)  # Nitrate, mg N per kg of soil
