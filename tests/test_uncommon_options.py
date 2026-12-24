@@ -105,6 +105,9 @@ The volume of soil that the first roots explore
     ``RootSoilVol`` takes the depth of the roots from that of the layers in single precision,
     and the inorganic phosphorus of the season keeps its last bit.
 
+An irrigation before the start of the simulation, without the water balance
+    ``IPIRR`` reads and checks the irrigations whether the run needs them or not.
+
 The order of the messages
     The crop looks for the pests of its FileT, and reports the radius around its roots, in its
     seasonal initialization, after the weather and the soil.
@@ -432,3 +435,10 @@ def test_the_phosphorus_balances_are_written_as_dssat_writes_them(case, tmp_path
                     assert row[code] == int(text), (name, expected["DOY"], code)
         season = [line.rstrip() for line in mine["season"].splitlines()]
         assert [line for line in report.season if line.strip() and line not in season] == [], name
+
+
+def test_an_irrigation_before_the_simulation_stops_a_run_without_the_water_balance():
+    # DSSAT-CSM: "First irrigation application date is defined prior to the start of simulation."
+    kw = inputs("maize_early_irrigation", 2, "UFIR8201.MZX", "UFGA8201", "MZCER048")
+    with pytest.raises(ValueError, match="irrigation is dated before the start of simulation"):
+        Session("A").run(**kw)

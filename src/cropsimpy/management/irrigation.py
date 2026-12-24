@@ -144,6 +144,7 @@ class Irrig:
         self.airrcod = 0  # Method of the automatic irrigations, number of its code
         self.irinc = 1  # Line of the automatic management in use
 
+        records = _read_events(level, iirri, yrsim)
         if iswwat != "Y":
             return
 
@@ -185,38 +186,6 @@ class Irrig:
                 dsoilx = 30.0
             if thetcx <= 0.0:
                 thetcx = 75.0
-            records: list[list] = []  # Date, operation and amount of every event
-            for event in level.events:
-                code = (event.irop or "").strip()
-                try:
-                    irrcod = int(code[2:5])
-                except ValueError:
-                    raise ValueError(f"irrigation operation {code!r} is not valid") from None
-                if irrcod < 1 or irrcod > 11:
-                    raise ValueError(f"irrigation operation {code!r} is not valid")
-                if iirri == "D":
-                    # The reported value is a number of days after planting.
-                    if event.iday is None and event.idate is None:
-                        raise ValueError("an irrigation has no day")
-                    idlapl = (
-                        event.iday if event.iday is not None else to_yrdoy(event.idate) % 100000
-                    )
-                elif event.idate is not None:
-                    idlapl = to_yrdoy(event.idate)
-                elif event.iday is not None:
-                    # Even a short IDATE denotes a date: 21 is the day 21 of 2000 (Y4K_DOY)
-                    if iirri == "R" and event.iday % 1000 > 366:
-                        raise ValueError(f"invalid irrigation date (IDATE = {event.iday})")
-                    idlapl = expand_year(event.iday)
-                elif event.irval == 0.0 and irrcod <= 6:
-                    continue
-                else:
-                    raise ValueError("an irrigation has no date")
-                if iirri == "R" and idlapl < yrsim:
-                    raise ValueError("an irrigation is dated before the start of simulation")
-                amt = as_written(_or_missing(event.irval), 1)
-                records.append([idlapl, irrcod, amt])
-                _old_rice_codes(records, event.iirv)
             msg = ["Irrigation data issues:"]
             for idlapl, irrcod, amt in records:
                 self.irrcod.append(irrcod)
@@ -628,6 +597,46 @@ def _or_missing(value: float | None) -> float:
 def _dap(yrplt: int, yrdoy: int) -> int:
     """Return the days after planting as ``MAX(0, TIMDIF(YRPLT, YRDOY))`` gives them."""
     return max(0, timdif(yrplt, yrdoy))
+
+
+def _read_events(level: Irrigation | None, iirri: str, yrsim: int) -> list[list]:
+    """Return the date, the operation and the amount of every event of the level (``IPIRR``).
+
+    The input module reads and checks them whether the water balance is simulated or not: a
+    wrong code or date, or a reported irrigation before the start of the simulation, stops
+    DSSAT-CSM with ``WATER = N`` too.
+    """
+    records: list[list] = []
+    for event in level.events if level is not None else []:
+        code = (event.irop or "").strip()
+        try:
+            irrcod = int(code[2:5])
+        except ValueError:
+            raise ValueError(f"irrigation operation {code!r} is not valid") from None
+        if irrcod < 1 or irrcod > 11:
+            raise ValueError(f"irrigation operation {code!r} is not valid")
+        if iirri == "D":
+            # The reported value is a number of days after planting.
+            if event.iday is None and event.idate is None:
+                raise ValueError("an irrigation has no day")
+            idlapl = event.iday if event.iday is not None else to_yrdoy(event.idate) % 100000
+        elif event.idate is not None:
+            idlapl = to_yrdoy(event.idate)
+        elif event.iday is not None:
+            # Even a short IDATE denotes a date: 21 is the day 21 of 2000 (Y4K_DOY)
+            if iirri == "R" and event.iday % 1000 > 366:
+                raise ValueError(f"invalid irrigation date (IDATE = {event.iday})")
+            idlapl = expand_year(event.iday)
+        elif event.irval == 0.0 and irrcod <= 6:
+            continue
+        else:
+            raise ValueError("an irrigation has no date")
+        if iirri == "R" and idlapl < yrsim:
+            raise ValueError("an irrigation is dated before the start of simulation")
+        amt = as_written(_or_missing(event.irval), 1)
+        records.append([idlapl, irrcod, amt])
+        _old_rice_codes(records, event.iirv)
+    return records
 
 
 def _old_rice_codes(records: list[list], iirv: int | None) -> None:
