@@ -568,14 +568,15 @@ def init(s: State, inputs: Inputs) -> None:
         s.pth[stage] = f(s.pth[stage - 1] + max(0.0, s.pd[stage]))
 
     # Seed rate and seed reserves. The reserves are 80% of the seed.
-    per_plant = f(1.0 / f(s.pltpopp * 10.0))
     if sdrate <= 0.0:
         sdrate = f(f(sdsz * s.pltpopp) * 10.0)
     s.sdrate = sdrate  # Sent to Summary.OUT as DWAP
-    s.seedrsi = f(f(sdrate * per_plant) * f(0.8))
-    s.sdcoat = f(f(sdrate * per_plant) * f(0.2))  # Material that cannot be used
+    # Divided, not multiplied by a reciprocal: the last digit of the reserves is of the season
+    seed = f(sdrate / f(s.pltpopp * 10.0))  # g/plant
+    s.seedrsi = f(seed * f(0.8))
+    s.sdcoat = f(seed * f(0.2))  # Material that cannot be used
     s.sdnap = f(f(sdnpci / 100.0) * sdrate)  # Seed N at planting, kg/ha (Plantsum.OUT)
-    s.seedni = f(f(f(sdnpci / 100.0) * sdrate) * per_plant)
+    s.seedni = f(f(sdnpci / 100.0) * seed)
 
     # Dormancy
     s.pegd = f(s.pgerm - f(plmage * s.stday)) if plmage < 0.0 else s.pgerm

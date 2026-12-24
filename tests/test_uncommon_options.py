@@ -49,6 +49,10 @@ An adjustment of the weather of minus zero
 
 Maize killed by the cold
     The line that ``MZ_GROSUB`` writes in the overview has the 78 characters of its message.
+
+The reserves of the seed
+    CSCER divides the weight of the seed by the plants of the field. The product by the
+    reciprocal of the population may differ in the last bit, and the season keeps it.
 """
 
 import re
@@ -88,6 +92,7 @@ EXPERIMENTS = {
     "wheat_minus_zero": ("KSEN8101.WHX", "KSAS8101", "CSCER048", 10_000),
     "maize_cold": ("UFCO8101.MZX", "UFGA8201", "MZCER048", 2_000),
     "ixim_cold": ("UFCO8101.MZX", "UFGA8201", "MZIXM048", 2_000),
+    "wheat_seed_reserves": ("KSPP8101.WHX", "KSAS8101", "CSCER048", 12_000),
 }
 # The models that write what was measured with the decimals of FileA
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")

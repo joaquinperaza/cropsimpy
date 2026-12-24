@@ -4916,6 +4916,7 @@ shows each of them: an experiment of DSSAT with one or two options changed.
 | `cropsim_no_overview`, `cropsim_no_overview_then_one` | `KSAS8101` 4, 5 and 4, 5, 6 (CROPSIM) | `WATER` N; `OVVEW` N, in the first run alone in the second case | the nitrogen of `Summary.OUT` and `Plantsum.OUT`, and three texts of the latter |
 | `wheat_minus_zero` | `KSAS8101` 1 (CSCER) | an environment modification of the maximum temperature of `A-0.0` | the sign in a line of `OVERVIEW.OUT` |
 | `maize_cold`, `ixim_cold` | `UFGA8201` 2 (CERES-Maize, IXIM) | sown in Kansas on day 285 of 1981, without nitrogen or irrigation | the length of a line of `OVERVIEW.OUT` |
+| `wheat_seed_reserves` | `KSAS8101` 3 (CSCER) | 190 plants per square metre | two values, of `PlantGro.OUT` and of `PlantN.OUT` |
 
 Each folder has the FileX, the soil profile in a `SOIL.SOL`, the FileA and the FileT when they are
 not those of `inputs/`, `Summary.OUT` and, in `reports.zip`, the reports compared. All the runs
