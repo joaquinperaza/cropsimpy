@@ -113,6 +113,7 @@ def _read_file(path: str | PathLike[str]) -> Weather:
     first_date = _first_date(lines)
     source = WeatherSource(os.fspath(path), headers, first_date > 0, first_date=first_date)
     previous = 0
+    overrun = False
     for number, line in enumerate(lines, start=1):
         source.lines = number
         if line.startswith("\x1a"):  # Ctrl-Z, the end-of-file mark of DOS
@@ -144,6 +145,7 @@ def _read_file(path: str | PathLike[str]) -> Weather:
                 # IpWRec: a record dated before the one above it stops the reading.
                 source.nonsequential = (len(days), previous, len(days) + 1, yrdoy)
             previous = yrdoy
+            overrun = int(line[: _digits(line)]) % 1000 != yrdoy % 1000
             days.append(day)
         elif columns is not None and station is None:
             station, source.lat_error = _station(line, columns)
@@ -156,6 +158,12 @@ def _read_file(path: str | PathLike[str]) -> Weather:
             }
     if station is None or daily is None:
         raise ValueError(f"{path}: the station section or the daily header is missing")
+    if overrun and len(days) > 1:
+        # The last record is of the day 366 of a year of 365 (UAFD0901.WTH and TXCH2101.WTH of
+        # the DSSAT-CSM data). IPWTH compares the numbers: the first day of the next year is
+        # after it, and has to come from another file. (In the middle of a file the record is
+        # taken for that day, and the one that has its date is a repeated one.)
+        days.pop()
     weather = Weather(**station, title=title, days=days)
     weather._sources = [source]
     return weather
@@ -231,9 +239,13 @@ def _station(line: str, columns: list[_Column]) -> tuple[dict[str, str | float |
     return station, lat_error
 
 
+def _digits(line: str) -> int:
+    """The digits of the date of a record: YYYYDDD or YYDDD."""
+    return 7 if line[:7].isdigit() else 5
+
+
 def _day(line: str, columns: list[_Column]) -> WeatherDay:
-    digits = 7 if line[:7].isdigit() else 5
-    date = from_yrdoy(int(line[:digits]))
+    date = from_yrdoy(int(line[: _digits(line)]))
     return WeatherDay(date, **{field: _number(line[start:end]) for field, start, end in columns})
 
 
