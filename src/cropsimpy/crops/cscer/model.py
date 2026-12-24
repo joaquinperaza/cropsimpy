@@ -77,6 +77,10 @@ class Cscer:
         s.nlayr = len(soil.dlayr)
         self.update_soil(soil)
         self.bwah_sent = -9.9  # By-product harvested sent to OPSUM, kg/ha
+        # Whether CER_Output works out the productivity of the resources: for OVVEW = Y, E or
+        # N, or VBOSE = A. DSSAT-CSM takes other codes too, D among them, and then sends to
+        # Summary.OUT the values that the module holds (`output.CerOutputMemory`).
+        self.productivity = True
         # The end-of-season files, once CER_Output has written them
         self.harvest_files: output.CerHarvest | None = None
         self.use_memory(memory if memory is not None else output.CerOutputMemory())
@@ -396,12 +400,18 @@ class Cscer:
                 return single(cwam / resource), single(gwam / resource)
             return -99.0, -99.0
 
-        dmp_rain, grp_rain = per(s.raincp[0])
-        dmp_et, grp_et = per(s.etc[0])
-        dmp_ep, grp_ep = per(s.epc[0])
-        dmp_irr, grp_irr = per(totir)
-        dmp_napp, grp_napp = per(s.amtnit) if s.iswnit != "N" else (-99.0, -99.0)
-        dmp_nupt, grp_nupt = per(s.nuad) if s.iswnit != "N" else (-99.0, -99.0)
+        if self.productivity:
+            nitrogen = s.iswnit != "N"
+            self.memory.productivity = (
+                *per(s.raincp[0]),
+                *per(s.etc[0]),
+                *per(s.epc[0]),
+                *per(totir),
+                *per(s.amtnit if nitrogen else 0.0),
+                *per(s.nuad if nitrogen else 0.0),
+            )
+        dmp_rain, grp_rain, dmp_et, grp_et, dmp_ep, grp_ep = self.memory.productivity[:6]
+        dmp_irr, grp_irr, dmp_napp, grp_napp, dmp_nupt, grp_nupt = self.memory.productivity[6:]
         bwah = single(single(vwam * s.hbpc) / 100.0)
         self.bwah_sent = bwah  # What CSCER sends to OPSUM, which keeps it for MgmtEvent.OUT
         return Summary(

@@ -107,6 +107,8 @@ class CerOutputMemory:
     hnumgm: float = 0.0  # Grains per shoot: kept when there are no shoots
     dapwrite: str = ""  # The days after planting or sowing last written (Measured.OUT)
     cflhead: str = "N"  # Plantert.OUT still has to get its heading
+    # DMP_Rain, GrP_Rain, DMP_ET... GrP_NUpt: the productivity of the resources last worked out
+    productivity: tuple[float, ...] = (0.0,) * 12
 
 
 @dataclass

@@ -1377,6 +1377,11 @@ class Land:
             # What CER_Output keeps from the runs before
             if self.model == "CSCER":
                 self.plant.cscer.use_memory(self.cer_memory)
+                # The two blocks of CER_Output that work out the productivity of the
+                # resources: that of OVERVIEW.OUT, and the one for a run without it
+                self.plant.cscer.productivity = (
+                    self.switches.ideto in ("Y", "E", "N") or self.switches.idetl == "A"
+                )
             # CER_Growth takes the planting date of CSM in some run modes
             self.plant.cscer.state.rnmode = self.control.rnmode
         if self.plant.ceres is not None:
