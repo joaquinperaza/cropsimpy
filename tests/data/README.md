@@ -4978,6 +4978,8 @@ that have more than 10,000 days.
 | `cropsim_never_planted_automatic_harvest` | `RORO7401` 3 (CROPSIM) | an automatic planting window that never opens, and `HARVS` A (from a random combination) | the end of the season: a harvest on day 114 of 1975, and not the end of the weather on day 246 |
 | `lentil_weather_of_three_years_begins_late` | `MONT1903` 1 (CROPGRO) | `NYERS` 3 from day 359 of 2018, with `POST1903.WTH`, of 2019 to 2021 | the second and the third season, that DSSAT-CSM ends on their first day |
 | `soybean_weather_begins_late` | `PARA1801` 12, 15, 19 (CROPGRO) | `NYERS` 2 from day 332 of 2017 and of 2018, with `PARA1801.WTH` and `PARA1901.WTH` | the day and the message with which four of the six seasons end |
+| `wheat_long_weather_file` | `KSAS8101` 1, 2, 3 (CSCER) | `SWIF6752.WTH`, of 18,993 days: from day 279 of 1993 (`NYERS` 2), 1990 and 1997, sown on day 110 of the next year | the line of the file in the warnings of treatment 3: 40,332 and not 11,329 |
+| `wheat_long_weather_file_read` | `KSAS8101` 1, 2 (CSCER) | `AZMC8832.WTH`, of 12,056 days: from day 279 of 2020 (`NYERS` 2), after its end, and of 2016 | nothing: DSSAT-CSM stops at the second treatment, and cropsimpy too |
 
 Each folder has the FileX, the soil profile in a `SOIL.SOL`, the FileA and the FileT when they are
 not those of `inputs/`, the weather files that `inputs/` does not have, `Summary.OUT` and, in `reports.zip`, the reports compared. All the runs

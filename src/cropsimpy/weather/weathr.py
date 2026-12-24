@@ -591,6 +591,8 @@ class Weathr:
         self._records: list[WeatherDay] = []
         self._dates: list[int] = []
         self._start = self._next = 0
+        # The lines read from that file (LINWTH), and those read before it was rewound.
+        self._linwth = self._rewound = 0
         self.runinit(weather, climate, mewth, rseed1, wthmod, co2val, generated)
 
     def runinit(
@@ -796,7 +798,11 @@ class Weathr:
             return
         records, dates = self._records, self._dates
         if not records:
-            raise ValueError("the weather series has no records")
+            # IPWTH takes the weather of the record 0 (SRAD_A(I) with I = NRecords)
+            raise ValueError(
+                f"{self.fileww or 'the weather series'}: no records are left to read at the start "
+                "of the season: DSSAT-CSM stops"
+            )
         # Set weather values for initialization to the day before start of simulation unless
         # first weather day == start of simulation day
         if dates[0] == yrdoy:
@@ -858,14 +864,18 @@ class Weathr:
             self._station_header(self.weather, source, source or self.weather)
             self._records, self._dates, self._next = [], [], 0
             self._span, self._long = (0, 0), False
+            self._rewound = 0
         elif self._long and yrdoy < self._span[0]:
             # Start date prior to the records in memory: a long file is read from its start.
+            # REWIND leaves the count of the lines (LINWTH) as it was.
             self._records, self._dates, self._next = [], [], 0
+            self._rewound = self._linwth
         elif self._long and yrdoy > self._span[1]:
             # After them: IPWTH goes on with the file, from its start in the first season.
             self._records, self._dates = [], []
             if control.multi <= 1:
                 self._next = 0
+                self._rewound = self._linwth
 
     def _ipwrec(self, control: Control, yrdoy: int) -> bool:
         """Read records of the weather file, ``MaxRecords`` at most (``IpWRec``).
@@ -888,6 +898,10 @@ class Weathr:
             dates = file.dates[start : start + MAXRECORDS]
             self._next = start + len(records)
             self._records, self._dates = records, dates
+            line = Weather.source_of(records[-1])[1] if records else 0
+            if source is not None and len(records) < MAXRECORDS:
+                line = max(line, source.lines)  # It has read the file to its end.
+            self._linwth = self._rewound + line
             if dates:
                 if source is not None and not source.y4k and yrdoy == yrsim and dates[0] > yrsim:
                     # & century set by program: CENTURY = CENTURY - 1
@@ -1255,7 +1269,8 @@ class Weathr:
         # Retrieve daily weather data from stored arrays
         for i in range(self.lastrec + 1, len(dates)):
             yrdoyw = dates[i]
-            self.recnum = Weather.source_of(records[i])[1]  # Line number in weather file
+            # Line number in weather file
+            self.recnum = self._rewound + Weather.source_of(records[i])[1]
             if yrdoyw != yrdoy:
                 if yrdoyw < yrsim:
                     continue
@@ -1337,7 +1352,7 @@ class Weathr:
                     return False
                 self.current = self.lastfilew = file.source
             self._file = file
-            self._next = 0
+            self._next = self._rewound = 0
         self.lastrec = -1
         if yrdoy == yrsim:
             self.yrdoywy = incyd(yrsim, -1)

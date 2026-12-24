@@ -219,6 +219,12 @@ Weather files that begin after the start of the simulation
     and ``IPWTH`` keeps the records that it has read, with those dates, for the seasons and the
     runs that open the same file. A file of several years has no record for any season. With a
     file for each year ``IPWTH`` opens that of the year of the day, if there is one.
+
+A weather file of more than 10000 days
+    ``IPWTH`` reads 10000 records at a time. For a day before them it rewinds the file, and
+    goes on counting its lines: a warning names a line that the file does not have. When a run
+    has read the file to its end, the next one may find no record in memory, and DSSAT-CSM
+    stops at the index 0 of an array.
 """
 
 import gzip
@@ -311,6 +317,7 @@ EXPERIMENTS = {
     "cropsim_never_planted_automatic_harvest": ("HBNP7401.WHX", "RORO7401", "CSCRP048", 1_000),
     "lentil_weather_of_three_years_begins_late": ("KIWX1801.LTX", "MONT1903", "CRGRO048", 150),
     "soybean_weather_begins_late": ("KAWX1701.SBX", "PARA1801", "CRGRO048", 1_000),
+    "wheat_long_weather_file": ("SWLR9301.WHX", "KSAS8101", "CSCER048", 14_000),
 }
 # The models that write what was measured with the decimals of FileA
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")
@@ -622,6 +629,16 @@ def test_a_soil_without_densities_stops_a_run_without_balances():
     kw = inputs("wheat_soil_without_densities", 1, "KSBD8101.WHX", "KSAS8101", "CSCER048")
     with pytest.raises(ValueError, match="SBDM = -99 does not fit in its field"):
         Session("A").run(**kw)
+
+
+def test_a_run_without_records_left_in_a_long_weather_file_stops():
+    # DSSAT-CSM: "Index '0' of dimension 1 of array 'srad_a' below lower bound of 1"
+    session = Session("A")
+    case = ("wheat_long_weather_file_read", "AZLS1801.WHX", "KSAS8101", "CSCER048")
+    seasons = session.run(**inputs(case[0], 1, *case[1:]))
+    assert [run.summary["HDAT"] for run in seasons] == [2021001, 2021279]
+    with pytest.raises(ValueError, match="no records are left to read at the start of the season"):
+        session.run(**inputs(case[0], 2, *case[1:]))
 
 
 def test_the_phosphorus_that_a_season_without_weather_reports(tmp_path):

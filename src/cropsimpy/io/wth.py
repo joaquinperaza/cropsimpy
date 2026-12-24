@@ -114,6 +114,7 @@ def _read_file(path: str | PathLike[str]) -> Weather:
     source = WeatherSource(os.fspath(path), headers, first_date > 0, first_date=first_date)
     previous = 0
     for number, line in enumerate(lines, start=1):
+        source.lines = number
         if line.startswith("\x1a"):  # Ctrl-Z, the end-of-file mark of DOS
             break
         if not line.strip() or line[0] == "!":

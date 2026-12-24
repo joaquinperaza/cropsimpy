@@ -32,6 +32,7 @@ class WeatherSource:
     # The first record dated before the one above it: its number and date, and those of the
     # record above it (IpWRec stops on it).
     nonsequential: tuple[int, int, int, int] | None = None
+    lines: int = 0  # the lines that IPWTH reads down to the end of its records
 
 
 @dataclass
