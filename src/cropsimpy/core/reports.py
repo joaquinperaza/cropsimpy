@@ -339,6 +339,7 @@ class Reports:
         )
 
         land = self.land
+        land.plant_tables = frozenset(x for x in ("daily", "plant_n") if getattr(result, x))
         control = land.control
         plant = land.plant
         trt = self.trt

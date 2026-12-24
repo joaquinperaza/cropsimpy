@@ -734,6 +734,9 @@ class Land:
         # ... and the lists of the comma-separated files of the crop that have a line
         # (`cropsimpy.core.outputs.csv_crop_files`)
         self.csv_crop_lists: set[tuple[str, str]] = set(getattr(previous, "csv_crop_lists", ()))
+        # The tables of `SimulationResult` that OPGROW and those like it (``daily``) and
+        # MZ_OPNIT (``plant_n``) gave a line in the run, when it ends
+        self.plant_tables: frozenset[str] = frozenset()
         # Whether a run before left OVERVIEW.OUT open (`cropsimpy.core.reports`)
         self.overview_open: bool = getattr(previous, "overview_open", False)
         # Whether a run before of the session wrote to OVERVIEW.OUT, by the rules of DSSAT-CSM:

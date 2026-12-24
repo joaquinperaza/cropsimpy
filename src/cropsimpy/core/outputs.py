@@ -891,15 +891,18 @@ def csv_crop_list(land: Any, name: str) -> frozenset[str]:
     if model == "CSCER":
         # CER_Output: CsvOut, CsvOutPlGr2, CsvOutPlGrf, and CsvOutPlNCsCer with the N balance
         written = _cscer_daily_written(land) and (name != "plantn.csv" or land.iswnit == "Y")
+    elif not land.plant_tables:
+        # A crop that was never sown: its text files have a heading, and the lists no line
+        written = False
     elif name == "plantc.csv":  # OPGROW of CROPGRO (CsvOutPlCCrGro)
         written = land.crop_code in CRGRO_CROPS and _plantgro_written(land)
     elif name == "plantn.csv" and land.crop_code not in CRGRO_CROPS:  # MZ_OPNIT (CsvOutPlNMzCer)
-        written = not land.fallow and s.idetg != "N" and s.idetn != "N"
+        written = "plant_n" in land.plant_tables and s.idetg != "N" and s.idetn != "N"
     else:
         # MZ_OPGROW (CsvOut_mzcer), RI_OPGROW (CsvOut_RICER), and OPGROW of CROPGRO (CsvOut and,
         # with its plantgro.csv, CsvOutPlNCrGro), which writes none for a fallow
-        written = not land.fallow and s.idetg != "N"
-    return fed if written else None
+        written = _plantgro_written(land)
+    return frozenset({fed}) if written else frozenset()
 
 
 def _csv_crop_rule(name: str) -> Callable[[Any], bool]:

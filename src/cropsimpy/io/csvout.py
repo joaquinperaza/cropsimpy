@@ -691,6 +691,8 @@ def _et(results: list) -> tuple[str, list[str]]:
     for result in results:
         daily = result.csv_values.get("et.csv")
         if daily is None:
+            if not result.et:
+                continue  # OPSPAM has no line of a run without the water balance
             raise ValueError("simulate with outputs that include 'et.csv'")
         by_das = {}
         for values in daily:
