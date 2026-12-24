@@ -241,10 +241,13 @@ class Crgro:
         if self.state.poddet is not None and old.state.poddet is not None:
             # PODDET never sets the leaf mass of its last ten days to zero.
             self.state.poddet.tdlm = list(old.state.poddet.tdlm)
-        if self.state.pods.iswfwt == "Y" and self.state.idetl in ("N", "0"):
-            # FRESHWT leaves the season initialization before its assignments when the
-            # detailed outputs are off: its totals, the last in-season harvest and the
-            # weights harvested (HPODWT, HSDWT, HSHELWT) keep the values of the run before.
+        if self.state.pods.iswfwt != "Y" or self.state.idetl in ("N", "0"):
+            # FRESHWT leaves the season initialization before its assignments for a crop
+            # without fresh weights, and when the detailed outputs are off: its totals, the
+            # last in-season harvest and the weights harvested (HPODWT, HSDWT, HSHELWT) keep
+            # the values of the run before. A crop without fresh weights never sets them, and
+            # GROW takes the seeds and the shells that a tomato gave on its last day from the
+            # peanut after it, every day.
             self.state.fresh = old.state.fresh
             for name in ("hpodwt", "hsdwt", "hshelwt"):
                 setattr(self.state, name, getattr(old.state, name))
