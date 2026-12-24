@@ -2155,6 +2155,8 @@ class Methane:
                 "cumch4leaching",
             ]:
                 setattr(self, name, -99.0)
+            # But for the methane stored: SOILCBAL finds that of the run before.
+            self.ch4stored = self.stale["ch4stored"]
             return
         self.newco2tot = 0.0
         self.co2emission = 0.0
