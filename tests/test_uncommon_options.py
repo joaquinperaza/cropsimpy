@@ -153,6 +153,10 @@ A crop of NWheat that is never planted
 An organic amendment on the last day of a season
     The management applies it after the soil has ended its season: the next one starts its sums
     with it.
+
+The messages of the management of a season
+    The management reads its inputs after the weather, and its messages follow those on the
+    weather file that the season does not have.
 """
 
 import gzip
@@ -226,6 +230,7 @@ EXPERIMENTS = {
     "wheat_leaf_table": ("SWTL7501.WHX", "SWSW7501", "CSCER048", 5_000),
     "nwheat_never_planted": ("KSSN8101.WHX", "KSAS8101", "WHAPS048", 5_000),
     "soybean_residue_on_the_last_day": ("UFRE7801.SBX", "UFGA7801", "CRGRO048", 15_000),
+    "lentil_second_season_without_weather": ("SWRY2101.LTX", "SWIF2101", "CRGRO048", 7_000),
 }
 # The models that write what was measured with the decimals of FileA
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")

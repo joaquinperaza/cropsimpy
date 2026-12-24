@@ -1,0 +1,20 @@
+*SOILS: from CA.SOL of DSSAT
+
+*CASC900010  OT OTH    A L        150  OTH  O.DBC
+@SITE        COUNTRY          LAT     LONG SCS FAMILY
+ OT OTH    A Canada            -99     -99 CH  OTH  O
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE
+   -99   .12     8   .35    61     1     1 IB001 IB001 IB001
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC
+    10   -99   .12  .269  .497     1  2.53  1.11  1.72    23    49   -99   -99     7   -99   -99   -99
+    20   -99   .12  .269   .48     1  2.23  1.28  1.61    23    49   -99   -99     7   -99   -99   -99
+    30   -99  .131    .3  .424  .472  1.39  1.29  1.54    27    41   -99   -99     7   -99   -99   -99
+    40   -99  .131    .3  .424  .472  1.39  1.32  1.54    27    41   -99   -99     7   -99   -99   -99
+    50   -99  .142  .298  .424  .472  1.39  1.39  1.54    27    41   -99   -99     7   -99   -99   -99
+    60   -99  .142  .298  .424  .472  1.39  1.45  1.54    27    41   -99   -99     7   -99   -99   -99
+    80   -99  .152  .312  .424  .472  1.39  1.52  1.54    27    41   -99   -99     7   -99   -99   -99
+   100   -99  .158  .326  .405   .35  1.15  1.58  1.51    32    28   -99   -99     7   -99   -99   -99
+   150   -99  .158  .326  .398  .192  1.08  1.58  1.35    32    28   -99   -99     7   -99   -99   -99
+! 11/23/2022 KJB changed SLDR from 0.90 to 0.70 (closer to a loam, but stones?)
+! 1/26/23 kjb considered changing SLUI from 10 to 8mm, but the effect was not good.  Always short on water
+! 1/26/23 kjb considered increasing soil depth from 120 to 130 cm, but effect did not help much

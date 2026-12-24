@@ -25,6 +25,7 @@ from cropsimpy.core.control import Control
 from cropsimpy.core.dates import from_yrdoy, incyd, to_yrdoy, yr_doy
 from cropsimpy.core.fortran import NL, nint, single
 from cropsimpy.core.messages import (
+    HeldMessages,
     Message,
     MessageLog,
     collect,
@@ -1032,7 +1033,7 @@ class Land:
             # initialization does not set again (see `_carry_over`).
             self._carry_over(previous, carry)
         self._prior_omplace = previous.omplace if previous is not None else None
-        self._init_management(previous.autplt.pudltime if previous is not None else 0)
+        self._read_management(previous.autplt.pudltime if previous is not None else 0)
         self.yrend = -99  # Last day of the season, once it is known
         # What CER_Output (CSCER) keeps from one run of the session to the next
         self.cer_memory = getattr(previous, "cer_memory", None) or CerOutputMemory()
@@ -1078,6 +1079,15 @@ class Land:
         self.biomas = previous.biomas if previous is not None else 0.0
         self.wvars: WeatherVars = self.weathr.vars
         self._zeros1 = [0.0] * (NL + 1)
+
+    def _read_management(self, pudltime: int) -> None:
+        """Read the management of the season, and keep its messages for the ``SEASINIT``.
+
+        LAND calls MGMTOPS after WEATHR: its messages follow those on the weather file.
+        """
+        self.management_messages = HeldMessages()
+        with collect(self.management_messages):
+            self._init_management(pudltime)
 
     def _init_management(self, pudltime: int) -> None:
         """Read the management of the season (``MGMTOPS``, ``INIT``).
@@ -1536,7 +1546,7 @@ class Land:
         self.yrdoy = to_yrdoy(self.day)
         self.das = 0
         self.ended = False
-        self._init_management(self.autplt.pudltime)
+        self._read_management(self.autplt.pudltime)
         self.yrend = -99
         old = self.plant
         if isinstance(self.soilorg, Century):
@@ -1609,7 +1619,8 @@ class Land:
         # The coordinates of the weather file or the climate, and the station (SiteData)
         self.site.season(self.weathr, lastfilew, self.control, field_.wsta if field_ else None)
 
-        # Management: the flood water starts at zero every season.
+        # Management: its inputs are read by now, and the flood water starts at zero every season.
+        self.management_messages.release()
         self.paddy.seasinit(self.floodwat)
 
         # Soil: properties, organic matter and mulch, inorganic nitrogen, then the water
