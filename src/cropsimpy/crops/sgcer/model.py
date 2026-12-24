@@ -130,6 +130,12 @@ class Sgcer(CeresModel):
         # SG_PHENOL works out the N of the grain (GNUP) on the day of maturity and nothing
         # sets it before: a crop that does not mature reports that of the crop before.
         s.gnup = prev.gnup
+        # SG_NFACT sets the N concentrations of the plant and their limits, and only with the
+        # nitrogen balance. A crop without it still gets N in the panicle when its grain starts
+        # to fill (SG_PHASEI: GRAINN = PANWT * TCNP), with the critical concentration of the
+        # last crop that had the balance, and moves some of it back at maturity (SG_PHENOL).
+        for name in ("tanc", "tcnp", "tmnc", "ranc", "rcnp"):
+            setattr(s, name, getattr(prev, name))
         # SG_CERES computes the weights per area in its OUTPUT phase alone, and no
         # initialization clears them. SG_OPHARV reports the panicles and the number of grains
         # (PWAM and H#AM) of the crop before for a season that ends before its first day.
