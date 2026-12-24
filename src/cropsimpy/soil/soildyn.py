@@ -387,54 +387,70 @@ def read_soil(
     # ------------------------------------------------------------------------------------------
     # The temporary file: every value is written with a fixed number of decimals (OPTEMPY2K)
     # and read back by SOILDYN.
-    def written(values: Sequence[float], decimals: int) -> list[float]:
-        return [as_written(value, decimals) for value in values]
+    def field(code: str, value: float, width: int, decimals: int) -> float:
+        if "*" in f_fmt(value, width, decimals):
+            # A missing bulk density (-99.00 in five columns), or a total P of 1000 ppm
+            raise ValueError(
+                f"soil {soil.id}: {code} = {value:g} does not fit in its field of the file that "
+                f"the input module writes for the soil module (F{width}.{decimals}): DSSAT-CSM "
+                "stops when it reads the asterisks"
+            )
+        return as_written(value, decimals)
+
+    def written(code: str, values: Sequence[float], width: int, decimals: int) -> list[float]:
+        return [field(code, value, width, decimals) for value in values]
 
     s = SoilProp()
     s.nlayr = nlayr
-    s.salb = as_written(salb, 2)
-    s.u = as_written(u, 1)
-    s.swcon = as_written(swcon, 2)
-    s.cn = as_written(cn2, 0)
-    s.dmod = as_written(slnf, 2)
-    s.slpf = as_written(slpf, 2)
-    s.ds = one_based(written(depths, 0))
+    s.salb = field("SALB", salb, 5, 2)
+    s.u = field("SLU1", u, 5, 1)
+    s.swcon = field("SLDR", swcon, 5, 2)
+    s.cn = field("SLRO", cn2, 5, 0)
+    s.dmod = field("SLNF", slnf, 5, 2)
+    s.slpf = field("SLPF", slpf, 5, 2)
+    s.ds = one_based(written("SLB", depths, 5, 0))
     s.input_depths = list(depths)
-    s.ll = one_based(written(ll, 3))
-    s.dul = one_based(written(dul, 3))
-    s.sat = one_based(written(sat, 3))
-    s.wr = one_based(written(shf, 3))
-    s.swcn = one_based([as_written(value, _swcn_decimals(value)) for value in swcn])
-    s.bd = one_based(written(bd, 2))
-    s.oc = one_based([as_written(v, 3 if 0.0 < v < 9.99 else 1) for v in oc])
-    s.clay = one_based(written(clay, 1))
-    s.silt = one_based(written(silt, 1))
-    s.stones = one_based(written(stones, 1))
-    s.totn = one_based([as_written(v, 2 if v > 10.0 else 3 if v > 0.0 else 1) for v in totn])
-    s.ph = one_based(written(ph, 2))
-    s.phkcl = one_based(written(phkcl, 2))
-    s.cec = one_based(written(cec, 2))
-    s.adcoef = one_based(written(adcoef, 2))
+    s.ll = one_based(written("SLLL", ll, 5, 3))
+    s.dul = one_based(written("SDUL", dul, 5, 3))
+    s.sat = one_based(written("SSAT", sat, 5, 3))
+    s.wr = one_based(written("SRGF", shf, 5, 3))
+    s.swcn = one_based([field("SSKS", value, 5, _swcn_decimals(value)) for value in swcn])
+    s.bd = one_based(written("SBDM", bd, 5, 2))
+    s.oc = one_based([field("SLOC", v, 5, 3 if 0.0 < v < 9.99 else 1) for v in oc])
+    s.clay = one_based(written("SLCL", clay, 5, 1))
+    s.silt = one_based(written("SLSI", silt, 5, 1))
+    s.stones = one_based(written("SLCF", stones, 5, 1))
+    s.totn = one_based([field("SLNI", v, 6, 2 if v > 10.0 else 3 if v > 0.0 else 1) for v in totn])
+    s.ph = one_based(written("SLHW", ph, 6, 2))
+    s.phkcl = one_based(written("SLHB", phkcl, 6, 2))
+    s.cec = one_based(written("SCEC", cec, 6, 2))
+    s.adcoef = one_based(written("SADC", adcoef, 6, 2))
     # Written with one decimal when positive (OPTEMPY2K); SOILDYN gives 26.5 to the others.
     s.saea = one_based([as_written(v, 1) if v > 0 else 26.5 for v in saea], 26.5)
-    sw = one_based(written(swinit, 3))
+    sw = one_based(written("SH2O", swinit, 5, 3))
     # What SOILDYN reads of the second tier of the soil data, which only its messages use
     # (the phosphorus and potassium models will need them): the values of the soil file (or
     # of the soil analysis) on the model's layers, with the decimals of the temporary file.
     saea_file = one_based([as_written(v, 1) if v > 0 else -99.0 for v in saea], -99.0)
-    caco = one_based(written(matched(column("caco3")), 1), -99.0)
+    caco = one_based(written("CACO3", matched(column("caco3")), 5, 1), -99.0)
     tier2 = {
-        name: one_based(written(matched(column(code)), decimals), -99.0)
-        for name, code, decimals in (
-            ("extp", "slpx", 2),
-            ("totp", "slpt", 1),
-            ("orgp", "slpo", 1),
-            ("totbas", "slbs", 1),
-            ("exk", "slke", 2),
-            ("exna", "slna", 1),
-            ("exca", "slca", 1),
+        name: matched(column(code))
+        for name, code in (
+            ("extp", "slpx"),
+            ("totp", "slpt"),
+            ("orgp", "slpo"),
+            ("totbas", "slbs"),
+            ("exk", "slke"),
+            ("exna", "slna"),
+            ("exca", "slca"),
         )
     }
+    # The columns that the model does not use have their fields too.
+    for code, width in (("slal", 5), ("slfe", 5), ("slmn", 5), ("slpa", 5), ("slpb", 5),
+                        ("slmg", 6), ("slsu", 6), ("slec", 6)):  # fmt: skip
+        values = column(code)
+        if max(values) > 999.0 or min(values) < -99.0:
+            written(code.upper(), matched(values), width, 1)
     sasc = [-99.0] * (NL + 1)
     smpx = soil.smpx if soil.smpx else "-99"
     if iswnit == "Y" and analysis is not None and analysis.layers:
@@ -446,14 +462,20 @@ def read_soil(
             if given[0] > -1.0e-6:
                 values = lmatch(sabl, given, depths)
                 if name == "sasc":
-                    sasc = one_based([as_written(v, 3) if v > 0 else -99.0 for v in values], -99.0)
+                    sasc = one_based(
+                        [field("SASC", v, 6, 3) if v > 0 else -99.0 for v in values], -99.0
+                    )
                     continue
                 if name == "extp" and analysis.smpx:
                     smpx = analysis.smpx
                 target = tier2[name]
                 for layer in range(nlayr):
                     if values[layer] > -1.0e-6:
-                        target[layer + 1] = as_written(values[layer], 2)
+                        target[layer] = values[layer]
+    for name, width, decimals in (("extp", 6, 2), ("totp", 5, 1), ("orgp", 5, 1),
+                                  ("totbas", 5, 1), ("exk", 6, 2), ("exna", 6, 1),
+                                  ("exca", 6, 1)):  # fmt: skip
+        tier2[name] = one_based(written(name.upper(), tier2[name], width, decimals), -99.0)
 
     # ------------------------------------------------------------------------------------------
     # SOILDYN, RUNINIT
@@ -744,10 +766,10 @@ def read_soil(
     # water table. The soil file may give them (its third tier of layer data); they reach
     # SOILDYN through the temporary file, with two decimals. If any of the three is missing in
     # any layer, all are fitted to the water limits of the layers (RETC_VG).
-    alphavg = one_based(written(matched(column("alfvg")), 2))
-    mvg = one_based(written(matched(column("mvg")), 2))
-    nvg = one_based(written(matched(column("nvg")), 2))
-    wcres = one_based(written(matched(column("wcres")), 2))
+    alphavg, mvg, nvg, wcres = (
+        one_based(written(code.upper(), matched(column(code)), 6, 2))
+        for code in ("alfvg", "mvg", "nvg", "wcres")
+    )
     vg_ok = True
     for layer in range(1, nlayr + 1):
         if alphavg[layer] < -1.0e-6:

@@ -160,6 +160,11 @@ The messages of the management of a season
 
 An ecotype that the file does not have
     CROPGRO reads the genotype once a run, and warns once, whatever the seasons.
+
+A soil without bulk densities
+    The input module writes the profile in fields of fixed width for the soil module, and -99.00
+    does not fit in that of the bulk density: it writes asterisks, and DSSAT-CSM stops when it
+    reads them. With the water or the nitrogen balance the input module takes a default before.
 """
 
 import gzip
@@ -536,3 +541,10 @@ def test_the_ecotype_is_looked_for_once_a_run():
     runs = experiment("soybean_unknown_ecotype")[0]
     warnings = [[m.errkey for m in run.messages if "SB8801" in m.text] for run in runs]
     assert len(runs) == 2 and len(warnings[0]) == 1 and warnings[1] == []
+
+
+def test_a_soil_without_densities_stops_a_run_without_balances():
+    # DSSAT-CSM: "Error in soil inputs" in SOILDYN (5010), at the asterisks of the file
+    kw = inputs("wheat_soil_without_densities", 1, "KSBD8101.WHX", "KSAS8101", "CSCER048")
+    with pytest.raises(ValueError, match="SBDM = -99 does not fit in its field"):
+        Session("A").run(**kw)
