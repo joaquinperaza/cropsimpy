@@ -48,7 +48,7 @@ from typing import Any
 
 from cropsimpy.core.dates import timdif, yr_doy
 from cropsimpy.core.fortran import NL, f_fmt, single
-from cropsimpy.core.messages import info, warning
+from cropsimpy.core.messages import crop_season, info, warning
 from cropsimpy.core.precision import add as real_sum
 from cropsimpy.core.precision import crop_real, soil_kernel
 from cropsimpy.core.precision import rounded as r32
@@ -209,10 +209,9 @@ class RootSoilVol:
         self.rootrad = r32(values[0]) if values else -99.0
         if self.rootrad < r32(1.0e-6):
             self.rootrad = r32(0.002)  # Default value, 2 mm
-        info(
-            "RTSOLV",
-            [f"Radius around root from which P can be extracted = {f_fmt(self.rootrad, 7, 4)} mm"],
-        )
+        radius = f_fmt(self.rootrad, 7, 4)
+        with crop_season():
+            info("RTSOLV", [f"Radius around root from which P can be extracted = {radius} mm"])
 
     def band(self, iswpho: str, layer: int, apptype: str) -> None:
         """Start the root zone of a layer that receives a band or a hill of fertilizer.

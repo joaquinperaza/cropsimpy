@@ -96,6 +96,10 @@ CERES-Rice without the growth report
     ``RI_OPGROW`` starts the potential growth of the panicle and the grains per panicle that
     ``RI_OPHARV`` reports, and with ``GROUT = N`` it returns before: a crop without grain has
     the ones that it was called with, and not zero.
+
+The order of the messages
+    The crop looks for the pests of its FileT, and reports the radius around its roots, in its
+    seasonal initialization, after the weather and the soil.
 """
 
 import gzip
@@ -150,6 +154,7 @@ EXPERIMENTS = {
     "wheat_methane_second_run": ("KSME8101.WHX", "KSAS8101", "CSCER048", 25_000),
     "wheat_layer_with_water": ("KSDW8101.WHX", "KSAS8101", "CSCER048", 10_000),
     "rice_without_growth_report": ("DTNG8502.RIX", "DTSP8502", "RICER048", 1_500),
+    "nwheat_no_pests_in_filet": ("ROPW7401.WHX", "RORO7401", "WHAPS048", 10_000),
 }
 # The models that write what was measured with the decimals of FileA
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")

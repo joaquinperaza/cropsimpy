@@ -48,7 +48,7 @@ from typing import Any
 from cropsimpy.core.dates import expand_year, timdif, yr_doy
 from cropsimpy.core.fortran import nint
 from cropsimpy.core.fortran import single as f
-from cropsimpy.core.messages import warning
+from cropsimpy.core.messages import crop_season, warning
 
 MAXPEST = 500  # Maximum number of pests of a coefficient file (ModuleDefs)
 NCOHORTS = 300  # Maximum number of cohorts (ModuleDefs)
@@ -444,7 +444,8 @@ def ipprog(
     # End of file, check that a pest header was found
     if pcn <= 0:
         # No Pest/disease headers found -- print warning
-        warning("IPPROG", ["No valid pest types found in T file:", path.name])
+        with crop_season():
+            warning("IPPROG", ["No valid pest types found in T file:", path.name])
     return idap, pcn, pno, pobs, psthd, ypl
 
 

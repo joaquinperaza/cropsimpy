@@ -24,7 +24,15 @@ from typing import Any
 from cropsimpy.core.control import Control
 from cropsimpy.core.dates import from_yrdoy, incyd, to_yrdoy, yr_doy
 from cropsimpy.core.fortran import NL, nint, single
-from cropsimpy.core.messages import Message, MessageLog, collect, info, warning
+from cropsimpy.core.messages import (
+    Message,
+    MessageLog,
+    collect,
+    hold_crop_season,
+    info,
+    start_crop_season,
+    warning,
+)
 from cropsimpy.core.outputs import (
     EVERY_FROP,
     EVERY_FROP_AND_FIRST_DAY,
@@ -1224,6 +1232,7 @@ class Land:
         """Create the crop model of the season (``PLANT``, ``RUNINIT`` and ``SEASINIT``)."""
         if getattr(self, "plant", None) is not None:
             self._floodn_ndat = self.floodn_ndat  # What the season before left in LAND
+        hold_crop_season()
         experiment, trt, controls, cultivar, ecotype, species = self._inputs
         options, management = controls.options, controls.management
         iswnit = self.iswnit
@@ -1659,6 +1668,7 @@ class Land:
         self.mulch.mulchevap = self.spam.em
 
         # Crop: its extinction coefficient partitions the potential evapotranspiration.
+        start_crop_season()
         self.plant.seasinit()
 
         # The reports of the run (OVERVIEW.OUT, Evaluate.OUT, EnvSum.OUT, OUTPUT.LST)

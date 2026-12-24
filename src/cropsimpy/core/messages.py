@@ -56,6 +56,8 @@ class MessageLog:
         # Called before the first warning of a run: WARNING then updates the header of the run
         # in a seasonal run (MULTIRUN), which the overview of the run may show.
         self.first_warning_hook: Callable[[], None] | None = None
+        # The messages of the SEASINIT of the crop, while the plant is made (`crop_season`)
+        self.crop_season: HeldMessages | None = None
 
     def add(self, kind: str, errkey: str, lines: Sequence[str], errcode: int = 0) -> None:
         if kind == "INFO" and self.idetl in ("0", "N"):
@@ -120,6 +122,39 @@ def collect(log: _Log) -> Iterator[_Log]:
         yield log
     finally:
         _LOG.reset(token)
+
+
+@contextmanager
+def crop_season() -> Iterator[None]:
+    """Keep the messages of the block until PLANT starts the season (``SEASINIT``).
+
+    LAND calls PLANT after the weather and the soil, but the plant is made before them, with
+    the parts that a crop model starts then: the pests (IPPROG) and the root zone of the P
+    model (RTSOLV). `hold_crop_season` opens the log for them and `start_crop_season` writes
+    them. Otherwise, the messages go to the log at once.
+    """
+    log = _LOG.get()
+    held = log.crop_season if isinstance(log, MessageLog) else None
+    if held is None:
+        yield
+        return
+    with collect(held):
+        yield
+
+
+def hold_crop_season() -> None:
+    """Keep the messages of `crop_season` from now until `start_crop_season`."""
+    log = _LOG.get()
+    if isinstance(log, MessageLog):
+        log.crop_season = HeldMessages()
+
+
+def start_crop_season() -> None:
+    """Write the messages kept since `hold_crop_season`: PLANT starts the season."""
+    log = _LOG.get()
+    if isinstance(log, MessageLog) and log.crop_season is not None:
+        held, log.crop_season = log.crop_season, None
+        held.release()
 
 
 def message_path(path: str, width: int = 78) -> str:
