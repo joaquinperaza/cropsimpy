@@ -165,6 +165,10 @@ A soil without bulk densities
     The input module writes the profile in fields of fixed width for the soil module, and -99.00
     does not fit in that of the bulk density: it writes asterisks, and DSSAT-CSM stops when it
     reads them. With the water or the nitrogen balance the input module takes a default before.
+
+CERES-Rice in a season that ends before the grain
+    The weight of a grain is that of the last crop that had grain, and ``Summary.OUT`` derives
+    the seed from it.
 """
 
 import gzip
@@ -240,6 +244,7 @@ EXPERIMENTS = {
     "soybean_residue_on_the_last_day": ("UFRE7801.SBX", "UFGA7801", "CRGRO048", 15_000),
     "lentil_second_season_without_weather": ("SWRY2101.LTX", "SWIF2101", "CRGRO048", 7_000),
     "soybean_unknown_ecotype": ("UFEC7801.SBX", "UFGA7801", "CRGRO048", 12_000),
+    "rice_second_season_without_weather": ("DTNY8502.RIX", "DTSP8502", "RICER048", 3_000),
 }
 # The models that write what was measured with the decimals of FileA
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")

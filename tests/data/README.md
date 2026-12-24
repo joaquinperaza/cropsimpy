@@ -4961,6 +4961,7 @@ suggested.
 | `lentil_second_season_without_weather` | `SWIF2101` 6 (CROPGRO) | `NYERS` 2 without the weather of the second; an option of the residues that does not exist | the order of the messages of the second season, and its emissions |
 | `soybean_unknown_ecotype` | `UFGA7801` 1 (CROPGRO) | `NYERS` 2, with a cultivar whose ecotype is not in the file | the warning, twice and not once |
 | `wheat_soil_without_densities` | `KSAS8101` 1 (CSCER) | `WATER` N, `NITRO` N on `IBSG910010`, that has no bulk densities | cropsimpy ran it; DSSAT-CSM stops |
+| `rice_second_season_without_weather` | `DTSP8502` 1 (CERES-Rice) | `NYERS` 2: there is no `DTSP8601.WTH` | the weight of the grain and the seed of the second season in `Summary.OUT` |
 
 Each folder has the FileX, the soil profile in a `SOIL.SOL`, the FileA and the FileT when they are
 not those of `inputs/`, the weather files that `inputs/` does not have, `Summary.OUT` and, in `reports.zip`, the reports compared. All the runs

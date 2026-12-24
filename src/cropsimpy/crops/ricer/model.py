@@ -86,6 +86,10 @@ class Ricer(RiceOutputs):
         # crop that does not germinate goes to maturity without it: RI_GROSUB sizes its grain
         # (GSIZE, SKERWT) with that of the last crop that filled grain.
         s.tsgrwt = previous.tsgrwt
+        # RI_GROSUB sets SKERWT when the grain filling starts and ends, and nothing clears it:
+        # RI_OPHARV reports the grain weight of the last crop, and the seed rate that it
+        # derives from it (DWAP), for a season that ends before its own crop fills any grain.
+        s.skerwt = previous.skerwt
         s.root_l1 = previous.root_l1
         s.till_b = previous.till_b
         s.ti = previous.ti
