@@ -339,6 +339,7 @@ class State:
     ti: float = 0.0
     xn: float = 0.0
     tcarb1: float = 0.0
+    pcnl: float = 0.0  # N concentration of the leaves in the last line of PlantGro.OUT, %
     slfn: float = 0.0
     slft: float = 0.0
     slfw: float = 0.0

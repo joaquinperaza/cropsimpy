@@ -34,6 +34,7 @@ class RiceOutputs:
         GPP, the grains per panicle, which it shares with the crop, keeps the 1.0 of RI_GROSUB
         until the panicle has its own: a crop that ends before that reports H#UM = 1.
         """
+        self.growth_report = growth_report
         self.plantstres = new_plant_stres()
         self.opstress = OpStress(phases=False)
         # RI_OPHARV reads the measurements (IDETO, IDETS and the run mode decide)
@@ -123,6 +124,11 @@ class RiceOutputs:
         year, doy = divmod(s.yrdoy, 1000)
         day = {"YEAR": year, "DOY": doy, "DAS": s.das, "DAP": dap if dap <= s.das else 0}
         nitrogen = self._plant_n(day, wtlf) if s.iswnit == "Y" else None
+        pcnl = s.pcnl
+        if nitrogen is not None:
+            pcnl = nitrogen["LN%D"]
+            if self.growth_report:
+                s.pcnl = pcnl
         growth = day | {
             "L#SD": float(s.leafno),
             "GSTD": s.istage if s.leafno > 0 else 0,
@@ -142,7 +148,7 @@ class RiceOutputs:
             "EWSD": 0.0,
             "NSTD": r(1.0 - s.nstres),
             "KSTD": r(1.0 - s.kstres),
-            "LN%D": nitrogen["LN%D"] if nitrogen is not None else 0.0,
+            "LN%D": pcnl,
             "SH%D": shelpc,
             "SLAD": sla,
             "CHTD": s.canht,

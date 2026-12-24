@@ -105,6 +105,10 @@ class Ricer(RiceOutputs):
         # factors of the last day of the last rice crop of the process, and none (0, which
         # leaves them no tiller that day) when they are the first.
         s.slfw, s.slft, s.slfn = previous.slfw, previous.slft, previous.slfn
+        # RI_OPGROW computes PCNL, the N concentration of the leaves, for PlantN.OUT, and prints
+        # it in PlantGro.OUT also when the nitrogen is not simulated: that of the last line of
+        # the last rice crop with the nitrogen balance.
+        s.pcnl = previous.pcnl
         # TCARB1, the assimilate that the tillers left the day before, is zero through the
         # days before the panicle initiation and the assimilate of the day while the main
         # culm fills its grain (RI_Grosub.for:839, 899, 947). The same seedlings add it to
