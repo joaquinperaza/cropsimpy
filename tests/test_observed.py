@@ -1,8 +1,10 @@
 from datetime import date
+from math import copysign, inf, isnan, nan
 
 import pytest
 from conftest import INPUTS
 
+from cropsimpy.core.fortran import single
 from cropsimpy.io.observed import (
     ObservedNumber,
     areadr,
@@ -110,3 +112,61 @@ def test_measurements_changed_by_hand_are_the_ones_that_count(tables):
 )
 def test_a_value_is_read_as_a_format_f12_does(text, value):
     assert real_of(text) == value
+
+
+# What gfortran 13.3 reads with (F12.0) in each text, or None for a read error
+READ = [
+    (".E-9", 0.0),
+    ("E5", 0.0),
+    ("-", 0.0),
+    (".", 0.0),
+    ("+", 0.0),
+    ("+.", 0.0),
+    ("-.E3", -0.0),
+    ("1E", None),
+    ("1E+", None),
+    ("1+", None),
+    ("212   -9", 2.12e-07),
+    ("1 2.5", 12.5),
+    ("1D3", 1000.0),
+    ("1Q-2", 0.01),
+    ("1e00012", 1000000000000.0),
+    ("1E12345", None),
+    ("1E00001", 10.0),
+    (".5.2", None),
+    ("1,5", None),
+    ("12A", None),
+    ("INF", inf),
+    ("-Infinity", -inf),
+    ("NaN", nan),
+    ("NAN(1)", nan),
+    ("NAN1", None),
+    ("+-3", 0.0),
+    ("3-", None),
+    ("-3-2", -0.03),
+    ("3E-", None),
+    ("5.E+2", 500.0),
+    ("-.5", -0.5),
+    ("E", None),
+    ("D-3", 0.0),
+    ("1 E 2", 100.0),
+    ("2.5E", None),
+    ("0E0", 0.0),
+    ("99999999", 100000000.0),
+    ("-0", -0.0),
+    (".-3", 0.0),
+    ("1.2.", None),
+    ("E+", None),
+    ("--2", -0.0),
+]
+
+
+@pytest.mark.parametrize(("text", "value"), READ)
+def test_an_incomplete_number_is_the_one_that_gfortran_reads(text, value):
+    if value is None:
+        with pytest.raises(ValueError, match="is not a number"):
+            real_of(text)
+        return
+    read = real_of(text)
+    assert single(read) == single(value) or (isnan(read) and isnan(value))
+    assert copysign(1.0, read) == copysign(1.0, value) or isnan(value)

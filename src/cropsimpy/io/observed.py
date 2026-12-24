@@ -220,16 +220,29 @@ def filea_table(lines: Iterable[str]) -> list[dict[str, Any]]:
     return rows
 
 
-_EXPONENT = re.compile(r"(?<=[\d.])(?=[+-])")
+_REAL = re.compile(r"([+-]?)(\d*\.?\d*)(?:(?:[EDQ]([+-]?)|([+-]))(0*\d{1,4}))?", re.IGNORECASE)
+_NOT_FINITE = re.compile(r"[+-]?(INF|INFINITY|NAN|NAN\(.*\))", re.IGNORECASE)
 
 
 def real_of(text: str) -> float:
     """Return a value of a FileA as ``READ (X, '(F12.0)')`` does.
 
     Blanks count for nothing, and a sign after the digits begins an exponent: the first
-    characters of the next value may be in the field, and `` 212   -9`` is 212E-9.
+    characters of the next value may be in the field, and `` 212   -9`` is 212E-9. The digits
+    may be missing too, before an exponent as well: ``.E-9``, a sign or a point alone are zero.
     """
-    return float(_EXPONENT.sub("E", text.replace(" ", "")) or "0")
+    text = text.replace(" ", "")
+    match = _REAL.fullmatch(text)
+    if match is None:
+        if _NOT_FINITE.fullmatch(text):
+            return float(text.split("(")[0])
+        raise ValueError(f"{text!r} is not a number")
+    sign, digits, *exponent_sign, exponent = match.groups()
+    if text == "-":
+        return 0.0  # A sign alone, which gives no sign to its zero
+    if not digits.strip("."):
+        digits = "0"
+    return float(f"{sign}{digits}E{''.join(filter(None, exponent_sign))}{exponent or 0}")
 
 
 def reada(
