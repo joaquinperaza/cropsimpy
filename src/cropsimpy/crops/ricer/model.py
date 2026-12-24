@@ -84,6 +84,9 @@ class Ricer(RiceOutputs):
         # it is the first.
         s.p8 = previous.p8
         s.isdate = previous.isdate
+        # RI_OPHARV sets YREMRG only where it reads the measurements: another run reports the
+        # emergence date of the last crop that did (`cropsimpy.crops.ricer.opharv.harvest`).
+        s.yremrg = previous.yremrg
         # RI_PHENOL sets TSGRWT, the mean temperature of the grain filling, when it ends. A
         # crop that does not germinate goes to maturity without it: RI_GROSUB sizes its grain
         # (GSIZE, SKERWT) with that of the last crop that filled grain.

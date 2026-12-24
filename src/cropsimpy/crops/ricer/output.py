@@ -36,6 +36,8 @@ class RiceOutputs:
         """
         self.plantstres = new_plant_stres()
         self.opstress = OpStress(phases=False)
+        # RI_OPHARV reads the measurements (IDETO, IDETS and the run mode decide)
+        self.compares_measured = True
         self.opstress.seasinit(self.plantstres)
         self.opview: OpView | None = None
         self.evaluation: Evaluation | None = None
@@ -182,10 +184,14 @@ class RiceOutputs:
         """Return Summary.OUT, retain the FileA comparison and compute harvest residues."""
         s = self.state
         grosub_seasend(s)
-        values, self.evaluation = harvest(s, hdate, observed, trtnum, iplti)
+        compares = self.compares_measured
+        values, self.evaluation = harvest(s, hdate, observed, trtnum, iplti, compares)
+        # RI_OPHARV gives OPSTRESS the yield that it compares with the measured one: zero, as
+        # SEASINIT leaves it, if it reads no measurements.
+        yield_ = s.dyield if compares else 0.0
         values.update(
             self.opstress.seasend(
-                s.dyield, s.pbioms, totir, cep, cumnit, values["NUCM"], s.iswnit, s.iswwat,
+                yield_, s.pbioms, totir, cep, cumnit, values["NUCM"], s.iswnit, s.iswwat,
                 s.crop, errcode,
             )
         )  # fmt: skip

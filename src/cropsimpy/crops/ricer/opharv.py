@@ -126,9 +126,18 @@ def evaluate(
 
 
 def harvest(
-    s: State, hdate: int, observed: Sequence[Mapping[str, Any]], trtnum: int, iplti: str
+    s: State,
+    hdate: int,
+    observed: Sequence[Mapping[str, Any]],
+    trtnum: int,
+    iplti: str,
+    compares_measured: bool = True,
 ) -> tuple[dict[str, float], Evaluation]:
-    """Return the harvest and FileA records and prepare the weights for HRes_Ceres."""
+    """Return the harvest and FileA records and prepare the weights for HRes_Ceres.
+
+    ``compares_measured`` says whether RI_OPHARV reads the measurements, which the overview, the
+    summary and the run mode decide. It sets the emergence date and the population there.
+    """
     s.sdwt = r(s.dyield / 10.0)
     sdwtah = r(s.sdwt * s.harvfrac[1])
     s.topwt = r(s.biomas * s.plants)
@@ -138,8 +147,10 @@ def harvest(
     bwah = r(s.stover * s.harvfrac[2])
     # Transplanted plants can have an emergence date equal to the planting
     # date. Summary keeps that date, whereas Evaluate reports a missing DAP.
-    yremrg = s.stgdoy[9] if s.stgdoy[9] < 9999999 else s.stgdoy[11]
-    s.pltpop = s.plants
+    if compares_measured:
+        s.yremrg = s.stgdoy[9] if s.stgdoy[9] < 9999999 else s.stgdoy[11]
+        s.pltpop = s.plants
+    yremrg = s.yremrg
     evaluation = evaluate(s, observed, trtnum, iplti, hi, yremrg)
     sdrate = r(r(r(s.skerwt * s.pltpop) / r(0.8)) * 10.0)
     s.podwt = r(s.panwt * s.pltpop)

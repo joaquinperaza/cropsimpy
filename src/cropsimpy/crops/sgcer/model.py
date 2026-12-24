@@ -84,6 +84,8 @@ class Sgcer(CeresModel):
         self.opstress = OpStress(phases=False)
         self.opview: OpView | None = None
         self.evaluation: Evaluation | None = None  # Simulated and measured, at the end
+        # SG_OPHARV reads the measurements (IDETO, IDETS and the run mode decide)
+        self.compares_measured = True
 
         s.stgdoy[14] = s.yrsim
         s.mdate = -99
@@ -280,7 +282,8 @@ class Sgcer(CeresModel):
         s = self.state
         s.pceres.seasend(s)
         s.topwt = s.biomas
-        s.yremrg = s.stgdoy[9]
+        # SG_OPHARV sets the emergence date where it reads the measurements
+        s.yremrg = s.stgdoy[9] if self.compares_measured else -99
 
         # SG_OPHARV
         stovsenes = s.senesce_reswt[0]

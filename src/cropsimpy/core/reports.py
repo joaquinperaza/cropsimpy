@@ -86,15 +86,20 @@ class Reports:
             "iplti": land.autplt.iplti,
         }
         ceres, crgro = plant.ceres, plant.crgro
+        # OPHARV: the block that reads the measurements, which also drops the dates of the stages
+        # that were not reached after planting. RI_OPHARV and SG_OPHARV set the emergence date
+        # there, and MZ_OPHARV and WH_OPHARV nothing that the reports have.
+        s = land.switches
+        compares_measured = (
+            s.ideto in ("Y", "E")
+            or control.rnmode in "IAEBCGDT"
+            or (s.idets in ("A", "Y") and control.crop != "FA")
+        )
+        land.plant.compares_measured = compares_measured
         if crgro is not None:
-            # OPHARV: the block that reads the measurements, which also drops the dates of the
-            # stages that were not reached after planting
-            s = land.switches
-            crgro.compares_measured = (
-                s.ideto in ("Y", "E")
-                or control.rnmode in "IAEBCGDT"
-                or (s.idets in ("A", "Y") and control.crop != "FA")
-            )
+            crgro.compares_measured = compares_measured
+        elif land.model in ("RICER", "SGCER") and land.plant.ceres is not None:
+            land.plant.ceres.compares_measured = compares_measured
         self.opview: OpView | None = None
         if self.wants_overview or (ceres is not None and land.wants("EnvSum.OUT")):
             # OPVIEW reads the name of the treatment from the temporary file one column to

@@ -154,6 +154,7 @@ class State:
     sumdtt_3: float = 0.0
     sumdtt_4: float = 0.0
     isdate: int = 0  # Set only at heading. A failed first planting retains zero.
+    yremrg: int = 0  # The emergence date of RI_OPHARV, set where it reads the measurements
     fertile: float = 0.0
     wstres: float = 1.0
     stressw: float = 0.0

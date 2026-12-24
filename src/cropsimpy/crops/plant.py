@@ -398,6 +398,8 @@ class Plant:
         # (an Evaluation of cropsimpy.crops.mzcer.opharv), for OVERVIEW.OUT and Evaluate.OUT.
         self.evaluate_inputs: dict = {}
         self.evaluation = None
+        # The end of the season reads the FileA (IDETO, IDETS and the run mode decide)
+        self.compares_measured = True
 
         self.cscer: cscer.Cscer | cscrp.Cscrp | None = None
         self._ceres = None
@@ -1043,12 +1045,16 @@ class Plant:
         # Summary.OUT prints, before OPSUM replaces a value below -1 with its default
         # (``SumDat % BWAH``, which MgmtEvent.OUT prints times 10). None if nothing is sent.
         self.bwah_sent = None
+        evaluate_inputs = self.evaluate_inputs
+        if not self.compares_measured:
+            # READA is not called: no note about a FileA without the treatment
+            evaluate_inputs = {**evaluate_inputs, "observed": ()}
         if self.fallow:
             self.bwah_sent = 0.0
             self.evaluation = _fallow_evaluation(
-                self.evaluate_inputs.get("observed", ()),
-                self.evaluate_inputs.get("trtnum", 1),
-                self.evaluate_inputs.get("iplti", "R"),
+                evaluate_inputs.get("observed", ()),
+                evaluate_inputs.get("trtnum", 1),
+                evaluate_inputs.get("iplti", "R"),
                 self.yrsim,
             )
             return _fallow_summary(yrdoy)
@@ -1065,7 +1071,7 @@ class Plant:
             self.bwah_sent = self.cscer.bwah_sent
             return summary
         if self.whaps is not None:
-            summary = self.whaps.summary(yrdoy, totir, cep, cumnit, **self.evaluate_inputs)
+            summary = self.whaps.summary(yrdoy, totir, cep, cumnit, **evaluate_inputs)
             self.evaluation = self.whaps.evaluation
             if self.whaps.setup.rnmode in ("Q", "F"):
                 state = self.whaps.residues()
@@ -1096,7 +1102,7 @@ class Plant:
                 self.harvres_p = list(state.harvres_resp)
             return summary
         assert self.ceres is not None
-        summary = self.ceres.summary(yrdoy, totir, cep, cumnit, **self.evaluate_inputs)
+        summary = self.ceres.summary(yrdoy, totir, cep, cumnit, **evaluate_inputs)
         self.evaluation = self.ceres.evaluation
         self.bwah_sent = summary["BWAH"] / 10.0
         state = self.ceres.state
