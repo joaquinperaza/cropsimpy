@@ -133,6 +133,10 @@ A season without weather
 The FAO-56 method (``EVAPO = F``) with a large canopy
     It limits the leaf area index to 6 in the variable of its callers, that the photosynthesis
     of the canopy uses on the next day.
+
+Tillage in a treatment of several seasons
+    ``ROOTS`` takes the depth of the profile when the run starts, and the tillage changes the
+    thickness of the layers for the seasons after it.
 """
 
 import gzip

@@ -211,6 +211,10 @@ class Crgro:
         self.state.grow.cpfsd1 = (
             old.state.grow.cpfsd1 if season else seed_cost(self.state, old.state.sdpror)
         )
+        if season:
+            # ROOTS takes the depth of the profile (DEPMAX) at RUNINIT: the next seasons keep
+            # it, although tillage and organic matter have changed that of the soil since.
+            self.state.roots.depmax = old.state.roots.depmax
 
         # CROPGRO saves these variables across RUNINIT and SEASINIT.
         # POTCAR and POTLIP still enter the daily cost of seed growth (AGRSD2)
