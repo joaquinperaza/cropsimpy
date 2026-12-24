@@ -1131,6 +1131,10 @@ class Land:
         self.cer_memory = getattr(previous, "cer_memory", None) or CerOutputMemory()
         # The CSCER module survives intervening runs of other crop models.
         self._cscer_state = previous._cscer_state if previous is not None else None
+        # The measurements of the experiment of that state, by the names of `_MEASURED`
+        self._cscer_measured: dict[str, Any] | None = (
+            previous._cscer_measured if previous is not None else None
+        )
         self._ixim_state = previous._ixim_state if previous is not None else None
         # The last crop that MZ_CERES simulated in the session, CERES-Maize or IXIM
         self._mz_ceres_state = previous._mz_ceres_state if previous is not None else None
@@ -1627,8 +1631,14 @@ class Land:
         cscer = self.plant.cscer
         if cscer is not None and self.model == "CSCER":
             if self._cscer_state is not None:
+                if self._cscer_state.cflinit == "Y" and self._cscer_measured is not None:
+                    # The whole state of the crop before, its experiment and its treatment too:
+                    # CER_Output reads the FileA and the FileT that they name.
+                    for name, value in self._cscer_measured.items():
+                        setattr(self, name, value)
                 cscer.state = cscer_carry_over(self._cscer_state, cscer.state, season)
             self._cscer_state = cscer.state
+            self._cscer_measured = {name: getattr(self, name) for name in _MEASURED}
         if cscer is not None and self.model == "CSCRP":
             if self._cscrp_state is not None:
                 cscer.carry_over(self._cscrp_state, season)
@@ -2745,6 +2755,14 @@ def _check_water_options(meevp: str, mesom: str) -> None:
 _P_MODELS = ("CRGRO", "MZCER", "SGCER")
 _P_CROPS = ("SB", "FA", "MZ", "PN", "SG", "TM", "GB")
 _K_MODELS = ("MZCER", "RICER")
+# The measurements of the experiment of a run: the attributes of `Land` that have them
+_MEASURED = (
+    "observed",
+    "observed_daily",
+    "has_observed",
+    "has_observed_daily",
+    "observed_daily_lines",
+)
 _CROP_NAMES = {
     "MZ": "Maize",
     "WH": "Wheat",

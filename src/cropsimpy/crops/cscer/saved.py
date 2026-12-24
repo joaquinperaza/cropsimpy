@@ -56,10 +56,11 @@ GIVEN_DATE_ONLY = ("plyear", "plyearread", "emdatm")
 
 
 # What CSCER gets as arguments from its interface, and not from its module, and `State` keeps
-# from the start of the run.
+# from the start of the run; and the crop (CROP), which the interface sets in the module every
+# day: the light intensity factors are of barley only.
 ARGUMENTS = tuple(
     """
-    iswwat iswnit rnmode nlayr dlayr depmax ll dul sat bd shf slpf harvfrac
+    crop iswwat iswnit rnmode nlayr dlayr depmax ll dul sat bd shf slpf harvfrac
     """.split()  # noqa: SIM905
 )
 
@@ -79,7 +80,9 @@ def carry_over(old: State, new: State, season: bool = False) -> State:
     with the whole state of the crop before, its inputs too (the fertilizer that CSCER reads,
     the cultivar), but for the dates of its stages and the root water uptake of the species.
     The returned state is then a copy of ``old``, with what CSCER takes as arguments every
-    day (`ARGUMENTS`), the soil and the switches of the balances among them, from the new run.
+    day (`ARGUMENTS`), the soil and the switches of the balances among them, from the new run:
+    a barley after a wheat that was never sown grows as a barley with the coefficients of the
+    wheat.
     """
     if old.cflinit == "Y":
         state = copy.deepcopy(old)
