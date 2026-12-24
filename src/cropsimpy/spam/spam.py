@@ -424,8 +424,10 @@ class Spam:
             "DOY": doy,
             "DAS": das,
             "SRAA": srad,
-            "TMAXA": tmax,
-            "TMINA": tmin,
+            # OPSPAM adds the temperatures of the day to a sum that starts at zero: a -0.0 of the
+            # weather file is written 0.0
+            "TMAXA": 0.0 + tmax,
+            "TMINA": 0.0 + tmin,
             "REFA": refa,
             "EOAA": self.eo,
             "EOPA": self.eop,
