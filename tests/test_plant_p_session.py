@@ -15,24 +15,29 @@ it is exactly zero, and never a negative zero.
 
 DSSAT-CSM ran the treatments 7 and 8 of ``ITSA1415.SGX`` (CERES-Sorghum, with phosphorus) from
 a batch file, with pests on both (``ITSA1415.SGT``, ``DISES = Y``) and the daily tables of the
-balances (``VBOSE = D``): ``tests/data/itsa1415_pests_p_session``. See "Pests and phosphorus
-between runs" in ``tests/data/README.md``.
+balances (``VBOSE = D``): ``tests/data/itsa1415_pests_p_session``. ``P_CGRO`` calls the same
+``P_Plant``: DSSAT-CSM also ran the treatments 4 and 5 of ``GHWA0205.PNX`` (CROPGRO peanut, with
+phosphorus) with pests (``GHWA0205.PNT``): ``tests/data/ghwa0205_pests_p_session``. See "Pests
+and phosphorus between runs" in ``tests/data/README.md``.
 """
 
 import gzip
 from functools import cache
 
 import pytest
-from conftest import DATA, arguments, as_written, read_summary
+from conftest import DATA, INPUTS, arguments, as_written, read_summary
 from reference.phosphorus import check_balance
+from reference.validate_soybean import Inputs
 
 from cropsimpy.core.fortran import f_fmt
 from cropsimpy.core.session import Session
 from cropsimpy.io.out import read_balance_report
+from cropsimpy.management import Experiment
 
 FOLDER = DATA / "itsa1415_pests_p_session"
 WEATHER = ("SMKO1401.WTH", "SMKO1501.WTH")
 OUTPUTS = {"PlantPBal.OUT", "SoilPoBal.OUT", "Summary.OUT", "Pest.OUT"}
+PEANUT = DATA / "ghwa0205_pests_p_session"
 
 
 @cache
@@ -98,3 +103,36 @@ def test_the_senesced_p_of_a_day_is_written_as_dssat_writes_it(folder):
             assert f_fmt(row["SENESP"], 8, 3).strip() == expected["SENESP"], (report.run, row)
             days += float(expected["SENESP"]) > 0.0
     assert days > 10  # the roots of both crops senesce
+
+
+@cache
+def peanut_runs():
+    filex = PEANUT / "GHWA0205.PNX"
+    experiment = Experiment.from_filex(filex)
+    inputs = Inputs(INPUTS / "crgro", INPUTS, "PN")
+    inputs.start_experiment(filex)
+    inputs.session = Session("B", OUTPUTS)
+    return [inputs.run(experiment, treatment) for treatment in (4, 5)]
+
+
+def test_a_cropgro_crop_starts_with_the_pest_loss_of_p_of_the_crop_before(tmp_path):
+    first, second = peanut_runs()
+    for position, result in enumerate((first, second)):
+        expected = read_summary(PEANUT / "Summary.OUT", position)
+        for code in ("PDAT", "MDAT", "HDAT", "HWAM", "CWAM", "PI#M", "PICM", "PUPC", "SPAM"):
+            assert as_written(expected[code], result.summary[code]), (position, code)
+    # A root worm feeds on the first crop until it ends, 38 days after its planting: DSSAT-CSM
+    # counts a loss of P that is negative on that day (the roots have less P than nothing)
+    last = first.plant_p_balance["daily"][-1]
+    assert (last["DAP"], round(last["PPest"], 5)) == (38, -0.0025)
+    # ... and the second crop counts it on each of its days before its emergence
+    start = second.plant_p_balance["daily"][:7]
+    assert [row["DAP"] for row in start] == [0, 1, 2, 3, 4, 5, 6]
+    assert [row["PPest"] == last["PPest"] for row in start] == [True] * 6 + [False]
+    (tmp_path / "PlantPBal.OUT").write_bytes(
+        gzip.decompress((PEANUT / "PlantPBal.OUT.gz").read_bytes())
+    )
+    check_balance(tmp_path, [first, second], "PlantPBal.OUT")
+    season = second.plant_p_balance["season"].splitlines()
+    assert "   Pest / disease damage          -  -0.015   0.000  -0.015   0.000   0.000" in season
+    assert " Total P balance                     -0.015" in season

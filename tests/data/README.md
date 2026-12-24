@@ -4847,7 +4847,7 @@ file, `OVERVIEW.OUT` (compressed) if DSSAT-CSM made one, and `OUTPUT.LST`.
 The same twelve sessions that `overview_mixed.py` of the review ran (those of the table, and
 others with `OVVEW = E`, with `VBOSE = A` and with IXIM) give the same lines in both engines.
 
-## Pests and phosphorus between runs (`itsa1415_pests_p_session/`, `tests/test_plant_p_session.py`)
+## Pests and phosphorus between runs (`itsa1415_pests_p_session/`, `ghwa0205_pests_p_session/`, `tests/test_plant_p_session.py`)
 
 The treatments 7 and 8 of `ITSA1415.SGX` (CERES-Sorghum with phosphorus) in one process, from
 a batch file (`dscsm048 SGCER048 B BATCH.v48`), with `DISES = Y`, `VBOSE = D` (the daily tables
@@ -4875,3 +4875,15 @@ the three inputs, `Summary.OUT` and, compressed, `PlantPBal.OUT` and `SoilPoBal.
   total of today minus that of yesterday (`SENESP`, `F8.3`). cropsimpy added each layer to the
   total in double precision: on a day without senescence the difference was some -1e-11 kg/ha
   in place of zero, written `-0.000` (4 days of these two runs, 27 of the 16 treatments).
+- **The same with CROPGRO** (`ghwa0205_pests_p_session/`). The treatments 4 and 5 of
+  `GHWA0205.PNX` (peanut with phosphorus) from a batch file (`dscsm048 CRGRO048 B BATCH.v48`),
+  with `DISES = Y`, `VBOSE = D` and a file of pests (`GHWA0205.PNT`) that has a root worm
+  (`RTWM`) on treatment 4 and a leaf disease (`PCLA`) on treatment 5, from 35 to 95 days after
+  planting. The root worm ends the first crop 38 days after its planting, with a loss of P to
+  pests of -0.0025 kg/ha on its last day (the P of the roots is negative by then in DSSAT-CSM);
+  the second crop counts that on its six days from planting to its emergence, and
+  `PlantPBal.OUT` reports `Pest / disease damage - -0.015 0.000 -0.015` and
+  `Total P balance -0.015`. With the two peanut experiments that have phosphorus (`GHWA0205`,
+  `GHWA0305`: 16 treatments with pests) cropsimpy, which started every crop with zero, had 224
+  values and 4 lines of `PlantPBal.OUT` that were not those of DSSAT-CSM. The folder keeps the
+  three inputs, `Summary.OUT` and, compressed, `PlantPBal.OUT`.
