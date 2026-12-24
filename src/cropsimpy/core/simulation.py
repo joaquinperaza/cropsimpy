@@ -1011,7 +1011,13 @@ class Land:
             # The organic N balance of CENTURY (SoilNoBal_C), which SoilNBalSum takes
             self.soilnobal_c = SoilNoBalC(
                 self.switches.idetl in ("A", "D") and self.wants("SoilNoBal.OUT"),
-                self.century.memory,
+                # SoilNoBal_C returns at once, and does not set what it keeps, without the
+                # outputs of the nitrogen or with a verbosity of 0 or N
+                self.century.memory
+                if iswnit == "Y"
+                and self.switches.idetn != "N"
+                and self.switches.idetl not in ("0", "N")
+                else None,
                 # SOILCBAL, which CENTURY calls first, sets HARVRES to zero outside a
                 # sequence when it runs: with the carbon outputs (CAOUT) and a verbosity
                 # other than 0
