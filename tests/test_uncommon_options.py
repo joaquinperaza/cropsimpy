@@ -43,6 +43,9 @@ CROPSIM without the overview
     nitrogen balance, and that turns three values of ``Plantsum.OUT`` into text, belongs to the
     overview. With ``OVVEW = N`` the season has a nitrogen uptake of zero, and not missing, and
     ``Plantsum.OUT`` has the texts of the run before, or no character at all in the first run.
+
+An adjustment of the weather of minus zero
+    ``OVERVIEW.OUT`` writes it with its sign.
 """
 
 import re
@@ -79,6 +82,7 @@ EXPERIMENTS = {
     "wheat_half_centimetres": ("ROIN7401.WHX", "RORO7401", "CSCER048", 20_000),
     "cropsim_no_overview": ("KSOW8101.WHX", "KSAS8101", "CSCRP048", 15_000),
     "cropsim_no_overview_then_one": ("KSOV8101.WHX", "KSAS8101", "CSCRP048", 20_000),
+    "wheat_minus_zero": ("KSEN8101.WHX", "KSAS8101", "CSCER048", 10_000),
 }
 # The models that write what was measured with the decimals of FileA
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")

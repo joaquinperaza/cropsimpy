@@ -4914,6 +4914,7 @@ shows each of them: an experiment of DSSAT with one or two options changed.
 | `wheat_no_water_balance`, `cropsim_no_water_balance` | `KSAS8101` 1, 6 (CSCER, CROPSIM) | `WATER` N, `NITRO` Y | the whole crop: 16 kg/ha of tops in place of 11908 (CSCER), 7 in place of 14433 (CROPSIM) |
 | `wheat_half_centimetres` | `RORO7401` 1 (CSCER) | `MESOL` 1 | the initial nitrate (78.79 and not 78.80 kg/ha) and the soil nitrogen after it: 509 values |
 | `cropsim_no_overview`, `cropsim_no_overview_then_one` | `KSAS8101` 4, 5 and 4, 5, 6 (CROPSIM) | `WATER` N; `OVVEW` N, in the first run alone in the second case | the nitrogen of `Summary.OUT` and `Plantsum.OUT`, and three texts of the latter |
+| `wheat_minus_zero` | `KSAS8101` 1 (CSCER) | an environment modification of the maximum temperature of `A-0.0` | the sign in a line of `OVERVIEW.OUT` |
 
 Each folder has the FileX, the soil profile in a `SOIL.SOL`, the FileA and the FileT when they are
 not those of `inputs/`, `Summary.OUT` and, in `reports.zip`, the reports compared. All the runs

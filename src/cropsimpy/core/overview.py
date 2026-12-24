@@ -392,7 +392,10 @@ def environment_text(modification) -> str:
         decimals = 1 if k == 5 else 2  # format 80 of WEATHR_Inp: the CO2 with one decimal
         if k >= 6:
             name = name[:5]  # Format 80 uses A5 for dew point and wind speed.
-        text = text + f"{name}{fit(code or ' ', 1)}{f_fmt(amount or 0.0, 6, decimals)}  "
+        text = (
+            text
+            + f"{name}{fit(code or ' ', 1)}{f_fmt(0.0 if amount is None else amount, 6, decimals)}  "
+        )
     return text
 
 
