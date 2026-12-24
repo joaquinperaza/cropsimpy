@@ -22,7 +22,7 @@ season, which only repeats the day for the report of the operations, is not tran
 from collections.abc import Sequence
 
 from cropsimpy.core.control import Control
-from cropsimpy.core.dates import add_years, timdif, to_yrdoy
+from cropsimpy.core.dates import add_years, expand_year, timdif, to_yrdoy
 from cropsimpy.core.fortran import NL, as_written, single
 from cropsimpy.core.messages import warning
 from cropsimpy.management.experiment import AutomaticResidues, Residue
@@ -108,9 +108,13 @@ class OmPlace:
             if irescd < 1 or irescd >= 999:
                 raise ValueError(f"residue code {rescod!r} is not valid")
             if iresi == "R":
-                if application.rdate is None:
+                if application.rdate is not None:
+                    resday = to_yrdoy(application.rdate)
+                elif application.rday is not None and application.rday % 1000 <= 366:
+                    # Even a short RDATE denotes a date: 21 is the day 21 of 2000 (Y4K_DOY)
+                    resday = expand_year(application.rday)
+                else:
                     raise ValueError(f"residue application {number} has no date")
-                resday = to_yrdoy(application.rdate)
                 if resday < yrsim:
                     raise ValueError(
                         f"residue application {number} is dated before the start of simulation"

@@ -39,7 +39,7 @@ seasonal and sequence runs are not translated.
 from collections.abc import Sequence
 
 from cropsimpy.core.control import Control
-from cropsimpy.core.dates import add_years, timdif, to_yrdoy
+from cropsimpy.core.dates import add_years, expand_year, timdif, to_yrdoy
 from cropsimpy.core.fortran import as_written
 from cropsimpy.core.messages import warning
 from cropsimpy.core.precision import rounded as r32
@@ -201,12 +201,17 @@ class Irrig:
                     idlapl = (
                         event.iday if event.iday is not None else to_yrdoy(event.idate) % 100000
                     )
-                else:
-                    if event.idate is None:
-                        if event.iday is None and event.irval == 0.0 and irrcod <= 6:
-                            continue
-                        raise ValueError("an irrigation has no date")
+                elif event.idate is not None:
                     idlapl = to_yrdoy(event.idate)
+                elif event.iday is not None:
+                    # Even a short IDATE denotes a date: 21 is the day 21 of 2000 (Y4K_DOY)
+                    if iirri == "R" and event.iday % 1000 > 366:
+                        raise ValueError(f"invalid irrigation date (IDATE = {event.iday})")
+                    idlapl = expand_year(event.iday)
+                elif event.irval == 0.0 and irrcod <= 6:
+                    continue
+                else:
+                    raise ValueError("an irrigation has no date")
                 if iirri == "R" and idlapl < yrsim:
                     raise ValueError("an irrigation is dated before the start of simulation")
                 amt = as_written(_or_missing(event.irval), 1)
