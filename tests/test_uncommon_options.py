@@ -105,6 +105,15 @@ The volume of soil that the first roots explore
     ``RootSoilVol`` takes the depth of the roots from that of the layers in single precision,
     and the inorganic phosphorus of the season keeps its last bit.
 
+The weather files of a run and of its seasons
+    ``IPWTH`` opens the file of the next year before looking for the day in it. The warning of a
+    day that it does not have names that file, and that of a day without its file has the line of
+    the file before. Each season (``NYERS``) opens the file named after its own year, although
+    the file open has its days, and reads the header of the station again: the mean temperature
+    of the year (``TAV``) may be another one. A file whose dates go back at some record is read
+    to that record, and the season ends; the next run finds the file read and goes on with those
+    records.
+
 An irrigation before the start of the simulation, without the water balance
     ``IPIRR`` reads and checks the irrigations whether the run needs them or not.
 
@@ -168,7 +177,12 @@ EXPERIMENTS = {
     "maize_organic_phosphorus": ("GHPD0401.MZX", "GHWA0401", "MZCER048", 8_000),
     "maize_organic_phosphorus_century": ("GHPC0401.MZX", "GHWA0401", "MZCER048", 8_000),
     "maize_first_roots": ("HGHO3106.MZX", "GHWA0401", "MZCER048", 8_000),
+    "maize_next_weather_file": ("UFNW9501.MZX", "UFGA8201", "MZCER048", 2_000),
+    "wheat_weather_ends_then_a_dark_day": ("ROLN7401.WHX", "RORO7401", "CSCER048", 15_000),
     "nwheat_no_pests_in_filet": ("ROPW7401.WHX", "RORO7401", "WHAPS048", 10_000),
+    "maize_two_station_headers": ("UFTA0601.MZX", "UFGA8201", "MZCER048", 15_000),
+    "wheat_record_out_of_order": ("WXTH8001.WHX", "KSAS8101", "CSCER048", 300),
+    "wheat_record_out_of_order_at_once": ("WXTH7902.WHX", "KSAS8101", "CSCER048", 150),
 }
 # The models that write what was measured with the decimals of FileA
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")
@@ -192,13 +206,17 @@ def inputs(case: str, treatment: int, filex: str, measured: str, model: str) -> 
     level = experiment.treatment(treatment)
     cultivars, ecotypes, species = genotype_files(model, crop)
     cultivar = Cultivar.from_cul(cultivars, experiment.cultivar(level.cu).ingeno)
-    # The weather of the station of the field, of the year of the simulation and of the next
-    station = experiment.field(level.fl).wsta[:4]
-    year = experiment.simulation_control(level.sm).general.sdate.year
+    # The weather of the station of the field, of the years of the simulation and of the next
+    station = experiment.field(level.fl).wsta
+    general = experiment.simulation_control(level.sm).general
+    years = [general.sdate.year + n for n in range(general.nyers + 1)]
+    names = [f"{station[:4]}{year % 100:02d}01" for year in years]
+    if len(station) == 8:  # The field may name the file itself
+        names = [station, *(name for name in names if name != station)]
+    roots = (folder, INPUTS, INPUTS / "soybean" / "Weather", INPUTS / "crgro" / "Weather")
     weather = [
-        root / f"{station}{(year + n) % 100:02d}01.WTH"
-        for n in (0, 1)
-        for root in (INPUTS, INPUTS / "soybean" / "Weather", INPUTS / "crgro" / "Weather")
+        next((path for root in roots if (path := root / f"{name}.WTH").is_file()), folder / name)
+        for name in names
     ]
     kw = {
         "experiment": experiment,
@@ -237,8 +255,7 @@ def experiment(case: str):
     session = Session("A", outputs=["Summary.OUT", *files])
     runs = []
     for treatment in Experiment.from_filex(CASES / case / filex).treatments:
-        (result,) = session.run(**inputs(case, treatment.n, filex, measured, model))
-        runs.append(result)
+        runs += session.run(**inputs(case, treatment.n, filex, measured, model))
     with tempfile.TemporaryDirectory() as folder:
         for name, data in files.items():
             (Path(folder) / name).write_bytes(data)

@@ -16,7 +16,8 @@ lines that begin with "!" are skipped. The date is at the start of the line, as 
 YYYYDDD. A field of the station line whose first ten characters are blank is not read, and a
 latitude given as NaN is zero, as in IPWTH.
 
-The reader also keeps what DSSAT-CSM's messages about the weather name (`WeatherSource`): the
+The reader also keeps the station header of each file, which DSSAT-CSM reads again in every file
+that starts a season, and what its messages about the weather name (`WeatherSource`): the
 path of each file, the line of each record, the headers of the daily section and their
 columns, whether ``MAKEFILEW`` finds dates of seven digits, a latitude given as NaN
 and the first record dated before the record above it.
@@ -145,6 +146,8 @@ def _read_file(path: str | PathLike[str]) -> Weather:
             days.append(day)
         elif columns is not None and station is None:
             station, source.lat_error = _station(line, columns)
+            # The header of this file: the series takes that of its first file.
+            source.__dict__["_station"] = dict(station)
             # The text of the latitude, longitude and elevation columns, which OPSUM copies
             # to Summary.OUT (cropsimpy.crops.summary.SiteData). Not a field of the source.
             source.__dict__["_station_text"] = {
