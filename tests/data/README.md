@@ -4934,3 +4934,10 @@ are `dscsm048 <MODEL> A <FileX>`; IXIM reads the corrected `MZIXM048.ECO` of `in
 
 `SOIL.SOL` of DSSAT has a profile with such a layer, `AUTA810001` (the tenth, below 150 cm): a
 run on it without the water balance stops too.
+
+`texture_classes.txt.gz` has the class that `TEXTURECLASS` (`Soil/SoilUtilities/TextureClass.for`,
+compiled with the options of DSSAT-CSM and called by a program of twenty lines) gives to the
+501,501 pairs of clay and silt in steps of 0.1%, read from text as the model does, as runs of
+equal classes: count, class and whether it is coarse. cropsimpy gave another class to 58 of them,
+all on the line between sand and loamy sand or between loamy sand and sandy loam. No layer of the
+18,378 of the soil files of DSSAT is one of them.

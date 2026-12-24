@@ -368,7 +368,7 @@ class Cscer:
         gwam = s.gwad
         gwum = s.gwud
         hnumam = s.grnumad
-        hnumgm = s.grnumad / s.tnumad if s.tnumad > 0.0 else -99.0
+        hnumgm = single(s.grnumad / s.tnumad) if s.tnumad > 0.0 else -99.0
         hiam = s.hiad
         tnumam = s.tnumad
         laix = s.laix
@@ -393,7 +393,7 @@ class Cscer:
         # evapotranspiration, transpiration, irrigation, N applied and N taken up.
         def per(resource: float) -> tuple[float, float]:
             if resource > 1.0e-3:
-                return cwam / resource, gwam / resource
+                return single(cwam / resource), single(gwam / resource)
             return -99.0, -99.0
 
         dmp_rain, grp_rain = per(s.raincp[0])
@@ -402,7 +402,7 @@ class Cscer:
         dmp_irr, grp_irr = per(totir)
         dmp_napp, grp_napp = per(s.amtnit) if s.iswnit != "N" else (-99.0, -99.0)
         dmp_nupt, grp_nupt = per(s.nuad) if s.iswnit != "N" else (-99.0, -99.0)
-        bwah = vwam * s.hbpc / 100.0
+        bwah = single(single(vwam * s.hbpc) / 100.0)
         self.bwah_sent = bwah  # What CSCER sends to OPSUM, which keeps it for MgmtEvent.OUT
         return Summary(
             {
@@ -432,7 +432,7 @@ class Cscer:
                 # OPSUM prints the by-product harvested times 10, as if it were in g/m2,
                 # which CSCER gives in kg/ha.
                 "BWAH": (bwah if bwah >= -1.0 else -9.9) * 10.0,
-                "PWAM": s.gwad + s.chwad,
+                "PWAM": single(s.gwad + s.chwad),
                 "HWUM": gwum,
                 "H#AM": hnumam,
                 "H#UM": hnumgm,

@@ -2145,7 +2145,7 @@ class Land:
         if self.plant.ceres is not None:
             # OPVIEW puts the dry matter of the tops (MZ_OPHARV's TOPWT * 10) every day, also
             # before planting (PLANT BIOMAS of ModuleData, see __init__).
-            self.biomas = self.plant.ceres.state.topwt * 10.0
+            self.biomas = single(self.plant.ceres.state.topwt * 10.0)
         if self.csv:
             self._csv_output(result)
 

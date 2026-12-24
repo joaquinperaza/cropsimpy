@@ -504,12 +504,12 @@ class FertPlace:
             # day so far, as in DSSAT-CSM.
             for layer in range(1, nlayr + 1):
                 if fertype == 2:
-                    fertdata.addbuffer[layer] = (
-                        fertdata.addbuffer[layer] + fertdata.addsnh4[layer] * 12.0 / 14.0
+                    fertdata.addbuffer[layer] = f(
+                        fertdata.addbuffer[layer] + f(f(fertdata.addsnh4[layer] * 12.0) / 14.0)
                     )
                 elif fertype == 18:
-                    fertdata.addbuffer[layer] = (
-                        fertdata.addbuffer[layer] + fertdata.addski[layer] * 12.0 / 39.0
+                    fertdata.addbuffer[layer] = f(
+                        fertdata.addbuffer[layer] + f(f(fertdata.addski[layer] * 12.0) / 39.0)
                     )
 
             # Inhibitors: only the last application of each kind is kept, down to the

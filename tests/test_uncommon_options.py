@@ -88,8 +88,12 @@ A layer without available water
     and a layer whose drained upper limit is its lower limit stops DSSAT-CSM there with a
     floating point exception. With the water balance the input module lowers the lower limit by
     0.01 before.
+
+A soil on the border of two texture classes
+    ``TEXTURECLASS`` compares sums of single precision with the limits of the classes.
 """
 
+import gzip
 import re
 import tempfile
 from functools import cache
@@ -109,6 +113,7 @@ from cropsimpy.io.observed import read_observed, read_observed_text
 from cropsimpy.io.out import read_messages, read_mgmtevent
 from cropsimpy.management import Experiment
 from cropsimpy.soil import Soil
+from cropsimpy.soil.texture import textureclass
 from cropsimpy.weather import Weather
 
 CASES = DATA / "uncommon_options"
@@ -352,3 +357,21 @@ def test_a_layer_without_available_water_stops_a_run_without_the_water_balance()
     (run,) = experiment("wheat_layer_with_water")[0]
     assert run.summary["HWAM"] > 1_000
     assert single(single(0.07) - single(0.01)) != single(0.06)
+
+
+def test_the_texture_class_of_every_soil_is_the_one_of_dssat():
+    """Every clay and silt content, in steps of 0.1%, classified by TEXTURECLASS of DSSAT.
+
+    The file has the runs of equal classes of the 501,501 pairs, clay by clay and silt by silt.
+    """
+    table = gzip.decompress((CASES / "texture_classes.txt.gz").read_bytes()).decode()
+    pairs = [(clay, silt) for clay in range(1001) for silt in range(1001 - clay)]
+    position = different = 0
+    for line in table.splitlines():
+        count, name, coarse = line.split()
+        for clay, silt in pairs[position : position + int(count)]:
+            clay_, silt_ = single(clay / 10.0), single(silt / 10.0)
+            sand = single(single(100.0 - clay_) - silt_)
+            different += textureclass(clay_, sand, silt_) != (name, coarse == "T")
+        position += int(count)
+    assert (position, different) == (501_501, 0)

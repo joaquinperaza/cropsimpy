@@ -107,7 +107,7 @@ def soilmix(
     cval = [0.0] * (NL + 1)
     for layer in range(1, nlayr + 1):
         # Pseudo-integration
-        cval[layer] = var[layer] + dltvar[layer]
+        cval[layer] = r32(var[layer] + dltvar[layer])
 
     cval_mixed = soilmixing(dlayr, mixpct, nlayr, tilldepth, cval, memory)
 
@@ -116,5 +116,5 @@ def soilmix(
         dltvar[layer] = 0.0
 
     if lb == 0:
-        var[0] = var[0] + dltvar[0]
+        var[0] = r32(var[0] + dltvar[0])
         dltvar[0] = 0.0

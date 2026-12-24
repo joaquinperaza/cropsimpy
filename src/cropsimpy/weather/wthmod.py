@@ -174,7 +174,7 @@ class WthMod:
             return -99
 
         def changed(vnum: int) -> bool:
-            return abs(wthadj[vnum][0]) > 0.001 or abs(wthadj[vnum][1] - 1.0) > 0.0001
+            return abs(wthadj[vnum][0]) > 0.001 or abs(single(wthadj[vnum][1] - 1.0)) > 0.0001
 
         def adjust(vnum: int, value: float) -> float:
             # WTHADJ(1,I) + X * WTHADJ(2,I), in REAL for the crops simulated in REAL: 19.7
@@ -260,7 +260,7 @@ def _wthset(amount: float, typec: str, wthadj: list[float]) -> bool:
         wthadj[0] = -amount
         wthadj[1] = 1.0
         return True
-    if typec == "M" and abs(amount - 1.0) > 1.0e-5:
+    if typec == "M" and abs(single(amount - 1.0)) > 1.0e-5:
         # Multiply the weather value by the amount.
         wthadj[0] = 0.0
         wthadj[1] = amount

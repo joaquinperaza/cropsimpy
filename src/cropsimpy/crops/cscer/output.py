@@ -510,18 +510,18 @@ def harvest_outputs(
     hiam = s.hiad
     lnumsm = s.lnumsd
     tnumam = s.tnumad
-    senwatc = s.senwal[0] + s.senwas
+    senwatc = single(s.senwal[0] + s.senwas)
     cwam = s.cwad
     vwam = s.vwad
     cnam = s.cnad
     vnam = s.vnad
-    sennatc = s.sennal[0] + s.sennas
+    sennatc = single(s.sennal[0] + s.sennas)
     gnam = s.gnad
     rwam = s.rwad
     rnam = s.rnad
     rswam = s.rswad
     hinm = s.hind
-    gnpcm = s.grainanc * 100.0
+    gnpcm = single(s.grainanc * 100.0)
     vnpcm = single(s.vanc * 100.0)
     vnaa = s.cnaa
     laix = s.laix
@@ -531,8 +531,8 @@ def harvest_outputs(
 
     hnumgm = m.hnumgm
     if tnumam > 0.0:
-        hnumgm = hnumam / tnumam
-    gwgm = gwum * 1000.0  # mg
+        hnumgm = single(hnumam / tnumam)
+    gwgm = single(gwum * 1000.0)  # mg
 
     # Check that -99 not multiplied or divided. (The measured values checked here are those of
     # the run before; they are set again below.)
@@ -1305,7 +1305,7 @@ def _stage_line(s: State, stage: int, plyear: int, plday: int, written: bool) ->
     dom, month = calendar(year, doy)
     cnctmp = 0.0
     if s.cwadstg[stage] > 0.0:
-        cnctmp = s.cnadstg[stage] / s.cwadstg[stage] * 100
+        cnctmp = single(single(s.cnadstg[stage] / s.cwadstg[stage]) * 100.0)
     yrdoy = s.stgdoy[stage]
     dap, changed = dapcalc(s.stgdoy[stage], plyear, plday)
     if written:
@@ -1361,7 +1361,7 @@ def _productivity_line(label: str, value: float, unit: str) -> str:
 
 def _per_unit_line(label: str, value: float, unit1: str, unit2: str) -> str:
     """``label, T42, F7.2, unit1, T75, '=', F7.1, unit2`` for a value per mm."""
-    line = _tab(label, 42) + _fw(value * 0.1, 7, 2) + unit1
+    line = _tab(label, 42) + _fw(single(value * single(0.1)), 7, 2) + unit1
     return _tab(line, 75) + "=" + _fw(value, 7, 1) + unit2
 
 
@@ -1439,24 +1439,24 @@ def _overview(
     dmp_rain = grp_rain = dmp_et = grp_et = dmp_ep = grp_ep = dmp_irr = grp_irr = -99.0
     dmp_napp = grp_napp = dmp_nupt = grp_nupt = -99.0
     if s.raincp[0] > 1.0e-3:
-        dmp_rain = cwam / s.raincp[0]
-        grp_rain = gwam / s.raincp[0]
+        dmp_rain = single(cwam / s.raincp[0])
+        grp_rain = single(gwam / s.raincp[0])
     if s.etc[0] > 1.0e-3:
-        dmp_et = cwam / s.etc[0]
-        grp_et = gwam / s.etc[0]
+        dmp_et = single(cwam / s.etc[0])
+        grp_et = single(gwam / s.etc[0])
     if s.epc[0] > 1.0e-3:
-        dmp_ep = cwam / s.epc[0]
-        grp_ep = gwam / s.epc[0]
+        dmp_ep = single(cwam / s.epc[0])
+        grp_ep = single(gwam / s.epc[0])
     if totir > 1.0e-3:
-        dmp_irr = cwam / totir
-        grp_irr = gwam / totir
+        dmp_irr = single(cwam / totir)
+        grp_irr = single(gwam / totir)
     if s.iswnit != "N":
         if s.amtnit > 1.0e-3:
-            dmp_napp = cwam / s.amtnit
-            grp_napp = gwam / s.amtnit
+            dmp_napp = single(cwam / s.amtnit)
+            grp_napp = single(gwam / s.amtnit)
         if s.nuad > 1.0e-3:
-            dmp_nupt = cwam / s.nuad
-            grp_nupt = gwam / s.nuad
+            dmp_nupt = single(cwam / s.nuad)
+            grp_nupt = single(gwam / s.nuad)
 
     # Productivity outputs not written if run aborted
     if not seasend:

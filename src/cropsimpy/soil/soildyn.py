@@ -256,9 +256,9 @@ def read_soil(
             if dul[j] < 0.0:
                 raise ValueError(f"soil {soil.id}, layer {j + 1}: SDUL is missing")
             if abs(sat[j] - dul[j]) <= 0.0:
-                sat[j] = dul[j] + 0.01
+                sat[j] = single(dul[j] + single(0.01))
             if abs(dul[j] - ll[j]) <= 0.0:
-                ll[j] = dul[j] - 0.01
+                ll[j] = single(dul[j] - single(0.01))
             if shf[j] < 0.0:
                 raise ValueError(
                     f"soil {soil.id}, layer {j + 1}: the root growth factor is missing"
@@ -855,7 +855,7 @@ def soillayerclass(
             continue
         # Last classify by slightly or highly weathered (or unknown)
         if cec[layer] > 0.0 and clay[layer] > 0.0:
-            if cec[layer] / (clay[layer] / 100.0) > 16.0:
+            if single(cec[layer] / single(clay[layer] / 100.0)) > 16.0:
                 soillayertype[layer] = "SLIGHTLYWEATHERED"
             else:
                 soillayertype[layer] = "HIGHLYWEATHERED  "
@@ -1546,7 +1546,7 @@ class Soildyn:
             water_cm = f(available * f(s.dlayr[layer]))
             self.totaw = f(self.totaw + f(water_cm * 10.0))
             if s.dul[layer] - s.sat[layer] > 0.0:
-                s.sat[layer] = s.dul[layer] + 0.01
+                s.sat[layer] = f(s.dul[layer] + f(0.01))
                 text = i_fmt(layer, 1)
                 warning(
                     ERRKEY,
@@ -1556,7 +1556,7 @@ class Soildyn:
                     ],
                 )
             if s.ll[layer] - s.dul[layer] > 0.0:
-                s.ll[layer] = s.dul[layer] - 0.01
+                s.ll[layer] = f(s.dul[layer] - f(0.01))
                 text = i_fmt(layer, 1)
                 warning(
                     ERRKEY,

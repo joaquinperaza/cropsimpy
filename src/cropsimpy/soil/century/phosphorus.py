@@ -316,12 +316,10 @@ class PFlows:
 
     @property
     def demand(self) -> float:
-        return (
-            max(self.met.net, 0.0)
-            + max(self.struct.net + self.lignin.net, 0.0)
-            + max(self.to_stable.net, 0.0)
-            + max(self.to_microbes.net, 0.0)
-        )
+        structural = max(single(self.struct.net + self.lignin.net), 0.0)
+        total = single(max(self.met.net, 0.0) + structural)
+        total = single(total + max(self.to_stable.net, 0.0))
+        return single(total + max(self.to_microbes.net, 0.0))
 
     def reduce_structural(self, factor: float, layer: int) -> None:
         self.struct.reduce(factor)
