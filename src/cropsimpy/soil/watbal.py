@@ -59,12 +59,13 @@ class Watbal:
         fldd: float = 0.0,
         icwd: float = -99.0,
         flds: float = -99.0,
+        drains: TileDrain | None = None,
     ) -> None:
         """Set up the module (the ``RUNINIT`` phase).
 
         ``sw`` is the initial water content of the layers, ``fldd`` the depth of the tile drains
         of the field (cm), ``flds`` their spacing (m) and ``icwd`` the initial depth of the water
-        table (cm).
+        table (cm). ``drains`` are the tile drains of the run before of the session.
 
         The water table stays at its initial depth unless the management changes it: the
         driver hands the managed depth of the day to the module through `mgmtwtd`.
@@ -89,7 +90,9 @@ class Watbal:
         # that is not between 0 and 999 means that no water table is managed.
         self.mgmtwtd = self.icwd
         self.watertable = WaterTable(soilprop)
-        self.tiledrain = TileDrain(as_written(fldd, 0), soilprop.nlayr, soilprop.dlayr, flds)
+        self.tiledrain = TileDrain(
+            as_written(fldd, 0), soilprop.nlayr, soilprop.dlayr, flds, drains
+        )
         self.sw: list[float] = list(sw)  # Water content of the layers, cm3/cm3
         self.sw_init: list[float] = list(sw)
         # ... as IPWBAL reads it: not limited to saturation
@@ -139,9 +142,11 @@ class Watbal:
     def runinit_sequence(self, iswwat: str, meinf: str, mesev: str, meevp: str) -> None:
         """Start a run of a sequence after the first (``RUNINIT``, run mode ``Q`` or ``F``).
 
-        The input module reads no initial conditions (``IPWBAL``): the soil water is the one
-        that the run before left, and so is the depth of the managed water table. ``RUNINIT``
-        melts the snow, and the switches are those of the new run.
+        The input module reads neither the initial conditions (``IPWBAL``) nor the field
+        (``IPEXP``): the soil water is the one that the run before left, and so is the depth of
+        the managed water table, and the tile drains are those of the first run, whatever the
+        field of the component. ``RUNINIT`` melts the snow, and the switches are those of the
+        new run.
         """
         self.iswwat = iswwat
         self.meinf = meinf
@@ -206,11 +211,11 @@ class Watbal:
             self.irramt = 0.0
             self.excs = 0.0
             self.cumnetlatflow = 0.0
-            self.tiledrain.tdfd = 0.0
             # The runoff (RUNOFF) goes on from the last day of the season or of the run before,
-            # and a puddled field, whose runoff is not computed, has it every day. OPWBAL
-            # writes zero on the line of the initial conditions.
-            record = self._record(mulch) | {"ROFD": 0.0}
+            # and a puddled field, whose runoff is not computed, has it every day; so does the
+            # flow of the tile drains (TDFD) in a field without them. OPWBAL writes zero on the
+            # line of the initial conditions.
+            record = self._record(mulch) | {"ROFD": 0.0, "TDFD": 0.0}
             # The water that the initial water table added is the first lateral flow (OPWBAL),
             # a sum that it keeps in single precision.
             self.cumnetlatflow = r32(self.cumnetlatflow + r32(self.netlatflow))

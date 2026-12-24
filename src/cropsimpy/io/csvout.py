@@ -646,14 +646,16 @@ def _soilwat(results: list) -> tuple[str, list[str]]:
         for record in result.soil_water:
             # CsvOutSW_crgro writes the real values: the extractable water in cm (PESW), and
             # on the line of the initial conditions a mean depth of the water table of zero
-            # (OPWBAL writes it before it computes one) and the runoff that WATBAL has then.
-            dtwt, runoff = record["DTWT"], record["ROFD"]
+            # (OPWBAL writes it before it computes one) and the flow of the tile drains and the
+            # runoff that WATBAL has then.
+            dtwt, drains, runoff = record["DTWT"], record["TDFD"], record["ROFD"]
             if record["DAS"] == 0:
-                dtwt, runoff = 0.0, result.csv_values.get("soilwat.csv", runoff)
+                dtwt = 0.0
+                drains, runoff = result.csv_values.get("soilwat.csv", (drains, runoff))
             fields = _ids(result) + _date(record) + [
                 g0(record["SWTD"]), g0(record["SWXD"] / 10.0), g0(record["ROFC"]),
                 g0(record["DRNC"]), g0(record["PREC"]), _i(record["IR#C"]), g0(record["IRRC"]),
-                g0(dtwt), g0(record["MWTD"]), g0(record["TDFD"]), g0(record["TDFC"]),
+                g0(dtwt), g0(record["MWTD"]), g0(drains), g0(record["TDFC"]),
                 g0(runoff),
             ]  # fmt: skip
             fields += [g0(record.get(f"SW{layer}D", 0.0)) for layer in range(1, n_lyr + 1)]

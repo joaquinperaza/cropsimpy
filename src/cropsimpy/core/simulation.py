@@ -1027,6 +1027,7 @@ class Land:
                 fldd=_or_missing(field_.fldd) if field_ else 0.0,
                 flds=_or_missing(field_.flds) if field_ else -99.0,
                 icwd=_or_missing(initial.icwd) if initial else -99.0,
+                drains=previous.watbal.tiledrain if previous is not None else None,
             )
             if mesom == "P":
                 # CENTURY, which does nothing without the water balance. What its routines
@@ -1813,10 +1814,12 @@ class Land:
             result.soil_water.append(
                 {"YEAR": self.day.year, "DOY": self.yrdoy % 1000, "DAS": 0, **first}
             )
-            # OPWBAL writes zero as the runoff of that line of SoilWat.OUT, and in soilwat.csv
-            # the one that WATBAL has: that of the last day of the run before
+            # OPWBAL writes zero as the flow of the tile drains and the runoff of that line of
+            # SoilWat.OUT, and in soilwat.csv those that WATBAL has: of the last day of the run
+            # before
             if self.wants("soilwat.csv"):
-                result.csv_values["soilwat.csv"] = self.module_data["RUNOFF"]
+                drains = single(self.watbal.tiledrain.tdfd * 10.0)
+                result.csv_values["soilwat.csv"] = (drains, self.module_data["RUNOFF"])
         if first is not None and self.mulch_effects:
             # OPMULCH writes the initial conditions in every run, also in the runs of a
             # sequence after the first, whose daily records go on in one table.
