@@ -209,6 +209,10 @@ The texture of a tilled soil
     next season does not set them again: 10.000001% of clay starts the pools of the soil organic
     matter of CENTURY with other last bits.
 
+A planting that is given up, with an automatic harvest
+    ``AUTPLT`` sets the maturity date of a crop that it does not plant, but the interfaces of
+    CSCER and CROPSIM set it to -99 in the outputs of the same day. The harvest finds no
+    maturity on the days after it, and the season goes on to the end of the weather.
 
 """
 
@@ -299,6 +303,7 @@ EXPERIMENTS = {
     "ixim_one_run_without_reports": ("UFGN8201.MZX", "UFGA8201", "MZIXM048", 1_000),
     "soybean_sections_twice": ("UFTW7801.SBX", "UFGA7801", "CRGRO048", 8_000),
     "sunflower_tillage_then_century": ("KHTX0901.SUX", "INRA0502", "CRGRO048", 15_000),
+    "cropsim_never_planted_automatic_harvest": ("HBNP7401.WHX", "RORO7401", "CSCRP048", 1_000),
 }
 # The models that write what was measured with the decimals of FileA
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")
@@ -375,6 +380,8 @@ def experiment(case: str):
         runs += session.run(**inputs(case, treatment.n, filex, measured, model))
     with tempfile.TemporaryDirectory() as folder:
         for name, data in files.items():
+            if name in ("WARNING.OUT", "INFO.OUT"):  # Degree signs of one byte and of two
+                data = "".join(decoded(line) for line in data.splitlines(keepends=True)).encode()
             (Path(folder) / name).write_bytes(data)
         reference = read_reference(CASES / case, Path(folder))
         messages = {

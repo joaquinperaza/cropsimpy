@@ -186,9 +186,9 @@ class AutPlt:
         if yrdoy > self.pwdinl:
             return self.yrplt  # Too late
 
-        # Within the planting window. Soil temperature at 10 cm depth:
-        # Keep the REAL comparisons of AUTPLT for rice at the exact thresholds.
-        f = single if self.crop == "RI" else float
+        # Within the planting window. Soil temperature at 10 cm depth. The variables of AUTPLT
+        # are REAL: a day at the exact threshold is in or out by their last bit.
+        f = single
         i = 1
         xdep = 0.0
         while xdep < 10.0:

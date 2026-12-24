@@ -1791,6 +1791,9 @@ class Land:
                 # The crop could not be planted: the season ends as if it had matured today.
                 # MDATE is one variable that the management module and the crop model share.
                 plant.set_mdate(yrdoy)
+                # CONTROL % CropStatus is one too, of the planting and of the harvest: a season
+                # that the harvest module does not end keeps the failure to plant.
+                self.authar.cropstatus = self.autplt.cropstatus
         floodwat = self.floodwat
         self.fertdata = self.fert.rate(
             yrdoy, nlayr, self.soilprop.dlayr, self.yrplt, self.soilprop.ds, floodwat.flood
@@ -2087,6 +2090,12 @@ class Land:
         )
         if self.yrdoy == self.yrend:
             self.ended = True
+        if plant.cscer is not None:
+            # LAND calls the crop in the OUTPUT phase of every day, planted or not, and there
+            # CSCERES_Interface and CSCRP_Interface leave MDATE = -99. The harvest module sees
+            # the maturity date that a planting given up sets only on that day: an automatic
+            # harvest finds no maturity on the next ones, and the season goes on.
+            plant.set_mdate(-99)
 
     def _output(self, result: SimulationResult) -> None:
         wvars = self.wvars

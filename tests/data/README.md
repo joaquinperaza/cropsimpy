@@ -4975,6 +4975,7 @@ that have more than 10,000 days.
 | `nwheat_one_run_without_reports`, `ixim_one_run_without_reports` | `KSAS8101` 1, 2, 6 (NWheat), `UFGA8201` 1, 2, 3 (IXIM) | `FROPT` 7; harvested 201 and 72 days after planting; the second with `GROUT` N | the potassium stress of the first line of the third run: 0.33 and 0.20, and not 1 |
 | `soybean_sections_twice` | `UFGA7801` 1 (CROPGRO) | every section twice, the second with another planting, residue, irrigation, initial water and harvest | cropsimpy read the second, or both |
 | `sunflower_tillage_then_century` | `INRA0502` 4 (CROPGRO) | `NYERS` 2, with tillage, `MESOM` P and other options (from a random combination) | a value of `SoilOrg.OUT` in the second season, in its last digit |
+| `cropsim_never_planted_automatic_harvest` | `RORO7401` 3 (CROPSIM) | an automatic planting window that never opens, and `HARVS` A (from a random combination) | the end of the season: a harvest on day 114 of 1975, and not the end of the weather on day 246 |
 
 Each folder has the FileX, the soil profile in a `SOIL.SOL`, the FileA and the FileT when they are
 not those of `inputs/`, the weather files that `inputs/` does not have, `Summary.OUT` and, in `reports.zip`, the reports compared. All the runs

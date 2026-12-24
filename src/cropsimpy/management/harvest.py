@@ -27,7 +27,7 @@ from collections.abc import Sequence
 from cropsimpy.core import overview
 from cropsimpy.core.control import Control
 from cropsimpy.core.dates import add_years, timdif, to_yrdoy, weather_century
-from cropsimpy.core.fortran import as_written
+from cropsimpy.core.fortran import as_written, single
 from cropsimpy.core.messages import warning
 from cropsimpy.management.experiment import AutomaticHarvest, AutomaticPlanting, Harvest
 
@@ -263,17 +263,21 @@ class AutHar:
                     return self.yrend
                 # Today is within the harvest window.
                 if iswwat == "Y":
-                    # Average soil moisture as a percentage
+                    # Average soil moisture as a percentage, with REAL variables
+                    f = single
                     i = 1
                     xdep = 0.0
                     cumsw = 0.0
                     while xdep < self.swpltd:
                         xdepl = xdep
-                        xdep = xdep + dlayr[i]
-                        dtry = min(dlayr[i], self.swpltd - xdepl)
-                        cumsw = cumsw + dtry * max(sw[i] - ll[i], 0.0) / (dul[i] - ll[i])
+                        thickness = f(dlayr[i])
+                        xdep = f(xdep + thickness)
+                        dtry = min(thickness, f(self.swpltd - xdepl))
+                        available = max(f(f(sw[i]) - f(ll[i])), 0.0)
+                        capacity = f(f(dul[i]) - f(ll[i]))
+                        cumsw = f(cumsw + f(f(dtry * available) / capacity))
                         i = i + 1
-                    avgsw = (cumsw / self.swpltd) * 100.0
+                    avgsw = f(f(cumsw / self.swpltd) * 100.0)
                     if avgsw >= self.swpltl and avgsw <= self.swplth:
                         self.yrend = yrdoy
                         self.cropstatus = 6
