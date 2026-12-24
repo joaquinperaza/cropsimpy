@@ -2496,13 +2496,15 @@ class Land:
         result.summary.values.update({"IR#M": self.irrig.nap, "IRCM": self.irrig.totir})
         # OpMgmt: the end of the simulation and the harvest, with the yield as OPSUM has it,
         # which is missing in a run that ended with an error code (SUMVALS).
+        # OPSUM has its own default for the by-product of a crop that sent it nothing.
         ended_in_error = self.control.errcode > 0
+        bwah = -9.9 if plant.bwah_sent is None else -99.0 if ended_in_error else plant.bwah_sent
         result.management_events.extend(
             self.opmgmt.seasend(
                 self.das,
                 self.authar.harvfrac,
                 -99.0 if ended_in_error else result.summary.values.get("HWAH", -99.0),
-                -99.0 if ended_in_error else plant.bwah_sent,
+                bwah,
                 plant.harvres if self.control.sequence else (),
                 self.yrdoy,
                 *self._in_season_harvest(),

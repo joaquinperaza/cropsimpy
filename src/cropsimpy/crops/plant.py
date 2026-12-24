@@ -384,7 +384,8 @@ class Plant:
         self.mdate = -99  # Maturity date
         self.cropstatus = -99  # How the crop ended, when the crop model says so
         self.harvested = False  # True when the crop model itself has ended the season
-        self.bwah_sent = -9.9  # By-product harvested as the crop model sends it to OPSUM
+        # By-product harvested as the crop model sends it to OPSUM (None: it sends nothing)
+        self.bwah_sent: float | None = None
         self.yrsim = setup.yrsim
         # What the crop model compares with the measurements at the end of the season: the
         # rows of the FileA ("observed"), the treatment ("trtnum"), the planting option
@@ -1016,8 +1017,8 @@ class Plant:
         """
         # The by-product harvested as the crop model sends it to OPSUM, in tenths of what
         # Summary.OUT prints, before OPSUM replaces a value below -1 with its default
-        # (``SumDat % BWAH``, which MgmtEvent.OUT prints times 10).
-        self.bwah_sent = -9.9
+        # (``SumDat % BWAH``, which MgmtEvent.OUT prints times 10). None if nothing is sent.
+        self.bwah_sent = None
         if self.fallow:
             self.bwah_sent = 0.0
             self.evaluation = _fallow_evaluation(

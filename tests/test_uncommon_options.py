@@ -56,6 +56,10 @@ The reserves of the seed
 
 The crop coefficients of ``ET.OUT``
     They are quotients of single precision: 0.6245 is written 0.624 or 0.625 after its last bit.
+
+A run that an error ends before the planting
+    ``MgmtEvent.OUT`` multiplies the yield and the by-product by ten: a crop that was never
+    planted sent no by-product to ``OPSUM``, which has -9.9 for it, and it is written -99.
 """
 
 import re
@@ -65,7 +69,7 @@ from pathlib import Path
 from zipfile import ZipFile
 
 import pytest
-from conftest import DATA, INPUTS
+from conftest import DATA, INPUTS, event_differences
 from reference.supplemental_reports import message_fields
 from reference.validate_soybean import DAILY, SEASONAL, read_reference
 from test_beyond_the_experiments import decimals, decoded, lines, same
@@ -73,7 +77,7 @@ from test_beyond_the_experiments import decimals, decoded, lines, same
 from cropsimpy.core.session import Session
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
 from cropsimpy.io.observed import read_observed, read_observed_text
-from cropsimpy.io.out import read_messages
+from cropsimpy.io.out import read_messages, read_mgmtevent
 from cropsimpy.management import Experiment
 from cropsimpy.soil import Soil
 from cropsimpy.weather import Weather
@@ -97,6 +101,7 @@ EXPERIMENTS = {
     "ixim_cold": ("UFCO8101.MZX", "UFGA8201", "MZIXM048", 2_000),
     "wheat_seed_reserves": ("KSPP8101.WHX", "KSAS8101", "CSCER048", 12_000),
     "cropsim_barley_asce": ("HCHO2402.BAX", "IEBR8201", "CSCRP048", 15_000),
+    "wheat_weather_error": ("KSWE8101.WHX", "KSAS8101", "CSCER048", 300),
 }
 # The models that write what was measured with the decimals of FileA
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")
@@ -175,6 +180,9 @@ def experiment(case: str):
             for name in files
             if name in ("WARNING.OUT", "INFO.OUT")
         }
+        events = Path(folder) / "MgmtEvent.OUT"
+        if events.is_file():
+            messages["MgmtEvent"] = read_mgmtevent(events)
     texts = {name: decoded(data) for name, data in files.items() if name not in DAILY}
     return runs, reference, texts, messages
 
@@ -271,3 +279,11 @@ def test_the_line_of_the_cold_has_the_length_of_its_message(case):
     (expected,) = [x for x in texts["OVERVIEW.OUT"].splitlines() if "days below" in x]
     assert len(expected) == 78 > len(expected.rstrip())
     assert expected in run.overview.splitlines()
+
+
+def test_the_harvest_of_a_run_that_an_error_ends():
+    runs, *_, messages = experiment("wheat_weather_error")
+    for expected, run in zip(messages["MgmtEvent"], runs, strict=True):
+        assert event_differences(expected, run.management_events) == []
+        assert [line["AMOUNT"] for line in expected[-1]["HARVESTED"]] == ["-99.", "-99."]
+        assert [line["AMOUNT"] for line in run.management_events[-1]["HARVESTED"]] == [-99.0] * 2
