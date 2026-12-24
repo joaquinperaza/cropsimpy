@@ -98,6 +98,7 @@ class Mzcer:
                 yrdif=inputs.yrdif,
                 first_weather_date=inputs.first_weather_date,
                 model=inputs.model,
+                pid=inputs.pest_pid,
             )
         # The plant phosphorus model (P_Ceres), with the root zone that it shares with the soil
         rootsoilvol = inputs.rootsoilvol if inputs.rootsoilvol is not None else RootSoilVol()

@@ -195,6 +195,8 @@ class PlantSetup:
     latitude: float = 0.0
     path_t: Path | None = None  # FileT pest observations
     treatment_number: int = 1
+    # The pest codes that the session has from the pest file read before (PID of IPPARM)
+    pest_pid: list[str] | None = None
     frop: int = 1  # CROPGRO output interval and averaging period for stress factors
     idetl: str = "Y"  # Switch of the detailed outputs (FreshWt.OUT of CROPGRO)
     # The growth output is on (GROUT = Y, VBOSE other than 0): RICER starts its variables
@@ -591,6 +593,7 @@ class Plant:
                     rnmode=setup.rnmode,
                     yrdif=setup.yrdif,
                     first_weather_date=setup.first_weather_date,
+                    pest_pid=setup.pest_pid,
                     model=self.model,
                     plrd=_or_missing(planting.plrd),
                     senlig=setup.senlig,

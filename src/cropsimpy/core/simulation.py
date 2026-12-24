@@ -789,6 +789,9 @@ class Land:
         self.overview_exists: bool = getattr(previous, "overview_exists", False)
         # The pest codes that PEST keeps from the last pest file read in the session (PID)
         self.pest_pid = getattr(previous, "pest_pid", None)
+        # The crop, the model and the folder of the last run with a crop: IPEXP names the pest
+        # file (FILEP) only for a crop, and a fallow keeps that of the crop before it
+        self._pest_crop = getattr(previous, "_pest_crop", None)
         self.residue_p_note = getattr(previous, "residue_p_note", False)
         # The phosphorus and potassium switches (IPSIM): in capitals. A switch the experiment
         # does not give (None) is N here; without the water balance there is no phosphorus.
@@ -1364,13 +1367,17 @@ class Land:
 
             path_t = observation_file(source, self.crop_code)
         if self.iswdis == "Y" and self.fallow and self.model == "CRGRO":
-            # CROPGRO starts the pest module of a fallow too: IPPROG stops DSSAT-CSM if there
-            # is no FileT, and otherwise finds no pest in it, because no pest file was read
-            # (it warns "No valid pest types found in T file"). After a crop with pests in the
-            # same session PEST still has the pests of that crop, and IPPROG compares the
-            # headers with them: no warning if one matches. A fallow has no crop to damage.
-            from cropsimpy.crops.pest import MAXPEST, ipprog
+            # CROPGRO starts the pest module of a fallow too. IPPARM reads the pest file of the
+            # last crop of the session, and stops DSSAT-CSM if that crop has none; with no crop
+            # before there is no file to read. IPPROG stops DSSAT-CSM if there is no FileT, and
+            # compares its headers with the pests of that file (it warns "No valid pest types
+            # found in T file" if none matches). A fallow has no crop to damage.
+            from cropsimpy.crops.pest import MAXPEST, ipparm, ipprog, pest_file
 
+            if self._pest_crop is not None:
+                crop, model, folder = self._pest_crop
+                path_p = pest_file(crop, model, experiment_dir=folder)
+                self.pest_pid = ipparm(path_p, self.pest_pid)[0]
             pid = self.pest_pid if self.pest_pid is not None else ["     "] * (MAXPEST + 1)
 
             if path_t is None or not Path(path_t).is_file():
@@ -1379,6 +1386,9 @@ class Land:
                     "cannot open the FileT of the experiment (IPPROG)"
                 )
             ipprog(path_t, pid, self.yrplt, trt.n, first_weather_date=self.first_weather_date)
+        if not self.fallow:
+            folder = source.parent if source is not None else None
+            self._pest_crop = (self.crop_code, self.model, folder)
         mepho = (controls.methods.photo or "C").upper() if self.model == "CSCRP" else "C"
         if mepho == "L":  # IPSIM keeps the leaf-level photosynthesis for CROPGRO alone
             mepho = "C"
@@ -1421,6 +1431,7 @@ class Land:
                 initial=experiment.initial_condition(trt.ic),
                 latitude=self.latitude,
                 path_t=Path(path_t) if path_t is not None else None,
+                pest_pid=self.pest_pid,
                 experiment_dir=source.parent if source is not None else None,
                 treatment_number=trt.n,
                 multi=self._seasinit_multi(),

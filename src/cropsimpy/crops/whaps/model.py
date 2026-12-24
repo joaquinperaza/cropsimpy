@@ -123,6 +123,7 @@ class Whaps:
                 yrdif=setup.yrdif,
                 first_weather_date=setup.first_weather_date,
                 model="WHAPS",
+                pid=setup.pest_pid,
             )
 
     def _pest_state(self, date, das):

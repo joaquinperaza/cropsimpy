@@ -45,6 +45,8 @@ class Inputs:
     rnmode: str = "B"  # Run mode (RNMODE)
     yrdif: int = 0  # Years between the experiment and a run of a sequence (YRDIF)
     first_weather_date: int = -99  # First date of the weather file (FirstWeatherDate)
+    # The pest codes that the session has from the pest file read before (PID of IPPARM)
+    pest_pid: list[str] | None = None
     experiment_dir: Path | None = None  # Run directory for local pest coefficients (IPEXP)
     model: str = "MZCER"  # Crop model of the run, which names its pest coefficient file
     # What SenLig_Ceres keeps between the runs of a session

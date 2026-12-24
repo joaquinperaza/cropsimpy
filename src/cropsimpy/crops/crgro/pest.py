@@ -52,13 +52,14 @@ class Pest(generic.Pest):
         yrdif: int = 0,
         first_weather_date: int = -99,
         stages: Any = None,
+        pid: list[str] | None = None,
     ) -> None:
         if path_p is None:
             folder = Path(path_t).parent if path_t is not None else None
             path_p = pest_file(crop, model, folder, experiment_dir=experiment_dir)
         super().__init__(
             path_p, path_t, treatment_number, yrplt, multi=multi, rnmode=rnmode, yrdif=yrdif,
-            first_weather_date=first_weather_date,
+            first_weather_date=first_weather_date, pid=pid,
         )  # fmt: skip
         self.stages = stages
 

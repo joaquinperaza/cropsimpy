@@ -152,6 +152,7 @@ class Crgro:
                 yrdif=setup.yrdif,
                 first_weather_date=setup.first_weather_date,
                 stages=self.phenology.stages,
+                pid=setup.pest_pid,
             )
             s.pest.seasinit(s)
         demand(s, Phase.SEASINIT)

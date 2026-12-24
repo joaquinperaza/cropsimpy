@@ -167,15 +167,19 @@ def _real_field(text: str, decimals: int, what: str) -> float:
 
 def ipparm(
     filepp: str | PathLike[str],
+    codes: list[str] | None = None,
 ) -> tuple[list[str], list[int], list[list[str]], list[list[float]]]:
     """Read a pest coefficient file: the pests, their damage type and coupling points.
+
+    ``codes`` are the pest codes of the file read before in the session. IPPARM starts the
+    other arrays, but not ``PID``: a number that this file does not use keeps its old code.
 
     Returns ``pid``, ``pctid``, ``pcpid`` and ``pdcf1``, indexed from 1 by the number of the
     pest in the file and, the last two, by the coupling point (1 to 6). A coupling point that
     the file does not give is ``'xxxxx'``.
     """
     name = Path(filepp).name
-    pid = ["     "] * (MAXPEST + 1)
+    pid = list(codes) if codes is not None else ["     "] * (MAXPEST + 1)
     pctid = [0] * (MAXPEST + 1)
     pcpid = [["xxxxx"] * 7 for _ in range(MAXPEST + 1)]
     pdcf1 = [[0.0] * 7 for _ in range(MAXPEST + 1)]
@@ -479,11 +483,13 @@ class Pest:
         rnmode: str = "B",
         yrdif: int = 0,
         first_weather_date: int = -99,
+        pid: list[str] | None = None,
     ) -> None:
         """Read the pest coefficient file (the ``RUNINIT`` phase: ``IPPEST`` and ``IPPARM``).
 
         ``phthrs8`` is the photothermal time from flowering to the first seed of the cultivar
-        (``FL-SD``), which ``IPPEST`` reads from the cultivar line.
+        (``FL-SD``), which ``IPPEST`` reads from the cultivar line. ``pid`` are the pest codes
+        that the session has from the file read before (`ipparm`).
         """
         if filet is None or not Path(filet).is_file():
             raise ValueError(
@@ -496,7 +502,7 @@ class Pest:
         self.phthrs8 = f(phthrs8)
         self.multi, self.rnmode, self.yrdif = multi, rnmode, yrdif
         self.first_weather_date = first_weather_date
-        self.pid, self.pctid, self.pcpid, self.pdcf1 = ipparm(filepp)
+        self.pid, self.pctid, self.pcpid, self.pdcf1 = ipparm(filepp, pid)
         self.pcn = 0
         # LINDM
         self.pl = [0.0] * 7
