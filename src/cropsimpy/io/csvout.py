@@ -620,7 +620,8 @@ def _evaluate(results: list) -> tuple[str, list[str]]:
         values = [text[27 + 8 * i : 35 + 8 * i].ljust(8) for i in range(2 * len(codes))]
         fields = [str(record["RUN"]), record["EXCODE"][:8].ljust(8), record["CG"],
                   str(record["TN"]), str(record["RN"]), record["CR"]]  # fmt: skip
-        lines.append(",".join(fields) + "," + ",".join(values).lstrip())
+        # Csvline = TRIM(tmp): a blank measurement at the end of the line has no characters
+        lines.append((",".join(fields) + "," + ",".join(values).lstrip()).rstrip(" "))
     names = olap or [""]
     header = "RUN,EXCODE,CG,TN,RN,CR," + ",".join(f"{code}S,{code}M" for code in names)
     return header.ljust(700), lines
