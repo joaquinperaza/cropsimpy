@@ -800,6 +800,19 @@ class Plant:
         self.canht = state.canht
         self.rlv = state.rlv
 
+    def limit_leaf_area(self, xhlai: float) -> None:
+        """Take the healthy leaf area index as the evapotranspiration leaves it.
+
+        The FAO-56 method (``PETPEN``) limits ``XHLAI`` to 6 in the variable that `LAND` shares
+        with the crop, and the canopy photosynthesis of CROPGRO reads it before ``GROW`` sets it
+        again.
+        """
+        self.xhlai = xhlai
+        if self.crgro is not None:
+            self.crgro.state.xhlai = xhlai
+        elif self.whaps is not None:
+            self.whaps.growth.xhlai = xhlai
+
     def rate(self, day: PlantDay) -> None:
         """Compute today's rates (the ``RATE`` phase). Called every day."""
         if self.fallow or day.yrdoy < self.yrplt or self.yrplt == -99:

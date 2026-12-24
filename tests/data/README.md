@@ -4950,6 +4950,7 @@ suggested.
 | `wheat_record_out_of_order` | `KSAS8101` 1, 2 (CSCER) | the weather file `IETH7901`, from day 200 of 1980: a record of that file is out of order | the whole second treatment: DSSAT-CSM does not read the file again, and takes the weather of the first day from what it has |
 | `wheat_record_out_of_order_at_once` | `KSAS8101` 1, 2 (CSCER) | the same from day 300 of 1979 | nothing: the season ends at the same day |
 | `maize_wet_layers_two_seasons` | `UFGA8201` 2 (CERES-Maize) | `NYERS` 2; two layers with more initial water than their saturation | the soil water of the first days of the second season (235 mm in place of 246) and the rest of it |
+| `soybean_fao56_large_canopy` | `UFGA7801` 1 (CROPGRO) | `EVAPO` F, `PHOTO` C, 99.9 plants per square metre: a leaf area index above 6 | the crop from day 218 on (3268 kg/ha of stems in place of 3261) |
 
 Each folder has the FileX, the soil profile in a `SOIL.SOL`, the FileA and the FileT when they are
 not those of `inputs/`, the weather files that `inputs/` does not have, `Summary.OUT` and, in `reports.zip`, the reports compared. All the runs

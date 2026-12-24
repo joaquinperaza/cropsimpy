@@ -742,6 +742,7 @@ class Spam(spam.Spam):
         s = self.soilprop
         doy = yrdoy % 1000
         nlayr = s.nlayr
+        self.xhlai = xhlai
         self.swdeltx = [0.0] * (NL + 1)
 
         stemp = self.stemp
@@ -777,12 +778,13 @@ class Spam(spam.Spam):
         et_alb = f(0.05) if flood > 0.0 else f(s.msalb)
         # The FAO-56 method limits the leaf area index to 6, and in DSSAT-CSM it does so in
         # the variable of its callers: the rest of this routine goes on with the limited
-        # value. (So would the other modules, but the crop sets it again before they read it.)
+        # value, and so does the photosynthesis of CROPGRO, before the crop sets it again.
         petstate = self.petstate
         self.eo, xhlai = pet(
             self.meevp, et_alb, xhlai, weather, eoratio, canht, petstate, self.crop, self.yrsim,
             yrdoy,
         )  # fmt: skip
+        self.xhlai = xhlai
         self.eos = pse(self.eo, ksevap, xlai, petstate.ke, petstate.refet)
 
         self.es = 0.0

@@ -129,6 +129,10 @@ The initial water of the seasons after the first
 A season without weather
     It ends on its first day, before anything computes the emissions and the carbon of the soil:
     ``Summary.OUT`` reports those of the season, or the run, before.
+
+The FAO-56 method (``EVAPO = F``) with a large canopy
+    It limits the leaf area index to 6 in the variable of its callers, that the photosynthesis
+    of the canopy uses on the next day.
 """
 
 import gzip
@@ -194,6 +198,7 @@ EXPERIMENTS = {
     "maize_two_station_headers": ("UFTA0601.MZX", "UFGA8201", "MZCER048", 15_000),
     "wheat_record_out_of_order": ("WXTH8001.WHX", "KSAS8101", "CSCER048", 300),
     "wheat_record_out_of_order_at_once": ("WXTH7902.WHX", "KSAS8101", "CSCER048", 150),
+    "soybean_fao56_large_canopy": ("UFEF7801.SBX", "UFGA7801", "CRGRO048", 8_000),
 }
 # The models that write what was measured with the decimals of FileA
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")

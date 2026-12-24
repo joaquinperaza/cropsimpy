@@ -1912,6 +1912,8 @@ class Land:
             depir=depir,
             biomas=self.biomas,
         )
+        if spam.xhlai < plant.xhlai:
+            plant.limit_leaf_area(spam.xhlai)
         # The potential evaporation of the flood water, which the flood management may lower
         floodwat.ef = spam.ef
         if self.iswwat == "Y":
