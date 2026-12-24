@@ -2,6 +2,7 @@
 
 from math import sqrt
 
+from cropsimpy.core.fortran import f_fmt
 from cropsimpy.core.fortran import single as f
 from cropsimpy.core.messages import warning
 from cropsimpy.core.precision import exp, powf
@@ -584,8 +585,8 @@ def growth(s):
                         "CSCRP",
                         [
                             (
-                                f" TKLF ={f(s.tkill + s.tkdlf):5.1f} TMEAN ={s.tmean:5.1f} "
-                                f"HSTAGE ={s.hstage:5.1f} LAI ={before:5.3f} LOSS ={f(before * s.spanpos):6.3f}"
+                                f" TKLF ={f_fmt(f(s.tkill + s.tkdlf), 5, 1)} TMEAN ={f_fmt(s.tmean, 5, 1)} "
+                                f"HSTAGE ={f_fmt(s.hstage, 5, 1)} LAI ={f_fmt(before, 5, 3)} LOSS ={f_fmt(f(before * s.spanpos), 6, 3)}"
                             )
                         ],
                     )
@@ -595,8 +596,8 @@ def growth(s):
                     s.tnumloss = f(f(s.tnum - 1.0) * s.spanpos)
                     if s.tnumloss > 0.0:
                         message = (
-                            f" Tiller kill TKTI ={f(s.tkill + s.tkdti):5.1f} TMEAN ={s.tmean:5.1f} "
-                            f"HSTAGE ={s.hstage:5.1f} TNO ={s.tnum:5.2f} LOSS ={s.tnumloss:5.2f}"
+                            f" Tiller kill TKTI ={f_fmt(f(s.tkill + s.tkdti), 5, 1)} TMEAN ={f_fmt(s.tmean, 5, 1)} "
+                            f"HSTAGE ={f_fmt(s.hstage, 5, 1)} TNO ={f_fmt(s.tnum, 5, 2)} LOSS ={f_fmt(s.tnumloss, 5, 2)}"
                         )
                         # CRP_Growth:982 and 986 both call WARNING on the same message.
                         warning("CSCRP", [message])
@@ -613,8 +614,8 @@ def growth(s):
                         "CSCRP",
                         [
                             (
-                                f"{action} TKILL ={s.tkill:5.1f} TMEAN ={s.tmean:5.1f} "
-                                f"HSTAGE ={s.hstage:5.1f} {density} ={s.pltpop:5.1f} LOSS ={s.pltloss:5.1f}"
+                                f"{action} TKILL ={f_fmt(s.tkill, 5, 1)} TMEAN ={f_fmt(s.tmean, 5, 1)} "
+                                f"HSTAGE ={f_fmt(s.hstage, 5, 1)} {density} ={f_fmt(s.pltpop, 5, 1)} LOSS ={f_fmt(s.pltloss, 5, 1)}"
                             )
                         ],
                     )
@@ -1281,8 +1282,8 @@ def growth(s):
                                 "CSCRP",
                                 [
                                     (
-                                        f"Roots -> leaves  Shoot/root {s.shrtd:3.1f} Grolsp {s.grolsp:7.4f} "
-                                        f"Grols {s.grols:7.4f} Grolfrt {s.grolfrt:7.4f}"
+                                        f"Roots -> leaves  Shoot/root {f_fmt(s.shrtd, 3, 1)} Grolsp {f_fmt(s.grolsp, 7, 4)} "
+                                        f"Grols {f_fmt(s.grols, 7, 4)} Grolfrt {f_fmt(s.grolfrt, 7, 4)}"
                                     )
                                 ],
                             )

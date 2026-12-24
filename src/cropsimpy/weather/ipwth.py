@@ -22,7 +22,7 @@ Fortran sources: ``Weather/IPWTH_alt.for`` (``IPWTH``, ``Check_Weather_Headers``
 from typing import TYPE_CHECKING
 
 from cropsimpy.core.dates import yr_doy
-from cropsimpy.core.fortran import nint, single
+from cropsimpy.core.fortran import f_fmt, i_fmt, nint, single
 from cropsimpy.core.messages import info, message_path, warning
 
 if TYPE_CHECKING:
@@ -181,7 +181,7 @@ def daily_weather_check(
                 "Warning: TMAX ~= TMIN",
                 message_path(fileww),
                 f"Line {recnum:8d}",
-                f"TMAX = {tmax_s:6.2f} TMIN = {tmin_s:6.2f}",
+                f"TMAX = {f_fmt(tmax_s, 6, 2)} TMIN = {f_fmt(tmin_s, 6, 2)}",
             ],
         )
 
@@ -202,11 +202,11 @@ def daily_weather_check(
             [
                 "Error in weather data:",
                 message_path(fileww),
-                f"Line {recnum:4d}",
-                f"SRAD = {srad_s:6.2f} MJ.m-2.d-1",
-                f"TMAX = {tmax_s:6.2f} oC",
-                f"TMIN = {tmin_s:6.2f} oC",
-                f"RAIN = {single(rain):6.2f} mm",
+                f"Line {i_fmt(recnum, 4)}",
+                f"SRAD = {f_fmt(srad_s, 6, 2)} MJ.m-2.d-1",
+                f"TMAX = {f_fmt(tmax_s, 6, 2)} oC",
+                f"TMIN = {f_fmt(tmin_s, 6, 2)} oC",
+                f"RAIN = {f_fmt(single(rain), 6, 2)} mm",
                 "This run will stop.",
             ],
         )
@@ -222,7 +222,7 @@ def daily_weather_check(
             "Warning: SRAD < 0.1 MJ.m-2.d-1.",
             message_path(fileww),
             f"Line {recnum:8d}",
-            f"SRAD = {srad_s:6.2f} MJ.m-2.d-1",
+            f"SRAD = {f_fmt(srad_s, 6, 2)} MJ.m-2.d-1",
             "SRAD will be set equal to 0.1 MJ.m-2.d-1.",
         ]
         srad = 0.1
@@ -234,7 +234,7 @@ def daily_weather_check(
                 "Warning: SRAD < 1 MJ.m-2.d-1.",
                 message_path(fileww),
                 f"Line {recnum:8d}",
-                f"SRAD = {srad_s:6.2f} MJ.m-2.d-1",
+                f"SRAD = {f_fmt(srad_s, 6, 2)} MJ.m-2.d-1",
             ],
         )
     return srad, -99

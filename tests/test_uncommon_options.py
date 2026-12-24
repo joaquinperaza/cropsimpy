@@ -178,6 +178,9 @@ The inorganic phosphorus of a season that ends on its first day
     ``SoilPi`` returns before it starts its outputs, and the balance of the season is what they
     keep of the last season that started them. ``SoilPBalSum.OUT`` has it; the report goes to
     a file without a name (``fort.105``), for ``SoilPiBal.OUT`` is closed.
+
+Numbers that do not fit in a message
+    They are asterisks, as in any other output.
 """
 
 import gzip
@@ -193,7 +196,9 @@ from reference.supplemental_reports import message_fields
 from reference.validate_soybean import DAILY, SEASONAL, read_reference
 from test_beyond_the_experiments import decimals, decoded, lines, same
 
+from cropsimpy.core.control import Control
 from cropsimpy.core.fortran import single
+from cropsimpy.core.messages import MessageLog, collect
 from cropsimpy.core.session import Session
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
 from cropsimpy.io.observed import read_observed, read_observed_text
@@ -202,6 +207,7 @@ from cropsimpy.management import Experiment
 from cropsimpy.soil import Soil
 from cropsimpy.soil.texture import textureclass
 from cropsimpy.weather import Weather
+from cropsimpy.weather.ipwth import daily_weather_check
 
 CASES = DATA / "uncommon_options"
 # case: experiment file, the experiment of DSSAT that it was, model, numeric values at least
@@ -584,3 +590,20 @@ def test_the_phosphorus_that_a_season_without_weather_reports(tmp_path):
     for row, line in zip(rows, table[start + 1 :], strict=True):
         for code, text in zip(codes, line.split()):
             assert same(text, row[code], code), (line, code, row[code])
+
+
+def test_a_number_that_does_not_fit_in_a_message_is_asterisks():
+    # I4 and F6.2, the formats of DailyWeatherCheck
+    control = Control(rnmode="A", yrsim=1981279, yrdoy=1981300)
+    log = MessageLog(control)
+    with collect(log):
+        daily_weather_check(
+            control, "IPWTH ", "KSAS8101.WTH", 1234.5, 12345, 1000.0, 20.0, 5.0, 1981300
+        )
+    assert log.messages[0].lines[2:7] == [
+        "Line ****",
+        "SRAD = ****** MJ.m-2.d-1",
+        "TMAX =  20.00 oC",
+        "TMIN =   5.00 oC",
+        "RAIN = ****** mm",
+    ]

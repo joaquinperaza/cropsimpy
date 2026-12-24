@@ -100,8 +100,8 @@ def integrate(s):
                     "CSCRP",
                     [
                         "No seed reserves to initiate leaf growth",
-                        f"  Initial seed reserves,seedrate {s.seedrsi:8.3f}{s.sdrate:6.1f}",
-                        f"  Reserves %,plant population    {s.sdrspc:8.3f}{s.pltpop:6.1f}",
+                        f"  Initial seed reserves,seedrate {f_fmt(s.seedrsi, 8, 3)}{f_fmt(s.sdrate, 6, 1)}",
+                        f"  Reserves %,plant population    {f_fmt(s.sdrspc, 8, 3)}{f_fmt(s.pltpop, 6, 1)}",
                     ],
                 )
                 s.seedrs = f(s.seedrs + s.seedrsi)
@@ -109,7 +109,7 @@ def integrate(s):
                 warning(
                     "CSCRP",
                     [
-                        f"Seed reserves all used but leaf number only {s.lnum:3.1f}",
+                        f"Seed reserves all used but leaf number only {f_fmt(s.lnum, 3, 1)}",
                         "For good establishment seed reserves should last to lf 4",
                         "Maybe seeds too small or specific leaf area set too low",
                     ],
@@ -503,10 +503,10 @@ def integrate(s):
                             "CSCRP",
                             [
                                 "Very few grains set! Failure as a grain crop",
-                                f"  Plant population      = {s.pltpop:6.1f}",
-                                f"  Above ground  (kg/ha) = {weight:6.1f}",
-                                f"  Grain number coeff    = {s.gnowts:6.1f}",
-                                f"  Leaf area index       = {s.lai:6.1f}",
+                                f"  Plant population      = {f_fmt(s.pltpop, 6, 1)}",
+                                f"  Above ground  (kg/ha) = {f_fmt(weight, 6, 1)}",
+                                f"  Grain number coeff    = {f_fmt(s.gnowts, 6, 1)}",
+                                f"  Leaf area index       = {f_fmt(s.lai, 6, 1)}",
                             ],
                         )
                 if s.psabv[s.l] == "MDAT" or s.l == s.mstg:
