@@ -1719,6 +1719,10 @@ class Land:
             result.soil_water.append(
                 {"YEAR": self.day.year, "DOY": self.yrdoy % 1000, "DAS": 0, **first}
             )
+            # OPWBAL writes zero as the runoff of that line of SoilWat.OUT, and in soilwat.csv
+            # the one that WATBAL has: that of the last day of the run before
+            if self.wants("soilwat.csv"):
+                result.csv_values["soilwat.csv"] = self.module_data["RUNOFF"]
         if first is not None and self.mulch_effects:
             # OPMULCH writes the initial conditions in every run, also in the runs of a
             # sequence after the first, whose daily records go on in one table.
