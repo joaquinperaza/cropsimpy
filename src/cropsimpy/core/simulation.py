@@ -80,7 +80,7 @@ from cropsimpy.soil.pbalance import SoilPBalSum
 from cropsimpy.soil.reports import SoilReports
 from cropsimpy.soil.soil import Soil
 from cropsimpy.soil.soildyn import Soildyn, initial_nitrogen, read_soil
-from cropsimpy.soil.soilni import SoilNi
+from cropsimpy.soil.soilni import MineralN, SoilNi
 from cropsimpy.soil.soilpi import OpSoilPi, SoilPi
 from cropsimpy.soil.soilpi_init import HedleyFractions
 from cropsimpy.soil.watbal import Watbal
@@ -1010,6 +1010,14 @@ class Land:
             self.soilpi = SoilPi(
                 self.soilprop, iswpho, self.rootsoilvol, hedley, filex_name(experiment.name)
             )
+        # The nitrate and the ammonium that SOIL and LAND keep from run to run (`MineralN`)
+        self.mineral_n = MineralN()
+        if previous is not None:
+            self.mineral_n.carry_over(previous.mineral_n, previous.soilni)
+        if self.soilni is None:
+            self.mineral_n.without_balance(control.run, control.rnmode)
+        elif not carry:
+            self.soilni.keep_deeper_layers(self.mineral_n)
         # FLOODN % NDAT, the days from transplanting that the rice model gives LAND, which
         # keeps them from run to run (see `floodn_ndat`)
         self._floodn_ndat = previous.floodn_ndat if previous is not None else 0
@@ -2037,8 +2045,11 @@ class Land:
             es=spam.es,
             sw=watbal.sw,
             st=spam.st,
-            no3=soilni.no3_plant if soilni is not None else self._zeros1,
-            nh4=soilni.nh4_plant if soilni is not None else self._zeros1,
+            # SOILNI returns before it sets them when the nitrogen is not simulated: NWheat,
+            # whose roots grow where they find N whatever the switch, then has what the last
+            # run with the balance left.
+            no3=soilni.no3_plant if soilni is not None else self.mineral_n.no3_plant,
+            nh4=soilni.nh4_plant if soilni is not None else self.mineral_n.nh4_plant,
             pg=self.etphot.pg if self.etphot is not None else 0.0,
             agefac=self.etphot.agefac if self.etphot is not None else 1.0,
             pcinpd=self.etphot.pcinpd if self.etphot is not None else 0.0,

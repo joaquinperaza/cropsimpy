@@ -29,6 +29,7 @@ module does with the initial conditions is in `cropsimpy.soil.soildyn.initial_ni
 """
 
 from collections.abc import Sequence
+from dataclasses import dataclass, field
 
 from cropsimpy.core import precision
 from cropsimpy.core.dates import incyd, yr_doy
@@ -56,6 +57,43 @@ from cropsimpy.soil.soilmixing import soilmix
 
 PI = single(3.14159265)  # ``PI`` of ``ModuleDefs.for``, a single-precision number
 PN2ONITRIF = 0.001  # Proportion of the nitrified N that becomes N2O
+
+
+def _layers() -> list[float]:
+    return [0.0] * (NL + 1)
+
+
+@dataclass
+class MineralN:
+    """The nitrate and the ammonium that DSSAT-CSM keeps from one run of a session to the next.
+
+    ``SOIL`` keeps those of the soil (``NO3`` and ``NH4``, with ``SAVE``) and ``LAND`` those that
+    it gives to the crop (``NO3_plant`` and ``NH4_plant``), whatever the switch of the nitrogen
+    balance of the run. Without it (``ISWNIT = N``) ``SoilNi`` gives the soil 0.1 mg N/kg in every
+    layer when the run starts, and returns before it sets what the crop finds: a crop model that
+    looks at it (NWheat: its roots grow where they find N) has what the last run with the
+    balance left on its last day, and zero when none ran before.
+
+    With the balance a run sets the layers of its own soil. ``SoilNi.OUT`` prints four layers at
+    least: the fourth of a soil of three is that of the run before.
+    """
+
+    no3: list[float] = field(default_factory=_layers)  # Of the soil, mg N/kg
+    nh4: list[float] = field(default_factory=_layers)
+    no3_plant: list[float] = field(default_factory=_layers)  # What the crop finds, mg N/kg
+    nh4_plant: list[float] = field(default_factory=_layers)
+
+    def carry_over(self, old: "MineralN", soilni: "SoilNi | None") -> None:
+        """Take what the run before left: ``soilni`` is its nitrogen module, if it had one."""
+        last = old if soilni is None else soilni
+        self.no3, self.nh4 = list(last.no3), list(last.nh4)
+        self.no3_plant, self.nh4_plant = list(last.no3_plant), list(last.nh4_plant)
+
+    def without_balance(self, run: int, rnmode: str) -> None:
+        """Start a run without the nitrogen balance (``SoilNi_init``)."""
+        if run == 1 or rnmode not in ("Q", "F"):
+            self.no3 = [single(0.1)] * (NL + 1)
+            self.nh4 = [single(0.1)] * (NL + 1)
 
 
 class SoilNi:
@@ -143,6 +181,12 @@ class SoilNi:
         # Yesterday's soil temperature factor of the nitrification (days since the layer
         # started to nitrify), for the lag of the nitrification of a field with bunds
         self.tfnity: list[float] = [0.0] * (NL + 1)
+
+    def keep_deeper_layers(self, kept: MineralN) -> None:
+        """Leave in the layers below the profile what the runs before left there."""
+        first = self.soilprop.nlayr + 1
+        self.no3[first:] = kept.no3[first:]
+        self.nh4[first:] = kept.nh4[first:]
 
     def seasinit(
         self,
