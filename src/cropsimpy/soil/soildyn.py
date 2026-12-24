@@ -30,7 +30,6 @@ initial soil water are those of ``IPWBAL`` in ``Soil/SoilWater/WBSUBS.for``.
 """
 
 from collections.abc import Sequence
-from math import nan
 
 from cropsimpy.core import precision
 from cropsimpy.core.control import Control
@@ -43,7 +42,7 @@ from cropsimpy.management.experiment import InitialConditions, SoilAnalysis
 from cropsimpy.management.tillage import TillVals, tillevent
 from cropsimpy.soil.layers import MISSING, lmatch, model_depths
 from cropsimpy.soil.mulch import Mulch
-from cropsimpy.soil.retc_vg import calbrokcrypara, van_genuchten
+from cropsimpy.soil.retc_vg import brooks_corey, van_genuchten
 from cropsimpy.soil.soil import Soil
 from cropsimpy.soil.soilmixing import MixingMemory, soilmixing
 from cropsimpy.soil.texture import residual_water, textureclass
@@ -780,12 +779,7 @@ def read_soil(
         " LYR DS  SWCN   WCR    Hb Lambd  Alpha     m     n Texture",
     ]
     for layer in range(1, nlayr + 1):
-        try:
-            _, hb, lambda_ = calbrokcrypara(
-                s.texture[layer], single(s.sat[layer]), single(s.ll[layer]), single(s.dul[layer])
-            )
-        except (ArithmeticError, ValueError, TypeError):
-            hb = lambda_ = nan
+        hb, lambda_ = brooks_corey(s.texture[layer], s.sat[layer], s.ll[layer], s.dul[layer])
         msg.append(
             i_fmt(layer, 3)
             + i_fmt(nint(s.ds[layer]), 4)

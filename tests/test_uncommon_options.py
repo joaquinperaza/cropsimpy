@@ -82,6 +82,12 @@ Methane after a run without it
     The first call of ``Setup`` changes a constant of the methane model: the first run that
     calls it starts with some buffer in the soil, and the runs after it with none. A run without
     the nitrogen balance, or a fallow, does not call it.
+
+A layer without available water
+    ``SOILDYN`` fits the water retention curve of every layer, whether the run needs it or not,
+    and a layer whose drained upper limit is its lower limit stops DSSAT-CSM there with a
+    floating point exception. With the water balance the input module lowers the lower limit by
+    0.01 before.
 """
 
 import re
@@ -96,6 +102,7 @@ from reference.supplemental_reports import message_fields
 from reference.validate_soybean import DAILY, SEASONAL, read_reference
 from test_beyond_the_experiments import decimals, decoded, lines, same
 
+from cropsimpy.core.fortran import single
 from cropsimpy.core.session import Session
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
 from cropsimpy.io.observed import read_observed, read_observed_text
@@ -131,6 +138,7 @@ EXPERIMENTS = {
     "soybean_other_photosynthesis": ("UFPW7801.SBX", "UFGA7801", "CRGRO048", 6_000),
     "soybean_other_after_leaf": ("UFPV7801.SBX", "UFGA7801", "CRGRO048", 12_000),
     "wheat_methane_second_run": ("KSME8101.WHX", "KSAS8101", "CSCER048", 25_000),
+    "wheat_layer_with_water": ("KSDW8101.WHX", "KSAS8101", "CSCER048", 10_000),
 }
 # The models that write what was measured with the decimals of FileA
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")
@@ -332,3 +340,15 @@ def test_a_measurement_of_the_year_before_has_the_days_of_the_line_above(case):
     # The third line, of day 200 of 1980: 147 are the days after sowing of the line before
     assert expected[2]["DATE"] == "80200"
     assert days[1:4] == [(137, 147), (147, 147), (147, 157)]
+
+
+def test_a_layer_without_available_water_stops_a_run_without_the_water_balance():
+    # DSSAT-CSM: "Floating-point exception - erroneous arithmetic operation", in RETC_VG
+    kw = inputs("wheat_layer_without_water", 1, "KSDL8101.WHX", "KSAS8101", "CSCER048")
+    assert (kw["soil"].layers[1].slll, kw["soil"].layers[1].sdul) == (0.07, 0.07)
+    with pytest.raises(FloatingPointError, match="water retention curve of a soil layer"):
+        Session("A").run(**kw)
+    # The run with the water balance has a lower limit of 0.06, a difference in single precision
+    (run,) = experiment("wheat_layer_with_water")[0]
+    assert run.summary["HWAM"] > 1_000
+    assert single(single(0.07) - single(0.01)) != single(0.06)

@@ -20,7 +20,6 @@ Fortran source: ``Soil/SoilWater/WaterTable.f90`` (``WaterTable``) and
 """
 
 from collections.abc import Sequence
-from math import isnan
 
 from cropsimpy.core.fortran import NL, single
 from cropsimpy.soil.soildyn import SoilProp
@@ -215,13 +214,6 @@ def capfringe(actwtd: float, soilprop: SoilProp) -> list[float]:
     # No water table
     if actwtd < 1.0e-6 or actwtd > 9999.0:
         return thetacap
-    for layer in range(1, nlayr + 1):
-        if isnan(alphavg[layer]) or isnan(mvg[layer]) or isnan(nvg[layer]):
-            raise ArithmeticError(
-                f"the water retention curve of soil layer {layer} could not be fitted: its "
-                "lower limit, drained upper limit and saturation give no van Genuchten "
-                "parameters, which a water table needs"
-            )
     actwtd = single(actwtd)
     se_boundary = -99.0
     h_equiv = 0.0

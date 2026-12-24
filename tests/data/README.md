@@ -4925,7 +4925,12 @@ shows each of them: an experiment of DSSAT with one or two options changed.
 | `soybean_other_photosynthesis` | `UFGA7801` 1 (CROPGRO) | `PHOTO` V | the mean effect of the leaf nitrogen in `OVERVIEW.OUT` (1.00 and not 0.00) |
 | `soybean_other_after_leaf` | `UFGA7801` 1, 2 (CROPGRO) | `PHOTO` L in 1 and V in 2 | the whole second crop: 5 kg/ha in place of 219 |
 | `wheat_methane_second_run` | `KSAS8101` 2, 3 (CSCER) | a flooded field; `NITRO` N in 2 | the methane of treatment 3: 35.9 kg/ha of carbon in place of 35.6 |
+| `wheat_layer_without_water` | `KSAS8101` 1 (CSCER) | `WATER` N, `NITRO` N; the second layer of `SOIL.SOL` with `SDUL` = `SLLL` = 0.070 | cropsimpy ran it; DSSAT-CSM stops with a floating point exception |
+| `wheat_layer_with_water` | `KSAS8101` 1 (CSCER) | that soil with the water balance | nothing: DSSAT-CSM lowers the lower limit |
 
 Each folder has the FileX, the soil profile in a `SOIL.SOL`, the FileA and the FileT when they are
 not those of `inputs/`, `Summary.OUT` and, in `reports.zip`, the reports compared. All the runs
 are `dscsm048 <MODEL> A <FileX>`; IXIM reads the corrected `MZIXM048.ECO` of `inputs/mzixm_corrected/`.
+
+`SOIL.SOL` of DSSAT has a profile with such a layer, `AUTA810001` (the tenth, below 150 cm): a
+run on it without the water balance stops too.
