@@ -2385,6 +2385,7 @@ class Land:
             self.till.tillno,
             tillvals.tildate,
             tillvals.tildep,
+            self.soilprop.nlayr,
             self.soilprop.bd,
             self.soilprop.dlayr,
             self.fertdata.napfer,

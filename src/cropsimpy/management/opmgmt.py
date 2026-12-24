@@ -173,6 +173,7 @@ class OpMgmt:
         tillno: int,
         tildate: int,
         tildep: float,
+        nlayr: int,
         bd: Sequence[float],
         dlayr: Sequence[float],
         napfer: int,
@@ -189,7 +190,8 @@ class OpMgmt:
 
         The columns are those of the options that are on: the irrigations (number and amount
         to date), the tillage (number of operations, depth of today's, the depth of the top
-        three layers and their mean bulk density), the fertilizer (number and N to date, when
+        three layers and their mean bulk density, in which a layer that the soil does not have
+        counts with its values of -99), the fertilizer (number and N to date, when
         N is simulated; P and K the same when they are) and the residues (number, and their N
         and P to date).
         """
@@ -207,9 +209,12 @@ class OpMgmt:
             bdavg3 = 0.0
             cumdep = 0.0
             for layer in range(1, 4):
+                density, thickness = -99.0, -99.0  # Of a layer below the soil (SOILDYN)
+                if layer <= nlayr:
+                    density, thickness = rounded(bd[layer]), rounded(dlayr[layer])
                 # In REAL (for the crops simulated so): 1.3995 prints as 1.400 or 1.399.
-                bdavg3 = rounded(bdavg3 + rounded(rounded(bd[layer]) * rounded(dlayr[layer])))
-                cumdep = rounded(cumdep + rounded(dlayr[layer]))
+                bdavg3 = rounded(bdavg3 + rounded(density * thickness))
+                cumdep = rounded(cumdep + thickness)
             bdavg3 = rounded(bdavg3 / cumdep)
             record["TL#C"] = tillno
             record["TLDD"] = nint(depth)

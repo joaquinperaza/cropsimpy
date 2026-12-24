@@ -1620,7 +1620,7 @@ class Soildyn:
         energy of the rain, the curve number, the available water capacity, and for the top
         four layers what is left of the effect of tillage, the thickness, the bulk density
         (with and without tillage), the conductivity, the water limits and the available
-        water.
+        water. A layer that the soil does not have keeps the -99 of the start of the run.
         """
         if not (das % frop == 0 or self.print_today):
             return None
@@ -1636,7 +1636,6 @@ class Soildyn:
             "TOTAW": self.totaw,
         }
         for code, values in (
-            ("KECHG", self.kechge),
             ("DLAYR", s.dlayr),
             ("BD", s.bd),
             ("BDS", self.bd_som),
@@ -1646,8 +1645,9 @@ class Soildyn:
             ("LL", s.ll),
         ):
             for layer in range(1, 5):
-                record[f"{code}{layer}"] = r32(values[layer])
+                record[f"{code}{layer}"] = r32(values[layer]) if layer <= s.nlayr else -99.0
         for layer in range(1, 5):
-            record[f"DML{layer}"] = r32(r32(s.dul[layer]) - r32(s.ll[layer]))
+            record[f"KECHG{layer}"] = r32(self.kechge[layer])
+            record[f"DML{layer}"] = r32(record[f"DUL{layer}"] - record[f"LL{layer}"])
         self.print_today = False
         return record
