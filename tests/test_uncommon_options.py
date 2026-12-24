@@ -214,6 +214,11 @@ A planting that is given up, with an automatic harvest
     CSCER and CROPSIM set it to -99 in the outputs of the same day. The harvest finds no
     maturity on the days after it, and the season goes on to the end of the weather.
 
+Weather files that begin after the start of the simulation
+    ``IpWRec`` takes the dates of five digits of such a file for those of the century before,
+    and ``IPWTH`` keeps the records that it has read, with those dates, for the seasons and the
+    runs that open the same file. A file of several years has no record for any season. With a
+    file for each year ``IPWTH`` opens that of the year of the day, if there is one.
 """
 
 import gzip
@@ -304,6 +309,8 @@ EXPERIMENTS = {
     "soybean_sections_twice": ("UFTW7801.SBX", "UFGA7801", "CRGRO048", 8_000),
     "sunflower_tillage_then_century": ("KHTX0901.SUX", "INRA0502", "CRGRO048", 15_000),
     "cropsim_never_planted_automatic_harvest": ("HBNP7401.WHX", "RORO7401", "CSCRP048", 1_000),
+    "lentil_weather_of_three_years_begins_late": ("KIWX1801.LTX", "MONT1903", "CRGRO048", 150),
+    "soybean_weather_begins_late": ("KAWX1701.SBX", "PARA1801", "CRGRO048", 1_000),
 }
 # The models that write what was measured with the decimals of FileA
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")
