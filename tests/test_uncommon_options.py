@@ -101,6 +101,10 @@ The balance of the organic phosphorus
     ``SoilPoBal`` computes every sum of single precision, and the difference of two of them is
     exactly zero on most days. In double precision it is some 1e-7 kg/ha, that is written -0.000.
 
+The volume of soil that the first roots explore
+    ``RootSoilVol`` takes the depth of the roots from that of the layers in single precision,
+    and the inorganic phosphorus of the season keeps its last bit.
+
 The order of the messages
     The crop looks for the pests of its FileT, and reports the radius around its roots, in its
     seasonal initialization, after the weather and the soil.
@@ -160,6 +164,7 @@ EXPERIMENTS = {
     "rice_without_growth_report": ("DTNG8502.RIX", "DTSP8502", "RICER048", 1_500),
     "maize_organic_phosphorus": ("GHPD0401.MZX", "GHWA0401", "MZCER048", 8_000),
     "maize_organic_phosphorus_century": ("GHPC0401.MZX", "GHWA0401", "MZCER048", 8_000),
+    "maize_first_roots": ("HGHO3106.MZX", "GHWA0401", "MZCER048", 8_000),
     "nwheat_no_pests_in_filet": ("ROPW7401.WHX", "RORO7401", "WHAPS048", 10_000),
 }
 # The models that write what was measured with the decimals of FileA
@@ -407,6 +412,7 @@ BALANCES = {
     [
         "maize_organic_phosphorus",
         "maize_organic_phosphorus_century",
+        "maize_first_roots",
     ],
 )
 def test_the_phosphorus_balances_are_written_as_dssat_writes_them(case, tmp_path):

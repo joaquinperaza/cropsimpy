@@ -256,7 +256,7 @@ class RootSoilVol:
                 if layer == 1 or ds[layer] < rtdep:
                     z = dlayr[layer]
                 else:
-                    z = rtdep - ds[layer - 1]
+                    z = r32(rtdep - ds[layer - 1])
                 fracrootvol = r32(r32(r32(r32(r32(0.05) * r32(0.05)) * z) / dlayr[layer]) * pltpop)
                 fracrts[layer] = max(fracrts[layer], fracrootvol)
                 fracrts[layer] = min(
