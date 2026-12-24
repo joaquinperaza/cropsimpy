@@ -1656,11 +1656,12 @@ class Land:
         self.soil_reports = SoilReports(self, result)
 
         # Soil-plant-atmosphere. Without a water balance it computes the soil temperature only.
-        # The EPIC soil temperature reads the initial soil water again, and the mass of the
-        # mulch that SoilOrg put when the season started.
+        # The EPIC soil temperature reads the initial soil water again, without the limit of
+        # saturation that SOILDYN sets to it, and the mass of the mulch that SoilOrg put when
+        # the season started.
         self.spam.seasinit(
             self.watbal.sw, self.wvars, self.yrsim % 1000, carry,
-            swi=self.watbal.sw_init, mulchmass=self.mulch.mulchmass,
+            swi=self.watbal.sw_input, mulchmass=self.mulch.mulchmass,
         )  # fmt: skip
 
         # SPAM.for calls MULCH_EVAP at SEASINIT. Copy its zeroed EM back to

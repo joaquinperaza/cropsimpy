@@ -92,6 +92,8 @@ class Watbal:
         )
         self.sw: list[float] = list(sw)  # Water content of the layers, cm3/cm3
         self.sw_init: list[float] = list(sw)
+        # ... as IPWBAL reads it: not limited to saturation
+        self.sw_input: list[float] = list(soilprop.sw_input or sw)
         self.snow = 0.0  # Snow on the ground, mm
         self.watavl = 0.0  # Water available for infiltration or runoff, mm
         self.mulchwater = MulchWater(meinf)
@@ -147,6 +149,7 @@ class Watbal:
         self.meevp = meevp
         self.mulchwater.meinf = meinf
         self.sw_init = list(self.sw)
+        self.sw_input = list(self.sw)
         self.snow = 0.0
         self.carry = True
 
@@ -155,6 +158,8 @@ class Watbal:
         s = self.soilprop
         nlayr = s.nlayr
         self.sw = list(self.sw_init)  # Set by SOILDYN
+        if self.reread and self.iswwat == "Y":
+            self.sw = list(self.sw_input)
         self.actwtd = 1000.0
         self.adjwtd = 1000.0
         self.netlatflow = 0.0

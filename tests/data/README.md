@@ -4948,6 +4948,7 @@ suggested.
 | `maize_two_station_headers` | `UFGA8201` 2 (CERES-Maize) | `NYERS` 2 from 2006, no irrigation: the mean annual temperature is 21.3 degrees in `UFGA0601.WTH` and 20.9 in `UFGA0701.WTH` | the soil temperature of the second season, and the rest of it: up to 0.1 degrees |
 | `wheat_record_out_of_order` | `KSAS8101` 1, 2 (CSCER) | the weather file `IETH7901`, from day 200 of 1980: a record of that file is out of order | the whole second treatment: DSSAT-CSM does not read the file again, and takes the weather of the first day from what it has |
 | `wheat_record_out_of_order_at_once` | `KSAS8101` 1, 2 (CSCER) | the same from day 300 of 1979 | nothing: the season ends at the same day |
+| `maize_wet_layers_two_seasons` | `UFGA8201` 2 (CERES-Maize) | `NYERS` 2; two layers with more initial water than their saturation | the soil water of the first days of the second season (235 mm in place of 246) and the rest of it |
 
 Each folder has the FileX, the soil profile in a `SOIL.SOL`, the FileA and the FileT when they are
 not those of `inputs/`, the weather files that `inputs/` does not have, `Summary.OUT` and, in `reports.zip`, the reports compared. All the runs

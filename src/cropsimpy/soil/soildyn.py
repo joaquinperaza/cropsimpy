@@ -67,6 +67,9 @@ class SoilProp:
         # The same as the input module has it (no index 0): a layer divided in two can end at
         # 41.5 cm, which the temporary file rounds to 42
         self.input_depths: list[float] = []
+        # Initial water content of the layers as IPWBAL and STEMP_EPIC read it: SOILDYN alone
+        # limits its own to saturation
+        self.sw_input: list[float] = []
         # Alternative electron acceptors, mol Ceq/m3 (methane production)
         self.saea: list[float] = [26.5] * (NL + 1)
         self.dul: list[float] = [0.0] * (NL + 1)  # Drained upper limit, cm3/cm3
@@ -488,6 +491,7 @@ def read_soil(
                 sw[layer] = swnew
     if msg:
         warning(ERRKEY, msg)
+    s.sw_input = list(sw)
     msg = []
     for layer in range(1, nlayr + 1):
         if sw[layer] > s.sat[layer]:
