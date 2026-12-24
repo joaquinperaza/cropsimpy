@@ -140,7 +140,8 @@ class ArahModel:
     `first_run` tells whether this is the first season that the model runs in a DSSAT-CSM
     session: its first call (``Setup``) changes a module constant, the surface concentration of
     the buffer (``ya0``), so that DSSAT-CSM starts the profile with a buffer of 1.E-3 mol/m3 in
-    the first run of a session and with none in the runs after it.
+    the first run that calls it in a session and with none in the runs after it
+    (`setup_was_called`).
 
     `setup` and `steady_state` compute with the faster version of the solver (see the module
     docstring); with `literal` set they compute with the literal translation, which gives the
@@ -183,6 +184,10 @@ class ArahModel:
         # prepares for the day (see `_prepare`)
         self._plans: dict[bytes, _Plan] = {}
         self._day: _Day | None = None
+
+    def setup_was_called(self) -> None:
+        """Note that ``Setup`` ran in the session: the buffer of its next profile is zero."""
+        self.ya0[BB] = 0.0
 
     # ----------------------------------------------------------------------------------------
     # Phase conversions
@@ -2120,6 +2125,8 @@ class Methane:
 
     def inherit(self, previous: "Methane") -> None:
         """Take what the routine keeps (``SAVE``) from the run before of the session."""
+        if previous.pending or previous.model.ya0[BB] == 0.0:
+            self.model.setup_was_called()
         if self.iswnit == "N":
             if previous.iswnit == "N":
                 self.stale = dict(previous.stale)
@@ -2133,6 +2140,8 @@ class Methane:
         day before and the transmissivity of the roots go on from the run before.
         """
         self.model.firsttime = True
+        if self.pending:  # DSSAT-CSM solved the days that ended the season before
+            self.model.setup_was_called()
         self.pending = []
         if self.iswnit == "N":
             for name in [

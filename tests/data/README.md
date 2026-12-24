@@ -4924,6 +4924,7 @@ shows each of them: an experiment of DSSAT with one or two options changed.
 | `maize_short_dates` | `UFGA8201` 3 (CERES-Maize) | the year 2000 in Florida (`UAFD0001.WTH`), with irrigation and residue dates of three figures | cropsimpy refused the experiment |
 | `soybean_other_photosynthesis` | `UFGA7801` 1 (CROPGRO) | `PHOTO` V | the mean effect of the leaf nitrogen in `OVERVIEW.OUT` (1.00 and not 0.00) |
 | `soybean_other_after_leaf` | `UFGA7801` 1, 2 (CROPGRO) | `PHOTO` L in 1 and V in 2 | the whole second crop: 5 kg/ha in place of 219 |
+| `wheat_methane_second_run` | `KSAS8101` 2, 3 (CSCER) | a flooded field; `NITRO` N in 2 | the methane of treatment 3: 35.9 kg/ha of carbon in place of 35.6 |
 
 Each folder has the FileX, the soil profile in a `SOIL.SOL`, the FileA and the FileT when they are
 not those of `inputs/`, `Summary.OUT` and, in `reports.zip`, the reports compared. All the runs

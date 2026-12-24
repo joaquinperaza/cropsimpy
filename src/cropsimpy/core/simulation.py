@@ -955,11 +955,14 @@ class Land:
                 # SoilOrg runs without a water balance too: its switch of the water balance
                 # is never set (ISWWAT is a local variable that its RUNINIT leaves blank).
                 self.soilorg = SoilOrg(self.soilprop, crop_code, initial, iswnit, iswpho)
-            # Methane, which SoilOrg calls. A run after the first of a DSSAT-CSM session
-            # starts its steady-state model without the buffer of the first (see ArahModel).
-            self.methane = Methane(self.soilprop, iswnit, first_run=control.run == 1)
-            if previous is not None and getattr(previous, "methane", None) is not None:
-                self.methane.inherit(previous.methane)
+            # Methane, which SoilOrg calls. A run after the first that solved its steady-state
+            # model in a DSSAT-CSM session starts it without a buffer (see ArahModel).
+            before = getattr(previous, "methane", None)
+            self.methane = Methane(
+                self.soilprop, iswnit, first_run=before is not None or control.run == 1
+            )
+            if before is not None:
+                self.methane.inherit(before)
             self.soilni = (
                 SoilNi(self.soilprop, initial, iswwat, self.iswitch["nswit"] or 0, self.yrsim)
                 if iswnit == "Y"

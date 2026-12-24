@@ -77,6 +77,11 @@ A method of photosynthesis that CROPGRO does not have
     Neither ``PHOTO`` nor ``ETPHOT`` gives the gross photosynthesis of the day: it is that of
     the last day of the run before in the process, and zero in the first run, whose crop lives
     on its seed.
+
+Methane after a run without it
+    The first call of ``Setup`` changes a constant of the methane model: the first run that
+    calls it starts with some buffer in the soil, and the runs after it with none. A run without
+    the nitrogen balance, or a fallow, does not call it.
 """
 
 import re
@@ -125,6 +130,7 @@ EXPERIMENTS = {
     "maize_short_dates": ("UFID0001.MZX", "UFGA8201", "MZCER048", 5_000),
     "soybean_other_photosynthesis": ("UFPW7801.SBX", "UFGA7801", "CRGRO048", 6_000),
     "soybean_other_after_leaf": ("UFPV7801.SBX", "UFGA7801", "CRGRO048", 12_000),
+    "wheat_methane_second_run": ("KSME8101.WHX", "KSAS8101", "CSCER048", 25_000),
 }
 # The models that write what was measured with the decimals of FileA
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")
