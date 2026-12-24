@@ -72,6 +72,17 @@ def test_last_day_takes_precedence_over_the_scheduled_date(method, mode):
         assert not log.messages
 
 
+def test_the_window_is_compared_with_the_start_date_of_the_controls():
+    """IPSIM looks at SDATE, before IPEXP takes the planting date for the start (START = P)."""
+    planting = AutomaticPlanting(pfrst=from_yrdoy(1985246), plast=from_yrdoy(1985254))
+    # The run starts on day 250, and SDATE is before the window
+    assert AutPlt(planting, "A", "RI", -99, 1985250, sdate=1985200).pwdinf == 1985246
+    assert AutPlt(planting, "A", "RI", -99, 1985250, sdate=-99).pwdinf == 1985246
+    for dates in ({"sdate": 1985250}, {}):
+        with pytest.raises(ValueError, match="planting window starts before the simulation"):
+            AutPlt(planting, "A", "RI", -99, 1985250, **dates)
+
+
 def test_no_flood_even_without_the_water_balance():
     p = window()
     assert day(p, p.pwdinf, iswwat="N") == 9999999

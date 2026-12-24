@@ -1,4 +1,4 @@
-"""The year of a date of five digits of the automatic management, and the seasons it leads to.
+"""The year of the dates of five digits of an experiment, and the seasons it leads to.
 
 ``Y4K_DOY`` (``Utilities/DATES.for``) gives its four-digit year to a date that an experiment
 file writes with two. When the weather file of the first year has dates of seven digits, the
@@ -45,6 +45,13 @@ seasons that the examples do not have:
 
 The fifth treatment of ``LQBR1905`` starts after its window (``stopped``): DSSAT-CSM stops
 there with an error, and cropsimpy raises.
+
+Every other date of the experiment goes through ``Y4K_DOY`` too, and DSSAT-CSM reads its five
+digits: with the weather of 2051 the date 51125 is one of 2051. The runs of
+``uncommon_options/*_weather_of_20*`` have such files, and
+``uncommon_options/sunflower_operations_before_the_weather`` has a fertilizer and an irrigation
+of two years before the weather file, which are operations of 2113 that never happen. A date of
+the year before the file is in none of the hundred years, and stops DSSAT-CSM.
 """
 
 import zipfile
@@ -119,6 +126,7 @@ def test_a_date_out_of_the_hundred_years_of_the_weather_file_is_an_error():
 def test_a_date_of_an_experiment_takes_the_century_of_the_weather_file():
     assert weather_century(1982050, 1996001) == 2082050
     assert weather_century(2003057, 1996001) == 2003057
+    assert weather_century(1951125, 2051001) == 2051125  # What FileX has is 51125
     assert weather_century(1982050, -99) == 1982050  # A weather file with dates of five digits
     assert weather_century(-99, 1996001) == -99
 
@@ -395,3 +403,25 @@ def test_a_window_out_of_the_hundred_years_stops_cropsim_as_dssat(cropsim):
     kw = wheat_arguments(folder / "late" / "KSAS8101.WHX", 1, STATION, "SOIL.SOL", "WHCRP048")
     with pytest.raises(ValueError, match="80279 is not in the hundred years.*Y4K_DOY"):
         Session("A", outputs=["Summary.OUT"]).run(**(kw | {"weather": weather}), model="CSCRP048")
+
+
+@pytest.mark.parametrize(
+    "line,other,date",
+    [
+        (" 1 15167 FE001 AP002", " 1 14167 FE001 AP002", "14167"),  # The fertilizer
+        ("    SU 15125 ", "    SU 14300 ", "14300"),  # The initial conditions
+    ],
+)
+def test_an_operation_of_the_year_before_the_weather_file_stops_the_run(
+    tmp_path, line, other, date
+):
+    # DSSAT-CSM, with TRKO1501.WTH from 2015: "Input date is greather than 99 years after start
+    # simulation date.", error key Y4KDOY, at the line of FileX that has the date
+    text = (CASES / "harvest_su" / "TRKO1501" / "TRKO1501.SUX").read_text("latin-1")
+    assert text.count(line) == 1
+    (tmp_path / "TRKO1501.SUX").write_text(text.replace(line, other), "latin-1")
+    run = Inputs(INPUTS / "crgro", INPUTS, "SU")
+    run.session = Session("A", outputs=["Summary.OUT"])
+    run.options = {}
+    with pytest.raises(ValueError, match=f"{date} is not in the hundred years.*Y4K_DOY"):
+        run.run(Experiment.from_filex(tmp_path / "TRKO1501.SUX"), 1)

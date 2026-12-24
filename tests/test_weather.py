@@ -227,6 +227,21 @@ def test_json_round_trip(tmp_path):
     }
 
 
+def test_a_file_that_ends_with_the_day_366_of_a_year_of_365(tmp_path):
+    """UAFD0901.WTH and TXCH2101.WTH of DSSAT: the next day comes from another file.
+
+    ``IPWTH`` compares the numbers of the dates, and 1983001 is after 1982366. cropsimpy took
+    that record as the one of the first of January, and the season went on with it.
+    """
+    lines = (INPUTS / "UFGA8201.WTH").read_text("latin-1").splitlines()
+    last = next(line for line in reversed(lines) if line.startswith("82365"))
+    text = "\n".join([*lines[: lines.index(last) + 1], "82366" + last[5:]])
+    (tmp_path / "UFGA8201.WTH").write_text(text + "\n", "latin-1")
+    weather = Weather.from_wth(tmp_path / "UFGA8201.WTH")
+    assert weather.last_date == date(1982, 12, 31)
+    assert len(weather.days) == 365
+
+
 def test_the_end_of_each_file_is_kept():
     # DSSAT-CSM starts a season with the records of one file: the series keeps where each
     # file ended, in the order they were read.

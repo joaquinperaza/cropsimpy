@@ -225,13 +225,28 @@ A weather file of more than 10000 days
     goes on counting its lines: a warning names a line that the file does not have. When a run
     has read the file to its end, the next one may find no record in memory, and DSSAT-CSM
     stops at the index 0 of an array.
+
+The methane of CENTURY without the water balance
+    CENTURY does not call the methane model then, and nothing sends the methane of the season to
+    ``OPSUM``. ``SUMRY = D`` does not start its values: ``Summary.OUT`` has that of the run
+    before. (``SoilOrg`` asks the same of a variable that it never sets, and does call it.)
+
+A temperature of minus zero
+    ``OPSPAM`` adds the temperatures of the days to a sum that starts at zero, and ``ET.OUT`` has
+    0.00 where ``Weather.OUT`` has -0.0.
+
+Pests that eat more leaves than there are
+    Nothing in CROPGRO limits the damages of a FileT to the leaves of the plants. With a leaf
+    area negative enough an exponential of ``CANOPY`` overflows, and DSSAT-CSM stops.
 """
 
 import gzip
 import re
+import struct
 import tempfile
 from functools import cache
 from pathlib import Path
+from types import SimpleNamespace
 from zipfile import ZipFile
 
 import pytest
@@ -240,16 +255,19 @@ from reference.supplemental_reports import message_fields
 from reference.validate_soybean import DAILY, SEASONAL, read_reference
 from test_beyond_the_experiments import decimals, decoded, lines, same
 
+from cropsimpy.core import precision
 from cropsimpy.core.control import Control
 from cropsimpy.core.fortran import list_fmt, single
 from cropsimpy.core.messages import MessageLog, collect
 from cropsimpy.core.session import Session
+from cropsimpy.crops.cscrp.physics import evapo
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
 from cropsimpy.io.observed import read_observed, read_observed_text
 from cropsimpy.io.out import read_balance_report, read_messages, read_mgmtevent
 from cropsimpy.management import Experiment
 from cropsimpy.soil import Soil
 from cropsimpy.soil.texture import textureclass
+from cropsimpy.spam._et_real import tratio
 from cropsimpy.weather import Weather
 from cropsimpy.weather.ipwth import daily_weather_check
 
@@ -318,6 +336,29 @@ EXPERIMENTS = {
     "lentil_weather_of_three_years_begins_late": ("KIWX1801.LTX", "MONT1903", "CRGRO048", 150),
     "soybean_weather_begins_late": ("KAWX1701.SBX", "PARA1801", "CRGRO048", 1_000),
     "wheat_long_weather_file": ("SWLR9301.WHX", "KSAS8101", "CSCER048", 14_000),
+    "maize_carbon_of_some_layers": ("GHSA0401.MZX", "GHWA0401", "MZCER048", 5_000),
+    "sunflower_water_table": ("KHWT1501.SUX", "KHWT1501", "CRGRO048", 5_000),
+    "soybean_every_report": ("UFVA7801.SBX", "UFGA7801", "CRGRO048", 5_000),
+    "cropsim_monteith": ("KSMY8101.WHX", "KSAS8101", "CSCRP048", 5_000),
+    "soybean_drains": ("UFFT7801.SBX", "UFGA7801", "CRGRO048", 5_000),
+    "rice_without_balances": ("DTWN8502.RIX", "DTSP8502", "RICER048", 1_000),
+    "wheat_harvest_by_days": ("RODH7401.WHX", "RORO7401", "CSCER048", 5_000),
+    "cropsim_harvest_by_days": ("RODL7401.WHX", "RORO7401", "CSCRP048", 5_000),
+    "nwheat_irrigation_by_evapotranspiration": ("KSEV8101.WHX", "KSAS8101", "WHAPS048", 5_000),
+    "maize_irrigation_by_evapotranspiration": ("UFET8201.MZX", "UFGA8201", "MZCER048", 5_000),
+    "rice_record_with_an_error": ("IDDT6601.RIX", "DTSP8502", "RICER048", 1_000),
+    "rice_flood_dates_of_the_run_before": ("IRFD8001.RIX", "IRPI8001", "RICER048", 1_000),
+    "rice_puddled_again": ("IRPD8501.RIX", "IRPL8501", "RICER048", 1_000),
+    "maize_century_after_ceres": ("UFSE8201.MZX", "UFGA8201", "MZCER048", 5_000),
+    "wheat_weather_of_2051": ("KSFT5101.WHX", "KSAS8101", "CSCER048", 10_000),
+    "cropsim_weather_of_2051": ("KSFT5101.WHX", "KSAS8101", "CSCRP048", 10_000),
+    "nwheat_weather_of_2051": ("KSFT5101.WHX", "KSAS8101", "WHAPS048", 10_000),
+    "maize_weather_of_2052": ("UFFT5201.MZX", "UFGA8201", "MZCER048", 5_000),
+    "rice_weather_of_2055": ("DTFT5501.RIX", "DTSP8502", "RICER048", 2_000),
+    "sunflower_weather_of_2051": ("TRKO5101.SUX", "TRKO1501", "CRGRO048", 10_000),
+    "sunflower_operations_before_the_weather": ("TRKE1501.SUX", "TRKO1501", "CRGRO048", 10_000),
+    "maize_methane_of_the_run_before": ("UFNM8201.MZX", "UFGA8201", "MZCER048", 5_000),
+    "maize_zero_degrees": ("UFMO8201.MZX", "UFGA8201", "MZCER048", 5_000),
 }
 # The models that write what was measured with the decimals of FileA
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")
@@ -340,7 +381,10 @@ def inputs(case: str, treatment: int, filex: str, measured: str, model: str) -> 
     experiment = Experiment.from_filex(folder / filex)
     level = experiment.treatment(treatment)
     cultivars, ecotypes, species = genotype_files(model, crop)
-    cultivar = Cultivar.from_cul(cultivars, experiment.cultivar(level.cu).ingeno)
+    # A fallow has no cultivar: it takes the genotype of the first one, which it does not use
+    entry = experiment.cultivar(level.cu)
+    code = entry.ingeno if entry.cr != "FA" else experiment.cultivar(1).ingeno
+    cultivar = Cultivar.from_cul(cultivars, code)
     # The weather of the station of the field, of the years of the simulation and of the next
     station = experiment.field(level.fl).wsta
     general = experiment.simulation_control(level.sm).general
@@ -374,9 +418,11 @@ def inputs(case: str, treatment: int, filex: str, measured: str, model: str) -> 
         if file_t is not None:
             kw["observed_daily"] = read_observed_text(file_t)
     elif model in TEXT_OBSERVED:
-        kw["observed"] = read_observed_text(file_a)
+        if file_a is not None:
+            kw["observed"] = read_observed_text(file_a)
     else:
-        kw["observed"] = read_observed(file_a)
+        if file_a is not None:
+            kw["observed"] = read_observed(file_a)
         if file_t is not None:
             kw["observed_daily"] = read_observed(file_t)
     return kw
@@ -596,6 +642,133 @@ def test_the_phosphorus_balances_are_written_as_dssat_writes_them(case, tmp_path
                     assert row[code] == int(text), (name, expected["DOY"], code)
         season = [line.rstrip() for line in mine["season"].splitlines()]
         assert [line for line in report.season if line.strip() and line not in season] == [], name
+
+
+def written_rows(text: str) -> list[list[dict[str, str]]]:
+    """The lines of the table of each run, by heading: the headings are the same in every run."""
+    runs: list[list[dict[str, str]]] = []
+    codes: list[str] = []
+    for line in text.splitlines():
+        if line.startswith("*RUN"):
+            runs.append([])
+        elif line.startswith("@"):
+            codes = line[1:].split()
+        elif re.match(r" [12]\d{3} \d{3} ", line):
+            runs[-1].append(dict(zip(codes, line.split(), strict=True)))
+    return runs
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "rice_record_with_an_error",
+        "rice_flood_dates_of_the_run_before",
+        "rice_puddled_again",
+    ],
+)
+def test_the_flood_water_of_every_day_is_the_one_of_dssat(case):
+    runs, _, texts, *_ = experiment(case)
+    tables = written_rows(texts["FloodW.OUT"])
+    assert len(tables) == len(runs) and min(len(table) for table in tables) > 80
+    for table, run in zip(tables, runs):
+        assert len(table) == len(run.flood)
+        for line, row in zip(table, run.flood):
+            for code, text in line.items():
+                assert same(text, row[code], code), (line["YEAR"], line["DOY"], code, row[code])
+
+
+@pytest.mark.parametrize("case", ["sunflower_water_table", "rice_record_with_an_error"])
+def test_the_daily_water_balance_is_written_as_dssat_writes_it(case, tmp_path):
+    """Every field, with the sign of a zero, and every line of the closing reports."""
+    runs, _, texts, *_ = experiment(case)
+    (tmp_path / "SoilWatBal.OUT").write_text(texts["SoilWatBal.OUT"], encoding="utf-8")
+    reports = read_balance_report(tmp_path / "SoilWatBal.OUT")
+    for report, run in zip(reports, runs, strict=True):
+        mine = run.soil_water_balance
+        assert len(mine["daily"]) == len(report.rows) > 80
+        for expected, row in zip(report.rows, mine["daily"]):
+            for code, text in expected.items():
+                digits = len(text.partition(".")[2])
+                value = f"{row[code]:.{digits}f}" if digits else f"{row[code]:0{len(text)}d}"
+                assert value == text, (expected["YEAR"], expected["DOY"], code)
+        season = [line.rstrip() for line in mine["season"].splitlines()]
+        assert [line for line in report.season if line.strip() and line not in season] == []
+
+
+def test_a_second_puddling_changes_nothing():
+    """The day of the puddling that FLOOD_IRRIG looks for is a variable that nothing sets."""
+    (run,) = experiment("rice_puddled_again")[0]
+    rice = Experiment.from_filex(CASES / "rice_puddled_again" / "IRPD8501.RIX")
+    puddled = [event.idate for event in rice.irrigation(2).events if event.irop == "IR010"]
+    assert [day.timetuple().tm_yday for day in puddled] == [74, 75]
+    # Nor does it change the soil: the water that drains on the days after is that of the first
+    assert len(run.flood) > 90
+
+
+def test_a_layer_without_roots_stops_nwheat():
+    # DSSAT-CSM: "Floating-point exception - erroneous arithmetic operation", in nwheats_cwpot
+    kw = inputs("nwheat_layer_without_roots", 1, "SWNR7501.WHX", "SWSW7501", "WHAPS048")
+    with pytest.raises(FloatingPointError, match="nwheats_cwpot: the root length density"):
+        Session("A").run(**kw)
+
+
+def test_drains_that_do_not_fit_in_the_temporary_file_stop_the_run():
+    # DSSAT-CSM: "Error in tile drainage data", at the asterisks of the file
+    kw = inputs("soybean_drains_too_far", 2, "UFFS7801.SBX", "UFGA7801", "CRGRO048")
+    with pytest.raises(ValueError, match="tile drains: FLDS = .* does not fit in its field"):
+        Session("A").run(**kw)
+
+
+def test_a_temperature_of_minus_zero_has_no_sign_in_et_out():
+    # OPSPAM adds the temperatures of the day to a sum that starts at zero. OpWeath writes them.
+    runs, reference, *_ = experiment("maize_zero_degrees")
+    minus = {"ET": set(), "Weather": set()}
+    for number, run in enumerate(runs, 1):
+        for report, codes in (("ET", ("TMAXA", "TMINA")), ("Weather", ("TMXD", "TMND"))):
+            for line, row in zip(reference[number][report], getattr(run, DAILY[report])):
+                for code in codes:
+                    places = len(line[code].partition(".")[2])
+                    assert f"{float(row[code]):.{places}f}" == line[code], (report, line["DOY"])
+                    if line[code].startswith("-0.0") and float(line[code]) == 0.0:
+                        minus[report].add((line["DOY"], code))
+    assert not minus["ET"]
+    assert len(minus["Weather"]) == 2
+
+
+def test_pests_that_eat_more_leaves_than_there_are_stop_cropgro():
+    # DSSAT-CSM: "Floating-point exception - erroneous arithmetic operation", in CANOPY: the
+    # damages of the FileT leave a negative leaf area, and the exponential overflows
+    kw = inputs("peanut_eaten_by_the_pests", 6, "KBPL0301.PNX", "KBPL0301", "CRGRO048")
+    with pytest.raises(FloatingPointError, match="CANOPY"):
+        Session("A").run(**kw)
+
+
+def test_the_evapotranspiration_that_cropsim_reports_is_the_one_of_dssat():
+    """``EVAPO`` of CROPSIM, compiled, for the weather of 250 days: every bit of its results."""
+
+    def number(text: str) -> float:
+        return struct.unpack(">f", bytes.fromhex(text))[0]
+
+    names = ["srad", "clouds", "tmax", "tmin", "tdew", "windsp", "albedo", "ratm", "rcrop", "eo"]
+    table = gzip.decompress((CASES / "cropsim_evapo.txt.gz").read_bytes()).decode().splitlines()
+    assert len(table) == 250
+    token = precision._use_real.set(True)
+    try:
+        for line in table:
+            values = [number(text) for text in line.split()]
+            day = SimpleNamespace(**dict(zip(names, values)))
+            monteith = evapo(day, day.rcrop, "M")
+            budget = evapo(day, day.rcrop, "C")
+            assert [*monteith, *budget[-2:]] == values[len(names) :], line
+    finally:
+        precision._use_real.reset(token)
+
+
+def test_a_wind_of_almost_nothing_stops_the_evapotranspiration():
+    # DSSAT-CSM: "Floating-point exception - erroneous arithmetic operation", in TRATIO
+    assert 0.9 < tratio("WH", 380.0, 20.0, 100.0, 3.0) < 1.0
+    with pytest.raises(FloatingPointError, match="TRATIO: no aerodynamic resistance"):
+        tratio("WH", 380.0, 20.0, 1e-40, 3.0)
 
 
 def test_an_irrigation_before_the_simulation_stops_a_run_without_the_water_balance():
