@@ -472,6 +472,14 @@ def read_soil(
                 for layer in range(nlayr):
                     if values[layer] > -1.0e-6:
                         target[layer] = values[layer]
+            elif name == "sasc":
+                # The soil file has no stable organic C. As with the electron acceptors, a
+                # first layer without it leaves the array of IPSLAN on the layers of the
+                # analysis, and the temporary file takes its values layer by layer.
+                values = (given + [MISSING] * nlayr)[:nlayr]
+                sasc = one_based(
+                    [field("SASC", v, 6, 3) if v > 0 else -99.0 for v in values], -99.0
+                )
     for name, width, decimals in (("extp", 6, 2), ("totp", 5, 1), ("orgp", 5, 1),
                                   ("totbas", 5, 1), ("exk", 6, 2), ("exna", 6, 1),
                                   ("exca", 6, 1)):  # fmt: skip
