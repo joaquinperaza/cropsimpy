@@ -39,7 +39,7 @@ seasonal and sequence runs are not translated.
 from collections.abc import Sequence
 
 from cropsimpy.core.control import Control
-from cropsimpy.core.dates import add_years, expand_year, timdif, to_yrdoy
+from cropsimpy.core.dates import add_years, timdif, to_yrdoy, weather_century
 from cropsimpy.core.fortran import as_written
 from cropsimpy.core.messages import warning
 from cropsimpy.core.precision import rounded as r32
@@ -95,6 +95,7 @@ class Irrig:
         automatic: Sequence[AutomaticIrrigation] = (),
         dlayr: Sequence[float] = (),
         before: "Irrig | None" = None,
+        first_weather_date: int = -99,
     ) -> None:
         """Read the irrigations of the experiment (the ``SEASINIT`` phase).
 
@@ -104,6 +105,8 @@ class Irrig:
         the first one and those of the later growth stages, and ``dlayr`` the thickness of the
         soil layers. ``before`` is the irrigation of the season before, or of the run before in
         the session, which left the dates of the operations of its flooded field.
+        ``first_weather_date`` gives the century of the dates
+        (`cropsimpy.core.dates.weather_century`).
         """
         self.iirri = iirri
         self.iswwat = iswwat
@@ -145,7 +148,7 @@ class Irrig:
         self.airrcod = 0  # Method of the automatic irrigations, number of its code
         self.irinc = 1  # Line of the automatic management in use
 
-        records = _read_events(level, iirri, yrsim)
+        records = _read_events(level, iirri, yrsim, first_weather_date)
         if iswwat != "Y":
             return
 
@@ -595,12 +598,15 @@ def _dap(yrplt: int, yrdoy: int) -> int:
     return max(0, timdif(yrplt, yrdoy))
 
 
-def _read_events(level: Irrigation | None, iirri: str, yrsim: int) -> list[list]:
+def _read_events(
+    level: Irrigation | None, iirri: str, yrsim: int, first_weather_date: int = -99
+) -> list[list]:
     """Return the date, the operation and the amount of every event of the level (``IPIRR``).
 
     The input module reads and checks them whether the water balance is simulated or not: a
     wrong code or date, or a reported irrigation before the start of the simulation, stops
-    DSSAT-CSM with ``WATER = N`` too.
+    DSSAT-CSM with ``WATER = N`` too. ``first_weather_date`` gives the century of the dates
+    (`cropsimpy.core.dates.weather_century`).
     """
     records: list[list] = []
     for event in level.events if level is not None else []:
@@ -617,12 +623,12 @@ def _read_events(level: Irrigation | None, iirri: str, yrsim: int) -> list[list]
                 raise ValueError("an irrigation has no day")
             idlapl = event.iday if event.iday is not None else to_yrdoy(event.idate) % 100000
         elif event.idate is not None:
-            idlapl = to_yrdoy(event.idate)
+            idlapl = weather_century(to_yrdoy(event.idate), first_weather_date)
         elif event.iday is not None:
             # Even a short IDATE denotes a date: 21 is the day 21 of 2000 (Y4K_DOY)
             if iirri == "R" and event.iday % 1000 > 366:
                 raise ValueError(f"invalid irrigation date (IDATE = {event.iday})")
-            idlapl = expand_year(event.iday)
+            idlapl = weather_century(event.iday, first_weather_date)
         elif event.irval == 0.0 and irrcod <= 6:
             continue
         else:

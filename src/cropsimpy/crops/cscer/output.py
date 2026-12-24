@@ -61,7 +61,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
-from cropsimpy.core.dates import expand_year, to_yrdoy
+from cropsimpy.core.dates import to_yrdoy, y4k_doy
 from cropsimpy.core.fortran import f_fmt, fit, i_fmt, nint, single, tab
 from cropsimpy.core.messages import info
 from cropsimpy.crops.cscer.state import State
@@ -413,11 +413,12 @@ def reada_y4k(
     return x, True
 
 
-def reada_dates(xdat: float | None, yrsim: int) -> int:
+def reada_dates(xdat: float | None, yrsim: int, first_weather_date: int = -99) -> int:
     """Return a measured date as ``READA_Dates`` turns it into ``YYYYDDD`` (-99 if missing).
 
     A day of the year alone is taken in the year of the start of the simulation, or in the next
-    one if it is not after the start day; a year of two digits is expanded (``Y4K_DOY``).
+    one if it is not after the start day; a year of two digits has the century of the weather
+    file (`cropsimpy.core.dates.y4k_doy`).
     """
     rdat = -99.0 if xdat is None else xdat
     isim = yrsim - _ftrunc(yrsim, 1000) * 1000
@@ -429,7 +430,7 @@ def reada_dates(xdat: float | None, yrsim: int) -> int:
         else:
             idat = (yr + 1) * 1000 + idat
     elif idat > 0:
-        idat = expand_year(idat)
+        idat = y4k_doy(idat, first_weather_date)
     return idat
 
 
@@ -495,6 +496,7 @@ def harvest_outputs(
     ideto: str,
     observed: Sequence[Mapping[str, Any]] | None,
     observed_daily: Sequence[Mapping[str, Any]] | None,
+    first_weather_date: int = -99,
     memory: CerOutputMemory,
     wants: Callable[[str], bool],
 ) -> CerHarvest:
@@ -708,9 +710,9 @@ def harvest_outputs(
         yearsim = s.yearsim
         measured_date = iplti == "R" and isens == 0
 
-        iflr = reada_dates(x[1], yearsim)
+        iflr = reada_dates(x[1], yearsim, first_weather_date)
         adapm = cstimdif(s.yearplt, iflr) if iflr > 0 and measured_date else -99
-        imat = reada_dates(x[2], yearsim)
+        imat = reada_dates(x[2], yearsim, first_weather_date)
         mdatm = cstimdif(s.yearplt, imat) if imat > 0 and measured_date else -99
         gwamm = _xval(x, 3)
         hnumamm = _xval(x, 4)
@@ -726,7 +728,7 @@ def harvest_outputs(
         if x[14] is not None and adapm <= 0.0:
             cnamm = _xval(x, 14)  # The canopy N at anthesis, as that at maturity
         lnumsmm = _xval(x, 15)
-        iedt = reada_dates(x[16], yearsim)
+        iedt = reada_dates(x[16], yearsim, first_weather_date)
         edatm = cstimdif(s.yearplt, iedt) if iedt > 0 and measured_date else -99
         hwahm = _xval(x, 17)
         if x[18] is not None and gwumm <= 0.0:
@@ -740,12 +742,12 @@ def harvest_outputs(
         vnpcmm = _xval(x, 25)
         vnpcmm = _xval(x, 26)
         lnumsmm = _xval(x, 27)
-        iddat = reada_dates(x[28], yearsim)
+        iddat = reada_dates(x[28], yearsim, first_weather_date)
         drdatm = cstimdif(s.yearplt, iddat) if iddat > 0 and measured_date else -99
-        itdat = reada_dates(x[29], yearsim)
+        itdat = reada_dates(x[29], yearsim, first_weather_date)
         tsdatm = cstimdif(s.yearplt, itdat) if itdat > 0 and measured_date else -99
         # A1DAT, LLDAT, SPDAT and JDAT are read into variables that no output uses.
-        igs059 = reada_dates(x[34], yearsim)
+        igs059 = reada_dates(x[34], yearsim, first_weather_date)
         if igs059 > 0 and measured_date and adapm <= 0.0:
             adatm = cstimdif(s.yearplt, igs059 + 2)  # 2 days after GS59
         else:

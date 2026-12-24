@@ -44,6 +44,7 @@ class Inputs:
     multi: int = 1  # Season of a seasonal run, from 1 (MULTI)
     rnmode: str = "B"  # Run mode (RNMODE)
     yrdif: int = 0  # Years between the experiment and a run of a sequence (YRDIF)
+    first_weather_date: int = -99  # First date of the weather file (FirstWeatherDate)
     experiment_dir: Path | None = None  # Run directory for local pest coefficients (IPEXP)
     model: str = "MZCER"  # Crop model of the run, which names its pest coefficient file
     # What SenLig_Ceres keeps between the runs of a session

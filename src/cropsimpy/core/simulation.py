@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from cropsimpy.core.control import Control
-from cropsimpy.core.dates import from_yrdoy, incyd, to_yrdoy, yr_doy
+from cropsimpy.core.dates import from_yrdoy, incyd, to_yrdoy, weather_century, yr_doy
 from cropsimpy.core.fortran import NL, nint, single
 from cropsimpy.core.messages import (
     HeldMessages,
@@ -423,6 +423,8 @@ def simulate(
     result = SimulationResult(run=run, trtnum=treatment)
     control = Control(run=run, trtnum=treatment)
     switches = _switches(experiment, treatment, control.rnmode)
+    entry = treatment_entry(experiment, treatment)
+    control.yrsim = weather_start(experiment, entry, weather, climate)[0]
     with collect(MessageLog(control, result.messages, switches.idetl)):
         start_run(control, experiment, treatment, 0, result, switches, expno=1)
         land = Land(
@@ -557,7 +559,33 @@ def treatment_entry(experiment: Experiment, treatment: int, rotation: int = 0) -
     raise KeyError((treatment, rotation))
 
 
-def simulation_start(experiment: Experiment, entry: Treatment) -> int:
+def weather_start(
+    experiment: Experiment, entry: Treatment, weather: Weather | None, climate: Climate | None
+) -> tuple[int, int]:
+    """Return the start of the simulation and the first date of its weather file.
+
+    The date is that of `cropsimpy.weather.weathr.first_weather_date`, which decides the
+    century of every date of the experiment (``Y4K_DOY``), also that of the start: with the
+    weather of 2050 a simulation that starts on the day 50100 starts in 2050, not in 1950.
+    """
+    start = simulation_start(experiment, entry)
+    sources = weather.sources if weather is not None else ()
+    if not any(source is not None and source.y4k for source in sources):
+        return start, -99
+    methods = experiment.simulation_control(entry.sm).methods
+    field = experiment.field(entry.fl)
+    first = -99
+    for _ in range(2):  # The file is that of the year of the start, once its century is known
+        first = first_weather_date(
+            weather, climate, methods.wther, from_yrdoy(start), field.wsta if field else None
+        )
+        start = simulation_start(experiment, entry, first)
+    return start, first
+
+
+def simulation_start(
+    experiment: Experiment, entry: Treatment, first_weather_date: int = -99
+) -> int:
     """Return the start of the simulation of a treatment, ``YRDOY``, as the input module sets it.
 
     The option ``START`` of the simulation controls (``IPEXP``, ``INPUT_SUB``): ``S`` starts
@@ -565,13 +593,19 @@ def simulation_start(experiment: Experiment, entry: Treatment) -> int:
     ``E`` on the emergence date (which is then the planting date too) and ``I`` on the date of
     the initial conditions if it is before ``SDATE``. A fallow "planted" on its first day starts
     the day before: ``YRSIM - 1``, which DSSAT-CSM computes as an integer.
+    ``first_weather_date`` is the first date of the weather file, from which ``Y4K_DOY`` takes
+    the century of the dates (see `weather_start`).
     """
+
+    def yrdoy(day: date | None) -> int:
+        return -99 if day is None else weather_century(to_yrdoy(day), first_weather_date)
+
     controls = experiment.simulation_control(entry.sm)
     general = controls.general
-    yrsim = to_yrdoy(general.sdate) if general.sdate is not None else -99
+    yrsim = yrdoy(general.sdate)
     planting = experiment.planting(entry.mp)
-    yrplt = to_yrdoy(planting.pdate) if planting is not None and planting.pdate else -99
-    iemrg = to_yrdoy(planting.edate) if planting is not None and planting.edate else -99
+    yrplt = yrdoy(planting.pdate) if planting is not None else -99
+    iemrg = yrdoy(planting.edate) if planting is not None else -99
     isimi = (general.start or " ").upper()
     if isimi == "S":
         if yrsim < 0:
@@ -586,7 +620,7 @@ def simulation_start(experiment: Experiment, entry: Treatment) -> int:
         yrsim = yrsim - 1
     if isimi == "I":
         initial = experiment.initial_condition(entry.ic)
-        yric = to_yrdoy(initial.icdat) if initial is not None and initial.icdat else -99
+        yric = yrdoy(initial.icdat) if initial is not None else -99
         if yrsim > yric > 0:
             yrsim = yric
     if yrsim <= 0:
@@ -860,7 +894,15 @@ class Land:
         # which it checks the dates of the operations; and the start of the run, which is the
         # same but in the seasons of a seasonal run and in the runs of a sequence after the
         # first, where the driver of the runs sets it (CSM).
-        self.yrsim_input = simulation_start(experiment, trt)
+        # The first date of the weather file gives the century of the dates (Y4K_DOY).
+        self.yrsim_input, self.first_weather_date = weather_start(experiment, trt, weather, climate)
+        if not carry:
+            # IPSLIN and IPSLAN give it to the dates of the measurements of the soil too: one
+            # of the year before the weather file has none, and DSSAT-CSM stops.
+            analysis = experiment.soil_analysis(trt.sa)
+            for measured in (initial and initial.icdat, analysis and analysis.sadat):
+                if measured:
+                    weather_century(to_yrdoy(measured), self.first_weather_date)
         if control.yrsim <= 0:
             control.yrsim = self.yrsim_input
         self.yrsim = control.yrsim
@@ -877,11 +919,6 @@ class Land:
                 previous.input_filew if previous is not None else None,
                 field.wsta if field else None,
             )  # fmt: skip
-        # The first date of that file, which Y4K_DOY takes the century of the dates from
-        self.first_weather_date = first_weather_date(
-            weather, climate, self.iswitch["mewth"], from_yrdoy(self.yrsim_input),
-            field.wsta if field else None,
-        )  # fmt: skip
         # RUNINIT is dated with the start of the run, or in a run of a sequence after the
         # first with the last day of the run before (CSM).
         sequence = previous is not None and control.rnmode == "Q" and control.run > 1
@@ -899,7 +936,7 @@ class Land:
         # WTHER: the weather read (M, G) or generated (S, W); RSEED: the seed (IPSIM: 2150 if
         # it is not positive).
         rseed1 = controls.general.rseed if (controls.general.rseed or 0) > 0 else 2150
-        wthmod = WthMod(experiment.environment(trt.me))
+        wthmod = WthMod(experiment.environment(trt.me), self.first_weather_date)
         co2val = Co2Val(self.iswitch["ico2"], co2)
         if previous is not None:
             # The weather module keeps what it has read from one run to the next (IPWTH, the
@@ -1157,7 +1194,7 @@ class Land:
         options, management = controls.options, controls.management
         crop_code = control.crop
         iswwat, iswnit, iswtil = self.iswwat, self.iswnit, self.iswtil
-        yrsim = self.yrsim_input
+        yrsim, first = self.yrsim_input, self.first_weather_date
         harvest = experiment.harvest(trt.mh)
         ihari = (management.harvs or "M").upper()
         if control.run != 1 and control.rnmode == "Q" and crop_code == "FA" and ihari != "D":
@@ -1165,7 +1202,7 @@ class Land:
             # its harvest date, the first one on or after the start of the run (IPAHAR).
             hdate = -99
             if harvest is not None and harvest.events and harvest.events[0].hdate is not None:
-                hdate = to_yrdoy(harvest.events[0].hdate)
+                hdate = weather_century(to_yrdoy(harvest.events[0].hdate), first)
             yrs = int(control.yrsim / 1000)
             yro = int(hdate / 1000)
             idate = hdate - yro * 1000
@@ -1183,7 +1220,8 @@ class Land:
             pdate = planting.pdate
             if (controls.general.start or "").upper() == "E":
                 pdate = planting.edate  # IPEXP: the crop is planted on its emergence date
-            reported = to_yrdoy(pdate) if pdate is not None else -99
+            reported = weather_century(to_yrdoy(pdate), first) if pdate is not None else -99
+        sdate = controls.general.sdate
         self.autplt = AutPlt(
             controls.planting,
             iplti,
@@ -1192,8 +1230,8 @@ class Land:
             yrsim,
             plme=planting.plme if planting else None,
             pudltime=pudltime,
-            first_weather_date=self.first_weather_date,
-            sdate=to_yrdoy(controls.general.sdate) if controls.general.sdate is not None else -99,
+            first_weather_date=first,
+            sdate=weather_century(to_yrdoy(sdate), first) if sdate is not None else -99,
         )
         self.autplt.move_dates(control)
         self.yrplt = self.autplt.yrplt
@@ -1203,8 +1241,7 @@ class Land:
         # The management module ends the season from the maturity date that the crop reports,
         # or on a date of its own (AUTHAR). CSCER also ends it itself, when it harvests.
         self.authar = AutHar(
-            harvest, controls.harvest, ihari, yrsim, controls.planting,
-            first_weather_date=self.first_weather_date,
+            harvest, controls.harvest, ihari, yrsim, controls.planting, first_weather_date=first,
         )  # fmt: skip
         self.authar.move_dates(control)
         self.authar.harvf = getattr(self, "_prior_harvf", 0)
@@ -1214,15 +1251,16 @@ class Land:
         if iswche == "Y" and trt.mc:
             # IPCHEM finds no application of a level that the experiment lacks.
             chemicals = next((c for c in experiment.chemicals if c.level == trt.mc), None)
-        self.chemical = Chemical(chemicals, iswche, yrsim, bool(experiment.chemicals))
+        self.chemical = Chemical(chemicals, iswche, yrsim, bool(experiment.chemicals), first)
         self.chemical.move_dates(control)
         # Fertilizer option (IPSIM): in capitals. Fert_Place applies the fertilizer without a
         # nitrogen balance too: only the soil modules that would take it up are off.
         fertilizer = experiment.fertilizer(trt.mf)
         iswpho, iswpot = self.iswitch["iswpho"], self.iswitch["iswpot"]
         self.fert = FertPlace(
-            fertilizer, (management.ferti or " ").upper(), yrsim, iswnit, iswpho, iswpot
-        )
+            fertilizer, (management.ferti or " ").upper(), yrsim, iswnit, iswpho, iswpot,
+            first_weather_date=first,
+        )  # fmt: skip
         self.fert.move_dates(control)
         self.fertdata = FertData()
         # Residue option (IPSIM): in capitals; a blank applies nothing, as any unknown value.
@@ -1239,13 +1277,14 @@ class Land:
             n_msg=self.residue_note,
             iswpho=iswpho,
             p_msg=self.residue_p_note,
+            first_weather_date=first,
         )
         if prior is not None:
             self.omplace.keep(prior)
         self.omplace.move_dates(control)
         self.residue_note = self.omplace.n_msg
         self.residue_p_note = self.omplace.p_msg
-        self.till = Till(experiment.tillage(trt.mt), iswtil, yrsim, control)
+        self.till = Till(experiment.tillage(trt.mt), iswtil, yrsim, control, first)
         # Irrigation option (IPSIM): in capitals.
         automatic = [controls.irrigation] if controls.irrigation is not None else []
         self.irrig = Irrig(
@@ -1256,6 +1295,7 @@ class Land:
             [*automatic, *controls.irrigation_stages],
             self.soilprop.dlayr,
             before=getattr(self, "irrig", None) or self._prior_irrig,
+            first_weather_date=first,
         )
         self.irrig.move_dates(control)
         # The flood water of a field with bunds (FloodWatType), which the irrigation, the
@@ -1334,7 +1374,7 @@ class Land:
                     "pests and diseases (DISES = Y) in a fallow: DSSAT-CSM stops when it "
                     "cannot open the FileT of the experiment (IPPROG)"
                 )
-            ipprog(path_t, pid, self.yrplt, trt.n)
+            ipprog(path_t, pid, self.yrplt, trt.n, first_weather_date=self.first_weather_date)
         mepho = (controls.methods.photo or "C").upper() if self.model == "CSCRP" else "C"
         if mepho == "L":  # IPSIM keeps the leaf-level photosynthesis for CROPGRO alone
             mepho = "C"
@@ -2473,6 +2513,7 @@ class Land:
             switches=self.switches,
             observed=self.observed,
             observed_daily=self.observed_daily,
+            first_weather_date=self.first_weather_date,
             wants=self.wants,
         )
         result.plant_sum = files.plant_sum

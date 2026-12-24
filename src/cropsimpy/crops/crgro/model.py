@@ -150,6 +150,7 @@ class Crgro:
                 multi=setup.multi,
                 rnmode=setup.rnmode,
                 yrdif=setup.yrdif,
+                first_weather_date=setup.first_weather_date,
                 stages=self.phenology.stages,
             )
             s.pest.seasinit(s)

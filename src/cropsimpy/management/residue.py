@@ -26,7 +26,7 @@ counted in the reports of the one that follows it, which never got it.
 from collections.abc import Sequence
 
 from cropsimpy.core.control import Control
-from cropsimpy.core.dates import add_years, expand_year, timdif, to_yrdoy
+from cropsimpy.core.dates import add_years, timdif, to_yrdoy, weather_century
 from cropsimpy.core.fortran import NL, as_written, single
 from cropsimpy.core.messages import warning
 from cropsimpy.management.experiment import AutomaticResidues, Residue
@@ -65,6 +65,8 @@ class OmPlace:
         n_msg: bool = False,
         iswpho: str = "N",
         p_msg: bool = False,
+        *,
+        first_weather_date: int = -99,
     ) -> None:
         """Read the residue applications of the experiment (the ``SEASINIT`` phase).
 
@@ -74,7 +76,8 @@ class OmPlace:
         nitrogen switch, decides the note on default N concentrations, and ``n_msg`` tells
         that a run before it in the session has written it: ``OM_Place`` writes it once a
         session (``N_msg``, set by a ``DATA`` statement and kept). ``iswpho`` and ``p_msg`` do
-        the same for the note on default P concentrations.
+        the same for the note on default P concentrations. ``first_weather_date`` gives the
+        century of the reported dates (`cropsimpy.core.dates.weather_century`).
         """
         self.iresi = iresi
         self.iswnit = iswnit
@@ -118,9 +121,10 @@ class OmPlace:
                     resday = to_yrdoy(application.rdate)
                 elif application.rday is not None and application.rday % 1000 <= 366:
                     # Even a short RDATE denotes a date: 21 is the day 21 of 2000 (Y4K_DOY)
-                    resday = expand_year(application.rday)
+                    resday = application.rday
                 else:
                     raise ValueError(f"residue application {number} has no date")
+                resday = weather_century(resday, first_weather_date)
                 if resday < yrsim:
                     raise ValueError(
                         f"residue application {number} is dated before the start of simulation"

@@ -39,7 +39,7 @@ from importlib import resources
 from math import exp
 
 from cropsimpy.core.control import Control
-from cropsimpy.core.dates import add_years, expand_year, incyd, timdif, to_yrdoy
+from cropsimpy.core.dates import add_years, incyd, timdif, to_yrdoy, weather_century
 from cropsimpy.core.fortran import NL, as_written, f_fmt, nint
 from cropsimpy.core.fortran import single as f
 from cropsimpy.core.messages import warning
@@ -198,6 +198,8 @@ class FertPlace:
         iswnit: str = "N",
         iswpho: str = "N",
         iswpot: str = "N",
+        *,
+        first_weather_date: int = -99,
     ) -> None:
         """Read the fertilizer applications of the experiment (the ``SEASINIT`` phase).
 
@@ -205,7 +207,8 @@ class FertPlace:
         fertilizer option of the simulation controls and ``yrsim`` the start of the simulation.
         ``iswnit``, ``iswpho`` and ``iswpot``, the switches of nitrogen, phosphorus and
         potassium, decide the warnings on a material without the element and how a missing
-        amount of P or K is read.
+        amount of P or K is read. ``first_weather_date`` gives the century of the reported
+        dates (`cropsimpy.core.dates.weather_century`).
         """
         self.iswnit = iswnit
         self.iswpho = iswpho
@@ -253,7 +256,7 @@ class FertPlace:
                 raise ValueError(f"invalid fertilizer application date (FDATE = {fday})")
             if iferi == "R":
                 # Even a short FDATE denotes a date: 1 in UCCO9301.SUX is 2000001.
-                fday = expand_year(fday)
+                fday = weather_century(fday, first_weather_date)
                 if fday < yrsim:
                     raise ValueError(
                         "a fertilizer application is dated before the simulation starts"

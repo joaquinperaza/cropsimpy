@@ -121,6 +121,7 @@ class Whaps:
                 multi=setup.multi,
                 rnmode=setup.rnmode,
                 yrdif=setup.yrdif,
+                first_weather_date=setup.first_weather_date,
                 model="WHAPS",
             )
 
@@ -368,7 +369,10 @@ class Whaps:
         hres_ceres(s, setup.rnmode)
         return s
 
-    def summary(self, hdate, totir, cep, cumnit, observed=(), trtnum=1, iplti="R", errcode=0):
+    def summary(
+        self, hdate, totir, cep, cumnit, observed=(), trtnum=1, iplti="R", errcode=0,
+        first_weather_date=-99,
+    ):  # fmt: skip
         """WH_OPHARV values sent to SUMVALS."""
         g, p = self.growth, self.phen
         yield_ = f(f(g.weight[GRAIN] * g.pop) * 10.0)
@@ -427,7 +431,9 @@ class Whaps:
             cannaa=self.cannaa,
             xn=0.0,
         )
-        self.evaluation = evaluate(state, observed, trtnum, iplti, canopy, 0.0)
+        self.evaluation = evaluate(
+            state, observed, trtnum, iplti, canopy, 0.0, first_weather_date=first_weather_date
+        )
         # WH_OPHARV writes mg per kernel, while maize uses g.
         self.evaluation.simulated[8] = f_fmt(state.skerwt, 8, 1)
         values.update(

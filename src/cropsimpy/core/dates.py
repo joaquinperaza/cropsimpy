@@ -66,11 +66,15 @@ def weather_century(yrdoy: int, first_weather_date: int = -99) -> int:
     A FileX holds a date as ``YYDDD``. With a weather file whose dates have seven digits the
     input module puts it in the hundred years that start on the first date of that file
     (`y4k_doy`), which is another year than the one of the date when the date is before the
-    weather file. A missing date, and any date when the weather file gives no first date, stay
-    as they are.
+    weather file: 50125 is a day of 2050 with the weather of 2050, and 14125 one of 2114 with
+    that of 2016. Without such a file the date is the one that the reader of the experiment
+    gives (`expand_year`, also for a date of a few digits: 21 is the day 21 of 2000). A missing
+    date stays as it is.
     """
-    if first_weather_date <= 0 or yrdoy <= 0:
+    if yrdoy <= 0:
         return yrdoy
+    if first_weather_date <= 0:
+        return expand_year(yrdoy)
     return y4k_doy(yrdoy % 100000, first_weather_date)
 
 

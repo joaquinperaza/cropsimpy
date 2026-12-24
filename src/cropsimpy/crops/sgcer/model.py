@@ -74,6 +74,7 @@ class Sgcer(CeresModel):
                 multi=inputs.multi,
                 rnmode=inputs.rnmode,
                 yrdif=inputs.yrdif,
+                first_weather_date=inputs.first_weather_date,
             )
         # The plant phosphorus model (P_Ceres), with the root zone that it shares with the soil
         rootsoilvol = inputs.rootsoilvol if inputs.rootsoilvol is not None else RootSoilVol()
@@ -277,6 +278,7 @@ class Sgcer(CeresModel):
         trtnum: int = 1,
         iplti: str = "R",
         errcode: int = 0,
+        first_weather_date: int = -99,
     ) -> Summary:
         """Return the end-of-season results (the ``SEASEND`` phase).
 
@@ -343,7 +345,9 @@ class Sgcer(CeresModel):
         # Evaluate.OUT.
         # BWAM is a single-precision sum: the by-product of a run can fall on a half kg/ha.
         bwam = f(s.stover + stovsenes)
-        self.evaluation = evaluate(s, observed, trtnum, iplti, pbioms, bwam)
+        self.evaluation = evaluate(
+            s, observed, trtnum, iplti, pbioms, bwam, first_weather_date=first_weather_date
+        )
         values.update(
             self.opstress.seasend(
                 s.yield_, pbioms, totir, cep, cumnit, values["NUCM"], s.iswnit, s.iswwat,

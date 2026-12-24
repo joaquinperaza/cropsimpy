@@ -48,6 +48,7 @@ class CeresPest(Pest):
         multi: int = 1,
         rnmode: str = "B",
         yrdif: int = 0,
+        first_weather_date: int = -99,
     ) -> None:
         if path_t is None or not Path(path_t).is_file():
             if s.crop == "SG":
@@ -63,6 +64,7 @@ class CeresPest(Pest):
             multi=multi,
             rnmode=rnmode,
             yrdif=yrdif,
+            first_weather_date=first_weather_date,
         )
         self.a = a = _Arguments()
         self._take(s)

@@ -186,12 +186,15 @@ class RiceOutputs:
         trtnum: int = 1,
         iplti: str = "R",
         errcode: int = 0,
+        first_weather_date: int = -99,
     ) -> Summary:
         """Return Summary.OUT, retain the FileA comparison and compute harvest residues."""
         s = self.state
         grosub_seasend(s)
         compares = self.compares_measured
-        values, self.evaluation = harvest(s, hdate, observed, trtnum, iplti, compares)
+        values, self.evaluation = harvest(
+            s, hdate, observed, trtnum, iplti, compares, first_weather_date
+        )
         # RI_OPHARV gives OPSTRESS the yield that it compares with the measured one: zero, as
         # SEASINIT leaves it, if it reads no measurements.
         yield_ = s.dyield if compares else 0.0

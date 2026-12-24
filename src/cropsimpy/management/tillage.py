@@ -26,7 +26,7 @@ from functools import cache
 from importlib import resources
 
 from cropsimpy.core.control import Control
-from cropsimpy.core.dates import add_years, to_yrdoy
+from cropsimpy.core.dates import add_years, to_yrdoy, weather_century
 from cropsimpy.core.fortran import NL, as_written, f_fmt, one_based, single
 from cropsimpy.core.messages import info, warning
 from cropsimpy.core.precision import rounded
@@ -165,13 +165,15 @@ class Till:
         iswtil: str,
         yrsim: int,
         control: Control | None = None,
+        first_weather_date: int = -99,
     ) -> None:
         """Read the tillage operations of the experiment (the ``INIT`` phase).
 
         ``level`` is the tillage level of the treatment, if it has one, ``iswtil`` the tillage
         option of the simulation controls and ``yrsim`` the start of the simulation. With
         ``control`` the dates are those of its run or season (`move_dates`), and so are those
-        that the warnings about the depths name.
+        that the warnings about the depths name. ``first_weather_date`` gives the century of the
+        dates (`cropsimpy.core.dates.weather_century`).
         """
         self.iswtil = iswtil
         self.tilldate: list[int] = [0]  # Dates of the operations, YRDOY
@@ -197,7 +199,7 @@ class Till:
                     raise ValueError(f"tillage implement {timpl.strip()!r} is not valid")
                 if event.tdate is None:
                     raise ValueError("a tillage operation has no date")
-                tdate = to_yrdoy(event.tdate)
+                tdate = weather_century(to_yrdoy(event.tdate), first_weather_date)
                 if tdate < yrsim:
                     raise ValueError("a tillage operation is dated before the simulation starts")
                 if event.tdep is None or event.tdep < 0:

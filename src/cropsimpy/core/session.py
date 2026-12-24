@@ -77,9 +77,9 @@ from cropsimpy.core.simulation import (
     _run_experiment,
     _switches,
     end_run,
-    simulation_start,
     start_run,
     treatment_entry,
+    weather_start,
 )
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
 from cropsimpy.crops.plant import crop_model
@@ -210,7 +210,7 @@ class Session:
             if c.rnmode == "G":
                 self.nyrs = 1
             self.nreps = general.nreps if general.nreps is not None else 1
-            self.yrsim = simulation_start(experiment, entry)
+            self.yrsim = weather_start(experiment, entry, weather, climate)[0]
             if controls.planting is not None:
                 # IPSIM reads the forecast date from the line after those of the automatic
                 # management (SIMDATES), when they are there; otherwise CONTROL keeps it.

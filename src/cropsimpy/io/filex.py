@@ -38,11 +38,8 @@ It departs from the Fortran code in these places:
   that ``IPSIM`` gives them.
 * The century of a two-digit year is the one that `cropsimpy.core.dates.from_yrdoy` gives.
   ``Y4K_DOY`` prefers the century that puts the date after the first day of a weather file
-  with dates of seven digits. The simulation does so for the dates that this moves in the
-  experiments of DSSAT-CSM, the window of the automatic planting and the latest date of the
-  automatic harvest (`cropsimpy.core.dates.weather_century`), when it reads them; the dates
-  of the events, of the initial conditions and of the start of the simulation, which it moves
-  in none of them, keep the century of the reader.
+  with dates of seven digits: the simulation gives it to all of them when it reads them
+  (`cropsimpy.core.dates.weather_century`).
 * The date of an irrigation, a fertilizer or residue application or a harvest is a number of
   days after planting when written with fewer than four digits or entirely with zeros.
   DSSAT reads the latter as day 0 at planting under management option ``D``. Parsing

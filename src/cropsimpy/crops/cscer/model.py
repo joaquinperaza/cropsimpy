@@ -292,6 +292,7 @@ class Cscer:
         switches: Any,
         observed: Sequence[Mapping[str, Any]] | None = None,
         observed_daily: Sequence[Mapping[str, Any]] | None = None,
+        first_weather_date: int = -99,
         wants: Callable[[str], bool] = lambda name: True,
     ) -> output.CerHarvest:
         """Compute the end-of-season files of ``CER_Output`` (`output.harvest_outputs`).
@@ -299,8 +300,9 @@ class Cscer:
         Call it on the day the crop is harvested, after `integrate` and `daily_output`, or at
         the end of a season that the management module ended (``seasend``). ``switches`` are
         the output switches of the run (`cropsimpy.core.outputs.OutputSwitches`), ``observed``
-        and ``observed_daily`` the rows of the FileA and the FileT, and ``wants`` tells which
-        files are asked for. The files are kept in ``harvest_files``.
+        and ``observed_daily`` the rows of the FileA and the FileT, ``first_weather_date`` gives
+        the century of the dates of the FileA (`cropsimpy.core.dates.y4k_doy`) and ``wants``
+        tells which files are asked for. The files are kept in ``harvest_files``.
         """
         self.harvest_files = output.harvest_outputs(
             self.state,
@@ -314,6 +316,7 @@ class Cscer:
             ideto=switches.ideto,
             observed=observed,
             observed_daily=observed_daily,
+            first_weather_date=first_weather_date,
             memory=self.memory,
             wants=wants,
         )

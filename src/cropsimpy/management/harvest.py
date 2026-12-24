@@ -54,8 +54,8 @@ class AutHar:
         simulation controls and ``yrsim`` the start of the simulation. ``planting`` is the
         planting line of the automatic management: the automatic harvest uses its limits of
         soil water. ``first_weather_date`` is the first date of the weather file when its dates
-        have seven digits: IPSIM takes the century of the latest date of the automatic harvest
-        from it (``Y4K_DOY``).
+        have seven digits: the input module takes the century of the reported dates and of the
+        latest date of the automatic harvest from it (``Y4K_DOY``).
         """
         if ihari not in ("M", "D", "G", "A", *_REPORTED):
             # DSSAT-CSM stops on the first day: invalid harvest code.
@@ -100,6 +100,8 @@ class AutHar:
                 date = -99 if event.hday is None else event.hday
             else:
                 date = to_yrdoy(event.hdate)
+            if ihari in _REPORTED:
+                date = weather_century(date, first_weather_date)
             if ihari in _REPORTED and date < yrsim:
                 continue
             percent = -99.0 if event.hpc is None else event.hpc

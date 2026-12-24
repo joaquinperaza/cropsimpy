@@ -56,6 +56,7 @@ class MaizePest(Pest):
         multi: int = 1,
         rnmode: str = "B",
         yrdif: int = 0,
+        first_weather_date: int = -99,
         model: str = "MZCER",
     ) -> None:
         """``model`` is the crop model of the run: it names the pest coefficient file (FILEP)."""
@@ -71,6 +72,7 @@ class MaizePest(Pest):
             multi=multi,
             rnmode=rnmode,
             yrdif=yrdif,
+            first_weather_date=first_weather_date,
         )
         self.a = a = _Arguments()
         self._take(s)

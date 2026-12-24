@@ -11,7 +11,7 @@ from os import PathLike
 from pathlib import Path
 from typing import Any
 
-from cropsimpy.core.dates import expand_year, timdif, to_yrdoy
+from cropsimpy.core.dates import timdif, to_yrdoy, y4k_doy
 from cropsimpy.core.fortran import anint, nint, single
 from cropsimpy.core.messages import info
 from cropsimpy.io.observed import file_lines, filea_table, real_of
@@ -80,13 +80,13 @@ def _field(value: object) -> str:
     return str(value).removesuffix(".0") if isinstance(value, float) else str(value)
 
 
-def _date(text: str, yrsim: int) -> int:
+def _date(text: str, yrsim: int, first_weather_date: int = -99) -> int:
     """READA_Dates assigns a DOY on or before the simulation start to the next year."""
     idat = int(single(real_of(text)))
     if 0 < idat < 1000:
         year, doy = divmod(yrsim, 1000)
         return (year + int(idat <= doy)) * 1000 + idat
-    return expand_year(idat)
+    return y4k_doy(idat, first_weather_date)
 
 
 def _write(value: float, decimals: int | None = None) -> str:
@@ -160,11 +160,13 @@ def evaluate(
     iplti: str = "R",
     isens: int = 0,
     note: bool = True,
+    first_weather_date: int = -99,
 ) -> Evaluation:
     """Compare the final crop state with FileA for this treatment.
 
     Use `read_filea` for the original text of the measurement fields. Numeric rows
-    and rows containing datetime.date objects are accepted too.
+    and rows containing datetime.date objects are accepted too. ``first_weather_date`` gives
+    the century of the measured dates (`cropsimpy.core.dates.y4k_doy`).
     """
     lines = file_lines(observed)
     if lines is not None:
@@ -185,7 +187,7 @@ def evaluate(
         # The planting date of a crop that the automatic planting did not look at is -9999999:
         # only the emergence and the harvest maturity need a date after zero.
         planted = s.yrplt > 0 or code not in ("EDAT", "R8AT")
-        idat = _date(x.get(code, "-99"), s.yrsim)
+        idat = _date(x.get(code, "-99"), s.yrsim, first_weather_date)
         day = -99
         if idat > 0 and s.yrplt > 0 and iplti == "R" and isens == 0:
             day = timdif(s.yrplt, idat)

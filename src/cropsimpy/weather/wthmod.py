@@ -18,7 +18,7 @@ runs of a sequence, the dates of the records move to the year of the season (`Wt
 from math import atan, sin, tan
 from typing import TYPE_CHECKING
 
-from cropsimpy.core.dates import to_yrdoy, yr_doy
+from cropsimpy.core.dates import to_yrdoy, weather_century, yr_doy
 from cropsimpy.core.fortran import single
 from cropsimpy.management.experiment import EnvironmentModifications
 from cropsimpy.weather.ipwth import daily_weather_check
@@ -67,8 +67,14 @@ def _written(value: float, decimals: int) -> float:
 class WthMod:
     """The environmental modifications of a run: its inputs and the ``RATE`` phase."""
 
-    def __init__(self, level: EnvironmentModifications | None) -> None:
-        """Read the modifications of the experiment (the ``RUNINIT`` phase)."""
+    def __init__(
+        self, level: EnvironmentModifications | None, first_weather_date: int = -99
+    ) -> None:
+        """Read the modifications of the experiment (the ``RUNINIT`` phase).
+
+        ``first_weather_date`` gives the century of the dates
+        (`cropsimpy.core.dates.weather_century`).
+        """
         self.wmdate: list[int] = []  # Dates from which each record applies, YRDOY
         self.factors: list[list[str]] = []  # A, S, M or R, by record and variable
         self.amounts: list[list[float]] = []
@@ -112,7 +118,7 @@ class WthMod:
                     amounts[i] = float(int(amounts[i]))
                 else:
                     amounts[i] = _written(amounts[i], decimals[i])
-            self.wmdate.append(to_yrdoy(record.odate))
+            self.wmdate.append(weather_century(to_yrdoy(record.odate), first_weather_date))
             self.factors.append(factors)
             self.amounts.append(amounts)
         self.nev = len(self.wmdate)

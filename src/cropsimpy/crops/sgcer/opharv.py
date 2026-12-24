@@ -98,6 +98,7 @@ def evaluate(
     pbioms: float,
     bwam: float,
     isens: int = 0,
+    first_weather_date: int = -99,
 ) -> Evaluation:
     """Return the simulated and measured values of the season (``SG_OPHARV``, ``SEASEND``).
 
@@ -114,7 +115,7 @@ def evaluate(
     yrplt = s.yrplt
 
     def measured_day(index: int, code: str) -> int:
-        idat = reada_dates(x[index], yrsim)
+        idat = reada_dates(x[index], yrsim, first_weather_date)
         olap[index] = code
         descrip[index] = DESCRIPTIONS[code]
         if idat > 0 and iplti == "R" and isens == 0:

@@ -16,7 +16,7 @@ translated.
 from dataclasses import dataclass
 
 from cropsimpy.core.control import Control
-from cropsimpy.core.dates import add_years, to_yrdoy
+from cropsimpy.core.dates import add_years, to_yrdoy, weather_century
 from cropsimpy.management.experiment import Chemicals
 
 NCHEM_READ = 10  # Applications that Chemical reads
@@ -37,13 +37,21 @@ class ChemicalApplication:
 class Chemical:
     """The chemical applications of a run (the ``SEASINIT`` phase)."""
 
-    def __init__(self, level: Chemicals | None, iswche: str, yrsim: int, section: bool) -> None:
+    def __init__(
+        self,
+        level: Chemicals | None,
+        iswche: str,
+        yrsim: int,
+        section: bool,
+        first_weather_date: int = -99,
+    ) -> None:
         """Check and keep the applications of the treatment.
 
         ``level`` is the chemical level of the treatment, if it has one, ``iswche`` the
         chemical option, ``yrsim`` the start of the simulation and ``section`` whether the
         experiment has a section of chemical applications at all: with the option on, the
-        input module stops when it has none, whatever the level.
+        input module stops when it has none, whatever the level. ``first_weather_date`` gives
+        the century of the dates (`cropsimpy.core.dates.weather_century`).
         """
         self.applications: list[ChemicalApplication] = []
         self.iswche = iswche
@@ -57,7 +65,7 @@ class Chemical:
             # IPCHEM
             if application.cdate is None:
                 raise ValueError("a chemical application has no date")
-            cdate = to_yrdoy(application.cdate)
+            cdate = weather_century(to_yrdoy(application.cdate), first_weather_date)
             if cdate < yrsim:
                 raise ValueError("a chemical application is dated before the simulation starts")
             chamt = -99.0 if application.chamt is None else application.chamt

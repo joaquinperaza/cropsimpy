@@ -34,10 +34,6 @@ the Fortran of this module can do either (a pest with a seventh coupling point, 
 pest columns in a FileT, a preference of a pest whose coefficient is zero...), the routines
 here raise ``IndexError``, ``ValueError`` or ``FloatingPointError`` with a message that says
 what stops DSSAT-CSM.
-
-Two-digit years of a FileT take their century as `cropsimpy.core.dates.expand_year` gives it,
-as the dates of the events of an experiment (``Y4K_DOY`` prefers the century of the weather
-file; see `cropsimpy.io.filex`).
 """
 
 from importlib import resources
@@ -45,7 +41,7 @@ from os import PathLike
 from pathlib import Path
 from typing import Any
 
-from cropsimpy.core.dates import expand_year, timdif, yr_doy
+from cropsimpy.core.dates import timdif, y4k_doy, yr_doy
 from cropsimpy.core.fortran import nint
 from cropsimpy.core.fortran import single as f
 from cropsimpy.core.messages import crop_season, warning
@@ -271,6 +267,7 @@ def ipprog(
     multi: int = 1,
     rnmode: str = "B",
     yrdif: int = 0,
+    first_weather_date: int = -99,
 ) -> tuple[list[list[int]], int, list[int], list[int], list[str], list[list[float]]]:
     """Read the pest observations of a treatment from the FileT of the experiment (``IPPROG``).
 
@@ -283,7 +280,8 @@ def ipprog(
     A column of the FileT is a pest column when its header is *part of* the code of a pest
     (``INDEX(PID(J),TRIM(HEAD)) > 0``): the first such pest takes it. Observations on or
     before the planting day are not read, values below zero are missing, and several values of
-    a pest on one day are averaged.
+    a pest on one day are averaged. ``first_weather_date`` gives the century of the dates
+    (`cropsimpy.core.dates.y4k_doy`).
     """
     path = Path(filet)
     # Initialize variables
@@ -397,7 +395,7 @@ def ipprog(
             raise ValueError(f"{path.name}: a pest table needs the columns TRNO and DATE")
         if tr != trtnum:
             continue
-        yrpst = expand_year(yrpst)
+        yrpst = y4k_doy(yrpst, first_weather_date)
         yr, ipst = yr_doy(yrpst)  # GH - Fix to handle
         yrpst = (yr + multi - 1) * 1000 + ipst  # GH - multiple yrs
 
@@ -480,6 +478,7 @@ class Pest:
         multi: int = 1,
         rnmode: str = "B",
         yrdif: int = 0,
+        first_weather_date: int = -99,
     ) -> None:
         """Read the pest coefficient file (the ``RUNINIT`` phase: ``IPPEST`` and ``IPPARM``).
 
@@ -496,6 +495,7 @@ class Pest:
         self.yrplt = yrplt
         self.phthrs8 = f(phthrs8)
         self.multi, self.rnmode, self.yrdif = multi, rnmode, yrdif
+        self.first_weather_date = first_weather_date
         self.pid, self.pctid, self.pcpid, self.pdcf1 = ipparm(filepp)
         self.pcn = 0
         # LINDM
@@ -515,8 +515,9 @@ class Pest:
         """Read the FileT and zero the damage (the ``SEASINIT`` phase)."""
         # Subroutine IPPROG reads FILET, the pest time series file.
         self.idap, self.pcn, self.pno, self.pobs, self.psthd, self.ypl = ipprog(
-            self.filet, self.pid, self.yrplt, self.trtnum, self.multi, self.rnmode, self.yrdif
-        )
+            self.filet, self.pid, self.yrplt, self.trtnum, self.multi, self.rnmode, self.yrdif,
+            self.first_weather_date,
+        )  # fmt: skip
         # Initialize whole plant factors
         self._pestcp_seasinit(a)
         # Initialize assimilate, seed, vegetative and root pest damage factors

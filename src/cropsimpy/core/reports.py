@@ -30,7 +30,7 @@ from datetime import datetime
 from typing import Any
 
 from cropsimpy.core import overview
-from cropsimpy.core.dates import to_yrdoy
+from cropsimpy.core.dates import to_yrdoy, weather_century
 from cropsimpy.core.fortran import nint, single
 from cropsimpy.core.messages import current_log
 from cropsimpy.core.outputs import (
@@ -54,14 +54,17 @@ def _upper(value: str | None, default: str = " ") -> str:
     return (value or default)[:1].upper()
 
 
-def _planting_date(planting, controls) -> int:
-    """The planting date of the experiment: the emergence date when the run starts on it."""
+def _planting_date(planting, controls, first_weather_date: int) -> int:
+    """The planting date of the experiment: the emergence date when the run starts on it.
+
+    With the century that the input module gives it (``Y4K_DOY``).
+    """
     if planting is None:
         return -99
     day = planting.pdate
     if (controls.general.start or "").upper() == "E" and planting.edate is not None:
         day = planting.edate
-    return to_yrdoy(day) if day else -99
+    return weather_century(to_yrdoy(day), first_weather_date) if day else -99
 
 
 class Reports:
@@ -84,6 +87,7 @@ class Reports:
             "observed": land.observed,
             "trtnum": rotnum,
             "iplti": land.autplt.iplti,
+            "first_weather_date": land.first_weather_date,
         }
         ceres, crgro = plant.ceres, plant.crgro
         # OPHARV: the block that reads the measurements, which also drops the dates of the stages
@@ -172,7 +176,7 @@ class Reports:
         harvest = experiment.harvest(trt.mh)
         hdate = -99
         if harvest is not None and harvest.events and harvest.events[0].hdate is not None:
-            hdate = to_yrdoy(harvest.events[0].hdate)
+            hdate = weather_century(to_yrdoy(harvest.events[0].hdate), land.first_weather_date)
         iswnit = land.iswnit
         iswwat = land.iswwat
         mesol = methods.mesol if methods.mesol in ("1", "2", "3") else "2"
@@ -261,7 +265,7 @@ class Reports:
             varty=cultivar.id if cultivar is not None else "",
             econo=(cultivar.eco or "") if cultivar is not None else "",
             yrsim=land.yrsim,
-            yrplt=_planting_date(planting, controls),
+            yrplt=_planting_date(planting, controls, land.first_weather_date),
             pltpop=_population(planting),
             rowspc=_row_spacing(planting),
             hdate=hdate,

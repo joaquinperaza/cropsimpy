@@ -440,21 +440,24 @@ class Plant:
             if own_reading and hfrst > 0:
                 hfrst = y4k_doy(hfrst, setup.first_weather_date)
 
+            def yrdoy(day: date | None) -> int:
+                # The input module and the model give the dates their century (Y4K_DOY)
+                return weather_century(to_yrdoy(day), setup.first_weather_date) if day else -99
+
             def century(day: date | None, operation: str) -> int:
-                if not day:
-                    return -99
-                if read_as_dates[operation]:
-                    return weather_century(to_yrdoy(day), setup.first_weather_date)
-                return to_yrdoy(day)
+                if day and not read_as_dates[operation]:
+                    return to_yrdoy(day)
+                return yrdoy(day)
 
             # CER_Init reads the date and the percentages of the first harvest of the level.
             hpc = hbpc = -99.0
             if harvest and harvest.events:
                 first = harvest.events[0]
                 if first.hdate is not None:
-                    hdate = to_yrdoy(first.hdate)
+                    hdate = yrdoy(first.hdate)
                 else:
                     hdate = -99 if first.hday is None else first.hday
+                    hdate = y4k_doy(hdate, setup.first_weather_date)
                 hpc = _or_missing(first.hpc)
                 hbpc = _or_missing(first.hbpc)
             else:
@@ -486,7 +489,7 @@ class Plant:
                     # each season. They shift the harvest by the change in planting year,
                     # which can differ from the date advanced by AUTHAR, and keep the date as
                     # read for a crop with automatic planting after this one.
-                    pdate=(to_yrdoy(planting.pdate) if planting.pdate is not None else setup.yrplt),
+                    pdate=yrdoy(planting.pdate) if planting.pdate is not None else setup.yrplt,
                     plrs=_or_missing(planting.plrs),
                     plwt=_or_missing(planting.plwt),
                     page=_or_missing(planting.page),
@@ -511,7 +514,7 @@ class Plant:
                     # The amounts reach the crop without decimals, as the input module writes
                     # them.
                     fertilizer=[
-                        (to_yrdoy(application.fdate), as_written(_or_missing(application.famn), 0))
+                        (yrdoy(application.fdate), as_written(_or_missing(application.famn), 0))
                         for application in (fertilizer.applications if fertilizer else [])
                         if application.fdate is not None
                     ],
@@ -526,7 +529,7 @@ class Plant:
                     runname=setup.sname,
                     varno=setup.ingeno,
                     vrname=setup.cname,
-                    edate=to_yrdoy(planting.edate) if planting.edate else -99,
+                    edate=yrdoy(planting.edate),
                 ),
                 self._cscer_layers(),
                 **extra,
@@ -587,6 +590,7 @@ class Plant:
                     multi=setup.multi,
                     rnmode=setup.rnmode,
                     yrdif=setup.yrdif,
+                    first_weather_date=setup.first_weather_date,
                     model=self.model,
                     plrd=_or_missing(planting.plrd),
                     senlig=setup.senlig,
@@ -1056,6 +1060,7 @@ class Plant:
                 evaluate_inputs.get("trtnum", 1),
                 evaluate_inputs.get("iplti", "R"),
                 self.yrsim,
+                evaluate_inputs.get("first_weather_date", -99),
             )
             return _fallow_summary(yrdoy)
         if self.cscer is not None:
@@ -1158,7 +1163,9 @@ _CROPGRO_OLAB = (
 )  # fmt: skip
 
 
-def _fallow_evaluation(observed, trtnum: int, iplti: str, yrsim: int):
+def _fallow_evaluation(
+    observed, trtnum: int, iplti: str, yrsim: int, first_weather_date: int = -99
+):
     """Return the simulated and measured values of a fallow (``OPHARV`` of CROPGRO).
 
     A fallow goes with CROPGRO, which sends ``OPSUM`` the values of a crop that is not there:
@@ -1174,11 +1181,11 @@ def _fallow_evaluation(observed, trtnum: int, iplti: str, yrsim: int):
     olap = list(_CROPGRO_OLAB)
     measured = [""] * len(olap)
     for index, code in ((2, "ADAP"), (3, "PD1P"), (4, "PDFP"), (5, "MDAP"), (6, "R8AP")):
-        idat = reada_dates(x[index], yrsim)
+        idat = reada_dates(x[index], yrsim, first_weather_date)
         olap[index] = code
         days = timdif(yrplt, idat) if idat > 0 and iplti == "R" else -99
         measured[index] = i_fmt(days, 8)
-    idat = reada_dates(x[1], yrsim)
+    idat = reada_dates(x[1], yrsim, first_weather_date)
     olap[1] = "EDAP"
     measured[1] = i_fmt(timdif(yrplt, idat) if idat > 0 and iplti == "R" else -99, 8)
     for index in range(7, len(olap)):

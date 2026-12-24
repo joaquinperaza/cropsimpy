@@ -83,6 +83,7 @@ def evaluate(
     hi: float,
     yremrg: int,
     isens: int = 0,
+    first_weather_date: int = -99,
 ) -> Evaluation:
     """Compare calculated values with the 19 observations read by RI_OPHARV."""
     olap = list(OLAB)
@@ -90,7 +91,8 @@ def evaluate(
     measured = [""] + [a_fmt(text.rstrip(), 8) for text in x[1:]]
     for index, code in ((1, "IDAP"), (2, "ADAP"), (3, "MDAP"), (19, "EDAP")):
         olap[index] = code
-        date = reada_dates(x[index], s.yrplt if index == 2 else s.yrsim)
+        start = s.yrplt if index == 2 else s.yrsim
+        date = reada_dates(x[index], start, first_weather_date)
         days = timdif(s.yrplt, date) if date > 0 and iplti == "R" and isens == 0 else -99
         measured[index] = i_fmt(days, 8)
     # RI_OPHARV:356-369 asks for a planting date only for the maturity: the days to the panicle
@@ -132,6 +134,7 @@ def harvest(
     trtnum: int,
     iplti: str,
     compares_measured: bool = True,
+    first_weather_date: int = -99,
 ) -> tuple[dict[str, float], Evaluation]:
     """Return the harvest and FileA records and prepare the weights for HRes_Ceres.
 
@@ -151,7 +154,9 @@ def harvest(
         s.yremrg = s.stgdoy[9] if s.stgdoy[9] < 9999999 else s.stgdoy[11]
         s.pltpop = s.plants
     yremrg = s.yremrg
-    evaluation = evaluate(s, observed, trtnum, iplti, hi, yremrg)
+    evaluation = evaluate(
+        s, observed, trtnum, iplti, hi, yremrg, first_weather_date=first_weather_date
+    )
     sdrate = r(r(r(s.skerwt * s.pltpop) / r(0.8)) * 10.0)
     s.podwt = r(s.panwt * s.pltpop)
     # RI_OPHARV sends BWAH in g/m², OPSUM writes it in kg/ha.
