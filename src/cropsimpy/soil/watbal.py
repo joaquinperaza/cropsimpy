@@ -204,11 +204,13 @@ class Watbal:
             self.nap = 0
             self.totir = 0.0
             self.irramt = 0.0
-            self.runoff = 0.0
             self.excs = 0.0
             self.cumnetlatflow = 0.0
             self.tiledrain.tdfd = 0.0
-            record = self._record(mulch)
+            # The runoff (RUNOFF) goes on from the last day of the season or of the run before,
+            # and a puddled field, whose runoff is not computed, has it every day. OPWBAL
+            # writes zero on the line of the initial conditions.
+            record = self._record(mulch) | {"ROFD": 0.0}
             # The water that the initial water table added is the first lateral flow (OPWBAL),
             # a sum that it keeps in single precision.
             self.cumnetlatflow = r32(self.cumnetlatflow + r32(self.netlatflow))

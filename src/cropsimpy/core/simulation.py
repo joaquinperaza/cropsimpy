@@ -1509,6 +1509,8 @@ class Land:
         # LAND keeps the soil temperature (ST) of the last day of the run before: SoilNi's
         # initialization, which comes before SPAM's, takes yesterday's temperature factor of
         # the nitrification from it.
+        # WATBAL keeps the runoff of the last day (see `Watbal.seasinit`).
+        self.watbal.runoff = previous.watbal.runoff
         # ModuleData keeps MHARVEST % HARVF from the run before.
         self._prior_harvf = previous.authar.harvf
         old, new = previous.spam.stemp, self.spam.stemp
