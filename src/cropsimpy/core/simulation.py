@@ -1279,7 +1279,6 @@ class Land:
                 yrplt=self.yrplt,
                 iswwat=self.iswwat,
                 iswnit=iswnit,
-                nitro=options.nitro,
                 iswpho=self.iswitch["iswpho"],
                 iswpot=self.iswitch["iswpot"],
                 iswdis=self.iswdis,

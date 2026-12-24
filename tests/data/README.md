@@ -4911,6 +4911,7 @@ shows each of them: an experiment of DSSAT with one or two options changed.
 | `nwheat_penman` | `KSAS8101` 1, 6 (NWheat) | `EVAPO` D | `CHTD` of `PlantGro.OUT`, zero from the first day with leaves |
 | `nwheat_penman_then_ritchie` | `KSAS8101` 5, 6 (NWheat) | 5 with `EVAPO` D and a harvest 3 days after planting | `CHTD` of treatment 6 (`EVAPO` R) |
 | `nwheat_with_leaves_at_maturity` | `KSAS8101` 4, 5 (NWheat) | `NITRO` N, `EVAPO` D | the evapotranspiration of treatment 5 the day after its planting, and its sums |
+| `wheat_no_water_balance`, `cropsim_no_water_balance` | `KSAS8101` 1, 6 (CSCER, CROPSIM) | `WATER` N, `NITRO` Y | the whole crop: 16 kg/ha of tops in place of 11908 (CSCER), 7 in place of 14433 (CROPSIM) |
 
 Each folder has the FileX, the soil profile in a `SOIL.SOL`, the FileA and the FileT when they are
 not those of `inputs/`, `Summary.OUT` and, in `reports.zip`, the reports compared. All the runs

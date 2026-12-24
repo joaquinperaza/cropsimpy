@@ -177,7 +177,6 @@ class PlantSetup:
     yrplt: int  # Planting date
     iswwat: str  # Water balance simulated
     iswnit: str  # Nitrogen balance simulated
-    nitro: str  # The nitrogen option of the experiment, even without a water balance
     iswpho: str = "N"  # Phosphorus simulated
     iswpot: str = "N"  # Potassium simulated
     iswdis: str = "N"  # Pests and diseases simulated
@@ -510,7 +509,7 @@ class Plant:
                         if application.fdate is not None
                     ],
                     iswwat=setup.iswwat,
-                    iswnit=setup.nitro,
+                    iswnit=setup.iswnit,
                     slpf=soilprop.slpf,
                     excode=setup.excode,
                     ename=setup.ename,

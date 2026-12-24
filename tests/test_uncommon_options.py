@@ -27,6 +27,11 @@ A crop of NWheat that matures with leaves
     The routine that gives the leaf area to the rest of the model keeps it, and it is called on
     the planting day of the next crop before anything sets it to zero: the evapotranspiration
     of the day after is that of a field with those leaves.
+
+No water balance, with the nitrogen balance asked for
+    ``INPUT`` turns the nitrogen balance off with that of the water (``ISWNIT``), and CSCER and
+    CROPSIM grow without nitrogen stress. cropsimpy gave them the option of the experiment: the
+    crop found no nitrogen in the soil, and died.
 """
 
 import tempfile
@@ -57,6 +62,8 @@ EXPERIMENTS = {
     "nwheat_penman": ("KSNW8101.WHX", "KSAS8101", "WHAPS048", 20_000),
     "nwheat_penman_then_ritchie": ("KSFC8101.WHX", "KSAS8101", "WHAPS048", 9_000),
     "nwheat_with_leaves_at_maturity": ("KSLA8101.WHX", "KSAS8101", "WHAPS048", 20_000),
+    "wheat_no_water_balance": ("KSWN8101.WHX", "KSAS8101", "CSCER048", 20_000),
+    "cropsim_no_water_balance": ("KSWN8101.WHX", "KSAS8101", "CSCRP048", 20_000),
 }
 # The models that write what was measured with the decimals of FileA
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")
@@ -186,3 +193,9 @@ def test_a_crop_without_leaves_leaves_the_default_canopy_height_to_the_next():
     assert {row["CHTD"] for row in first.daily} == {0.0}
     heights = [row["CHTD"] for row in second.daily]
     assert heights[0] == 0.0 and heights[-1] == 0.5
+
+
+@pytest.mark.parametrize("case", ["wheat_no_water_balance", "cropsim_no_water_balance"])
+def test_wheat_without_the_water_balance_has_no_nitrogen_stress(case):
+    unfertilized, fertilized = (run.summary["CWAM"] for run in experiment(case)[0])
+    assert unfertilized == fertilized > 10_000
