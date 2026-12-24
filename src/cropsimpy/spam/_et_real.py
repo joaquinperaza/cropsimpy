@@ -6,7 +6,7 @@ The shared SPAM class still owns the seasonal state, output and the EPIC method.
 """
 
 from collections.abc import Sequence
-from math import sqrt
+from math import inf, sqrt
 
 from cropsimpy.core.fortran import NL
 from cropsimpy.core.fortran import single as f
@@ -466,6 +466,9 @@ def tratio(crop: str, co2: float, tavg: float, windsp: float, xhlai: float) -> f
     c4 = crop in _C4_CROPS
     rl, rlc = _resistance(330.0, c4), _resistance(f(co2), c4)
     ra = f(208.0 / f(f(windsp) / f(86.4)))
+    if ra == inf:
+        # An overflow, at which DSSAT-CSM stops (its floating point exceptions are trapped)
+        raise FloatingPointError(f"TRATIO: no aerodynamic resistance for a wind of {windsp} km/d")
     delta = f(vpslop_real(tavg) / 100.0)
     lhv = f(f(2500.9) - f(f(2.345) * tavg))
     gamma = f(f(1013.0 * f(1.005)) / f(lhv * f(0.622)))
