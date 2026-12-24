@@ -49,6 +49,7 @@ class AutPlt:
         plme: str | None = None,
         pudltime: int = 0,
         first_weather_date: int = -99,
+        sdate: int | None = None,
     ) -> None:
         """Read the planting window of the experiment (the ``SEASINIT`` phase).
 
@@ -59,7 +60,10 @@ class AutPlt:
         runs in the same session, even through a season of a different crop.
         ``first_weather_date`` is the first date of the weather file when its dates have seven
         digits: IPSIM takes the century of the window from it (``Y4K_DOY``), so that a window
-        written before the weather file is one of a hundred years later.
+        written before the weather file is one of a hundred years later. ``sdate`` is the date
+        of the simulation controls (SDATE; -99 if there is none), with which IPSIM compares the
+        window whatever the option of the start: a run that starts on the reported planting
+        date (START = P) may have a window that opens before it. ``yrsim`` by default.
         """
         self.iplti = iplti
         self.crop = crop
@@ -79,7 +83,8 @@ class AutPlt:
                 raise ValueError("automatic planting (PLANT = A or F) needs a planting window")
             self.pwdinf = weather_century(to_yrdoy(automatic.pfrst), first_weather_date)
             self.pwdinl = weather_century(to_yrdoy(automatic.plast), first_weather_date)
-            if self.pwdinf < yrsim or self.pwdinl < yrsim:
+            first = yrsim if sdate is None else sdate
+            if self.pwdinf < first or self.pwdinl < first:
                 raise ValueError("the planting window starts before the simulation")
             if self.pwdinf > self.pwdinl:
                 raise ValueError("the planting window ends before it starts")

@@ -1144,6 +1144,7 @@ class Land:
             plme=planting.plme if planting else None,
             pudltime=pudltime,
             first_weather_date=self.first_weather_date,
+            sdate=to_yrdoy(controls.general.sdate) if controls.general.sdate is not None else -99,
         )
         self.autplt.move_dates(control)
         self.yrplt = self.autplt.yrplt
