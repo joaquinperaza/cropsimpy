@@ -584,7 +584,7 @@ def time_course(s, daily):
     from datetime import date
 
     from cropsimpy.core.dates import to_yrdoy
-    from cropsimpy.crops.cscer.output import cstimdif
+    from cropsimpy.crops.cscer.output import cstimdif, dapwrite_text
 
     rows = []
     for item in daily:
@@ -603,11 +603,11 @@ def time_course(s, daily):
             when = int(row["YEAR"] % 100) * 1000 + int(row.get("DOY", row.get("DAY")))
         else:
             continue
-        row.update(
-            DAP=max(0, cstimdif(s.plyeardoy, when)),
-            DAS=max(0, cstimdif(s.yearsim, when)),
-            YEARDOY=when,
-        )
+        # A single text for the two numbers, which a number of four digits leaves as it was
+        for code, start in (("DAP", s.plyeardoy), ("DAS", s.yearsim)):
+            s.dapwrite = dapwrite_text(max(0, cstimdif(start, when)), s.dapwrite)
+            row[code] = int(s.dapwrite) if s.dapwrite.strip() else None
+        row["YEARDOY"] = when
         rows.append(row)
     return rows
 

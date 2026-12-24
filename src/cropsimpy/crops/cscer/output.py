@@ -105,7 +105,7 @@ class CerOutputMemory:
     varnop: str = " "  # Cultivar of the run before
     adapm: int = 0  # Measured anthesis, days after planting: kept when there is no FileA
     hnumgm: float = 0.0  # Grains per shoot: kept when there are no shoots
-    dapwrite: tuple[str, str] = ("", "")  # The days after planting and sowing last written
+    dapwrite: str = ""  # The days after planting or sowing last written (Measured.OUT)
     cflhead: str = "N"  # Plantert.OUT still has to get its heading
 
 
@@ -442,11 +442,13 @@ def _filet_date(row: Mapping[str, Any]) -> int | None:
     return year * 1000 + doy
 
 
-def _dapwrite(number: int, previous: str) -> str:
+def dapwrite_text(number: int, previous: str) -> str:
     """The text of a day after planting or sowing in ``Measured.OUT`` (``DAPWRITE``).
 
-    Only numbers of one to three digits are written: a larger one leaves the text of the line
-    before.
+    Only numbers of one to three digits are written: a larger one leaves the text of the last
+    number written, whatever it counted, for the two columns share the variable. A date before
+    the planting of another year gives such a number (``CSTIMDIF`` takes it for one of the next
+    century): its days after planting are the days after sowing of the line before.
     """
     text = str(number)
     if len(text) <= 3:
@@ -781,7 +783,7 @@ def harvest_outputs(
     reads_t = (idetg != "N" and idetl != "0") or idetl in ("D", "A")
     if reads_t or wants("Measured.OUT"):
         cfltfile = "N"
-        dapwrite, daswrite = m.dapwrite
+        dapwrite = m.dapwrite
         if observed_daily:
             cfltfile = "Y"  # The FileT has a table
             for row in observed_daily:
@@ -794,13 +796,13 @@ def harvest_outputs(
                 if when is not None:
                     dap = max(0, cstimdif(s.yearplt, when))
                     das = max(0, cstimdif(s.yearsim, when))
-                    dapwrite = _dapwrite(dap, dapwrite)
-                    daswrite = _dapwrite(das, daswrite)
+                    dapwrite = dapwrite_text(dap, dapwrite)
                     record["DAP"] = int(dapwrite) if dapwrite.strip() else None
-                    record["DAS"] = int(daswrite) if daswrite.strip() else None
+                    dapwrite = dapwrite_text(das, dapwrite)
+                    record["DAS"] = int(dapwrite) if dapwrite.strip() else None
                 out.measured.append(record)
         if reads_t:
-            m.dapwrite = (dapwrite, daswrite)
+            m.dapwrite = dapwrite
             out.measured_t = cfltfile == "Y"
         if not wants("Measured.OUT"):
             out.measured = []

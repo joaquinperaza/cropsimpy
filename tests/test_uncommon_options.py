@@ -64,6 +64,11 @@ A run that an error ends before the planting
 The leaf photosynthesis (``PHOTO = L``)
     The input module changes it to the canopy photosynthesis for every model but CROPGRO, and
     the warning of CROPSIM about a method that it does not have names the method C.
+
+Measurements of a season before
+    ``Measured.OUT`` writes the days after planting and after sowing with the same text
+    variable, that a number of four digits leaves as it was: a date of the calendar year before
+    gets the numbers of the line above it.
 """
 
 import re
@@ -107,6 +112,8 @@ EXPERIMENTS = {
     "cropsim_barley_asce": ("HCHO2402.BAX", "IEBR8201", "CSCRP048", 15_000),
     "wheat_weather_error": ("KSWE8101.WHX", "KSAS8101", "CSCER048", 300),
     "cropsim_leaf_photosynthesis": ("KSPL8101.WHX", "KSAS8101", "CSCRP048", 10_000),
+    "wheat_old_measurements": ("KSMT8101.WHX", "KSAS8101", "CSCER048", 10_000),
+    "cropsim_old_measurements": ("KSMT8101.WHX", "KSAS8101", "CSCRP048", 10_000),
 }
 # The models that write what was measured with the decimals of FileA
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")
@@ -292,3 +299,19 @@ def test_the_harvest_of_a_run_that_an_error_ends():
         assert event_differences(expected, run.management_events) == []
         assert [line["AMOUNT"] for line in expected[-1]["HARVESTED"]] == ["-99.", "-99."]
         assert [line["AMOUNT"] for line in run.management_events[-1]["HARVESTED"]] == [-99.0] * 2
+
+
+@pytest.mark.parametrize("case", ["wheat_old_measurements", "cropsim_old_measurements"])
+def test_a_measurement_of_the_year_before_has_the_days_of_the_line_above(case):
+    (run,), _, texts, *_ = experiment(case)
+    table = texts["Measured.OUT"].splitlines()
+    start = next(k for k, line in enumerate(table) if line.startswith("@"))
+    codes = table[start][1:].split()
+    expected = [
+        dict(zip(codes, line.split(), strict=True)) for line in table[start + 1 :] if line.strip()
+    ]
+    days = [(int(line["DAP"]), int(line["DAS"])) for line in expected]
+    assert [(row["DAP"], row["DAS"]) for row in run.measured] == days
+    # The third line, of day 200 of 1980: 147 are the days after sowing of the line before
+    assert expected[2]["DATE"] == "80200"
+    assert days[1:4] == [(137, 147), (147, 147), (147, 157)]

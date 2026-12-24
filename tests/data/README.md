@@ -4920,6 +4920,7 @@ shows each of them: an experiment of DSSAT with one or two options changed.
 | `cropsim_barley_asce` | `IEBR8201` 2, 3 (CROPSIM) | `EVAPO` S, `INFIL` R, the cultivar IB0030, wetter soil, sown on day 359 (a random combination as it was drawn) | one `KEAA` of `ET.OUT` |
 | `wheat_weather_error` | `KSAS8101` 1, 2 (CSCER) | a maximum temperature 9 degrees lower and a minimum 9 higher from day 283 on, before the planting; `VBOSE` A | the by-product of `MgmtEvent.OUT`: -990 and not -99 kg/ha |
 | `cropsim_leaf_photosynthesis` | `KSAS8101` 1 (CROPSIM) | `PHOTO` L | the method that a warning names |
+| `wheat_old_measurements`, `cropsim_old_measurements` | `KSAS8101` 1 (CSCER, CROPSIM) | `VBOSE` A; a line of day 200 of 1980 in the FileT, after two of the season | the days after planting and after sowing of that line in `Measured.OUT` |
 
 Each folder has the FileX, the soil profile in a `SOIL.SOL`, the FileA and the FileT when they are
 not those of `inputs/`, `Summary.OUT` and, in `reports.zip`, the reports compared. All the runs

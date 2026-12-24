@@ -82,6 +82,7 @@ def init(inputs: Inputs, *, ppoe, plme, plph, sprl, photo, albedo):
     # The text of three values of Plantsum.OUT, blank until a run makes it
     # (`output.maturity_values`).
     s.hwumchar = s.hnpcmchar = s.vnpcmchar = None
+    s.dapwrite = ""  # The days after planting or sowing last written to Measured.OUT
     s.fileiot = "DS4"
     s.cflpdate = "P"
     s.iswwatcrop = "Y"
