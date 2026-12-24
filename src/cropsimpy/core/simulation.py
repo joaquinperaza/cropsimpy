@@ -1437,6 +1437,8 @@ class Land:
         `cropsimpy.crops.plantp.PPlant.carry_over`) goes from the last crop that ran it to the
         next one, of whatever model.
         """
+        if old is not None:
+            self.plant.carry_canopy_height(old)
         if self.model == "MZIXM" and self.plant.mzcer is not None:
             # MZ_IX_GROSUB retains green-leaf weight across RUNINIT/SEASINIT.
             # WTMAIN uses yesterday's LFWTG before the first recalculation.

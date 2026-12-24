@@ -19,6 +19,9 @@ The day after the last record of the weather
 The canopy height of NWheat
     NWheat computes none. With the dynamic Penman-Monteith method (``EVAPO = D``) ``PLANT``
     sets it to 0.5 m on the first day with leaves, and ``PlantGro.OUT`` reports it.
+    ``PLANT`` keeps its note that the height is still to be set (``FixCanht``) from one run to
+    the next. A crop that never has leaves, harvested three days after its planting, leaves it
+    to the one after it, which has a height with any method.
 
 A crop of NWheat that matures with leaves
     The routine that gives the leaf area to the rest of the model keeps it, and it is called on
@@ -52,6 +55,7 @@ EXPERIMENTS = {
     "wheat_meyer_weather_ends": ("ROLM7501.WHX", "RORO7401", "CSCER048", 6_000),
     "nwheat_asce_weather_ends": ("ROLS7501.WHX", "RORO7401", "WHAPS048", 9_000),
     "nwheat_penman": ("KSNW8101.WHX", "KSAS8101", "WHAPS048", 20_000),
+    "nwheat_penman_then_ritchie": ("KSFC8101.WHX", "KSAS8101", "WHAPS048", 9_000),
     "nwheat_with_leaves_at_maturity": ("KSLA8101.WHX", "KSAS8101", "WHAPS048", 20_000),
 }
 # The models that write what was measured with the decimals of FileA
@@ -175,3 +179,10 @@ def test_every_line_and_every_message_is_the_one_of_dssat(case):
         mine = [message_fields(m) for run in runs for m in run.messages if m.kind == kind]
         different = [pair for pair in zip(expected, mine) if pair[0] != pair[1]]
         assert mine == expected, (kind, len(expected), len(mine), different[:1])
+
+
+def test_a_crop_without_leaves_leaves_the_default_canopy_height_to_the_next():
+    first, second = experiment("nwheat_penman_then_ritchie")[0]
+    assert {row["CHTD"] for row in first.daily} == {0.0}
+    heights = [row["CHTD"] for row in second.daily]
+    assert heights[0] == 0.0 and heights[-1] == 0.5

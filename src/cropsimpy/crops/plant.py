@@ -327,8 +327,9 @@ class Plant:
         # 6: neither model gives it, so it stays at the default of PLANT.
         self.eoratio = 1.0
         # The dynamic Penman-Monteith method needs the canopy height, which PLANT takes as
-        # not computed by these crop models: it sets a default when the crop gets leaves.
-        self.fixcanht = setup.meevp == "D" and setup.crop_code in "RIWHMLMZSGPTBA"
+        # not computed by these crop models: it sets a default when the crop gets leaves. It
+        # does so once for a run (``RUNINIT``): see `carry_canopy_height`.
+        self.fixcanht = setup.runinit and setup.meevp == "D" and setup.crop_code in "RIWHMLMZSGPTBA"
         if self.fixcanht:
             warning(
                 "PLANTS",
@@ -735,6 +736,16 @@ class Plant:
         if self.crgro is not None:
             return self.crgro.state.stgdoy
         return [9999999] * 21
+
+    def carry_canopy_height(self, old: "Plant") -> None:
+        """Keep the pending default of the canopy height (``FixCanht``) of the run before.
+
+        PLANT keeps the flag (``SAVE``) and clears it only when it sets the height, on the
+        first day with leaves: a crop that never had any leaves it to the next one, whatever
+        its model and its method of evapotranspiration. The later seasons of a seasonal run
+        have no ``RUNINIT`` that sets it again: only the first crop gets the default height.
+        """
+        self.fixcanht = self.fixcanht or old.fixcanht
 
     def seasinit(self) -> None:
         """Give the other modules what they need before the first day (``SEASINIT``)."""
