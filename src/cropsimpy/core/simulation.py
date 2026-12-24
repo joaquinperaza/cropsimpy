@@ -1248,6 +1248,8 @@ class Land:
                 )
             ipprog(path_t, pid, self.yrplt, trt.n)
         mepho = (controls.methods.photo or "C").upper() if self.model == "CSCRP" else "C"
+        if mepho == "L":  # IPSIM keeps the leaf-level photosynthesis for CROPGRO alone
+            mepho = "C"
         if self.model == "CRGRO" and not self.fallow:
             mepho = (controls.methods.photo or "L").upper()
             if source is not None:

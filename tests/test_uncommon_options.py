@@ -60,6 +60,10 @@ The crop coefficients of ``ET.OUT``
 A run that an error ends before the planting
     ``MgmtEvent.OUT`` multiplies the yield and the by-product by ten: a crop that was never
     planted sent no by-product to ``OPSUM``, which has -9.9 for it, and it is written -99.
+
+The leaf photosynthesis (``PHOTO = L``)
+    The input module changes it to the canopy photosynthesis for every model but CROPGRO, and
+    the warning of CROPSIM about a method that it does not have names the method C.
 """
 
 import re
@@ -102,6 +106,7 @@ EXPERIMENTS = {
     "wheat_seed_reserves": ("KSPP8101.WHX", "KSAS8101", "CSCER048", 12_000),
     "cropsim_barley_asce": ("HCHO2402.BAX", "IEBR8201", "CSCRP048", 15_000),
     "wheat_weather_error": ("KSWE8101.WHX", "KSAS8101", "CSCER048", 300),
+    "cropsim_leaf_photosynthesis": ("KSPL8101.WHX", "KSAS8101", "CSCRP048", 10_000),
 }
 # The models that write what was measured with the decimals of FileA
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")
