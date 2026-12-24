@@ -375,9 +375,9 @@ def _overview_written(land: Any) -> bool:
     """OVERVIEW.OUT: OPVIEW opens it for IDETO = Y (not for a fallow); CER_Output also for
     VBOSE = A."""
     if land.model == "CSCRP":
-        s = land.switches
-        # CRP_Output, for a crop that was never planted too
-        return s.ideto != "E" and (s.ideto != "N" or s.idetl == "A")
+        # CRP_Output, with its line of Evaluate.OUT but for IDETO = E, for a crop that was
+        # never planted too
+        return land.switches.ideto != "E" and _cscrp_evaluates(land)
     if land.model == "CSCER":
         return cscer_overview_written(land)  # of the CSCER block below
     return land.switches.ideto == "Y" and not land.fallow
@@ -407,13 +407,15 @@ def opsum_env_summary(land: Any) -> bool:
 
 
 def _cscrp_evaluates(land: Any) -> bool:
-    # CRP_Output, for any IDETO but N or for VBOSE = A
-    return land.switches.ideto != "N" or land.switches.idetl == "A"
+    # CRP_Output:590 reads the measurements and writes them, with the overview, for any IDETO
+    # but N; and for VBOSE = 0, which in a seasonal run leaves IDETO = N.
+    return land.switches.ideto != "N" or land.switches.idetl == "0"
 
 
 def _evaluate_written(land: Any) -> bool:
     """Evaluate.OUT: OPSUM writes it for IDETO = Y or E in text format; CER_Output for any
-    IDETO but N, or VBOSE = A, in both formats; and CRP_Output likewise."""
+    IDETO but N, or VBOSE = A, and CRP_Output for any IDETO but N, or VBOSE = 0, in both
+    formats."""
     if opsum_evaluates(land) and land.switches.fmopt == "A":
         return True
     if land.model == "CSCER":
@@ -550,8 +552,8 @@ def _cscer_measured_written(land: Any) -> bool:
     s = land.switches
     switched = (s.idetg != "N" and s.idetl != "0") or s.idetl in ("D", "A")
     if land.model == "CSCRP":
-        switched = s.idetg != "N" or s.idetl == "A"
-        return switched and (land.control.run == 1 or bool(land.observed_daily))
+        switched = (s.idetg != "N" or s.idetl == "A") and _cscrp_evaluates(land)
+        return switched and (land.control.run == 1 or land.has_observed_daily)
     return _cscer_sown(land) and switched and (land.control.run == 1 or bool(land.observed_daily))
 
 
@@ -581,6 +583,72 @@ def _cscer_errors_t_written(land: Any) -> bool:
     # Its heading, in the first run of a session with a FileT; never a line (see
     # cropsimpy.crops.cscer.output).
     return _cscer_errors_a_written(land) and bool(land.observed_daily) and land.control.run == 1
+
+
+def dssat_deletes(land: Any) -> frozenset[str]:
+    """Return the files of the runs before of a session that the run of ``land`` deletes.
+
+    CSCER and CSCRP delete the files that their switches do not ask for, which in a session are
+    those that the runs before wrote, also those of other crop models: ``CER_Output`` the daily
+    files of the plant on the sowing day (``PlantN.OUT`` also without the nitrogen balance) and
+    ``Leaves.OUT`` at the end of the season; ``CRP_Output`` its daily files on its first output
+    day, and any other of its files at the end of the season.
+
+    These are the files of a system whose file names tell capitals from small letters, as that
+    of the official image. ``CER_Output`` also asks for ``EVALUATE.OUT``, ``MEASURED.OUT``,
+    ``Plantsum.out``, ``Plantres.out``, ``Plantrem.out``, ``Plantera.out`` and ``Plantert.out``
+    to be deleted, which are other files there (on Windows they are the files that DSSAT-CSM
+    writes as ``Evaluate.OUT``, ``Measured.OUT``, ``Plantsum.OUT``...); and for
+    ``OVERVIEW,OUT``, with a comma, which is no file of DSSAT-CSM.
+    """
+    cscer = getattr(land.plant, "cscer", None)
+    if cscer is None:
+        return frozenset()
+    s = land.switches
+    deleted: list[str] = []
+    if cscer.planted and not _plantgro_written(land):
+        deleted += ["PlantGro.OUT", "PlantN.OUT", "PlantGr2.OUT", "PlantGrf.OUT"]
+    if land.model == "CSCER":
+        if cscer.planted and land.iswnit != "Y":
+            deleted.append("PlantN.OUT")
+        if cscer.planted and s.idetl not in ("Y", "A"):
+            deleted.append("Leaves.OUT")
+    elif cscer.reported:
+        if not _cscrp_evaluates(land):
+            deleted += ["Measured.OUT", "Evaluate.OUT", "OVERVIEW.OUT"]
+        elif s.ideto == "E":
+            deleted.append("OVERVIEW.OUT")
+        if s.idetg == "N" and s.idetl != "A":
+            deleted.append("Measured.OUT")
+        if not _cscer_plantsum_written(land):
+            deleted.append("Plantsum.OUT")
+        if not _cscrp_phases_written(land):
+            deleted += ["Leaves.OUT", "Phases.OUT"]
+        if not _cscer_responses_written(land):
+            deleted += ["Phenols.OUT", "Plantres.OUT"]
+        if not _measured_responses_written(land):
+            deleted += ["Phenolm.OUT", "Plantrem.OUT"]
+        if not _cscer_errors_a_written(land):
+            deleted.append("Plantera.OUT")
+        if not (s.idetl == "A" and land.has_observed_daily and cscer.state.fropadj <= 1):
+            deleted.append("Plantert.OUT")
+    return frozenset(deleted)
+
+
+def session_files(land: Any, before: Collection[str]) -> frozenset[str]:
+    """Return the files that exist in a session of DSSAT-CSM when the run of ``land`` ends.
+
+    ``before`` are those that existed when it started: the run adds the files that it writes
+    (`dssat_outputs`) and may delete others (`dssat_deletes`).
+    """
+    files = (set(before) - dssat_deletes(land)) | dssat_outputs(land)
+    if land.model == "CSCRP" and land.control.run == 1 and not land.plant.cscer.planted:
+        # CRP_RunInit makes the files of the session with their titles, and CRP_Output deletes
+        # those of the plant that are not asked for only on its first output day.
+        files |= {"PlantGro.OUT", "PlantGr2.OUT", "PlantGrf.OUT"}
+        if land.iswnit != "N":
+            files.add("PlantN.OUT")
+    return frozenset(files)
 
 
 def cscer_overview_written(land: Any) -> bool:

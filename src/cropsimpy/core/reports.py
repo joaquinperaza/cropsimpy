@@ -37,9 +37,10 @@ from cropsimpy.core.outputs import (
     CSV_CROP_FILES,
     OUTPUT_FILES,
     csv_crop_files,
-    dssat_outputs,
+    dssat_deletes,
     opsum_env_summary,
     opsum_evaluates,
+    session_files,
 )
 from cropsimpy.core.overview import CROPD, HeaderInputs, environment_text, input_soil
 from cropsimpy.crops.opview import OpView
@@ -408,9 +409,12 @@ class Reports:
             opsum.env_summary_written()
         if self.wants_overview:
             result.overview = self._overview(evaluation, errcode, result.summary)
+        # Whether OVERVIEW.OUT exists for the runs of the session after this one
         written = OUTPUT_FILES["OVERVIEW.OUT"].written
         if written is not None and written(land):
-            land.overview_exists = True  # for the runs of the session after this one
+            land.overview_exists = True
+        elif "OVERVIEW.OUT" in dssat_deletes(land):
+            land.overview_exists = land.overview_open = False
         if land.wants("OUTPUT.LST"):
             result.output_list = overview.output_list(
                 self._written(result),
@@ -464,17 +468,17 @@ class Reports:
 
     def _written(self, result: Any) -> set[str]:
         """Return the files that DSSAT-CSM writes in the run, for ``OUTPUT.LST``."""
-        written = set(dssat_outputs(self.land))
+        # OPNAMES lists the files that exist: those of the runs before of the session too.
+        before = self.land.files_written
+        written = set(session_files(self.land, before))
         # WARNING and INFO open their files on the first message. VBOSE alone
         # cannot tell whether a file was actually written.
         kinds = {message.kind for message in result.messages}
         for name, kind in (("WARNING.OUT", "WARNING"), ("INFO.OUT", "INFO")):
-            if kind in kinds:
+            if kind in kinds or name in before:
                 written.add(name)
             else:
                 written.discard(name)
-        # OPNAMES lists the files that exist: those of the runs before of the session too.
-        written |= self.land.files_written
         # CsvOutputs writes the comma-separated files of the crop when the session ends, from
         # the lists of the crop model of its last run: those of this run, were it the last.
         written -= set(CSV_CROP_FILES)
