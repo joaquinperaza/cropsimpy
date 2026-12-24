@@ -44,7 +44,7 @@ from cropsimpy.core.fortran import as_written
 from cropsimpy.core.messages import warning
 from cropsimpy.core.precision import rounded as r32
 from cropsimpy.management.experiment import AutomaticIrrigation, Irrigation
-from cropsimpy.management.flood import FloodIrrig, FloodWat
+from cropsimpy.management.flood import FloodDates, FloodIrrig, FloodWat
 
 VERYLARGENUMBER = 99999999.0
 # Irrigation options with which the module is called every day (MgmtOps).
@@ -94,6 +94,7 @@ class Irrig:
         yrsim: int,
         automatic: Sequence[AutomaticIrrigation] = (),
         dlayr: Sequence[float] = (),
+        before: "Irrig | None" = None,
     ) -> None:
         """Read the irrigations of the experiment (the ``SEASINIT`` phase).
 
@@ -101,7 +102,8 @@ class Irrig:
         irrigation option of the simulation controls and ``yrsim`` the start of the simulation.
         ``automatic`` holds the lines of the automatic irrigation of the simulation controls,
         the first one and those of the later growth stages, and ``dlayr`` the thickness of the
-        soil layers.
+        soil layers. ``before`` is the irrigation of the season before, or of the run before in
+        the session, which left the dates of the operations of its flooded field.
         """
         self.iirri = iirri
         self.iswwat = iswwat
@@ -113,8 +115,7 @@ class Irrig:
         self.wtabl: list[float] = []  # Its depths, cm
         self.nbund = 0  # Number of bund heights: a flooded field
         # The operations of a flooded field: the irrigations (dates, operations and amounts
-        # or flood depths), the percolation rates (cm/d), the bund heights (mm) and the days
-        # of puddling.
+        # or flood depths), the percolation rates (cm/d) and the bund heights (mm).
         self.condat: list[int] = []
         self.iirrcv: list[int] = []
         self.cond: list[float] = []
@@ -122,10 +123,10 @@ class Irrig:
         self.iperc: list[float] = []
         self.ibdat: list[int] = []
         self.bund: list[float] = []
-        self.puddat: list[int] = []
         self.puddled = False  # The irrigation level has a puddling operation
         self.ndays_dry = 0  # Days without flood water after planting
         self.flood_irrig: FloodIrrig | None = None
+        self.flood_dates = before.flood_dates.copy() if before is not None else FloodDates()
         self.effirr = 0.0  # Irrigation efficiency, fraction
         self.depir = 0.0  # Water applied today, mm
         self.irramt = 0.0  # Water that reaches the soil today, mm
@@ -226,9 +227,8 @@ class Irrig:
                     self.ibdat.append(idlapl)
                     self.bund.append(amt)
                 elif irrcod == 10:
-                    # Puddling. The field is puddled from the start, and again on the day of
-                    # the record (which matters after a dry spell has undone the puddling).
-                    self.puddat.append(idlapl)
+                    # Puddling. The field is puddled from the start. FLOOD_IRRIG was to puddle
+                    # it again on the day of the record, but it does not receive the dates.
                     self.puddled = True
                 else:
                     if amt < -1.0e-6:
@@ -311,10 +311,10 @@ class Irrig:
             self.bund,
             self.ipdat,
             self.iperc,
-            self.puddat,
             self.condat,
             self.iirrcv,
             self.cond,
+            self.flood_dates,
         )
 
     def move_dates(self, control: Control) -> None:
@@ -324,13 +324,12 @@ class Irrig:
         dates of each kind of operation move by a year a season if the first of them is before
         the start of the season; in a sequence run, by the years of the sequence
         (``CONTROL % YRDIF``) if the first is before the start of the run. Days after planting
-        (option ``D``) do not move. A quirk of DSSAT-CSM is kept: in a sequence, the puddling
-        dates that move are as many as the bund heights.
+        (option ``D``) do not move.
         """
         if self.iswwat != "Y":
             return
         yrsim = control.yrsim
-        kinds = (self.julapl, self.julwtb, self.ipdat, self.ibdat, self.puddat, self.condat)
+        kinds = (self.julapl, self.julwtb, self.ipdat, self.ibdat, self.condat)
         if control.multi > 1 and self.irrcod and self.iirri != "D":
             for dates in kinds:
                 if dates and dates[0] < yrsim:
@@ -338,20 +337,17 @@ class Irrig:
         if control.rnmode == "Q" and self.iirri != "D":
             for dates in kinds:
                 if dates and dates[0] < yrsim:
-                    count = len(dates)
-                    if dates is self.puddat:
-                        count = min(self.nbund, count)  # DO I = 1, NBUND
-                    dates[:count] = [add_years(day, control.yrdif) for day in dates[:count]]
+                    dates[:] = [add_years(day, control.yrdif) for day in dates]
         self.flood_irrig = FloodIrrig(
             self.iirri,
             self.ibdat,
             self.bund,
             self.ipdat,
             self.iperc,
-            self.puddat,
             self.condat,
             self.iirrcv,
             self.cond,
+            self.flood_dates,
         )
 
     def rate(

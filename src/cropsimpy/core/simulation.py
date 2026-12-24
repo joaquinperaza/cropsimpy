@@ -1083,6 +1083,7 @@ class Land:
             # initialization does not set again (see `_carry_over`).
             self._carry_over(previous, carry)
         self._prior_omplace = previous.omplace if previous is not None else None
+        self._prior_irrig = previous.irrig if previous is not None else None
         self._read_management(previous.autplt.pudltime if previous is not None else 0)
         self.yrend = -99  # Last day of the season, once it is known
         # What CER_Output (CSCER) keeps from one run of the session to the next
@@ -1250,6 +1251,7 @@ class Land:
             yrsim,
             [*automatic, *controls.irrigation_stages],
             self.soilprop.dlayr,
+            before=getattr(self, "irrig", None) or self._prior_irrig,
         )
         self.irrig.move_dates(control)
         # The flood water of a field with bunds (FloodWatType), which the irrigation, the

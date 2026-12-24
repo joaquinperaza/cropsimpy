@@ -11,7 +11,7 @@ flooded field are:
 | ``IR006`` | An irrigation to a flood depth (mm): the water that fills the soil to saturation, keeps it there for the day and leaves the flood at that depth. |
 | ``IR008`` | The percolation rate of a puddled field, mm/d.                             |
 | ``IR009`` | The height of the bunds (mm). Its presence makes the field a flooded one.  |
-| ``IR010`` | Puddling: the soil is saturated and drains only at the percolation rate.   |
+| ``IR010`` | Puddling: the soil is saturated and drains only at the percolation rate, from the start of the season until 30 days without flood water after planting. |
 | ``IR011`` | A flood depth (mm) kept day after day, until the next operation of this kind (0 ends it). It needs puddling and bunds. |
 
 The irrigations ``IR001`` to ``IR005`` apply their amount as in an upland field. In a field with
@@ -31,7 +31,7 @@ the daily values of ``FloodW.OUT``); ``FloodWatType`` of ``Utilities/ModuleDefs.
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from cropsimpy.core.dates import incyd, yr_doy
 from cropsimpy.core.precision import rounded as r32
@@ -72,14 +72,37 @@ def sw_def(dlayr: Sequence[float], nlayr: int, sw: Sequence[float], sat: Sequenc
     return tdsw
 
 
+@dataclass
+class FloodDates:
+    """The dates of the operations that ``FLOOD_IRRIG`` looks at, which it saves.
+
+    It writes them on the first day on which the planting date is known. Until then it compares
+    the day with those of the last season that had bunds, of this run or of one before it in the
+    session: a run whose crop is planted automatically applies, before the planting, the
+    irrigations that share a date with those of the run before. A season with fewer operations
+    leaves the last dates of the one before, which it does not look at.
+    """
+
+    percdat: list[int] = field(default_factory=list)  # The percolation rates
+    bunddat: list[int] = field(default_factory=list)  # The bund heights
+    irrdat: list[int] = field(default_factory=list)  # The irrigations
+
+    def copy(self) -> "FloodDates":
+        return FloodDates(list(self.percdat), list(self.bunddat), list(self.irrdat))
+
+
 class FloodIrrig:
     """The irrigation of a field with bunds (``FLOOD_IRRIG``).
 
     The operations are those that the irrigation module sorted: the dates (``YRDOY``, or days
     after planting with ``iirri`` = ``D``) and values of the bund heights (``ibdat``, ``bund``,
-    mm), of the percolation rates (``ipdat``, ``iperc``, cm/d), of the puddling (``puddat``)
-    and of the irrigations (``condat``, ``iirrcv``, the number of their operation, and
-    ``cond``, their amounts or flood depths, mm).
+    mm), of the percolation rates (``ipdat``, ``iperc``, cm/d) and of the irrigations
+    (``condat``, ``iirrcv``, the number of their operation, and ``cond``, their amounts or
+    flood depths, mm). ``dates`` holds the dates that the season before left.
+
+    The dates of the puddling are not among them. ``FLOOD_IRRIG`` was to puddle the soil again
+    on its day, but it does not receive their number (its ``NPUD`` is a variable of its own that
+    nothing sets, zero), so that a puddling undone by a dry spell is not done again.
     """
 
     def __init__(
@@ -89,20 +112,20 @@ class FloodIrrig:
         bund: Sequence[float],
         ipdat: Sequence[int],
         iperc: Sequence[float],
-        puddat: Sequence[int],
         condat: Sequence[int],
         iirrcv: Sequence[int],
         cond: Sequence[float],
+        dates: FloodDates | None = None,
     ) -> None:
         self.iirri = iirri
         self.ibdat = list(ibdat)
         self.bund = list(bund)
         self.ipdat = list(ipdat)
         self.iperc = list(iperc)
-        self.puddat = list(puddat)
         self.condat = list(condat)
         self.iirrcv = list(iirrcv)
         self.cond = list(cond)
+        self.dates = dates if dates is not None else FloodDates()
         self.seasinit()
 
     def seasinit(self) -> None:
@@ -112,12 +135,7 @@ class FloodIrrig:
         self.perc = 0.0
         self.permw = 0.0  # The flood depth to keep, mm (0: none)
         self.pudperc = 0.0
-        self.converted = False
-        # The dates of the operations, once the planting date is known
-        self.percdat: list[int] = []
-        self.bunddat: list[int] = []
-        self.pudat: list[int] = []
-        self.irrdat: list[int] = []
+        self.converted = False  # The dates are those of this season
 
     def rate(
         self,
@@ -133,7 +151,7 @@ class FloodIrrig:
         """Return the water applied today, mm (``DEPIR``).
 
         ``floodwat`` holds the flood water at the start of the day, with yesterday's
-        infiltration and evaporation of the flood water; its puddling may change today.
+        infiltration and evaporation of the flood water.
         """
         flood = r32(floodwat.flood)
         infilt = r32(floodwat.infilt)
@@ -143,20 +161,17 @@ class FloodIrrig:
         # If the operations are given as days after planting, convert them to dates. Only
         # once, when the planting date is known.
         if not self.converted and 0 < yrplt < 9999999:
-            daily = self.iirri == "D"
-            self.percdat = [incyd(yrplt, day) if daily else day for day in self.ipdat]
-            self.bunddat = [incyd(yrplt, day) if daily else day for day in self.ibdat]
-            self.pudat = [incyd(yrplt, day) if daily else day for day in self.puddat]
-            self.irrdat = [incyd(yrplt, day) if daily else day for day in self.condat]
+            for saved, given in (
+                (self.dates.percdat, self.ipdat),
+                (self.dates.bunddat, self.ibdat),
+                (self.dates.irrdat, self.condat),
+            ):
+                daily = self.iirri == "D"
+                saved[: len(given)] = [incyd(yrplt, day) if daily else day for day in given]
             self.converted = True
 
-        # Puddling
-        for day in self.pudat:
-            if yrdoy == day:
-                floodwat.puddled = True
-
         # Today's percolation rate
-        for day, rate in zip(self.percdat, self.iperc):
+        for day, rate in zip(self.dates.percdat, self.iperc):
             if yrdoy == day:
                 self.perc = r32(rate)
 
@@ -167,14 +182,14 @@ class FloodIrrig:
             self.pudperc = 0.0
 
         # The height of the bunds
-        for day, height in zip(self.bunddat, self.bund):
+        for day, height in zip(self.dates.bunddat, self.bund):
             if yrdoy == day:
                 self.permw = 0.0
                 self.abund = r32(height)  # mm
                 self.bunded = self.abund > 0.0
 
         # Today's irrigations
-        for day, code, value in zip(self.irrdat, self.iirrcv, self.cond):
+        for day, code, value in zip(self.dates.irrdat, self.iirrcv, self.cond):
             if yrdoy != day:
                 continue
             self.permw = 0.0
