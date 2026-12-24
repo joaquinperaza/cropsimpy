@@ -4967,6 +4967,7 @@ suggested.
 | `cropsim_barley_no_growth_reports` | `IEBR8201` 2, 3 (CROPSIM) | `VBOSE` 0, `NYERS` 3, treatment 2 without fertilizer and another soil and sowing (from a random combination) | a warning, and the nitrogen of a crop without tops in `Evaluate.OUT`; before that, a ratio of three figures in a message |
 | `ixim_roots_after_the_soil` | `EBPL8501` 2 (IXIM) | `NYERS` 2, with tillage and `EVAPO` S (from a random combination) | the second season: 1453 kg/ha of tops in place of 1450 |
 | `nwheat_frost` | `KSAS8101` 4 (NWheat) | an environment modification with minimum temperatures of -31 and -32 degrees on days 95, 121 and 122 | the text of the messages on the frost |
+| `nwheat_weekly_lines` | `KSAS8101` 4 (NWheat) | `FROPT` 7; harvested 200 days after planting | the mean temperature of the last line of `Weather.OUT`: 30.2 in place of 24.5 |
 
 Each folder has the FileX, the soil profile in a `SOIL.SOL`, the FileA and the FileT when they are
 not those of `inputs/`, the weather files that `inputs/` does not have, `Summary.OUT` and, in `reports.zip`, the reports compared. All the runs

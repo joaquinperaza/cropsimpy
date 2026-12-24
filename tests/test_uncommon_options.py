@@ -193,6 +193,10 @@ The layers in which the roots of maize start
 
 The messages of NWheat about the frost
     They are written without a format: nine digits, or an exponent, and a blank before the text.
+
+A line every seven days (``FROPT = 7``) with NWheat
+    ``Weather.OUT`` has the mean temperature of its canopy on the days with a line. The one that
+    ends the season, on another day, has that of the air.
 """
 
 import gzip
@@ -277,6 +281,7 @@ EXPERIMENTS = {
     "cropsim_barley_no_growth_reports": ("HCVB8201.BAX", "IEBR8201", "CSCRP048", 500),
     "ixim_roots_after_the_soil": ("HDLY8501.MZX", "EBPL8501", "MZIXM048", 20_000),
     "nwheat_frost": ("KSFR8101.WHX", "KSAS8101", "WHAPS048", 9_000),
+    "nwheat_weekly_lines": ("KSLL8101.WHX", "KSAS8101", "WHAPS048", 1_500),
 }
 # The models that write what was measured with the decimals of FileA
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")

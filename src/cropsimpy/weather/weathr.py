@@ -547,6 +547,8 @@ class Weathr:
         self.xlat_wgen = 0.0  # The latitude of the climate, as WGEN's REAL
         self._saved = (v.srad, v.tmax, v.tmin, v.rain, v.tdew, v.windsp, v.par, v.rhum, v.vapr,
                        v.dco2, v.ozon7)  # fmt: skip
+        # WEATHR's own mean growth temperature (TGROAV), when a crop gives another (`output`)
+        self._tgroav = 0.0
         self.mewth = "M"
         self.rseed1 = 2150
         self.weather: Weather | None = None
@@ -1548,6 +1550,7 @@ class Weathr:
             v.srad = single(v.srad)
         sign = 1.0 if v.xlat >= 0.0 else -1.0
         v.ta = v.tav - sign * (v.tamp / 2) * cos((doy - 20.0) * RAD_WEATHR)
+        self._tgroav = v.tgroav
         # What the modules see if a later day has no weather (WEATHR returns before it sets
         # WEATHER).
         self._saved = (v.srad, v.tmax, v.tmin, v.rain, v.tdew, v.windsp, v.par, v.rhum, v.vapr,
@@ -1637,6 +1640,21 @@ class Weathr:
                 v.parhr[h] = hpar(hs, v.par, radhr[h], v.sndn, v.snup, v.srad)
         v.tgrody = v.tday
         v.tgroav = v.tavg
+
+    def output(self, printed: bool) -> None:
+        """Settle the mean growth temperature of the day (the end of the ``OUTPUT`` phase).
+
+        WEATHR has a copy of its own (``TGROAV``) of the one that the modules share, where
+        NWheat leaves the temperature of the canopy. OPWEATH takes the shared one into it when it
+        prints the day (``printed``); then WEATHR puts its own back in the shared one. So a day
+        that is not printed loses the temperature of the canopy, and the line that the end of
+        the season writes for the last day has that of the air. A day without a record, which
+        has no temperature of its own, has the one that the last day left.
+        """
+        if printed:
+            self._tgroav = self.vars.tgroav
+        else:
+            self.vars.tgroav = self._tgroav
 
     def daily_output(self, yrdoy: int, das: int) -> dict[str, float]:
         """Return the values of the variables DSSAT writes to ``Weather.OUT`` for a day.

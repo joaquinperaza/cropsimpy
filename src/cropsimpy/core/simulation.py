@@ -2096,6 +2096,7 @@ class Land:
             if self.etphot is not None:
                 result.etphot.append(self.etphot.daily_output(self.yrdoy, das))
             result.weather.append(self.weathr.daily_output(self.yrdoy, das))
+        self.weathr.output(printed=first)
         if self.iswwat == "Y":
             soil_water = self.watbal.daily_output(self.day, das, self.mulch, every)
             if soil_water is not None:
