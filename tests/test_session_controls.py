@@ -1,0 +1,358 @@
+"""Sessions whose runs ask for different things, against DSSAT-CSM v4.8.6.4.
+
+The treatments of an experiment of DSSAT share, nearly always, their simulation controls. In the
+sessions here each treatment has its own ones: some runs have no nitrogen balance, or another
+infiltration method, or another organic matter module, or write other files with another
+verbosity. Other sessions have the treatments of several experiments, with their soils and their
+weather, or run experiments of several crops and models in turns. What a module keeps from one run
+to the next (``SAVE``) then shows, and so does which files each run writes, adds lines to or
+deletes.
+
+Each case is one call of ``dscsm048`` (``A``, or ``N`` with a batch file), and ``reports.zip`` has
+every file that it left: its names are part of the reference. What is compared:
+
+- the files that the session leaves, and the lines of ``OUTPUT.LST``;
+- which runs are in each report, and every value of them, as DSSAT writes it;
+- the lines of ``Evaluate.OUT`` and ``EnvSum.OUT``, with their headings, the lines of
+  ``OVERVIEW.OUT``, the messages, and the operations of ``MgmtEvent.OUT``;
+- every line of the comma-separated files, whose numbers have all the digits of a REAL.
+
+See "Sessions with several simulation controls" in ``tests/data/README.md``.
+"""
+
+import re
+import tempfile
+from functools import cache
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+from zipfile import ZipFile
+
+import pytest
+from conftest import DATA, event_differences
+from reference.supplemental_reports import message_fields
+from reference.validate_soybean import DAILY, SEASONAL, read_reference
+from test_beyond_the_experiments import decimals, decoded, lines, same
+from test_uncommon_options import inputs
+
+from cropsimpy.core.outputs import (
+    CSV_CROP_FILES,
+    CSV_CROP_LISTS,
+    OUTPUT_FILES,
+    cscer_evaluate_written,
+    csv_crop_list,
+    dssat_deletes,
+    dssat_outputs,
+)
+from cropsimpy.core.reports import Reports
+from cropsimpy.core.session import Session
+from cropsimpy.crops.plant import crop_model
+from cropsimpy.io.csvout import CSV_FILES, write_csv
+from cropsimpy.io.out import read_balance_report, read_messages, read_mgmtevent
+from cropsimpy.management import Experiment
+
+CASES = DATA / "session_controls"
+# case: experiment file, the name of its measurements, model, run mode
+SESSIONS = {
+    "soybean_without_operations": ("KALV2305.SBX", "KALV2305", "CRGRO048", "A"),
+    "cotton_never_sown": ("KDLV5202.COX", "KDLV5202", "CRGRO048", "A"),
+    "maize_in_batch": ("HGLV3205.MZX", "HGLV3205", "MZCER048", "N"),
+    "ixim_in_batch": ("HDLV2204.MZX", "HDLV2204", "MZIXM048", "N"),
+    "sorghum_in_batch": ("HELV4202.SGX", "HELV4202", "SGCER048", "N"),
+    "sorghum_with_and_without_nitrogen": ("HELV5101.SGX", "HELV5101", "SGCER048", "A"),
+    "nwheat_with_and_without_nitrogen": ("HALV5107.WHX", "HALV5107", "WHAPS048", "A"),
+    "rice_with_and_without_mulch": ("HFLV5103.RIX", "HFLV5103", "RICER048", "A"),
+    "rice_in_batch": ("HFLV4108.RIX", "HFLV4108", "RICER048", "N"),
+    "wheat_never_sown": ("HHLV5103.WHX", "HHLV5103", "CSCER048", "A"),
+    "wheat_with_and_without_overview": ("HHLV2501.WHX", "HHLV2501", "CSCER048", "A"),
+    "cropsim_with_and_without_outputs": ("HBLV3104.WHX", "HBLV3104", "CSCRP048", "A"),
+    "cropsim_in_batch": ("HBLV5305.WHX", "HBLV5305", "CSCRP048", "N"),
+    "soybean_of_two_experiments": ("KAMG0203.SBX", "KAMG0203", "CRGRO048", "A"),
+    "rice_of_two_experiments": ("HFMG0202.RIX", "HFMG0202", "RICER048", "A"),
+    "barley_of_two_experiments": ("HIMG0305.BAX", "HIMG0305", "CSCER048", "A"),
+    "cropsim_barley_of_two_experiments": ("HCMG0302.BAX", "HCMG0302", "CSCRP048", "A"),
+    "cropsim_barley_not_always_sown": ("HCLV0201.BAX", "HCLV0201", "CSCRP048", "A"),
+    # Of several experiments and models, which each FileX names (SMODEL) or takes by its crop
+    "maize_soybean_and_tomato": ("BATCH.v48", "", "", "B"),
+    "nwheat_sorghum_and_tomato": ("BATCH.v48", "", "", "N"),
+    "beans_rice_barley_and_sorghum": ("BATCH.v48", "", "", "N"),
+    "barley_after_wheat_never_sown": ("BATCH.v48", "", "", "N"),
+    "canola_and_maize_in_shallow_soils": ("BATCH.v48", "", "", "B"),
+    "soybean_and_maize_of_two_stations": ("BATCH.v48", "", "", "B"),
+    "peanut_after_tomato": ("BATCH.v48", "", "", "B"),
+    "flooded_rice_after_sorghum": ("BATCH.v48", "", "", "B"),
+    "fallow_after_maize": ("BATCH.v48", "", "", "B"),
+}
+OWN_EVALUATE = ("CSCER", "CSCRP")  # The models that write Evaluate.OUT themselves
+BALANCES = {
+    "SoilWatBal.OUT": "soil_water_balance",
+    "SoilNiBal.OUT": "inorganic_n_balance",
+    "SoilNoBal.OUT": "organic_n_balance",
+    "SoilCBal.OUT": "carbon_balance",
+}
+
+
+def rules_of(land) -> SimpleNamespace:
+    """What a season that has just ended writes and deletes in DSSAT-CSM."""
+    return SimpleNamespace(
+        written=set(dssat_outputs(land)),
+        deleted=set(dssat_deletes(land)),
+        verbosity=land.switches.idetl,
+        format=land.switches.fmopt,
+        lists={name: csv_crop_list(land, name) for name in CSV_CROP_FILES},
+        model=land.model,
+        own_evaluate=land.model == "CSCRP" or cscer_evaluate_written(land),
+    )
+
+
+def runs_of(case: str) -> list[tuple[str, int, str, str, bool]]:
+    """The runs of a case: experiment, treatment, measurements, model, whether it is asked for."""
+    folder = CASES / case
+    filex, measured, model, _ = SESSIONS[case]
+    if filex != "BATCH.v48":
+        treatments = Experiment.from_filex(folder / filex).treatments
+        return [(filex, entry.n, measured, model, True) for entry in treatments]
+    rows = []  # Of several models: that of each experiment (SMODEL), or the one of its crop
+    for line in (folder / filex).read_text(encoding="latin-1").splitlines()[3:]:
+        name, number = line[:12].strip(), int(line[92:99])
+        experiment = Experiment.from_filex(folder / name)
+        level = experiment.treatment(number)
+        crop = experiment.cultivar(level.cu).cr
+        if crop == "FA":  # A fallow takes the genotype of the crop of its experiment
+            crop = name[9:11]
+        model = crop_model(crop, experiment.simulation_control(level.sm).general.smodel)
+        rows.append((name, number, name[:8], f"{model}048", False))
+    return rows
+
+
+@cache
+def session(case: str) -> SimpleNamespace:
+    """The runs of a case in one process, and what DSSAT-CSM left for them."""
+    mode = SESSIONS[case][-1]
+    with ZipFile(CASES / case / "reports.zip") as archive:
+        files = {name: archive.read(name) for name in archive.namelist()}
+    process = Session(mode, outputs=[*OUTPUT_FILES])
+    runs, rules = [], []
+    seasend = Reports.seasend
+
+    def noting(self, result):
+        """End the reports of a season, and note its rules: the next one has the same land."""
+        seasend(self, result)
+        rules.append(rules_of(self.land))
+
+    with patch.object(Reports, "seasend", noting):
+        for filex, treatment, measured, model, asked in runs_of(case):
+            arguments = inputs(CASES / case, treatment, filex, measured, model)
+            if not asked:
+                arguments.pop("model", None)
+            runs += process.run(**arguments)
+    assert len(runs) == len(rules)
+    texts = {name: decoded(data) for name, data in files.items()}
+    with tempfile.TemporaryDirectory() as name:
+        folder = Path(name)
+        for name, text in texts.items():
+            # The messages with their degree signs, which DSSAT writes in two ways
+            encoding = "utf8" if name in ("WARNING.OUT", "INFO.OUT") else "latin-1"
+            (folder / name).write_text(text, encoding=encoding, errors="replace", newline="\n")
+        tables = {
+            report: read_reference(only(folder, report)).items()
+            for report in [*DAILY, *SEASONAL]
+            if report + ".OUT" in files and report not in ("Evaluate", "EnvSum")
+        }
+        reports = {
+            report: {run: values[report] for run, values in table if report in values}
+            for report, table in tables.items()
+        }
+        messages = {
+            kind: [message_fields(m) for m in read_messages(folder / f"{kind}.OUT")]
+            for kind in ("WARNING", "INFO")
+            if f"{kind}.OUT" in files
+        }
+        balances = {name: read_balance_report(folder / name) for name in BALANCES if name in files}
+        events = read_mgmtevent(folder / "MgmtEvent.OUT") if "MgmtEvent.OUT" in files else []
+    return SimpleNamespace(
+        runs=runs, rules=rules, left=set(process.land.files_written), texts=texts,
+        reports=reports, messages=messages, balances=balances, events=events, mode=mode,
+    )  # fmt: skip
+
+
+def only(folder: Path, report: str) -> Path:
+    """A folder with one of the reports, to read it alone."""
+    alone = folder / f"only {report}"
+    alone.mkdir()
+    (alone / f"{report}.OUT").write_bytes((folder / f"{report}.OUT").read_bytes())
+    return alone
+
+
+def in_file(case: SimpleNamespace, name: str) -> list[int]:
+    """The runs whose lines a file has: those that write it, but for the ones deleted later."""
+    found: list[int] = []
+    for number, rules in enumerate(case.rules, 1):
+        if name in rules.deleted:
+            found = []
+        if name in rules.written:
+            found.append(number)
+    return found
+
+
+@pytest.mark.parametrize("case", SESSIONS)
+def test_the_session_leaves_the_files_of_dssat(case):
+    done = session(case)
+    last = done.rules[-1]
+    left = done.left - {"RunList.OUT", "OUTPUT.LST"}
+    if last.format != "C":  # The comma-separated files are written when the session ends
+        left = {name for name in left if not name.endswith(".csv")}
+    if last.verbosity not in ("0", "N"):
+        left |= {"RunList.OUT", "OUTPUT.LST"}
+    else:
+        # RUNLIST deletes its lists, and INFO.OUT if the note of the end of a run did not close it
+        notes = [m.errkey for run in done.runs for m in run.messages if m.kind == "INFO"]
+        if notes and notes[-1] != "ENDRUN":
+            left.discard("INFO.OUT")
+    assert left & set(OUTPUT_FILES) == set(done.texts) & set(OUTPUT_FILES)
+    if "OUTPUT.LST" in done.texts:
+        listed = [line.rstrip() for line in done.texts["OUTPUT.LST"].splitlines()]
+        assert [line.rstrip() for line in done.runs[-1].output_list.splitlines()] == listed
+    if "RunList.OUT" in done.texts:
+        listed = [line.rstrip() for line in done.texts["RunList.OUT"].splitlines()[1:]]
+        mine = []  # A line for each treatment, whatever its seasons and its verbosity
+        for record in (run.run_list for run in done.runs if run.run_list):
+            numbers = "".join(f"{record[code]:5d}" for code in ("NREP", "EXP", "TRT", "NYR"))
+            mine.append(f"{numbers} {record['FILEX']}")
+        assert mine == [line for line in listed if line]
+
+
+@pytest.mark.parametrize("case", SESSIONS)
+def test_every_value_of_every_run_is_the_one_of_dssat(case):
+    done = session(case)
+    compared = 0
+    for report, tables in done.reports.items():
+        attribute = (DAILY | SEASONAL)[report]
+        written = in_file(done, report + ".OUT")
+        if report in DAILY:  # A run may write the headings alone
+            written = [n for n in written if getattr(done.runs[n - 1], attribute)]
+        assert sorted(tables) == written, report
+        for number, table in tables.items():
+            mine = getattr(done.runs[number - 1], attribute)
+            pairs, column = [(table, mine)], list(tables.values())
+            if report in DAILY:
+                assert len(mine) == len(table), (number, report)
+                pairs, column = list(zip(table, mine)), table
+            for line, row in pairs:
+                for code, text in line.items():
+                    if code in ("Run", "FILEX", "TN", "CR") or (text == "" and code not in row):
+                        continue
+                    digits = None
+                    if set(text) == {"*"}:  # Maybe the whole column: the one of the top layer
+                        digits = decimals(column, code)
+                        if digits is None:
+                            top = re.sub(r"\d+$", "1", code)
+                            digits = decimals(column, top) if top in line else None
+                        digits = digits or (3 if code == "TLBD" else 0)  # F7.3, all asterisks
+                    where = (number, report, line.get("YEAR"), line.get("DOY"), code, text)
+                    assert same(text, row.get(code), code, digits), (*where, row.get(code))
+                    compared += 1
+    assert compared
+
+
+def of_the_tables(text: str) -> list[str]:
+    """The lines of Evaluate.OUT or EnvSum.OUT, without the title of the file."""
+    return [line for line in text.splitlines() if line.strip() and line[:1] not in "*$"]
+
+
+@pytest.mark.parametrize("case", SESSIONS)
+def test_the_lines_of_the_evaluation_and_of_the_environment(case):
+    done = session(case)
+    own = {  # The runs whose crop model writes a line itself
+        number
+        for number, rules in enumerate(done.rules, 1)
+        if rules.model in OWN_EVALUATE and rules.own_evaluate and done.runs[number - 1].evaluate
+    }
+    for name, attribute in (("Evaluate.OUT", "evaluate"), ("EnvSum.OUT", "env_summary")):
+        mine: list[str] = []
+        for number, (run, rules) in enumerate(zip(done.runs, done.rules, strict=True), 1):
+            if name in rules.deleted:
+                mine.clear()
+            if name not in rules.written:
+                continue
+            record = getattr(run, attribute) or {}
+            if rules.model in OWN_EVALUATE and name == "Evaluate.OUT":
+                # The line of the model, which has other headings, by its number; that of OPSUM
+                if number in own:
+                    mine.append(f"own {number}")
+                record = (run.evaluate_opsum or {}) if rules.format == "A" else {}
+            between = "" if name == "EnvSum.OUT" else "\n"  # Its headings end their line
+            text = f"{record.get('HEADER') or ''}{between}{record.get('TEXT') or ''}"
+            mine += [line for line in text.split("\n") if line.strip()]
+        expected: list[str] = []
+        for line in of_the_tables(done.texts.get(name, "")):
+            if name == "Evaluate.OUT" and line.startswith("@RUN EXCODE      TRNO"):
+                continue
+            if name == "Evaluate.OUT" and line[0] != "@" and int(line[:4]) in own:
+                number = int(line[:4])  # Its line comes before that of OPSUM
+                line = line if f"own {number}" in expected else f"own {number}"
+            expected.append(line)
+        assert mine == expected, name
+
+
+@pytest.mark.parametrize("case", SESSIONS)
+def test_the_overview_and_the_messages_are_those_of_dssat(case):
+    done = session(case)
+    written = in_file(done, "OVERVIEW.OUT")
+    overview = "".join(done.runs[number - 1].overview for number in written)
+    assert lines(overview) == lines(done.texts.get("OVERVIEW.OUT", ""))
+    for kind in ("WARNING", "INFO"):
+        if f"{kind}.OUT" not in done.texts:
+            continue  # Which files are left is compared above
+        mine = [message_fields(m) for run in done.runs for m in run.messages if m.kind == kind]
+        for *_, message in done.messages[kind]:  # The batch file is no input of cropsimpy
+            message[:] = [line if line[:6] != "FILEB " else "FILEB  =" for line in message]
+        expected = done.messages[kind]
+        different = [pair for pair in zip(expected, mine) if pair[0] != pair[1]]
+        assert mine == expected, (kind, len(expected), len(mine), different[:1])
+
+
+@pytest.mark.parametrize("case", SESSIONS)
+def test_the_operations_and_the_balances_are_those_of_dssat(case):
+    done = session(case)
+    if done.events and done.mode == "A":  # In a seasonal analysis they are in one block
+        written = in_file(done, "MgmtEvent.OUT")
+        assert len(done.events) == len(written)
+        for number, expected in zip(written, done.events):
+            assert event_differences(expected, done.runs[number - 1].management_events) == []
+    for name, reports in done.balances.items():
+        written = in_file(done, name)
+        assert len(reports) == len(written), name
+        for number, report in zip(written, reports):
+            mine = getattr(done.runs[number - 1], BALANCES[name])
+            assert len(mine["daily"]) == len(report.rows), (number, name)
+            for expected, row in zip(report.rows, mine["daily"]):
+                for code, text in expected.items():
+                    where = (number, name, expected.get("YEAR"), expected.get("DOY"), code, text)
+                    assert same(text, row[code], code, 0), (*where, row[code])
+
+
+@pytest.mark.parametrize("case", SESSIONS)
+def test_the_comma_separated_files_are_those_of_dssat(case):
+    done = session(case)
+    names = {name.lower(): name for name in CSV_FILES}
+    files = {names[name.lower()]: name for name in done.texts if name.lower() in names}
+    if done.rules[-1].format != "C":
+        assert not files
+    of_the_crop = CSV_CROP_LISTS.get(done.rules[-1].model, {})  # Of the model of the last run
+    for name, file in files.items():
+        kept = {
+            number
+            for number, rules in enumerate(done.rules, 1)
+            if (
+                of_the_crop[name] in rules.lists[name]
+                if name in of_the_crop
+                else name in rules.written
+            )
+        }
+        runs = done.runs
+        if name == "evaluate.csv":  # Its headings are those of the last run that writes there
+            runs = [run for run in runs if run.run in kept]
+        heading, *mine = write_csv(runs, name).splitlines()
+        mine = [line for line in mine if int(re.match(r"\s*(\d+)", line)[1]) in kept]
+        assert [heading, *mine] == done.texts[file].splitlines(), name

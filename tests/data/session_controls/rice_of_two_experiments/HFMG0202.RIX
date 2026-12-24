@@ -1,0 +1,233 @@
+*EXP.DETAILS: HFMG0202RI TREATMENTS OF SEVERAL EXPERIMENTS
+
+*TREATMENTS                        -------------FACTOR LEVELS------------
+@N R O C TNAME.................... CU FL SA IC MP MI MF MR MC MT ME MH SM
+ 1 1 0 0 Control 0 N                1  1  0  1  1  1  0  1  0  0  0  0  1
+ 2 1 0 0 120 kg N as urea(2/3 18DT  1  1  0  1  1  2  1  1  0  0  0  0  2
+ 3 1 0 0 1seedling+100kgN           2  2  0  2  2  3  2  2  0  0  0  0  3
+ 4 1 0 0 2seedling+10-Irri          3  3  0  3  3  4  3  3  0  0  0  0  4
+
+*CULTIVARS
+@C CR INGENO CNAME
+ 1 RI IB0012 IR 58
+ 2 RI IB0055 Basmati 385
+ 3 RI IB0055 Basmati 385
+
+*FIELDS
+@L ID_FIELD WSTA....  FLSA  FLOB  FLDT  FLDD  FLDS  FLST SLTX  SLDP  ID_SOIL    FLNAME
+ 1 IRPL0001 IRPI       -99     0 DR000     0     0 00000 -99     50  IBRI910001 UNKNOWN
+ 2 UAFD0001 UAFD       -99     0 IB000     0     0 00000 CL      51  UAFDLY0001 -99
+ 3 UAFD0001 UAFD       -99     0 IB000     0     0 00000 CL      51  UAFDLY0001 -99
+@L ...........XCRD ...........YCRD .....ELEV .............AREA .SLEN .FLWR .SLAS FLHST FHDUR
+ 1               0               0         0                 0     0     0     0   -99   -99
+ 2               0               0         0                 0     0     0     0   -99   -99
+ 3               0               0         0                 0     0     0     0   -99   -99
+
+*INITIAL CONDITIONS
+@C   PCR ICDAT  ICRT  ICND  ICRN  ICRE  ICWD ICRES ICREN ICREP ICRIP ICRID ICNAME
+ 1    RI 85032   300   -99     1     1   -99     0     0     0   100    15 UNKNOWN
+@C  ICBL  SH2O  SNH4  SNO3
+ 1     5    .7  12.7    .1
+ 1    20   .65  12.7    .1
+ 1    35    .6   3.2    .1
+ 1    50    .6   3.2    .1
+@C   PCR ICDAT  ICRT  ICND  ICRN  ICRE  ICWD ICRES ICREN ICREP ICRIP ICRID ICNAME
+ 2    WH 00187   500   -99     1     1   -99     0     0     0   100    15 -99
+@C  ICBL  SH2O  SNH4  SNO3
+ 2     5  .374    10    .7
+ 2     8  .374    10    .7
+ 2    19  .341     5    .5
+ 2    28  .369     3    .3
+ 2    38  .369     3    .3
+ 2    51  .344     3    .3
+ 2    92  .293   -99   -99
+ 2   127  .293   -99   -99
+ 2   152  .313   -99   -99
+@C   PCR ICDAT  ICRT  ICND  ICRN  ICRE  ICWD ICRES ICREN ICREP ICRIP ICRID ICNAME
+ 3    WH 00187   500   -99     1     1   -99     0     0     0   100    15 -99
+@C  ICBL  SH2O  SNH4  SNO3
+ 3     5  .374    10    .7
+ 3     8  .374    10    .7
+ 3    19  .341     5    .5
+ 3    28  .369     3    .3
+ 3    38  .369     3    .3
+ 3    51  .344     3    .3
+ 3    92  .293   -99   -99
+ 3   127  .293   -99   -99
+ 3   152  .313   -99   -99
+
+*PLANTING DETAILS
+@P PDATE EDATE  PPOP  PPOE  PLME  PLDS  PLRS  PLRD  PLDP  PLWT  PAGE  PENV  PLPH  SPRL                        PLNAME
+ 1 85035   -99    75    25     T     H    20     0     2     0    23    25     3     0                        UNKNOWN
+ 2 00187   -99    16    16     T     H    22     0     5     0    30    25     1   -99                        One seedling/hill
+ 3 00187   -99    32    32     T     H    22     0     5     0    30    25     2   -99                        Two seedlings/hill
+
+*IRRIGATION AND WATER MANAGEMENT
+@I  EFIR  IDEP  ITHR  IEPT  IOFF  IAME  IAMT IRNAME
+ 1   -99   -99   -99   -99   -99   -99     1 UNKNOWN
+@I IDATE  IROP IRVAL
+ 1 85032 IR011     5
+ 1 85032 IR009    20
+ 1 85032 IR008     2
+ 1 85032 IR010     0
+ 1 85038 IR011    30
+ 1 85038 IR009   100
+ 1 85042 IR011    50
+ 1 85042 IR009   150
+@I  EFIR  IDEP  ITHR  IEPT  IOFF  IAME  IAMT IRNAME
+ 2   -99   -99   -99   -99   -99   -99     1 UNKNOWN
+@I IDATE  IROP IRVAL
+ 2 85032 IR008     2
+ 2 85032 IR009    20
+ 2 85032 IR011     5
+ 2 85032 IR010     0
+ 2 85038 IR009   100
+ 2 85038 IR011    30
+ 2 85042 IR009   150
+ 2 85042 IR011    50
+ 2 85051 IR011     5
+ 2 85051 IR009     5
+ 2 85052 IR006   100
+ 2 85052 IR009   150
+ 2 85056 IR009   150
+ 2 85056 IR011    50
+ 2 85071 IR009     4
+ 2 85071 IR011     4
+ 2 85072 IR009   150
+ 2 85072 IR006   100
+ 2 85076 IR011    50
+ 2 85076 IR009   150
+@I  EFIR  IDEP  ITHR  IEPT  IOFF  IAME  IAMT IRNAME
+ 3     1   -99   -99   -99   -99   -99    10 16 Irrigations
+@I IDATE  IROP IRVAL
+ 3 00187 IR003   100
+ 3 00194 IR003   100
+ 3 00201 IR003   100
+ 3 00208 IR003   100
+ 3 00215 IR003   100
+ 3 00222 IR003   100
+ 3 00229 IR003   100
+ 3 00236 IR003   100
+ 3 00243 IR003   100
+ 3 00250 IR003   100
+ 3 00257 IR003   100
+ 3 00264 IR003   100
+ 3 00271 IR003   100
+ 3 00278 IR003   100
+ 3 00285 IR003   100
+ 3 00292 IR003   100
+@I  EFIR  IDEP  ITHR  IEPT  IOFF  IAME  IAMT IRNAME
+ 4     1   -99   -99   -99   -99   -99    10 10 Irrigations
+@I IDATE  IROP IRVAL
+ 4 00187 IR003   100
+ 4 00194 IR003   100
+ 4 00201 IR003   100
+ 4 00208 IR003   100
+ 4 00215 IR003   100
+ 4 00222 IR003   100
+ 4 00229 IR003   100
+ 4 00236 IR003   100
+ 4 00243 IR003   100
+ 4 00250 IR003   100
+
+*FERTILIZERS (INORGANIC)
+@F FDATE  FMCD  FACD  FDEP  FAMN  FAMP  FAMK  FAMC  FAMO  FOCD FERNAME
+ 1 85053 FE005 AP012     1    80   -99   -99   -99   -99   -99 UNKNOWN
+ 1 85073 FE005 AP011     1    40   -99   -99   -99   -99   -99 UNKNOWN
+ 2 00187 FE005 AP002    10    50   -99   -99   -99   -99   -99 100kg N/ha
+ 2 00208 FE005 AP001     1    50   -99   -99   -99   -99   -99 100kg N/ha
+ 3 00187 FE005 AP002     3    75   -99   -99   -99   -99   -99 150kg N/ha
+ 3 00208 FE005 AP001     1    75   -99   -99   -99   -99   -99 150kg N/ha
+
+*RESIDUES AND ORGANIC FERTILIZER
+@R RDATE  RCOD  RAMT  RESN  RESP  RESK  RINP  RDEP  RMET RENAME
+ 1 85032 RE001   200  1.33   -99   -99   -99    15   -99 UNKNOWN
+ 2 00187 RE001   500   .53   -99   -99   100    15   -99 -99
+ 3 00187 RE001    50    .5   -99   -99   100    15   -99 -99
+
+*SIMULATION CONTROLS
+@N GENERAL     NYERS NREPS START SDATE RSEED SNAME.................... SMODEL
+ 1 GE              1     1     S 85032  2150 IRRI, PILA JAN 85 UREASE
+@N OPTIONS     WATER NITRO SYMBI PHOSP POTAS DISES  CHEM  TILL   CO2
+ 1 OP              N     N     N     N     N     N     N     Y     M
+@N METHODS     WTHER INCON LIGHT EVAPO INFIL PHOTO HYDRO NSWIT MESOM MESEV MESOL
+ 1 ME              M     M     E     F     S     C     R     1     P     R     1
+@N MANAGEMENT  PLANT IRRIG FERTI RESID HARVS
+ 1 MA              R     R     N     A     M
+@N OUTPUTS     FNAME OVVEW SUMRY FROPT GROUT CAOUT WAOUT NIOUT MIOUT DIOUT VBOSE CHOUT OPOUT FMOPT
+ 1 OU              N     Y     Y     1     Y     Y     Y     Y     Y     Y     Y     Y     Y     A
+@  AUTOMATIC MANAGEMENT
+@N PLANTING    PFRST PLAST PH2OL PH2OU PH2OD PSTMX PSTMN
+ 1 PL          85028 85042    40   100    30    40    10
+@N IRRIGATION  IMDEP ITHRL ITHRU IROFF IMETH IRAMT IREFF
+ 1 IR             30    50   100 IB001 IB001    10     1
+@N NITROGEN    NMDEP NMTHR NAMNT NCODE NAOFF
+ 1 NI             30    50    25 IB001 IB001
+@N RESIDUES    RIPCN RTIME RIDEP
+ 1 RE            100     1    20
+@N HARVEST     HFRST HLAST HPCNP HPCNR
+ 1 HA              0 86035   100     0
+@N GENERAL     NYERS NREPS START SDATE RSEED SNAME.................... SMODEL
+ 2 GE              1     1     S 85032  2150 IRRI, PILA JAN 85 UREASE
+@N OPTIONS     WATER NITRO SYMBI PHOSP POTAS DISES  CHEM  TILL   CO2
+ 2 OP              N     N     N     N     N     N     N     N     M
+@N METHODS     WTHER INCON LIGHT EVAPO INFIL PHOTO HYDRO NSWIT MESOM MESEV MESOL
+ 2 ME              M     M     E     R     S     L     R     1     G     S     2
+@N MANAGEMENT  PLANT IRRIG FERTI RESID HARVS
+ 2 MA              R     W     R     A     M
+@N OUTPUTS     FNAME OVVEW SUMRY FROPT GROUT CAOUT WAOUT NIOUT MIOUT DIOUT VBOSE CHOUT OPOUT FMOPT
+ 2 OU              N     N     N     1     Y     Y     Y     D     N     N     Y     N     Y     A
+@  AUTOMATIC MANAGEMENT
+@N PLANTING    PFRST PLAST PH2OL PH2OU PH2OD PSTMX PSTMN
+ 2 PL          85028 85042    40   100    30    40    10
+@N IRRIGATION  IMDEP ITHRL ITHRU IROFF IMETH IRAMT IREFF
+ 2 IR             30    50   100 IB001 IB001    10     1
+@N NITROGEN    NMDEP NMTHR NAMNT NCODE NAOFF
+ 2 NI             30    50    25 IB001 IB001
+@N RESIDUES    RIPCN RTIME RIDEP
+ 2 RE            100     1    20
+@N HARVEST     HFRST HLAST HPCNP HPCNR
+ 2 HA              0 86035   100     0
+@N GENERAL     NYERS NREPS START SDATE RSEED SNAME.................... SMODEL
+ 3 GE              1     1     S 00187  2150 EFFECTS OF PD & N (2000)
+@N OPTIONS     WATER NITRO SYMBI PHOSP POTAS DISES  CHEM  TILL   CO2
+ 3 OP              Y     Y     N     N     N     N     N     N     M
+@N METHODS     WTHER INCON LIGHT EVAPO INFIL PHOTO HYDRO NSWIT MESOM MESEV MESOL
+ 3 ME              M     M     E     R     R     C     R     1     G     S     3
+@N MANAGEMENT  PLANT IRRIG FERTI RESID HARVS
+ 3 MA              R     R     R     R     M
+@N OUTPUTS     FNAME OVVEW SUMRY FROPT GROUT CAOUT WAOUT NIOUT MIOUT DIOUT VBOSE CHOUT OPOUT FMOPT
+ 3 OU              N     Y     Y     1     Y     D     Y     Y     N     N     A     D     Y     A
+@  AUTOMATIC MANAGEMENT
+@N PLANTING    PFRST PLAST PH2OL PH2OU PH2OD PSTMX PSTMN
+ 3 PL          85239 85253    40   100    30    40    10
+@N IRRIGATION  IMDEP ITHRL ITHRU IROFF IMETH IRAMT IREFF
+ 3 IR             30    50   100 IB001 IB001    10    .5
+@N NITROGEN    NMDEP NMTHR NAMNT NCODE NAOFF
+ 3 NI             30    50    25 IB001 IB001
+@N RESIDUES    RIPCN RTIME RIDEP
+ 3 RE            100     1    20
+@N HARVEST     HFRST HLAST HPCNP HPCNR
+ 3 HA              0 86246   100     0
+@N GENERAL     NYERS NREPS START SDATE RSEED SNAME.................... SMODEL
+ 4 GE              1     1     S 00187  2150 EFFECTS OF PD & IR (2000
+@N OPTIONS     WATER NITRO SYMBI PHOSP POTAS DISES  CHEM  TILL   CO2
+ 4 OP              N     N     N     N     N     N     N     N     M
+@N METHODS     WTHER INCON LIGHT EVAPO INFIL PHOTO HYDRO NSWIT MESOM MESEV MESOL
+ 4 ME              M     M     E     D     S     C     R     1     P     R     2
+@N MANAGEMENT  PLANT IRRIG FERTI RESID HARVS
+ 4 MA              R     F     N     R     M
+@N OUTPUTS     FNAME OVVEW SUMRY FROPT GROUT CAOUT WAOUT NIOUT MIOUT DIOUT VBOSE CHOUT OPOUT FMOPT
+ 4 OU              N     Y     Y     1     Y     Y     Y     Y     Y     Y     Y     Y     Y     A
+@  AUTOMATIC MANAGEMENT
+@N PLANTING    PFRST PLAST PH2OL PH2OU PH2OD PSTMX PSTMN
+ 4 PL          85239 85253    40   100    30    40    10
+@N IRRIGATION  IMDEP ITHRL ITHRU IROFF IMETH IRAMT IREFF
+ 4 IR             30    50   100 IB001 IB001    10    .5
+@N NITROGEN    NMDEP NMTHR NAMNT NCODE NAOFF
+ 4 NI             30    50    25 IB001 IB001
+@N RESIDUES    RIPCN RTIME RIDEP
+ 4 RE            100     1    20
+@N HARVEST     HFRST HLAST HPCNP HPCNR
+ 4 HA              0 86246   100     0
+

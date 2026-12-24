@@ -4919,6 +4919,10 @@ The rows from `sunflower_tillage_then_century` on come from a last set of that k
 seed (262 experiments, 503 treatments and 26,869,488 values), and from the weather files of DSSAT
 that have more than 10,000 days.
 
+The rows from `maize_carbon_of_some_layers` on come from the sets of the next section, whose
+treatments have different simulation controls, and from the reading of the Fortran that their
+differences led to.
+
 | Case | Experiment and treatments | What changes in the FileX | What differed before |
 |---|---|---|---|
 | `wheat_asce_weather_ends`, `nwheat_asce_weather_ends` | `RORO7401` 1, 5 (CSCER, NWheat) | `EVAPO` S; sown on day 160 of 1975, no fertilizer: `RORO7501.WTH` ends on day 245 | the evapotranspiration of the last day |
@@ -4980,6 +4984,27 @@ that have more than 10,000 days.
 | `soybean_weather_begins_late` | `PARA1801` 12, 15, 19 (CROPGRO) | `NYERS` 2 from day 332 of 2017 and of 2018, with `PARA1801.WTH` and `PARA1901.WTH` | the day and the message with which four of the six seasons end |
 | `wheat_long_weather_file` | `KSAS8101` 1, 2, 3 (CSCER) | `SWIF6752.WTH`, of 18,993 days: from day 279 of 1993 (`NYERS` 2), 1990 and 1997, sown on day 110 of the next year | the line of the file in the warnings of treatment 3: 40,332 and not 11,329 |
 | `wheat_long_weather_file_read` | `KSAS8101` 1, 2 (CSCER) | `AZMC8832.WTH`, of 12,056 days: from day 279 of 2020 (`NYERS` 2), after its end, and of 2016 | nothing: DSSAT-CSM stops at the second treatment, and cropsimpy too |
+| `maize_carbon_of_some_layers` | `GHWA0401` 1 (CERES-Maize) | no phosphorus; the soil analysis has the stable organic carbon (`SASC`) of every layer but the first | the organic carbon of the other layers |
+| `sunflower_water_table` | `KHWT1501` (CROPGRO, from a random combination) | a water table near the roots | the last digit of `SoilWatBal.OUT` |
+| `soybean_every_report` | `UFGA7801` 2 (CROPGRO) | `NIOUT` N and `VBOSE` A | cropsimpy did not write `PlantNBal.OUT` |
+| `cropsim_monteith` | `KSAS8101` 1, 6 (CROPSIM) | `EVAPO` M | the last digit of the evapotranspiration of some days |
+| `nwheat_layer_without_roots` | `SWSW7501` 1 (NWheat, from a random combination) | a layer without roots above one that has them | cropsimpy ran it; DSSAT-CSM stops |
+| `soybean_drains_too_far` | `UFGA7801` 2 (CROPGRO) | tile drains 1,500 m apart | cropsimpy ran it; DSSAT-CSM stops |
+| `soybean_drains` | `UFGA7801` 2 (CROPGRO) | tile drains 999 m apart | nothing: the number fits |
+| `rice_without_balances` | `DTSP8502` 1, 2 (CERES-Rice) | `WATER` N, `NITRO` N, `SUMRY` D | the methane of `Summary.OUT`, missing and not zero |
+| `wheat_harvest_by_days`, `cropsim_harvest_by_days` | `RORO7401` 1, 3, 5 (CSCER, CROPSIM) | `NYERS` 2, harvested 230 days after planting; one with `PLANT` A | the date of the harvest, and the planting year of `Plantsum.OUT` |
+| `nwheat_irrigation_by_evapotranspiration`, `maize_irrigation_by_evapotranspiration` | `KSAS8101` 1, 2, 6 (NWheat), `UFGA8201` 1, 4 (CERES-Maize) | `IRRIG` E and `IMDEP` 3; `IRRIG` T, `IMDEP` 5 and `NYERS` 2 | the irrigations, and with them the whole crop |
+| `rice_record_with_an_error` | `DTSP8502` 1, 2 (CERES-Rice) | sown in `ITDE6601.WTH`, where the record of a day has a `TMAX` below its `TMIN`; `VBOSE` A | the rain of the last day in `FloodW.OUT` and `SoilWatBal.OUT` |
+| `rice_flood_dates_of_the_run_before` | `IRPI8001` (CERES-Rice, from a random combination) | an automatic planting after the first irrigations | the irrigations of the second run before its planting |
+| `rice_puddled_again` | `IRPL8501` 2 (CERES-Rice) | a puddling on day 74, after 30 days without flood water | the percolation of 53 days |
+| `maize_century_after_ceres` | `UFGA8201` 2, 4 (CERES-Maize) | the initial residue on the surface; 4 with `MESOM` P and `NITRO` N | the nitrogen of the surface in `SoilOrg.OUT` in the second run: 0 and not 8 kg/ha |
+| `wheat_weather_of_2051`, `cropsim_weather_of_2051`, `nwheat_weather_of_2051` | `KSAS8101` 1, 3, 6 (CSCER, CROPSIM, NWheat) | the experiment and its measurements 70 years later, with the weather of `KSAS8101` and `KSAS8201` in a file with dates of seven digits | the whole run: cropsimpy looked for the weather of 1951 |
+| `maize_weather_of_2052`, `rice_weather_of_2055` | `UFGA8201` 2, 4 (CERES-Maize), `DTSP8502` 1, 2 (CERES-Rice) | the same | the same |
+| `sunflower_weather_of_2051` | `TRKO1501` (CROPGRO) | the same, 36 years later | the same |
+| `sunflower_operations_before_the_weather` | `TRKO1501` (CROPGRO) | a fertilizer and an irrigation dated in 2013, with weather from 2015 | nothing in the crop: they are operations of 2113 |
+| `maize_methane_of_the_run_before` | `UFGA8201` 2, 4 (CERES-Maize) | 4 with `WATER` N, `MESOM` P and `SUMRY` D | the methane of `Summary.OUT` in the second run: that of the first one, and not missing |
+| `maize_zero_degrees` | `UFGA8201` 2, 4 (CERES-Maize) | the weather of `UFGA8201`, with a `TMAX` and a `TMIN` of -0.0; `VBOSE` A | the sign of the two temperatures in `ET.OUT` |
+| `peanut_eaten_by_the_pests` | `UFGA8602` 2 (CROPGRO, from a random combination) | pests that eat more leaves than there are | cropsimpy ran it; DSSAT-CSM stops |
 
 Each folder has the FileX, the soil profile in a `SOIL.SOL`, the FileA and the FileT when they are
 not those of `inputs/`, the weather files that `inputs/` does not have, `Summary.OUT` and, in `reports.zip`, the reports compared. All the runs
@@ -4994,3 +5019,84 @@ compiled with the options of DSSAT-CSM and called by a program of twenty lines) 
 equal classes: count, class and whether it is coarse. cropsimpy gave another class to 58 of them,
 all on the line between sand and loamy sand or between loamy sand and sandy loam. No layer of the
 18,378 of the soil files of DSSAT is one of them.
+
+`cropsim_evapo.txt.gz` has what `EVAPO` of CROPSIM (compiled with the options of DSSAT-CSM and
+called by a short program) gives for the weather of 250 days drawn at random: ten arguments and
+the five results of the methods M and C, as the hexadecimal digits of each REAL.
+
+## Sessions with several simulation controls (`session_controls/`, `tests/test_session_controls.py`)
+
+The treatments of an experiment of DSSAT share, nearly always, one level of simulation controls:
+no two of its runs have other balances, methods or outputs. What a module keeps from one run to
+the next (`SAVE`, or the variables of `LAND` and of `ModuleData`) hardly shows then, and neither
+does which files a run writes, adds lines to or deletes. The sessions here have a level for each
+treatment, drawn from a seeded generator (balances, methods, verbosity, summary, overview, output
+frequency and format, seasons), or the treatments of several experiments in one file, with their
+soils, weather and measurements. They come from sets of many such sessions, compared whole with
+DSSAT-CSM v4.8.6.4; these are small ones that show, together, every difference that was found.
+
+Each folder has the FileX, `SOIL.SOL`, the measurements and the weather files that `inputs/` does
+not have and, in `reports.zip`, **every** file that DSSAT-CSM left but `DSSAT48.*`: their names are
+part of the reference. The runs are `dscsm048 <MODEL> A <FileX>`, and
+`dscsm048 <MODEL> N <batch file>` with all the treatments for those of mode N. The last nine
+cases are of several experiments: `dscsm048 B BATCH.v48` or `dscsm048 N BATCH.v48`, without a model,
+so that each FileX names its own (`SMODEL`) or takes that of its crop. A module finds then what
+another run left before those of other models.
+
+| Case | Model, mode, runs | What changes from run to run |
+|---|---|---|
+| `soybean_without_operations` | CROPGRO, A, 2 | the summary; no operation to report in `MgmtOps.OUT` |
+| `cotton_never_sown` | CROPGRO, A, 2 | the verbosity and the summary, in comma-separated files; a crop never sown |
+| `maize_in_batch` | CERES-Maize, N, 3 | the verbosity (N, N, Y) and the summary (D, D, N) |
+| `ixim_in_batch` | IXIM, N, 2 of 2 seasons | the verbosity (D, N), in comma-separated files |
+| `sorghum_in_batch` | CERES-Sorghum, N, 2 | the summary (N, D) and the overview (Y, D) |
+| `sorghum_with_and_without_nitrogen` | CERES-Sorghum, A, 3 | the nitrogen balance, the organic matter module and the verbosity |
+| `nwheat_with_and_without_nitrogen` | NWheat, A, 5 of 2 seasons | the water and nitrogen balances, the organic matter module, the verbosity and the summary |
+| `rice_with_and_without_mulch` | CERES-Rice, A, 6 | `INFIL` S, R and N, the balances and the outputs, in comma-separated files |
+| `rice_in_batch` | CERES-Rice, N, 2 | `GROUT`; summary and overview D, in comma-separated files |
+| `wheat_never_sown` | CSCER, A, 5 of 2 seasons | the balances and the outputs, with crops that are never sown |
+| `wheat_with_and_without_overview` | CSCER, A, 3 | the verbosity (Y, 0, Y), the summary and the overview |
+| `cropsim_with_and_without_outputs` | CROPSIM, A, 2 | the verbosity (D, A) and the summary (D, N), without the overview |
+| `cropsim_in_batch` | CROPSIM, N, 4 | the overview (E, N, E, N) and the format of the outputs |
+| `soybean_of_two_experiments` | CROPGRO, A, 4 | the experiment, the balances and the verbosity |
+| `rice_of_two_experiments` | CERES-Rice, A, 4 | the experiment, the balances, the organic matter module and the outputs |
+| `barley_of_two_experiments` | CSCER, A, 2 | the experiment and the overview |
+| `cropsim_barley_of_two_experiments` | CROPSIM, A, 2 | the experiment, the summary and the overview |
+| `cropsim_barley_not_always_sown` | CROPSIM, A, 3 | the outputs, with crops that are never sown |
+| `maize_soybean_and_tomato` | CERES-Maize, IXIM and CROPGRO, B, 7 | the crop, the model and the controls |
+| `nwheat_sorghum_and_tomato` | NWheat, CERES-Sorghum and CROPGRO, N, 5 | the crop, the model and the controls |
+| `beans_rice_barley_and_sorghum` | CROPGRO, CERES-Rice, CROPSIM and CERES-Sorghum, N, 8 | the crop, the model and the controls |
+| `barley_after_wheat_never_sown` | CSCER, N, 2 | a barley after a wheat that was never sown |
+| `canola_and_maize_in_shallow_soils` | CROPGRO and IXIM, B, 2 | the crop, the model and a soil of two and three layers |
+| `soybean_and_maize_of_two_stations` | CROPGRO and CERES-Maize, B, 2 | a station with its elevation, and another without it |
+| `peanut_after_tomato` | CROPGRO, B, 3 | a tomato harvested on the last day of its season |
+| `flooded_rice_after_sorghum` | CERES-Sorghum and CERES-Rice, B, 2 | a runoff on the last day of the sorghum, and a puddled rice |
+| `fallow_after_maize` | IXIM and CROPGRO, B, 3 | a fallow with `DISES` Y, the first run and after a crop without pests |
+
+### What the runs show of DSSAT-CSM
+
+- `LAND` starts the season of `OPSUM` only with `SUMRY` Y or A. With N or D a value that no module
+  sends is that of the run before, or zero in the first run of the session.
+- `CER_Output` and `CRP_Output` delete the files that their switches do not ask for, with the lines
+  of the runs before. `OUTPUT.LST` lists what is left.
+- `RUNLIST` notes every run in `RunList.OUT`, and deletes the file, with `INFO.OUT` if the note of
+  the end of a run did not close it, when the last run of the session has `VBOSE` 0 or N.
+- A run without the nitrogen balance has what the last one with it left: the nitrate and the
+  ammonium where the roots of NWheat grow, the critical concentrations of sorghum in its panicle,
+  the nitrogen of the leaves that `PlantGro.OUT` of rice prints.
+- An infiltration method that does not account for the mulch (`INFIL` N) leaves the cover and the
+  water of the mulch as the run before had them.
+- `SoilNoBal.OUT` of CENTURY starts from the last run that wrote it, and the first line of
+  `soilwat.csv` has the runoff of the last day of the run before.
+- The columns of a FileA are those of its first line of headings, for every table of the file.
+- CSCER starts nothing for a crop after one that was never sown: the second one grows with the
+  state and the coefficients of the one before, and compares itself with its measurements.
+- The soil layers that a profile does not have count as -99 in the means of `MgmtOps.OUT` and in
+  the columns of `SoilDyn.OUT`, which always report the first ones.
+- `IPWTH` sends the coordinates and the elevation of the station that its file has: without one,
+  `Summary.OUT` has that of the station before.
+- The shells that a crop with fresh weights loses on its last day are taken from the next crop of
+  CROPGRO without them, every day; and a puddled field, that never computes its runoff, reports
+  that of the last day of the run before.
+- A fallow with pests reads the pest file of the last crop of the session, and stops DSSAT-CSM if
+  that crop has none.
