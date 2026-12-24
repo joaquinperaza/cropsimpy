@@ -32,6 +32,7 @@ from cropsimpy.core.messages import (
     hold_crop_season,
     info,
     start_crop_season,
+    switches_of,
     warning,
 )
 from cropsimpy.core.outputs import (
@@ -640,6 +641,9 @@ class Land:
             # IPSIM reads the output switches in the first run of a sequence only: the runs
             # after it keep them.
             self.switches = previous.switches
+        # The verbosity of the run before, which the input module has until it stores that of
+        # the run (IPSIM); none in the first run of a session
+        self.idetl_before: str = previous.switches.idetl if previous is not None else ""
         # The frequency of the daily outputs (see cropsimpy.core.outputs.OutputDays)
         self.frop = self.switches.frop
         # The output files that the simulation produces
@@ -711,15 +715,14 @@ class Land:
             meghg = "0"
         if iswwat == "Y":
             _check_water_options(meevp, mesom)
+        # IPSIM: a sequence with the CERES organic matter (Godwin) leaves out the effects of
+        # the mulch, and warns once a session (`input_messages`).
+        self.mulch_warned: bool = getattr(previous, "mulch_warned", False)
+        self.mulch_warning = False
         if mesom == "G" and self.control.rnmode in ("F", "Q") and meinf != "N":
-            # IPSIM: a sequence with the CERES organic matter (Godwin) leaves out the effects
-            # of the mulch, and warns once a session.
             meinf = "N"
-            if previous is None or not getattr(previous, "mulch_warned", False):
-                warning("IPSIM", MULCH_WARNING)
+            self.mulch_warning = not self.mulch_warned
             self.mulch_warned = True
-        elif previous is not None:
-            self.mulch_warned = getattr(previous, "mulch_warned", False)
         # OM_Place's notes on the default N and P of residues, once a session (see OmPlace)
         self.residue_note = getattr(previous, "residue_note", False)
         # The output files written so far in the session (OUTPUT.LST lists those that exist)
@@ -850,11 +853,12 @@ class Land:
         input_messages(self)
         # MAKEFILEW checks a changed input file before the run has a date.
         field = experiment.field(trt.fl)
-        self.input_filew = makefilew(
-            weather, climate, self.iswitch["mewth"], from_yrdoy(self.yrsim_input),
-            previous.input_filew if previous is not None else None,
-            field.wsta if field else None,
-        )  # fmt: skip
+        with switches_of(self.idetl_before):
+            self.input_filew = makefilew(
+                weather, climate, self.iswitch["mewth"], from_yrdoy(self.yrsim_input),
+                previous.input_filew if previous is not None else None,
+                field.wsta if field else None,
+            )  # fmt: skip
         # The first date of that file, which Y4K_DOY takes the century of the dates from
         self.first_weather_date = first_weather_date(
             weather, climate, self.iswitch["mewth"], from_yrdoy(self.yrsim_input),
@@ -2758,14 +2762,3 @@ def _total(values: list[float]) -> float:
     for value in values:
         total = total + value
     return total
-
-
-# IPSIM's warning when a sequence leaves out the effects of the mulch (CERES organic matter)
-MULCH_WARNING = (
-    "Long-term simulation of surface residues may not be accurate",
-    "when using Godwin soil organic matter module.  The effects of",
-    "a surface mulch layer on runoff and evaporation will not be modeled.",
-    "Simulation Options/Methods/Infiltration = 'No mulch effects'",
-    "You may want to consider using the Parton (CENTURY) method of",
-    "modeling soil organic matter.",
-)

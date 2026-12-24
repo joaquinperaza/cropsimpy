@@ -109,8 +109,15 @@ def test_the_overview_matches_dssat(case_and_result):
 def test_the_messages_match_dssat(case_and_result, kind):
     folder, result = case_and_result
     path = folder / f"{kind}.OUT"
-    expected = messages(read_messages(path), kind) if path.exists() else []
-    assert messages(result.messages, kind) == expected
+    produced = messages(result.messages, kind)
+    if kind == "INFO" and folder.name == "rate_vbose0":
+        # RUNLIST deletes the INFO.OUT of a session that ends with VBOSE = 0, if its last note is
+        # not the end of a run. It had the notes of the weather file, which the input module
+        # writes before it stores the switches of the run.
+        assert not path.exists()
+        assert [errkey for errkey, *_ in produced] == ["MAKEFW"]
+        return
+    assert produced == messages(read_messages(path), kind)
 
 
 def test_the_weather_error_is_warned_and_the_run_ends_normally(case_and_result):
@@ -128,8 +135,9 @@ def test_the_weather_error_is_warned_and_the_run_ends_normally(case_and_result):
     )
     notes = messages(result.messages, "INFO")
     if folder.name == "rate_vbose0":
-        # VBOSE = 0: no note, and no warning but the one that comes with the error code
-        assert notes == []
+        # VBOSE = 0: no note but the one of the input module, before it stores the switches of
+        # the run, and no warning but the one that comes with the error code
+        assert [errkey for errkey, *_ in notes] == ["MAKEFW"]
         assert len(warnings) == 1
     else:
         assert notes[-1] == ("ENDRUN", day, ["Normal end of run        1"])

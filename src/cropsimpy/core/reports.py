@@ -469,6 +469,17 @@ def _population(planting: Any) -> float:
     return ppop if ppoe <= 0.0 and ppop > 0.0 else ppoe
 
 
+# IPSIM's warning when a sequence leaves out the effects of the mulch (CERES organic matter)
+MULCH_WARNING = (
+    "Long-term simulation of surface residues may not be accurate",
+    "when using Godwin soil organic matter module.  The effects of",
+    "a surface mulch layer on runoff and evaporation will not be modeled.",
+    "Simulation Options/Methods/Infiltration = 'No mulch effects'",
+    "You may want to consider using the Parton (CENTURY) method of",
+    "modeling soil organic matter.",
+)
+
+
 def input_messages(land: Any) -> None:
     """Write the warnings of the input module about the experiment of a run.
 
@@ -479,11 +490,14 @@ def input_messages(land: Any) -> None:
     module (``IPSOIL``, ``IPSLIN``) write theirs from `cropsimpy.soil.soildyn.read_soil`, and
     the weather ones from the weather module.
 
+    ``IPSIM`` stores the switches of the run before it checks anything. The warning of
+    ``IPPLNT`` comes before: whether it is written depends on the verbosity of the run before.
+
     Fortran source: ``InputModule/ipexp.for`` (``IPPLNT``), ``InputModule/IPSIM.for``,
     ``InputModule/PATH.for`` (``MODEL_NAME``) and ``InputModule/IPMAN.for`` (``IPRES``).
     """
     from cropsimpy.core.fortran import f_fmt
-    from cropsimpy.core.messages import warning
+    from cropsimpy.core.messages import switches_of, warning
     from cropsimpy.crops.plant import crop_model
 
     experiment, trt, controls, *_ = land._inputs
@@ -491,23 +505,24 @@ def input_messages(land: Any) -> None:
     saved = control.yrdoy
     control.yrdoy = 0  # The input module writes before the run is dated.
     try:
-        planting = experiment.planting(trt.mp)
-        model = land.model
-        if planting is not None and _or_missing(planting.plrs) <= 0.0 and model != "SCCAN":
-            pltpop = _population(planting)
-            rowspc = 1.0 / pltpop**0.5 * 100.0 if pltpop > 0.0 else float("inf")
-            warning(
-                "IPPLNT",
-                [
-                    "Missing row spacing in experiment file.",
-                    f"Value set to {f_fmt(rowspc, 8, 1)} cm",
-                ],
-            )
-        # MODEL_NAME, which IPSIM calls for the model of the experiment and for the one asked
-        # for: a model that does not simulate the crop is discarded with a warning (MODELN).
+        with switches_of(land.idetl_before):
+            planting = experiment.planting(trt.mp)
+            model = land.model
+            if planting is not None and _or_missing(planting.plrs) <= 0.0 and model != "SCCAN":
+                pltpop = _population(planting)
+                rowspc = 1.0 / pltpop**0.5 * 100.0 if pltpop > 0.0 else float("inf")
+                warning(
+                    "IPPLNT",
+                    [
+                        "Missing row spacing in experiment file.",
+                        f"Value set to {f_fmt(rowspc, 8, 1)} cm",
+                    ],
+                )
+        # MODEL_NAME, which IPSIM calls for the model of the experiment and for the one
+        # asked for: a model that does not simulate the crop is discarded with a warning
+        # (MODELN).
         crop_model(land.crop_code, controls.general.smodel, land.model_argument, warn=True)
-        methods = controls.methods
-        if _upper(methods.photo) == "L" and model not in ("CRGRO", "PRFRM"):
+        if _upper(controls.methods.photo) == "L" and model not in ("CRGRO", "PRFRM"):
             warning(
                 "IPEXP ",
                 [
@@ -515,20 +530,8 @@ def input_messages(land: Any) -> None:
                     f'from "L" to "C" for compatibility with crop model, {model[:5]}.',
                 ],
             )
-        mesom = methods.mesom if methods.mesom in ("P", "G") else "G"
-        mulch = mesom == "G" and control.rnmode in ("F", "Q") and _upper(methods.infil) != "N"
-        if mulch and control.run == 1:  # MulchWarn: once a session
-            warning(
-                "IPSIM ",
-                [
-                    "Long-term simulation of surface residues may not be accurate",
-                    "when using Godwin soil organic matter module.  The effects of",
-                    "a surface mulch layer on runoff and evaporation will not be modeled.",
-                    "Simulation Options/Methods/Infiltration = 'No mulch effects'",
-                    "You may want to consider using the Parton (CENTURY) method of",
-                    "modeling soil organic matter.",
-                ],
-            )
+        if land.mulch_warning:
+            warning("IPSIM ", MULCH_WARNING)
         residue = experiment.residue(trt.mr)
         for number, application in enumerate(
             residue.applications if residue is not None else [], start=1

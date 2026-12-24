@@ -81,6 +81,25 @@ class MessageLog:
         self.messages.append(Message(kind, errkey.strip(), control.yrdoy, control.run, list(lines)))
 
 
+@contextmanager
+def switches_of(idetl: str) -> Iterator[None]:
+    """Write the messages of the block with the verbosity ``idetl``, not with that of the run.
+
+    ``INFO`` and ``WARNING`` read it from the stored switches (``GET(ISWITCH)``). Until
+    ``IPSIM`` stores those of a run, the input module writes its messages (those of
+    ``MAKEFILEW`` and ``IPPLNT``) with the switches of the run before.
+    """
+    log = _LOG.get()
+    if not isinstance(log, MessageLog):
+        yield
+        return
+    own, log.idetl = log.idetl, idetl
+    try:
+        yield
+    finally:
+        log.idetl = own
+
+
 class HeldMessages:
     """Messages kept to be written later, when DSSAT writes them.
 

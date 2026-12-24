@@ -448,6 +448,12 @@ def test_every_line_and_every_message_is_the_one_of_dssat(case):
     for kind in ("WARNING", "INFO"):
         expected = messages.get(kind, [])
         mine = [message_fields(m) for run in runs for m in run.messages if m.kind == kind]
+        if kind == "INFO" and kind not in messages:
+            # RUNLIST deletes the INFO.OUT of a session that ends with VBOSE = 0 or N, if its last
+            # note is not the end of a run. It had the notes of the weather file, which the input
+            # module writes before it stores the switches of the run.
+            assert {errkey for _, errkey, *_ in mine} <= {"MAKEFW"}
+            continue
         different = [pair for pair in zip(expected, mine) if pair[0] != pair[1]]
         assert mine == expected, (kind, len(expected), len(mine), different[:1])
 
