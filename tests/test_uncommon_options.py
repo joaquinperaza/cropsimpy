@@ -142,6 +142,9 @@ CSCER after a season without weather
     The interface of CSCER keeps the senesced matter of the last day, that nothing clears but a
     day of crop. In the run after a season that ended at its first day the crop is not
     simulated, and the soil receives that matter every day.
+
+The shoots of ``Leaves.OUT``
+    They are a product of single precision, that is written without decimals.
 """
 
 import gzip
@@ -211,6 +214,7 @@ EXPERIMENTS = {
     "soybean_fao56_large_canopy": ("UFEF7801.SBX", "UFGA7801", "CRGRO048", 8_000),
     "wheat_second_season_without_weather": ("KSNY8101.WHX", "KSAS8101", "CSCER048", 20_000),
     "wheat_two_seasons_of_rothamsted": ("RONY7401.WHX", "RORO7401", "CSCER048", 30_000),
+    "wheat_leaf_table": ("SWTL7501.WHX", "SWSW7501", "CSCER048", 5_000),
 }
 # The models that write what was measured with the decimals of FileA
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")
@@ -494,3 +498,15 @@ def test_dssat_does_not_simulate_the_crop_after_a_season_without_weather():
     first, second, third, fourth = experiment("wheat_second_season_without_weather")[0]
     assert first.summary["CWAM"] > 5_000 and len(third.daily) > 250
     assert [run.summary["CWAM"] for run in (second, third, fourth)] == [-99.0] * 3
+
+
+def test_the_shoots_of_the_leaf_table():
+    (run,), _, texts, *_ = experiment("wheat_leaf_table")
+    table = texts["Leaves.OUT"].splitlines()
+    start = next(k for k, line in enumerate(table) if line.startswith("@"))
+    codes = table[start][1:].split()
+    leaves = run.leaves["LEAVES"]
+    for leaf, line in zip(leaves, table[start + 1 :]):
+        for code, text in zip(codes, line.split(), strict=True):
+            assert same(text, leaf[code], code), (line, code, leaf[code])
+    assert len(leaves) == 12 and table[start + 13].strip() == ""

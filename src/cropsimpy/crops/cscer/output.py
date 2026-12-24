@@ -599,16 +599,16 @@ def harvest_outputs(
             "CWAM": cwam,
             "PARUE": s.pariuem,
             "HWAM": gwam,
-            "HWAH": gwam * s.hpc / 100.0,
-            "BWAH": cwam - gwam,
-            "HWUM": gwgm / 1000.0,
+            "HWAH": single(single(gwam * s.hpc) / 100.0),
+            "BWAH": single(cwam - gwam),
+            "HWUM": single(gwgm / 1000.0),
             "H#AM": hnumam,
             "H#UM": hnumgm,
             "SDNAP": s.sdnap,
             "CNAM": cnam,
             "HNAM": gnam,
             "RNAM": rnam,
-            "TNAM": max(-99.0, cnam + rnam),
+            "TNAM": max(-99.0, single(cnam + rnam)),
             "NUAM": s.nuad,
             "HN%M": gnpcm,
             "VN%M": vnpcm,
@@ -630,11 +630,11 @@ def harvest_outputs(
                         "AREAT": s.lap[i],
                         "AREAS": s.laps[i],
                         "T#PL": s.tnuml[i],
-                        "T#AL": s.tnuml[i] * s.pltpop,
-                        "WFLF": 1.0 - s.wflf[i],
-                        "NFLF": 1.0 - s.nflf[i],
-                        "AFLF": 1.0 - s.aflf[i],
-                        "TFLF": 1.0 - s.tflf[i],
+                        "T#AL": single(s.tnuml[i] * s.pltpop),
+                        "WFLF": single(1.0 - s.wflf[i]),
+                        "NFLF": single(1.0 - s.nflf[i]),
+                        "AFLF": single(1.0 - s.aflf[i]),
+                        "TFLF": single(1.0 - s.tflf[i]),
                         "DAYSG": s.wflfnum[i],
                     }
                 )
@@ -1002,7 +1002,7 @@ def harvest_outputs(
             "HIAM": hiamc,
             "RWAM": rwam,
             "HN%M": gnpcmc,
-            "TNAM": max(-99.0, cnam + rnam),
+            "TNAM": max(-99.0, single(cnam + rnam)),
             "CNAM": cnam,
             "HNAM": gnam,
             "HINM": hinmc,
@@ -1017,7 +1017,7 @@ def harvest_outputs(
     # PLANT RESPONSES (MEASURED)
     if wants("Plantrem.OUT"):
         if cnamm > 0.0 and rnamm > 0.0:
-            tnamm = cnamm + rnamm
+            tnamm = single(cnamm + rnamm)
         else:
             tnamm = -99.0
         out.plant_rem = {
@@ -1156,7 +1156,8 @@ def _errors_a(
     gwam = v["gwam"]
     hpc = s.hpc
     if v["hwahm"] > 0 and gwam > 0 and hpc > 0:
-        hwaherr = 100.0 * (gwam * hpc / 100.0 - v["hwahm"]) / (gwam * hpc / 100.0)
+        hwah = single(single(gwam * hpc) / 100.0)
+        hwaherr = single(single(100.0 * single(hwah - v["hwahm"])) / hwah)
         hwaherr = min(hwaherr, 99999.0)
         hwaherr = max(hwaherr, -9999.0)
     else:
@@ -1166,7 +1167,15 @@ def _errors_a(
         sim = v[simulated]
         meas = v[measured]
         if meas > 0 and sim > 0:
-            return 100.0 * (sim - meas) / sim
+            return single(single(100.0 * single(sim - meas)) / sim)
+        return -99.0
+
+    def ratio_error(simulated: str, measured: str) -> float:
+        """The error that ``CER_Output`` divides before it takes the percentage."""
+        sim = v[simulated]
+        meas = v[measured]
+        if meas > 0 and sim > 0:
+            return single(100.0 * single(single(sim - meas) / sim))
         return -99.0
 
     return {
@@ -1188,13 +1197,13 @@ def _errors_a(
         "H#AM": v["hnumam"],
         "H#AME": error("hnumam", "hnumamm"),
         "H#GM": v["hnumgm"],
-        "H#GME": error("hnumgm", "hnumgmm"),
+        "H#GME": ratio_error("hnumgm", "hnumgmm"),
         "LAIX": v["laix"],
-        "LAIXE": error("laix", "laixm"),
+        "LAIXE": ratio_error("laix", "laixm"),
         "L#SM": v["lnumsm"],
-        "L#SME": error("lnumsm", "lnumsmm"),
+        "L#SME": ratio_error("lnumsm", "lnumsmm"),
         "S#AM": v["tnumam"],
-        "S#AME": error("tnumam", "tnumamm"),
+        "S#AME": ratio_error("tnumam", "tnumamm"),
         "CWAM": v["cwam"],
         "CWAME": error("cwam", "cwamm"),
         "VWAM": v["vwam"],

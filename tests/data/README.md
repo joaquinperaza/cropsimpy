@@ -4954,6 +4954,7 @@ suggested.
 | `soybean_fao56_large_canopy` | `UFGA7801` 1 (CROPGRO) | `EVAPO` F, `PHOTO` C, 99.9 plants per square metre: a leaf area index above 6 | the crop from day 218 on (3268 kg/ha of stems in place of 3261) |
 | `wheat_second_season_without_weather` | `KSAS8101` 1, 2 (CSCER) | `NYERS` 2: there is no `KSAS8301.WTH` | the soil under the second treatment: DSSAT-CSM gives it the senesced matter of the last day of the crop before, every day |
 | `wheat_two_seasons_of_rothamsted` | `RORO7401` 2, 6 (CSCER) | `NYERS` 2: `RORO7601.WTH` begins in March | the same, and the line of the weather file in a warning |
+| `wheat_leaf_table` | `SWSW7501` 8 (CSCER) | a random combination as it was drawn: sown on day 225, 250 plants per square metre | the shoots of a leaf in `Leaves.OUT` |
 
 Each folder has the FileX, the soil profile in a `SOIL.SOL`, the FileA and the FileT when they are
 not those of `inputs/`, the weather files that `inputs/` does not have, `Summary.OUT` and, in `reports.zip`, the reports compared. All the runs
