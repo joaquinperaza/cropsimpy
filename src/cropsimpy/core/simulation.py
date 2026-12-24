@@ -737,6 +737,15 @@ class Land:
         # The tables of `SimulationResult` that OPGROW and those like it (``daily``) and
         # MZ_OPNIT (``plant_n``) gave a line in the run, when it ends
         self.plant_tables: frozenset[str] = frozenset()
+        # What IRRIG takes from ModuleData, with the names it has there: the potential
+        # transpiration and the evaporation of SPAM and the runoff of WATBAL. No module sets
+        # them before the rates of the day: on the first one they are those of the last day of
+        # the run before, and without the water balance the runoff is so all the season.
+        self.module_data: dict[str, float] = dict(
+            previous.module_data
+            if previous is not None
+            else {"EOP": 0.0, "EVAP": 0.0, "RUNOFF": 0.0}
+        )
         # Whether a run before left OVERVIEW.OUT open (`cropsimpy.core.reports`)
         self.overview_open: bool = getattr(previous, "overview_open", False)
         # Whether a run before of the session wrote to OVERVIEW.OUT, by the rules of DSSAT-CSM:
@@ -1845,9 +1854,9 @@ class Land:
             s.ll,
             nlayr,
             watbal.sw,
-            spam.eop,
-            spam.evap,
-            watbal.runoff,
+            self.module_data["EOP"],
+            self.module_data["EVAP"],
+            self.module_data["RUNOFF"],
             floodwat,
             s.sat,
         )
@@ -1872,6 +1881,8 @@ class Land:
                 tillvals,
             )
         watbal.rate(wvars.rain, wvars.tmax, self.irramt, self.mulch, yrdoy, tillvals, floodwat)
+        if self.iswwat == "Y":
+            self.module_data["RUNOFF"] = watbal.runoff
         if self.soilorg is not None:
             # The organic matter sees the ammonium and the nitrate of yesterday's integration.
             self.soilorg.rate(
@@ -2000,6 +2011,7 @@ class Land:
             if plant.xhlai > 0.0:
                 # SPAM overwrites total evaporation with that of the soil after ETPHOT.
                 spam.evap = spam.es
+        self.module_data.update(EOP=spam.eop, EVAP=spam.evap)
 
         # Crop: before planting it only sets its leaf area and its roots to zero.
         if self.model == "CSCRP":
