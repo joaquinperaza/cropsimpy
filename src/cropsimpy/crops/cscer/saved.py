@@ -55,6 +55,15 @@ AUTOMATIC_ONLY = ("pwdinf", "pwdinl", "swpltl", "swplth", "swpltd", "ptx", "pttn
 GIVEN_DATE_ONLY = ("plyear", "plyearread", "emdatm")
 
 
+# What CSCER gets as arguments from its interface, and not from its module, and `State` keeps
+# from the start of the run.
+ARGUMENTS = tuple(
+    """
+    iswwat iswnit rnmode nlayr dlayr depmax ll dul sat bd shf slpf harvfrac
+    """.split()  # noqa: SIM905
+)
+
+
 def carry_over(old: State, new: State, season: bool = False) -> State:
     """Give the state of a new run what CSCER keeps from the run before, and return it.
 
@@ -69,12 +78,16 @@ def carry_over(old: State, new: State, season: bool = False) -> State:
     runs out on its first day, say) leaves it set, and the season or the run after it starts
     with the whole state of the crop before, its inputs too (the fertilizer that CSCER reads,
     the cultivar), but for the dates of its stages and the root water uptake of the species.
-    The returned state is then a copy of ``old``.
+    The returned state is then a copy of ``old``, with what CSCER takes as arguments every
+    day (`ARGUMENTS`), the soil and the switches of the balances among them, from the new run.
     """
     if old.cflinit == "Y":
         state = copy.deepcopy(old)
         state.stgdoy = [NOT_REACHED] * len(state.stgdoy)  # STGDOY = 9999999
         state.rwumx = new.rwumx  # RWUMX = RWUMXI
+        for name in ARGUMENTS:
+            value = getattr(new, name)
+            setattr(state, name, list(value) if isinstance(value, list) else value)
         return state
     for name in SAVED:
         value = getattr(old, name)
