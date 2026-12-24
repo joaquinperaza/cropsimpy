@@ -4950,7 +4950,10 @@ suggested.
 | `wheat_record_out_of_order` | `KSAS8101` 1, 2 (CSCER) | the weather file `IETH7901`, from day 200 of 1980: a record of that file is out of order | the whole second treatment: DSSAT-CSM does not read the file again, and takes the weather of the first day from what it has |
 | `wheat_record_out_of_order_at_once` | `KSAS8101` 1, 2 (CSCER) | the same from day 300 of 1979 | nothing: the season ends at the same day |
 | `maize_wet_layers_two_seasons` | `UFGA8201` 2 (CERES-Maize) | `NYERS` 2; two layers with more initial water than their saturation | the soil water of the first days of the second season (235 mm in place of 246) and the rest of it |
+| `wheat_seasons_without_files` | `KSAS8101` 1, 2 (CSCER) | `NYERS` 3 with the weather file `HHIH8201`: there is none of 1983 | the emissions and the carbon of the seasons that end on their first day, zero in place of those of the season before; with it, the soil nitrogen of the next treatment |
 | `soybean_fao56_large_canopy` | `UFGA7801` 1 (CROPGRO) | `EVAPO` F, `PHOTO` C, 99.9 plants per square metre: a leaf area index above 6 | the crop from day 218 on (3268 kg/ha of stems in place of 3261) |
+| `wheat_second_season_without_weather` | `KSAS8101` 1, 2 (CSCER) | `NYERS` 2: there is no `KSAS8301.WTH` | the soil under the second treatment: DSSAT-CSM gives it the senesced matter of the last day of the crop before, every day |
+| `wheat_two_seasons_of_rothamsted` | `RORO7401` 2, 6 (CSCER) | `NYERS` 2: `RORO7601.WTH` begins in March | the same, and the line of the weather file in a warning |
 
 Each folder has the FileX, the soil profile in a `SOIL.SOL`, the FileA and the FileT when they are
 not those of `inputs/`, the weather files that `inputs/` does not have, `Summary.OUT` and, in `reports.zip`, the reports compared. All the runs

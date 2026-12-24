@@ -137,6 +137,11 @@ The FAO-56 method (``EVAPO = F``) with a large canopy
 Tillage in a treatment of several seasons
     ``ROOTS`` takes the depth of the profile when the run starts, and the tillage changes the
     thickness of the layers for the seasons after it.
+
+CSCER after a season without weather
+    The interface of CSCER keeps the senesced matter of the last day, that nothing clears but a
+    day of crop. In the run after a season that ended at its first day the crop is not
+    simulated, and the soil receives that matter every day.
 """
 
 import gzip
@@ -198,11 +203,14 @@ EXPERIMENTS = {
     "wheat_weather_ends_then_a_dark_day": ("ROLN7401.WHX", "RORO7401", "CSCER048", 15_000),
     "nwheat_no_pests_in_filet": ("ROPW7401.WHX", "RORO7401", "WHAPS048", 10_000),
     "maize_wet_layers_two_seasons": ("UFSW8201.MZX", "UFGA8201", "MZCER048", 15_000),
+    "wheat_seasons_without_files": ("WXHH8301.WHX", "KSAS8101", "CSCER048", 15_000),
     "nwheat_file_of_two_years": ("WXTH7901.WHX", "KSAS8101", "WHAPS048", 800),
     "maize_two_station_headers": ("UFTA0601.MZX", "UFGA8201", "MZCER048", 15_000),
     "wheat_record_out_of_order": ("WXTH8001.WHX", "KSAS8101", "CSCER048", 300),
     "wheat_record_out_of_order_at_once": ("WXTH7902.WHX", "KSAS8101", "CSCER048", 150),
     "soybean_fao56_large_canopy": ("UFEF7801.SBX", "UFGA7801", "CRGRO048", 8_000),
+    "wheat_second_season_without_weather": ("KSNY8101.WHX", "KSAS8101", "CSCER048", 20_000),
+    "wheat_two_seasons_of_rothamsted": ("RONY7401.WHX", "RORO7401", "CSCER048", 30_000),
 }
 # The models that write what was measured with the decimals of FileA
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")
@@ -479,3 +487,10 @@ def test_an_irrigation_before_the_simulation_stops_a_run_without_the_water_balan
     kw = inputs("maize_early_irrigation", 2, "UFIR8201.MZX", "UFGA8201", "MZCER048")
     with pytest.raises(ValueError, match="irrigation is dated before the start of simulation"):
         Session("A").run(**kw)
+
+
+def test_dssat_does_not_simulate_the_crop_after_a_season_without_weather():
+    """The third run is the second treatment of KSAS8101, that alone has 9,000 kg/ha of tops."""
+    first, second, third, fourth = experiment("wheat_second_season_without_weather")[0]
+    assert first.summary["CWAM"] > 5_000 and len(third.daily) > 250
+    assert [run.summary["CWAM"] for run in (second, third, fourth)] == [-99.0] * 3

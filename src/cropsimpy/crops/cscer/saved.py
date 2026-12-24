@@ -15,8 +15,12 @@ that ``clear_CER_First_Trans_m``, ``CER_Init_VarInit`` and ``CER_Init`` assign, 
 ``YEARDOY``, which ``CSCER`` sets before it calls ``CER_Init``.
 
 Fortran source: ``Plant/CERES-Wheat_Barley/CER_First_Trans_m.for``, ``CER_Init_VarInit.for``,
-``CER_Init.for`` and ``CSCERES_Interface.for``. The interface keeps SENLIG (the
-SENLGALG argument of CSCER) with SAVE. CER_Growth clears a separate local array.
+``CER_Init.for`` and ``CSCERES_Interface.for``. The interface keeps SENC, SENN and SENLIG with
+SAVE: the carbon, the nitrogen and the lignin that the crop sheds in a day (the arguments
+SENCALG, SENNALG and SENLGALG of CSCER), which no initialization clears. CSCER computes them from
+planting on, and the interface gives them to the soil every day: a crop that is never planted
+sheds again every day what the crop before it shed on its last day. CER_Growth clears the surface
+lignin in a separate local array.
 """
 
 import copy
@@ -35,7 +39,7 @@ SAVED = tuple(
     nfrg nuad nuag nuf nuselim parad pariuem pcarb pd2adj plag plagtp plas plasc plass
     pltloss pltpop ptfss raincp respac rldf rnad rnh4u rno3u rsfr rsnad rswaa rswad rswadpm
     rtnsl rtresp rtsw rtwtal rtwtg rtwtgl rtwtgrs rtwtgs rtwtsl rwad sdnad sdwad seedn
-    seedrs seedrsav sencas senlgas senlgalg sennas senwalg senwas shrtd sla smnc snad snh4
+    seedrs seedrsav sencalg sencas senlgas senlgalg sennalg sennas senwalg senwas shrtd sla smnc snad snh4
     snh4profile snh4profilei snh4rootzone snh4rootzonei sno3 sno3profile sno3profilei
     sno3rootzone sno3rootzonei srad20 sradav ssenf sstage stfrstg stlsrwad stress20
     stress20a stwad swp tday tfgem tfgf tfgn tfh tfout tfv tilsw tilwt tmaxav tmaxsum tmaxx
