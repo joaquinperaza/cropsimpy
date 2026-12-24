@@ -3,7 +3,7 @@
 from math import sqrt
 
 from cropsimpy.core.fortran import single as f
-from cropsimpy.core.precision import exp
+from cropsimpy.core.precision import exp, powf
 from cropsimpy.spam._optics import logf
 from cropsimpy.weather._real import vpslop_real as vpslop
 
@@ -40,7 +40,8 @@ def evapo(s, rcrop, task):
     slope = f(f(vpslop(tmax) + vpslop(tmin)) / 2.0)
     eopen = eomp = eopt = 0.0
     if task == "M":
-        tk4 = f(f(f(f(tmax + 273.0) ** 4) + f(f(tmin + 273.0) ** 4)) / 2)
+        # gfortran writes (TMAX+273.)**4 as the square of the REAL square
+        tk4 = f(f(_square(_square(f(tmax + 273.0))) + _square(_square(f(tmin + 273.0)))) / 2)
         radb = f(
             f(f(f(4.903e-9) * tk4) * f(f(0.4) - f(f(0.005) * f(sqrt(vpair)))))
             * f(f(f(1.1) * f(1.0 - clouds)) - f(0.1))
@@ -69,7 +70,7 @@ def evapo(s, rcrop, task):
     sigma = f(f(5.673) * f(1e-8))
     emisa = f(f(0.61) + f(f(0.05) * f(sqrt(f(vpair / 100)))))
     emisac = f(emisa + f(clouds * f(f(1.0 - emisa) - f(8.0 / f(tair + 273.0)))))
-    dlw = f(f(f(emisac * sigma) * f(f(tair + 273.0) ** 4)) * f(86400 * f(1e-6)))
+    dlw = f(f(f(emisac * sigma) * powf(f(tair + 273.0), 4.0)) * f(86400 * f(1e-6)))
     rhoa = f(f(f(3.4838) * 100000.0) / f(tair + 273.0))
     htvap = f(f(2500.3) - f(f(2.297) * tair))
     tcan = tair
@@ -87,7 +88,7 @@ def evapo(s, rcrop, task):
             )
         else:
             lefluxc = f(f(s.eo / 1e6) * lhvap)
-        ulw = f(f(sigma * f(f(tcan + 273.0) ** 4)) / conversion)
+        ulw = f(f(sigma * powf(f(tcan + 273.0), 4.0)) / conversion)
         delta = f(f(srad + dlw) - f(f(ulw + hfluxc) + lefluxc))
         if delta > 0:
             subvar = _step(addvar, subvar)
@@ -98,6 +99,10 @@ def evapo(s, rcrop, task):
         if abs(delta) < 1.0:
             break
     return eopen, eomp, eopt, f(f(lefluxc / lhvap) * 1e6), tcan
+
+
+def _square(value):
+    return f(value * value)
 
 
 def _step(previous, current):
