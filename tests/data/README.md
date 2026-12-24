@@ -4915,6 +4915,10 @@ phosphorus, the daily balances of every element, a line every few days: 585 expe
 treatments and 44,372,453 values), and from experiments made for what the reading of the Fortran
 suggested.
 
+The rows from `sunflower_tillage_then_century` on come from a last set of that kind, with another
+seed (262 experiments, 503 treatments and 26,869,488 values), and from the weather files of DSSAT
+that have more than 10,000 days.
+
 | Case | Experiment and treatments | What changes in the FileX | What differed before |
 |---|---|---|---|
 | `wheat_asce_weather_ends`, `nwheat_asce_weather_ends` | `RORO7401` 1, 5 (CSCER, NWheat) | `EVAPO` S; sown on day 160 of 1975, no fertilizer: `RORO7501.WTH` ends on day 245 | the evapotranspiration of the last day |
@@ -4970,6 +4974,7 @@ suggested.
 | `nwheat_weekly_lines` | `KSAS8101` 4 (NWheat) | `FROPT` 7; harvested 200 days after planting | the mean temperature of the last line of `Weather.OUT`: 30.2 in place of 24.5 |
 | `nwheat_one_run_without_reports`, `ixim_one_run_without_reports` | `KSAS8101` 1, 2, 6 (NWheat), `UFGA8201` 1, 2, 3 (IXIM) | `FROPT` 7; harvested 201 and 72 days after planting; the second with `GROUT` N | the potassium stress of the first line of the third run: 0.33 and 0.20, and not 1 |
 | `soybean_sections_twice` | `UFGA7801` 1 (CROPGRO) | every section twice, the second with another planting, residue, irrigation, initial water and harvest | cropsimpy read the second, or both |
+| `sunflower_tillage_then_century` | `INRA0502` 4 (CROPGRO) | `NYERS` 2, with tillage, `MESOM` P and other options (from a random combination) | a value of `SoilOrg.OUT` in the second season, in its last digit |
 
 Each folder has the FileX, the soil profile in a `SOIL.SOL`, the FileA and the FileT when they are
 not those of `inputs/`, the weather files that `inputs/` does not have, `Summary.OUT` and, in `reports.zip`, the reports compared. All the runs

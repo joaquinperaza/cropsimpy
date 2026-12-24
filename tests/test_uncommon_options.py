@@ -203,6 +203,13 @@ A line every seven days (``FROPT = 7``) with NWheat
 
 A section of the experiment twice
     ``FIND`` looks for a section from the start of the file, and reads the first one.
+
+The texture of a tilled soil
+    Tillage mixes the sand, the clay and the silt of the layers in single precision, and the
+    next season does not set them again: 10.000001% of clay starts the pools of the soil organic
+    matter of CENTURY with other last bits.
+
+
 """
 
 import gzip
@@ -291,6 +298,7 @@ EXPERIMENTS = {
     "nwheat_one_run_without_reports": ("KSGN8101.WHX", "KSAS8101", "WHAPS048", 3_000),
     "ixim_one_run_without_reports": ("UFGN8201.MZX", "UFGA8201", "MZIXM048", 1_000),
     "soybean_sections_twice": ("UFTW7801.SBX", "UFGA7801", "CRGRO048", 8_000),
+    "sunflower_tillage_then_century": ("KHTX0901.SUX", "INRA0502", "CRGRO048", 15_000),
 }
 # The models that write what was measured with the decimals of FileA
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")
@@ -344,7 +352,8 @@ def inputs(case: str, treatment: int, filex: str, measured: str, model: str) -> 
         for letter in "AT"
     )  # fmt: skip
     if model == "CRGRO048":  # It finds its FileA beside the experiment
-        kw["observed_daily"] = read_observed_text(file_t)
+        if file_t is not None:
+            kw["observed_daily"] = read_observed_text(file_t)
     elif model in TEXT_OBSERVED:
         kw["observed"] = read_observed_text(file_a)
     else:

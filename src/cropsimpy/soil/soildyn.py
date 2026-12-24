@@ -645,18 +645,18 @@ def read_soil(
     f = single if real else float
     notexture = False
     for layer in range(1, nlayr + 1):
-        if s.clay[layer] + s.silt[layer] + s.sand[layer] > 100.001:
+        if f(f(f(s.clay[layer]) + f(s.silt[layer])) + f(s.sand[layer])) > f(100.001):
             s.clay[layer] = -99.0
             s.silt[layer] = -99.0
-        if s.clay[layer] <= -0.001 or s.clay[layer] > 100.001:
+        if f(s.clay[layer]) <= f(-0.001) or f(s.clay[layer]) > f(100.001):
             s.clay[layer] = 30.0
-            if s.clay[layer] + s.silt[layer] > 100.0:
-                s.clay[layer] = 100.0 - s.silt[layer]
+            if f(s.clay[layer] + f(s.silt[layer])) > 100.0:
+                s.clay[layer] = f(100.0 - f(s.silt[layer]))
             notexture = True
-        if s.silt[layer] <= -0.001 or s.silt[layer] > 100.001:
+        if f(s.silt[layer]) <= f(-0.001) or f(s.silt[layer]) > f(100.001):
             s.silt[layer] = 30.0
-            if s.clay[layer] + s.silt[layer] > 100.0:
-                s.silt[layer] = 100.0 - s.clay[layer]
+            if f(f(s.clay[layer]) + s.silt[layer]) > 100.0:
+                s.silt[layer] = f(100.0 - f(s.clay[layer]))
             notexture = True
         s.sand[layer] = f(f(100.0 - f(s.clay[layer])) - f(s.silt[layer]))
         s.sand[layer] = max(s.sand[layer], 0.0)
@@ -1455,7 +1455,8 @@ class Soildyn:
                 self.lcrain = self.crain
                 self.tilled = True
 
-                # Mixing of the sand, the clay and the silt
+                # Mixing of the sand, the clay and the silt. The season after this one starts
+                # with the texture that the tillage leaves: SOILDYN does not set it again.
                 mixpct = tillvals.tilmix
                 tdep = tillvals.tildep
 
@@ -1464,9 +1465,10 @@ class Soildyn:
                 silt_premix = [0.0] * (NL + 1)
                 for layer in range(1, nlayr + 1):
                     # Depths of the soil components, cm
-                    sand_premix[layer] = s.sand[layer] * s.dlayr[layer] / 100.0
-                    clay_premix[layer] = s.clay[layer] * s.dlayr[layer] / 100.0
-                    silt_premix[layer] = s.silt[layer] * s.dlayr[layer] / 100.0
+                    thickness = f(s.dlayr[layer])
+                    sand_premix[layer] = f(f(f(s.sand[layer]) * thickness) / 100.0)
+                    clay_premix[layer] = f(f(f(s.clay[layer]) * thickness) / 100.0)
+                    silt_premix[layer] = f(f(f(s.silt[layer]) * thickness) / 100.0)
 
                 sand_mix = soilmixing(s.dlayr, mixpct, nlayr, tdep, sand_premix, s.mixing)
                 clay_mix = soilmixing(s.dlayr, mixpct, nlayr, tdep, clay_premix, s.mixing)
@@ -1480,10 +1482,10 @@ class Soildyn:
                         s.dlayr[layer] = self.dlayr_som[layer]
 
                     # Depths to %
-                    total = sand_mix[layer] + clay_mix[layer] + silt_mix[layer]
-                    s.sand[layer] = sand_mix[layer] * 100.0 / total
-                    s.clay[layer] = clay_mix[layer] * 100.0 / total
-                    s.silt[layer] = silt_mix[layer] * 100.0 / total
+                    total = f(f(sand_mix[layer] + clay_mix[layer]) + silt_mix[layer])
+                    s.sand[layer] = f(f(sand_mix[layer] * 100.0) / total)
+                    s.clay[layer] = f(f(clay_mix[layer] * 100.0) / total)
+                    s.silt[layer] = f(f(silt_mix[layer] * 100.0) / total)
 
                     # Organic C, %
                     s.oc[layer] = layer_carbon(layer)
