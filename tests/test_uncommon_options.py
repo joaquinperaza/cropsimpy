@@ -46,6 +46,9 @@ CROPSIM without the overview
 
 An adjustment of the weather of minus zero
     ``OVERVIEW.OUT`` writes it with its sign.
+
+Maize killed by the cold
+    The line that ``MZ_GROSUB`` writes in the overview has the 78 characters of its message.
 """
 
 import re
@@ -83,6 +86,8 @@ EXPERIMENTS = {
     "cropsim_no_overview": ("KSOW8101.WHX", "KSAS8101", "CSCRP048", 15_000),
     "cropsim_no_overview_then_one": ("KSOV8101.WHX", "KSAS8101", "CSCRP048", 20_000),
     "wheat_minus_zero": ("KSEN8101.WHX", "KSAS8101", "CSCER048", 10_000),
+    "maize_cold": ("UFCO8101.MZX", "UFGA8201", "MZCER048", 2_000),
+    "ixim_cold": ("UFCO8101.MZX", "UFGA8201", "MZIXM048", 2_000),
 }
 # The models that write what was measured with the decimals of FileA
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")
@@ -249,3 +254,11 @@ def test_the_plant_summary_without_the_overview(case):
     # The first run has no text, nor the ones after it until a run writes an overview
     has_text = [run.plant_sum["HWUM"] is not None for run in runs]
     assert has_text == ([False, False] if case == "cropsim_no_overview" else [False, True, True])
+
+
+@pytest.mark.parametrize("case", ["maize_cold", "ixim_cold"])
+def test_the_line_of_the_cold_has_the_length_of_its_message(case):
+    (run,), _, texts, *_ = experiment(case)
+    (expected,) = [x for x in texts["OVERVIEW.OUT"].splitlines() if "days below" in x]
+    assert len(expected) == 78 > len(expected.rstrip())
+    assert expected in run.overview.splitlines()
