@@ -146,6 +146,9 @@ CSCER after a season without weather
 
 The shoots of ``Leaves.OUT``
     They are a product of single precision, that is written without decimals.
+
+A crop of NWheat that is never planted
+    ``PlantGro.OUT`` has the thermal time and the growth stage of the last day of the crop before.
 """
 
 import gzip
@@ -217,6 +220,7 @@ EXPERIMENTS = {
     "wheat_second_season_without_weather": ("KSNY8101.WHX", "KSAS8101", "CSCER048", 20_000),
     "wheat_two_seasons_of_rothamsted": ("RONY7401.WHX", "RORO7401", "CSCER048", 30_000),
     "wheat_leaf_table": ("SWTL7501.WHX", "SWSW7501", "CSCER048", 5_000),
+    "nwheat_never_planted": ("KSSN8101.WHX", "KSAS8101", "WHAPS048", 5_000),
 }
 # The models that write what was measured with the decimals of FileA
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")

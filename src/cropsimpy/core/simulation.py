@@ -1486,10 +1486,13 @@ class Land:
             # the canopy. The VPD that it reports stays in the weather variables of LAND
             # (`Weathr.vars`, which the runs of a session share): nothing sets them again
             # until an NWheat crop grows, not even a run of NWheat whose crop never emerges.
+            # WH_PHENOL clears neither the thermal time of the day nor the decimal code of the
+            # growth stage: PlantGro.OUT has those of the crop before if none is planted.
             saved = self._whaps_state
             growth = self.plant.whaps.growth
             if saved is not None:
                 self.plant.xhlai = growth.xhlai = saved.xhlai
+                growth.p.dtt, growth.p.dc_code = saved.p.dtt, saved.p.dc_code
             self._whaps_state = growth
         crgro = self.plant.crgro
         if crgro is not None:
