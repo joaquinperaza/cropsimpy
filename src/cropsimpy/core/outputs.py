@@ -216,26 +216,29 @@ def _nitrogen(land: Any) -> bool:
 
 
 def _plantgro_written(land: Any) -> bool:
-    # CER_Output (IDETG not N, VBOSE not 0) and MZ_OPGROW (IDETG not N); none in a fallow.
+    # CER_Output (IDETG not N, VBOSE not 0), MZ_OPGROW and those like it (IDETG not N) and
+    # RI_OPGROW (IDETG Y); none in a fallow.
     s = land.switches
     if land.fallow:
         return False
     if land.model == "CSCRP":
         return (s.idetg != "N" and s.idetl != "0") or s.idetl == "A"
     if land.model == "CSCER":
-        return s.idetg != "N" and s.idetl != "0"
+        # CER_Output opens its files on the sowing day
+        return _cscer_sown(land) and s.idetg != "N" and s.idetl != "0"
+    if land.model == "RICER":
+        return s.idetg == "Y"
     return s.idetg != "N"
 
 
 def _plantn_written(land: Any) -> bool:
-    # CER_Output with the N balance; MZ_OPNIT (IDETG and IDETN not N), with or without it.
+    # CER_Output with the N balance; MZ_OPNIT (IDETG and IDETN not N), with or without it;
+    # RI_OPGROW with the N balance, whatever the switch of the N outputs.
     s = land.switches
     if land.fallow:
         return False
-    if land.model == "CSCRP":
+    if land.model in ("CSCRP", "CSCER", "RICER"):
         return _plantgro_written(land) and land.iswnit == "Y"
-    if land.model == "CSCER":
-        return s.idetg != "N" and s.idetl != "0" and land.iswnit == "Y"
     if land.crop_code in CRGRO_CROPS:
         return s.idetg != "N"  # OPGROW writes PlantGro, PlantC and PlantN together.
     return s.idetg != "N" and s.idetn != "N"
@@ -529,10 +532,9 @@ def _cscer_sown(land: Any) -> bool:
 
 def _cscer_daily_written(land: Any) -> bool:
     # PlantGr2.OUT and PlantGrf.OUT, opened on the sowing day with PlantGro.OUT
-    s = land.switches
     if land.model == "CSCRP":
         return land.plant.cscer.planted and _plantgro_written(land)
-    return _cscer_sown(land) and s.idetg != "N" and s.idetl != "0"
+    return land.model == "CSCER" and _plantgro_written(land)
 
 
 def _cscer_plantsum_written(land: Any) -> bool:
