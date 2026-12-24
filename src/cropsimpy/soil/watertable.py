@@ -22,6 +22,7 @@ Fortran source: ``Soil/SoilWater/WaterTable.f90`` (``WaterTable``) and
 from collections.abc import Sequence
 
 from cropsimpy.core.fortran import NL, single
+from cropsimpy.core.precision import powf
 from cropsimpy.soil.soildyn import SoilProp
 
 TOL = 0.5  # Tolerance for the target water table depth, cm
@@ -270,8 +271,11 @@ def capfringe(actwtd: float, soilprop: SoilProp) -> list[float]:
 
 
 def _pow(base: float, exponent: float) -> float:
-    """A single-precision number to the power of another, in single precision."""
-    return single(base**exponent)
+    """A single-precision number to the power of another: ``powf``, which CapFringe calls.
+
+    Its result is not always the power rounded to single precision.
+    """
+    return single(powf(base, exponent))
 
 
 def _se(alphavg: float, mvg: float, nvg: float, h: float) -> float:
