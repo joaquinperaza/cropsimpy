@@ -1047,7 +1047,7 @@ class Land:
         self._ixim_state = previous._ixim_state if previous is not None else None
         # The last crop that MZ_CERES simulated in the session, CERES-Maize or IXIM
         self._mz_ceres_state = previous._mz_ceres_state if previous is not None else None
-        self._whaps_state = previous._whaps_state if previous is not None else None
+        self._last_whaps = previous._last_whaps if previous is not None else None
         self._cscrp_state = previous._cscrp_state if previous is not None else None
         # So does CROPGRO: the last crop that it simulated in the session, whatever ran since.
         self._last_crgro = previous._last_crgro if previous is not None else None
@@ -1507,12 +1507,16 @@ class Land:
             # until an NWheat crop grows, not even a run of NWheat whose crop never emerges.
             # WH_PHENOL clears neither the thermal time of the day nor the decimal code of the
             # growth stage: PlantGro.OUT has those of the crop before if none is planted.
-            saved = self._whaps_state
-            growth = self.plant.whaps.growth
-            if saved is not None:
+            # WH_OPGROW does not clear its count of the days since its last line (COUNT): those
+            # that a season leaves divide the stresses of the first line of the next.
+            last = self._last_whaps
+            whaps = self.plant.whaps
+            if last is not None:
+                saved, growth = last.growth, whaps.growth
                 self.plant.xhlai = growth.xhlai = saved.xhlai
                 growth.p.dtt, growth.p.dc_code = saved.p.dtt, saved.p.dc_code
-            self._whaps_state = growth
+                whaps.count = last.count
+            self._last_whaps = whaps
         crgro = self.plant.crgro
         if crgro is not None:
             if self._last_crgro is not None:

@@ -101,6 +101,9 @@ class Whaps:
         self.tmnc = scalar(g.sp, "TMNC")
         self.istage = p.istage
         self.cannaa = self.canwaa = 0.0
+        # The days since the last line of WH_OPGROW (COUNT), which no initialization sets to
+        # zero: those that a season leaves after its last line divide the first of the next
+        # (`Land._carry_crop`)
         self.count = 0
         self.plantstres = new_plant_stres()
         self.opstress = OpStress(phases=False)
@@ -308,7 +311,9 @@ class Whaps:
             day.eo,
             day.evap,
         )
-        self.count += 1
+        reports = self.setup.idetg != "N"  # WH_OPGROW returns at once if not
+        if reports:
+            self.count += 1
         if day.das % frop != 0 and date not in (self.yrplt, self.phen.mdate):
             return None, None
         dap = max(0, timdif(self.yrplt, date))
@@ -321,9 +326,10 @@ class Whaps:
             raise FloatingPointError(f"{stop}, on day {date}") from None
         # WH_OPGROW resets all accumulators *outside* the print block
         # (lines 257–266). Only COUNT persists between two printed days.
-        for key in ("WSPD", "NSTD", "WSGD", "KSTD"):
-            grow[key] = f(grow[key] / self.count)
-        self.count = 0
+        if reports:
+            for key in ("WSPD", "NSTD", "WSGD", "KSTD"):
+                grow[key] = f(grow[key] / self.count)
+            self.count = 0
         return grow, nitrogen
 
     def residues(self):

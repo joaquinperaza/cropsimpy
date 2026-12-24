@@ -197,6 +197,9 @@ The messages of NWheat about the frost
 A line every seven days (``FROPT = 7``) with NWheat
     ``Weather.OUT`` has the mean temperature of its canopy on the days with a line. The one that
     ends the season, on another day, has that of the air.
+    The stresses of ``PlantGro.OUT`` are the sums since the last line divided by a count of days
+    that nothing clears: the first line of a run has the days that the run before left. A run
+    without growth reports (``GROUT = N``) leaves none, and neither does it in IXIM.
 """
 
 import gzip
@@ -282,6 +285,8 @@ EXPERIMENTS = {
     "ixim_roots_after_the_soil": ("HDLY8501.MZX", "EBPL8501", "MZIXM048", 20_000),
     "nwheat_frost": ("KSFR8101.WHX", "KSAS8101", "WHAPS048", 9_000),
     "nwheat_weekly_lines": ("KSLL8101.WHX", "KSAS8101", "WHAPS048", 1_500),
+    "nwheat_one_run_without_reports": ("KSGN8101.WHX", "KSAS8101", "WHAPS048", 3_000),
+    "ixim_one_run_without_reports": ("UFGN8201.MZX", "UFGA8201", "MZIXM048", 1_000),
 }
 # The models that write what was measured with the decimals of FileA
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")

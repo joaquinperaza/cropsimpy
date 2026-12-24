@@ -590,7 +590,9 @@ class Plant:
                     model=self.model,
                     plrd=_or_missing(planting.plrd),
                     senlig=setup.senlig,
-                    opgrow=setup.opgrow,
+                    # MZ_OPGROW returns at once without the growth outputs (GROUT = N, or
+                    # VBOSE = 0): the count of the session does not see those days
+                    opgrow=setup.opgrow if setup.idetg != "N" else None,
                 ),
                 self._ceres_layers(),
             )
