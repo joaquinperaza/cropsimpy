@@ -190,6 +190,9 @@ The layers in which the roots of maize start
     Tillage and organic matter change the layers of a treatment, and the soil sets them again
     when the season starts, before the crop: the water that a layer can hold for the roots is
     that of the new season.
+
+The messages of NWheat about the frost
+    They are written without a format: nine digits, or an exponent, and a blank before the text.
 """
 
 import gzip
@@ -206,7 +209,7 @@ from reference.validate_soybean import DAILY, SEASONAL, read_reference
 from test_beyond_the_experiments import decimals, decoded, lines, same
 
 from cropsimpy.core.control import Control
-from cropsimpy.core.fortran import single
+from cropsimpy.core.fortran import list_fmt, single
 from cropsimpy.core.messages import MessageLog, collect
 from cropsimpy.core.session import Session
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
@@ -273,6 +276,7 @@ EXPERIMENTS = {
     "maize_phosphorus_seasons_without_weather": ("GHNY0401.MZX", "GHWA0401", "MZCER048", 8_000),
     "cropsim_barley_no_growth_reports": ("HCVB8201.BAX", "IEBR8201", "CSCRP048", 500),
     "ixim_roots_after_the_soil": ("HDLY8501.MZX", "EBPL8501", "MZIXM048", 20_000),
+    "nwheat_frost": ("KSFR8101.WHX", "KSAS8101", "WHAPS048", 9_000),
 }
 # The models that write what was measured with the decimals of FileA
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")
@@ -618,3 +622,17 @@ def test_a_number_that_does_not_fit_in_a_message_is_asterisks():
         "TMIN =   5.00 oC",
         "RAIN = ****** mm",
     ]
+
+
+@pytest.mark.parametrize(
+    ("value", "text"),
+    [
+        (-31.0, "  -31.0000000"),
+        (0.5, "  0.500000000"),
+        (0.0, "   0.00000000"),
+        (12345.678, "   12345.6777"),
+        (0.01, "   9.99999978E-03"),
+    ],
+)
+def test_a_number_written_without_a_format(value, text):
+    assert list_fmt(single(value)) == text

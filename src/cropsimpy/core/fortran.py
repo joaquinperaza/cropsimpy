@@ -120,6 +120,20 @@ def i_fmt(value: int, width: int, digits: int = 0) -> str:
     return text.rjust(width)
 
 
+def list_fmt(value: float) -> str:
+    """Write a REAL as a list-directed ``WRITE`` (format ``*``) of gfortran does after a text.
+
+    It has nine significant digits, right-justified in 13 columns; a number below 0.1 or from
+    1E9 on has an exponent, and 17 columns. DSSAT-CSM writes a few of its messages so.
+    """
+    text = f"{value:.8E}"
+    exponent = int(text[text.index("E") + 1 :])
+    if value != 0.0 and not -1 <= exponent <= 8:
+        return text.rjust(17)
+    text = f"{value:.{8 - exponent}f}"
+    return (text if "." in text else text + ".").rjust(13)
+
+
 def a_fmt(text: str, width: int) -> str:
     """Write a text as ``Aw`` does: right-justified when shorter, its first characters if longer."""
     if len(text) >= width:

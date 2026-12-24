@@ -5,6 +5,7 @@ WH_APSIM calls RATE only during sowing and germination. In particular the
 CO2 response used after emergence is the one from the last such RATE.
 """
 
+from cropsimpy.core.fortran import list_fmt
 from cropsimpy.core.fortran import single as f
 from cropsimpy.core.messages import warning
 from cropsimpy.core.precision import exp, power, powf
@@ -113,13 +114,14 @@ class Growth:
         limit = max(0.0, f(self.pl_la - f(500.0 * self.tiln)))
         self.sen_la = min(limit, f(self.sen_la + f(damage * f(self.pl_la - self.sen_la))))
         if limit > 0:
+            # These messages are written with list-directed output, which starts with a blank.
             warning(
                 "NWheat",
                 [
-                    "We have frost damage on leaf area today",
-                    f"Min temp = {low}",
-                    f" current sen_la ={self.sen_la}",
-                    f" current pla={self.pl_la}",
+                    " We have frost damage on leaf area today!",
+                    f" Min temp = {list_fmt(low)}",
+                    f"  current sen_la ={list_fmt(self.sen_la)}",
+                    f"  current pla={list_fmt(self.pl_la)}",
                 ],
             )
         # WH_COLD has its own zero-initialized cumph_nw, independent of WH_GROSUB.
@@ -129,9 +131,9 @@ class Growth:
         if lethal > tc:
             if self.tiln >= 1.0:
                 self.tiln = 0.0
-                warning("NWheat", [" Killing tillers due to frost"])
+                warning("NWheat", ["  Killing tillers due to frost"])
             if self.tiln < 1.0:
-                warning("NWheat", ["Killing tillers due to frost"])
+                warning("NWheat", [" Killing tillers due to frost"])
                 fraction = f(f(0.95) - f(scalar(self.sp, "CRWNT") * f(f(tc - lethal) ** 2)))
                 self.pop = max(0.0, f(self.pop * fraction))
                 self.tiln = 1.0
