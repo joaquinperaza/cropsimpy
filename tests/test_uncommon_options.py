@@ -97,6 +97,10 @@ CERES-Rice without the growth report
     ``RI_OPHARV`` reports, and with ``GROUT = N`` it returns before: a crop without grain has
     the ones that it was called with, and not zero.
 
+The balance of the organic phosphorus
+    ``SoilPoBal`` computes every sum of single precision, and the difference of two of them is
+    exactly zero on most days. In double precision it is some 1e-7 kg/ha, that is written -0.000.
+
 The order of the messages
     The crop looks for the pests of its FileT, and reports the radius around its roots, in its
     seasonal initialization, after the weather and the soil.
@@ -119,7 +123,7 @@ from cropsimpy.core.fortran import single
 from cropsimpy.core.session import Session
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
 from cropsimpy.io.observed import read_observed, read_observed_text
-from cropsimpy.io.out import read_messages, read_mgmtevent
+from cropsimpy.io.out import read_balance_report, read_messages, read_mgmtevent
 from cropsimpy.management import Experiment
 from cropsimpy.soil import Soil
 from cropsimpy.soil.texture import textureclass
@@ -154,6 +158,8 @@ EXPERIMENTS = {
     "wheat_methane_second_run": ("KSME8101.WHX", "KSAS8101", "CSCER048", 25_000),
     "wheat_layer_with_water": ("KSDW8101.WHX", "KSAS8101", "CSCER048", 10_000),
     "rice_without_growth_report": ("DTNG8502.RIX", "DTSP8502", "RICER048", 1_500),
+    "maize_organic_phosphorus": ("GHPD0401.MZX", "GHWA0401", "MZCER048", 8_000),
+    "maize_organic_phosphorus_century": ("GHPC0401.MZX", "GHWA0401", "MZCER048", 8_000),
     "nwheat_no_pests_in_filet": ("ROPW7401.WHX", "RORO7401", "WHAPS048", 10_000),
 }
 # The models that write what was measured with the decimals of FileA
@@ -184,7 +190,7 @@ def inputs(case: str, treatment: int, filex: str, measured: str, model: str) -> 
     weather = [
         root / f"{station}{(year + n) % 100:02d}01.WTH"
         for n in (0, 1)
-        for root in (INPUTS, INPUTS / "soybean" / "Weather")
+        for root in (INPUTS, INPUTS / "soybean" / "Weather", INPUTS / "crgro" / "Weather")
     ]
     kw = {
         "experiment": experiment,
@@ -387,3 +393,36 @@ def test_the_texture_class_of_every_soil_is_the_one_of_dssat():
             different += textureclass(clay_, sand, silt_) != (name, coarse == "T")
         position += int(count)
     assert (position, different) == (501_501, 0)
+
+
+BALANCES = {
+    "SoilPiBal.OUT": "inorganic_p_balance",
+    "SoilPoBal.OUT": "organic_p_balance",
+    "PlantPBal.OUT": "plant_p_balance",
+}
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "maize_organic_phosphorus",
+        "maize_organic_phosphorus_century",
+    ],
+)
+def test_the_phosphorus_balances_are_written_as_dssat_writes_them(case, tmp_path):
+    """Every field, with the sign of a zero, and every line of the closing reports."""
+    (run,), _, texts, *_ = experiment(case)
+    for name, attribute in BALANCES.items():
+        (tmp_path / name).write_text(texts[name], encoding="utf-8")
+        (report,) = read_balance_report(tmp_path / name)
+        mine = getattr(run, attribute)
+        assert len(mine["daily"]) == len(report.rows) > 100, name
+        for expected, row in zip(report.rows, mine["daily"]):
+            for code, text in expected.items():
+                digits = len(text.partition(".")[2])
+                if digits:
+                    assert f"{row[code]:.{digits}f}" == text, (name, expected["DOY"], code)
+                else:
+                    assert row[code] == int(text), (name, expected["DOY"], code)
+        season = [line.rstrip() for line in mine["season"].splitlines()]
+        assert [line for line in report.season if line.strip() and line not in season] == [], name

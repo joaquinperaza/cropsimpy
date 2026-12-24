@@ -4934,6 +4934,7 @@ none).
 | `wheat_layer_with_water` | `KSAS8101` 1 (CSCER) | that soil with the water balance | nothing: DSSAT-CSM lowers the lower limit |
 | `rice_without_growth_report` | `DTSP8502` 2 (CERES-Rice) | `GROUT` N; planted on day 308 of 1985: `DTSP8501.WTH` ends before the panicle | the grains per panicle of a crop without grain (`H#UM` of `Summary.OUT`): 0 and not 1 |
 | `nwheat_no_pests_in_filet` | `RORO7401` 1 (NWheat) | `DISES` Y, with a FileT that has no pest | the order of the messages of `WARNING.OUT` |
+| `maize_organic_phosphorus`, `maize_organic_phosphorus_century` | `GHWA0401` 2 (CERES-Maize) | `VBOSE` D; `MESOM` G in the first | the sign of a zero in some 70 fields of `SoilPoBal.OUT` |
 
 Each folder has the FileX, the soil profile in a `SOIL.SOL`, the FileA and the FileT when they are
 not those of `inputs/`, `Summary.OUT` and, in `reports.zip`, the reports compared. All the runs
