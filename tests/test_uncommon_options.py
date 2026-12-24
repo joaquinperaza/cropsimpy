@@ -40,6 +40,7 @@ CASES = DATA / "uncommon_options"
 # case: experiment file, the experiment of DSSAT that it was, model, numeric values at least
 EXPERIMENTS = {
     "wheat_asce_weather_ends": ("ROLS7501.WHX", "RORO7401", "CSCER048", 7_000),
+    "wheat_meyer_weather_ends": ("ROLM7501.WHX", "RORO7401", "CSCER048", 6_000),
     "nwheat_asce_weather_ends": ("ROLS7501.WHX", "RORO7401", "WHAPS048", 9_000),
 }
 # The models that write what was measured with the decimals of FileA

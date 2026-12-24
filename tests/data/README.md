@@ -4907,6 +4907,7 @@ shows each of them: an experiment of DSSAT with one or two options changed.
 | Case | Experiment and treatments | What changes in the FileX | What differed before |
 |---|---|---|---|
 | `wheat_asce_weather_ends`, `nwheat_asce_weather_ends` | `RORO7401` 1, 5 (CSCER, NWheat) | `EVAPO` S; sown on day 160 of 1975, no fertilizer: `RORO7501.WTH` ends on day 245 | the evapotranspiration of the last day |
+| `wheat_meyer_weather_ends` | `RORO7401` 1, 5 (CSCER) | the same with `EVAPO` M | the evapotranspiration of the last day |
 
 Each folder has the FileX, the soil profile in a `SOIL.SOL`, the FileA and the FileT when they are
 not those of `inputs/`, `Summary.OUT` and, in `reports.zip`, the reports compared. All the runs

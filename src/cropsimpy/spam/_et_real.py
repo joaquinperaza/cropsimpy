@@ -21,7 +21,7 @@ from cropsimpy.spam._water_real import RootWu, Stemp
 from cropsimpy.spam.stemp_epic import StempEpic
 from cropsimpy.spam.trans import _C4_CROPS
 from cropsimpy.weather._real import _acosf, cosf, sinf, tanf, vpsat_real, vpslop_real
-from cropsimpy.weather.weathr import WeatherVars
+from cropsimpy.weather.weathr import TS, WeatherVars
 
 _SMALL = f(1.0e-6)
 _MIN_ET = f(1.0e-4)
@@ -253,6 +253,134 @@ def petasce(
     return max(_MIN_ET, f(state.kc * state.refet))
 
 
+def petpno(
+    clouds: float,
+    msalb: float,
+    srad: float,
+    tavg: float,
+    tdew: float,
+    tmax: float,
+    tmin: float,
+    windsp: float,
+    xhlai: float,
+) -> float:
+    """FAO-24 Penman potential evapotranspiration (mm/d), PETPNO in PET.for."""
+    tmax, tmin, xhlai = f(tmax), f(tmin), f(xhlai)
+    lhvap = f(f(2501.0 - f(f(2.373) * f(tavg))) * 1000.0)
+    psycon = f(f(1005.0 * 101300.0) / f(f(0.622) * lhvap))
+    esat = f(f(vpsat_real(tmax) + vpsat_real(tmin)) / 2.0)
+    eair = vpsat_real(tdew)
+    vpd = f(esat - eair)
+    slope = f(f(vpslop_real(tmax) + vpslop_real(tmin)) / 2.0)
+
+    albedo = _canopy_albedo(f(msalb), xhlai)
+    high = _square(_square(f(tmax + 273.0)))
+    low = _square(_square(f(tmin + 273.0)))
+    tk4 = f(f(high + low) / 2.0)
+    emissivity = f(f(0.4) - f(f(0.005) * f(sqrt(eair))))
+    cloud_factor = f(f(f(1.1) * f(1.0 - f(clouds))) - f(0.1))
+    radb = f(f(f(f(4.903e-9) * tk4) * emissivity) * cloud_factor)
+    rnet = f(f(f(1.0 - albedo) * f(srad)) - radb)
+
+    wfnfao = f(f(0.0027) * f(1.0 + f(f(0.01) * f(windsp))))
+    rnetmg = f(f(rnet / lhvap) * 1.0e6)
+    demand = f(f(slope * rnetmg) + f(f(psycon * wfnfao) * vpd))
+    return max(f(demand / f(slope + psycon)), _MIN_ET)
+
+
+def petmey(
+    yrdoy: int,
+    yrsim: int,
+    crop: str,
+    meantemp: float,
+    windrun: float,
+    srad: float,
+    dewpoint: float,
+    xhlai: float,
+    msalb: float,
+    state: shared_pet.PetState,
+) -> float:
+    """Potential evapotranspiration (mm/d) of Meyer (1993), PETMEY in PET.for."""
+    tav, srad, xhlai = f(meantemp), f(srad), f(xhlai)
+    # Mean temperature of three days: that of the day for the first days of the simulation.
+    if yrdoy <= yrsim + 3:
+        state.tavt = state.tavy2 = state.tavy1 = tav
+    else:
+        state.tavy2 = state.tavy1
+        state.tavy1 = state.tavt
+        state.tavt = tav
+    t3day = f(f(f(state.tavy2 + state.tavy1) + tav) / 3.0)
+
+    # Unlike the other methods it applies the equation of the albedo to a bare soil too.
+    soil = f(0.05) if crop == "RI" else f(msalb)
+    albedo = f(f(0.23) - f(f(f(0.23) - soil) * exp_real(f(-0.75 * xhlai))))
+    latheatvap = f(f(2.50025) - f(f(0.002365) * tav))
+
+    # Slope of the saturation curve (kPa/deg C) and proportioning term.
+    kelvin = f(tav + f(273.1))
+    rise = exp_real(f(f(21.255) - f(5304.0 / kelvin)))
+    delta = f(f(f(0.1) * rise) * f(5304.0 / _square(kelvin)))
+    dodpg = f(delta / f(delta + f(0.066)))
+
+    # Solar irradiance of a clear day (MJ/m2/d), fitted to data of south-eastern Australia.
+    radj = f(f(f((yrdoy % 1000) / 365.25) * f(shared_pet.PI)) * 2.0)
+    clear = f(f(22.357) + f(f(11.0947) * cosf(radj)))
+    clear = f(clear - f(f(2.3594) * sinf(radj)))
+
+    vpsat = _meyer_vapor(tav)
+    vpdew = min(_meyer_vapor(f(dewpoint)), vpsat)
+    vpd = f(vpsat - vpdew)
+    emissivity = f(f(0.34) + f(f(-0.139) * f(sqrt(vpdew))))
+    fac1 = f(f(f(0.92) * f(srad / clear)) + f(0.08))
+    # The exponent is a REAL (**4.), as in PETASCE
+    radlon = f(f(f(fac1 * emissivity) * f(4.896e-9)) * pow_real(f(tav + 273.0), 4.0))
+    netrad = f(f(f(1.0 - albedo) * srad) - radlon)
+    gflux = f(f(tav - t3day) * f(0.12))
+    windfunc = f(f(17.8636) + f(f(0.0440) * f(windrun)))
+    radiative = f(dodpg * f(netrad - gflux))
+    aerodynamic = f(f(f(1.0 - dodpg) * windfunc) * vpd)
+    return max(f(f(radiative + aerodynamic) / latheatvap), 0.0)
+
+
+def _meyer_vapor(temp: float) -> float:
+    """Vapor pressure of PETMEY, kPa."""
+    return f(f(0.611) * exp_real(f(f(f(17.27) * temp) / f(temp + f(237.3)))))
+
+
+def petpth(
+    msalb: float,
+    tmax: float,
+    xhlai: float,
+    radhr: Sequence[float],
+    tairhr: Sequence[float],
+    et0: list[float],
+) -> float:
+    """Hourly Priestley-Taylor potential evapotranspiration (mm/d), PETPTH in PET.for."""
+    tmax = f(tmax)
+    albedo = _canopy_albedo(f(msalb), f(xhlai))
+    coefficient = f(f(2.04e-4) - f(f(1.83e-4) * albedo))
+    hot = f(f(f(tmax - 35.0) * f(0.05)) + f(1.1))
+    eo = 0.0
+    for hour in range(1, TS + 1):
+        slang = f(f(f(f(radhr[hour]) * f(3.6)) / 1000.0) * f(23.923))
+        eeq = f(f(slang * coefficient) * f(f(tairhr[hour]) + 29.0))
+        if tmax > 35.0:
+            et0[hour] = f(eeq * hot)
+        elif tmax < 5.0:
+            et0[hour] = f(f(eeq * f(0.01)) * exp_real(f(f(0.18) * f(tmax + 20.0))))
+        else:
+            et0[hour] = f(eeq * f(1.1))
+        eo = f(eo + et0[hour])
+    return max(eo, _MIN_ET)
+
+
+def _canopy_albedo(msalb: float, xhlai: float) -> float:
+    """Albedo of the soil under a canopy that closes on 0.23 (PETPT, PETPNO, PETPTH)."""
+    if xhlai <= 0.0:
+        return msalb
+    return f(f(0.23) - f(f(f(0.23) - msalb) * exp_real(f(-0.75 * xhlai))))
+
+
 def pet(
     meevp: str,
     et_alb: float,
@@ -265,7 +393,10 @@ def pet(
     yrsim: int = 0,
     yrdoy: int | None = None,
 ) -> tuple[float, float]:
-    """Use REAL for the Priestley-Taylor, Penman-Monteith and ASCE options of PET.for."""
+    """Potential evapotranspiration (mm/d) with the method of the experiment, PET in PET.for.
+
+    The arguments and the result are those of `cropsimpy.spam.pet.pet`.
+    """
     if yrdoy is None:
         yrdoy = weather.yrdoy
     if meevp == "R":
@@ -278,6 +409,21 @@ def pet(
         )  # fmt: skip
     if meevp in ("S", "T"):
         return petasce(weather, et_alb, canht, xhlai, meevp, state, yrdoy), xhlai
+    if meevp == "P":
+        return petpno(
+            weather.clouds, et_alb, weather.srad, weather.tavg, weather.tdew, weather.tmax,
+            weather.tmin, weather.windsp, xhlai,
+        ), xhlai  # fmt: skip
+    if meevp == "M":
+        return petmey(
+            yrdoy, yrsim, crop, weather.tavg, weather.windsp, weather.srad,
+            weather.tdew, xhlai, et_alb, state,
+        ), xhlai  # fmt: skip
+    if meevp == "H":
+        return (
+            petpth(et_alb, weather.tmax, xhlai, weather.radhr, weather.tairhr, state.et0),
+            xhlai,
+        )
     return shared_pet.pet(meevp, et_alb, xhlai, weather, eoratio, canht, state, crop, yrsim, yrdoy)
 
 
