@@ -354,7 +354,8 @@ class Cscrp:
             "CWAM": s.cwam,
             "HWAM": s.hwam,
             "HWAH": f(f(s.hwam * s.hpcf) / 100),
-            "BWAH": f(self.bwah_sent * 10.0),
+            # (OPSUM takes less than -1, a share of the -99 of a crop without yield, as missing)
+            "BWAH": f((self.bwah_sent if self.bwah_sent >= -1.0 else f(-9.9)) * 10.0),
             "HWUM": s.hwum,
             "H#AM": s.hnumam,
             "H#UM": s.hnumgm,
