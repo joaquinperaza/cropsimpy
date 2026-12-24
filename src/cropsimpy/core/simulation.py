@@ -2572,8 +2572,13 @@ class Land:
                 self.fertdata.unreleasedn,
                 _total(self.plant.senesce_n),
             )
-        # OpMethane: the methane emitted (-99 without the nitrogen balance)
-        result.summary.values["CH4EM"] = self.methane.cumch4emission
+        if self.iswwat == "Y":
+            # OpMethane: the methane emitted (-99 without the nitrogen balance)
+            result.summary.values["CH4EM"] = self.methane.cumch4emission
+        elif self.mesom != "P":
+            # Without the water balance CENTURY does not call it (ISWWAT). SoilOrg asks the
+            # same of a variable that it never sets, and so calls it.
+            result.summary.values["CH4EM"] = -99.0
         # MgmtOps: the irrigations, with or without a water balance.
         result.summary.values.update({"IR#M": self.irrig.nap, "IRCM": self.irrig.totir})
         # OpMgmt: the end of the simulation and the harvest, with the yield as OPSUM has it
