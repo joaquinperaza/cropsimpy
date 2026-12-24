@@ -412,9 +412,11 @@ class Spam:
             refa = kcaa = kbsa = keaa = -99.0
         else:
             refa = refet
-            kcaa = self.et / refet
-            kbsa = self.ep / refet
-            keaa = (self.es + self.em + self.ef) / refet
+            # In REAL (OPSPAM): 0.6245 falls on either side of its last printed digit
+            r = rounded
+            kcaa = r(r(self.et) / r(refet))
+            kbsa = r(r(self.ep) / r(refet))
+            keaa = r(r(r(r(self.es) + r(self.em)) + r(self.ef)) / r(refet))
         record = {
             "YEAR": year,
             "DOY": doy,
@@ -455,7 +457,7 @@ class Spam:
                     record[f"ES{layer}D"] = self.es_lyr[layer]
                 es10 = 0.0
                 for layer in range(10, nlayr + 1):
-                    es10 = es10 + self.es_lyr[layer]
+                    es10 = rounded(es10 + self.es_lyr[layer])
                 record["ES10D"] = es10
             record["TRWUD"] = self.trwu
             record["TWUPD"] = self.trwup
@@ -483,7 +485,7 @@ class Spam:
             es = [self.es_lyr[layer] for layer in range(1, 10)]
             es10 = 0.0
             for layer in range(10, nlayr + 1):
-                es10 = es10 + self.es_lyr[layer]
+                es10 = rounded(es10 + self.es_lyr[layer])
             es.append(es10)
         return {
             "YEAR": yrdoy // 1000,
