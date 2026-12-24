@@ -4963,6 +4963,7 @@ suggested.
 | `wheat_soil_without_densities` | `KSAS8101` 1 (CSCER) | `WATER` N, `NITRO` N on `IBSG910010`, that has no bulk densities | cropsimpy ran it; DSSAT-CSM stops |
 | `rice_second_season_without_weather` | `DTSP8502` 1 (CERES-Rice) | `NYERS` 2: there is no `DTSP8601.WTH` | the weight of the grain and the seed of the second season in `Summary.OUT` |
 | `sorghum_second_season_without_weather` | `CSKU8201` 1 (CERES-Sorghum) | `NYERS` 2: there is no `CSKU8301.WTH` | the panicles and the grains per area of the second season in `Summary.OUT` |
+| `maize_phosphorus_seasons_without_weather` | `GHWA0401` 5 (CERES-Maize) | `NYERS` 3: there is no `GHWA0501.WTH` | the inorganic phosphorus of the third season in `SoilPBalSum.OUT` |
 
 Each folder has the FileX, the soil profile in a `SOIL.SOL`, the FileA and the FileT when they are
 not those of `inputs/`, the weather files that `inputs/` does not have, `Summary.OUT` and, in `reports.zip`, the reports compared. All the runs

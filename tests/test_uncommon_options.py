@@ -173,6 +173,11 @@ CERES-Rice in a season that ends before the grain
 CERES-Sorghum in a season that ends on its first day
     The panicles and the grains per area are computed with the outputs of the day, that the
     season does not have: ``Summary.OUT`` reports those of the crop before.
+
+The inorganic phosphorus of a season that ends on its first day
+    ``SoilPi`` returns before it starts its outputs, and the balance of the season is what they
+    keep of the last season that started them. ``SoilPBalSum.OUT`` has it; the report goes to
+    a file without a name (``fort.105``), for ``SoilPiBal.OUT`` is closed.
 """
 
 import gzip
@@ -250,6 +255,7 @@ EXPERIMENTS = {
     "soybean_unknown_ecotype": ("UFEC7801.SBX", "UFGA7801", "CRGRO048", 12_000),
     "rice_second_season_without_weather": ("DTNY8502.RIX", "DTSP8502", "RICER048", 3_000),
     "sorghum_second_season_without_weather": ("CSNY8201.SGX", "CSKU8201", "SGCER048", 7_000),
+    "maize_phosphorus_seasons_without_weather": ("GHNY0401.MZX", "GHWA0401", "MZCER048", 8_000),
 }
 # The models that write what was measured with the decimals of FileA
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")
@@ -558,3 +564,23 @@ def test_a_soil_without_densities_stops_a_run_without_balances():
     kw = inputs("wheat_soil_without_densities", 1, "KSBD8101.WHX", "KSAS8101", "CSCER048")
     with pytest.raises(ValueError, match="SBDM = -99 does not fit in its field"):
         Session("A").run(**kw)
+
+
+def test_the_phosphorus_that_a_season_without_weather_reports(tmp_path):
+    """The balance of the season before, that does not reach ``SoilPiBal.OUT``."""
+    runs, _, texts, *_ = experiment("maize_phosphorus_seasons_without_weather")
+    (tmp_path / "SoilPiBal.OUT").write_text(texts["SoilPiBal.OUT"], encoding="utf-8")
+    reports = read_balance_report(tmp_path / "SoilPiBal.OUT")
+    assert [len(run.inorganic_p_balance) for run in runs] == [2, 2, 0]
+    for report, run in zip(reports, runs[:2], strict=True):
+        written = [line.rstrip() for line in report.season if line.strip()]
+        mine = [line.rstrip() for line in run.inorganic_p_balance["season"].splitlines()]
+        assert len(written) > 15 and [line for line in mine if line] == written
+    table = texts["SoilPBalSum.OUT"].splitlines()
+    start = next(k for k, line in enumerate(table) if line.startswith("@"))
+    codes = table[start][1:].split()
+    rows = [row for run in runs for row in run.p_balance_summary]
+    assert len(rows) == 4
+    for row, line in zip(rows, table[start + 1 :], strict=True):
+        for code, text in zip(codes, line.split()):
+            assert same(text, row[code], code), (line, code, row[code])

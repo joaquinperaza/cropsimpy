@@ -907,6 +907,11 @@ class Land:
         self.rootsoilvol = previous.rootsoilvol if previous is not None else RootSoilVol()
         # SoilPBalSum: what it keeps goes on from one run of a session to the next.
         self.pbalsum_memory = previous.pbalsum_memory if previous is not None else SoilPBalSum()
+        # OpSoilPi and SoilPiBal keep the sums of the last season that started them, which a
+        # season that ends before SoilPi starts reports again (`_soilpi_seasinit`).
+        self.opsoilpi_memory = previous.opsoilpi_memory if previous is not None else None
+        self.soilpibal_memory = previous.soilpibal_memory if previous is not None else None
+        self.soilpi_started = False
         if carry:
             assert previous is not None
             # SOILDYN's RUNINIT returns at once, and the soil keeps the properties that the
@@ -1444,6 +1449,9 @@ class Land:
             # SoilPi keeps, from one run of a session to the next, the fraction of the labile P
             # of the root zone of the last immobilization that had P to take (PFracRts).
             self.soilpi.pfracrts = previous.soilpi.pfracrts
+            # ... and the totals of the profile, until it integrates.
+            for name in ("spiactprof", "spilabprof", "spistaprof", "spitotprof"):
+                setattr(self.soilpi, name, getattr(previous.soilpi, name))
 
     def _carry_crop(self, old: Plant | None, season: bool = False) -> None:
         """Take from the crop model what it keeps from its last run of the session.
@@ -1711,12 +1719,20 @@ class Land:
         soilpi = self.soilpi
         floodwat = self.floodwat
         soilorg = self.soilorg
-        # An error in the weather of the first day ends the season before the P starts.
+        # An error in the weather of the first day ends the season before the P starts, except
+        # in a run of a sequence after the first, whose P goes on from the run before.
         yrend = self.weathr.yrend if self.weathr.yrend == self.yrsim else -99
         soilpi.seasinit(self.watbal.sw_init, floodwat.nbund, floodwat.flood, carry, yrend)
         self.opsoilpi = None
-        if self.iswpho == "N" or yrend > 0:
+        self.soilpi_started = False
+        if self.iswpho == "N":
             return
+        if yrend > 0 and not carry:
+            # SoilPi returns before it starts its outputs. At the end of the season they report
+            # what they keep of the last season that did start them.
+            self.opsoilpi = self.opsoilpi_memory or OpSoilPi(False)
+            return
+        self.soilpi_started = True
         soilpi.integr(
             self.yrsim, self.watbal.sw_init, soilorg.imm_p, soilorg.mnr_p, floodwat.nbund,
             floodwat.flood,
@@ -1728,6 +1744,7 @@ class Land:
             and (self.wants("SoilPi.OUT") or self.wants("soilpi.csv"))
         )
         self.opsoilpi = OpSoilPi(written, csv=self.wants("soilpi.csv"))
+        self.opsoilpi_memory = self.opsoilpi
         # The line of the initial conditions, dated the start of the run, except in a run of a
         # sequence after the first
         prints = not (self.control.rnmode in ("Q", "F") and self.control.run > 1)

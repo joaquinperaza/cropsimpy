@@ -180,11 +180,17 @@ class SoilReports:
             harvres_p = soilorg.harvres_p if control.carries_over else land.plant.harvres_p
             self.soilpobal.seasinit(soilorg, mulch, yrsim, 0, control.carries_over, harvres_p)
             result.organic_p_balance = {"daily": self.soilpobal.daily, "season": ""}
-        if self.soilpibal is not None and land.opsoilpi is not None:
+        if self.soilpibal is not None and land.soilpi_started:
             # SoilPiBal, which SoilPi calls at the end of its SEASINIT
             self.soilpibal.seasinit(land.soilpi, yrsim, control)
+            land.soilpibal_memory = self.soilpibal
             if self.soilpibal_wanted:
                 result.inorganic_p_balance = {"daily": self.soilpibal.daily, "season": ""}
+        elif self.soilpibal is not None and land.soilpibal_memory is not None:
+            # The season ended before SoilPi started: SoilPiBal still has the sums of the last
+            # season that started it.
+            self.soilpibal = land.soilpibal_memory
+            self.soilpibal.summary = self.p_summary
         # OPSOMLIT_C: the initial conditions, dated the day before the season starts. The
         # routine sets DOPRINT to leave them out of the runs of a sequence after the first,
         # but does not look at it in that phase: they are in every run.
@@ -336,7 +342,9 @@ class SoilReports:
             text = self.soilpibal.seasend(
                 land.soilpi, land.fertdata.amtfer_p, yrsim, yrdoy, control
             )
-            if self.soilpibal_wanted:
+            if self.soilpibal_wanted and land.soilpi_started:
+                # Without its SEASINIT the routine writes to a unit that it has closed: the
+                # report does not reach SoilPiBal.OUT.
                 result.inorganic_p_balance["season"] = text
         if self.p_summary is not None:
             result.p_balance_summary = self.p_summary.lines[self.p_summary_start :]
