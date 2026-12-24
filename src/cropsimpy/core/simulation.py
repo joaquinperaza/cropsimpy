@@ -1128,6 +1128,7 @@ class Land:
             self._carry_over(previous, carry)
         self._prior_omplace = previous.omplace if previous is not None else None
         self._prior_irrig = previous.irrig if previous is not None else None
+        self._prior_till = previous.till if previous is not None else None
         self._read_management(previous.autplt.pudltime if previous is not None else 0)
         self.yrend = -99  # Last day of the season, once it is known
         # What CER_Output (CSCER) keeps from one run of the session to the next
@@ -1291,7 +1292,15 @@ class Land:
         self.omplace.move_dates(control)
         self.residue_note = self.omplace.n_msg
         self.residue_p_note = self.omplace.p_msg
-        self.till = Till(experiment.tillage(trt.mt), iswtil, yrsim, control, first)
+        prior_till = getattr(self, "till", None) or self._prior_till
+        self.till = Till(
+            experiment.tillage(trt.mt),
+            iswtil,
+            yrsim,
+            control,
+            first,
+            prior_till.tillvals if prior_till is not None else None,
+        )
         # Irrigation option (IPSIM): in capitals.
         automatic = [controls.irrigation] if controls.irrigation is not None else []
         self.irrig = Irrig(

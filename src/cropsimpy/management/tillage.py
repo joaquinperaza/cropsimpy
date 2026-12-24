@@ -166,6 +166,7 @@ class Till:
         yrsim: int,
         control: Control | None = None,
         first_weather_date: int = -99,
+        before: TillVals | None = None,
     ) -> None:
         """Read the tillage operations of the experiment (the ``INIT`` phase).
 
@@ -173,7 +174,8 @@ class Till:
         option of the simulation controls and ``yrsim`` the start of the simulation. With
         ``control`` the dates are those of its run or season (`move_dates`), and so are those
         that the warnings about the depths name. ``first_weather_date`` gives the century of the
-        dates (`cropsimpy.core.dates.weather_century`).
+        dates (`cropsimpy.core.dates.weather_century`). ``before`` is what the module told the
+        soil modules last, in the season or the run before.
         """
         self.iswtil = iswtil
         self.tilldate: list[int] = [0]  # Dates of the operations, YRDOY
@@ -267,8 +269,17 @@ class Till:
                 )
                 self.tdep[i] = dep[nlyrs]
 
+        # LAND has one TILLVALS for the whole session, which TILLAGE sets only when the option is
+        # on, but for the irrigation that settles the soil: the management module sets it on the
+        # days that it calls IRRIG. A run without irrigation after an irrigated one keeps that of
+        # the last day of the run before, and its tilled soil settles with it every day.
+        if before is not None and iswtil not in ("Y", "R"):
+            self.tillvals = before
+            return
         self.tillvals = TillVals(ntil)
         self.tillvals.ntil = ntil
+        if before is not None:
+            self.tillvals.til_irr = before.til_irr
 
     def move_dates(self, control: Control) -> None:
         """Move the dates to a run of a sequence or to the season of a seasonal run.
