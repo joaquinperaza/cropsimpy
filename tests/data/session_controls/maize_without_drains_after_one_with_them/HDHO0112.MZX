@@ -1,0 +1,112 @@
+*EXP.DETAILS: HDHO0112MZ N X IRRIG., S.C. (CERES MAIZE BK)
+
+*GENERAL
+@PEOPLE
+-99
+@ADDRESS
+ SOUTH CAROLINA
+@SITE
+ FLORENCE,SC,USA 34.00;0;-99;SC
+
+*TREATMENTS                        -------------FACTOR LEVELS------------
+@N R O C TNAME.................... CU FL SA IC MP MI MF MR MC MT ME MH SM
+ 1 1 0 0 Irrigated, 200 kg N/ha     1  1  0  1  1  1  1  0  0  0  0  1  1
+ 2 1 0 0 Nonirrigated, 200 kg N/ha  1  1  0  2  1  2  1  0  0  0  0  1  1
+
+*CULTIVARS
+@C CR INGENO CNAME
+ 1 MZ PC0003 PIO 3382
+
+*FIELDS
+@L ID_FIELD WSTA....  FLSA  FLOB  FLDT  FLDD  FLDS  FLST SLTX  SLDP  ID_SOIL    FLNAME
+ 1 FLSC0001 FLSC       -99     0 DR003    70   800 00000 -99    151  IBMZ910023 -99
+@L ...........XCRD ...........YCRD .....ELEV .............AREA .SLEN .FLWR .SLAS FLHST FHDUR
+ 1               0               0         0                 0     0     0     0   -99   -99
+
+*INITIAL CONDITIONS
+@C   PCR ICDAT  ICRT  ICND  ICRN  ICRE  ICWD ICRES ICREN ICREP ICRIP ICRID ICNAME
+ 1    MZ 81089  2750     0     1     1    70   500    .5     0   100    10 -99
+@C  ICBL  SH2O  SNH4  SNO3
+ 1    10 0.163   7.7  19.2
+ 1    20 0.163   7.7  19.2
+ 1    41 0.197   7.7  19.2
+ 1    71 0.267   7.7  19.2
+ 1   101 0.276   3.8   7.7
+ 1   126 0.241   3.8   7.7
+ 1   151 0.241   3.8   7.7
+@C   PCR ICDAT  ICRT  ICND  ICRN  ICRE  ICWD ICRES ICREN ICREP ICRIP ICRID ICNAME
+ 2    MZ 81089  2750     0     1     1    70   500    .5     0   100    10 -99
+@C  ICBL  SH2O  SNH4  SNO3
+ 2    10 0.065   7.7  19.2
+ 2    20 0.065   7.7  19.2
+ 2    41 0.086   7.7  19.2
+ 2    71 0.181   7.7  19.2
+ 2   101 0.181   3.8   7.7
+ 2   126 0.166   3.8   7.7
+ 2   151 0.184   3.8   7.7
+
+*PLANTING DETAILS
+@P PDATE EDATE  PPOP  PPOE  PLME  PLDS  PLRS  PLRD  PLDP  PLWT  PAGE  PENV  PLPH  SPRL                        PLNAME
+ 1 81097   -99   7.1   7.1     N     R    10     0     4   -99   -99   -99   -99     0                        -99
+
+*IRRIGATION AND WATER MANAGEMENT
+@I  EFIR  IDEP  ITHR  IEPT  IOFF  IAME  IAMT IRNAME
+ 1     1   -99   -99   -99   -99   -99   -99 -99
+@I IDATE  IROP IRVAL
+ 1    24 IR001    14
+ 1    36 IR001     4
+ 1    42 IR001    14
+ 1    49 IR001    14
+ 1    56 IR001     6
+ 1    63 IR001    11
+ 1    65 IR001    27
+ 1    71 IR001    27
+ 1    73 IR001    27
+ 1    77 IR001    26
+ 1    80 IR001    26
+ 1   104 IR001    28
+ 1   108 IR001    27
+@I  EFIR  IDEP  ITHR  IEPT  IOFF  IAME  IAMT IRNAME
+ 2     1    30    50   100 GS000 IR001    10 -99
+@I IDATE  IROP IRVAL
+ 2     0 IR008    28
+ 2    98 IR001     4
+ 2    44 IR011    13
+
+*FERTILIZERS (INORGANIC)
+@F FDATE  FMCD  FACD  FDEP  FAMN  FAMP  FAMK  FAMC  FAMO  FOCD FERNAME
+ 1 81090 FE005 AP009    10    66     0     0     0     0   -99 -99
+ 1 81139 FE005 AP009    10    66     0     0     0     0   -99 -99
+ 1 81153 FE005 AP009    10    66     0     0     0     0   -99 -99
+
+*HARVEST DETAILS
+@H HDATE  HSTG  HCOM HSIZE   HPC  HBPC HNAME
+ 1 81248 GS014     C   -99    50    30 -99
+
+*SIMULATION CONTROLS
+@N GENERAL     NYERS NREPS START SDATE RSEED SNAME.................... SMODEL
+ 1 GE              1     1     S 81089  1166 N X IRRIG., S.C. (CERES   MZIXM
+@N OPTIONS     WATER NITRO SYMBI PHOSP POTAS DISES  CHEM  TILL   CO2
+ 1 OP              Y     Y     N     N     N     N     N     N     M
+@N METHODS     WTHER INCON LIGHT EVAPO INFIL PHOTO HYDRO NSWIT MESOM MESEV MESOL
+ 1 ME              M     M     E     M     R     C     R     1     G     R     2
+@N MANAGEMENT  PLANT IRRIG FERTI RESID HARVS
+ 1 MA              R     D     R     R     Z
+@N OUTPUTS     FNAME OVVEW SUMRY FROPT GROUT CAOUT WAOUT NIOUT MIOUT DIOUT VBOSE CHOUT OPOUT FMOPT
+ 1 OU              N     Y     Y     1     Y     Y     Y     Y     N     N     Y     Y     N     A
+
+@  AUTOMATIC MANAGEMENT
+@N PLANTING    PFRST PLAST PH2OL PH2OU PH2OD PSTMX PSTMN
+ 1 PL          81090 81104    40   100    30    40    10
+@N IRRIGATION  IMDEP ITHRL ITHRU IROFF IMETH IRAMT IREFF
+ 1 IR             75    30   100 GS000 IR001    10   .75
+@N NITROGEN    NMDEP NMTHR NAMNT NCODE NAOFF
+ 1 NI             30    50    25 FE001 GS000
+@N RESIDUES    RIPCN RTIME RIDEP
+ 1 RE            100     1    20
+@N HARVEST     HFRST HLAST HPCNP HPCNR
+ 1 HA              0 82097   100     0
+
+
+! 1 ME              M     M     E     R     S     C     R     1     P   !Century
+

@@ -8,7 +8,7 @@ weather, or run experiments of several crops and models in turns. What a module 
 to the next (``SAVE``) then shows, and so does which files each run writes, adds lines to or
 deletes.
 
-Each case is one call of ``dscsm048`` (``A``, or ``N`` with a batch file), and ``reports.zip`` has
+Each case is one call of ``dscsm048`` (``A``, or ``N``, ``B`` or ``Q`` with a batch file), and ``reports.zip`` has
 every file that it left: its names are part of the reference. What is compared:
 
 - the files that the session leaves, and the lines of ``OUTPUT.LST``;
@@ -23,6 +23,7 @@ See "Sessions with several simulation controls" in ``tests/data/README.md``.
 import re
 import tempfile
 from functools import cache
+from itertools import islice
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -33,7 +34,7 @@ from conftest import DATA, event_differences
 from reference.supplemental_reports import message_fields
 from reference.validate_soybean import DAILY, SEASONAL, read_reference
 from test_beyond_the_experiments import decimals, decoded, lines, same
-from test_uncommon_options import inputs
+from test_uncommon_options import field_weather, genotype_files, inputs
 
 from cropsimpy.core.outputs import (
     CSV_CROP_FILES,
@@ -45,11 +46,13 @@ from cropsimpy.core.outputs import (
     dssat_outputs,
 )
 from cropsimpy.core.reports import Reports
-from cropsimpy.core.session import Session
+from cropsimpy.core.session import Session, simulate_sequence
+from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
 from cropsimpy.crops.plant import crop_model
 from cropsimpy.io.csvout import CSV_FILES, write_csv
 from cropsimpy.io.out import read_balance_report, read_messages, read_mgmtevent
 from cropsimpy.management import Experiment
+from cropsimpy.soil import Soil
 
 CASES = DATA / "session_controls"
 # case: experiment file, the name of its measurements, model, run mode
@@ -82,6 +85,14 @@ SESSIONS = {
     "peanut_after_tomato": ("BATCH.v48", "", "", "B"),
     "flooded_rice_after_sorghum": ("BATCH.v48", "", "", "B"),
     "fallow_after_maize": ("BATCH.v48", "", "", "B"),
+    "maize_without_drains_after_one_with_them": ("BATCH.v48", "", "", "N"),
+    "barley_after_cropsim_without_harvest": ("BATCH.v48", "", "", "N"),
+    # A tilled soil that the irrigation of the run before goes on settling
+    "rainfed_cotton_after_an_irrigated_one": ("KDTI0401.COX", "KDTI0401", "CRGRO048", "A"),
+    "sunflower_evaluation_that_ends_blank": ("KHEV0501.SUX", "KHEV0501", "CRGRO048", "A"),
+    "rice_without_nitrogen_after_a_flooded_one": ("HFCH0401.RIX", "HFCH0401", "RICER048", "A"),
+    # A rotation, whose runs have the field and the verbosity of its first component
+    "rotation_of_two_fields_and_verbosities": ("UFVS8201.SQX", "", "", "Q"),
 }
 OWN_EVALUATE = ("CSCER", "CSCRP")  # The models that write Evaluate.OUT themselves
 BALANCES = {
@@ -125,6 +136,26 @@ def runs_of(case: str) -> list[tuple[str, int, str, str, bool]]:
     return rows
 
 
+def rotation(folder: Path, filex: str) -> list:
+    """The runs of the rotation of a FileX, with the genotype files of the model of each crop."""
+    experiment = Experiment.from_filex(folder / filex)
+    first = experiment.treatments[0]
+    soil = Soil.from_sol(folder / "SOIL.SOL", experiment.field(first.fl).id_soil)
+
+    def genotypes(entry, model):
+        if entry.cr == "FA":
+            return None, None, None
+        cultivars, ecotypes, species = genotype_files(f"{model[:5]}048", entry.cr)
+        cultivar = Cultivar.from_cul(cultivars, entry.ingeno)
+        ecotype = Ecotype.from_eco(ecotypes, cultivar.eco) if ecotypes.is_file() else None
+        return cultivar, ecotype, Species.from_spe(species)
+
+    return simulate_sequence(
+        experiment, weather=field_weather(folder, experiment, first), soil=soil,
+        genotypes=genotypes, outputs=[*OUTPUT_FILES],
+    )  # fmt: skip
+
+
 @cache
 def session(case: str) -> SimpleNamespace:
     """The runs of a case in one process, and what DSSAT-CSM left for them."""
@@ -132,16 +163,19 @@ def session(case: str) -> SimpleNamespace:
     with ZipFile(CASES / case / "reports.zip") as archive:
         files = {name: archive.read(name) for name in archive.namelist()}
     process = Session(mode, outputs=[*OUTPUT_FILES])
-    runs, rules = [], []
+    runs, rules, lands = [], [], []
     seasend = Reports.seasend
 
     def noting(self, result):
         """End the reports of a season, and note its rules: the next one has the same land."""
         seasend(self, result)
         rules.append(rules_of(self.land))
+        lands.append(self.land)
 
     with patch.object(Reports, "seasend", noting):
-        for filex, treatment, measured, model, asked in runs_of(case):
+        if mode == "Q":
+            runs = rotation(CASES / case, SESSIONS[case][0])
+        for filex, treatment, measured, model, asked in runs_of(case) if mode != "Q" else ():
             arguments = inputs(CASES / case, treatment, filex, measured, model)
             if not asked:
                 arguments.pop("model", None)
@@ -171,7 +205,7 @@ def session(case: str) -> SimpleNamespace:
         balances = {name: read_balance_report(folder / name) for name in BALANCES if name in files}
         events = read_mgmtevent(folder / "MgmtEvent.OUT") if "MgmtEvent.OUT" in files else []
     return SimpleNamespace(
-        runs=runs, rules=rules, left=set(process.land.files_written), texts=texts,
+        runs=runs, rules=rules, left=set(lands[-1].files_written), texts=texts,
         reports=reports, messages=messages, balances=balances, events=events, mode=mode,
     )  # fmt: skip
 
@@ -231,6 +265,11 @@ def test_every_value_of_every_run_is_the_one_of_dssat(case):
         written = in_file(done, report + ".OUT")
         if report in DAILY:  # A run may write the headings alone
             written = [n for n in written if getattr(done.runs[n - 1], attribute)]
+        if done.mode == "Q" and report in DAILY:  # The runs of a rotation go on in one table
+            table = iter([line for number in sorted(tables) for line in tables[number]])
+            sizes = {number: len(getattr(done.runs[number - 1], attribute)) for number in written}
+            tables = {number: list(islice(table, size)) for number, size in sizes.items()}
+            assert next(table, None) is None, report
         assert sorted(tables) == written, report
         for number, table in tables.items():
             mine = getattr(done.runs[number - 1], attribute)

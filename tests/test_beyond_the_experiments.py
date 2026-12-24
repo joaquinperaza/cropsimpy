@@ -158,12 +158,24 @@ NO_GERMINATION = "Crop failure because of lack of germination within"
 TOO_LATE = "Seedlings were transplanted too late."
 
 
+def is_latin(line: bytes) -> bool:
+    """Whether a line has a sign of one byte, which is not UTF-8."""
+    try:
+        line.decode("utf8")
+    except UnicodeDecodeError:
+        return True
+    return False
+
+
 def decoded(data: bytes) -> str:
     """The text of a file of DSSAT, whose degree signs are of one byte or of two."""
     try:
         return data.decode("utf8")
-    except UnicodeDecodeError:
-        return data.decode("latin-1")
+    except UnicodeDecodeError:  # Of both, in the messages of several modules
+        lines = data.split(b"\n")
+        return "\n".join(
+            line.decode("latin-1") if is_latin(line) else line.decode() for line in lines
+        )
 
 
 def inputs(case: str, treatment: int) -> dict:

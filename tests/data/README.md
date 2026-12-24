@@ -5003,6 +5003,7 @@ differences led to.
 | `sunflower_weather_of_2051` | `TRKO1501` (CROPGRO) | the same, 36 years later | the same |
 | `sunflower_operations_before_the_weather` | `TRKO1501` (CROPGRO) | a fertilizer and an irrigation dated in 2013, with weather from 2015 | nothing in the crop: they are operations of 2113 |
 | `maize_methane_of_the_run_before` | `UFGA8201` 2, 4 (CERES-Maize) | 4 with `WATER` N, `MESOM` P and `SUMRY` D | the methane of `Summary.OUT` in the second run: that of the first one, and not missing |
+| `maize_window_before_the_start` | `UFGA8201` 2, 4 (CERES-Maize) | `START` P and `PLANT` A, with a window that opens on `SDATE`, a day before the reported planting | cropsimpy did not run it |
 | `maize_zero_degrees` | `UFGA8201` 2, 4 (CERES-Maize) | the weather of `UFGA8201`, with a `TMAX` and a `TMIN` of -0.0; `VBOSE` A | the sign of the two temperatures in `ET.OUT` |
 | `peanut_eaten_by_the_pests` | `UFGA8602` 2 (CROPGRO, from a random combination) | pests that eat more leaves than there are | cropsimpy ran it; DSSAT-CSM stops |
 
@@ -5072,6 +5073,12 @@ another run left before those of other models.
 | `peanut_after_tomato` | CROPGRO, B, 3 | a tomato harvested on the last day of its season |
 | `flooded_rice_after_sorghum` | CERES-Sorghum and CERES-Rice, B, 2 | a runoff on the last day of the sorghum, and a puddled rice |
 | `fallow_after_maize` | IXIM and CROPGRO, B, 3 | a fallow with `DISES` Y, the first run and after a crop without pests |
+| `maize_without_drains_after_one_with_them` | IXIM and CERES-Maize, N, 2 | a field with tile drains, and then another without them |
+| `barley_after_cropsim_without_harvest` | CROPSIM and CSCER, N, 3 | `OVERVIEW.OUT` left open by a wheat that is not harvested, and a barley of CSCER; a wheat with a weight of the by-product (`BWAH`) below -1 |
+| `rainfed_cotton_after_an_irrigated_one` | CROPGRO, A, 2 | the irrigation, in a tilled soil |
+| `sunflower_evaluation_that_ends_blank` | CROPGRO, A, 2 | lines of `evaluate.csv` whose last measurements are blank |
+| `rice_without_nitrogen_after_a_flooded_one` | CERES-Rice, A, 2 | the nitrogen balance, after a flooded rice that stores methane |
+| `rotation_of_two_fields_and_verbosities` | CERES-Maize and CROPGRO, Q, 4 | a rotation of maize and fallow: the field (with and without tile drains), the verbosity, the frequency of the outputs and the initial conditions of each component |
 
 ### What the runs show of DSSAT-CSM
 

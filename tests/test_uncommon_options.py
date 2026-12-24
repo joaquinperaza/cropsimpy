@@ -231,6 +231,10 @@ The methane of CENTURY without the water balance
     ``OPSUM``. ``SUMRY = D`` does not start its values: ``Summary.OUT`` has that of the run
     before. (``SoilOrg`` asks the same of a variable that it never sets, and does call it.)
 
+A run that starts on the reported planting date, planted automatically
+    ``IPSIM`` compares the window of the automatic planting with the date of the simulation
+    controls (``SDATE``) whatever ``START`` is: the window may open before the run starts.
+
 A temperature of minus zero
     ``OPSPAM`` adds the temperatures of the days to a sum that starts at zero, and ``ET.OUT`` has
     0.00 where ``Weather.OUT`` has -0.0.
@@ -269,6 +273,7 @@ from cropsimpy.soil import Soil
 from cropsimpy.soil.texture import textureclass
 from cropsimpy.spam._et_real import tratio
 from cropsimpy.weather import Weather
+from cropsimpy.weather.climate import Climate
 from cropsimpy.weather.ipwth import daily_weather_check
 
 CASES = DATA / "uncommon_options"
@@ -358,6 +363,7 @@ EXPERIMENTS = {
     "sunflower_weather_of_2051": ("TRKO5101.SUX", "TRKO1501", "CRGRO048", 10_000),
     "sunflower_operations_before_the_weather": ("TRKE1501.SUX", "TRKO1501", "CRGRO048", 10_000),
     "maize_methane_of_the_run_before": ("UFNM8201.MZX", "UFGA8201", "MZCER048", 5_000),
+    "maize_window_before_the_start": ("UFWP8201.MZX", "UFGA8201", "MZCER048", 5_000),
     "maize_zero_degrees": ("UFMO8201.MZX", "UFGA8201", "MZCER048", 5_000),
 }
 # The models that write what was measured with the decimals of FileA
@@ -375,6 +381,26 @@ def genotype_files(model: str, crop: str) -> tuple[Path, Path, Path]:
     return INPUTS / f"{name}.CUL", ecotypes, INPUTS / f"{name}.SPE"
 
 
+def general_method(experiment: Experiment, level) -> str | None:
+    """Where the weather of a treatment comes from (``WTHER`` of its simulation controls)."""
+    methods = experiment.simulation_control(level.sm).methods
+    return methods.wther if methods is not None else None
+
+
+def field_weather(folder: Path, experiment: Experiment, level) -> Weather:
+    """The weather of the station of the field, of the years of the simulation and of the next."""
+    station = experiment.field(level.fl).wsta
+    general = experiment.simulation_control(level.sm).general
+    # (with those of the harvest of a crop that waits for its date, if there are any)
+    years = [general.sdate.year + n for n in range(general.nyers + 7)]
+    names = [f"{station[:4]}{year % 100:02d}01" for year in years]
+    if len(station) == 8:  # The field may name the file itself
+        names = [station, *(name for name in names if name != station)]
+    roots = (folder, INPUTS, INPUTS / "soybean" / "Weather", INPUTS / "crgro" / "Weather")
+    files = (next((p for r in roots if (p := r / f"{n}.WTH").is_file()), None) for n in names)
+    return Weather.from_wth(*(path for path in files if path is not None))
+
+
 def inputs(case: str, treatment: int, filex: str, measured: str, model: str) -> dict:
     """The arguments of a run of a case, with what was measured in its experiment."""
     folder, crop = CASES / case, filex[9:11]
@@ -385,26 +411,18 @@ def inputs(case: str, treatment: int, filex: str, measured: str, model: str) -> 
     entry = experiment.cultivar(level.cu)
     code = entry.ingeno if entry.cr != "FA" else experiment.cultivar(1).ingeno
     cultivar = Cultivar.from_cul(cultivars, code)
-    # The weather of the station of the field, of the years of the simulation and of the next
-    station = experiment.field(level.fl).wsta
-    general = experiment.simulation_control(level.sm).general
-    years = [general.sdate.year + n for n in range(general.nyers + 1)]
-    names = [f"{station[:4]}{year % 100:02d}01" for year in years]
-    if len(station) == 8:  # The field may name the file itself
-        names = [station, *(name for name in names if name != station)]
-    roots = (folder, INPUTS, INPUTS / "soybean" / "Weather", INPUTS / "crgro" / "Weather")
-    weather = [
-        next((path for root in roots if (path := root / f"{name}.WTH").is_file()), folder / name)
-        for name in names
-    ]
     kw = {
         "experiment": experiment,
         "treatment": treatment,
-        "weather": Weather.from_wth(*(path for path in weather if path.is_file())),
+        "weather": field_weather(folder, experiment, level),
         "soil": Soil.from_sol(folder / "SOIL.SOL", experiment.field(level.fl).id_soil),
         "cultivar": cultivar,
         "species": Species.from_spe(species),
     }
+    if general_method(experiment, level) in ("W", "S"):  # The weather generators
+        station = f"{experiment.field(level.fl).wsta[:4]}.CLI"
+        climate = next(p for r in (folder, INPUTS) if (p := r / station).is_file())
+        kw["climate"] = Climate.from_cli(climate)
     if ecotypes.is_file():  # CERES-Rice has none
         kw["ecotype"] = Ecotype.from_eco(ecotypes, cultivar.eco)
     if model not in ("MZCER048", "CRGRO048"):  # The models that no command line has to name
@@ -546,6 +564,22 @@ def test_the_plant_summary_without_the_overview(case):
     # The first run has no text, nor the ones after it until a run writes an overview
     has_text = [run.plant_sum["HWUM"] is not None for run in runs]
     assert has_text == ([False, False] if case == "cropsim_no_overview" else [False, True, True])
+
+
+def test_the_plant_summary_of_the_crops_harvested_some_days_after_planting():
+    # The planting year of a crop never planted automatically is that of the PDATE of the
+    # experiment, which CRP_SeasInit reads whatever PLANT says.
+    runs, _, texts, *_ = experiment("cropsim_harvest_by_days")
+    lines = plant_summaries(texts["Plantsum.OUT"])
+    compared = 0
+    for line in lines:
+        row = runs[int(line["RUN"]) - 1].plant_sum
+        for code in line.keys() & row.keys() - {"EXCODE", "TRNO"}:  # Cut by the headings
+            matches = same(line[code], row[code], code) if line[code] else row[code] is None
+            assert matches, (line["RUN"], code, line[code], row[code])
+            compared += 1
+    assert [line["PYEAR"] for line in lines] == ["1974", "1974", "1974"]
+    assert compared > 100
 
 
 @pytest.mark.parametrize("case", ["maize_cold", "ixim_cold"])
