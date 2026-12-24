@@ -222,7 +222,8 @@ def _plantgro_written(land: Any) -> bool:
     if land.fallow:
         return False
     if land.model == "CSCRP":
-        return (s.idetg != "N" and s.idetl != "0") or s.idetl == "A"
+        # CRP_Output opens its files on the sowing day
+        return land.plant.cscer.planted and ((s.idetg != "N" and s.idetl != "0") or s.idetl == "A")
     if land.model == "CSCER":
         # CER_Output opens its files on the sowing day
         return _cscer_sown(land) and s.idetg != "N" and s.idetl != "0"
