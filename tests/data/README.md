@@ -4922,6 +4922,8 @@ shows each of them: an experiment of DSSAT with one or two options changed.
 | `cropsim_leaf_photosynthesis` | `KSAS8101` 1 (CROPSIM) | `PHOTO` L | the method that a warning names |
 | `wheat_old_measurements`, `cropsim_old_measurements` | `KSAS8101` 1 (CSCER, CROPSIM) | `VBOSE` A; a line of day 200 of 1980 in the FileT, after two of the season | the days after planting and after sowing of that line in `Measured.OUT` |
 | `maize_short_dates` | `UFGA8201` 3 (CERES-Maize) | the year 2000 in Florida (`UAFD0001.WTH`), with irrigation and residue dates of three figures | cropsimpy refused the experiment |
+| `soybean_other_photosynthesis` | `UFGA7801` 1 (CROPGRO) | `PHOTO` V | the mean effect of the leaf nitrogen in `OVERVIEW.OUT` (1.00 and not 0.00) |
+| `soybean_other_after_leaf` | `UFGA7801` 1, 2 (CROPGRO) | `PHOTO` L in 1 and V in 2 | the whole second crop: 5 kg/ha in place of 219 |
 
 Each folder has the FileX, the soil profile in a `SOIL.SOL`, the FileA and the FileT when they are
 not those of `inputs/`, `Summary.OUT` and, in `reports.zip`, the reports compared. All the runs

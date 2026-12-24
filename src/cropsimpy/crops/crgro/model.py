@@ -134,7 +134,9 @@ class Crgro:
         grow(s, Phase.RUNINIT)
 
         s.rproav = s.rfixn
-        s.swfac = s.turfac = s.kstres = s.pstres1 = s.pstres2 = s.agefac = 1.0
+        s.swfac = s.turfac = s.kstres = s.pstres1 = s.pstres2 = 1.0
+        if setup.mepho in ("C", "L"):  # Nothing sets AGEFAC with another method
+            s.agefac = 1.0
         if s.iswdis == "Y":
             from .pest import Pest
 
@@ -227,6 +229,10 @@ class Crgro:
             "potlip",
         ):
             setattr(self.state, name, getattr(old.state, name))
+        if self.setup.mepho not in ("C", "L"):
+            # Neither PHOTO nor ETPHOT gives the photosynthesis and the effect of the leaf N:
+            # CROPGRO keeps those of the last day of the run before, or zero in the first run.
+            self.state.pg, self.state.agefac = old.state.pg, old.state.agefac
         if self.state.poddet is not None and old.state.poddet is not None:
             # PODDET never sets the leaf mass of its last ten days to zero.
             self.state.poddet.tdlm = list(old.state.poddet.tdlm)
@@ -326,10 +332,10 @@ class Crgro:
         if s.pest is not None:
             s.pest.rate(s)
         if s.das > s.nveg0:
-            if self.photo is None:
-                s.pg, s.agefac = single(day.pg), single(day.agefac)
-            else:
+            if self.photo is not None:
                 self.photo.rate(s, self.setup.soilprop.slpf)
+            elif self.setup.mepho == "L":
+                s.pg, s.agefac = single(day.pg), single(day.agefac)
 
     def integr(self, day: "PlantDay") -> None:
         """Integrate phenology, initialize emerging plants and allocate carbon and nitrogen."""

@@ -72,6 +72,11 @@ Measurements of a season before
 
 Dates of three figures
     An irrigation dated 60 (``IRRIG = R``) is that of the day 60 of 2000, as a planting is.
+
+A method of photosynthesis that CROPGRO does not have
+    Neither ``PHOTO`` nor ``ETPHOT`` gives the gross photosynthesis of the day: it is that of
+    the last day of the run before in the process, and zero in the first run, whose crop lives
+    on its seed.
 """
 
 import re
@@ -118,6 +123,8 @@ EXPERIMENTS = {
     "wheat_old_measurements": ("KSMT8101.WHX", "KSAS8101", "CSCER048", 10_000),
     "cropsim_old_measurements": ("KSMT8101.WHX", "KSAS8101", "CSCRP048", 10_000),
     "maize_short_dates": ("UFID0001.MZX", "UFGA8201", "MZCER048", 5_000),
+    "soybean_other_photosynthesis": ("UFPW7801.SBX", "UFGA7801", "CRGRO048", 6_000),
+    "soybean_other_after_leaf": ("UFPV7801.SBX", "UFGA7801", "CRGRO048", 12_000),
 }
 # The models that write what was measured with the decimals of FileA
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")
