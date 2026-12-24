@@ -849,6 +849,10 @@ class Plant:
             self._pest_layers(self.whaps.pest)
             self.whaps.rate(day)
 
+    def _whaps_canopy(self) -> None:
+        """Transfer the leaf area of NWheat, which ``WH_GROSUB`` sets where it ends."""
+        self.xlai, self.xhlai = self.whaps.growth.lai, self.whaps.growth.xhlai
+
     def _pest_layers(self, pest) -> None:
         """Give ``PEST`` the soil layers of the RATE phase (`cropsimpy.crops.pest.Pest`)."""
         if pest is not None:
@@ -931,7 +935,8 @@ class Plant:
             state = self.whaps
             state.integr(day)
             growth = state.growth
-            self.xlai, self.xhlai = growth.lai, growth.xhlai
+            if 1 <= state.phen.istage <= 6:  # WH_GROSUB is not called in the other stages
+                self._whaps_canopy()
             end = state.n + 1
             self.rlv[1:end] = growth.roots.rlv
             self.uh2o[1:end] = growth.roots.uptake
@@ -964,7 +969,12 @@ class Plant:
         if self.crgro is not None:
             return self.crgro.output(day)
         if self.whaps is not None:
-            return self.whaps.output(day, frop)
+            records = self.whaps.output(day, frop)
+            # WH_APSIM calls WH_GROSUB here in every stage. On the planting day it gives back
+            # the leaf area of the end of the crop before, if it ended with leaves, which
+            # INTEGR did not see: SPAM has it the next day.
+            self._whaps_canopy()
+            return records
         assert self.ceres is not None
         return self.ceres.output(self._ceres_environment(day), frop)
 

@@ -4908,6 +4908,8 @@ shows each of them: an experiment of DSSAT with one or two options changed.
 |---|---|---|---|
 | `wheat_asce_weather_ends`, `nwheat_asce_weather_ends` | `RORO7401` 1, 5 (CSCER, NWheat) | `EVAPO` S; sown on day 160 of 1975, no fertilizer: `RORO7501.WTH` ends on day 245 | the evapotranspiration of the last day |
 | `wheat_meyer_weather_ends` | `RORO7401` 1, 5 (CSCER) | the same with `EVAPO` M | the evapotranspiration of the last day |
+| `nwheat_penman` | `KSAS8101` 1, 6 (NWheat) | `EVAPO` D | `CHTD` of `PlantGro.OUT`, zero from the first day with leaves |
+| `nwheat_with_leaves_at_maturity` | `KSAS8101` 4, 5 (NWheat) | `NITRO` N, `EVAPO` D | the evapotranspiration of treatment 5 the day after its planting, and its sums |
 
 Each folder has the FileX, the soil profile in a `SOIL.SOL`, the FileA and the FileT when they are
 not those of `inputs/`, `Summary.OUT` and, in `reports.zip`, the reports compared. All the runs

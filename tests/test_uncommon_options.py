@@ -15,6 +15,15 @@ The day after the last record of the weather
     with the weather of that record. The methods of ``PET`` that need the day of the year (the
     ASCE reference evapotranspiration, that of Meyer) take the day from ``CONTROL``, and not
     from the weather.
+
+The canopy height of NWheat
+    NWheat computes none. With the dynamic Penman-Monteith method (``EVAPO = D``) ``PLANT``
+    sets it to 0.5 m on the first day with leaves, and ``PlantGro.OUT`` reports it.
+
+A crop of NWheat that matures with leaves
+    The routine that gives the leaf area to the rest of the model keeps it, and it is called on
+    the planting day of the next crop before anything sets it to zero: the evapotranspiration
+    of the day after is that of a field with those leaves.
 """
 
 import tempfile
@@ -42,6 +51,8 @@ EXPERIMENTS = {
     "wheat_asce_weather_ends": ("ROLS7501.WHX", "RORO7401", "CSCER048", 7_000),
     "wheat_meyer_weather_ends": ("ROLM7501.WHX", "RORO7401", "CSCER048", 6_000),
     "nwheat_asce_weather_ends": ("ROLS7501.WHX", "RORO7401", "WHAPS048", 9_000),
+    "nwheat_penman": ("KSNW8101.WHX", "KSAS8101", "WHAPS048", 20_000),
+    "nwheat_with_leaves_at_maturity": ("KSLA8101.WHX", "KSAS8101", "WHAPS048", 20_000),
 }
 # The models that write what was measured with the decimals of FileA
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")
