@@ -2,9 +2,9 @@
 
 import pytest
 
+from cropsimpy.core.outputs import OutputSwitches
 from cropsimpy.crops.crgro.n_balance import plant_n_balance
 from cropsimpy.crops.crgro.state import State
-from cropsimpy.management import SimulationOutputs
 
 # Inputs at the entry to PlantNBal.for in g N/m2, before the conversions to kg N/ha.
 FIELDS = [
@@ -68,6 +68,7 @@ def test_plant_n_balance(inputs, report):
 def test_output_switches():
     assert plant_n_balance(State(iswnit="N")) == {}
     state = State(iswnit="Y")
-    assert plant_n_balance(state, outputs=SimulationOutputs(niout="N")) == {}
-    for vbose in ("N", "0"):
-        assert plant_n_balance(state, outputs=SimulationOutputs(vbose=vbose)) == {}
+    assert plant_n_balance(state, switches=OutputSwitches(idetn="N", idetl="Y")) == {}
+    for idetl in ("N", "0"):
+        assert plant_n_balance(state, switches=OutputSwitches(idetl=idetl)) == {}
+    assert plant_n_balance(state, switches=OutputSwitches(idetl="Y")) != {}

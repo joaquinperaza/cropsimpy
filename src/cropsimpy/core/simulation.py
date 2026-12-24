@@ -2522,9 +2522,7 @@ class Land:
         if self.plant.crgro is not None:
             from cropsimpy.crops.crgro.n_balance import plant_n_balance
 
-            result.plant_n_balance = plant_n_balance(
-                self.plant.crgro.state, outputs=self._inputs[2].outputs
-            )
+            result.plant_n_balance = plant_n_balance(self.plant.crgro.state, switches=self.switches)
         if self.soilorg is not None:
             result.summary.values.update(self.soilorg.summary(self.omplace.omadata.cumreswt))
         if self.opsoilpi is not None:
