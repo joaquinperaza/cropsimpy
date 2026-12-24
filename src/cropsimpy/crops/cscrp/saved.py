@@ -73,6 +73,8 @@ def carry_over(old, new, season: bool = False) -> None:
         value = getattr(old, name, missing)
         if value is not missing:
             setattr(new, name, copy.deepcopy(value) if isinstance(value, list) else value)
+    # CRP_RunInit takes the frequency of the outputs in the first run of the session with CSCRP.
+    new.fropadj = old.fropadj
     # CRP_SeasInit sets LAPOTX(1), the first leaf of the new cultivar, and no other.
     new.lapotx[2:] = old.lapotx[2:]
     # The measured days of the secondary stages are those of the last FileA that was read.

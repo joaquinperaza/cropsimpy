@@ -32,6 +32,7 @@ class Cscrp:
         photo="C",
         albedo=0.0,
         idetg="Y",
+        frop=1,
     ):
         # CRP_SeasInit writes its warnings when PLANT starts the season, after those of the
         # weather: they are kept until then (`start_season`).
@@ -48,6 +49,7 @@ class Cscrp:
                 idetg=idetg,
             )
         s.nlayr = len(soil.dlayr)
+        s.fropadj = frop  # of the first CSCRP run of a session (`saved.carry_over`)
         self.update_soil(soil)
         self.bwah_sent = -9.9
         self.reported = False  # CRP_Output wrote the end of this season (`season_end_written`)
@@ -169,8 +171,13 @@ class Cscrp:
         return s.stgyeardoy[11] == s.yeardoy
 
     def prints_today(self, frop):
+        """Whether today is a day of the daily outputs, by the frequency that CSCRP keeps.
+
+        ``CRP_RunInit`` takes the frequency (``FROPADJ``) in the first run of a session with
+        CSCRP and keeps it for the others: ``frop``, that of the run, is not used.
+        """
         s = self.state
-        return (s.das % frop == 0 and self.planted) or s.yeardoy in (
+        return (s.das % s.fropadj == 0 and self.planted) or s.yeardoy in (
             s.plyeardoy,
             s.stgyeardoy[1],
             s.stgyeardoy[s.hstg],

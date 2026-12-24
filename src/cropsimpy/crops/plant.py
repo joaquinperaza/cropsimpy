@@ -469,6 +469,7 @@ class Plant:
                     "photo": setup.mepho,
                     "albedo": soilprop.msalb,
                     "idetg": setup.idetg,
+                    "frop": setup.frop,
                 }
             self.cscer = factory(
                 cscer.Inputs(
@@ -997,7 +998,7 @@ class Plant:
         from its season setup, CSCER and CERES-Maize from ``frop``.
         """
         if self.cscer is not None:
-            if frop > 1 and not self.cscer.prints_today(frop):
+            if not self.cscer.prints_today(frop):
                 return None, None
             return self.cscer.daily_output(), self.cscer.daily_output_n()
         if self.crgro is not None:
