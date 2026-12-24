@@ -7,12 +7,16 @@ from cropsimpy.crops.whaps.nitrogen import GRAIN, LEAF, ROOT, SHEATH, STEM, trap
 from cropsimpy.crops.whaps.roots import total
 
 
-def daily(g: Growth, date: int, das: int, dap: int, nitrogen_report: bool = True):
+def daily(
+    g: Growth, date: int, das: int, dap: int, nitrogen_report: bool = True, canht: float = 0.0
+):
     """PlantGro and PlantN records, before field-width formatting.
 
     ``nitrogen_report`` says whether WH_OPNIT computes its line: it returns at once without
     the growth or the nitrogen outputs (GROUT or NIOUT = N), and a nitrogen that does not fit
-    in single precision in kg/ha does not stop the run there (`nitrogen.trapped`).
+    in single precision in kg/ha does not stop the run there (`nitrogen.trapped`). ``canht`` is
+    the canopy height, m, which NWheat does not compute: PLANT sets it to 0.5 with the dynamic
+    Penman-Monteith method, and it is zero with the others.
     """
     p, n, r = g.p, g.nitrogen, g.roots
     wt = [f(x * g.pop) for x in g.weight]
@@ -56,7 +60,7 @@ def daily(g: Growth, date: int, das: int, dap: int, nitrogen_report: bool = True
         "PWDD": 0,
         "PWTD": nint(f(wt[SHEATH] * 10.0)),
         "SLAD": f(g.sla / 100.0),
-        "CHTD": 0.0,
+        "CHTD": canht,
         "CWID": 0.0,
         "RDPD": f(r.depth / 1000.0),
     }

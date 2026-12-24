@@ -314,8 +314,9 @@ class Whaps:
         dap = max(0, timdif(self.yrplt, date))
         try:
             grow, nitrogen = daily(
-                self.growth, date, day.das, dap if dap <= day.das else 0, self.setup.nitrogen_report
-            )
+                self.growth, date, day.das, dap if dap <= day.das else 0,
+                self.setup.nitrogen_report, self.canht,
+            )  # fmt: skip
         except FloatingPointError as stop:
             raise FloatingPointError(f"{stop}, on day {date}") from None
         # WH_OPGROW resets all accumulators *outside* the print block
