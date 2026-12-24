@@ -137,6 +137,7 @@ The FAO-56 method (``EVAPO = F``) with a large canopy
 Tillage in a treatment of several seasons
     ``ROOTS`` takes the depth of the profile when the run starts, and the tillage changes the
     thickness of the layers for the seasons after it.
+    The warning about the depth of a tillage has the date of the season.
 
 CSCER after a season without weather
     The interface of CSCER keeps the senesced matter of the last day, that nothing clears but a
@@ -212,6 +213,7 @@ EXPERIMENTS = {
     "wheat_record_out_of_order": ("WXTH8001.WHX", "KSAS8101", "CSCER048", 300),
     "wheat_record_out_of_order_at_once": ("WXTH7902.WHX", "KSAS8101", "CSCER048", 150),
     "soybean_fao56_large_canopy": ("UFEF7801.SBX", "UFGA7801", "CRGRO048", 8_000),
+    "soybean_tillage_two_seasons": ("UFTI7801.SBX", "UFGA7801", "CRGRO048", 20_000),
     "wheat_second_season_without_weather": ("KSNY8101.WHX", "KSAS8101", "CSCER048", 20_000),
     "wheat_two_seasons_of_rothamsted": ("RONY7401.WHX", "RORO7401", "CSCER048", 30_000),
     "wheat_leaf_table": ("SWTL7501.WHX", "SWSW7501", "CSCER048", 5_000),

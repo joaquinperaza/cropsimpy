@@ -4952,6 +4952,7 @@ suggested.
 | `maize_wet_layers_two_seasons` | `UFGA8201` 2 (CERES-Maize) | `NYERS` 2; two layers with more initial water than their saturation | the soil water of the first days of the second season (235 mm in place of 246) and the rest of it |
 | `wheat_seasons_without_files` | `KSAS8101` 1, 2 (CSCER) | `NYERS` 3 with the weather file `HHIH8201`: there is none of 1983 | the emissions and the carbon of the seasons that end on their first day, zero in place of those of the season before; with it, the soil nitrogen of the next treatment |
 | `soybean_fao56_large_canopy` | `UFGA7801` 1 (CROPGRO) | `EVAPO` F, `PHOTO` C, 99.9 plants per square metre: a leaf area index above 6 | the crop from day 218 on (3268 kg/ha of stems in place of 3261) |
+| `soybean_tillage_two_seasons` | `UFGA7801` 1 (CROPGRO) | `NYERS` 2, with tillage | a few values of the second season in the last digit, and the date of its warning on the depth of the tillage |
 | `wheat_second_season_without_weather` | `KSAS8101` 1, 2 (CSCER) | `NYERS` 2: there is no `KSAS8301.WTH` | the soil under the second treatment: DSSAT-CSM gives it the senesced matter of the last day of the crop before, every day |
 | `wheat_two_seasons_of_rothamsted` | `RORO7401` 2, 6 (CSCER) | `NYERS` 2: `RORO7601.WTH` begins in March | the same, and the line of the weather file in a warning |
 | `wheat_leaf_table` | `SWSW7501` 8 (CSCER) | a random combination as it was drawn: sown on day 225, 250 plants per square metre | the shoots of a leaf in `Leaves.OUT` |

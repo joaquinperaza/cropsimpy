@@ -159,11 +159,19 @@ class TillVals:
 class Till:
     """The tillage module: one method per phase."""
 
-    def __init__(self, level: Tillage | None, iswtil: str, yrsim: int) -> None:
+    def __init__(
+        self,
+        level: Tillage | None,
+        iswtil: str,
+        yrsim: int,
+        control: Control | None = None,
+    ) -> None:
         """Read the tillage operations of the experiment (the ``INIT`` phase).
 
         ``level`` is the tillage level of the treatment, if it has one, ``iswtil`` the tillage
-        option of the simulation controls and ``yrsim`` the start of the simulation.
+        option of the simulation controls and ``yrsim`` the start of the simulation. With
+        ``control`` the dates are those of its run or season (`move_dates`), and so are those
+        that the warnings about the depths name.
         """
         self.iswtil = iswtil
         self.tilldate: list[int] = [0]  # Dates of the operations, YRDOY
@@ -202,6 +210,9 @@ class Till:
         # TILLAGE, INIT
         if iswtil not in ("Y", "R"):
             ntil = 0
+        self.ntil = ntil
+        if control is not None:
+            self.move_dates(control)
         for i in range(1, ntil + 1):
             found = tillage_operation(self.tilop[i])
             if found is None:
@@ -254,7 +265,6 @@ class Till:
                 )
                 self.tdep[i] = dep[nlyrs]
 
-        self.ntil = ntil
         self.tillvals = TillVals(ntil)
         self.tillvals.ntil = ntil
 

@@ -1179,8 +1179,7 @@ class Land:
         self.omplace.move_dates(control)
         self.residue_note = self.omplace.n_msg
         self.residue_p_note = self.omplace.p_msg
-        self.till = Till(experiment.tillage(trt.mt), iswtil, yrsim)
-        self.till.move_dates(control)
+        self.till = Till(experiment.tillage(trt.mt), iswtil, yrsim, control)
         # Irrigation option (IPSIM): in capitals.
         automatic = [controls.irrigation] if controls.irrigation is not None else []
         self.irrig = Irrig(
