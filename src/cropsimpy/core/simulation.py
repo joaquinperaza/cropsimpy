@@ -1860,7 +1860,7 @@ class Land:
         # Soil-plant-atmosphere. Without a water balance DSSAT-CSM still computes the soil
         # temperature: the automatic planting looks at it.
         spam.rate(
-            yrdoy % 1000,
+            yrdoy,
             plant.ksevap,
             plant.ktrans,
             self.mulch,

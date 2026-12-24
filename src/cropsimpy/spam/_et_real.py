@@ -173,6 +173,7 @@ def petasce(
     xhlai: float,
     meevp: str,
     state: shared_pet.PetState,
+    yrdoy: int,
 ) -> float:
     """ASCE reference ET and dual FAO-56 crop coefficients (PETASCE, PET.for)."""
     tmax, tmin, xlat, xelev = map(f, (weather.tmax, weather.tmin, weather.xlat, weather.xelev))
@@ -199,7 +200,7 @@ def petasce(
     albedo = f(msalb) if xhlai <= 0.0 else f(0.23)
     rns = f(f(1.0 - albedo) * srad)
     pie = f(3.14159265359)
-    angle = f(f(f(2.0 * pie) / 365.0) * (weather.yrdoy % 1000))
+    angle = f(f(f(2.0 * pie) / 365.0) * (yrdoy % 1000))
     dr = f(1.0 + f(f(0.033) * cosf(angle)))
     ldelta = f(f(0.409) * sinf(f(angle - f(1.39))))
     lat = f(f(xlat * pie) / 180.0)
@@ -262,8 +263,11 @@ def pet(
     state: shared_pet.PetState,
     crop: str = "",
     yrsim: int = 0,
+    yrdoy: int | None = None,
 ) -> tuple[float, float]:
     """Use REAL for the Priestley-Taylor, Penman-Monteith and ASCE options of PET.for."""
+    if yrdoy is None:
+        yrdoy = weather.yrdoy
     if meevp == "R":
         return petpt(et_alb, weather.srad, weather.tmax, weather.tmin, xhlai), xhlai
     if meevp in ("F", "D"):
@@ -273,8 +277,8 @@ def pet(
             canht=canht if meevp == "D" else None,
         )  # fmt: skip
     if meevp in ("S", "T"):
-        return petasce(weather, et_alb, canht, xhlai, meevp, state), xhlai
-    return shared_pet.pet(meevp, et_alb, xhlai, weather, eoratio, canht, state, crop, yrsim)
+        return petasce(weather, et_alb, canht, xhlai, meevp, state, yrdoy), xhlai
+    return shared_pet.pet(meevp, et_alb, xhlai, weather, eoratio, canht, state, crop, yrsim, yrdoy)
 
 
 def pse(eo: float, ksevap: float, xlai: float, ke: float = -99.0, refet: float = -99.0) -> float:
@@ -564,7 +568,7 @@ class Spam(spam.Spam):
 
     def rate(
         self,
-        doy: int,
+        yrdoy: int,
         ksevap: float,
         ktrans: float,
         mulch: Mulch,
@@ -590,6 +594,7 @@ class Spam(spam.Spam):
         """Compute daily water fluxes and update SWDELTU in place for MESEV = S."""
         xhlai, xlai, flood = f(xhlai), f(xlai), f(flood)
         s = self.soilprop
+        doy = yrdoy % 1000
         nlayr = s.nlayr
         self.swdeltx = [0.0] * (NL + 1)
 
@@ -629,8 +634,9 @@ class Spam(spam.Spam):
         # value. (So would the other modules, but the crop sets it again before they read it.)
         petstate = self.petstate
         self.eo, xhlai = pet(
-            self.meevp, et_alb, xhlai, weather, eoratio, canht, petstate, self.crop, self.yrsim
-        )
+            self.meevp, et_alb, xhlai, weather, eoratio, canht, petstate, self.crop, self.yrsim,
+            yrdoy,
+        )  # fmt: skip
         self.eos = pse(self.eo, ksevap, xlai, petstate.ke, petstate.refet)
 
         self.es = 0.0

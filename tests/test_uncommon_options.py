@@ -1,0 +1,165 @@
+"""Options that no experiment of DSSAT uses, or uses together, against DSSAT-CSM v4.8.6.4.
+
+The experiments of DSSAT were run with random combinations of the simulation options, and what
+differed was looked for in the Fortran. Each case here is an experiment of DSSAT with the one or
+two options that show one of those differences (one of them, ``cropsim_barley_asce``, is a random
+combination as it was), run with ``dscsm048 <MODEL> A <experiment>``. The values of
+``Summary.OUT`` and of the reports that each case keeps are compared as DSSAT writes them,
+``OVERVIEW.OUT`` line by line and the messages one by one. See "Options that no experiment uses"
+in ``tests/data/README.md``.
+
+What DSSAT-CSM does there, and cropsimpy reproduces:
+
+The day after the last record of the weather
+    A season that goes past the end of the weather file ends the day after its last record,
+    with the weather of that record. The methods of ``PET`` that need the day of the year (the
+    ASCE reference evapotranspiration, that of Meyer) take the day from ``CONTROL``, and not
+    from the weather.
+"""
+
+import tempfile
+from functools import cache
+from pathlib import Path
+from zipfile import ZipFile
+
+import pytest
+from conftest import DATA, INPUTS
+from reference.supplemental_reports import message_fields
+from reference.validate_soybean import DAILY, SEASONAL, read_reference
+from test_beyond_the_experiments import decimals, decoded, lines, same
+
+from cropsimpy.core.session import Session
+from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
+from cropsimpy.io.observed import read_observed, read_observed_text
+from cropsimpy.io.out import read_messages
+from cropsimpy.management import Experiment
+from cropsimpy.soil import Soil
+from cropsimpy.weather import Weather
+
+CASES = DATA / "uncommon_options"
+# case: experiment file, the experiment of DSSAT that it was, model, numeric values at least
+EXPERIMENTS = {
+    "wheat_asce_weather_ends": ("ROLS7501.WHX", "RORO7401", "CSCER048", 7_000),
+    "nwheat_asce_weather_ends": ("ROLS7501.WHX", "RORO7401", "WHAPS048", 9_000),
+}
+# The models that write what was measured with the decimals of FileA
+TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")
+TEXT_REPORTS = ("OVERVIEW.OUT", "WARNING.OUT", "INFO.OUT")
+
+
+def genotype_files(model: str, crop: str) -> tuple[Path, Path, Path]:
+    """The cultivar, ecotype and species files of a model and a crop."""
+    stem = {"CSCER048": f"{crop}CER048", "CSCRP048": f"{crop}CRP048", "CRGRO048": f"{crop}GRO048"}
+    name = stem.get(model, model)
+    ecotypes = INPUTS / f"{name}.ECO"
+    if model == "MZIXM048":
+        ecotypes = INPUTS / "mzixm_corrected" / "MZIXM048.ECO"
+    return INPUTS / f"{name}.CUL", ecotypes, INPUTS / f"{name}.SPE"
+
+
+def inputs(case: str, treatment: int, filex: str, measured: str, model: str) -> dict:
+    """The arguments of a run of a case, with what was measured in its experiment."""
+    folder, crop = CASES / case, filex[9:11]
+    experiment = Experiment.from_filex(folder / filex)
+    level = experiment.treatment(treatment)
+    cultivars, ecotypes, species = genotype_files(model, crop)
+    cultivar = Cultivar.from_cul(cultivars, experiment.cultivar(level.cu).ingeno)
+    # The weather of the station of the field, of the year of the simulation and of the next
+    station = experiment.field(level.fl).wsta[:4]
+    year = experiment.simulation_control(level.sm).general.sdate.year
+    weather = [
+        root / f"{station}{(year + n) % 100:02d}01.WTH"
+        for n in (0, 1)
+        for root in (INPUTS, INPUTS / "soybean" / "Weather")
+    ]
+    kw = {
+        "experiment": experiment,
+        "treatment": treatment,
+        "weather": Weather.from_wth(*(path for path in weather if path.is_file())),
+        "soil": Soil.from_sol(folder / "SOIL.SOL", experiment.field(level.fl).id_soil),
+        "cultivar": cultivar,
+        "ecotype": Ecotype.from_eco(ecotypes, cultivar.eco),
+        "species": Species.from_spe(species),
+    }
+    if model not in ("MZCER048", "CRGRO048"):  # The models that no command line has to name
+        kw["model"] = model
+    file_a, file_t = (
+        next((path for path in (folder / filex.replace(f"{crop}X", f"{crop}{letter}"),
+                                INPUTS / f"{measured}.{crop}{letter}") if path.is_file()), None)
+        for letter in "AT"
+    )  # fmt: skip
+    if model == "CRGRO048":  # It finds its FileA beside the experiment
+        kw["observed_daily"] = read_observed_text(file_t)
+    elif model in TEXT_OBSERVED:
+        kw["observed"] = read_observed_text(file_a)
+    else:
+        kw["observed"] = read_observed(file_a)
+        if file_t is not None:
+            kw["observed_daily"] = read_observed(file_t)
+    return kw
+
+
+@cache
+def experiment(case: str):
+    """The runs of a case in one process, and what DSSAT-CSM wrote for them."""
+    filex, measured, model, _ = EXPERIMENTS[case]
+    with ZipFile(CASES / case / "reports.zip") as archive:
+        files = {name: archive.read(name) for name in archive.namelist()}
+    session = Session("A", outputs=["Summary.OUT", *files])
+    runs = []
+    for treatment in Experiment.from_filex(CASES / case / filex).treatments:
+        (result,) = session.run(**inputs(case, treatment.n, filex, measured, model))
+        runs.append(result)
+    with tempfile.TemporaryDirectory() as folder:
+        for name, data in files.items():
+            (Path(folder) / name).write_bytes(data)
+        reference = read_reference(CASES / case, Path(folder))
+        messages = {
+            name[:-4]: [message_fields(m) for m in read_messages(Path(folder) / name)]
+            for name in files
+            if name in ("WARNING.OUT", "INFO.OUT")
+        }
+    texts = {name: decoded(data) for name, data in files.items() if name not in DAILY}
+    return runs, reference, texts, messages
+
+
+@pytest.mark.parametrize("case", EXPERIMENTS)
+def test_every_value_is_the_one_of_dssat(case):
+    runs, reference, *_ = experiment(case)
+    compared = 0
+    for number, run in enumerate(runs, 1):
+        tables = reference[number]
+        rows = [
+            (report, tables[report], getattr(run, attribute))
+            for report, attribute in SEASONAL.items()
+            if report in tables
+        ]
+        assert rows[0][0] == "Summary"
+        for report, attribute in DAILY.items():
+            if report in tables:
+                mine = getattr(run, attribute)
+                assert len(mine) == len(tables[report]), (number, report)
+                rows += [(report, line, row) for line, row in zip(tables[report], mine)]
+        for report, line, row in rows:
+            for code, text in line.items():
+                if code in ("Run", "FILEX", "TN", "CR"):  # What SoilNBalSum.OUT calls the run
+                    continue
+                where = (number, report, line.get("YEAR"), line.get("DOY"), code, text)
+                digits = None
+                if set(text) == {"*"} and report in DAILY:
+                    digits = decimals(tables[report], code)
+                assert same(text, row.get(code), code, digits), (*where, row.get(code))
+                compared += 1
+    assert compared > EXPERIMENTS[case][3]
+
+
+@pytest.mark.parametrize("case", EXPERIMENTS)
+def test_every_line_and_every_message_is_the_one_of_dssat(case):
+    runs, _, texts, messages, *_ = experiment(case)
+    if "OVERVIEW.OUT" in texts:
+        assert lines("".join(run.overview for run in runs)) == lines(texts["OVERVIEW.OUT"])
+    for kind in ("WARNING", "INFO"):
+        expected = messages.get(kind, [])
+        mine = [message_fields(m) for run in runs for m in run.messages if m.kind == kind]
+        different = [pair for pair in zip(expected, mine) if pair[0] != pair[1]]
+        assert mine == expected, (kind, len(expected), len(mine), different[:1])

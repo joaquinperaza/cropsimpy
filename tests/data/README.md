@@ -4893,3 +4893,21 @@ the three inputs, `Summary.OUT` and, compressed, `PlantPBal.OUT` and `SoilPoBal.
   (`dscsm048 B BATCH.v48`). `PlantPBal.OUT` has no table for the second run, and the third one
   counts the -0.0025 kg/ha of the peanut on its days before emergence:
   `Pest / disease damage - -0.012 0.000 -0.012` and `Total P balance -0.012`.
+
+## Options that no experiment uses (`uncommon_options/`, `tests/test_uncommon_options.py`)
+
+The experiments of DSSAT use few of the simulation options, and few of them together. Some 580
+experiments with a random combination each (the method of every process, the balances, the
+management, the reports, the soil, the cultivar and the sowing of an experiment of DSSAT, drawn
+from a seeded generator: 1,118 treatments of the eight crop models) and 24 rotations of random
+crops were run with DSSAT-CSM v4.8.6.4 and compared value by value, and the origin of each
+difference was looked for in the Fortran. The cases of this folder are the smallest run that
+shows each of them: an experiment of DSSAT with one or two options changed.
+
+| Case | Experiment and treatments | What changes in the FileX | What differed before |
+|---|---|---|---|
+| `wheat_asce_weather_ends`, `nwheat_asce_weather_ends` | `RORO7401` 1, 5 (CSCER, NWheat) | `EVAPO` S; sown on day 160 of 1975, no fertilizer: `RORO7501.WTH` ends on day 245 | the evapotranspiration of the last day |
+
+Each folder has the FileX, the soil profile in a `SOIL.SOL`, the FileA and the FileT when they are
+not those of `inputs/`, `Summary.OUT` and, in `reports.zip`, the reports compared. All the runs
+are `dscsm048 <MODEL> A <FileX>`; IXIM reads the corrected `MZIXM048.ECO` of `inputs/mzixm_corrected/`.

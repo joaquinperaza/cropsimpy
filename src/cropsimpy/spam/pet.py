@@ -65,18 +65,23 @@ def pet(
     state: PetState,
     crop: str = "",
     yrsim: int = 0,
+    yrdoy: int | None = None,
 ) -> tuple[float, float]:
     """Return the potential evapotranspiration (mm/d) with the method of the experiment.
 
     ``meevp`` is the evapotranspiration option (``EVAPO``), ``et_alb`` the albedo of the soil
     with the effects of mulch and soil water, ``xhlai`` the leaf area index, ``eoratio`` the
     increase of the potential evapotranspiration of the crop with its leaf area and ``canht``
-    its height, as the crop model gives them. ``yrsim`` is the first day of the simulation.
+    its height, as the crop model gives them. ``yrsim`` is the first day of the simulation and
+    ``yrdoy`` the day, that of ``CONTROL``: it is not the date of the weather on a day without a
+    weather record, which ends the season with the weather of the day before.
 
     The leaf area index is returned too: the FAO-56 method limits it to 6, and the limited
     value is the one the caller goes on with, as in DSSAT-CSM.
     """
-    doy = weather.yrdoy % 1000
+    if yrdoy is None:
+        yrdoy = weather.yrdoy
+    doy = yrdoy % 1000
     if meevp == "R":
         eo = petpt(et_alb, weather.srad, weather.tmax, weather.tmin, xhlai)
     elif meevp == "F":
@@ -102,7 +107,7 @@ def pet(
         )  # fmt: skip
     elif meevp == "M":
         eo = petmey(
-            weather.yrdoy, yrsim, crop, weather.tavg, weather.windsp, weather.srad,
+            yrdoy, yrsim, crop, weather.tavg, weather.windsp, weather.srad,
             weather.tdew, xhlai, et_alb, state,
         )  # fmt: skip
     elif meevp == "H":

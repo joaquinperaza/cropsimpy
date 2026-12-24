@@ -204,7 +204,7 @@ class Spam:
 
     def rate(
         self,
-        doy: int,
+        yrdoy: int,
         ksevap: float,
         ktrans: float,
         mulch: Mulch,
@@ -243,6 +243,7 @@ class Spam:
         `cropsimpy.spam.stemp_epic`).
         """
         s = self.soilprop
+        doy = yrdoy % 1000
         nlayr = s.nlayr
         self.swdeltx = [0.0] * (NL + 1)
 
@@ -282,8 +283,9 @@ class Spam:
         # value. (So would the other modules, but the crop sets it again before they read it.)
         petstate = self.petstate
         self.eo, xhlai = pet(
-            self.meevp, et_alb, xhlai, weather, eoratio, canht, petstate, self.crop, self.yrsim
-        )
+            self.meevp, et_alb, xhlai, weather, eoratio, canht, petstate, self.crop, self.yrsim,
+            yrdoy,
+        )  # fmt: skip
         self.eos = pse(self.eo, ksevap, xlai, petstate.ke, petstate.refet)
 
         self.es = 0.0
