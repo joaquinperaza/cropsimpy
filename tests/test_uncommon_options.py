@@ -149,6 +149,10 @@ The shoots of ``Leaves.OUT``
 
 A crop of NWheat that is never planted
     ``PlantGro.OUT`` has the thermal time and the growth stage of the last day of the crop before.
+
+An organic amendment on the last day of a season
+    The management applies it after the soil has ended its season: the next one starts its sums
+    with it.
 """
 
 import gzip
@@ -221,6 +225,7 @@ EXPERIMENTS = {
     "wheat_two_seasons_of_rothamsted": ("RONY7401.WHX", "RORO7401", "CSCER048", 30_000),
     "wheat_leaf_table": ("SWTL7501.WHX", "SWSW7501", "CSCER048", 5_000),
     "nwheat_never_planted": ("KSSN8101.WHX", "KSAS8101", "WHAPS048", 5_000),
+    "soybean_residue_on_the_last_day": ("UFRE7801.SBX", "UFGA7801", "CRGRO048", 15_000),
 }
 # The models that write what was measured with the decimals of FileA
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")

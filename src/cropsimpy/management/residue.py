@@ -15,8 +15,12 @@ Arrays keep their Fortran indices: index 0 is the soil surface and layer 1 is th
 
 Fortran source: ``Management/OM_Place.for`` (``OM_Place``) and, for what the input module does
 with the residue level of the experiment, ``IPRES`` in ``InputModule/IPMAN.for`` and the
-formats of ``InputModule/optempy2k.for``. The call that ``MgmtOps`` makes at the end of the
-season, which only repeats the day for the report of the operations, is not translated.
+formats of ``InputModule/optempy2k.for``.
+
+``MgmtOps`` calls ``OM_Place`` once more at the end of the season, after the soil modules: it
+repeats the last day, and the amounts of that day, which the routine keeps, start the sums of
+the next season or run (`OmPlace.keep`). A residue dated on the last day of a season is so
+counted in the reports of the one that follows it, which never got it.
 """
 
 from collections.abc import Sequence
@@ -90,6 +94,8 @@ class OmPlace:
         self.resdepth = 0.0
         self.restype = "     "
         self.resmixperc = 0.0
+        # What the last call adds to the sums of the season: matter, nitrogen and phosphorus
+        self.added = (0.0, 0.0, 0.0)
 
         # Automatic management, as the input module writes it (FORMAT 950 of OPTEMPY2K): the
         # days after planting and the depth of the automatic applications.
@@ -183,7 +189,9 @@ class OmPlace:
 
         Its ``SEASINIT`` does not set again the date, the incorporation depth, the material and
         the mixing of the last application: a season without applications goes on with those
-        of the last one, and reports it on its date (``MgmtEvent.OUT``, with no matter).
+        of the last one, and reports it on its date (``MgmtEvent.OUT``, with no matter). It
+        zeroes the sums of the season, but then adds to them the amounts of its last call, that
+        of the end of the season before.
         """
         self.resdepth = prior.resdepth
         self.restype = prior.restype
@@ -193,6 +201,8 @@ class OmPlace:
         omadata.resdepth = prior.omadata.resdepth
         omadata.restype = prior.omadata.restype
         omadata.resmixperc = prior.omadata.resmixperc
+        self.added = prior.added
+        omadata.cumreswt, omadata.cumresn, omadata.cumresp = prior.added
 
     def move_dates(self, control: Control) -> None:
         """Move the application dates to a run of a sequence or to the season of a seasonal run.
@@ -358,6 +368,7 @@ class OmPlace:
             self.resdepth = 0.0
             self.resmixperc = 0.0
 
+        self.added = (f(ressol + ressrf), f(ressoln + ressrfn), f(ressolp + ressrfp))
         omadata.cumreswt = f(f(omadata.cumreswt + ressol) + ressrf)
         omadata.cumresn = f(f(omadata.cumresn + ressoln) + ressrfn)
         omadata.cumresp = f(f(omadata.cumresp + ressolp) + ressrfp)

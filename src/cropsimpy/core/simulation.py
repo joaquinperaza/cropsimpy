@@ -2576,6 +2576,11 @@ class Land:
         if self.control.errcode > 0:
             aborted(result.summary)  # SUMVALS
         self.reports.seasend(result)  # OVERVIEW.OUT, Evaluate.OUT, EnvSum.OUT, OUTPUT.LST
+        # MgmtOps calls OM_Place again, once the soil and the crop have ended their season: what
+        # it applies on this day starts the sums of the next season (`OmPlace.keep`).
+        self.omplace.rate(
+            self.yrdoy, self.yrplt, self.soilprop.nlayr, self.soilprop.dlayr, real=crop_real()
+        )
 
 
 def _check_water_options(meevp: str, mesom: str) -> None:
