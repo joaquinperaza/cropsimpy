@@ -411,6 +411,7 @@ class HeaderInputs:
     cg: str  # Crop group of the experiment, e.g. "MZ"
     ename: str  # Description of the experiment
     trtno: int
+    component: int  # The number of the TREATMENT line: that of the component in a rotation
     titlet: str  # Name of the treatment
     model: str  # Crop model and version, e.g. "MZCER048"
     crop: str
@@ -470,7 +471,7 @@ def short_header(inputs: HeaderInputs, now: datetime) -> list[str]:
         model_line,
         f" EXPERIMENT     : {fit(inputs.exper, 8)} {fit(inputs.cg, 2)} {fit(inputs.ename, 50)}",
         " DATA PATH      : ",
-        f" TREATMENT{i_fmt(inputs.trtno % 1000, 3)}   : {trt}",
+        f" TREATMENT{i_fmt(inputs.component % 1000, 3)}   : {trt}",
         " ",
     ]
 

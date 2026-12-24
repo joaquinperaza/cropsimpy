@@ -828,7 +828,7 @@ class Land:
             "iswwat": iswwat, "iswnit": iswnit, "iswpho": iswpho, "iswpot": iswpot,
             "ico2": ico2, "mewth": methods.wther, "mesom": mesom, "meinf": meinf,
             "mesev": mesev, "mesol": mesol, "metmp": metmp, "meghg": meghg,
-            "nswit": methods.nswit, "meevp": meevp,
+            "nswit": methods.nswit, "meevp": meevp, "mehyd": (methods.hydro or "R").upper(),
         }  # fmt: skip
         if previous is not None and self.control.rnmode in ("F", "Q"):
             self.iswitch = previous.iswitch
@@ -893,6 +893,11 @@ class Land:
         # the run before (the input module reads no field, soil, initial conditions or soil
         # analysis, and the soil modules skip their initialization).
         carry = previous is not None and control.carries_over
+        # What the input module has of the field, the initial conditions and the soil analysis
+        self.soil_inputs = (
+            previous.soil_inputs if carry
+            else (field_, initial, experiment.soil_analysis(trt.sa))
+        )  # fmt: skip
         # The start of the simulation as the input module reads it (IPEXP, IPSIM), against
         # which it checks the dates of the operations; and the start of the run, which is the
         # same but in the seasons of a seasonal run and in the runs of a sequence after the

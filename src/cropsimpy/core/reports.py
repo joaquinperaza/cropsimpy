@@ -172,45 +172,52 @@ class Reports:
         management = controls.management
         control = land.control
         planting = experiment.planting(trt.mp)
-        field_ = experiment.field(trt.fl)
+        # The field, the soil and its initial conditions, which a run of a sequence after the
+        # first does not read again (INPUT_SUB)
+        field_, initial, analysis = land.soil_inputs
         harvest = experiment.harvest(trt.mh)
         hdate = -99
         if harvest is not None and harvest.events and harvest.events[0].hdate is not None:
             hdate = weather_century(to_yrdoy(harvest.events[0].hdate), land.first_weather_date)
         iswnit = land.iswnit
         iswwat = land.iswwat
-        mesol = methods.mesol if methods.mesol in ("1", "2", "3") else "2"
+        # ISWITCH, which in the runs of a sequence keeps most switches of the first one, as
+        # IPIBS left them: without the N balance no phosphorus and no N calculations.
+        kept = land.iswitch
         mepho = _upper(methods.photo)
         crgro = land.plant.crgro
         if mepho == "L" and crgro is None:
             mepho = "C"  # IPSIM, for any model but CROPGRO
-        ico2 = _upper(options.co2)
-        if ico2 not in ("W", "M", "D"):
-            ico2 = "D" if control.rnmode in "FNQS" else "M"
-        nswitch = methods.nswit or 0
-        if nswitch <= 0 and iswnit == "Y":
-            nswitch = 1
+        nswitch = kept["nswit"] or 0
+        if iswnit == "Y":
+            nswitch = max(nswitch, 1)
+        elif control.carries_over:
+            nswitch = 0
+        iswpho = kept["iswpho"]
+        if not control.carries_over and iswwat == "Y":
+            iswpho = _upper(options.phosp, "N")
         switches = {
             "iswwat": iswwat,
             "iswnit": iswnit,
             "iswsym": crgro.state.iswsym if crgro is not None else "N",
-            "iswpho": _upper(options.phosp, "N") if iswwat == "Y" else "N",
+            "iswpho": iswpho,
             "iswdis": _upper(options.dises, "N"),
             "mepho": mepho,
-            "meevp": _upper(methods.evapo),
-            "meinf": _upper(methods.infil),
-            "mehyd": _upper(methods.hydro, "R"),
+            "meevp": kept["meevp"],
+            "meinf": kept["meinf"],
+            "mehyd": kept["mehyd"],
+            # The only method that OPHEAD does not take from ISWITCH
             "mesom": methods.mesom if methods.mesom in ("P", "G") else "G",
-            "ico2": ico2,
-            "mesev": "S" if _upper(methods.mesev, "R") == "S" else "R",
-            "mesol": mesol,
-            "metmp": methods.metmp if methods.metmp in ("E", "D", "R") else "D",
+            "ico2": kept["ico2"],
+            "mesev": kept["mesev"],
+            "mesol": kept["mesol"],
+            "metmp": kept["metmp"],
             "iplti": land.autplt.iplti,
             "iirri": land.irrig.iirri,
             "iferi": _upper(management.ferti),
             "iresi": _upper(management.resid),
             "ihari": _upper(management.harvs, "M"),
-            "mewth": _upper(methods.wther),
+            "mewth": _upper(kept["mewth"]),
             "iswtil": _upper(options.till, "N"),
         }
         # IPMAN: the irrigations, fertilizer and residue applications reported
@@ -238,7 +245,6 @@ class Reports:
         for application in residue.applications if residue is not None else []:
             resamt = resamt + (application.ramt if application.ramt is not None else -99.0)
             nares = nares + 1
-        initial = experiment.initial_condition(trt.ic)
         icres = 0.0
         if initial is not None and initial.icres is not None:
             icres = max(initial.icres, 0.0) if iswnit == "Y" else initial.icres
@@ -258,13 +264,14 @@ class Reports:
             cg=experiment.name[8:10],
             ename=experiment.description,
             trtno=trt.n,
+            component=trt.r if control.rnmode in ("F", "Q") else trt.n,
             titlet=trt.tname,
             model=model,
             crop=control.crop,
             vrname=cultivar.name if cultivar is not None else "",
             varty=cultivar.id if cultivar is not None else "",
             econo=(cultivar.eco or "") if cultivar is not None else "",
-            yrsim=land.yrsim,
+            yrsim=land.yrsim_input,  # MULTIRUN changes it, if the model calls it
             yrplt=_planting_date(planting, controls, land.first_weather_date),
             pltpop=_population(planting),
             rowspc=_row_spacing(planting),
@@ -274,11 +281,11 @@ class Reports:
             sldesc=description_field(soil),
             soil=input_soil(
                 soil,
-                mesol,
+                kept["mesol"],
                 iswwat,
                 iswnit,
                 initial,
-                experiment.soil_analysis(trt.sa),
+                analysis,
                 field_.sltx if field_ is not None else None,
             ),
             salb=soil.salb if soil.salb is not None else -99.0,
