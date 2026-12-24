@@ -58,6 +58,7 @@ from cropsimpy.crops.mzcer.model import STNAME as MZ_STNAME
 from cropsimpy.crops.plant import Plant, PlantDay, PlantSetup, crop_model
 from cropsimpy.crops.plantp import OpPlantP, RootSoilVol
 from cropsimpy.crops.summary import Opsum, SiteData, Summary, aborted, with_defaults
+from cropsimpy.io.observed import ObservedRows
 from cropsimpy.management.chemical import Chemical
 from cropsimpy.management.experiment import Experiment, Treatment
 from cropsimpy.management.fertilizer import FertData, FertPlace
@@ -629,7 +630,8 @@ class Land:
         controls = experiment.simulation_control(trt.sm)
         self.opsoilpi: OpSoilPi | None = None  # OpSoilPi, with the phosphorus model
         # The measurements of the experiment: the rows of its FileA and of its FileT
-        self.observed = list(observed) if observed is not None else []
+        # (`ObservedRows`, which know the lines of their file, are kept as they are)
+        self.observed = observed if isinstance(observed, ObservedRows) else list(observed or ())
         self.observed_daily = list(observed_daily) if observed_daily is not None else []
         # Whether the experiment has a FileA and a FileT, and the lines of the FileT if its
         # reader counted them: CSCRP warns of a file that it does not find or that is empty.

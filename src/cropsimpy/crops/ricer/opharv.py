@@ -87,7 +87,7 @@ def evaluate(
     """Compare calculated values with the 19 observations read by RI_OPHARV."""
     olap = list(OLAB)
     x = reada(observed, OLAB, trtnum)
-    measured = [""] + [a_fmt(text.strip(), 8) for text in x[1:]]
+    measured = [""] + [a_fmt(text.rstrip(), 8) for text in x[1:]]
     for index, code in ((1, "IDAP"), (2, "ADAP"), (3, "MDAP"), (19, "EDAP")):
         olap[index] = code
         date = reada_dates(x[index], s.yrplt if index == 2 else s.yrsim)

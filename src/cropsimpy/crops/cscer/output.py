@@ -65,6 +65,7 @@ from cropsimpy.core.dates import expand_year, to_yrdoy
 from cropsimpy.core.fortran import f_fmt, fit, i_fmt, nint, single, tab
 from cropsimpy.core.messages import info
 from cropsimpy.crops.cscer.state import State
+from cropsimpy.io.observed import file_lines, filea_table, real_of
 
 NOT_REACHED = 9999999  # Placeholder date of a stage that has not been reached.
 
@@ -372,6 +373,11 @@ def _number(value: Any) -> float | None:
         return None
 
 
+def _filea_number(text: str) -> float | None:
+    """The number of the text of a value of the FileA, as `_number` of one of its rows."""
+    return None if text == "   -99" else real_of(text)
+
+
 def reada_y4k(
     observed: Sequence[Mapping[str, Any]], trtnum: int
 ) -> tuple[list[float | None], bool]:
@@ -381,9 +387,18 @@ def reada_y4k(
     of the row whose name, in capitals and after the renaming of ``READA_Y4K`` (``HWAH`` is
     read as ``HWAM``, ``BWAH`` as ``BWAM``, ``CWAH`` as ``CWAM``...), is the heading; None
     when it is missing. The second value is false when the treatment is not in the file
-    (``READA_Y4K`` then notes "Error in FILEA-Measured data not used").
+    (``READA_Y4K`` then notes "Error in FILEA-Measured data not used"). The lines of a file are
+    read as it does (`cropsimpy.io.observed.filea_table`): only a value written as ``   -99``,
+    at the fourth column of its field, is missing to ``CER_Output``.
     """
     x: list[float | None] = [None] * len(OLAB)
+    lines = file_lines(observed)
+    if lines is not None:
+        observed = [
+            {k: v if k == "TRNO" else _filea_number(v) for k, v in item.items()}
+            for item in filea_table(lines)
+            if item["TRNO"] == trtnum
+        ]
     row = next((r for r in observed if _number(r.get("TRNO")) == trtnum), None)
     if row is None:
         return x, False
@@ -407,7 +422,7 @@ def reada_dates(xdat: float | None, yrsim: int) -> int:
     rdat = -99.0 if xdat is None else xdat
     isim = yrsim - _ftrunc(yrsim, 1000) * 1000
     yr = _ftrunc(yrsim, 1000)
-    idat = int(rdat)
+    idat = int(single(rdat))
     if 0 < idat < 1000:
         if idat > isim:
             idat = yr * 1000 + idat

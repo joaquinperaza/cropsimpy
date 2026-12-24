@@ -140,7 +140,7 @@ def evaluate(
         dnr0 = -99
 
     def text(index: int) -> str:
-        return a_fmt(x[index].strip(), 8)
+        return a_fmt(x[index].rstrip(), 8)
 
     simulated = [""] * (acount + 1)
     measured = [""] * (acount + 1)

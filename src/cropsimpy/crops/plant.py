@@ -1182,7 +1182,7 @@ def _fallow_evaluation(observed, trtnum: int, iplti: str, yrsim: int):
     olap[1] = "EDAP"
     measured[1] = i_fmt(timdif(yrplt, idat) if idat > 0 and iplti == "R" else -99, 8)
     for index in range(7, len(olap)):
-        measured[index] = a_fmt(x[index].strip(), 8)
+        measured[index] = a_fmt(x[index].rstrip(), 8)
     simulated = [""] + [i_fmt(-99, 8)] * 6
     simulated += [i_fmt(0, 8), f_fmt(-99.0, 8, 3), i_fmt(-99, 8)]  # HWAM, EYLDH, LINTP
     simulated += [i_fmt(0, 8)] * 5  # PWAM, CWAA, CWAM, BWAM, H#AM

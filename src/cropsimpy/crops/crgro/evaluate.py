@@ -14,6 +14,7 @@ from typing import Any
 from cropsimpy.core.dates import expand_year, timdif, to_yrdoy
 from cropsimpy.core.fortran import anint, nint, single
 from cropsimpy.core.messages import info
+from cropsimpy.io.observed import file_lines, filea_table, real_of
 
 from .state import State
 
@@ -59,72 +60,12 @@ _DESCRIPTIONS = {
 }
 
 
-def _parse_headers(line: str) -> list[tuple[str, int, int]]:
-    """Return the headers of a line with their first and last columns (``PARSE_HEADERS``).
-
-    Columns count from 1. A header starts two columns after the end of the one before it,
-    whatever the blanks between them; the first one starts at the ``@``.
-    """
-    length = len(line.rstrip())
-    if length <= 1:
-        return []
-    headers = []
-    start = 1
-    spaces = True
-    for i in range(2, length + 1):
-        char = line[i - 1]
-        if char == "!":
-            length = i - 1
-            break
-        if char == " ":
-            if spaces:
-                continue
-            headers.append((line[start - 1 : i - 1], start, i - 1))
-            start = i + 1
-            spaces = True
-        else:
-            spaces = False
-    headers.append((line[start - 1 : length], start, length))
-    headers[0] = (line[1 : headers[0][2]], headers[0][1], headers[0][2])
-    return [(text.strip().rstrip(". ").upper(), first, last) for text, first, last in headers]
-
-
 def read_filea(path: str | PathLike[str]) -> list[dict[str, Any]]:
     """Read the first FileA table as text, preserving decimals and yearless dates.
 
-    As ``READA_Y4K``: the values are taken in the columns of the headers of the first header
-    line, from the column after the end of the header before to the column after the end of
-    their own. A record may hold more values than the line has headers (UFMA8301.PNA): they
-    are not read.
+    As ``READA_Y4K`` cuts the lines (`cropsimpy.io.observed.filea_table`).
     """
-    rows = []
-    headers: list[tuple[str, int, int]] = []
-    for line in Path(path).read_text(encoding="latin-1").splitlines():
-        if line.startswith("@"):
-            if not headers:
-                headers = _parse_headers(line)
-        elif headers and line.strip() and line[0] not in "!*$":
-            row: dict[str, Any] = {}
-            count = len(headers)
-            for j, (name, first, last) in enumerate(headers, 1):
-                if j == 1:
-                    c1, c2 = first, headers[1][1] if count > 1 else last + 1
-                elif j == count:
-                    c1, c2 = headers[j - 2][2], last + 1
-                else:
-                    c1, c2 = headers[j - 2][2], headers[j][1]
-                # The column before was TRNO: its value takes one more column.
-                skip = 2 if j > 1 and headers[j - 2][0] == "TRNO" else 1
-                row[name] = line[c1 + skip - 1 : c2 - 1][:12].rstrip()
-                if name == "TRNO":
-                    # '(2X,I4)' from the first column of the header
-                    try:
-                        row[name] = int(line[first + 1 : first + 5])
-                    except ValueError:
-                        row[name] = None
-            if row.get("TRNO") is not None:
-                rows.append(row)
-    return rows
+    return filea_table(Path(path).read_text(encoding="latin-1").splitlines())
 
 
 def _field(value: object) -> str:
@@ -141,7 +82,7 @@ def _field(value: object) -> str:
 
 def _date(text: str, yrsim: int) -> int:
     """READA_Dates assigns a DOY on or before the simulation start to the next year."""
-    idat = int(single(float(text.strip() or "0")))
+    idat = int(single(real_of(text)))
     if 0 < idat < 1000:
         year, doy = divmod(yrsim, 1000)
         return (year + int(idat <= doy)) * 1000 + idat
@@ -225,6 +166,9 @@ def evaluate(
     Use `read_filea` for the original text of the measurement fields. Numeric rows
     and rows containing datetime.date objects are accepted too.
     """
+    lines = file_lines(observed)
+    if lines is not None:
+        observed = filea_table(lines)
     row = next((r for r in observed if r.get("TRNO") == trtnum), None)
     if row is None:
         if observed and note:

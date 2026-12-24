@@ -18,7 +18,7 @@ from cropsimpy.core.dates import expand_year, timdif, to_yrdoy
 from cropsimpy.core.fortran import a_fmt, f_fmt, i_fmt, nint, single
 from cropsimpy.crops.mzcer.state import State
 from cropsimpy.crops.opstress import PlantStres
-from cropsimpy.io.observed import reada
+from cropsimpy.io.observed import reada, real_of
 
 # The headings of the FileA that CERES-Maize reads (OLAB), from index 1
 OLAB = (
@@ -125,7 +125,7 @@ class Evaluation:
 def reada_dates(xdat: str, yrsim: int) -> int:
     """Return a date of the FileA as YRDOY, a day of the year taken from the start (``READA_Dates``)."""
     try:
-        idat = int(float(xdat.strip() or "0"))
+        idat = int(single(real_of(xdat)))
     except ValueError:
         raise ValueError(f"FileA: {xdat!r} is not a date") from None
     yr, isim = divmod(yrsim, 1000)
@@ -184,7 +184,7 @@ def evaluate(
         dnr0 = -99
 
     def text(index: int) -> str:
-        return a_fmt(x[index].strip(), 8)
+        return a_fmt(x[index].rstrip(), 8)
 
     simulated = [""] * (acount + 1)
     measured = [""] * (acount + 1)

@@ -1,8 +1,12 @@
 """End-of-season tables written by CROPSIM's CRP_Output.for."""
 
+from datetime import date
+
+from cropsimpy.core.dates import to_yrdoy
 from cropsimpy.core.fortran import f_fmt, i_fmt, nint
 from cropsimpy.core.fortran import single as f
 from cropsimpy.core.messages import warning
+from cropsimpy.io.observed import areadr, real_of
 
 
 def stages(s):
@@ -16,11 +20,12 @@ def as_written(row, codes):
     """A copy of a line with the values that CRP_Output writes as text.
 
     It makes the text of ``AMAX1(-99.0, value)`` (CRP_Output:1380-1391): a value below -99,
-    which only a crop with negative weights has, is written as missing.
+    which only a crop with negative weights has, is written as missing, and so is one above
+    99999, as a FileA read in the wrong columns gives (``Csopline``).
     """
     row = dict(row)
     for code in codes:
-        row[code] = max(-99.0, row[code])
+        row[code] = max(-99.0, row[code]) if row[code] <= 99999.0 else -99.0
     return row
 
 
@@ -165,26 +170,50 @@ def phases(s):
     ]
 
 
+def _tvrfromc(text):
+    """The number of a value of the FileA: Tvrfromc reads ten characters, and -99 if it cannot."""
+    try:
+        return real_of(text.rstrip("Rr")[:10])
+    except ValueError:
+        return -99.0
+
+
+def _filea_row(s, observed):
+    """The measurements of the treatment, by the headings of the FileA (AREADR and AREADI)."""
+    levels = {"RN": s.rn, "SN": s.sn, "ON": s.on, "CN": s.cn}
+    texts = areadr(observed, s.tn, levels)
+    if texts is not None:
+        return {code: _tvrfromc(text) for code, text in texts.items()}
+    row = next(
+        (
+            item
+            for item in observed
+            if item.get("TRNO") == s.tn
+            and all(item.get(code, level) == level for code, level in levels.items())
+        ),
+        {},
+    )
+    if row:
+        # A value longer than the last heading, of a row that does not know its file: AMAKE5
+        # keeps the first digits of a date that begins more than two columns to its left.
+        code, value = next(reversed(row.items()))
+        if code.endswith("DAT") and value is not None:
+            if isinstance(value, date):
+                value = getattr(value, "text", to_yrdoy(value))
+            text = str(int(value))
+            if len(text) > len(code) + 2:
+                row = {**row, code: int(text[: -len(code) - 2])}
+    return row
+
+
 def _measured_date(s, row, code):
     """AREADI of the date of a key growth stage, CRP_Output:773-801."""
-    from datetime import date
-
-    from cropsimpy.core.dates import to_yrdoy
-
     code = {"TSAT": "TSDAT", "DRAT": "DRDAT"}.get(code, code)
     value = row.get(code)
     if isinstance(value, date):
         value = int(getattr(value, "text", to_yrdoy(value)))
     if value is None or value <= 0:
         value = s.edatmx if code == "EDAT" else -99
-    elif code == next(reversed(tuple(row))):
-        # AREADI -> AMAKE5 -> STANDC treats the final field as text. Its start
-        # shifts left at most twice. For a right-aligned seven-digit date
-        # below a four-character heading this leaves one digit as a separate
-        # numeric field. It is that first token which AMAKE5 selects.
-        text = str(int(value))
-        if len(text) > len(code) + 2:
-            value = int(text[: -len(code) - 2])
     if 0 < value < 1000 and (row.get("YEAR") or 0) > 0:
         value += int(row["YEAR"]) * 1000
     return int(value)
@@ -213,10 +242,6 @@ def _file_name(s, letter):
 
 def _filet_date(item):
     """The date of a line of the FileT as CRP_Output:925-940 makes it, or None."""
-    from datetime import date
-
-    from cropsimpy.core.dates import to_yrdoy
-
     raw = item.get("DATE")
     if isinstance(raw, date):
         raw = int(getattr(raw, "text", to_yrdoy(raw) % 100000))
@@ -292,18 +317,7 @@ def measurements(
             f"Could not find A-file: {_file_name(s, 'A')}",
             "Experiment file:       DSSAT48.INH",
         )
-    row = next(
-        (
-            item
-            for item in observed
-            if item.get("TRNO") == s.tn
-            and all(
-                item.get(key, x) == x
-                for key, x in (("RN", s.rn), ("SN", s.sn), ("ON", s.on), ("CN", s.cn))
-            )
-        ),
-        {},
-    )
+    row = _filea_row(s, observed)
 
     def read(*codes):
         value = -99.0
@@ -413,8 +427,9 @@ def measurements(
         warn("ProductNo/area/ShootNo used for H#GMM ")
     if m["T#AM"] <= 0 and m["H#AM"] > 0 and m["H#UM"] > 0:
         m["T#AM"] = f(m["H#AM"] / m["H#UM"])
-    if m["CNAM"] <= 0 and m["VNAM"] > 0 and read("GNAM") > 0:
-        m["CNAM"] = f(m["VNAM"] + read("GNAM"))
+    gnam = read("GNAM") if read("HNAM") <= 0 else -99.0  # Read only without HNAM (CRP_Output:750)
+    if m["CNAM"] <= 0 and m["VNAM"] > 0 and gnam > 0:
+        m["CNAM"] = f(m["VNAM"] + gnam)
     if m["VNAM"] <= 0 and m["HNAM"] >= 0 and m["CNAM"] > 0:
         m["VNAM"] = f(m["CNAM"] - m["HNAM"])
     if m["HNAM"] > 0 and m["CNAM"] > 0:
