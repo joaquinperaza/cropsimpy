@@ -953,6 +953,7 @@ class Land:
                 mesev,
                 meevp,
                 fldd=_or_missing(field_.fldd) if field_ else 0.0,
+                flds=_or_missing(field_.flds) if field_ else -99.0,
                 icwd=_or_missing(initial.icwd) if initial else -99.0,
             )
             if mesom == "P":

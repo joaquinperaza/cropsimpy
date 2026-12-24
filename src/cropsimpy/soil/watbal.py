@@ -58,11 +58,13 @@ class Watbal:
         meevp: str = "R",
         fldd: float = 0.0,
         icwd: float = -99.0,
+        flds: float = -99.0,
     ) -> None:
         """Set up the module (the ``RUNINIT`` phase).
 
         ``sw`` is the initial water content of the layers, ``fldd`` the depth of the tile drains
-        of the field (cm) and ``icwd`` the initial depth of the water table (cm).
+        of the field (cm), ``flds`` their spacing (m) and ``icwd`` the initial depth of the water
+        table (cm).
 
         The water table stays at its initial depth unless the management changes it: the
         driver hands the managed depth of the day to the module through `mgmtwtd`.
@@ -87,9 +89,7 @@ class Watbal:
         # that is not between 0 and 999 means that no water table is managed.
         self.mgmtwtd = self.icwd
         self.watertable = WaterTable(soilprop)
-        self.tiledrain = TileDrain(
-            as_written(fldd, 0) if iswwat == "Y" else 0.0, soilprop.nlayr, soilprop.dlayr
-        )
+        self.tiledrain = TileDrain(as_written(fldd, 0), soilprop.nlayr, soilprop.dlayr, flds)
         self.sw: list[float] = list(sw)  # Water content of the layers, cm3/cm3
         self.sw_init: list[float] = list(sw)
         # ... as IPWBAL reads it: not limited to saturation
