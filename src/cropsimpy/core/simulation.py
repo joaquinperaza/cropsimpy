@@ -1142,6 +1142,8 @@ class Land:
         # The CSCER module survives intervening runs of other crop models.
         self._cscer_state = previous._cscer_state if previous is not None else None
         # The measurements of the experiment of that state, by the names of `_MEASURED`
+        # ... and those of the experiment of this run
+        self._own_measured: dict[str, Any] | None = None
         self._cscer_measured: dict[str, Any] | None = (
             previous._cscer_measured if previous is not None else None
         )
@@ -1658,12 +1660,17 @@ class Land:
             self._last_ceres[self.model] = self.plant.ceres
         cscer = self.plant.cscer
         if cscer is not None and self.model == "CSCER":
+            if self._own_measured is None:
+                self._own_measured = {name: getattr(self, name) for name in _MEASURED}
             if self._cscer_state is not None:
+                measured = self._own_measured
                 if self._cscer_state.cflinit == "Y" and self._cscer_measured is not None:
                     # The whole state of the crop before, its experiment and its treatment too:
-                    # CER_Output reads the FileA and the FileT that they name.
-                    for name, value in self._cscer_measured.items():
-                        setattr(self, name, value)
+                    # CER_Output reads the FileA and the FileT that they name. A season after
+                    # one that was sown has those of its own experiment again.
+                    measured = self._cscer_measured
+                for name, value in measured.items():
+                    setattr(self, name, value)
                 cscer.state = cscer_carry_over(self._cscer_state, cscer.state, season)
             self._cscer_state = cscer.state
             self._cscer_measured = {name: getattr(self, name) for name in _MEASURED}
