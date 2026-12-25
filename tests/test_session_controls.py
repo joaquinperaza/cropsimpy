@@ -22,6 +22,7 @@ See "Sessions with several simulation controls" in ``tests/data/README.md``.
 
 import re
 import tempfile
+from dataclasses import replace
 from functools import cache
 from itertools import islice
 from pathlib import Path
@@ -89,6 +90,8 @@ SESSIONS = {
     "maize_without_drains_after_one_with_them": ("BATCH.v48", "", "", "N"),
     "barleys_after_a_wheat_never_sown": ("BATCH.v48", "", "", "N"),
     "barley_after_cropsim_without_harvest": ("BATCH.v48", "", "", "N"),
+    # A fallow keeps the leaf angle, the fresh weights and the planting date of the crops before it
+    "fallows_after_a_tomato_a_wheat_and_a_sorghum": ("BATCH.v48", "", "", "B"),
     # A tilled soil that the irrigation of the run before goes on settling
     "rainfed_cotton_after_an_irrigated_one": ("KDTI0401.COX", "KDTI0401", "CRGRO048", "A"),
     "sunflower_evaluation_that_ends_blank": ("KHEV0501.SUX", "KHEV0501", "CRGRO048", "A"),
@@ -452,7 +455,8 @@ def test_the_comma_separated_files_are_those_of_dssat(case):
         }
         runs = done.runs
         if name == "evaluate.csv":  # Its headings are those of the last run that writes there
-            runs = [run for run in runs if run.run in kept]
+            silent = {"evaluate": {}, "evaluate_opsum": {}}
+            runs = [run if run.run in kept else replace(run, **silent) for run in runs]
         heading, *mine = write_csv(runs, name).splitlines()
         mine = [line for line in mine if int(re.match(r"\s*(\d+)", line)[1]) in kept]
         assert [heading, *mine] == done.texts[file].splitlines(), name
@@ -491,3 +495,53 @@ def test_a_rotation_stops_where_dssat_does(stop, tmp_path):
     (tmp_path / "UYPR6901.SQX").write_text(text, encoding="latin-1", newline="\n")
     with pytest.raises(ValueError, match=message):
         rotation(tmp_path, "UYPR6901.SQX")
+
+
+def test_a_tomato_after_a_cotton_without_outputs_stops_where_dssat_does():
+    """FRESHWT asks for the number of FreshWt.OUT with the VBOSE of the crop of CROPGRO before.
+
+    With VBOSE N or 0 in that crop it has none, and HEADER writes in the unit 0: DSSAT-CSM stops
+    at the initialization of the tomato, out of the bounds of ``NOHEADER`` (OPHEAD.for). It does
+    not after a tomato without outputs that comes first, because it had asked for it by then.
+    """
+    cotton = CASES / "rainfed_cotton_after_an_irrigated_one", 1, "KDTI0401.COX", "KDTI0401"
+    tomato = CASES / "fallows_after_a_tomato_a_wheat_and_a_sorghum", 4, "KELV2506.TMX", "KELV2506"
+
+    def run(process, case, verbosity):
+        arguments = inputs(*case, "CRGRO048")
+        for controls in arguments["experiment"].simulation_controls:
+            controls.outputs.vbose = verbosity
+        return process.run(**arguments)
+
+    process = Session("B", outputs=["FreshWt.OUT"])
+    run(process, cotton, "N")
+    with pytest.raises(IndexError, match="FreshWt.OUT"):
+        run(process, tomato, "Y")
+    process = Session("B", outputs=["FreshWt.OUT"])
+    run(process, tomato, "N")
+    (second,) = run(process, tomato, "Y")
+    assert second.fresh_weight
+
+
+def test_a_seasonal_fallow_without_evaluation_keeps_the_headings_of_the_sorghum():
+    """OPHARV of CROPGRO, which a fallow calls too, sends OPSUM its evaluation in some runs only.
+
+    It does with OVVEW = Y or E, or outside the modes N, Q, F and Y. The wheat with SUMRY = N
+    writes the line of the crop model that OPSUM knows, the one of the fallow, with as many
+    missing values as headings were sent last: the 23 of the sorghum, and not the 27 of CROPGRO.
+    """
+    folder = CASES / "fallows_after_a_tomato_a_wheat_and_a_sorghum"
+    process = Session("N", outputs=["Evaluate.OUT", "Summary.OUT"])
+    for filex, treatment, model in (
+        ("KELV2506.TMX", 4, "CRGRO048"),
+        ("HELV5201.SGX", 3, "SGCER048"),
+        ("HELV5201.SGX", 5, "SGCER048"),
+        ("HBLV2408.WHX", 4, "CSCRP048"),
+    ):
+        arguments = inputs(folder, treatment, filex, filex[:8], model)
+        arguments.pop("model", None)  # That of SMODEL, or of the crop: CROPGRO in the fallow
+        if model == "CSCRP048":
+            for controls in arguments["experiment"].simulation_controls:
+                controls.outputs.ovvew = "Y"
+        (result,) = process.run(**arguments)
+    assert result.evaluate_opsum["TEXT"] == "   4 HBLV2408WH     4  1 WH" + "     -99" * 46

@@ -411,6 +411,9 @@ def field_weather(folder: Path, experiment: Experiment, level) -> Weather:
     general = experiment.simulation_control(level.sm).general
     # (with those of the harvest of a crop that waits for its date, if there are any)
     years = [general.sdate.year + n for n in range(general.nyers + 7)]
+    if level.mp in (None, 0) and general.start in ("P", "E"):
+        # A fallow starts on the planting date of the crop before, which may be of any year
+        years = range(general.sdate.year - 40, general.sdate.year + 40)
     names = [f"{station[:4]}{year % 100:02d}01" for year in years]
     if len(station) == 8:  # The field may name the file itself
         names = [station, *(name for name in names if name != station)]

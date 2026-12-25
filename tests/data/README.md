@@ -3893,7 +3893,8 @@ key `ETPINP`) and cropsimpy (`ValueError`).
   to `C` for the models but CROPGRO's, which a fallow uses), and SPAM's initialization calls
   `ETPHOT`, whose `ETINP` reads the leaf angle from the section `!*PHOT` of the species file of
   the input module: the fallow has none, and the input module kept `WHCER048.SPE` of the wheat,
-  which lacks the section (`FIND` returns at the end of the file and the error is not checked).
+  which lacks the section (`FIND` returns at the end of the file and the error is not checked: the
+  line read last in the session is used, which here is of no species file with the section).
   The leaf angle is zero and `LFANGD(2) = 0.974*(1.0-1.109*EXP(-1.037*LFANGB))**1.408` raises a
   negative number to a real power. The CERES organic matter (`MESOM = G`) stops the same way; with
   `PHOTO = C` in the fallow, or a build without the trap, the three runs complete with the same
@@ -5094,6 +5095,7 @@ another run left before those of other models.
 | `maize_without_drains_after_one_with_them` | IXIM and CERES-Maize, N, 2 | a field with tile drains, and then another without them |
 | `barleys_after_a_wheat_never_sown` | CSCER, N, 8 of 2 and 3 seasons | two treatments of barley after a wheat whose second season was never sown: the measurements that each season compares |
 | `barley_after_cropsim_without_harvest` | CROPSIM and CSCER, N, 3 | `OVERVIEW.OUT` left open by a wheat that is not harvested, and a barley of CSCER; a wheat with a weight of the by-product (`BWAH`) below -1 |
+| `fallows_after_a_tomato_a_wheat_and_a_sorghum` | CROPGRO, CROPSIM and CERES-Sorghum, B, 6 | fallows with `PHOTO` L after crops whose species files have no leaf angle, with CENTURY after a wheat, and with `START` P: what a fallow keeps of the crops before it |
 | `rainfed_cotton_after_an_irrigated_one` | CROPGRO, A, 2 | the irrigation, in a tilled soil |
 | `sunflower_evaluation_that_ends_blank` | CROPGRO, A, 2 | lines of `evaluate.csv` whose last measurements are blank |
 | `rice_without_nitrogen_after_a_flooded_one` | CERES-Rice, A, 2 | the nitrogen balance, after a flooded rice that stores methane |
@@ -5120,6 +5122,30 @@ another run left before those of other models.
 
 ### What the runs show of DSSAT-CSM
 
+- A fallow is a run of CROPGRO, and it finds what the crops before it left:
+  - `ETINP` takes the leaf angle from the species file of the crop before or, if that file has no
+    section `!*PHOT`, from the last line that it read in the session: a fallow with `PHOTO` L stops
+    DSSAT only when no crop of CROPGRO came before (as in `QUKY1101.SQX`, see above). At its end it
+    adds a line to `etphot.csv`, with the values of the last crop with leaf photosynthesis, and
+    writes none in `ETPhot.OUT`.
+  - The input module does not read a planting date for it (`IPPLNT_Inp`) and keeps that of the run
+    before, of any experiment: a fallow with `START` P starts on that date, and any fallow whose
+    start is that date starts a day before (`YRSIM = YRSIM - 1`).
+  - After a crop with fresh weights (tomato, bell pepper, green bean, strawberry) it writes the
+    headings of `FreshWt.OUT` without a line. `FRESHWT` asks for the number of that file only if
+    `VBOSE` was not N or 0 in the crop of CROPGRO before: a tomato with outputs after a cotton
+    without them stops DSSAT (`HEADER`, `noheader(0)`).
+  - `OPHARV` reads the measurements of the experiment of the fallow, and warns that it has none.
+  - `OPHARV` sends `OPSUM` the evaluation of the fallow with `OVVEW` Y or E, or outside the modes
+    N, Q, F and Y. Without it, the line of `Evaluate.OUT` that `OPSUM` adds in a later run without
+    `SUMRY` has as many missing values as the crop model before the fallow sent.
+- CROPGRO sets the residues of the harvest (`HARVRES`) to zero when a run starts, unless it is of a
+  rotation or a forecast. The other models do not, and the balance of organic nitrogen of CENTURY
+  subtracts those of the crop before from the litter of the surface: `SN0Di` of `SoilNBalSum.OUT`
+  may be negative.
+- The file of a season is that of the year of `SDATE`, also when the season starts in another year.
+  `IPWTH` then takes its last record to initialize the season, even if it is the day 366 of a year
+  of 365 (`UAFD0901.WTH` and `TXCH2101.WTH`).
 - `N2Oemit` keeps the N2O of the layers of the soil from run to run, and sets only those of the
   soil of the run. `N2O.OUT` prints four layers at least: the fourth of a soil of three layers has,
   every day, the last value of a run before on a deeper soil.
