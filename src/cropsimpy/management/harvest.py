@@ -26,13 +26,67 @@ from collections.abc import Sequence
 
 from cropsimpy.core import overview
 from cropsimpy.core.control import Control
-from cropsimpy.core.dates import add_years, timdif, to_yrdoy, weather_century
+from cropsimpy.core.dates import add_years, timdif, to_yrdoy, weather_century, y4k_doy
 from cropsimpy.core.fortran import as_written, single
 from cropsimpy.core.messages import warning
-from cropsimpy.management.experiment import AutomaticHarvest, AutomaticPlanting, Harvest
+from cropsimpy.management.experiment import (
+    AutomaticHarvest,
+    AutomaticPlanting,
+    Harvest,
+    HarvestEvent,
+)
 
 # Harvest options that end the season on the reported date.
 _REPORTED = ("R", "W", "X", "Y", "Z")
+
+
+def input_harvests(
+    level: Harvest | None, ihari: str, yrsim: int, first_weather_date: int = -99
+) -> list[tuple[int, HarvestEvent]]:
+    """Return the harvests of a level that ``IPHAR`` keeps, each with its date.
+
+    A reported date is a ``YRDOY``. With any other option it is the number of the file: the
+    days after planting with ``HARVS`` = D, five digits that no one gives a century with M.
+    ``IPHAR`` leaves out the reported dates before the start of the simulation, and stops
+    DSSAT-CSM at a missing date (-99) whatever the option is: only a blank one is zero.
+    """
+    harvests = []
+    for event in level.events if level is not None else []:
+        date = event.hday if event.hdate is None else to_yrdoy(event.hdate)
+        if date is None or date < 0 or (ihari in _REPORTED and date % 1000 > 366):
+            raise ValueError("a harvest has no valid date")
+        if ihari in _REPORTED:
+            if event.hdate is None:
+                date = y4k_doy(date, first_weather_date)
+            else:
+                date = weather_century(date, first_weather_date)
+            if date < yrsim:
+                continue
+        else:
+            # Also a number of days that the reader of the file took for a date (00200)
+            date %= 100000
+        harvests.append((date, event))
+    return harvests
+
+
+def harvest_percentages(event: HarvestEvent) -> tuple[float, float]:
+    """Return the percentages of the product and of the by-product that a harvest takes.
+
+    ``IPHAR``: all the product and no by-product by default. The input module writes them for
+    the crop model and for ``IPAHAR`` without decimals.
+    """
+    hpc = -99.0 if event.hpc is None else event.hpc
+    hbpc = -99.0 if event.hbpc is None else event.hbpc
+    return as_written(100.0 if hpc < -1.0e-4 else hpc, 0), as_written(max(hbpc, 0.0), 0)
+
+
+def _stage(hstg: str | None) -> int:
+    """Return the number of a growth stage: ``IPAHAR`` reads the last two of five characters."""
+    digits = ("-99" if hstg is None else hstg).rjust(5)[3:5].replace(" ", "")
+    try:
+        return int(digits or 0)
+    except ValueError:
+        raise ValueError(f"the growth stage of a harvest (HSTG) has no number: {hstg!r}") from None
 
 
 class AutHar:
@@ -79,51 +133,16 @@ class AutHar:
 
         if level is None and ihari not in ("M", "A"):
             raise ValueError(f"harvest option HARVS = {ihari} needs a harvest level")
-        # Input module (IPHAR): the harvests before the start of the simulation are dropped,
-        # the product harvested defaults to 100% and the by-product to none.
-        for event in level.events if level is not None else []:
-            if ihari == "D":
-                # The reported value is a number of days after planting. IPHAR reads the
-                # cell as a number whatever it looks like: one that the reader of the file
-                # took for a date (00200) is the number of its five digits.
-                if event.hday is not None:
-                    date = event.hday
-                elif event.hdate is not None:
-                    date = to_yrdoy(event.hdate) % 100000
-                else:
-                    raise ValueError(
-                        "harvest on days after planting (HARVS = D) needs a number of days"
-                    )
-            elif event.hdate is None:
-                if ihari in _REPORTED:
-                    raise ValueError("a harvest has no date")
-                date = -99 if event.hday is None else event.hday
-            else:
-                date = to_yrdoy(event.hdate)
-            if ihari in _REPORTED:
-                date = weather_century(date, first_weather_date)
-            if ihari in _REPORTED and date < yrsim:
-                continue
-            percent = -99.0 if event.hpc is None else event.hpc
-            if percent < -1.0e-4:
-                percent = 100.0
-            by_product = -99.0 if event.hbpc is None else event.hbpc
-            if by_product < 1.0e-4:
-                by_product = 0.0
+        for date, event in input_harvests(level, ihari, yrsim, first_weather_date):
             self.hdate.append(date)
-            # IPAHAR reads the last two characters of the stage code as a number.
-            code = (event.hstg or "").strip()
-            try:
-                self.hstg.append(int(code[3:5]))
-            except ValueError:
-                self.hstg.append(-99)
-            # The percentages reach the module without decimals.
-            hpc.append(as_written(percent, 0))
-            hbpc.append(as_written(by_product, 0))
+            self.hstg.append(_stage(event.hstg))
+            product, by_product = harvest_percentages(event)
+            hpc.append(product)
+            hbpc.append(by_product)
         if ihari in _REPORTED and not self.hdate:
             raise ValueError(f"harvest on the reported date (HARVS = {ihari}) needs a harvest date")
-        if ihari == "G" and not (level.events[0].hstg or "").strip():
-            raise ValueError("harvest at a growth stage (HARVS = G) needs the stage (HSTG)")
+        if ihari == "D" and self.hdate and self.hdate[0] == 0:
+            raise ValueError("harvest some days after planting (HARVS = D) needs the days")
 
         # Input module (IPSIM): the automatic harvest, with its defaults. The earliest day
         # is a number of days after maturity and the latest a date, which is only read when

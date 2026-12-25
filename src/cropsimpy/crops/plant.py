@@ -62,11 +62,12 @@ from cropsimpy.management.experiment import (
     AutomaticHarvest,
     AutomaticPlanting,
     Fertilizer,
-    Harvest,
+    HarvestEvent,
     InitialConditions,
     Planting,
     SimulationManagement,
 )
+from cropsimpy.management.harvest import harvest_percentages
 from cropsimpy.soil.floodn import FloodN
 from cropsimpy.soil.soildyn import SoilProp
 from cropsimpy.weather.weathr import WeatherVars
@@ -170,7 +171,7 @@ class PlantSetup:
     species: Species | None
     planting: Planting | None  # A fallow needs no planting level
     management: SimulationManagement
-    harvest: Harvest | None
+    harvests: list[tuple[int, HarvestEvent]]  # Those that IPHAR keeps, with their dates
     fertilizer: Fertilizer | None
     soilprop: SoilProp
     yrsim: int  # First day of the simulation
@@ -417,7 +418,6 @@ class Plant:
         if planting.pldp is None or not 0.0 < single(planting.pldp) <= 100.0:
             raise ValueError("the planting depth must be positive and at most 100 cm")
         if self.model in ("CSCER", "CSCRP"):
-            harvest = setup.harvest
             fertilizer = setup.fertilizer
             automatic = setup.automatic_planting
             window = setup.automatic_harvest
@@ -451,19 +451,13 @@ class Plant:
                     return to_yrdoy(day)
                 return yrdoy(day)
 
-            # CER_Init reads the date and the percentages of the first harvest of the level.
+            # CER_Init reads the date and the percentages of the first harvest of the level, as
+            # the input module writes them.
+            hdate = -99
             hpc = hbpc = -99.0
-            if harvest and harvest.events:
-                first = harvest.events[0]
-                if first.hdate is not None:
-                    hdate = yrdoy(first.hdate)
-                else:
-                    hdate = -99 if first.hday is None else first.hday
-                    hdate = y4k_doy(hdate, setup.first_weather_date)
-                hpc = _or_missing(first.hpc)
-                hbpc = _or_missing(first.hbpc)
-            else:
-                hdate = -99
+            if setup.harvests:
+                hdate = y4k_doy(setup.harvests[0][0], setup.first_weather_date)
+                hpc, hbpc = harvest_percentages(setup.harvests[0][1])
             factory = cscer.Cscer
             extra = {}
             if self.model == "CSCRP":

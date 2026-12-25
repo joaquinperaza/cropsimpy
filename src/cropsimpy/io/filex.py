@@ -420,6 +420,9 @@ def _fill(record: Any, cells: dict[str, str]) -> Any:
     for name, text in cells.items():
         if name in _DAYS and text.isdigit() and (len(text) < 4 or int(text) == 0):
             name = _DAYS[name]
+        elif name == "hdate" and (not text or text.isdigit() and not 0 < int(text) % 1000 < 367):
+            # IPHAR reads any number, zero from a blank, and most harvest options do not use it
+            name, text = _DAYS[name], text or "0"
         kind = kinds.get(name)
         if dataclasses.is_dataclass(kind):
             if getattr(record, name) is None:
@@ -864,7 +867,7 @@ def _cell(record: Any, column: _Column, kind: Any) -> str | None:
     if value is None and name in _DAYS:
         days = getattr(record, _DAYS[name])
         if days is not None:
-            if days >= 1000:
+            if days >= 1000 and (name != "hdate" or 0 < days % 1000 < 367):
                 raise ValueError(f"{_DAYS[name].upper()} = {days}: days must have three digits")
             return _integer(days, name, width)
     if value is None:

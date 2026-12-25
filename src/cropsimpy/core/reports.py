@@ -45,6 +45,7 @@ from cropsimpy.core.outputs import (
 from cropsimpy.core.overview import CROPD, HeaderInputs, environment_text, input_soil
 from cropsimpy.crops.opview import OpView
 from cropsimpy.io.sol import description_field
+from cropsimpy.management.harvest import input_harvests
 
 # The text that stands for the part of OVERVIEW.OUT that CSCER writes, until the model gives it
 CSCER_PLACEHOLDER = "*** The part of OVERVIEW.OUT that CSCER writes is not produced yet ***"
@@ -175,10 +176,10 @@ class Reports:
         # The field, the soil and its initial conditions, which a run of a sequence after the
         # first does not read again (INPUT_SUB)
         field_, initial, analysis = land.soil_inputs
-        harvest = experiment.harvest(trt.mh)
-        hdate = -99
-        if harvest is not None and harvest.events and harvest.events[0].hdate is not None:
-            hdate = weather_century(to_yrdoy(harvest.events[0].hdate), land.first_weather_date)
+        harvests = input_harvests(
+            experiment.harvest(trt.mh), land.authar.ihari, land.yrsim_input, land.first_weather_date
+        )
+        hdate = harvests[0][0] if harvests else -99
         iswnit = land.iswnit
         iswwat = land.iswwat
         # ISWITCH, which in the runs of a sequence keeps most switches of the first one, as

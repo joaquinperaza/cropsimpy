@@ -63,7 +63,7 @@ from cropsimpy.management.chemical import Chemical
 from cropsimpy.management.experiment import Experiment, Treatment
 from cropsimpy.management.fertilizer import FertData, FertPlace
 from cropsimpy.management.flood import FloodWat, PaddyMgmt
-from cropsimpy.management.harvest import AutHar
+from cropsimpy.management.harvest import AutHar, input_harvests
 from cropsimpy.management.irrigation import ACTIVE as IRRIGATION_ACTIVE
 from cropsimpy.management.irrigation import Irrig
 from cropsimpy.management.opmgmt import OpMgmt
@@ -1216,9 +1216,8 @@ class Land:
         if control.run != 1 and control.rnmode == "Q" and crop_code == "FA" and ihari != "D":
             # MGMTOPS: a fallow of a sequence takes the years that its operations move by from
             # its harvest date, the first one on or after the start of the run (IPAHAR).
-            hdate = -99
-            if harvest is not None and harvest.events and harvest.events[0].hdate is not None:
-                hdate = weather_century(to_yrdoy(harvest.events[0].hdate), first)
+            harvests = input_harvests(harvest, ihari, yrsim, first)
+            hdate = harvests[0][0] if harvests else -99
             yrs = int(control.yrsim / 1000)
             yro = int(hdate / 1000)
             idate = hdate - yro * 1000
@@ -1256,6 +1255,7 @@ class Land:
             raise ValueError("the planting date is before the start of the simulation")
         # The management module ends the season from the maturity date that the crop reports,
         # or on a date of its own (AUTHAR). CSCER also ends it itself, when it harvests.
+        self.harvests = input_harvests(harvest, ihari, yrsim, first)
         self.authar = AutHar(
             harvest, controls.harvest, ihari, yrsim, controls.planting, first_weather_date=first,
         )  # fmt: skip
@@ -1428,7 +1428,7 @@ class Land:
                 species=species,
                 planting=planting,
                 management=management,
-                harvest=experiment.harvest(trt.mh),
+                harvests=self.harvests,
                 fertilizer=experiment.fertilizer(trt.mf),
                 soilprop=self.soilprop,
                 yrsim=self.yrsim,
