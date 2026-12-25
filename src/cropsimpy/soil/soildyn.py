@@ -695,9 +695,9 @@ def read_soil(
                     msg.append(
                         i_fmt(i, 5)
                         + i_fmt(nint(s.ds[i]), 6)
-                        + f_fmt(s.clay[i], 6, 1)
-                        + f_fmt(s.silt[i], 6, 1)
-                        + f_fmt(s.oc[i], 6, 2)
+                        + f_fmt(single(s.clay[i]), 6, 1)
+                        + f_fmt(single(s.silt[i]), 6, 1)
+                        + f_fmt(single(s.oc[i]), 6, 2)
                     )
             s.oc[layer] = (0.15 * (s.clay[layer] + s.silt[layer]) + 0.69) / 10.0
             texture = single(single(s.clay[layer]) + single(s.silt[layer]))
@@ -710,9 +710,9 @@ def read_soil(
             msg.append(
                 i_fmt(layer, 5)
                 + i_fmt(nint(s.ds[layer]), 6)
-                + f_fmt(s.clay[layer], 6, 1)
-                + f_fmt(s.silt[layer], 6, 1)
-                + f_fmt(s.oc[layer], 6, 2)
+                + f_fmt(single(s.clay[layer]), 6, 1)
+                + f_fmt(single(s.silt[layer]), 6, 1)
+                + f_fmt(single(s.oc[layer]), 6, 2)
                 + " (estimated)"
             )
             no_oc = True
@@ -720,9 +720,9 @@ def read_soil(
             msg.append(
                 i_fmt(layer, 5)
                 + i_fmt(nint(s.ds[layer]), 6)
-                + f_fmt(s.clay[layer], 6, 2)
-                + f_fmt(s.silt[layer], 6, 2)
-                + f_fmt(s.oc[layer], 6, 3)
+                + f_fmt(single(s.clay[layer]), 6, 2)
+                + f_fmt(single(s.silt[layer]), 6, 2)
+                + f_fmt(single(s.oc[layer]), 6, 3)
             )
     if no_oc:
         warning(ERRKEY, msg)
