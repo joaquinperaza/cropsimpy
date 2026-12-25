@@ -471,6 +471,7 @@ class Plant:
                     "albedo": soilprop.msalb,
                     "idetg": setup.idetg,
                     "frop": setup.frop,
+                    "hdates": [date for date, _ in setup.harvests],
                 }
             self.cscer = factory(
                 cscer.Inputs(

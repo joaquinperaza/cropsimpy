@@ -33,6 +33,7 @@ class Cscrp:
         albedo=0.0,
         idetg="Y",
         frop=1,
+        hdates=(),
     ):
         # CRP_SeasInit writes its warnings when PLANT starts the season, after those of the
         # weather: they are kept until then (`start_season`).
@@ -47,6 +48,7 @@ class Cscrp:
                 photo=photo,
                 albedo=albedo,
                 idetg=idetg,
+                hdates=hdates,
             )
         s.nlayr = len(soil.dlayr)
         s.fropadj = frop  # of the first CSCRP run of a session (`saved.carry_over`)

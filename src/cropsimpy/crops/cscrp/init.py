@@ -70,7 +70,14 @@ def planting_cell(value: float, decimals: int) -> float:
     return cell_value(text) if "*" in text else f(as_written(value, decimals))
 
 
-def init(inputs: Inputs, *, ppoe, plme, plph, sprl, photo, albedo, idetg="Y"):
+def harvest_date(yrdoy: int) -> int:
+    """The year that ``XREADIA`` gives to a harvest date of five digits (``CSYEARDOY``)."""
+    if not 0 < yrdoy <= 99365:
+        return yrdoy
+    return yrdoy + (2000000 if yrdoy // 1000 <= 10 else 1900000)
+
+
+def init(inputs: Inputs, *, ppoe, plme, plph, sprl, photo, albedo, idetg="Y", hdates=()):
     """Read the active crop's inputs in DSSAT48.INP order.
 
     ``idetg`` is the switch of the growth reports. CRP_Growth works out the evaporation that
@@ -151,11 +158,22 @@ def init(inputs: Inputs, *, ppoe, plme, plph, sprl, photo, albedo, idetg="Y"):
                 s.hfirst += years * 1000
             if s.hlast > 0:
                 s.hlast += (years + 1) * 1000
-    s.hpcf = f(inputs.hpc) if inputs.hpc >= 0.0 else 100.0
-    s.hbpcf = f(inputs.hbpc) if inputs.hbpc >= 0.0 else 0.0
-    s.hnumber = int(inputs.hdate > 0)
-    s.hop[1] = "F"
-    s.yeardoyharf = s.hyeardoy[1] = expand_year(inputs.hdate)
+    # The harvests that the input module wrote for the model. Only a harvest with the code F
+    # (HOP) is the final one, a code that the file does not have: CRP_SeasInit gives it to the
+    # harvest of a level that has one. With more of them the crop has neither a final date nor
+    # percentages, and is harvested at -99% of its yield.
+    s.hnumber = len(hdates)
+    for number, date in enumerate(hdates[:20], 1):
+        s.hyeardoy[number] = harvest_date(date)
+        s.hop[number] = "-" if number == 1 else "."
+    if s.hnumber <= 1:
+        s.hop[1] = "F"
+    for number in range(1, 21):
+        if s.hyeardoy[number] > 0:
+            s.hnumber = number
+    if s.hnumber <= 1:
+        s.hpcf = f(inputs.hpc) if s.hnumber else 100.0
+        s.hbpcf = f(inputs.hbpc) if s.hnumber else 0.0
     if s.hnumber == 0:
         s.ihari = "M"
     s.spnumhfac = f(0.1)
@@ -198,7 +216,7 @@ def dates_from_pdate(s) -> None:
     plyearread = int(s.pdate / 1000)  # YR_DOY
     s.plday = s.pdate - plyearread * 1000
     s.plyear = max(s.year, plyearread)
-    harvest = s.hyeardoy[1]
+    harvest = s.hyeardoy[1] if s.hnumber == 1 else -99
     hyear = int(harvest / 1000)
     hday = harvest - hyear * 1000
     if s.ihari == "D":
