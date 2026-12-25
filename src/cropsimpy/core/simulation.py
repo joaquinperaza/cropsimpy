@@ -934,11 +934,15 @@ class Land:
         # modules. Later seasons and forecast members reuse these inputs.
         self._inputs = (experiment, trt, controls, cultivar, ecotype, species)
         input_messages(self)
-        # MAKEFILEW checks a changed input file before the run has a date.
+        # MAKEFILEW checks a changed input file before the run has a date: that of the year of
+        # SDATE, whatever START is.
         field = experiment.field(trt.fl)
+        sdate = from_yrdoy(
+            weather_century(to_yrdoy(controls.general.sdate), self.first_weather_date)
+        )
         with switches_of(self.idetl_before):
             self.input_filew = makefilew(
-                weather, climate, self.iswitch["mewth"], from_yrdoy(self.yrsim_input),
+                weather, climate, self.iswitch["mewth"], sdate,
                 previous.input_filew if previous is not None else None,
                 field.wsta if field else None,
             )  # fmt: skip
