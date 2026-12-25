@@ -1708,6 +1708,7 @@ class Land:
                 pplant.carry_over(self._last_pplant)
             self._last_pplant = pplant
 
+    @land_precision
     def start_season(self) -> None:
         """Start a season after the first of a seasonal run (``MULTI`` > 1).
 
