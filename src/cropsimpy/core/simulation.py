@@ -1664,8 +1664,12 @@ class Land:
             # HARVRES as SOIL sees it when the season starts: the residues that the crop of
             # the run before left at harvest (PLANT sets it to zero after the soil has used it),
             # which CENTURY adds to the soil in a sequence, and whose N SoilNoBal_C reports in
-            # any run after the first.
-            self.soilorg.harvres = _harvres(previous.plant)
+            # any run after the first. CROPGRO, which simulates the fallows too, sets HARVRES
+            # to zero when a run starts (RUNINIT) outside a sequence: the soil sees none.
+            if self.model == "CRGRO" and self.control.rnmode not in ("Q", "F"):
+                self.soilorg.harvres = Residues()
+            else:
+                self.soilorg.harvres = _harvres(previous.plant)
             self.soilorg.prev_crop = previous.crop_code
         elif carry:
             # The residues that the crop of the run before left at harvest (HARVRES), which
