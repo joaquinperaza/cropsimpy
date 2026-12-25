@@ -3489,6 +3489,19 @@ before start of simulation date.", error key `FORCST` in `ERROR.OUT`): the test 
   and `S` read the observed weather from the `.WTH` and generate the rest. The input module also
   checks that the `.WTG` of the forecast year exists (`UFGA8401.WTG`), which no member reads.
 
+- **The files of the weather.** The forecast looks for the last day of the observed weather in the
+  first seven columns of its records, whatever its dates have: a file of five digits gives its
+  last date only if its next columns are blank, and otherwise a number of a year far away or none
+  (a pre-season forecast, or the end of the program). The number of digits of the dates of every
+  file is that of the file that the input module opened for the weather method of the experiment:
+  the climate file (`W`, `S`) has no dates, so that an observed file with dates of seven digits
+  has no record of any day and the program stops, and with `G` the observed weather is read with
+  the digits of the `.WTG`. If the observed file ends before the day that IPWTH looks for, the
+  reading of the next treatment goes on from there.
+- **The first member** alone writes the messages of the start of a run (`RUNINIT`), and its
+  coordinates in `Summary.OUT` are those of the observed weather; the others have those of the
+  file of their weather. The forecasts of `session_controls/` have these cases.
+
 ### Forecast regression checks
 
 The daily forecasts for July 2020 match the archived `SoilNi.OUT` nitrate
@@ -5043,8 +5056,9 @@ DSSAT-CSM v4.8.6.4; these are small ones that show, together, every difference t
 Each folder has the FileX, `SOIL.SOL`, the measurements and the weather files that `inputs/` does
 not have and, in `reports.zip`, **every** file that DSSAT-CSM left but `DSSAT48.*`: their names are
 part of the reference. The runs are `dscsm048 <MODEL> A <FileX>`, and
-`dscsm048 <MODEL> N <batch file>` with all the treatments for those of mode N. Other
-cases are of several experiments: `dscsm048 B BATCH.v48` or `dscsm048 N BATCH.v48`, without a model,
+`dscsm048 <MODEL> N <batch file>` with all the treatments for those of mode N (Y in the yield
+forecasts, whose folders have every weather file that DSSAT-CSM found, observed and generated).
+Other cases are of several experiments: `dscsm048 B BATCH.v48` or `dscsm048 N BATCH.v48`, without a model,
 so that each FileX names its own (`SMODEL`) or takes that of its crop. A module finds then what
 another run left before those of other models.
 
@@ -5095,6 +5109,14 @@ another run left before those of other models.
 | `maize_with_phosphorus_two_years` | CERES-Maize, A, 1 | two seasons with the phosphorus model |
 | `sorghum_with_phosphorus_in_two_soils` | CERES-Sorghum, A, 2 | the phosphorus model on a soil of three layers after one on a deeper soil, and fertilizers without the N or the P that the experiment gives them |
 | `sorghum_of_an_analysis_without_its_method` | CERES-Sorghum, A, 1 | a soil analysis with extractable phosphorus and `SMPX` missing, and an organic carbon of 1.085 % |
+| `forecast_of_cropsim_with_warnings` | CROPSIM, Y | the messages of the start of a run (`RUNINIT`), which only the first member of a forecast writes |
+| `forecast_of_rice_with_the_generator` | CERES-Rice, Y | the coordinates of the station, which are those of the observed weather and not those of the climate file |
+| `forecast_of_tomato_read_as_preseason` | CROPGRO, Y | an observed weather file whose dates do not fill the seven columns in which the forecast looks for its last day |
+| `forecast_of_barley_without_overview` | CSCER, Y | a window of the automatic planting that closes, without `OVERVIEW.OUT` |
+| `forecast_of_rice_past_the_last_record` | CERES-Rice, Y | an observed weather file that ends early, and where the next treatment goes on reading it |
+| `forecast_of_barley_with_a_window_it_does_not_use` | CROPSIM, Y | the window of an automatic planting that the experiment does not ask for, before the first day of the weather file |
+| `wheat_in_a_year_of_other_columns` | CSCER, N, 1 of 2 seasons | a weather file for each year, each with its own columns |
+| `soybean_without_weather_on_its_first_day` | CROPGRO, N, 1 of 2 seasons | the same, with dates of five and of seven digits: a season that ends on the day of its start, on which it is sown |
 
 ### What the runs show of DSSAT-CSM
 
@@ -5139,6 +5161,16 @@ another run left before those of other models.
   digits, in two columns of the name of the weather file: `UFGA**01.WTH`. The season ends on its
   first day with `WTHER` M or G, a rotation stops and a forecast aborts. The dates of the
   operations are checked against `SDATE`, which is also the starting date of the overview.
+- A season that goes on into the weather file of the next year does not read its heading: IPWTH
+  takes each variable from the columns that the file of the start of the season gives it, and
+  the dates with its number of digits. A station that adds the wind or the humidity from one
+  year to the next, or that widens a column, has then other numbers from January 1 to the end of
+  a crop that crosses it. The next season starts by reading the heading, but for a season that
+  starts in the file that the one before was reading.
+- `WEATHR` returns before it gives the weather to `OPSTRESS` on a day that has none. If the
+  season ends so on its first day, and the crop is sown on it, `EnvSum.OUT`, `Summary.OUT` and the
+  tables of `OVERVIEW.OUT` have as means of the season the weather of the last day of the season,
+  or of the run, before.
 
 ## Seasons and replications (`tests/test_seasons_and_replications.py`)
 

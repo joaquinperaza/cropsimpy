@@ -8,7 +8,7 @@ weather, or run experiments of several crops and models in turns. What a module 
 to the next (``SAVE``) then shows, and so does which files each run writes, adds lines to or
 deletes.
 
-Each case is one call of ``dscsm048`` (``A``, or ``N``, ``B`` or ``Q`` with a batch file), and ``reports.zip`` has
+Each case is one call of ``dscsm048`` (``A``, or ``N``, ``B``, ``Q`` or ``Y`` with a batch file), and ``reports.zip`` has
 every file that it left: its names are part of the reference. What is compared:
 
 - the files that the session leaves, and the lines of ``OUTPUT.LST``;
@@ -53,6 +53,7 @@ from cropsimpy.io.csvout import CSV_FILES, write_csv
 from cropsimpy.io.out import read_balance_report, read_messages, read_mgmtevent
 from cropsimpy.management import Experiment
 from cropsimpy.soil import Soil
+from cropsimpy.weather import Weather
 
 CASES = DATA / "session_controls"
 # case: experiment file, the name of its measurements, model, run mode
@@ -115,6 +116,32 @@ SESSIONS = {
     "sorghum_with_phosphorus_in_two_soils": ("HEPS8201.SGX", "HEPS8201", "SGCER048", "A"),
     # Phosphorus measured by no known method, and carbon at half a hundredth, in the messages
     "sorghum_of_an_analysis_without_its_method": ("HEPS1401.SGX", "HEPS1401", "SGCER048", "A"),
+    # The window of the automatic planting, which the experiment does not ask for, is of days
+    # before the first one of the weather file, whose dates have seven digits
+    "forecast_of_barley_with_a_window_it_does_not_use": (
+        "HCLV0304.BAX",
+        "HCLV0304",
+        "CSCRP048",
+        "Y",
+    ),
+    # Each yearly weather file has its own columns: a season that goes on in the next year reads
+    # them where the header of the file that it started with has them
+    "wheat_in_a_year_of_other_columns": ("HHLV0305.WHX", "HHLV0305", "CSCER048", "N"),
+    # The dates of the second file have seven digits, and DSSAT reads five as in the first one:
+    # the season ends on its first day, on which the soybean is sown
+    "soybean_without_weather_on_its_first_day": ("KALV0304.SBX", "KALV0304", "CRGRO048", "N"),
+    # The messages of the start of a run, which the members of a forecast do not repeat
+    "forecast_of_cropsim_with_warnings": ("HBLV0305.WHX", "HBLV0305", "CSCRP048", "Y"),
+    # The site of a forecast is that of its observed weather, whatever makes the ensemble
+    "forecast_of_rice_with_the_generator": ("HFLV0302.RIX", "HFLV0302", "RICER048", "Y"),
+    # DSSAT reads the date of the last record, 92115, with the first digit of its radiation:
+    # 921151 is before the start, so that the forecast is a pre-season one
+    "forecast_of_tomato_read_as_preseason": ("KELV0306.TMX", "KELV0306", "CRGRO048", "Y"),
+    # A planting window that is missed is a line of the overview only with OVVEW = Y
+    "forecast_of_barley_without_overview": ("HCLV2605.BAX", "HCLV2605", "CSCRP048", "Y"),
+    # The second treatment goes on where the first one left the file of 1979, past the end of
+    # that of 1980: the last day read is the weather of the whole observed season
+    "forecast_of_rice_past_the_last_record": ("HFLV0304.RIX", "HFLV0304", "RICER048", "Y"),
 }
 OWN_EVALUATE = ("CSCER", "CSCRP")  # The models that write Evaluate.OUT themselves
 BALANCES = {
@@ -156,6 +183,16 @@ def runs_of(case: str) -> list[tuple[str, int, str, str, bool]]:
         model = crop_model(crop, experiment.simulation_control(level.sm).general.smodel)
         rows.append((name, number, name[:8], f"{model}048", False))
     return rows
+
+
+def forecast_weather(folder: Path) -> dict[str, Weather]:
+    """The observed and the generated weather of a forecast, with the years of its ensemble."""
+    found = {}
+    for argument, kind in (("weather", "WTH"), ("generated", "WTG")):
+        files = sorted(folder.glob(f"*.{kind}"), key=lambda p: (int(p.name[4:6]) + 50) % 100)
+        if files:
+            found[argument] = Weather.from_wth(*files)
+    return found
 
 
 def rotation(folder: Path, filex: str) -> list:
@@ -201,6 +238,8 @@ def session(case: str) -> SimpleNamespace:
             arguments = inputs(CASES / case, treatment, filex, measured, model)
             if not asked:
                 arguments.pop("model", None)
+            if mode == "Y":
+                arguments |= forecast_weather(CASES / case)
             runs += process.run(**arguments)
     assert len(runs) == len(rules)
     texts = {name: decoded(data) for name, data in files.items()}

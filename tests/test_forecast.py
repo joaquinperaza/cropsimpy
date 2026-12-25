@@ -474,6 +474,24 @@ def test_a_forecast_does_not_start_on_earlier_initial_conditions(method, tmp_pat
         Session("Y").run(experiment, 1, **ufga_inputs(folder))
 
 
+@pytest.mark.parametrize("title", ["$WEATHER", "*WEATHER"])
+def test_a_forecast_with_the_weather_generator_reads_dates_of_five_digits(title, tmp_path):
+    # The input module looks for the number of digits of the dates in the file that WTHER names,
+    # here that of the climate, which has no dates: IPWTH reads the observed weather with five
+    # digits, whatever it has. A file with dates of seven digits stops DSSAT-CSM on the first day
+    # ("Weather record not found for YR DOY: 1987  56" in WARNING.OUT, and exit code 99).
+    folder = "ufga8201_forecast_ws"
+    text = (SEASONS / "UFGA8701.WTH").read_text(encoding="latin-1")
+    text = text.replace("*WEATHER", title, 1).replace("@DATE", "@  DATE", 1)
+    text, records = re.subn(r"(?m)^(87\d{3} )", r"19\1", text)
+    assert records == 365
+    (tmp_path / "UFGA8701.WTH").write_text(text, encoding="latin-1")
+    inputs = ufga_inputs(folder) | {"weather": Weather.from_wth(tmp_path / "UFGA8701.WTH")}
+    experiment = Experiment.from_filex(DATA / folder / "UFGA8201.MZX")
+    with pytest.raises(ValueError, match=r"Weather record not found for YR DOY: 1987 +56"):
+        Session("Y").run(experiment, 1, **inputs)
+
+
 def test_dssat_example_as_it_is_matches_dssat():
     # CAPE2002.FCX as DSSAT runs it, with the CENTURY organic matter: the 108 members of the
     # three forecasts, every value of Summary.OUT.
