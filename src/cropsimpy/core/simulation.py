@@ -1211,6 +1211,9 @@ class Land:
             # initialization does not set again (see `_carry_over`).
             self._carry_over(previous, carry)
         self._prior_omplace = previous.omplace if previous is not None else None
+        self._prior_fert = previous.fert if previous is not None else None
+        if self._prior_fert is not None:
+            self._prior_fert.check_detail()  # IPEXP reads the name of the crop (GET_CROPD)
         self._prior_irrig = previous.irrig if previous is not None else None
         self._prior_till = previous.till if previous is not None else None
         self._read_management(previous.autplt.pudltime if previous is not None else 0)
@@ -1355,11 +1358,18 @@ class Land:
         # Fertilizer option (IPSIM): in capitals. Fert_Place applies the fertilizer without a
         # nitrogen balance too: only the soil modules that would take it up are off.
         fertilizer = experiment.fertilizer(trt.mf)
+        prior_fert = getattr(self, "fert", None) or self._prior_fert
         iswpho, iswpot = self.iswitch["iswpho"], self.iswitch["iswpot"]
         self.fert = FertPlace(
             fertilizer, (management.ferti or " ").upper(), checked, iswnit, iswpho, iswpot,
             first_weather_date=first,
         )  # fmt: skip
+        if prior_fert is not None:
+            self.fert.keep(prior_fert)
+        if self.model == "CSCER" and control.crop != "FA":
+            # CSCER reads the descriptions of its measurements (GETDESC) when a season starts:
+            # DATA.CDE is opened as the unit of DETAIL.CDE, which is closed.
+            self.fert.cde_at_end = False
         self.fert.move_dates(control)
         self.fertdata = FertData()
         # Residue option (IPSIM): in capitals; a blank applies nothing, as any unknown value.
@@ -2714,6 +2724,12 @@ class Land:
 
     def _seasend(self, result: SimulationResult) -> None:
         plant = self.plant
+        if self.control.crop != "FA" and self.model not in ("CSCER", "CSCRP"):
+            if plant.compares_measured:
+                # The descriptions of the measured dates (GETDESC) are in DATA.CDE, which is
+                # opened as the same unit: DETAIL.CDE is closed.
+                self.fert.cde_at_end = False
+            self.fert.check_detail()  # OPVIEW reads the name of the crop (GET_CROPD)
         das, frop = self.das, self.frop
         if EVERY_FROP_FIRST_AND_LAST_DAY.season_end(das, frop):
             # OPETPHOT, OPWEATH, OPSPAM and OpStemp write the last day at season end if they

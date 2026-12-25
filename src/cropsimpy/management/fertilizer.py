@@ -8,6 +8,10 @@ reported dates; ``D``, on the reported days after planting; ``N``, never. With `
 fertilization is commented out in its source, and neither does this module. Any other value
 is taken as ``N``.
 
+A material that is not in ``FERCH048.SDA`` is reported as ignored, but DSSAT-CSM v4.8.6.4 leaves
+its application in its place and counts one application less: it is the last of the applications of
+the level that is not done, and the one of the unknown material is, with nothing in it.
+
 A material may carry a urease inhibitor or a nitrification inhibitor, which slow the
 hydrolysis of urea or the nitrification in the layers down to the application depth for a
 number of days, and it may release its nitrogen slowly, along a sigmoid curve of time (see
@@ -116,9 +120,8 @@ def fertilizer_types() -> dict[int, FertilizerType]:
     return types
 
 
-def _described(fertype: int) -> str:
-    """Return the first 35 characters of the text of a material (``READ_DETAIL``)."""
-    return _DETAIL.get(fertype, fertilizer_types()[fertype].name)[:35]
+# What DSSAT-CSM has in place of a material that is not in ``FERCH048.SDA``: nothing
+_UNKNOWN = FertilizerType("", "", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, "", 0.0, "", "", "")
 
 
 def _real(text: str) -> float:
@@ -248,12 +251,19 @@ class FertPlace:
         self.iferi = iferi
         self.fday: list[int] = []  # Dates of the applications, YRDOY, or days after planting
         self.fertyp: list[int] = []  # Fertilizer materials, numbers of their codes
+        self.fertype_cde: list[str] = []  # Their codes
         self.metfer: list[int] = []  # Application methods, numbers of their codes
         self.ferdep: list[float] = []  # Depths, cm
         self.anfer: list[float] = []  # N applied, kg/ha
         self.apfer: list[float] = []  # P applied, kg/ha
         self.akfer: list[float] = []  # K applied, kg/ha
+        # Number of applications whose material is known: the first ones of the level are done.
+        self.nfert = 0
         self.fertdata = FertData()
+        # A material that is not in DETAIL.CDE leaves the file open at its end, and the program
+        # stops if it looks up the name of a material or of a crop (READ_DETAIL) before it
+        # opens another file as the same unit.
+        self.cde_at_end = False
         # Distribution over the layers of the last application: they keep their values.
         self.fmixeff = 0.0
         self.kmax = 1
@@ -303,15 +313,28 @@ class FertPlace:
                 fertyp = int(fmcd.rjust(5)[2:5])
             except ValueError:
                 raise ValueError(f"fertilizer code {fmcd!r} is not valid") from None
-            if fertyp not in types:
-                # A material that is not in FERCH048.SDA: the application is ignored.
-                rest = f" {fmcd[:5]:5s} {(application.facd or '-99')[:5]:5s}" + "".join(
+            if not 1 <= fertyp < 999:
+                raise ValueError(f"fertilizer code {fmcd!r} is not valid")
+            facd = (application.facd or "").strip()[:5].rjust(5)
+            try:
+                metfer = int(facd[2:5])
+            except ValueError:
+                metfer = 0
+            if metfer < 1 or metfer > 20:
+                metfer = 1  # An application method that is not valid is taken as AP001.
+                facd = f"{facd[:2]}001"
+            if fertyp in types:
+                self.nfert = self.nfert + 1
+            else:
+                # A material that is not in FERCH048.SDA: DSSAT-CSM says that the application
+                # is ignored, but it is the last one that it leaves out (see `rate`).
+                rest = f" {fmcd[:5]:>5s} {facd}" + "".join(
                     " " + f_fmt(-99.0 if value is None else value, 5, 0)
                     for value in (
                         application.fdep, application.famn, application.famp,
                         application.famk, application.famc, application.famo,
                     )
-                ) + f" {(application.focd or '-99')[:5]:5s}"  # fmt: skip
+                ) + f" {(application.focd or '-99')[:5]:>5s}"  # fmt: skip
                 warning(
                     "FPLACE",
                     [
@@ -320,21 +343,40 @@ class FertPlace:
                         "This fertilizer application will be ignored.",
                     ],
                 )
-                continue
-            facd = (application.facd or "").strip()
-            try:
-                metfer = int(facd.rjust(5)[2:5])
-            except ValueError:
-                metfer = 1
-            if metfer < 1 or metfer > 20:
-                metfer = 1  # An application method that is not valid is taken as AP001.
             self.fday.append(fday)
             self.fertyp.append(fertyp)
+            self.fertype_cde.append(fmcd[:5].rjust(5))
             self.metfer.append(metfer)
             self.ferdep.append(dfert)
             self.anfer.append(anfer)
             self.apfer.append(apfer)
             self.akfer.append(akfer)
+
+    def keep(self, prior: "FertPlace") -> None:
+        """Take what the module keeps of the season or of the run before.
+
+        The deepest layer of an inhibitor (``UILYR``, ``NILYR``) stays that of the last one when
+        no layer ends below the depth of an application.
+        """
+        self.fertdata.uilyr = prior.fertdata.uilyr
+        self.fertdata.nilyr = prior.fertdata.nilyr
+        self.cde_at_end = prior.cde_at_end
+
+    def check_detail(self) -> None:
+        """Stop where DSSAT-CSM does: ``DETAIL.CDE`` cannot be read beyond its end."""
+        if self.cde_at_end:
+            raise ValueError(
+                "DETAIL.CDE was read to its end for a fertilizer material that it does not have, "
+                "and DSSAT-CSM stops when it reads the file again"
+            )
+
+    def _described(self, fertype: int) -> str:
+        """Return the first 35 characters of the text of a material (``READ_DETAIL``)."""
+        self.check_detail()
+        material = fertilizer_types().get(fertype)
+        text = _DETAIL.get(fertype, material.name if material is not None else "")
+        self.cde_at_end = not text
+        return text[:35]
 
     def move_dates(self, control: Control) -> None:
         """Move the application dates to the season of a seasonal run or to a run of a sequence.
@@ -344,7 +386,7 @@ class FertPlace:
         sequence run if the first date is before the start of the run. Days after planting
         (option ``D``) do not move.
         """
-        nfert = len(self.fday)
+        nfert = self.nfert
         if control.multi > 1 and nfert > 0 and self.iferi != "D":
             self.fday = [add_years(fday, control.multi - 1) for fday in self.fday]
         early = nfert > 0 and self.fday[0] < control.yrsim
@@ -393,7 +435,7 @@ class FertPlace:
             fertdata.nieff = 0.0
             fertdata.niend = yrdoy
 
-        for i in range(len(self.fday)):
+        for i in range(self.nfert):
             fertilize_today = False
             if self.iferi == "R":
                 # Fertilize on the reported dates.
@@ -417,7 +459,8 @@ class FertPlace:
             ferdepth = self.ferdep[i]
             metfer = self.metfer[i]
             fertype = self.fertyp[i]
-            properties = types[fertype]
+            code = self.fertype_cde[i]
+            properties = types.get(fertype, _UNKNOWN)
             fertdata.fertype = fertype
 
             # FERTILIZERTYPE: what the fertilizer contains.
@@ -430,7 +473,7 @@ class FertPlace:
                     "FPLACE",
                     [
                         "Invalid fertilizer data in experiment file.",
-                        f"Fertilizer type: {properties.code:5s} {_described(fertype):35s}",
+                        f"Fertilizer type: {code} {self._described(fertype):35s}",
                         f"Amount N specified: {f_fmt(self.anfer[i], 8, 1)} kg/ha",
                         "Check DETAIL.CDE file for valid fertilizer types.",
                         "No N applied on this date.",
@@ -445,7 +488,7 @@ class FertPlace:
                         "FPLACE",
                         [
                             "Invalid fertilizer data in experiment file.",
-                            f"Fertilizer type: {properties.code:5s} {_described(fertype):35s}",
+                            f"Fertilizer type: {code} {self._described(fertype):35s}",
                             f"Amount {element} specified: {f_fmt(amount, 8, 1)} kg/ha",
                             "Check DETAIL.CDE file for valid fertilizer types.",
                             f"No {element} applied on this date.",
