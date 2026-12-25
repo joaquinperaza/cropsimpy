@@ -338,12 +338,17 @@ class SiteData:
         ``SEASINIT``, ``lastfilew`` the file it had read last before it. With weather read
         from a file, ``IPWTH`` reads the station header of a file it opens (all but the runs
         of a sequence after the first, in which it returns at once); with generated weather,
-        ``WGENIN`` (or ``SIMMIN``) reads the climate file every season. ``OPSUM`` takes the
+        ``WGENIN`` (or ``SIMMIN``) reads the climate file every season. A yield forecast reads
+        its observed weather first, whatever the method is (``FCAST_STORE`` calls ``IPWTH`` in
+        the first member), so the coordinates are those of that file. ``OPSUM`` takes the
         station of the season (``WSTA``): the name of the weather file, or of the climate
         file. For weather that was not read from a file, the name that the input module gives
         the file (``MAKEFILEW``), from the station of the field (``field_wsta``).
         """
         mewth = weathr.mewth
+        if control.rnmode == "Y" and control.endyrs == 1:
+            self.read_station(weathr.weather, weathr.observed)
+            self.ipwth()
         if mewth in ("M", "G"):
             if (control.rnmode not in ("F", "Q") or control.run == 1) and not weathr.unread:
                 if weathr.lastfilew is not lastfilew:
