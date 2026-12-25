@@ -426,15 +426,16 @@ class Plant:
                 given = getattr(automatic, name) if automatic is not None else None
                 return as_written(-99.0 if given is None else given, 0)
 
-            # CRP_SeasInit reads the dates of the automatic management in FileX itself, and
-            # gives them the century of the weather file; it uses them only for an automatic
-            # planting (`cropsimpy.crops.cscrp.init`). CER_Init has them from the input
-            # module, which reads them as dates of the weather file only for an automatic
-            # planting or harvest (IPSIM).
-            own_reading = self.model == "CSCRP"
+            # CRP_SeasInit reads the dates of the automatic management in FileX itself, all of
+            # them and only for an automatic planting, and gives them the century of the
+            # weather file. CER_Init has them from the input module, which reads them as dates
+            # of the weather file only for an automatic planting or harvest (IPSIM).
+            automatic_planting = (management.plant or "").upper() in ("A", "F")
+            automatic_harvest = (management.harvs or "").upper() in ("A", "F")
+            own_reading = self.model == "CSCRP" and automatic_planting
             read_as_dates = {
-                "planting": own_reading or (management.plant or "").upper() in ("A", "F"),
-                "harvest": own_reading or (management.harvs or "").upper() in ("A", "F"),
+                "planting": automatic_planting,
+                "harvest": automatic_planting if self.model == "CSCRP" else automatic_harvest,
             }
 
             # HFRST, a number of days that CRP_SeasInit reads as a date, also of five digits
