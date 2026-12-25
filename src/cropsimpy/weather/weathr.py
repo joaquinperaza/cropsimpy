@@ -848,6 +848,7 @@ class Weathr:
             )
         # Set weather values for initialization to the day before start of simulation unless
         # first weather day == start of simulation day
+        last: WeatherDay | None = None
         if dates[0] == yrdoy:
             i = 0
             self.lastrec = -1
@@ -857,7 +858,8 @@ class Weathr:
             # The loop of IPWTH leaves its index past the last record, which it then takes, and
             # LastRec as it was.
             i = len(records) - 1
-        self._take(records[i])
+            last = self._overrun(len(records))
+        self._take(last or records[i])
         # Error checking
         v.srad, error = daily_weather_check(
             control, "WTHINIT", self.fileww, v.rain, self.recnum, v.srad, v.tmax, v.tmin, yrdoy
@@ -875,6 +877,13 @@ class Weathr:
             v.srad, self.yrend = daily_weather_check(
                 control, ERRKEY, self.fileww, v.rain, self.recnum, v.srad, v.tmax, v.tmin, yrdoy
             )
+
+    def _overrun(self, number: int) -> WeatherDay | None:
+        """The record of the day 366 of a year of 365 that ends the file, if it has been read."""
+        file = self._file
+        if file is None or file.source is None or self._start + number < len(file.records):
+            return None
+        return file.source.__dict__.get("_overrun")
 
     def _open_season_file(self, file: _File, control: Control, yrdoy: int) -> None:
         """Open the weather file of a season, unless it is the one opened last (``IPWTH``).

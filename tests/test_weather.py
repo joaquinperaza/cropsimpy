@@ -242,6 +242,31 @@ def test_a_file_that_ends_with_the_day_366_of_a_year_of_365(tmp_path):
     assert len(weather.days) == 365
 
 
+def test_the_day_366_of_a_year_of_365_initializes_a_season_of_another_year(tmp_path):
+    """IPWTH takes the last record of the file that a season starts with if it has no day of it.
+
+    A fallow that starts on the planting date of the crop before does so (``START = P``): DSSAT
+    looks for the file of the year of ``SDATE``, here UFGA8201.WTH, and the season is of 1984.
+    """
+    from cropsimpy.core.control import Control
+    from cropsimpy.weather.weathr import Weathr
+
+    lines = (INPUTS / "UFGA8201.WTH").read_text("latin-1").splitlines()
+    last = next(line for line in reversed(lines) if line.startswith("82365"))
+    kept = lines[: lines.index(last) + 1]
+    found = {}
+    for name, more in (("without", []), ("with", ["82366  11.1  22.2   3.3   4.4"])):
+        folder = tmp_path / name
+        folder.mkdir()
+        (folder / "UFGA8201.WTH").write_text("\n".join([*kept, *more]) + "\n", "latin-1")
+        module = Weathr(Weather.from_wth(folder / "UFGA8201.WTH"), control=Control(run=1))
+        module.initial_station = "UFGA8201"
+        v = module.seasinit(date(1984, 3, 1))
+        found[name] = tuple(round(x, 1) for x in (v.srad, v.tmax, v.tmin, v.rain))
+    assert found["with"] == (11.1, 22.2, 3.3, 4.4)
+    assert found["without"] == tuple(float(last[a : a + 6]) for a in (5, 11, 17, 23))
+
+
 def test_the_end_of_each_file_is_kept():
     # DSSAT-CSM starts a season with the records of one file: the series keeps where each
     # file ended, in the order they were read.

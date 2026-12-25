@@ -165,8 +165,9 @@ def _read_file(path: str | PathLike[str]) -> Weather:
         # The last record is of the day 366 of a year of 365 (UAFD0901.WTH and TXCH2101.WTH of
         # the DSSAT-CSM data). IPWTH compares the numbers: the first day of the next year is
         # after it, and has to come from another file. (In the middle of a file the record is
-        # taken for that day, and the one that has its date is a repeated one.)
-        days.pop()
+        # taken for that day, and the one that has its date is a repeated one.) IPWTH takes it
+        # only as the last record, to initialize a season that starts on a day of another file.
+        source.__dict__["_overrun"] = days.pop()
     weather = Weather(**station, title=title, days=days)
     weather._sources = [source]
     return weather
