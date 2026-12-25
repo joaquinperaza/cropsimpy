@@ -523,6 +523,24 @@ def test_a_tomato_after_a_cotton_without_outputs_stops_where_dssat_does():
     assert second.fresh_weight
 
 
+def test_a_fallow_finds_the_measurements_of_the_crop_of_its_experiment():
+    """The FileA of a fallow is that of the FileX (HELV5201.SGA), which has none of its treatment.
+
+    OPHARV notes in INFO.OUT that it does not use it, as DSSAT-CSM does in the session of these
+    runs. A fallow without a FileA beside its experiment has no such message.
+    """
+    folder = CASES / "fallows_after_a_tomato_a_wheat_and_a_sorghum"
+    process = Session("B", outputs=["INFO.OUT", "WARNING.OUT"])
+    process.run(**inputs(folder, 4, "KELV2506.TMX", "KELV2506", "CRGRO048"))
+    arguments = inputs(folder, 5, "HELV5201.SGX", "HELV5201", "SGCER048")
+    for name in ("model", "observed", "observed_daily"):  # Those that the package finds by itself
+        arguments.pop(name, None)
+    (fallow,) = process.run(**arguments)
+    notes = [message for message in fallow.messages if message.errkey.strip() == "READA"]
+    assert len(notes) == 1
+    assert "Error in FILEA-Measured data not used" in notes[0].lines[0]
+
+
 def test_a_seasonal_fallow_without_evaluation_keeps_the_headings_of_the_sorghum():
     """OPHARV of CROPGRO, which a fallow calls too, sends OPSUM its evaluation in some runs only.
 

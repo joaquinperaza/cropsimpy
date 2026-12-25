@@ -241,7 +241,8 @@ def test_harvest_at_maturity_ends_the_season_on_the_day_the_crop_matures():
 
 def test_harvest_on_the_reported_date_ends_the_season_then_mature_or_not():
     authar = AutHar(harvest(date(1999, 10, 31), None, 40.0), None, "R", 1999115)
-    assert authar.harvfrac == (1.0, 0.4)  # The product harvested defaults to all of it.
+    # The product harvested defaults to all of it. HARVFRAC is a REAL.
+    assert authar.harvfrac == (1.0, single(0.4))
     assert authar.integr(1999302, 1999302, 1) == -99  # Mature, and waiting for the harvest
     assert authar.integr(1999304, 1999302, 1) == 1999304
     assert authar.cropstatus == 2
