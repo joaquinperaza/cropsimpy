@@ -193,7 +193,7 @@ class Reports:
         kept = land.iswitch
         mepho = _upper(methods.photo)
         crgro = land.plant.crgro
-        if mepho == "L" and crgro is None:
+        if mepho == "L" and land.model != "CRGRO":
             mepho = "C"  # IPSIM, for any model but CROPGRO
         nswitch = kept["nswit"] or 0
         if iswnit == "Y":

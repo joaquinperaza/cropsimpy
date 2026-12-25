@@ -986,7 +986,12 @@ for _name, _attribute, _rule in (
     ("soilpi.csv", "soil_p", _csv_rule(_soilpi_written)),
     # OPGROW of CROPGRO (CsvOutPlCCrGro) and OPETPHOT (CsvOutETPhot)
     ("plantc.csv", "plant_c", _csv_crop_rule("plantc.csv")),
-    ("etphot.csv", "etphot", lambda land: _csv(land) and _etphot_written(land)),
+    # (which a fallow with leaf photosynthesis also calls, on its last day)
+    (
+        "etphot.csv",
+        "etphot",
+        lambda land: _csv(land) and (_etphot_written(land) or land.leaf_fallow_line),
+    ),
     # OPSUM writes the version and the date of the run there instead of Summary.OUT's header.
     ("Version.OUT", "summary", _csv_rule(_summary_written)),
 ):

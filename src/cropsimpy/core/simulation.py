@@ -870,28 +870,38 @@ class Land:
         self.iswpho = iswpho
         # The elements of the organic matter and of the residues (N_ELEMS of IPIBS)
         self.n_elems = (2 if iswpho in ("Y", "H") else 1) if iswnit == "Y" else 0
-        if fallow and (methods.photo or "C").upper() == "L":
+        # Whether ETINP has read the leaf angle of a species file in the session (`ETPhot`), and
+        # whether SPAM calls ETPHOT in this fallow, and then the line that it adds to etphot.csv
+        self.leaf_angle: bool = getattr(previous, "leaf_angle", False)
+        self.leaf_fallow = bool(fallow) and (methods.photo or "C").upper() == "L"
+        self.leaf_fallow_line = False
+        self._last_etphot = getattr(previous, "_last_etphot", None)
+        if self.leaf_fallow:
             # The leaf-level photosynthesis stays L for a fallow, whose model is CROPGRO's
             # (IPEXP changes it to C for the other models only), and SPAM's initialization
             # calls ETPHOT, whose ETINP reads the leaf angle from the !*PHOT section of the
             # species file of the input module. A fallow has none of its own: DSSAT-CSM stops.
-            if previous is None or getattr(previous, "crop_species", None) is None:
+            if self.crop_species is None:
                 # The first crop of the session: the species file has no name
                 raise ValueError(
                     "ETPINP: a fallow with the leaf-level photosynthesis (PHOTO = L) reads the "
                     "photosynthesis parameters of a species file, and the fallow has none: "
                     "DSSAT-CSM stops (Treatment not found in input file)"
                 )
-            # The species file of the crop of a run before, which the input module keeps for
-            # the fallow. The CERES files have no !*PHOT section: the leaf angle is zero and
+            # The species file is that of the crop of a run before, which the input module
+            # keeps for the fallow. Those of CROPGRO have the section. The others do not, and
+            # ETINP takes the line that it read last (C80, which the end of a file leaves as it
+            # was). Without one the leaf angle is zero and
             # LFANGD(2) = 0.974 * (1 - 1.109 * EXP(-1.037 * 0)) ** 1.408 is an invalid operation,
             # which DSSAT-CSM, compiled to trap it, stops on (ETINP of SPAM/ETPHOT.for).
-            raise FloatingPointError(
-                "ETINP: a fallow with the leaf-level photosynthesis (PHOTO = L) takes the leaf "
-                f"angle from the species file of the crop before ({previous.crop_species}), "
-                "which has no !*PHOT section: DSSAT-CSM stops with a floating point exception "
-                "(a power of a negative number in LFANGD)"
-            )
+            self.leaf_angle = self.leaf_angle or self.crop_species[2:5] == "GRO"
+            if not self.leaf_angle:
+                raise FloatingPointError(
+                    "ETINP: a fallow with the leaf-level photosynthesis (PHOTO = L) takes the "
+                    f"leaf angle from the species file of the crop before ({self.crop_species}), "
+                    "which has no !*PHOT section: DSSAT-CSM stops with a floating point "
+                    "exception (a power of a negative number in LFANGD)"
+                )
         # Pest and disease option (IPSIM): in capitals. Y calls the generic pest module in
         # CERES-Maize and in CROPGRO, whatever the crop: it needs the pest coefficient file of
         # the crop model and the FileT of the experiment (`cropsimpy.crops.pest`), also in a
@@ -1548,6 +1558,7 @@ class Land:
                 cultivar, species, rows["rowspc"], rows["azir"], self.soilprop,
                 ecotype=ecotype, iswdis=self.iswdis,
             )  # fmt: skip
+            self._last_etphot, self.leaf_angle = self.etphot, True
         self.plant.set_yrplt(self.yrplt)
         # The crop coefficients of the species for the ASCE evapotranspiration methods.
         self.spam.petstate.skc = self.plant.skc
@@ -2641,6 +2652,14 @@ class Land:
             # since its last line: of nothing (zero) for that first day.
             if self.etphot is not None:
                 result.etphot.append(self.etphot.daily_output(self.yrdoy, das))
+            elif self.leaf_fallow and self.csv and self.switches.idetc == "Y":
+                # SPAM leaves ETPHOT out of a fallow but for its first and last calls: the
+                # line of the last day has what the last crop left there (a text file is
+                # closed by then, and the line is not in ETPhot.OUT).
+                from cropsimpy.spam.etphot import fallow_output
+
+                result.etphot.append(fallow_output(self._last_etphot, self.yrdoy, das, self.wvars))
+                self.leaf_fallow_line = True
             result.weather.append(self.weathr.daily_output(self.yrdoy, das))
             if self.iswwat == "Y":
                 cef = self.floodwat.cef
