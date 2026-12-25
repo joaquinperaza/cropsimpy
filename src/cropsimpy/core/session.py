@@ -212,7 +212,7 @@ class Session:
             if self.nyrs < 1:
                 raise ValueError(f"no year to simulate (NYERS = {self.nyrs})")
             self.nreps = general.nreps if general.nreps is not None else 1
-            self.yrsim = weather_start(experiment, entry, weather, climate)[0]
+            self.yrsim = weather_start(experiment, entry, weather, climate, generated)[0]
             if controls.planting is not None:
                 # IPSIM reads the forecast date from the line after those of the automatic
                 # management (SIMDATES), when they are there; otherwise CONTROL keeps it.

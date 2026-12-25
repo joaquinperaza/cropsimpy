@@ -30,6 +30,7 @@ Fortran sources: ``Weather/IPWTH_alt.for`` (``IPWTH``, ``IpWRec``), ``Utilities/
 import math
 import os
 import re
+from dataclasses import replace
 from operator import attrgetter
 from os import PathLike
 from pathlib import Path
@@ -111,7 +112,9 @@ def _read_file(path: str | PathLike[str]) -> Weather:
     headers: list[tuple[str, int, int]] = []
     lines = _text(path).replace("\x00", " ").splitlines()
     first_date = _first_date(lines)
-    source = WeatherSource(os.fspath(path), headers, first_date > 0, first_date=first_date)
+    source = WeatherSource(
+        os.fspath(path), headers, first_date > 0, first_date=first_date, text=lines
+    )
     previous = 0
     overrun = False
     for number, line in enumerate(lines, start=1):
@@ -247,6 +250,32 @@ def _digits(line: str) -> int:
 def _day(line: str, columns: list[_Column]) -> WeatherDay:
     date = from_yrdoy(int(line[: _digits(line)]))
     return WeatherDay(date, **{field: _number(line[start:end]) for field, start, end in columns})
+
+
+def reread(day: WeatherDay, headers: list[tuple[str, int, int]]) -> WeatherDay:
+    """Return a record with the values that its line has in the columns of another file.
+
+    IPWTH does not read the header of the file of the next year when a season goes on in it: it
+    looks for the values where the header of the file that started the season has them. A value
+    that is no longer the one of the file, because the record was changed, stays.
+    """
+    source, number = Weather.source_of(day)
+    assert source is not None
+    line = source.text[number - 1]
+    own, other = (_day(line, _daily_columns(columns)) for columns in (source.headers, headers))
+    values = {
+        name: getattr(other, name)
+        for name in _DAILY_FIELDS
+        if name != "evap" and getattr(day, name) == getattr(own, name)
+    }
+    again = replace(day, **values)
+    again.__dict__["_source"], again.__dict__["_line"] = source, number
+    return again
+
+
+def _daily_columns(headers: list[tuple[str, int, int]]) -> list[_Column]:
+    """The columns of the daily values, from the headers that a file keeps (`WeatherSource`)."""
+    return [(_DAILY[code], start - 1, end) for code, start, end in headers[1:] if code in _DAILY]
 
 
 def _number(text: str) -> float | None:

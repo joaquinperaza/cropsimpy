@@ -33,6 +33,9 @@ class WeatherSource:
     # record above it (IpWRec stops on it).
     nonsequential: tuple[int, int, int, int] | None = None
     lines: int = 0  # the lines that IPWTH reads down to the end of its records
+    # Its lines: DSSAT-CSM may read the records with the columns or the digits of another file
+    # (`Weathr._ipwrec`).
+    text: list[str] = field(default_factory=list, repr=False)
 
 
 @dataclass

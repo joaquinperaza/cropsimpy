@@ -560,15 +560,21 @@ def treatment_entry(experiment: Experiment, treatment: int, rotation: int = 0) -
 
 
 def weather_start(
-    experiment: Experiment, entry: Treatment, weather: Weather | None, climate: Climate | None
+    experiment: Experiment,
+    entry: Treatment,
+    weather: Weather | None,
+    climate: Climate | None,
+    generated: Weather | None = None,
 ) -> tuple[int, int]:
     """Return the start of the simulation and the first date of its weather file.
 
     The date is that of `cropsimpy.weather.weathr.first_weather_date`, which decides the
     century of every date of the experiment (``Y4K_DOY``), also that of the start: with the
-    weather of 2050 a simulation that starts on the day 50100 starts in 2050, not in 1950.
+    weather of 2050 a simulation that starts on the day 50100 starts in 2050, not in 1950. In a
+    forecast with generated weather (``generated``) the file is that one, not the observed.
     """
     start = simulation_start(experiment, entry)
+    weather = _input_weather(experiment, entry, weather, generated)
     sources = weather.sources if weather is not None else ()
     if not any(source is not None and source.y4k for source in sources):
         return start, -99
@@ -581,6 +587,14 @@ def weather_start(
         )
         start = simulation_start(experiment, entry, first)
     return start, first
+
+
+def _input_weather(
+    experiment: Experiment, entry: Treatment, weather: Weather | None, generated: Weather | None
+) -> Weather | None:
+    """Return the weather whose file the input module looks at (``MAKEFILEW``)."""
+    wther = (experiment.simulation_control(entry.sm).methods.wther or "").upper()
+    return generated if generated is not None and wther == "G" else weather
 
 
 def simulation_start(
@@ -910,7 +924,9 @@ class Land:
         # same but in the seasons of a seasonal run and in the runs of a sequence after the
         # first, where the driver of the runs sets it (CSM).
         # The first date of the weather file gives the century of the dates (Y4K_DOY).
-        self.yrsim_input, self.first_weather_date = weather_start(experiment, trt, weather, climate)
+        self.yrsim_input, self.first_weather_date = weather_start(
+            experiment, trt, weather, climate, generated
+        )
         self.yrsim_checked = simulation_start(experiment, trt, self.first_weather_date, False)
         # The input module then starts on the date of the initial conditions (START = I), and
         # writes its year into the name of the weather file (see Weathr).
@@ -942,7 +958,8 @@ class Land:
         )
         with switches_of(self.idetl_before):
             self.input_filew = makefilew(
-                weather, climate, self.iswitch["mewth"], sdate,
+                _input_weather(experiment, trt, weather, generated),
+                climate, self.iswitch["mewth"], sdate,
                 previous.input_filew if previous is not None else None,
                 field.wsta if field else None,
             )  # fmt: skip
@@ -1804,6 +1821,7 @@ class Land:
         field_ = self._inputs[0].field(self._inputs[1].fl)
         self.weathr.initial_station = (field_.wsta or "").strip() if field_ else ""
         self.weathr.renamed = self.renamed
+        self.weathr.y4k = self.first_weather_date > 0
         self.wvars = self.weathr.seasinit(self.start)
         # The coordinates of the weather file or the climate, and the station (SiteData)
         self.site.season(self.weathr, lastfilew, self.control, field_.wsta if field_ else None)
