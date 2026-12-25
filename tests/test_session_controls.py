@@ -23,7 +23,7 @@ See "Sessions with several simulation controls" in ``tests/data/README.md``.
 import re
 import tempfile
 from dataclasses import replace
-from functools import cache
+from functools import lru_cache
 from itertools import islice
 from pathlib import Path
 from types import SimpleNamespace
@@ -218,7 +218,7 @@ def rotation(folder: Path, filex: str) -> list:
     )  # fmt: skip
 
 
-@cache
+@lru_cache(maxsize=2)  # The tests go case by case (scope="module")
 def session(case: str) -> SimpleNamespace:
     """The runs of a case in one process, and what DSSAT-CSM left for them."""
     mode = SESSIONS[case][-1]
@@ -293,7 +293,7 @@ def in_file(case: SimpleNamespace, name: str) -> list[int]:
     return found
 
 
-@pytest.mark.parametrize("case", SESSIONS)
+@pytest.mark.parametrize("case", SESSIONS, scope="module")
 def test_the_session_leaves_the_files_of_dssat(case):
     done = session(case)
     last = done.rules[-1]
@@ -320,7 +320,7 @@ def test_the_session_leaves_the_files_of_dssat(case):
         assert mine == [line for line in listed if line]
 
 
-@pytest.mark.parametrize("case", SESSIONS)
+@pytest.mark.parametrize("case", SESSIONS, scope="module")
 def test_every_value_of_every_run_is_the_one_of_dssat(case):
     done = session(case)
     compared = 0
@@ -363,7 +363,7 @@ def of_the_tables(text: str) -> list[str]:
     return [line for line in text.splitlines() if line.strip() and line[:1] not in "*$"]
 
 
-@pytest.mark.parametrize("case", SESSIONS)
+@pytest.mark.parametrize("case", SESSIONS, scope="module")
 def test_the_lines_of_the_evaluation_and_of_the_environment(case):
     done = session(case)
     own = {  # The runs whose crop model writes a line itself
@@ -398,7 +398,7 @@ def test_the_lines_of_the_evaluation_and_of_the_environment(case):
         assert mine == expected, name
 
 
-@pytest.mark.parametrize("case", SESSIONS)
+@pytest.mark.parametrize("case", SESSIONS, scope="module")
 def test_the_overview_and_the_messages_are_those_of_dssat(case):
     done = session(case)
     written = in_file(done, "OVERVIEW.OUT")
@@ -415,7 +415,7 @@ def test_the_overview_and_the_messages_are_those_of_dssat(case):
         assert mine == expected, (kind, len(expected), len(mine), different[:1])
 
 
-@pytest.mark.parametrize("case", SESSIONS)
+@pytest.mark.parametrize("case", SESSIONS, scope="module")
 def test_the_operations_and_the_balances_are_those_of_dssat(case):
     done = session(case)
     if done.events and done.mode == "A":  # In a seasonal analysis they are in one block
@@ -435,7 +435,7 @@ def test_the_operations_and_the_balances_are_those_of_dssat(case):
                     assert same(text, row[code], code, 0), (*where, row[code])
 
 
-@pytest.mark.parametrize("case", SESSIONS)
+@pytest.mark.parametrize("case", SESSIONS, scope="module")
 def test_the_comma_separated_files_are_those_of_dssat(case):
     done = session(case)
     names = {name.lower(): name for name in CSV_FILES}

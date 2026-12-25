@@ -262,7 +262,7 @@ import gzip
 import re
 import struct
 import tempfile
-from functools import cache
+from functools import lru_cache
 from pathlib import Path
 from types import SimpleNamespace
 from zipfile import ZipFile
@@ -467,7 +467,7 @@ def inputs(case: str, treatment: int, filex: str, measured: str, model: str) -> 
     return kw
 
 
-@cache
+@lru_cache(maxsize=2)  # The tests go case by case (scope="module")
 def experiment(case: str):
     """The runs of a case in one process, and what DSSAT-CSM wrote for them."""
     filex, measured, model, _ = EXPERIMENTS[case]
@@ -495,7 +495,7 @@ def experiment(case: str):
     return runs, reference, texts, messages
 
 
-@pytest.mark.parametrize("case", EXPERIMENTS)
+@pytest.mark.parametrize("case", EXPERIMENTS, scope="module")
 def test_every_value_is_the_one_of_dssat(case):
     runs, reference, *_ = experiment(case)
     compared = 0
@@ -525,7 +525,7 @@ def test_every_value_is_the_one_of_dssat(case):
     assert compared > EXPERIMENTS[case][3]
 
 
-@pytest.mark.parametrize("case", EXPERIMENTS)
+@pytest.mark.parametrize("case", EXPERIMENTS, scope="module")
 def test_every_line_and_every_message_is_the_one_of_dssat(case):
     runs, _, texts, messages, *_ = experiment(case)
     if "OVERVIEW.OUT" in texts:
