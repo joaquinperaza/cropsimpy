@@ -556,6 +556,12 @@ class Weathr:
         self.current: WeatherSource | None = None  # The file of the records being read
         self.fileww = ""  # Its path, as the messages give it (FILEWW)
         self.initial_station = ""  # The station of the field, which names the file (WSTA)
+        # The year of SDATE, in a run that starts on an earlier date of the initial conditions
+        self.renamed: int | None = None
+        self.unread = False  # IPWTH returned without a file for the season
+        # WEATHR set the weather of the start of the season (or it returned before: `seasinit`)
+        self.started = False
+        self.co2_header: float | None = None  # The CO2 that CO2VAL writes in the header of the run
         self._first_file: _File | None = None  # The file of the first season (FILEW)
         self.nyear = 1  # The years of the file of the season (NYEAR)
         self.wsta = ""  # The name of the weather file read last, without its extension (WSTA)
@@ -616,6 +622,7 @@ class Weathr:
         of the ensemble (``generated``).
         """
         control = self.control
+        self.co2_header = None
         if control.rnmode not in ("F", "Q") or control.run == 1:
             self.mewth = (mewth or " ").upper()  # IPSIM: UPCASE
             self.rseed1 = rseed1
@@ -685,6 +692,7 @@ class Weathr:
         v = self.vars
         v.cpred = 0.0
         self.yrend = -99
+        self.started = False
         self._printed = None
         yrsim = to_yrdoy(start)
         yrdoy = control.yrdoy if control.yrdoy > 0 else yrsim
@@ -692,6 +700,9 @@ class Weathr:
         mewth = self.mewth
         forecast = self.forecast if control.rnmode == "Y" else None
         if forecast is not None:
+            if self.renamed is not None and (misnamed := self._misnamed_file(control)):
+                # FCAST_ScanWeathData looks for the file with every weather method: it aborts.
+                weather_error(control, 30, misnamed[0], 0, self.yrdoywy)
             # Forecast mode - read in-season weather and store in memory; the weather of the
             # member is that of the year of the ensemble (CONTROL2).
             self.fyrdoy, self.fyrsim = forecast.store(self, control)
@@ -744,11 +755,12 @@ class Weathr:
         doy = yrsim % 1000
         v.yrdoy = yrsim
         v.dayl, v.dec, v.sndn, v.snup = self._daylen(doy, v.xlat)
-        v.co2 = self.co2val.seasinit(yrsim, self.cco2)
+        v.co2 = self.co2_header = self.co2val.seasinit(yrsim, self.cco2)
         if self.wthmod is not None:
             # Read again, with the dates of a seasonal run moved to the season; no change today.
             self.wthmod.seasinit(control)
         self._derive(doy)
+        self.started = True
         return v
 
     def _climate_name(self) -> str:
@@ -783,8 +795,19 @@ class Weathr:
             return
         yrsim = to_yrdoy(start)
         yrdoy = control.yrdoy if control.yrdoy > 0 else yrsim
+        self.unread = False
+        misnamed = self._misnamed_file(control) if self.renamed is not None else None
+        if misnamed is not None:
+            self.unread = True
+            path, errcode = misnamed
+            if errcode == 30:
+                self.wsta = os.path.basename(path)[:8]
+                self._span, self._long = (0, 0), False
+            self.yrend = weather_error(control, errcode, path, 0, self.yrdoywy)
+            return
         file, missing = self._season_file(start, control)
         if file is None:
+            self.unread = True
             self.yrend = weather_error(control, 29, missing, 0, self.yrdoywy)
             return
         if control.multi <= 1:
@@ -963,6 +986,34 @@ class Weathr:
         v.tav, v.tamp = station_defaults(tav, tamp, lat_error)
         if source is not None:
             check_weather_headers(source.headers, self.fileww)
+
+    def _misnamed_file(self, control: Control) -> tuple[str, int] | None:
+        """Return the file that DSSAT-CSM looks for in vain, and the error, if it does.
+
+        When the simulation starts on the date of the initial conditions, before ``SDATE``
+        (``START = I``), the input module writes the year of that date into the name of the
+        weather file: ``WRITE (FILEW(5:6),'(I2)') YEAR`` (``INPUT_SUB``). The year has four
+        digits since DSSAT-CSM 4.8, so the name gets two asterisks (``UFGA**01.WTH``), there is
+        no such file (``WeatherError`` 30), and the season ends on its first day. IPWTH moves on
+        the year in the name for the seasons that follow, which end the same way (29): from the
+        asterisks it gets a negative year, which does not fit either. None for a series that was
+        not read from files.
+        """
+        named = {f.name: f for f in self._weather_files()[::-1] if f.source is not None}
+        if not named:
+            return None
+        station = self.initial_station.upper()
+        suffix = ".WTG" if self.mewth == "G" and control.rnmode != "Y" else ".WTH"
+        name = f"{station:4}{self.renamed % 100:02d}01" if len(station) <= 4 else station[:8]
+        if name + suffix not in named and station[:4] + ".WTH" in named:
+            name = f"{station[:4]}.WTH".ljust(12)
+        else:
+            name += suffix
+        file = named.get(name.rstrip()) or next(iter(named.values()))
+        folder = os.path.dirname(file.source.path)
+        name = name[:4] + "**" + name[6:]
+        errcode = 29 if control.multi > 1 and self._nyear(name) == 1 else 30
+        return os.path.join(folder, name.rstrip()), errcode
 
     def _season_file(self, start: date, control: Control) -> tuple[_File | None, str]:
         """Return the weather file of a season (``WFile``), or its path if the series lacks it.

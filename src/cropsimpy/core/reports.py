@@ -140,7 +140,7 @@ class Reports:
                 self.file.open = True
         self.inputs = self._header_inputs(land.soil_input, cultivar)
         # CO2Header: the concentration of the start of the season
-        self.inputs.co2 = land.wvars.co2
+        self.inputs.co2 = land.weathr.co2_header
         self.header = overview.header_lines(self.inputs, self.now) if self.wants_overview else []
         if self.header and (control.multi > 1 or (control.rnmode == "Y" and control.endyrs > 1)):
             # CSM calls MULTIRUN before each season after the first (each member of a forecast),

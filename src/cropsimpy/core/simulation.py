@@ -912,8 +912,13 @@ class Land:
         # The first date of the weather file gives the century of the dates (Y4K_DOY).
         self.yrsim_input, self.first_weather_date = weather_start(experiment, trt, weather, climate)
         self.yrsim_checked = simulation_start(experiment, trt, self.first_weather_date, False)
+        # The input module then starts on the date of the initial conditions (START = I), and
+        # writes its year into the name of the weather file (see Weathr).
+        self.renamed: int | None = None
         if carry:
             self.yrsim_input = self.yrsim_checked  # INPUT_SUB reads no initial conditions
+        elif self.yrsim_input < self.yrsim_checked:
+            self.renamed = self.yrsim_checked // 1000
         if not carry:
             # IPSLIN and IPSLAN give it to the dates of the measurements of the soil too: one
             # of the year before the weather file has none, and DSSAT-CSM stops.
@@ -1782,6 +1787,7 @@ class Land:
         lastfilew = self.weathr.lastfilew
         field_ = self._inputs[0].field(self._inputs[1].fl)
         self.weathr.initial_station = (field_.wsta or "").strip() if field_ else ""
+        self.weathr.renamed = self.renamed
         self.wvars = self.weathr.seasinit(self.start)
         # The coordinates of the weather file or the climate, and the station (SiteData)
         self.site.season(self.weathr, lastfilew, self.control, field_.wsta if field_ else None)

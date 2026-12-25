@@ -271,8 +271,9 @@ def _soiltemp_written(land: Any) -> bool:  # OpStemp
 
 
 def _weather_written(land: Any) -> bool:  # OPWEATH
+    # WEATHR calls it to open the file, unless the season ended for want of weather to start with
     s = land.switches
-    return s.idetg == "Y" and s.idetl != "0"
+    return s.idetg == "Y" and s.idetl != "0" and land.weathr.started
 
 
 def _soilni_written(land: Any) -> bool:  # OPSOILNI, OpN2O and OpGHG

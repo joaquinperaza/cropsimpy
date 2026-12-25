@@ -345,7 +345,7 @@ class SiteData:
         """
         mewth = weathr.mewth
         if mewth in ("M", "G"):
-            if control.rnmode not in ("F", "Q") or control.run == 1:
+            if (control.rnmode not in ("F", "Q") or control.run == 1) and not weathr.unread:
                 if weathr.lastfilew is not lastfilew:
                     self.read_station(weathr.weather, weathr.current)
                 self.ipwth()

@@ -448,7 +448,7 @@ class HeaderInputs:
     resamt: float = 0.0  # Residue applications reported, kg/ha
     nares: int = 0
     wthstr: str = ""  # Environmental modifications
-    co2: float = 0.0  # CO2 concentration at the start of the season (CO2Header), vpm
+    co2: float | None = None  # CO2 at the start of the season (CO2Header), vpm, if it had one
     rnmode: str = "C"
     coefficients: dict[str, float] = field(default_factory=dict)  # Of the cultivar
 
@@ -602,8 +602,9 @@ def header_lines(inputs: HeaderInputs, now: datetime) -> list[str]:
         f"{'':18s}CO2     :{s['ico2']}  NSWIT   :{i_fmt(inputs.nswitch, 1)}  EVAP :"
         f"{s['mesev']}  SOIL   :{s['mesol']}  STEMP  :{s['metmp']}"
     )
-    # CO2VAL calls CO2Header only after reading the monthly concentrations.
-    if s["ico2"] == "M":
+    # CO2VAL calls CO2Header only after reading the monthly concentrations, and WEATHR does not
+    # call CO2VAL in a season that has no weather to start with.
+    if s["ico2"] == "M" and inputs.co2 is not None:
         co2_line = f"{co2_line[:21]}{i_fmt(nint(inputs.co2), 4)}ppm{fit(co2_line, 80)[28:80]}"
     lines.append(co2_line)
     lines.append(
