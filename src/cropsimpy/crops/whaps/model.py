@@ -109,6 +109,13 @@ class Whaps:
         self.opstress = OpStress(phases=False)
         self.opstress.seasinit(self.plantstres)
         self.opview = self.evaluation = None
+        # WH_GROSUB calls P_Ceres when the season starts and at emergence, and not again: the
+        # crop takes up no phosphorus and its roots mark no soil (FracRts), and what it leaves
+        # at harvest has the concentrations of the emergence.
+        self.pceres = PCeres(
+            setup.rootsoilvol or RootSoilVol(), setup.species, setup.plantp_outputs
+        )
+        self.pceres.seasinit(self._phosphorus_state())
 
         if setup.iswdis == "Y":
             if setup.path_t is None or not setup.path_t.is_file():
@@ -147,6 +154,24 @@ class Whaps:
             sdwt=f(g.weight[GRAIN] * g.pop),
             pltpop=g.pop,
             vstage=0.0,
+        )
+
+    def _phosphorus_state(self, leaf=0.0, stem=0.0, root=0.0):
+        """The arguments of P_Ceres: the masses (g/m2) that WH_GROSUB has set by then."""
+        spacing = self.setup.planting.plrs
+        return SimpleNamespace(
+            crop="WH",
+            iswpho=self.setup.iswpho,
+            pltpop=self.growth.pop,
+            rowspc=spacing if spacing is not None else -99.0,
+            wtlf=leaf,
+            stmwto=stem,
+            rtwto=root,
+            podwt=0.0,
+            sdwt=0.0,
+            stem2ear=0.0,
+            vegfrac=0.0,
+            seedfrac=0.0,
         )
 
     def pest_output(self, yrdoy, das):
@@ -263,6 +288,8 @@ class Whaps:
             g.cold_damage(1 if stage == 1 else p.istage, high, low, w.rain)
         if date == p.yremrg:
             self.rtwto = f(scalar(g.sp, "RTWTE") * g.pop)
+            leaf, stem = (f(scalar(g.sp, name) * g.pop) for name in ("LFWTE", "STMWTE"))
+            self.pceres.emerg(self._phosphorus_state(leaf, stem, self.rtwto))
         if p.status == 12:
             # No germination or no emergence (WH_PHENOL): PLTPOP = 0.00 and GPP = 1.0
             g.pop = 0.0
@@ -349,7 +376,7 @@ class Whaps:
             nlayr=self.n,
             iswpho=setup.iswpho,
             iswnit=setup.iswnit,
-            pceres=PCeres(setup.rootsoilvol or RootSoilVol(), setup.species),
+            pceres=self.pceres,
             harvfrac=[0.0, *setup.harvfrac],
             dlayr=[0.0, *setup.soilprop.layers("dlayr")],
             pltpop=g.pop,

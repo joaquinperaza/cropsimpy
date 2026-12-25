@@ -47,14 +47,11 @@ class Crgro:
         # IPSIM accepts any other letter, and the crop then assimilates nothing.
         # Phosphorus and potassium: IPSIM stops the runs that ask for the phosphorus of a
         # crop other than soybean, peanut, tomato and green bean, and every run that asks for
-        # potassium (`cropsimpy.core.simulation._check_phosphorus_potassium`).
+        # potassium (`cropsimpy.core.simulation._check_phosphorus_potassium`). A rotation
+        # whose first crop simulates phosphorus goes on with it in any crop whose species file
+        # has its coefficients (`cropsimpy.crops.plantp.RootSoilVol` stops the others).
         if setup.iswpot != "N":
             raise ValueError("the potassium model is not enabled for CROPGRO: DSSAT-CSM stops")
-        if setup.iswpho != "N" and setup.crop_code not in ("SB", "PN", "TM", "GB"):
-            raise ValueError(
-                f"the phosphorus model has not been tested for CROPGRO {setup.crop_code}: "
-                "DSSAT-CSM stops"
-            )
         plant = setup.planting
         if not plant or plant.pldp is None:
             raise ValueError("CROPGRO requires planting depth")

@@ -38,10 +38,11 @@ class Ricer(RiceOutputs):
     def __init__(self, inputs: Inputs, soil: SoilLayers, *, defer_seasinit: bool = False) -> None:
         self.state = s = initialize(inputs)
         self.pest = None
+        self.iswpho = inputs.iswpho
         s.nlayr = len(soil.dlayr)
         self.update_soil(soil)
-        # The stock RICER switches disable plant P and K. HRes_Ceres still
-        # reads the plant P concentrations at the end of the season.
+        # The stock RICER switches disable plant P and K (`seasinit`). HRes_Ceres
+        # still reads the plant P concentrations at the end of the season.
         s.pceres = PCeres(RootSoilVol(), inputs.species)
         memory = inputs.senlig if inputs.senlig is not None else SenLig()
         s.senlig = partial(senlig_ceres, memory, s.crop, inputs.species.coefficients)
@@ -56,6 +57,11 @@ class Ricer(RiceOutputs):
     def seasinit(self) -> None:
         """RI_GROSUB calls SenLig_Ceres on SEASINIT, after weather and soil."""
         s = self.state
+        if self.iswpho != "N":
+            # IPSIM does not let a rice crop ask for phosphorus, but a rotation keeps the
+            # switch of its first crop: RootSoilVol stops, since RICER048.SPE has no *PHOSP
+            s.pceres.rootsoilvol.seasinit(self.iswpho, s.pltpop, s.pltpop, 0.0, s.pceres.species)
+            raise ValueError("cropsimpy does not simulate the phosphorus of CERES-Rice")
         lignin = s.senlig("PLIGLF", "PLIGRT")
         s.pliglf = lignin["PLIGLF"]
         s.pligrt = lignin["PLIGRT"]

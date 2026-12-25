@@ -58,6 +58,7 @@ class Inputs:
     senlig: SenLig | None = None
     harvfrac: tuple[float, float] = (1.0, 0.0)
     growth_report: bool = True
+    iswpho: str = "N"  # Phosphorus: only what a rotation keeps from its first crop
 
 
 def cultivar_as_read(cultivar: Cultivar) -> dict[str, float]:

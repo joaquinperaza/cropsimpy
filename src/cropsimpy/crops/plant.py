@@ -549,6 +549,7 @@ class Plant:
                     slpf=soilprop.slpf,
                     harvfrac=setup.harvfrac,
                     growth_report=setup.growth_report,
+                    iswpho=setup.iswpho,
                 ),
                 self._ceres_layers(),
                 defer_seasinit=True,
