@@ -559,8 +559,9 @@ class Weathr:
         # The year of SDATE, in a run that starts on an earlier date of the initial conditions
         self.renamed: int | None = None
         self.unread = False  # IPWTH returned without a file for the season
-        # WEATHR set the weather of the start of the season (or it returned before: `seasinit`)
-        self.started = False
+        # Whether WEATHR set the weather of the start of the season, or it returned before
+        # (`seasinit`). A season that has not begun is one that will, for its list of files.
+        self.started = True
         self.co2_header: float | None = None  # The CO2 that CO2VAL writes in the header of the run
         self._first_file: _File | None = None  # The file of the first season (FILEW)
         self.nyear = 1  # The years of the file of the season (NYEAR)
