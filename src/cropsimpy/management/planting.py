@@ -50,6 +50,7 @@ class AutPlt:
         pudltime: int = 0,
         first_weather_date: int = -99,
         sdate: int | None = None,
+        ideto: str = "Y",
     ) -> None:
         """Read the planting window of the experiment (the ``SEASINIT`` phase).
 
@@ -63,8 +64,11 @@ class AutPlt:
         written before the weather file is one of a hundred years later. ``sdate`` is the date
         of the simulation controls (SDATE; -99 if there is none), with which IPSIM compares the
         window whatever the option of the start: a run that starts on the reported planting
-        date (START = P) may have a window that opens before it. ``yrsim`` by default.
+        date (START = P) may have a window that opens before it. ``yrsim`` by default. With any
+        overview switch (``ideto``) but ``Y`` the overview does not say that the window was
+        missed, even if the crop model writes one.
         """
+        self.ideto = ideto
         self.iplti = iplti
         self.crop = crop
         self.plme = plme
@@ -267,8 +271,9 @@ class AutPlt:
                     ),
                 ]
             warning("AUTPLT", message)
-            # Format 140 to OVERVIEW.OUT
-            overview.write("", f"     {message[0]:78s}", f"     {message[1]:78s}", "")
+            if self.ideto == "Y":
+                # Format 140 to OVERVIEW.OUT
+                overview.write("", f"     {message[0]:78s}", f"     {message[1]:78s}", "")
             return self.yrplt
 
         # AUTPLT checks for failure first. The scheduled day itself need not

@@ -100,6 +100,7 @@ class AutHar:
         yrsim: int,
         planting: AutomaticPlanting | None = None,
         first_weather_date: int = -99,
+        ideto: str = "Y",
     ) -> None:
         """Read the harvest of the experiment (the ``SEASINIT`` phase).
 
@@ -109,8 +110,10 @@ class AutHar:
         planting line of the automatic management: the automatic harvest uses its limits of
         soil water. ``first_weather_date`` is the first date of the weather file when its dates
         have seven digits: the input module takes the century of the reported dates and of the
-        latest date of the automatic harvest from it (``Y4K_DOY``).
+        latest date of the automatic harvest from it (``Y4K_DOY``). With any overview switch
+        (``ideto``) but ``Y`` the overview does not say that the window was missed.
         """
+        self.ideto = ideto
         if ihari not in ("M", "D", "G", "A", *_REPORTED):
             # DSSAT-CSM stops on the first day: invalid harvest code.
             raise ValueError(f"harvest option HARVS = {ihari!r} is not one of DSSAT-CSM")
@@ -277,8 +280,9 @@ class AutHar:
                         f"between DAY {yrearly:4d} {dearly:3d} and DAY {yr:4d} {idate:3d}",
                     ]
                     warning("AUTHAR", message)
-                    # Format 120 to OVERVIEW.OUT
-                    overview.write("", f"     {message[0]:78s}", f"     {message[1]:78s}", "")
+                    if self.ideto == "Y":
+                        # Format 120 to OVERVIEW.OUT
+                        overview.write("", f"     {message[0]:78s}", f"     {message[1]:78s}", "")
                     self.yrend = yrdoy
                     self.cropstatus = 11
                     return self.yrend

@@ -1267,6 +1267,7 @@ class Land:
             pudltime=pudltime,
             first_weather_date=first,
             sdate=weather_century(to_yrdoy(sdate), first) if sdate is not None else -99,
+            ideto=self.switches.ideto,
         )
         self.autplt.move_dates(control)
         self.yrplt = self.autplt.yrplt
@@ -1278,6 +1279,7 @@ class Land:
         self.harvests = input_harvests(harvest, ihari, checked, first)
         self.authar = AutHar(
             harvest, controls.harvest, ihari, checked, controls.planting, first_weather_date=first,
+            ideto=self.switches.ideto,
         )  # fmt: skip
         self.authar.move_dates(control)
         self.authar.harvf = getattr(self, "_prior_harvf", 0)
