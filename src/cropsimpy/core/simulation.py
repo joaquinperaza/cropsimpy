@@ -51,6 +51,7 @@ from cropsimpy.crops.ceres.lignin import SenLig
 from cropsimpy.crops.ceres.output import OpGrow
 from cropsimpy.crops.codes import NFIX_CROPS
 from cropsimpy.crops.crgro.stages import stnames
+from cropsimpy.crops.crgro.state import FreshFile
 from cropsimpy.crops.cscer.output import CerOutputMemory
 from cropsimpy.crops.cscer.saved import carry_over as cscer_carry_over
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
@@ -1231,6 +1232,8 @@ class Land:
         self._cscrp_state = previous._cscrp_state if previous is not None else None
         # So does CROPGRO: the last crop that it simulated in the session, whatever ran since.
         self._last_crgro = previous._last_crgro if previous is not None else None
+        # ... and FRESHWT, the file of its fresh weights
+        self.fresh_file = getattr(previous, "fresh_file", None) or FreshFile()
         # And CERES-Sorghum and CERES-Rice: the last crop of each model in the session
         self._last_ceres = dict(previous._last_ceres) if previous is not None else {}
         # And P_Plant, which the crop models share: that of the last crop that ran it
@@ -1747,6 +1750,8 @@ class Land:
             if self._last_crgro is not None:
                 crgro.carry_over(self._last_crgro, season)
             self._last_crgro = crgro
+        if crgro is not None or self.fallow:
+            self._start_fresh_weight(season)
         if self.model in ("SGCER", "RICER"):
             last = self._last_ceres.get(self.model)
             if last is not None:
@@ -1779,6 +1784,33 @@ class Land:
             if self._last_pplant is not None:
                 pplant.carry_over(self._last_pplant)
             self._last_pplant = pplant
+
+    def _start_fresh_weight(self, season: bool) -> None:
+        """Start the fresh weights of a run of CROPGRO, also of a fallow (``FRESHWT``).
+
+        The routine takes the number of the unit of ``FreshWt.OUT`` when a run starts, if the
+        verbosity that it saw in the season before lets it write the file, and opens the file
+        when a season starts, with the verbosity of the run. In a session whose runs differ in
+        their verbosity the unit may have no number yet: DSSAT-CSM then stops, for it uses the
+        zero as an index (``NOHEADER`` in ``HEADER``).
+        """
+        file, last, idetl = self.fresh_file, self._last_crgro, self.switches.idetl
+        fresh = last is not None and last.state.pods.iswfwt == "Y"
+        if fresh and not season and not self.fallow and file.idetl not in ("N", "0"):
+            file.unit = True
+        file.idetl = idetl
+        if not fresh or idetl in ("N", "0"):
+            return
+        if not file.unit:
+            raise IndexError(
+                "HEADER: a run with fresh weights (FreshWt.OUT) and VBOSE = "
+                f"{idetl}, after a run of CROPGRO with VBOSE = N or 0 and before any other that "
+                "wrote the file: DSSAT-CSM stops (index '0' of array 'noheader')"
+            )
+        if self.fallow:
+            from cropsimpy.crops.crgro.freshwt import freshwt
+
+            freshwt(last.state, Phase.SEASINIT, idetl=idetl, crop="FA")
 
     @land_precision
     def start_season(self) -> None:

@@ -592,6 +592,18 @@ class CanopyState:
 
 
 @dataclass
+class FreshFile:
+    """What FRESHWT keeps of ``FreshWt.OUT`` from one run of the session to the next.
+
+    ``idetl`` is the verbosity that it took when the last season started (none before the first)
+    and ``unit`` says whether the file has a unit number.
+    """
+
+    idetl: str = ""
+    unit: bool = False
+
+
+@dataclass
 class FreshWtState:
     """The variables that FRESHWT saves from one call to the next."""
 

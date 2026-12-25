@@ -247,10 +247,10 @@ def _plantn_written(land: Any) -> bool:
 
 def _freshwt_written(land: Any) -> bool:
     # FRESHWT opens the file when the season starts, for a species with the fresh weight switch.
-    crgro = getattr(land.plant, "crgro", None)
+    # A fallow has the switch of the last crop of CROPGRO in the session: its table is empty.
+    crgro = land._last_crgro if land.fallow else getattr(land.plant, "crgro", None)
     return (
-        not land.fallow
-        and crgro is not None
+        crgro is not None
         and crgro.state.pods.iswfwt == "Y"
         and land.switches.idetl not in ("N", "0")
     )

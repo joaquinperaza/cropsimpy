@@ -23,18 +23,28 @@ from .state import FreshWtState, State
 _CROPS = ("CU", "GB", "PR", "SR", "TM")
 
 
-def freshwt(s: State, phase: Phase, *, idetl: str = "Y", harvf: int = 0, frop: int = 1):
+def freshwt(
+    s: State,
+    phase: Phase,
+    *,
+    idetl: str = "Y",
+    harvf: int = 0,
+    frop: int = 1,
+    crop: str | None = None,
+):
     """FRESHWT: one phase of the fresh weight routine.
 
     ``idetl`` is the switch of the detailed outputs, ``harvf`` the harvest flag that AUTHAR set
     the day before (PLANT runs before the management module) and ``frop`` the output interval.
-    The output phase returns the record of ``FreshWt.OUT`` for the day, or None.
+    ``crop`` is the crop of the run, when it is not that of ``s``: a fallow (FA), which starts
+    the season of the routine with what the last crop left. The output phase returns the record
+    of ``FreshWt.OUT`` for the day, or None.
     """
     f = single
     c = s.pods
     w: FreshWtState = s.fresh
     iswfwt = c.iswfwt
-    crop = s.crop
+    crop = crop or s.crop
     if phase == Phase.SEASINIT:
         # Switch for fresh weight calculations
         if iswfwt != "Y" or idetl in ("N", "0"):
