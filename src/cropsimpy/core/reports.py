@@ -384,7 +384,8 @@ class Reports:
         adds_evaluation = opsum_evaluates(land)
         if evaluation is not None:
             simulated, measured = evaluation.simulated, evaluation.measured
-            if plant.crgro is None or self._crgro_evaluates():
+            # OPHARV of CROPGRO, which a fallow calls too, sends them in some runs only
+            if land.model != "CRGRO" or self._crgro_evaluates():
                 opsum.olap = evaluation.olap
         else:
             # The crop model writes its own, and sends OPSUM none (EvaluateDat): the headings
