@@ -49,6 +49,23 @@ from cropsimpy.management.experiment import Fertilizer
 # AP020 (Buresh et al.); the rest stays on the surface.
 FME = (0.0, 0.15, 0.30, 0.45, 0.60, 0.75, 0.90, 0.92, 0.95, 1.0)
 
+# The materials that ``DETAIL.CDE`` describes in other words than ``FERCH048.SDA`` (or not at
+# all): the warnings on a material without the element to apply have the text of that file.
+_DETAIL = {
+    16: "Potassium chloride (muriate of potash, MOP)",
+    17: "Potassium nitrate (nitrate of potash)",
+    36: "32% UAN (35% urea + 45% A.N.)",
+    37: "30% UAN (33% urea + 42% A.N.)",
+    38: "28% UAN (30% urea + 40% A.N.)",
+    57: "Ammonium thiosulfate** (60% solution)",
+    300: "Mono potassium phosphate (MKP)",
+    305: "Magnesium ammonium phosphate (struvite)",
+    308: "Basic Lime phosphate",
+    403: "Potassium magnesium sulfate**",
+    406: "Carnallite (hydrated potassium magnesium chloride)",
+    **dict.fromkeys(range(901, 910), ""),
+}
+
 
 @dataclass
 class FertilizerType:
@@ -97,6 +114,11 @@ def fertilizer_types() -> dict[int, FertilizerType]:
             line[116:122],
         )
     return types
+
+
+def _described(fertype: int) -> str:
+    """Return the first 35 characters of the text of a material (``READ_DETAIL``)."""
+    return _DETAIL.get(fertype, fertilizer_types()[fertype].name)[:35]
 
 
 def _real(text: str) -> float:
@@ -408,7 +430,7 @@ class FertPlace:
                     "FPLACE",
                     [
                         "Invalid fertilizer data in experiment file.",
-                        f"Fertilizer type: {properties.code:5s} {properties.name[:35]:35s}",
+                        f"Fertilizer type: {properties.code:5s} {_described(fertype):35s}",
                         f"Amount N specified: {f_fmt(self.anfer[i], 8, 1)} kg/ha",
                         "Check DETAIL.CDE file for valid fertilizer types.",
                         "No N applied on this date.",
@@ -423,7 +445,7 @@ class FertPlace:
                         "FPLACE",
                         [
                             "Invalid fertilizer data in experiment file.",
-                            f"Fertilizer type: {properties.code:5s} {properties.name[:35]:35s}",
+                            f"Fertilizer type: {properties.code:5s} {_described(fertype):35s}",
                             f"Amount {element} specified: {f_fmt(amount, 8, 1)} kg/ha",
                             "Check DETAIL.CDE file for valid fertilizer types.",
                             f"No {element} applied on this date.",
