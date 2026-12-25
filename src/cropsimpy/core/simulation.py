@@ -565,6 +565,7 @@ def weather_start(
     weather: Weather | None,
     climate: Climate | None,
     generated: Weather | None = None,
+    kept: tuple[int, int] = (-99, -99),
 ) -> tuple[int, int]:
     """Return the start of the simulation and the first date of its weather file.
 
@@ -572,8 +573,9 @@ def weather_start(
     century of every date of the experiment (``Y4K_DOY``), also that of the start: with the
     weather of 2050 a simulation that starts on the day 50100 starts in 2050, not in 1950. In a
     forecast with generated weather (``generated``) the file is that one, not the observed.
+    ``kept`` are the dates of the planting of the run before (see `planting_dates`).
     """
-    start = simulation_start(experiment, entry)
+    start = simulation_start(experiment, entry, kept=kept)
     weather = _input_weather(experiment, entry, weather, generated)
     sources = weather.sources if weather is not None else ()
     if not any(source is not None and source.y4k for source in sources):
@@ -585,7 +587,7 @@ def weather_start(
         first = first_weather_date(
             weather, climate, methods.wther, from_yrdoy(start), field.wsta if field else None
         )
-        start = simulation_start(experiment, entry, first)
+        start = simulation_start(experiment, entry, first, kept=kept)
     return start, first
 
 
@@ -597,11 +599,37 @@ def _input_weather(
     return generated if generated is not None and wther == "G" else weather
 
 
+def planting_dates(
+    experiment: Experiment,
+    entry: Treatment,
+    first_weather_date: int = -99,
+    kept: tuple[int, int] = (-99, -99),
+) -> tuple[int, int]:
+    """Return the dates of the planting and of the emergence that the input module has.
+
+    They are those of the planting level of the treatment (``IPPLNT_Inp``). A fallow may have
+    none (``MP = 0``): the input module then keeps those of the run before it in the session
+    (``kept``), whatever experiment that was.
+    """
+    planting = experiment.planting(entry.mp)
+    if planting is None:
+        return kept
+    yrplt, iemrg = (
+        -99 if day is None else weather_century(to_yrdoy(day), first_weather_date)
+        for day in (planting.pdate, planting.edate)
+    )
+    controls = experiment.simulation_control(entry.sm)
+    if controls is not None and (controls.general.start or " ").upper() == "E":
+        yrplt = iemrg
+    return yrplt, iemrg
+
+
 def simulation_start(
     experiment: Experiment,
     entry: Treatment,
     first_weather_date: int = -99,
     initial_conditions: bool = True,
+    kept: tuple[int, int] = (-99, -99),
 ) -> int:
     """Return the start of the simulation of a treatment, ``YRDOY``, as the input module sets it.
 
@@ -609,7 +637,9 @@ def simulation_start(
     on the date ``SDATE``, ``P`` on the planting date,
     ``E`` on the emergence date (which is then the planting date too) and ``I`` on the date of
     the initial conditions if it is before ``SDATE``. A fallow "planted" on its first day starts
-    the day before: ``YRSIM - 1``, which DSSAT-CSM computes as an integer.
+    the day before: ``YRSIM - 1``, which DSSAT-CSM computes as an integer. So does the fallow of
+    a batch that has no planting level and starts on the planting date of the run before it,
+    which the input module keeps (``kept``, see `planting_dates`).
     ``first_weather_date`` is the first date of the weather file, from which ``Y4K_DOY`` takes
     the century of the dates (see `weather_start`).
 
@@ -627,9 +657,7 @@ def simulation_start(
         # MAKEFILEW needs it to name the weather file, whatever START is
         raise ValueError("the simulation controls have no start date (SDATE)")
     yrsim = yrdoy(general.sdate)
-    planting = experiment.planting(entry.mp)
-    yrplt = yrdoy(planting.pdate) if planting is not None else -99
-    iemrg = yrdoy(planting.edate) if planting is not None else -99
+    yrplt, iemrg = planting_dates(experiment, entry, first_weather_date, kept)
     isimi = (general.start or " ").upper()
     if isimi == "P":
         yrsim = yrplt
@@ -934,10 +962,13 @@ class Land:
         # same but in the seasons of a seasonal run and in the runs of a sequence after the
         # first, where the driver of the runs sets it (CSM).
         # The first date of the weather file gives the century of the dates (Y4K_DOY).
+        # A fallow without a planting level has the planting dates of the run before.
+        kept = previous.planting_dates if previous is not None else (-99, -99)
         self.yrsim_input, self.first_weather_date = weather_start(
-            experiment, trt, weather, climate, generated
+            experiment, trt, weather, climate, generated, kept
         )
-        self.yrsim_checked = simulation_start(experiment, trt, self.first_weather_date, False)
+        self.yrsim_checked = simulation_start(experiment, trt, self.first_weather_date, False, kept)
+        self.planting_dates = planting_dates(experiment, trt, self.first_weather_date, kept)
         # The input module then starts on the date of the initial conditions (START = I), and
         # writes its year into the name of the weather file (see Weathr).
         self.renamed: int | None = None
