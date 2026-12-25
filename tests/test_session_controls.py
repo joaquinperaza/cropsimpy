@@ -92,6 +92,10 @@ SESSIONS = {
     "rainfed_cotton_after_an_irrigated_one": ("KDTI0401.COX", "KDTI0401", "CRGRO048", "A"),
     "sunflower_evaluation_that_ends_blank": ("KHEV0501.SUX", "KHEV0501", "CRGRO048", "A"),
     "rice_without_nitrogen_after_a_flooded_one": ("HFCH0401.RIX", "HFCH0401", "RICER048", "A"),
+    # The fraction of the grain harvested is a REAL: 1 - 0.9 is 0.10000002 of it left
+    "rotation_with_partial_harvests": ("UYHF6901.SQX", "", "", "Q"),
+    # The bottom of a tilled soil, which settles, rises above the roots of a wheat (NWheat)
+    "rotation_on_a_soil_that_settles": ("UYTS7001.SQX", "", "", "Q"),
     # A rotation, whose runs have the field and the verbosity of its first component
     "rotation_of_two_fields_and_verbosities": ("UFVS8201.SQX", "", "", "Q"),
 }

@@ -240,6 +240,15 @@ A soil of a fertility above one
     interface gives them again the day after: the photosynthesis is multiplied by the ``SLPF`` of
     the soil file, with the methods I and M in CROPSIM.
 
+Several harvests in a level
+    ``CRP_SeasInit`` looks for the final harvest by a code (``HOP``) that the input module does
+    not write, and gives it to the only harvest of a level. With more of them CROPSIM has no
+    final harvest and takes -99% of the grain and of the by-product.
+
+Blank numbers in the experiment file
+    Fortran reads zero from them: a residue without ``RINP`` stays on the surface, and a harvest
+    without ``HPC`` takes nothing. A ``-99`` is another thing.
+
 A temperature of minus zero
     ``OPSPAM`` adds the temperatures of the days to a sum that starts at zero, and ``ET.OUT`` has
     0.00 where ``Weather.OUT`` has -0.0.
@@ -369,6 +378,8 @@ EXPERIMENTS = {
     "sunflower_operations_before_the_weather": ("TRKE1501.SUX", "TRKO1501", "CRGRO048", 10_000),
     "maize_methane_of_the_run_before": ("UFNM8201.MZX", "UFGA8201", "MZCER048", 5_000),
     "maize_window_before_the_start": ("UFWP8201.MZX", "UFGA8201", "MZCER048", 5_000),
+    "cropsim_several_harvests": ("KSHV8101.WHX", "KSAS8101", "CSCRP048", 5_000),
+    "maize_blank_numbers": ("UFBL8201.MZX", "UFGA8201", "MZCER048", 2_000),
     "wheat_very_fertile_soil": ("KSSF8101.WHX", "KSAS8101", "CSCER048", 5_000),
     "cropsim_very_fertile_soil": ("KSSF8101.WHX", "KSAS8101", "CSCRP048", 5_000),
     "maize_zero_degrees": ("UFMO8201.MZX", "UFGA8201", "MZCER048", 5_000),

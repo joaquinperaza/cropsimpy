@@ -5004,6 +5004,8 @@ differences led to.
 | `sunflower_operations_before_the_weather` | `TRKO1501` (CROPGRO) | a fertilizer and an irrigation dated in 2013, with weather from 2015 | nothing in the crop: they are operations of 2113 |
 | `maize_methane_of_the_run_before` | `UFGA8201` 2, 4 (CERES-Maize) | 4 with `WATER` N, `MESOM` P and `SUMRY` D | the methane of `Summary.OUT` in the second run: that of the first one, and not missing |
 | `maize_window_before_the_start` | `UFGA8201` 2, 4 (CERES-Maize) | `START` P and `PLANT` A, with a window that opens on `SDATE`, a day before the reported planting | cropsimpy did not run it |
+| `cropsim_several_harvests` | `KSAS8101` 2, 4, 6 (CROPSIM) | `HARVS` R and M with two harvests in the level, and M with one of 80.6% of the grain | the harvest: the first date of the level with R; the percentages |
+| `maize_blank_numbers` | `UFGA8201` 4 (CERES-Maize) | residues, a tillage and a harvest, with `RINP`, `RAMT`, `TDEP`, `HPC` and `ICRIP` blank | cropsimpy did not run it |
 | `wheat_very_fertile_soil` | `KSAS8101` 2, 6 (CSCER) | that `SOIL.SOL` with an `SLPF` of 1.20 | the growth: 15% less biomass in treatment 6 |
 | `cropsim_very_fertile_soil` | `KSAS8101` 2, 6 (CROPSIM) | the same soil; `PHOTO` I in 2 and M in 6 | the growth |
 | `maize_zero_degrees` | `UFGA8201` 2, 4 (CERES-Maize) | the weather of `UFGA8201`, with a `TMAX` and a `TMIN` of -0.0; `VBOSE` A | the sign of the two temperatures in `ET.OUT` |
@@ -5081,6 +5083,8 @@ another run left before those of other models.
 | `rainfed_cotton_after_an_irrigated_one` | CROPGRO, A, 2 | the irrigation, in a tilled soil |
 | `sunflower_evaluation_that_ends_blank` | CROPGRO, A, 2 | lines of `evaluate.csv` whose last measurements are blank |
 | `rice_without_nitrogen_after_a_flooded_one` | CERES-Rice, A, 2 | the nitrogen balance, after a flooded rice that stores methane |
+| `rotation_with_partial_harvests` | CERES-Rice and NWheat, Q, 4 | a rotation whose crops leave a tenth of the grain or half of the straw in the field: the residues that the next crop finds, for CENTURY |
+| `rotation_on_a_soil_that_settles` | CROPGRO, NWheat, CERES-Rice and CROPSIM, Q, 4 | tillage of 50 cm in the season of a wheat: the soil settles, and its bottom rises above the roots |
 | `rotation_of_two_fields_and_verbosities` | CERES-Maize and CROPGRO, Q, 4 | a rotation of maize and fallow: the field (with and without tile drains), the verbosity, the frequency of the outputs and the initial conditions of each component |
 
 ### What the runs show of DSSAT-CSM
