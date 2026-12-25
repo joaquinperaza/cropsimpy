@@ -61,13 +61,19 @@ def thermal_time(
 
 
 def level(depth: float, thickness: Sequence[float]) -> int:
-    """Zero-based index of the layer at depth, in mm (WH_SW_SUBS.for)."""
-    total = 0.0
+    """Zero-based index of the layer at depth, in mm (``nwheats_level``, WH_SW_SUBS.for).
+
+    A tilled soil settles, and its bottom may rise above the roots that had reached it. The
+    Fortran function does not set its result for a depth below the profile; as compiled, it
+    is the number of layers it counted.
+    """
+    total, last = 0.0, -1
     for i, width in enumerate(thickness):
-        total = f(total + width)
-        if width > 0.0 and depth <= f(total + f(0.01)):
-            return i
-    raise ValueError("NWheat depth is outside the soil profile")
+        if width > 0.0:
+            total, last = f(total + width), i
+            if depth <= f(total + f(0.01)):
+                break
+    return last
 
 
 class Phenology:
