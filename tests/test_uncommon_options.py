@@ -204,6 +204,11 @@ A line every seven days (``FROPT = 7``) with NWheat
 A section of the experiment twice
     ``FIND`` looks for a section from the start of the file, and reads the first one.
 
+Residues of a kind that ``RESCH048.SDA`` does not have
+    ``IPSOIL`` gives them the characteristics of the first kind, and warns each time that it is
+    asked for: for the lignin, the nitrogen and the phosphorus that the application does not
+    give, when the season starts, and on the day of the application.
+
 The texture of a tilled soil
     Tillage mixes the sand, the clay and the silt of the layers in single precision, and the
     next season does not set them again: 10.000001% of clay starts the pools of the soil organic
@@ -252,6 +257,22 @@ Blank numbers in the experiment file
 A temperature of minus zero
     ``OPSPAM`` adds the temperatures of the days to a sum that starts at zero, and ``ET.OUT`` has
     0.00 where ``Weather.OUT`` has -0.0.
+
+A fertilizer whose material is not in ``FERCH048.SDA``
+    ``FPLACE`` warns that it ignores the application, and counts one less: it is the last
+    application of the level that is not done. That of the unknown material stays in its place,
+    with nothing in it, and the search for its name leaves ``DETAIL.CDE`` open at its end: the
+    next name looked for there, of a material or of a crop, stops DSSAT-CSM, unless the crop has
+    opened ``DATA.CDE``, which is the same unit, for what was measured (``GETDESC``). CSCER does
+    it when a season starts, CROPSIM never, and the others at the end of the season, if the run
+    compares or writes what was measured.
+
+A slow-release fertilizer
+    The nitrogen of each day is the difference of two points of a curve, in single precision.
+
+An inhibitor of the urease or of the nitrification below the last layer
+    ``FERTLAYERS`` looks for the deepest layer that ends above the depth of the application. With
+    none, the layer is that of the last application of the run before.
 
 Pests that eat more leaves than there are
     Nothing in CROPGRO limits the damages of a FileT to the leaves of the plants. With a leaf
@@ -383,6 +404,12 @@ EXPERIMENTS = {
     "wheat_very_fertile_soil": ("KSSF8101.WHX", "KSAS8101", "CSCER048", 5_000),
     "cropsim_very_fertile_soil": ("KSSF8101.WHX", "KSAS8101", "CSCRP048", 5_000),
     "maize_zero_degrees": ("UFMO8201.MZX", "UFGA8201", "MZCER048", 5_000),
+    "maize_unknown_fertilizer": ("UFFU8201.MZX", "UFGA8201", "MZCER048", 5_000),
+    "wheat_unknown_fertilizer_two_seasons": ("ROFU7401.WHX", "RORO7401", "CSCER048", 5_000),
+    "maize_unknown_residues": ("UFRU8201.MZX", "UFGA8201", "MZCER048", 9_000),
+    "maize_slow_release_fertilizers": ("UFFS8201.MZX", "UFGA8201", "MZCER048", 5_000),
+    "peanut_slow_release_fertilizers": ("KBFE0105.PNX", "KBFE0105", "CRGRO048", 20_000),
+    "maize_inhibitor_below_the_profile": ("UFFI8201.MZX", "UFGA8201", "MZCER048", 5_000),
 }
 # The models that write what was measured with the decimals of FileA
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")
@@ -795,6 +822,35 @@ def test_pests_that_eat_more_leaves_than_there_are_stop_cropgro():
     # damages of the FileT leave a negative leaf area, and the exponential overflows
     kw = inputs("peanut_eaten_by_the_pests", 6, "KBPL0301.PNX", "KBPL0301", "CRGRO048")
     with pytest.raises(FloatingPointError, match="CANOPY"):
+        Session("A").run(**kw)
+
+
+def test_a_name_looked_for_after_one_that_detail_cde_does_not_have_stops_the_run():
+    # DSSAT-CSM: "Sequential READ or WRITE not allowed after EOF marker", in READ_DETAIL, at the
+    # application of a generic fertilizer (FE900, without contents) after one of FE998
+    case = ("maize_unknown_fertilizer_then_another", 1, "UFFD8201.MZX", "UFGA8201", "MZCER048")
+    with pytest.raises(ValueError, match="DETAIL.CDE was read to its end"):
+        Session("A").run(**inputs(*case))
+
+
+def test_the_name_of_the_crop_after_one_that_detail_cde_does_not_have_stops_the_run():
+    # The same error at the end of the season, in OPVIEW, of a run from a batch (mode N) that
+    # neither compares nor writes what was measured (OVVEW and SUMRY N)
+    kw = inputs("maize_unknown_fertilizer", 1, "UFFU8201.MZX", "UFGA8201", "MZCER048")
+    outputs = kw["experiment"].simulation_control(1).outputs
+    outputs.sumry = "N"
+    assert len(Session("N").run(**kw)) == 1
+    outputs.ovvew = "N"
+    with pytest.raises(ValueError, match="DETAIL.CDE was read to its end"):
+        Session("N").run(**kw)
+
+
+@pytest.mark.parametrize("code", ["FE000", "FE999", "FEabc"])
+def test_a_code_of_fertilizer_that_ipfert_does_not_accept_stops_the_run(code):
+    # DSSAT-CSM: error 14 of IPFERT
+    kw = inputs("maize_unknown_fertilizer", 1, "UFFU8201.MZX", "UFGA8201", "MZCER048")
+    kw["experiment"].fertilizer(1).applications[0].fmcd = code
+    with pytest.raises(ValueError, match=f"fertilizer code '{code}' is not valid"):
         Session("A").run(**kw)
 
 

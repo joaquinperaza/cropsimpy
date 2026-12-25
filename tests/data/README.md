@@ -5024,6 +5024,13 @@ differences led to.
 | `cropsim_very_fertile_soil` | `KSAS8101` 2, 6 (CROPSIM) | the same soil; `PHOTO` I in 2 and M in 6 | the growth |
 | `maize_zero_degrees` | `UFGA8201` 2, 4 (CERES-Maize) | the weather of `UFGA8201`, with a `TMAX` and a `TMIN` of -0.0; `VBOSE` A | the sign of the two temperatures in `ET.OUT` |
 | `peanut_eaten_by_the_pests` | `UFGA8602` 2 (CROPGRO, from a random combination) | pests that eat more leaves than there are | cropsimpy ran it; DSSAT-CSM stops |
+| `maize_unknown_fertilizer` | `UFGA8201` 1, 2 (CERES-Maize) | three applications in 1, the second of a material that `FERCH048.SDA` does not have (`FE998`) | the last application of the level, that DSSAT-CSM leaves out |
+| `maize_unknown_fertilizer_then_another` | `UFGA8201` 1 (CERES-Maize) | materials `FE998`, `FE001`, `FE900` and `FE005` | cropsimpy ran it; DSSAT-CSM stops when it looks for the name of the second one that it does not have |
+| `wheat_unknown_fertilizer_two_seasons` | `RORO7401` 1 (CSCER) | a material that the file does not have, in two seasons | the last application of the level; the second season goes on, for CSCER closes `DETAIL.CDE` when it starts |
+| `maize_unknown_residues` | `UFGA8201` 1 (CERES-Maize) | residues `RE050` and `RE998`, with `MESOM` G in 1 and P in 2 | the warnings on a residue that `RESCH048.SDA` does not have |
+| `maize_slow_release_fertilizers` | `UFGA8201` 1, 2 (CERES-Maize) | fertilizers of slow release and with inhibitors, on several dates and depths | the nitrogen released, in its last digits |
+| `peanut_slow_release_fertilizers` | `UFGA8201` 5, 7 of the peanut (CROPGRO, from a random combination) | fertilizers of slow release, by date in 5 and by days after planting in 7, in two seasons | the nitrogen released, and the growth |
+| `maize_inhibitor_below_the_profile` | `UFGA8201` 1, 2 (CERES-Maize) | an inhibitor at 250 cm in 2, after one at 60 cm in 1 | the layer that the inhibitor reaches, which is that of the run before |
 
 Each folder has the FileX, the soil profile in a `SOIL.SOL`, the FileA and the FileT when they are
 not those of `inputs/`, the weather files that `inputs/` does not have, `Summary.OUT` and, in `reports.zip`, the reports compared. All the runs

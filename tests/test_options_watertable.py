@@ -17,8 +17,9 @@ from test_mzcer_nitrogen import SUMMARY_CODES as MZCER_SUMMARY_CODES
 
 from cropsimpy.core.fortran import single
 from cropsimpy.core.simulation import Land, SimulationResult, simulate
-from cropsimpy.soil.retc_vg import calbrokcrypara
+from cropsimpy.soil.retc_vg import brooks_corey, calbrokcrypara, van_genuchten
 from cropsimpy.soil.soil import Soil
+from cropsimpy.soil.texture import residual_water
 from cropsimpy.soil.tiledrain import TileDrain
 from cropsimpy.soil.watertable import capfringe
 
@@ -346,6 +347,16 @@ def test_van_genuchten_parameters_are_those_dssat_fits():
         assert soil.wcr[layer] == single(wcr)
         sat, ll, dul = (single(v[layer]) for v in (soil.sat, soil.ll, soil.dul))
         assert calbrokcrypara("ClayLoam", sat, ll, dul)[1] == pytest.approx(hb, rel=1e-12)
+
+
+def test_the_logarithms_of_the_retention_curve_are_the_ones_of_dssat():
+    # The tenth layer of AUTA810001 (SOIL.SOL), as DSSAT-CSM gives it to a run of AUTA8101.SUX.
+    # The logarithm of a REAL is not always the closest REAL to the logarithm.
+    limits = (0.31, 0.385, 0.435)
+    parameters = van_genuchten("ClayLoam", 0.23, *limits, residual_water("ClayLoam", 0.31))
+    assert parameters == tuple(map(single, (1.13920765e-02, 9.10156146e-02, 1.10012889)))
+    hb, slope = brooks_corey("ClayLoam", limits[2], *limits[:2])
+    assert (single(hb), slope) == (single(4.52637434), single(8.64062458e-02))
 
 
 def test_van_genuchten_parameters_of_the_soil_file_are_used_with_two_decimals():
