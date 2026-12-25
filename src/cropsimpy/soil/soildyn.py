@@ -673,7 +673,7 @@ def read_soil(
         if caco[layer] < 1.0e-4:
             caco3 = [-99.0] * (NL + 1)
         else:
-            caco3 = [value / 10.0 for value in caco]
+            caco3 = [single(single(value) / 10.0) for value in caco]
         s.texture[layer], s.coarse[layer] = textureclass(
             s.clay[layer], s.sand[layer], s.silt[layer]
         )
@@ -865,13 +865,14 @@ def soillayerclass(
     text of 17 characters, as in the Fortran.
     """
     errkey = "SOILLay"  # ERRKEY = 'SOILLayerClass' in a CHARACTER*7
+    ph, cec, clay = ([single(value) for value in values] for values in (ph, cec, clay))
     soillayertype = [" " * 17] * (NL + 1)
     # The name and the family of the soil, in capitals, each in its CHARACTER*50
     both = fit(sldesc, 50).upper() + fit(taxon, 50).upper()
     volcanic = any(word in both for word in ("ANDOSOL", "ANDISOL", "VOLCAN", "ANDEPT"))
     for layer in range(1, nlayr + 1):
         # First check for calcareous soil
-        if caco3[layer] > 0.15:
+        if caco3[layer] > single(0.15):
             soillayertype[layer] = "CALCAREOUS       "
             continue
         if caco3[layer] < 0.0 and ph[layer] > 7 and iswpho != "N" and multi < 2:
@@ -941,10 +942,10 @@ def setpm(s: SoilProp, pmalb: float | None, pmwd: float | None, rowspc: float | 
     a fraction of the surface (``pmfraction``), which the runoff (`cropsimpy.soil.rnoff`) and
     the soil evaporation (`cropsimpy.spam.soilev`, `cropsimpy.spam.esr_soilevap`) see.
     """
-    pmalb_ = -99.0 if pmalb is None else as_written(pmalb, 2)
+    pmalb_ = -99.0 if pmalb is None else single(as_written(pmalb, 2))
     if pmalb_ == 0.0:
         pmalb_ = -99.0
-    pmwd_ = -99.0 if pmwd is None else as_written(pmwd, 1)
+    pmwd_ = -99.0 if pmwd is None else single(as_written(pmwd, 1))
     rowspc_cm = -99.0 if rowspc is None else as_written(rowspc, 0)
     pmcover = False
     if pmalb_ > 0:
@@ -979,8 +980,9 @@ def setpm(s: SoilProp, pmalb: float | None, pmwd: float | None, rowspc: float | 
     if pmcover:
         if pmwd_ >= rowspc_cm:
             s.salb = pmalb_
-        pmfraction = pmwd_ / rowspc_cm
-        msalb = pmalb_ * pmfraction + s.salb * (1.0 - pmfraction)
+        pmfraction = single(pmwd_ / rowspc_cm)
+        bare = single(single(s.salb) * single(1.0 - pmfraction))
+        msalb = single(single(pmalb_ * pmfraction) + bare)
         s.msalb = msalb
         s.cmsalb = msalb
     s.pmfraction = pmfraction

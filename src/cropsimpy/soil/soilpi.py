@@ -71,6 +71,8 @@ def p_fertindex(
     The fertilizer-P availability index of Jones et al. (1984) and Sharpley et al. (1984,
     1989), by type of soil layer; in a flooded field (or one with bunds) all of it.
     """
+    # REAL arguments: SOILPROP holds the decimal numbers of the temporary file
+    caco3, clay, ph, totbas = r32(caco3), r32(clay), r32(ph), r32(totbas)
     # Default value
     if pilabile < 1.0:
         # Singh, 1985; Montage & Zapata, 2002 (IAEA)
