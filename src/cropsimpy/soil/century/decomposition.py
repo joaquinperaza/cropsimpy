@@ -711,7 +711,7 @@ def immoblimit_c(c: "Century") -> None:
                 mnrmets1[SRFC] = r32(r32(mnrmets1[SRFC]) * r32(factor))
 
             net = (
-                r32(r32(pf.struct.net) + r32(pf.lignin.net))
+                pf.structural_net
                 if limit_p
                 else r32(
                     r32(r32(r32(immstrs1[SRFC]) - r32(mnrstrs1[SRFC])) + r32(immstrs2[SRFC]))
@@ -755,7 +755,7 @@ def immoblimit_c(c: "Century") -> None:
                 mnrmets1[lay] = r32(r32(mnrmets1[lay]) * r32(factor))
 
             net = (
-                r32(r32(pf.struct.net) + r32(pf.lignin.net))
+                pf.structural_net
                 if limit_p
                 else r32(
                     r32(r32(r32(immstrs1[lay]) - r32(mnrstrs1[lay])) + r32(immstrs2[lay]))

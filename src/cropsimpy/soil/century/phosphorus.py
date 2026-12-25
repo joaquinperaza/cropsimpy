@@ -315,9 +315,14 @@ class PFlows:
         )
 
     @property
+    def structural_net(self) -> float:
+        """Net immobilization of the two flows of the structural litter, term by term."""
+        total = single(self.struct.net + self.lignin.imm)
+        return single(total - self.lignin.mnr)
+
+    @property
     def demand(self) -> float:
-        structural = max(single(self.struct.net + self.lignin.net), 0.0)
-        total = single(max(self.met.net, 0.0) + structural)
+        total = single(max(self.met.net, 0.0) + max(self.structural_net, 0.0))
         total = single(total + max(self.to_stable.net, 0.0))
         return single(total + max(self.to_microbes.net, 0.0))
 
