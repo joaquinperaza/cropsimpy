@@ -1392,7 +1392,10 @@ class Land:
 
     def _init_plant(self) -> None:
         """Create the crop model of the season (``PLANT``, ``RUNINIT`` and ``SEASINIT``)."""
-        if getattr(self, "plant", None) is not None:
+        # RUNINIT comes once a run: not in the seasons after the first of a seasonal run, nor in
+        # the members of a forecast after the first, for which MULTI stays at zero
+        runinit = getattr(self, "plant", None) is None
+        if not runinit:
             self._floodn_ndat = self.floodn_ndat  # What the season before left in LAND
         hold_crop_season()
         experiment, trt, controls, cultivar, ecotype, species = self._inputs
@@ -1486,7 +1489,7 @@ class Land:
                 automatic_harvest=controls.harvest,
                 meevp=self.meevp,
                 mesom=self.mesom,
-                runinit=self.control.multi <= 1,
+                runinit=runinit,
                 first_weather_date=self.first_weather_date,
                 rootsoilvol=self.rootsoilvol,
                 plantp_outputs=self._plantp_outputs(),
