@@ -1588,6 +1588,8 @@ class Land:
             self.soilni.denit_daycent.keep(last_soilni.denit_daycent)
             # FCHEM retains its saved flood concentrations until the next flood.
             self.soilni.floodchem.fchem.keep(last_soilni.floodchem.fchem)
+        if not carry:
+            self.nbalsum.litei = previous.nbalsum.litei  # (see SoilNBalSum.seasinit)
         if isinstance(self.soilorg, Century):
             # HARVRES as SOIL sees it when the season starts: the residues that the crop of
             # the run before left at harvest (PLANT sets it to zero after the soil has used it),

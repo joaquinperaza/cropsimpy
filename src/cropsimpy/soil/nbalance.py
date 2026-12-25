@@ -55,6 +55,7 @@ class SoilNBalSum:
         self.state_init: dict[str, float] = {}
         self.torgei = self.tallni = 0.0
         self.harvrese = 0.0
+        self.litei = 0.0  # LITEi(0,N) of SoilNoPoBal, kept from run to run
 
     @staticmethod
     def _state(soilorg: SoilOrg, soilni: SoilNi, mulch: Mulch) -> dict[str, float]:
@@ -77,8 +78,11 @@ class SoilNBalSum:
         )
         # In the first season SoilNoPoBal counts surface N in its own balance
         # but passes an unset LITEi(0,N) to SoilNBalSum. Later in a rotation,
-        # LITEi contains the previous litter, excluding the new harvest input.
-        self.state_init["SN0D"] = surface if soilorg.carry else 0.0
+        # LITEi contains the previous litter, excluding the new harvest input. The first run
+        # of another replication does not set it either: it has that of the run before.
+        if soilorg.carry:
+            self.litei = surface
+        self.state_init["SN0D"] = self.litei
         self.state_init["LNTD"] = litter
         self.torgei = add(soilorg.tsome, litter, surface)
         self.tallni = self.state_init["NIAD"]
