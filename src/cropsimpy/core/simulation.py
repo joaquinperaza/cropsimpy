@@ -1494,10 +1494,13 @@ class Land:
         mepho = (controls.methods.photo or "C").upper() if self.model == "CSCRP" else "C"
         if mepho == "L":  # IPSIM keeps the leaf-level photosynthesis for CROPGRO alone
             mepho = "C"
-        if self.model == "CRGRO" and not self.fallow:
-            mepho = (controls.methods.photo or "L").upper()
+        if self.model == "CRGRO":
+            if not self.fallow:
+                mepho = (controls.methods.photo or "L").upper()
             if source is not None:
-                file_a = source.with_suffix(f".{self.crop_code}A")
+                # The FileA has the name and the crop of the FileX (IPEXP), which a fallow and
+                # the crops of a rotation (SQ) do not have
+                file_a = source.with_suffix(f".{source.suffix[1:3]}A")
                 if not self.observed and file_a.is_file():
                     # READA_Y4K takes measurements by position. Only OPHARV knows
                     # which fields are dates and which season a bare day belongs to.
