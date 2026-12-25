@@ -176,7 +176,7 @@ class AutHar:
             hpc[0] = 100.0
         hbpc[0] = max(hbpc[0], 0.0)
         # Fractions of the product and of the by-product harvested
-        self.harvfrac = (hpc[0] / 100.0, hbpc[0] / 100.0)
+        self.harvfrac = (single(hpc[0] / 100.0), single(hbpc[0] / 100.0))
 
     def move_dates(self, control: Control) -> None:
         """Move the harvest dates to the season of a seasonal run or to a run of a sequence.

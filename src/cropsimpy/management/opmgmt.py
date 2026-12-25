@@ -22,7 +22,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from cropsimpy.core.dates import timdif, yr_doy
-from cropsimpy.core.fortran import nint
+from cropsimpy.core.fortran import nint, single
 from cropsimpy.core.precision import rounded, total
 
 MONTHS = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
@@ -320,9 +320,13 @@ class OpMgmt:
         end = found[-1]
         if self.crop != "FA":
             end["HARVESTED"] = [
-                {"PERCENT": harvfrac[0] * 100.0, "TEXT": " % yield harvested", "AMOUNT": hwah},
                 {
-                    "PERCENT": harvfrac[1] * 100.0,
+                    "PERCENT": single(harvfrac[0] * 100.0),
+                    "TEXT": " % yield harvested",
+                    "AMOUNT": hwah,
+                },
+                {
+                    "PERCENT": single(harvfrac[1] * 100.0),
                     "TEXT": " % by-product harv",
                     "AMOUNT": rounded(bwah * 10.0),
                 },
