@@ -466,8 +466,9 @@ def read_soil(
                         [field("SASC", v, 6, 3) if v > 0 else -99.0 for v in values], -99.0
                     )
                     continue
-                if name == "extp" and analysis.smpx:
-                    smpx = analysis.smpx
+                if name == "extp":
+                    # The method of the analysis replaces that of the soil file, also a missing one
+                    smpx = analysis.smpx or "  -99"
                 target = tier2[name]
                 for layer in range(nlayr):
                     if values[layer] > -1.0e-6:
@@ -1013,7 +1014,7 @@ def _print_soilprop(
         + f_fmt(s.dmod, 6, 2)
         + f_fmt(s.slpf, 6, 2)
         + " "
-        + smpx.strip(),
+        + smpx.rstrip(),
         f"Soil layer distribution method: {mesol}",
         "     DS DLAYR    LL   DUL   SAT  Root    BD    OC  CLAY  SILT  SAND",
         "LYR  cm    cm  frac  frac  frac  Grow g/cm3     %     %     %     %    pH",
