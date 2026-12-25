@@ -65,7 +65,7 @@ from cropsimpy.management.fertilizer import FertData, FertPlace
 from cropsimpy.management.flood import FloodWat, PaddyMgmt
 from cropsimpy.management.harvest import AutHar, input_harvests
 from cropsimpy.management.irrigation import ACTIVE as IRRIGATION_ACTIVE
-from cropsimpy.management.irrigation import Irrig
+from cropsimpy.management.irrigation import Irrig, check_level_order
 from cropsimpy.management.opmgmt import OpMgmt
 from cropsimpy.management.planting import AutPlt
 from cropsimpy.management.residue import OmPlace
@@ -1331,6 +1331,7 @@ class Land:
         )
         # Irrigation option (IPSIM): in capitals.
         automatic = [controls.irrigation] if controls.irrigation is not None else []
+        check_level_order(experiment.irrigations, trt.mi)
         self.irrig = Irrig(
             experiment.irrigation(trt.mi),
             (management.irrig or " ").upper(),

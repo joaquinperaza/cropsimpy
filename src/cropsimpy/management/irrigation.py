@@ -602,6 +602,24 @@ def _dap(yrplt: int, yrdoy: int) -> int:
     return max(0, timdif(yrplt, yrdoy))
 
 
+def check_level_order(levels: Sequence[Irrigation], level: int) -> None:
+    """Stop, as ``IPIRR`` does, if the level that follows the one of the run has a lower number.
+
+    ``IPIRR`` reads the irrigations of its level until a line of a higher one (``LN > LNIR``).
+    It takes the lines of a lower level for irrigations of its own, starting with the line of
+    the efficiency, whose third column is not the code of an operation: DSSAT-CSM stops ("Error
+    in irrigation code"). The input routines of the other operations skip every other level.
+    """
+    numbers = [other.level for other in levels]
+    if level in numbers:
+        after = numbers[numbers.index(level) + 1 :]
+        if after and after[0] < level:
+            raise ValueError(
+                f"the irrigation level {after[0]} comes after the level {level}, which the run "
+                "uses: DSSAT-CSM reads its first line as an irrigation without a valid operation"
+            )
+
+
 def _read_events(
     level: Irrigation | None, iirri: str, yrsim: int, first_weather_date: int = -99
 ) -> list[list]:
