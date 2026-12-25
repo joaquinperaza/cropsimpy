@@ -20,19 +20,15 @@ calls them. Only the branches that ``RETC_VG`` runs with the options it fixes ar
 DSSAT-CSM does not use, are left out.
 """
 
-from math import atan2, exp, log, log10, sqrt
+from math import atan2, exp, log10, sqrt
 
 from cropsimpy.core.fortran import single
 from cropsimpy.soil.texture import residual_water
+from cropsimpy.spam._optics import logf
 
 STOPCR = single(0.00010)  # Relative change of the parameters at which the fit stops
 MIT = 50  # Maximum number of iterations
 NOB = 38  # Points of the retention curve
-
-
-def _alog(value: float) -> float:
-    """The natural logarithm of a single-precision number, in single precision (``ALOG``)."""
-    return single(log(value))
 
 
 def calbrokcrypara(
@@ -49,7 +45,7 @@ def calbrokcrypara(
     # ln(1500/10) for coarse soils, whose drained upper limit is at 10 kPa, ln(1500/33) for
     # the others.
     temp = single(5.0106) if coarse else single(3.8166)
-    lambda_ = single(_alog(single(single(wcfc - wcr) / single(wcpwp - wcr))) / temp)
+    lambda_ = single(logf(single(single(wcfc - wcr) / single(wcpwp - wcr))) / temp)
     hb = 1500.0 * single(single(wcpwp - wcr) / single(wcs - wcr)) ** (1.0 / lambda_)
     return wcr, hb, lambda_
 
@@ -69,8 +65,8 @@ def retention(
     # Tension at the drained upper limit, kPa
     hdul = 10.0 if coarse else 33.0
 
-    bparam = single(single(_alog(1500.0) - _alog(hdul)) / single(_alog(dul) - _alog(ll)))
-    aparam = exp(_alog(hdul) + (bparam * _alog(dul)))
+    bparam = single(single(logf(1500.0) - logf(hdul)) / single(logf(dul) - logf(ll)))
+    aparam = exp(logf(hdul) + (bparam * logf(dul)))
 
     # From the lower limit to the drained upper limit
     sw_rawls[1] = ll
