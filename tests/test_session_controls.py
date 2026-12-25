@@ -98,6 +98,17 @@ SESSIONS = {
     "rotation_on_a_soil_that_settles": ("UYTS7001.SQX", "", "", "Q"),
     # A rotation, whose runs have the field and the verbosity of its first component
     "rotation_of_two_fields_and_verbosities": ("UFVS8201.SQX", "", "", "Q"),
+    # The first run asks for the phosphorus model, which goes on in the runs that do not
+    "nwheat_after_soybean_with_phosphorus": ("UYPN6901.SQX", "", "", "Q"),
+    # Its soil analysis does not start at the layers of the profile: pH, clay... have decimals
+    "sorghum_and_wheat_with_phosphorus": ("UYPR6901.SQX", "", "", "Q"),
+    # START = I, before SDATE: DSSAT looks for the weather file UFGA**01.WTH, which does not exist
+    "maize_started_on_its_initial_conditions": ("UFIM8201.MZX", "UFIM8201", "MZCER048", "A"),
+    "cropsim_started_on_its_initial_conditions": ("KSIE8101.WHX", "KSIE8101", "CSCRP048", "A"),
+    # ... and with generated weather, it checks the dates of the operations against SDATE
+    "maize_with_a_harvest_before_its_start": ("UFIH8201.MZX", "UFIH8201", "MZCER048", "A"),
+    # START = P in the year after SDATE, whose weather file is the one that MAKEFILEW looks at
+    "wheat_started_on_its_planting_date": ("KSIP8101.WHX", "KSIP8101", "CSCER048", "A"),
 }
 OWN_EVALUATE = ("CSCER", "CSCRP")  # The models that write Evaluate.OUT themselves
 BALANCES = {
@@ -400,3 +411,38 @@ def test_the_comma_separated_files_are_those_of_dssat(case):
         heading, *mine = write_csv(runs, name).splitlines()
         mine = [line for line in mine if int(re.match(r"\s*(\d+)", line)[1]) in kept]
         assert [heading, *mine] == done.texts[file].splitlines(), name
+
+
+# What stops DSSAT-CSM in the rotation of sorghum_and_wheat_with_phosphorus: the lines of the
+# FileX that change, and the message
+STOPS = {
+    # The run of the rice asks for no phosphorus, but it keeps the switch of the first one, and
+    # RICER048.SPE has no coefficients of phosphorus
+    "a_rice_after_a_crop_with_phosphorus": (
+        [(" 2 WH IB0488 NEWTON", " 2 RI IB0012 IR 58"),
+         (" 2 OP              N     Y     N     Y ", " 2 OP              N     Y     N     N ")],
+        r"\*PHOSP",
+    ),
+    # The input module writes the year of the initial conditions into the name of the weather
+    # file, as **, and a rotation does not go on without its file
+    "initial_conditions_before_the_start": (
+        [(" 1    WH 69290 ", " 1    WH 69280 "), ("     1     1     S 69290", "     1     1     I 69290")],
+        "error 30 in the weather data",
+    ),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("stop", STOPS)
+def test_a_rotation_stops_where_dssat_does(stop, tmp_path):
+    source = CASES / "sorghum_and_wheat_with_phosphorus"
+    changes, message = STOPS[stop]
+    for path in source.iterdir():
+        if path.suffix in (".WTH", ".SOL"):
+            (tmp_path / path.name).write_bytes(path.read_bytes())
+    text = (source / "UYPR6901.SQX").read_text(encoding="latin-1")
+    for old, new in changes:
+        assert old in text, old
+        text = text.replace(old, new)
+    (tmp_path / "UYPR6901.SQX").write_text(text, encoding="latin-1", newline="\n")
+    with pytest.raises(ValueError, match=message):
+        rotation(tmp_path, "UYPR6901.SQX")

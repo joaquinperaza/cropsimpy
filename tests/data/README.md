@@ -5043,7 +5043,7 @@ DSSAT-CSM v4.8.6.4; these are small ones that show, together, every difference t
 Each folder has the FileX, `SOIL.SOL`, the measurements and the weather files that `inputs/` does
 not have and, in `reports.zip`, **every** file that DSSAT-CSM left but `DSSAT48.*`: their names are
 part of the reference. The runs are `dscsm048 <MODEL> A <FileX>`, and
-`dscsm048 <MODEL> N <batch file>` with all the treatments for those of mode N. The last nine
+`dscsm048 <MODEL> N <batch file>` with all the treatments for those of mode N. Other
 cases are of several experiments: `dscsm048 B BATCH.v48` or `dscsm048 N BATCH.v48`, without a model,
 so that each FileX names its own (`SMODEL`) or takes that of its crop. A module finds then what
 another run left before those of other models.
@@ -5086,6 +5086,12 @@ another run left before those of other models.
 | `rotation_with_partial_harvests` | CERES-Rice and NWheat, Q, 4 | a rotation whose crops leave a tenth of the grain or half of the straw in the field: the residues that the next crop finds, for CENTURY |
 | `rotation_on_a_soil_that_settles` | CROPGRO, NWheat, CERES-Rice and CROPSIM, Q, 4 | tillage of 50 cm in the season of a wheat: the soil settles, and its bottom rises above the roots |
 | `rotation_of_two_fields_and_verbosities` | CERES-Maize and CROPGRO, Q, 4 | a rotation of maize and fallow: the field (with and without tile drains), the verbosity, the frequency of the outputs and the initial conditions of each component |
+| `nwheat_after_soybean_with_phosphorus` | CROPGRO and NWheat, Q, 2 | only the soybean asks for the phosphorus model, which goes on in the wheat |
+| `sorghum_and_wheat_with_phosphorus` | CERES-Sorghum and CSCER, Q, 2 | a soil analysis whose layers are not those of the profile: the phosphorus fractions with weighted pH, clay and carbonates |
+| `maize_started_on_its_initial_conditions` | CERES-Maize, A, 3 | the second run has `START` I and initial conditions before `SDATE` |
+| `cropsim_started_on_its_initial_conditions` | CROPSIM, A, 3 | the same in every run, without `Weather.OUT` |
+| `maize_with_a_harvest_before_its_start` | CERES-Maize, A, 2 | the same with the weather generator, and a harvest between both dates |
+| `wheat_started_on_its_planting_date` | CSCER, A, 3 | `START` S and P, with a planting date of the year after `SDATE` |
 
 ### What the runs show of DSSAT-CSM
 
@@ -5114,3 +5120,10 @@ another run left before those of other models.
   that of the last day of the run before.
 - A fallow with pests reads the pest file of the last crop of the session, and stops DSSAT-CSM if
   that crop has none.
+- A rotation keeps the switch of the phosphorus model of its first run. A crop whose species file
+  has no `*PHOSP` section (rice, canola) stops DSSAT-CSM; NWheat starts the phosphorus of the plant
+  and takes none up.
+- With `START` I and initial conditions before `SDATE`, the input module writes their year, of four
+  digits, in two columns of the name of the weather file: `UFGA**01.WTH`. The season ends on its
+  first day with `WTHER` M or G, a rotation stops and a forecast aborts. The dates of the
+  operations are checked against `SDATE`, which is also the starting date of the overview.

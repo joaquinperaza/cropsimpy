@@ -12,6 +12,7 @@ the section "Yield forecast runs" of ``tests/data/README.md``.
 """
 
 import gzip
+import re
 import tempfile
 from collections import defaultdict
 from datetime import date
@@ -109,9 +110,8 @@ def cape_summary(folder: str) -> list[SimulationResult]:
     return forecast(folder, {"weather": cape_weather(), **wheat()}, ["Summary.OUT"])
 
 
-@cache
-def ufga(folder: str) -> list[SimulationResult]:
-    """A forecast of the maize of UFGA8201.MZX, with every output file."""
+def ufga_inputs(folder: str) -> dict:
+    """The soil, the genotype and the weather of a forecast of UFGA8201.MZX."""
     path = DATA / folder
     inputs = maize()
     if folder.endswith("_m"):
@@ -123,7 +123,13 @@ def ufga(folder: str) -> list[SimulationResult]:
     else:
         inputs["weather"] = Weather.from_wth(SEASONS / "UFGA8701.WTH")
         inputs["climate"] = Climate.from_cli(INPUTS / "UFGA.CLI")
-    return forecast(folder, inputs, list(OUTPUT_FILES))
+    return inputs
+
+
+@cache
+def ufga(folder: str) -> list[SimulationResult]:
+    """A forecast of the maize of UFGA8201.MZX, with every output file."""
+    return forecast(folder, ufga_inputs(folder), list(OUTPUT_FILES))
 
 
 def output(folder: str, name: str) -> Path:
@@ -448,6 +454,24 @@ def test_a_forecast_of_maize_with_the_weather_generator_matches_dssat():
 
 # ----------------------------------------------------------------------------------------------
 # DSSAT's example as it is, with the CENTURY organic matter
+
+
+@pytest.mark.parametrize("method", ["m", "g", "ws"])
+def test_a_forecast_does_not_start_on_earlier_initial_conditions(method, tmp_path):
+    # START = I, with the initial conditions ten days before SDATE: the input module writes the
+    # year into the name of the weather file as **, FCAST_ScanWeathData looks for that file with
+    # every weather method, and DSSAT-CSM aborts
+    folder = f"ufga8201_forecast_{method}"
+    text = (DATA / folder / "UFGA8201.MZX").read_text(encoding="latin-1")
+    text, starts = re.subn(r"(?m)^( ?\d+ GE +\d+ +\d+ +)S", r"\1I", text)
+    text, dates = re.subn(
+        r"(?m)^( \d +MZ \d\d)(\d{3})", lambda m: f"{m[1]}{int(m[2]) - 10:03d}", text
+    )
+    assert starts and dates
+    (tmp_path / "UFGA8201.MZX").write_text(text, encoding="latin-1")
+    experiment = Experiment.from_filex(tmp_path / "UFGA8201.MZX")
+    with pytest.raises(ValueError, match=r"error 30 in the weather data"):
+        Session("Y").run(experiment, 1, **ufga_inputs(folder))
 
 
 def test_dssat_example_as_it_is_matches_dssat():

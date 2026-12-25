@@ -115,6 +115,100 @@ def test_a_missing_number_stops_a_run_and_a_blank_one_is_zero(old, new, expected
     assert simulate(experiment, treatment=1, **inputs()).summary["NICM"] == expected
 
 
+# The operations of a run that starts on the date of its initial conditions (START = I), 82040:
+# IPEXP checks them against the start of the simulation controls (SDATE), 82056. The factor and
+# the section of an operation of 82050, which stops DSSAT-CSM. On 82060 it does not: the season
+# ends on its first day, for want of the weather file UFGA**01.WTH
+BETWEEN = {
+    "MI": """*IRRIGATION AND WATER MANAGEMENT
+@I  EFIR  IDEP  ITHR  IEPT  IOFF  IAME  IAMT IRNAME
+ 9     1   -99   -99   -99   -99   -99   -99 -99
+@I IDATE  IROP IRVAL
+ 9 82050 IR001    13
+""",
+    "MF": """*FERTILIZERS (INORGANIC)
+@F FDATE  FMCD  FACD  FDEP  FAMN  FAMP  FAMK  FAMC  FAMO  FOCD FERNAME
+ 9 82050 FE001 AP001    10    27     0     0     0     0   -99 -99
+""",
+    "MR": """*RESIDUES AND ORGANIC FERTILIZER
+@R RDATE  RCOD  RAMT  RESN  RESP  RESK  RINP  RDEP  RMET RENAME
+ 9 82050 RE001  2000   1.2     0     0    50    15 AP003 -99
+""",
+    "MC": """*CHEMICAL APPLICATIONS
+@C CDATE CHCOD CHAMT  CHME CHDEP   CHT..CHNAME
+ 9 82050 CH001   1.0     1     1   -99  -99
+""",
+    "MT": """*TILLAGE AND ROTATIONS
+@T TDATE TIMPL  TDEP TNAME
+ 9 82050 TI009    20 -99
+""",
+}
+FACTORS = ["CU", "FL", "SA", "IC", "MP", "MI", "MF", "MR", "MC", "MT", "ME", "MH", "SM"]
+
+
+def started_early(factor: str, day: str) -> str:
+    """``UFGA8201.MZX`` with ``START = I`` and an operation of its treatment 1 on a date."""
+    text = (INPUTS / "UFGA8201.MZX").read_text(encoding="latin-1")
+    treatment = next(line for line in text.splitlines() if line.startswith(" 1 1 0 0 "))
+    at = 36 + 3 * FACTORS.index(factor)
+    chemicals = "Y" if factor == "MC" else "N"
+    changes = [
+        ("1     S 82056", "1     I 82056"),
+        (" 1    MZ 82056", " 1    MZ 82040"),
+        (treatment, treatment[:at] + "9" + treatment[at + 1 :]),
+        ("     N     N     Y     M\n", f"     N     {chemicals}     Y     M\n"),
+        ("     R     R     R     N     M\n", "     R     R     R     R     M\n"),
+    ]
+    for old, new in changes:
+        assert old in text, old
+        text = text.replace(old, new)
+    section = BETWEEN[factor].replace("82050", day)
+    title, _, rows = section.partition("\n")
+    if title in text:  # DSSAT reads the first section with the title: a level more, after its last
+        before, _, after = text.partition(title)
+        levels, _, others = after.partition("\n\n")
+        return f"{before}{title}{levels}\n{rows}\n{others}"
+    return text.replace("*SIMULATION CONTROLS", section + "\n*SIMULATION CONTROLS", 1)
+
+
+@pytest.mark.parametrize("factor", BETWEEN)
+def test_an_operation_before_sdate_stops_a_run_that_starts_earlier(factor, tmp_path):
+    path = tmp_path / "UFGA8201.MZX"
+    path.write_text(started_early(factor, "82050"), encoding="latin-1")
+    with pytest.raises(ValueError, match="before the (start of (the )?)?simulation"):
+        simulate(Experiment.from_filex(path), treatment=1, **inputs())
+    path.write_text(started_early(factor, "82060"), encoding="latin-1")
+    summary = simulate(Experiment.from_filex(path), treatment=1, **inputs()).summary
+    assert (summary["SDAT"], summary["HDAT"], summary["HWAH"]) == (1982040, 1982040, 0)
+
+
+def irrigation_levels(order: str) -> str:
+    """``UFGA8201.MZX`` with its three levels of irrigation in another order."""
+    text = (INPUTS / "UFGA8201.MZX").read_text(encoding="latin-1")
+    title = "*IRRIGATION AND WATER MANAGEMENT\n"
+    before, _, after = text.partition(title)
+    section, _, others = after.partition("\n\n")
+    levels = ["@I  EFIR" + level.rstrip("\n") for level in section.split("@I  EFIR")[1:]]
+    return before + title + "\n".join(levels[int(n) - 1] for n in order) + "\n\n" + others
+
+
+@pytest.mark.parametrize(
+    ("order", "treatment", "expected"),
+    [("213", 3, STOPPED), ("213", 1, 1), ("213", 5, 13), ("321", 5, STOPPED), ("132", 3, 16)],
+)
+def test_the_irrigation_levels_come_in_ascending_order(order, treatment, expected, tmp_path):
+    # IPIRR takes the lines of a lower level, if they follow, for irrigations of its own, and
+    # DSSAT-CSM stops with "Error in irrigation code". The count of irrigations if it does not
+    path = tmp_path / "UFGA8201.MZX"
+    path.write_text(irrigation_levels(order), encoding="latin-1")
+    experiment = Experiment.from_filex(path)
+    if expected is STOPPED:
+        with pytest.raises(ValueError, match="irrigation level"):
+            simulate(experiment, treatment=treatment, **inputs())
+        return
+    assert simulate(experiment, treatment=treatment, **inputs()).summary["IR#M"] == expected
+
+
 @pytest.mark.parametrize("years", ["0", " "])
 def test_a_session_of_no_year(years, tmp_path):
     # DSSAT-CSM ends at once, without a line in Summary.OUT
