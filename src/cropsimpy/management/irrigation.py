@@ -96,6 +96,7 @@ class Irrig:
         dlayr: Sequence[float] = (),
         before: "Irrig | None" = None,
         first_weather_date: int = -99,
+        yrsim_checked: int | None = None,
     ) -> None:
         """Read the irrigations of the experiment (the ``SEASINIT`` phase).
 
@@ -106,7 +107,9 @@ class Irrig:
         soil layers. ``before`` is the irrigation of the season before, or of the run before in
         the session, which left the dates of the operations of its flooded field.
         ``first_weather_date`` gives the century of the dates
-        (`cropsimpy.core.dates.weather_century`).
+        (`cropsimpy.core.dates.weather_century`). The input module checks the dates against
+        ``yrsim_checked``: ``SDATE``, when the simulation starts on the earlier date of the
+        initial conditions; ``yrsim`` by default.
         """
         self.iirri = iirri
         self.iswwat = iswwat
@@ -148,7 +151,8 @@ class Irrig:
         self.airrcod = 0  # Method of the automatic irrigations, number of its code
         self.irinc = 1  # Line of the automatic management in use
 
-        records = _read_events(level, iirri, yrsim, first_weather_date)
+        checked = yrsim if yrsim_checked is None else yrsim_checked
+        records = _read_events(level, iirri, checked, first_weather_date)
         if iswwat != "Y":
             return
 

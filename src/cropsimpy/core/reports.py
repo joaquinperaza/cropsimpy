@@ -177,7 +177,10 @@ class Reports:
         # first does not read again (INPUT_SUB)
         field_, initial, analysis = land.soil_inputs
         harvests = input_harvests(
-            experiment.harvest(trt.mh), land.authar.ihari, land.yrsim_input, land.first_weather_date
+            experiment.harvest(trt.mh),
+            land.authar.ihari,
+            land.yrsim_checked,
+            land.first_weather_date,
         )
         hdate = harvests[0][0] if harvests else -99
         iswnit = land.iswnit
@@ -272,7 +275,8 @@ class Reports:
             vrname=cultivar.name if cultivar is not None else "",
             varty=cultivar.id if cultivar is not None else "",
             econo=(cultivar.eco or "") if cultivar is not None else "",
-            yrsim=land.yrsim_input,  # MULTIRUN changes it, if the model calls it
+            # SDATE, with START = I too; MULTIRUN changes it, if the model calls it
+            yrsim=land.yrsim_checked,
             yrplt=_planting_date(planting, controls, land.first_weather_date),
             pltpop=_population(planting),
             rowspc=_row_spacing(planting),
