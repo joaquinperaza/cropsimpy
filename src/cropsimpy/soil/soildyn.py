@@ -1638,6 +1638,8 @@ class Soildyn:
             "ROCN": s.cn,
             "TOTAW": self.totaw,
         }
+        for layer in range(1, 5):
+            record[f"KECHG{layer}"] = r32(self.kechge[layer])
         for code, values in (
             ("DLAYR", s.dlayr),
             ("BD", s.bd),
@@ -1650,7 +1652,6 @@ class Soildyn:
             for layer in range(1, 5):
                 record[f"{code}{layer}"] = r32(values[layer]) if layer <= s.nlayr else -99.0
         for layer in range(1, 5):
-            record[f"KECHG{layer}"] = r32(self.kechge[layer])
             record[f"DML{layer}"] = r32(record[f"DUL{layer}"] - record[f"LL{layer}"])
         self.print_today = False
         return record
