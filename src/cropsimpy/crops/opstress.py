@@ -58,6 +58,9 @@ class OpStress:
         self.lines: list[str] = []  # What OPSTRESS writes to OVERVIEW.OUT at the end
         self.env: dict = {}  # The values that OPSUM writes to EnvSum.OUT (ESData)
         self.env_sent = False  # Whether OPSTRESS sent them (EnvSumDat)
+        # The weather of a day that ended in WEATHR, which did not give it to OPSTRESS: that of
+        # the last day it gave, maybe of an earlier season (`Weathr.last_weather`)
+        self.weather: tuple[float, float, float, float, float, float] | None = None
         self.seasinit()
 
     def seasinit(self, plantstres: PlantStres | None = None, ideto: str = "N") -> None:
@@ -120,6 +123,8 @@ class OpStress:
         """
         if not plantstres.active[0] and not (self.phases and any(plantstres.active)):
             return
+        if self.weather is not None:
+            tmax, tmin, rain, dayl, srad, co2 = self.weather
         tmax, tmin, rain, dayl, srad = sgl(tmax), sgl(tmin), sgl(rain), sgl(dayl), sgl(srad)
         co2, et, ep, eo, evap = sgl(co2), sgl(et), sgl(ep), sgl(eo), sgl(evap)
         w_grow = plantstres.w_grow

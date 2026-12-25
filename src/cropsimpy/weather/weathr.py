@@ -573,6 +573,10 @@ class Weathr:
         self.xlat_wgen = 0.0  # The latitude of the climate, as WGEN's REAL
         self._saved = (v.srad, v.tmax, v.tmin, v.rain, v.tdew, v.windsp, v.par, v.rhum, v.vapr,
                        v.dco2, v.ozon7)  # fmt: skip
+        # The weather that OPSTRESS keeps, of the last day before this season, and whether a day
+        # of this one has given it another (`last_weather`)
+        self._stress = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        self._rated = False
         # WEATHR's own mean growth temperature (TGROAV), when a crop gives another (`output`)
         self._tgroav = 0.0
         self.mewth = "M"
@@ -699,6 +703,7 @@ class Weathr:
         """
         control = self.control
         v = self.vars
+        self._stress, self._rated = self.last_weather(), False
         v.cpred = 0.0
         self.yrend = -99
         self.started = False
@@ -1310,7 +1315,18 @@ class Weathr:
         else:
             v.cpred += v.rain
         self._derive(doy)
+        self._rated = True
         return v
+
+    def last_weather(self) -> tuple[float, float, float, float, float, float]:
+        """Return the weather that WEATHR gave last to OPSTRESS (TMAX, TMIN, RAIN, DAYL, SRAD, CO2).
+
+        It gives it at the end of the ``RATE`` phase of a day. A season that ends for its weather
+        on its first day has not given any: OPSTRESS, which takes that day into the means of a
+        crop sown on it, has the weather of the last day of the season or the run before.
+        """
+        v = self.vars
+        return (v.tmax, v.tmin, v.rain, v.dayl, v.srad, v.co2) if self._rated else self._stress
 
     def _generate(self, control: Control, yrdoy: int, yrsim: int, filew: str) -> None:
         """Generate the weather of a day (``WGEN``).

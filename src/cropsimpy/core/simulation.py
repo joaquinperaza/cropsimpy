@@ -1973,6 +1973,8 @@ class Land:
         wvars = self.wvars = self.weathr.rate(self.day)
         if self.weathr.yrend == yrdoy:
             self.yrend = self.authar.yrend = yrdoy
+            if (crop := plant.ceres or plant.crgro) is not None:
+                crop.opstress.weather = self.weathr.last_weather()
 
         # Management: the planting date, if it is automatic.
         if self.autplt.iplti in ("A", "F") and not self.fallow:
