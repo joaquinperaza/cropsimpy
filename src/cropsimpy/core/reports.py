@@ -144,8 +144,11 @@ class Reports:
         self.header = overview.header_lines(self.inputs, self.now) if self.wants_overview else []
         if self.header and (control.multi > 1 or (control.rnmode == "Y" and control.endyrs > 1)):
             # CSM calls MULTIRUN before each season after the first (each member of a forecast),
-            # with the weather station of the file read last in the season before.
-            overview.multirun(self.header, control.run, control.yrsim, 0, land.wsta_before)
+            # with the weather station of the file read last in the season before, and before it
+            # gives the modules the start of the new season: the date is that of the season
+            # before. It stays in the overview of CSCER and CSCRP if nothing calls it again.
+            yrsim = control.yrsim - 1000 if control.multi > 1 else control.yrsim
+            overview.multirun(self.header, control.run, yrsim, 0, land.wsta_before)
         log = current_log()
         if log is not None:
             # WARNING calls it too, before the first warning of each season: now, if the season
