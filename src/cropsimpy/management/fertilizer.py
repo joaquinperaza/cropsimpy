@@ -40,8 +40,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cache
 from importlib import resources
-from math import exp
 
+from cropsimpy.core import precision
 from cropsimpy.core.control import Control
 from cropsimpy.core.dates import add_years, incyd, timdif, to_yrdoy, weather_century
 from cropsimpy.core.fortran import NL, as_written, f_fmt, nint
@@ -540,19 +540,19 @@ class FertPlace:
                     raise ValueError(
                         f"more than {NSLOWRELN} applications of slow-release fertilizer"
                     )
-                kn = self.nsigk[fertype]
+                kn = f(self.nsigk[fertype])
                 self.slowreln.append(
                     SlowRelease(
                         startyrdoy=yrdoy,
                         n0=self.anfer[i],
                         # How the fertilizer is distributed between its N components
-                        no3_frac=properties.no3_n_pct / 100.0,
-                        nh4_frac=properties.nh4_n_pct / 100.0,
-                        urea_frac=properties.urea_n_pct / 100.0,
+                        no3_frac=f(properties.no3_n_pct / 100.0),
+                        nh4_frac=f(properties.nh4_n_pct / 100.0),
+                        urea_frac=f(properties.urea_n_pct / 100.0),
                         # The release curve
-                        nrl50=properties.nrl50,
+                        nrl50=f(properties.nrl50),
                         kn=kn,
-                        an=properties.nrl50 * kn,
+                        an=f(f(properties.nrl50) * kn),
                     )
                 )
 
@@ -605,31 +605,32 @@ class FertPlace:
             kn = slow.kn
             an = slow.an
             cumrelyesterday = slow.cumrelyesterday
-            if n0 - cumrelyesterday < 0.001:
+            if f(n0 - cumrelyesterday) < f(0.001):
                 slow.active = False
                 continue
 
             time = float(timdif(slow.startyrdoy, yrdoy))
-            cumreltoday = n0 / (1.0 + exp(an - kn * time))
+            cumreltoday = f(n0 / f(1.0 + precision.exp(f(an - f(kn * time)))))
 
             # With a low K and a (relatively) long duration the sigmoid curve starts before
             # time zero: it is replaced with a line for the first days.
-            if kn < 0.3:
-                tlinear = slow.nrl50 / 4.0  # Duration of the linear phase
+            if kn < f(0.3):
+                tlinear = f(slow.nrl50 / 4.0)  # Duration of the linear phase
                 if time == 0.0:
                     cumreltoday = 0.0
                 elif time <= tlinear:
-                    y = time / tlinear * n0 / (1.0 + exp(an - kn * tlinear))
+                    curve = f(1.0 + precision.exp(f(an - f(kn * tlinear))))
+                    y = f(f(f(time / tlinear) * n0) / curve)
                     cumreltoday = min(y, cumreltoday)
 
             # If the N is almost gone, release it all.
-            if cumreltoday > 0.999 * n0:
+            if cumreltoday > f(f(0.999) * n0):
                 cumreltoday = n0
 
-            amtreltoday = cumreltoday - cumrelyesterday
-            ferno3 = amtreltoday * slow.no3_frac
-            fernh4 = amtreltoday * slow.nh4_frac
-            ferurea = amtreltoday * slow.urea_frac
+            amtreltoday = f(cumreltoday - cumrelyesterday)
+            ferno3 = f(amtreltoday * slow.no3_frac)
+            fernh4 = f(amtreltoday * slow.nh4_frac)
+            ferurea = f(amtreltoday * slow.urea_frac)
             slow.cumreltoday = cumreltoday
             slow.cumrelyesterday = cumreltoday  # Saved for tomorrow
 
@@ -642,7 +643,8 @@ class FertPlace:
         for slow in self.slowreln:
             if slow.active:
                 fertdata.nactivesr = fertdata.nactivesr + 1
-                fertdata.unreleasedn = fertdata.unreleasedn + slow.n0 - slow.cumreltoday
+                # SoilNiBal
+                fertdata.unreleasedn = f(f(fertdata.unreleasedn + slow.n0) - slow.cumreltoday)
         return fertdata
 
     def _fertlayers(self, dlayr: Sequence[float], ferdepth: float, metfer: int, nlayr: int) -> None:
