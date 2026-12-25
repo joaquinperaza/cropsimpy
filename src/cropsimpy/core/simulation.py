@@ -589,7 +589,7 @@ def simulation_start(
     """Return the start of the simulation of a treatment, ``YRDOY``, as the input module sets it.
 
     The option ``START`` of the simulation controls (``IPEXP``, ``INPUT_SUB``): ``S`` starts
-    on the date ``SDATE`` (on the planting date if it has none), ``P`` on the planting date,
+    on the date ``SDATE``, ``P`` on the planting date,
     ``E`` on the emergence date (which is then the planting date too) and ``I`` on the date of
     the initial conditions if it is before ``SDATE``. A fallow "planted" on its first day starts
     the day before: ``YRSIM - 1``, which DSSAT-CSM computes as an integer.
@@ -602,15 +602,15 @@ def simulation_start(
 
     controls = experiment.simulation_control(entry.sm)
     general = controls.general
+    if general.sdate is None:
+        # MAKEFILEW needs it to name the weather file, whatever START is
+        raise ValueError("the simulation controls have no start date (SDATE)")
     yrsim = yrdoy(general.sdate)
     planting = experiment.planting(entry.mp)
     yrplt = yrdoy(planting.pdate) if planting is not None else -99
     iemrg = yrdoy(planting.edate) if planting is not None else -99
     isimi = (general.start or " ").upper()
-    if isimi == "S":
-        if yrsim < 0:
-            yrsim = yrplt
-    elif isimi == "P":
+    if isimi == "P":
         yrsim = yrplt
     elif isimi == "E":
         yrsim = iemrg
@@ -624,7 +624,7 @@ def simulation_start(
         if yrsim > yric > 0:
             yrsim = yric
     if yrsim <= 0:
-        raise ValueError("the simulation controls have no start date (SDATE)")
+        raise ValueError(f"the start of the simulation has no date (START = {isimi})")
     return yrsim
 
 

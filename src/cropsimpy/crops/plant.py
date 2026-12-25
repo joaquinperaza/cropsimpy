@@ -480,7 +480,7 @@ class Plant:
                     ecotype=setup.ecotype,
                     species=setup.species,
                     yeardoy=setup.runinit_yrdoy or setup.yrsim,
-                    ppop=planting.ppop,
+                    ppop=_or_missing(planting.ppop),
                     pldp=planting.pldp,
                     # CER_Init and CRP_SeasInit read the original PDATE and HDATE together, in
                     # each season. They shift the harvest by the change in planting year,

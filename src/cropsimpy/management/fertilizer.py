@@ -262,8 +262,8 @@ class FertPlace:
                         "a fertilizer application is dated before the simulation starts"
                     )
             # The input module writes the depth and the amounts without decimals.
-            dfert = as_written(0.0 if application.fdep is None else application.fdep, 0)
-            anfer = as_written(0.0 if application.famn is None else application.famn, 0)
+            dfert = as_written(-99.0 if application.fdep is None else application.fdep, 0)
+            anfer = as_written(-99.0 if application.famn is None else application.famn, 0)
             # IPFERT: a missing or invalid amount of P or K becomes zero only when its element
             # is simulated; otherwise it reaches Fert_Place as it is (-99).
             apfer = as_written(-99.0 if application.famp is None else application.famp, 0)

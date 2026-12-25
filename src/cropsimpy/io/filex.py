@@ -90,8 +90,10 @@ the ``FORMAT`` of each input routine reads every value:
   automatic mowing of forages (``HMFRQ`` to ``HMVS``), ``SAEA``, the third line of the fields
   (``PMALB``, ``PMWD``), the line ``SIMDATES`` and ``IIRV``, in the fixed columns 25 and 26
   of an irrigation event, under no header.
-* What the data classes do not hold cannot be written: a ``-99`` and a blank cell are both
-  ``None`` (DSSAT reads 0 from a blank number), a date on day 0, which DSSAT accepts and never
+* A blank number is zero, as DSSAT reads it: a residue without ``RINP`` stays on the surface, and
+  one of ``-99`` is buried as much as its depth says. The numbers of the columns that DSSAT's
+  files do not all have are missing when they are blank, and so is a blank text.
+* What the data classes do not hold cannot be written: a date on day 0, which DSSAT accepts and never
   reaches, is ``None`` too, and a number loses the form it had (``1850.00`` becomes ``1850``,
   which matters for ``XCRD``, ``YCRD`` and ``ELEV``, whose text DSSAT copies to
   ``Summary.OUT``). And a value that a file has out of the columns of its ``FORMAT`` field,
@@ -174,6 +176,9 @@ _LEFT |= {"plname", "irname", "fername", "rename", "hname", "saname", "fwfile", 
 _ALIASES = {"model": "smodel", "long": "vbose", "amvs": "hmvs"}  # headers of old files
 # Date columns that may hold days after planting instead, and the fields for those
 _DAYS = {"idate": "iday", "fdate": "fday", "rdate": "rday", "hdate": "hday"}
+# The numbers that DSSAT's files leave blank, or have no column for, where a value is missing
+_OPTIONAL = {"iirv", "saea", "pmalb", "pmwd", "avwat", "ifreq", "sdur", "fstryr", "fendyr"}
+_OPTIONAL |= {"hmfrq", "hmgdd", "hmcut", "hmmow", "hrspl", "hmvs"}
 # The headers of the text of the section *GENERAL
 _GENERAL_TEXTS = ("people", "address", "site", "notes")
 # The columns that DSSAT reads as one character (5X,A1 or I1): the simulation options of IPSIM
@@ -430,6 +435,8 @@ def _fill(record: Any, cells: dict[str, str]) -> Any:
             elif name == "irrigation":
                 # More lines of automatic irrigation: one per growth stage (IPSIM).
                 record.irrigation_stages.append(_fill(kind(), cells))
+        elif not text and kind in (int, float) and name not in _OPTIONAL:
+            setattr(record, name, kind(0))  # DSSAT reads zero from a blank number
         elif kind is not None and (value := _value(text, kind, name)) is not None:
             setattr(record, name, value)
     return record
