@@ -5004,6 +5004,8 @@ differences led to.
 | `sunflower_operations_before_the_weather` | `TRKO1501` (CROPGRO) | a fertilizer and an irrigation dated in 2013, with weather from 2015 | nothing in the crop: they are operations of 2113 |
 | `maize_methane_of_the_run_before` | `UFGA8201` 2, 4 (CERES-Maize) | 4 with `WATER` N, `MESOM` P and `SUMRY` D | the methane of `Summary.OUT` in the second run: that of the first one, and not missing |
 | `maize_window_before_the_start` | `UFGA8201` 2, 4 (CERES-Maize) | `START` P and `PLANT` A, with a window that opens on `SDATE`, a day before the reported planting | cropsimpy did not run it |
+| `wheat_very_fertile_soil` | `KSAS8101` 2, 6 (CSCER) | that `SOIL.SOL` with an `SLPF` of 1.20 | the growth: 15% less biomass in treatment 6 |
+| `cropsim_very_fertile_soil` | `KSAS8101` 2, 6 (CROPSIM) | the same soil; `PHOTO` I in 2 and M in 6 | the growth |
 | `maize_zero_degrees` | `UFGA8201` 2, 4 (CERES-Maize) | the weather of `UFGA8201`, with a `TMAX` and a `TMIN` of -0.0; `VBOSE` A | the sign of the two temperatures in `ET.OUT` |
 | `peanut_eaten_by_the_pests` | `UFGA8602` 2 (CROPGRO, from a random combination) | pests that eat more leaves than there are | cropsimpy ran it; DSSAT-CSM stops |
 
@@ -5074,6 +5076,7 @@ another run left before those of other models.
 | `flooded_rice_after_sorghum` | CERES-Sorghum and CERES-Rice, B, 2 | a runoff on the last day of the sorghum, and a puddled rice |
 | `fallow_after_maize` | IXIM and CROPGRO, B, 3 | a fallow with `DISES` Y, the first run and after a crop without pests |
 | `maize_without_drains_after_one_with_them` | IXIM and CERES-Maize, N, 2 | a field with tile drains, and then another without them |
+| `barleys_after_a_wheat_never_sown` | CSCER, N, 8 of 2 and 3 seasons | two treatments of barley after a wheat whose second season was never sown: the measurements that each season compares |
 | `barley_after_cropsim_without_harvest` | CROPSIM and CSCER, N, 3 | `OVERVIEW.OUT` left open by a wheat that is not harvested, and a barley of CSCER; a wheat with a weight of the by-product (`BWAH`) below -1 |
 | `rainfed_cotton_after_an_irrigated_one` | CROPGRO, A, 2 | the irrigation, in a tilled soil |
 | `sunflower_evaluation_that_ends_blank` | CROPGRO, A, 2 | lines of `evaluate.csv` whose last measurements are blank |

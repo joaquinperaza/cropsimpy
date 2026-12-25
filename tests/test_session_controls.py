@@ -86,6 +86,7 @@ SESSIONS = {
     "flooded_rice_after_sorghum": ("BATCH.v48", "", "", "B"),
     "fallow_after_maize": ("BATCH.v48", "", "", "B"),
     "maize_without_drains_after_one_with_them": ("BATCH.v48", "", "", "N"),
+    "barleys_after_a_wheat_never_sown": ("BATCH.v48", "", "", "N"),
     "barley_after_cropsim_without_harvest": ("BATCH.v48", "", "", "N"),
     # A tilled soil that the irrigation of the run before goes on settling
     "rainfed_cotton_after_an_irrigated_one": ("KDTI0401.COX", "KDTI0401", "CRGRO048", "A"),

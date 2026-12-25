@@ -235,6 +235,11 @@ A run that starts on the reported planting date, planted automatically
     ``IPSIM`` compares the window of the automatic planting with the date of the simulation
     controls (``SDATE``) whatever ``START`` is: the window may open before the run starts.
 
+A soil of a fertility above one
+    ``CER_Init`` and ``CRP_SeasInit`` take an ``SLPF`` above one as one, in an argument that the
+    interface gives them again the day after: the photosynthesis is multiplied by the ``SLPF`` of
+    the soil file, with the methods I and M in CROPSIM.
+
 A temperature of minus zero
     ``OPSPAM`` adds the temperatures of the days to a sum that starts at zero, and ``ET.OUT`` has
     0.00 where ``Weather.OUT`` has -0.0.
@@ -364,6 +369,8 @@ EXPERIMENTS = {
     "sunflower_operations_before_the_weather": ("TRKE1501.SUX", "TRKO1501", "CRGRO048", 10_000),
     "maize_methane_of_the_run_before": ("UFNM8201.MZX", "UFGA8201", "MZCER048", 5_000),
     "maize_window_before_the_start": ("UFWP8201.MZX", "UFGA8201", "MZCER048", 5_000),
+    "wheat_very_fertile_soil": ("KSSF8101.WHX", "KSAS8101", "CSCER048", 5_000),
+    "cropsim_very_fertile_soil": ("KSSF8101.WHX", "KSAS8101", "CSCRP048", 5_000),
     "maize_zero_degrees": ("UFMO8201.MZX", "UFGA8201", "MZCER048", 5_000),
 }
 # The models that write what was measured with the decimals of FileA
