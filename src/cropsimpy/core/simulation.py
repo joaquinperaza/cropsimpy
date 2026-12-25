@@ -1581,6 +1581,9 @@ class Land:
             # integration at the start of the next season adds to their cumulative totals.
             self.soilni.n2onitrif = list(last_soilni.n2onitrif)
             self.soilni.tnofluxd = last_soilni.tnofluxd
+            # N2Oemit sets the N2O of the layers of the soil only, and N2O.OUT prints four at
+            # least: the fourth of a soil of three layers is that of the run before.
+            self.soilni.n2o.n2oflux = list(last_soilni.n2o.n2oflux)
             # Denit_DayCent keeps its results of the last day (see DenitDayCent).
             self.soilni.denit_daycent.keep(last_soilni.denit_daycent)
             # FCHEM retains its saved flood concentrations until the next flood.
