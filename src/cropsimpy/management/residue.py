@@ -226,16 +226,19 @@ class OmPlace:
                 self.resday[i] = add_years(self.resday[i], control.multi - 1)
 
     def _properties(self) -> None:
-        """Fill in the properties that the residue applications do not give."""
+        """Fill in the properties that the residue applications do not give.
+
+        Each one is looked for by itself, which is seen in the warnings on a material that
+        ``RESCH048.SDA`` does not have.
+        """
         n_msg = self.n_msg
         for i in range(self.nresap):
-            properties = ipsoil_restype(self.restyp[i])
             # Default values if the lignin content is not specified, which it never is.
             if self.reslignin[i] < 1.0e-4:
-                self.reslignin[i] = properties.pslig
+                self.reslignin[i] = ipsoil_restype(self.restyp[i]).pslig
             # Default values if N is not specified.
             if self.resn[i] < 1.0e-3:
-                self.resn[i] = properties.scn  # %
+                self.resn[i] = ipsoil_restype(self.restyp[i]).scn  # %
                 if not n_msg and self.iswnit == "Y":
                     # Once a session
                     warning(
@@ -245,7 +248,7 @@ class OmPlace:
                     n_msg = True
             # ... and if P is not specified.
             if self.resp[i] < 1.0e-3:
-                self.resp[i] = properties.scp  # %
+                self.resp[i] = ipsoil_restype(self.restyp[i]).scp  # %
                 if not self.p_msg and self.iswpho != "N":
                     warning(
                         "RPLACE",

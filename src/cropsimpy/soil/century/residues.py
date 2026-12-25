@@ -22,10 +22,9 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 from cropsimpy.core.fortran import NL
-from cropsimpy.core.messages import warning
 from cropsimpy.core.precision import rounded as r32
 from cropsimpy.core.precision import soil_kernel
-from cropsimpy.soil.organic import ipsoil, ipsoil_restype, residue_types
+from cropsimpy.soil.organic import ipsoil, ipsoil_restype
 
 if TYPE_CHECKING:
     from cropsimpy.management.residue import OMAData
@@ -338,7 +337,7 @@ class RPlace:
 
         ressrf = reswt[SRFC]
 
-        res = _ipsoil_restype(restype)
+        res = ipsoil_restype(restype)
         res_am, res_watfac, extfac = res.am, res.watfac, res.extfac
         if r32(r32(mulch.mulchmass) + r32(ressrf)) > r32(1e-06):
             total = r32(r32(mulch.mulchmass) + r32(ressrf))
@@ -406,14 +405,6 @@ class RPlace:
                     frlres[layer] = 0.0
 
                 partit_c(c, frlres, layer, resc, rese, resce, c.dltligc, c.dltmetabc, c.dltmetabe, c.dltstrucc, c.dltstruce, c.immob, omadata.resp[layer] if r32(n_elems) > 1 else 0.0)  # fmt: skip
-
-
-def _ipsoil_restype(restype: str):
-    """``IPSOIL`` with a residue material: warns when the material is not in the file."""
-    if restype != "     " and all(kind.restype != restype for kind in residue_types()):
-        warning("IPSOIL", [f"Residue type: {restype[:5]:5s} not valid.",
-                           "Default residue characteristics will be used."])  # fmt: skip
-    return ipsoil_restype(restype)
 
 
 @soil_kernel

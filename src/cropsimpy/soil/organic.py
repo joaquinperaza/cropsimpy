@@ -135,7 +135,8 @@ def ipsoil(crop: str) -> ResidueParameters:
 def ipsoil_restype(restype: str) -> ResidueParameters:
     """Return the characteristics of a residue material, by its code (``RE001``...).
 
-    A code that ``RESCH048.SDA`` does not have gets those of the first kind, as in DSSAT-CSM.
+    A code that ``RESCH048.SDA`` does not have gets those of the first kind, with a warning
+    each time that it is looked for, as in DSSAT-CSM.
     """
     types = residue_types()
     chosen = types[0]
@@ -144,6 +145,14 @@ def ipsoil_restype(restype: str) -> ResidueParameters:
             if candidate.restype == restype:
                 chosen = candidate
                 break
+        else:
+            warning(
+                "IPSOIL",
+                [
+                    f"Residue type: {restype[:5]:5s} not valid.",
+                    "Default residue characteristics will be used.",
+                ],
+            )
     return _parameters(chosen)
 
 
