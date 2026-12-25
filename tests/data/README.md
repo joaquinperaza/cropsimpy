@@ -5092,9 +5092,21 @@ another run left before those of other models.
 | `cropsim_started_on_its_initial_conditions` | CROPSIM, A, 3 | the same in every run, without `Weather.OUT` |
 | `maize_with_a_harvest_before_its_start` | CERES-Maize, A, 2 | the same with the weather generator, and a harvest between both dates |
 | `wheat_started_on_its_planting_date` | CSCER, A, 3 | `START` S and P, with a planting date of the year after `SDATE` |
+| `maize_with_phosphorus_two_years` | CERES-Maize, A, 1 | two seasons with the phosphorus model |
+| `sorghum_with_phosphorus_in_two_soils` | CERES-Sorghum, A, 2 | the phosphorus model on a soil of three layers after one on a deeper soil, and fertilizers without the N or the P that the experiment gives them |
+| `sorghum_of_an_analysis_without_its_method` | CERES-Sorghum, A, 1 | a soil analysis with extractable phosphorus and `SMPX` missing, and an organic carbon of 1.085 % |
 
 ### What the runs show of DSSAT-CSM
 
+- `N2Oemit` keeps the N2O of the layers of the soil from run to run, and sets only those of the
+  soil of the run. `N2O.OUT` prints four layers at least: the fourth of a soil of three layers has,
+  every day, the last value of a run before on a deeper soil.
+- The method of the extractable phosphorus of a soil analysis (`SMPX`) replaces that of the soil
+  file whenever the analysis has values of `SAPX`, also if it is missing: the phosphorus model
+  then stops (`SPINIT`).
+- The warnings on a fertilizer without the N, the P or the K that the experiment gives it have the
+  text of `DETAIL.CDE`, which is not always that of `FERCH048.SDA`, and is blank for the codes
+  FE901 to FE909, which `DETAIL.CDE` does not have.
 - `LAND` starts the season of `OPSUM` only with `SUMRY` Y or A. With N or D a value that no module
   sends is that of the run before, or zero in the first run of the session.
 - `CER_Output` and `CRP_Output` delete the files that their switches do not ask for, with the lines
@@ -5127,3 +5139,22 @@ another run left before those of other models.
   digits, in two columns of the name of the weather file: `UFGA**01.WTH`. The season ends on its
   first day with `WTHER` M or G, a rotation stops and a forecast aborts. The dates of the
   operations are checked against `SDATE`, which is also the starting date of the overview.
+
+## Seasons and replications (`tests/test_seasons_and_replications.py`)
+
+Two files that DSSAT distributes, with fewer years, every output on and `FROPT = 10`, run by
+DSSAT-CSM 4.8.6.4 from a batch file, with the model that each crop has by default:
+
+| Folder of `seasons_and_replications/` | FileX | What it has |
+|---|---|---|
+| `wheat_of_three_years` | `ClimateChange/CAPE8404.SNX`, treatment 1, mode N, `NYERS = 3` | `OVERVIEW.OUT` |
+| `beans_and_soybean_twice` | `Sequence/UFGA7804.SQX`, mode Q, `NYERS = 2`, `NREPS = 2` | `SoilNBalSum.OUT`, and the profile of the field (`SOIL.SOL`) |
+
+- `CSM` updates the header of a season after the first (`MULTIRUN`) before it gives the modules
+  the date on which the season starts, so the header has the date of the season before. A warning
+  updates it again, and `OPVIEW` does on the planting day. CSCER and CSCRP do not call `OPVIEW`:
+  the overview of a season without warnings starts a year before its own.
+- `SoilNoPoBal` gives `LITEi(0,N)`, the nitrogen of the surface when the season starts, a value
+  only in the runs of a rotation after the first. `SoilNBalSum.OUT` has zero in the first run of
+  the first replication, and in that of any other the value of the last run before it, which its
+  organic balance (`OrgNBal`) then lacks.

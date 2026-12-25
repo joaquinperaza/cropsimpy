@@ -109,6 +109,12 @@ SESSIONS = {
     "maize_with_a_harvest_before_its_start": ("UFIH8201.MZX", "UFIH8201", "MZCER048", "A"),
     # START = P in the year after SDATE, whose weather file is the one that MAKEFILEW looks at
     "wheat_started_on_its_planting_date": ("KSIP8101.WHX", "KSIP8101", "CSCER048", "A"),
+    # A crop starts its second season with REAL numbers as it does the first
+    "maize_with_phosphorus_two_years": ("HGPS0201.MZX", "HGPS0201", "MZCER048", "A"),
+    # N2O.OUT prints four layers of a soil of three, and materials without the N or the P to apply
+    "sorghum_with_phosphorus_in_two_soils": ("HEPS8201.SGX", "HEPS8201", "SGCER048", "A"),
+    # Phosphorus measured by no known method, and carbon at half a hundredth, in the messages
+    "sorghum_of_an_analysis_without_its_method": ("HEPS1401.SGX", "HEPS1401", "SGCER048", "A"),
 }
 OWN_EVALUATE = ("CSCER", "CSCRP")  # The models that write Evaluate.OUT themselves
 BALANCES = {
