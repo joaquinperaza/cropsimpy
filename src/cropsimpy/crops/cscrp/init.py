@@ -942,8 +942,8 @@ def coefficients(s, inputs):
     s.vpend = max(0.0, s.vpend)
     if s.parue <= 0.0:
         s.parue = f(2.3)
-    if s.slpf <= 0.0 or s.slpf > 1.0:
-        s.slpf = 1.0
+    # CRP_SeasInit takes an SLPF above one as one, but only in the argument of that call: the
+    # growth has that of the soil, which the interface gives it every day.
     if s.ptfmn <= 0.0:
         s.ptfmn = 0.75
     if s.ptfmx <= 0.0:

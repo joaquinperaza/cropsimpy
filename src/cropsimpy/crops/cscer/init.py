@@ -590,7 +590,7 @@ def init(s: State, inputs: Inputs) -> None:
         s.stname = list(WHSTGNAM)
     else:
         s.stname = [" " * 10] * 21
-    if s.slpf <= 0.0 or s.slpf > 1.0:
-        s.slpf = 1.0
+    # CER_Init takes an SLPF above one as one, but only in the argument of that call: the growth
+    # has that of the soil, which the interface gives it every day.
 
     s.cflinit = "Y"
