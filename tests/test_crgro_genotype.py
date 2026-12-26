@@ -106,7 +106,7 @@ def test_ipphenol_positions_blanks_and_comments(tmp_path):
     # C255 columns 37:42 have a skipped digit, 61:66 and 109:114 are blank.
     changed = line[:36] + "12.345" + line[42:60] + " " * 6 + line[66:108] + " " * 6 + line[114:]
     path = tmp_path / "edited.ECO"
-    text = catalog.replace(line, changed.rstrip() + " ! calibrated")
+    text = catalog.replace(line, changed.rstrip().ljust(162) + " ! calibrated")
     path.write_text(text.replace("PL-EM EM-V1", "EM-V1 PL-EM"), encoding="latin-1")
     values = Ecotype.from_eco(path, "CO0005").coefficients
     assert values["PL-EM"] == 2.345
@@ -114,6 +114,27 @@ def test_ipphenol_positions_blanks_and_comments(tmp_path):
     assert values["PM06"] == values["R1PPO"] == 0
     assert values["PCTLT"] == 40
     assert "XMAGE" not in values
+
+
+def test_a_comment_in_the_columns_of_an_ecotype_stops_as_in_dssat(tmp_path):
+    """IGNORE knows a comment by the ``!`` of the first column only.
+
+    DSSAT-CSM ran GACM0401 with ``! calibrated`` after the row of CO0005, which ends at the column
+    132. At the column 134 (XFPHT and XFINT are read there) and at 146 (the ozone) it stops with the
+    error 5010; at 164 nothing is read, and the results are those of the row without the comment.
+    """
+    catalog = (INPUTS / "COGRO048.ECO").read_text(encoding="latin-1")
+    line = next(row for row in catalog.splitlines() if row.startswith("CO0005")).rstrip()
+    path = tmp_path / "COGRO048.ECO"
+    for last in (132, 144):
+        text = catalog.replace(line, line.ljust(last) + " ! calibrated")
+        path.write_text(text, encoding="latin-1")
+        with pytest.raises(ValueError, match="Check .* on line"):
+            Ecotype.from_eco(path, "CO0005")
+    text = catalog.replace(line, line.ljust(162) + " ! calibrated")
+    path.write_text(text, encoding="latin-1")
+    stock = Ecotype.from_eco(INPUTS / "COGRO048.ECO", "CO0005")
+    assert Ecotype.from_eco(path, "CO0005").coefficients == stock.coefficients
 
 
 def test_the_coefficients_of_the_ozone_are_read_at_their_columns(tmp_path):

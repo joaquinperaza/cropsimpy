@@ -353,6 +353,19 @@ What a crop of NWheat, of CERES-Sorghum or of CERES-Rice has of the last one of 
 
 NWheat without grains
     ``WH_PHENOL`` gives a grain to every plant that has none on its day of maturity.
+
+NWheat with a stage without duration
+    ``StageFlags`` computes the fraction of the stage (``fstage``) only if it has a duration, and
+    Fortran keeps the variable from one day to the next (``SAVE``). An ecotype with a blank
+    ``DSGFT`` begins its stage 4 with the fraction of the day before, which has the stage added:
+    3 and more, that is, at the end of the stage.
+
+The cultivar and the ecotype of CERES wheat and of CROPSIM
+    ``IPVAR`` reads the row of the cultivar by columns, where a blank cell is a zero, and
+    ``OPTEMPXY2K`` writes what it read to the temporary file, under the codes of the header and
+    with one or two decimals. The model reads that file, and the one of the ecotypes, by words:
+    ``test_genotype_rows.py`` has the rules. The planting goes through the temporary file too,
+    where 1000 plants/m2 do not fit in five characters and are asterisks, -99 for the model.
 """
 
 import gzip
@@ -503,6 +516,15 @@ EXPERIMENTS = {
     "rice_shock_of_the_crop_before": ("DTSK8502.RIX", "DTSP8502", "RICER048", 5_000),
     "rice_transplanted_on_a_cold_day": ("DTTN8502.RIX", "DTSP8502", "RICER048", 8_000),
     "maize_hedley_data_century": ("HGSP5103.MZX", "GHWA0401", "MZCER048", 20_000),
+    "wheat_blank_coefficient": ("KSBM8101.WHX", "KSAS8101", "CSCER048", 10_000),
+    "cropsim_joined_coefficients": ("KSJO8101.WHX", "KSAS8101", "CSCRP048", 10_000),
+    "cropsim_shifted_coefficients": ("KSSR8101.WHX", "KSAS8101", "CSCRP048", 5_000),
+    "wheat_codes_in_another_order": ("KSXM8101.WHX", "KSAS8101", "CSCER048", 10_000),
+    "wheat_thousand_plants": ("KSPP8101.WHX", "KSAS8101", "CSCER048", 5_000),
+    "cropsim_ecotype_in_words": ("KSRR8101.WHX", "KSAS8101", "CSCRP048", 10_000),
+    "wheat_ecotype_with_a_letter": ("KSLL8101.WHX", "KSAS8101", "CSCER048", 10_000),
+    "wheat_ecotype_two_columns_right": ("KSR28101.WHX", "KSAS8101", "CSCER048", 9_000),
+    "nwheat_stage_without_duration": ("WEBM8101.WHX", "KSAS8101", "WHAPS048", 10_000),
     "soybean_phosphorus_without_fresh_matter": ("KASP5210.SBX", "KASP5210", "CRGRO048", 10_000),
 }
 # The models that write what was measured with the decimals of FileA
@@ -638,7 +660,7 @@ def test_every_value_is_the_one_of_dssat(case):
                 rows += [(report, line, row) for line, row in zip(tables[report], mine)]
         for report, line, row in rows:
             for code, text in line.items():
-                if code in ("Run", "FILEX", "TN", "CR"):  # What SoilNBalSum.OUT calls the run
+                if code in ("Run", "FILEX", "TN", "CR", "EXCODE"):  # What a report calls the run
                     continue
                 where = (number, report, line.get("YEAR"), line.get("DOY"), code, text)
                 digits = None
@@ -711,10 +733,8 @@ def test_the_plant_summary_without_the_overview(case):
     assert has_text == ([False, False] if case == "cropsim_no_overview" else [False, True, True])
 
 
-def test_the_plant_summary_of_the_crops_harvested_some_days_after_planting():
-    # The planting year of a crop never planted automatically is that of the PDATE of the
-    # experiment, which CRP_SeasInit reads whatever PLANT says.
-    runs, _, texts, *_ = experiment("cropsim_harvest_by_days")
+def compare_plant_summaries(case: str) -> list[dict[str, str]]:
+    runs, _, texts, *_ = experiment(case)
     lines = plant_summaries(texts["Plantsum.OUT"])
     compared = 0
     for line in lines:
@@ -723,8 +743,21 @@ def test_the_plant_summary_of_the_crops_harvested_some_days_after_planting():
             matches = same(line[code], row[code], code) if line[code] else row[code] is None
             assert matches, (line["RUN"], code, line[code], row[code])
             compared += 1
+    assert compared > 30 * len(lines)
+    return lines
+
+
+def test_the_plant_summary_of_the_crops_harvested_some_days_after_planting():
+    # The planting year of a crop never planted automatically is that of the PDATE of the
+    # experiment, which CRP_SeasInit reads whatever PLANT says.
+    lines = compare_plant_summaries("cropsim_harvest_by_days")
     assert [line["PYEAR"] for line in lines] == ["1974", "1974", "1974"]
-    assert compared > 100
+
+
+def test_the_plant_summary_has_no_number_over_99999():
+    # Csopline gives -99 for one: the nitrogen of the straw of a crop that has almost none
+    lines = compare_plant_summaries("cropsim_shifted_coefficients")
+    assert [line["VN%M"] for line in lines] == ["-99", "-99"]
 
 
 @pytest.mark.parametrize("case", ["maize_cold", "ixim_cold"])

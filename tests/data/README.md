@@ -5061,6 +5061,18 @@ combination of options.
 | `rice_transplanted_on_a_cold_day` | `DTSP8502` 1 twice (CERES-Rice) | the first sown, the second of seedlings of 60 days on a day with a maximum of 8.5 oC | the grain of the second crop, sterile with the temperatures that it adds up |
 | `maize_hedley_data_century` | `GHWA0401` 1, 3, 7, 9 (CERES-Maize) | drawn soils, `MESOM` P and `PHOSP` H, Y, N, H, with a file of Hedley fractionation data | the organic phosphorus of the volcanic layers of the last run, that of `Summary.OUT`, and two messages |
 | `soybean_phosphorus_without_fresh_matter` | `LUGO9502` 1, 2 (CROPGRO) | drawn soils, `PHOSP` H with a file that has an error in 2 | the phosphorus mineralized in the first days of the second run, and with it the crop |
+| `wheat_blank_coefficient` | `KSAS8101` 2, 5 (CSCER) | a cultivar with nothing under `P1D` | everything: DSSAT reads a zero there, and not the next coefficient |
+| `cropsim_joined_coefficients` | `KSAS8101` 2, 5 (CROPSIM) | a cultivar whose last two cells have no blank between them | everything: they are two numbers in the cultivar file |
+| `cropsim_shifted_coefficients` | `KSAS8101` 2, 5 (CROPSIM) | a cultivar with a cell moved one column to the right | everything, and a number over 99999 in `Plantsum.OUT` |
+| `wheat_codes_in_another_order` | `KSAS8101` 2, 5 (CSCER) | a `WHCER048.CUL` with two codes of the header exchanged and coefficients of the ecotype after `PHINT` | everything: the decimals of a cell are those of its place |
+| `wheat_thousand_plants` | `KSAS8101` 2, 5 (CSCER) | 1000 plants/m2 | everything: DSSAT hands -99 to the model |
+| `cropsim_ecotype_in_words` | `KSAS8101` 2, 5 (CROPSIM) | an ecotype with `200r` for a coefficient | everything: it is a 200 |
+| `wheat_ecotype_with_a_letter` | `KSAS8101` 2, 5 (CSCER) | an ecotype with `x` for its last coefficient | the two warnings about it |
+| `wheat_ecotype_two_columns_right` | `KSAS8101` 2, 5 (CSCER) | an ecotype whose cells are two columns to the right from the seventh on | the crop, which the cold kills: the last coefficient (`TKFH`) is read below its code, where the row has the end of the one before |
+| `nwheat_stage_without_duration` | `KSAS8101` 1, 2 (NWheat) | an ecotype with nothing under `DSGFT` | the crop, from the first day of its stage 4 on |
+
+The cultivar and the ecotype files of the last eight cases have the title and the header of those of
+DSSAT and the row that the case uses.
 
 **The reference of `maize_hedley_data_century` is not that of DSSAT-CSM v4.8.6.4.** `IPHedley_C`
 (`Soil/CENTURY_OrganicMatter/IPHedley_C.for`) gives `LMATCH` the depths of the layers in a local array,
