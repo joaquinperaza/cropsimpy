@@ -272,7 +272,8 @@ class SoilOrg:
         self.tlite_p = 0.0  # P of the fresh organic matter of the profile, kg/ha
         self.tsome_p = 0.0  # P of the humus of the profile, kg/ha
         # The change of the P of the fresh organic matter of a layer (DLTPI1): it is not set
-        # in a layer without fresh organic matter, which takes that of the layer before.
+        # in a layer without fresh organic matter, which takes that of the layer before. The
+        # first ones of a run take that of the last run with phosphorus (SAVE).
         self.dltpi1 = 0.0
         self.spi_labile: Sequence[float] = [0.0] * (NL + 1)  # Labile P of the soil, kg/ha
         self.harvres_p: list[float] = [0.0] * (NL + 1)  # P of the harvest residues (HARVRES)

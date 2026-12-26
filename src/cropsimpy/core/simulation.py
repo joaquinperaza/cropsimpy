@@ -1059,6 +1059,8 @@ class Land:
         self.opsoilpi_memory = previous.opsoilpi_memory if previous is not None else None
         self.soilpibal_memory = previous.soilpibal_memory if previous is not None else None
         self.soilpi_started = False
+        # DLTPI1, which SoilOrg keeps from run to run (see `dltpi1`)
+        self._dltpi1 = previous.dltpi1 if previous is not None else 0.0
         if carry:
             assert previous is not None
             # SOILDYN's RUNINIT returns at once, and the soil keeps the properties that the
@@ -1128,6 +1130,7 @@ class Land:
                 # SoilOrg runs without a water balance too: its switch of the water balance
                 # is never set (ISWWAT is a local variable that its RUNINIT leaves blank).
                 self.soilorg = SoilOrg(self.soilprop, crop_code, initial, iswnit, iswpho)
+                self.soilorg.dltpi1 = self._dltpi1
             # Methane, which SoilOrg calls. A run after the first that solved its steady-state
             # model in a DSSAT-CSM session starts it without a buffer (see ArahModel).
             before = getattr(previous, "methane", None)
@@ -1874,6 +1877,17 @@ class Land:
         if self.model == "RICER" and plant is not None and plant.ceres is not None:
             return plant.ceres.state.floodn.ndat
         return self._floodn_ndat
+
+    @property
+    def dltpi1(self) -> float:
+        """``DLTPI1`` of ``SoilOrg``, the last change of the P of the fresh organic matter.
+
+        The routine keeps it from run to run and does not set it in a layer without fresh
+        organic matter: the first run with one reports, as phosphorus that the layer
+        mineralizes or takes, that of the last layer of the last run with phosphorus. A run
+        with CENTURY does not call the routine.
+        """
+        return self.soilorg.dltpi1 if isinstance(self.soilorg, SoilOrg) else self._dltpi1
 
     def wants(self, name: str) -> bool:
         """Return whether the simulation produces an output file (see `cropsimpy.core.outputs`)."""
