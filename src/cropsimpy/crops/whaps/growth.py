@@ -68,13 +68,16 @@ class Growth:
           past it;
         * ``grain_nc_ratio`` of WH_GROSUB (see `_grain`);
         * ``ad_time`` of nwheats_ad_rtloss, the days of each layer under the water table: of
-          those that the roots have not reached, the ones of the crop before.
+          those that the roots have not reached, the ones of the crop before;
+        * ``DISLA`` of WH_APSIM, the diseased leaf area, which only the pests set: that of their
+          last day shades the leaves of the crops without pests that follow.
         """
         self.hardening = old.hardening
         self.pl_la = old.pl_la
         self.stem_min = old.stem_min
         self.grain_ratio = old.grain_ratio
         self.roots.submerged[:] = old.roots.submerged
+        self.disla = old.disla
 
     def read_soil(self, soil) -> None:
         """Take the layers as SOILDYN left them: WH_GROSUB copies SOILPROP on every call."""
