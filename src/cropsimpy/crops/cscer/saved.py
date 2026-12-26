@@ -92,6 +92,9 @@ def carry_over(old: State, new: State, season: bool = False) -> State:
             value = getattr(new, name)
             setattr(state, name, list(value) if isinstance(value, list) else value)
         return state
+    # CER_Init reads the change of the leaf area with the position (SLACF) when it has none: the
+    # one of the first species file of the session is that of all its crops.
+    new.lawcf = old.lawcf
     for name in SAVED:
         value = getattr(old, name)
         setattr(new, name, list(value) if isinstance(value, list) else value)
