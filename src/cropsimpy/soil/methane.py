@@ -47,6 +47,9 @@ in the same order. The faster version
 
 Where its conditions do not hold, the faster version computes every operation of the Fortran,
 and a day whose coefficients are not all finite numbers is solved with the literal translation.
+So is a day whose equations have a null pivot at the bottom of the profile (`_NullPivotError`):
+``Thomas`` then takes for the last depth what its array has at the depth above, which it has not
+computed yet: the correction of the iteration before, or of the substance solved before.
 
 Arrays keep their Fortran indices: index 0 is not used and layer 1 is the top layer. The
 arrays of the steady-state model are indexed by substance (1 organic matter, 2 oxygen, 3 the
@@ -116,6 +119,10 @@ K21 = K[O2][OM]  # Michaelis constants of the consumption of oxygen and methane
 K24 = K[O2][CH4]
 K42 = K[CH4][O2]
 _ZEROS = [0.0] * (STEPS + 1)
+
+
+class _NullPivotError(ArithmeticError):
+    """The last pivot of the Thomas algorithm is null: `_thomas` alone has what DSSAT-CSM uses."""
 
 
 class Totals:
@@ -510,6 +517,19 @@ class ArahModel:
         if self.literal or day is None or not day.ok:
             self._steady_state_literal(totals)
             return
+        start = list(self.yy)
+        try:
+            self._steady_state_fast()
+        except _NullPivotError:
+            day.ok = False
+            self.yy[:] = [list(row) for row in start]
+            self._steady_state_literal(totals)
+            return
+        if totals:
+            self._totals()
+
+    def _steady_state_fast(self) -> None:
+        """The concentrations of `steady_state`, with the faster solver."""
         yy = self.yy
         small = f(SMALL * STEPS)
         difference1 = _LARGE
@@ -536,8 +556,6 @@ class ArahModel:
                 yy[O2], yy[BB], yy[CH4] = new_o2, new_bb, new_ch4
             if finished:
                 break
-        if totals:
-            self._totals()
 
     def _totals(self) -> None:
         """The substrate and the fluxes of the day (the end of ``SteadyState``)."""
@@ -555,11 +573,15 @@ class ArahModel:
         difference1 = LARGE
         finished = False
         yy = self.yy
+        # The error vector of Pseudo is a local array that DSSAT-CSM never sets to zero: it is in
+        # the same place of the memory in all the calls of the day, with what the last one left
+        # (seen in the Fortran, see _thomas; at the depth that matters the day starts with zero).
+        dv = [0.0] * (STEPS + 1)
         while not finished:
             old_difference = difference1
             oldyy = _store(yy)
             for s in (O2, BB, CH4):
-                self._pseudo(s, yy)
+                self._pseudo(s, yy, dv)
             difference1 = _compare(yy, oldyy)
             finished = difference1 >= old_difference or difference1 <= f(SMALL * STEPS)
             if difference1 >= old_difference:
@@ -569,14 +591,14 @@ class ArahModel:
         if totals:
             self._totals()
 
-    def _pseudo(self, s: int, w: list[list[float]]) -> None:
-        """Newton-Raphson iterations for a substance (``Pseudo``)."""
+    def _pseudo(self, s: int, w: list[list[float]], dv: list[float]) -> None:
+        """Newton-Raphson iterations for a substance (``Pseudo``), with ``dv`` as it was left."""
         error = LARGE
         finished = False
         while not finished:
             olderror = error
             oldw = list(w[s])
-            dv = self._newton_raphson(s, w)
+            self._newton_raphson(s, w, dv)
             row = w[s]
             for i in range(1, STEPS + 1):
                 row[i] = f(row[i] + dv[i])
@@ -591,8 +613,8 @@ class ArahModel:
                 row[:] = oldw
                 error = olderror
 
-    def _newton_raphson(self, s: int, y: list[list[float]]) -> list[float]:
-        """The error vector of the Newton-Raphson step (``NewtonRaphson``)."""
+    def _newton_raphson(self, s: int, y: list[list[float]], dv: list[float]) -> None:
+        """The error vector ``dv`` of the Newton-Raphson step (``NewtonRaphson``)."""
         h = self.h
         dd = self.dd[s]
         lv = self.l
@@ -643,7 +665,7 @@ class ArahModel:
             value = f(f(a[i] * ys_[i - 1]) + f(b[i] * ys_[i]))
             nr_d[i] = f(f(value + f(c[i] * ys_[i + 1])) + d[i])
         nr_d[STEPS] = f(f(f(a[STEPS] * ys_[STEPS - 1]) + f(b[STEPS] * ys_[STEPS])) + d[STEPS])
-        return _thomas(a, nr_b, c, nr_d)
+        _thomas(a, nr_b, c, nr_d, dv)
 
     def _calculate_totals(self, sub: Totals) -> None:
         """The fluxes of a substance over the profile (``CalculateTotals``).
@@ -1890,7 +1912,7 @@ def _core(
         r[0] = n / m
         e = r[0]
     else:
-        e = 0.0
+        raise _NullPivotError
     # ``0.0 if v < 0.0 else v`` is max(v, 0.0) of squash (even for -0.0 and NaN) without the
     # cost of a call, in the loop that runs most.
     w = [0.0] * (STEPS + 1)
@@ -2042,12 +2064,15 @@ def _squash(w: list[float]) -> None:
             w[i] = f(f(f(w[i - 1] + f(2.0 * w[i])) + w[i + 1]) / 4.0)
 
 
-def _thomas(a: list[float], b: list[float], c: list[float], d: list[float]) -> list[float]:
-    """Solve a tridiagonal system (the Thomas algorithm), with DSSAT-CSM's zero-divide checks."""
+def _thomas(a: list[float], b: list[float], c: list[float], d: list[float], e: list[float]) -> None:
+    """Solve a tridiagonal system (the Thomas algorithm), with DSSAT-CSM's zero-divide checks.
+
+    The solution is left in ``e``. With a null pivot at the last depth DSSAT-CSM gives it the
+    value of the depth above before computing that one: what ``e`` had when it was called.
+    """
     size = STEPS + 1
     mu = [0.0] * size
     nu = [0.0] * size
-    e = [0.0] * size
     tiny = f(1.0e-30)
     for i in range(1, STEPS + 1):
         if i == 1:
@@ -2067,7 +2092,6 @@ def _thomas(a: list[float], b: list[float], c: list[float], d: list[float]) -> l
         mu[STEPS] = mu[STEPS - 1]
     for i in range(STEPS - 1, 0, -1):
         e[i] = f(f(nu[i] - f(c[i] * e[i + 1])) / mu[i])
-    return e
 
 
 # The variables of MethaneDynamics that a run without nitrogen leaves as the run before had them
