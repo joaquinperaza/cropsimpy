@@ -827,6 +827,23 @@ def test_a_planting_depth_over_100_cm_stops_the_run(case):
     assert result.summary["PDAT"] > 0
 
 
+@pytest.mark.parametrize("case", ["nwheat_seed_below_the_profile", "cropsim_wheat_stand"])
+def test_more_than_9999_kg_of_seed_stop_the_run(case):
+    # OPTEMPY2K gives such a number twice to a format with one place for it. DSSAT-CSM ran the
+    # wheat of KSAS8101, the maize of UFGA8201, the soybean of CLMO8501 and the rice of DTSP8502
+    # with 9999 kg/ha, and stopped with 10000 in the four of them (error 5006)
+    def run(seed):
+        kw = inputs(case, 1)
+        planting = kw["experiment"].planting(kw["experiment"].treatment(1).mp)
+        planting.plwt = seed
+        return Session("A", outputs=["Summary.OUT"]).run(**kw)
+
+    with pytest.raises(ValueError, match="planting material must be at most 9999 kg/ha"):
+        run(10000.0)
+    (result,) = run(9999.0)
+    assert result.summary["PDAT"] > 0
+
+
 def test_the_validator_takes_a_soil_from_the_file_that_dssat_reads():
     # DSSAT-CSM reads a profile from SOIL.SOL when it is there, and from the file of the
     # first two characters of its code otherwise: UFON780006 is in SOIL.SOL and in UF.SOL,

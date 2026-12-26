@@ -5069,6 +5069,7 @@ combination of options.
 | `cropsim_ecotype_in_words` | `KSAS8101` 2, 5 (CROPSIM) | an ecotype with `200r` for a coefficient | everything: it is a 200 |
 | `wheat_ecotype_with_a_letter` | `KSAS8101` 2, 5 (CSCER) | an ecotype with `x` for its last coefficient | the two warnings about it |
 | `wheat_ecotype_two_columns_right` | `KSAS8101` 2, 5 (CSCER) | an ecotype whose cells are two columns to the right from the seventh on | the crop, which the cold kills: the last coefficient (`TKFH`) is read below its code, where the row has the end of the one before |
+| `wheat_anthesis_on_the_day_of_planting` | `KSAS8101` 1, 2 (CSCER) | an ecotype with `P4FR1` = 0 | the date of the anthesis in `Summary.OUT`: 289, not 1981289 |
 | `nwheat_stage_without_duration` | `KSAS8101` 1, 2 (NWheat) | an ecotype with nothing under `DSGFT` | the crop, from the first day of its stage 4 on |
 
 The cultivar and the ecotype files of the last eight cases have the title and the header of those of

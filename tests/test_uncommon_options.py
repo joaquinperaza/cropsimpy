@@ -524,6 +524,7 @@ EXPERIMENTS = {
     "cropsim_ecotype_in_words": ("KSRR8101.WHX", "KSAS8101", "CSCRP048", 10_000),
     "wheat_ecotype_with_a_letter": ("KSLL8101.WHX", "KSAS8101", "CSCER048", 10_000),
     "wheat_ecotype_two_columns_right": ("KSR28101.WHX", "KSAS8101", "CSCER048", 9_000),
+    "wheat_anthesis_on_the_day_of_planting": ("ZE058101.WHX", "KSAS8101", "CSCER048", 10_000),
     "nwheat_stage_without_duration": ("WEBM8101.WHX", "KSAS8101", "WHAPS048", 10_000),
     "soybean_phosphorus_without_fresh_matter": ("KASP5210.SBX", "KASP5210", "CRGRO048", 10_000),
 }
