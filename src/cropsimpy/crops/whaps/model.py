@@ -294,6 +294,9 @@ class Whaps:
             # No germination or no emergence (WH_PHENOL): PLTPOP = 0.00 and GPP = 1.0
             g.pop = 0.0
             g.gpp = 1.0
+        elif p.mdate == date and g.pop != 0.0 and g.gpp <= 0.0:
+            # WH_PHENOL gives a grain to every plant that has none on its day of maturity
+            g.gpp = 1.0
         self.stresses(day)
         g.swfac = self.swfac
         try:
