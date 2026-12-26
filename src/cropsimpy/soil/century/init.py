@@ -136,7 +136,7 @@ def soilcnpinit_c(c: "Century", mulch) -> None:
                 c.struce[layer] = 0.0
             if r32(n_elems) > 1:
                 c.metabe_p[layer] = c.struce_p[layer] = 0.0
-                c.som1e_p[layer] = c.som23e_p[layer] = c.accmnr_p[layer] = 0.0
+                c.som1e_p[layer] = c.accmnr_p[layer] = 0.0
         c.tlite = 0.0
 
         if r32(icres) > r32(0.001):

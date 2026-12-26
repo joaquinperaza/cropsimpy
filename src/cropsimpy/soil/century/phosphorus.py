@@ -97,6 +97,7 @@ def sominit_p(c: "Century", kg2ppm: list[float]) -> None:
             # IPHedley_C never reads Po_HCl. Its positive-value test in SOMINIT_C
             # therefore always selects the soil-class regression for the stable pool.
             microbial_ppm = f(microbial * kg2ppm[layer])
+            organic: float | None
             if kind == "CALCAREOUS":
                 organic = f(f(53.5 * oc) - f(3.3))
             elif kind == "SLIGHTLYWEATHERED":
@@ -105,8 +106,15 @@ def sominit_p(c: "Century", kg2ppm: list[float]) -> None:
             elif kind == "HIGHLYWEATHERED":
                 organic = f(f(f(62.1) * oc) + f(63.4))
             else:
-                organic = microbial_ppm
-            stable = f(f(organic - microbial_ppm) * ppm2kg)
+                organic = None
+            if organic is None:
+                # Volcanic layers, and those of an unknown class: SOMINIT_C has no regression for
+                # them and does not set the stable pool (SOM23E). It stays as the last run of the
+                # session with phosphorus and CENTURY left it, or zero.
+                stable = c.som23e_p[layer]
+            else:
+                stable = f(f(organic - microbial_ppm) * ppm2kg)
+            organic = f(f(microbial + stable) * kg2ppm[layer])
             msg.extend(
                 [
                     "Organic P from Hedley fractionation data.",

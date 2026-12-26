@@ -76,6 +76,9 @@ class CenturyMemory:
     # CENTURY: the N of the humus by layer (SSOME) of the last run that simulated nitrogen. A
     # run without nitrogen never sets it, so SoilOrg.OUT shows that of the run before (SNDD).
     ssome: list[float] | None = None
+    # CENTURY: the P of the stable organic matter by layer (SOM23E), which only a run with
+    # phosphorus sets. SOMINIT_C leaves it as it was in some layers (see `sominit_p`).
+    som23e_p: list[float] | None = None
 
 
 def _zeros() -> list[float]:
@@ -174,6 +177,9 @@ class Century:
             saved.ssome = self.ssome
         elif saved.ssome is not None:
             self.ssome = saved.ssome
+        if saved.som23e_p is None:
+            saved.som23e_p = self.som23e_p
+        self.som23e_p = saved.som23e_p
         if self.n_elems < 1 and iswwat != "N" and somlite is not None:
             self.somlite = list(somlite)
         self.tlitc = self.tlite = 0.0
