@@ -277,7 +277,9 @@ def read_reference(folder, reports=None):
                     fields = line.split()
                     if len(fields) != len(columns):
                         # Adjacent full-width fields in PlantC.OUT may touch.
-                        fields = [line[a:b].strip() for a, b in zip([0, *ends], ends)]
+                        # (The "@" of EnvSum.OUT is a word of its own.)
+                        last = ends[-len(columns) :]
+                        fields = [line[a:b].strip() for a, b in zip([0, *last], last)]
                 row = dict(zip(columns, fields, strict=True))
                 if name in DAILY:
                     tables[run].setdefault(name, []).append(row)
