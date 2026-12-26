@@ -324,6 +324,35 @@ The end of the senescence of an ecotype of CROPSIM after its last stage
 The nitrogen that rice took up from the flood water of the season before
     ``LAND`` keeps the record of the flood water, with the uptake of the last day of the crop,
     that ``FLOOD_CHEM`` adds to the water every day. The start of a rice crop sets it to zero.
+
+What a crop of NWheat, of CERES-Sorghum or of CERES-Rice has of the last one of its model
+    Fortran keeps the variables of a routine for the rest of the process (``SAVE``), and no
+    initialization sets these. In each case the last run is the one that shows it, with
+    coefficients that bring the variable into play where those of DSSAT do not:
+
+    * ``DISLA`` of ``WH_APSIM`` and ``ASMDOT`` of ``SG_CERES``, the diseased leaf area and the
+      assimilates that the pests take. Only the routine of the pests sets them, and a crop
+      without pests does not call it: it grows with the shaded leaves, or without the
+      assimilates, of the last day of the last crop that had them. The stock coefficients
+      do.
+    * ``hi`` of ``WH_COLD``, the hardening by the cold of a wheat cut in winter: the next one
+      stands a frost that would kill it.
+    * ``pl_la``, the leaf area of a plant: ``WH_COLD`` looks for frosts on the day of emergence
+      before ``WH_GROSUB`` gives the seedling its own, and takes the leaves of a frost from
+      that of the crop before.
+    * ``plwtmn`` of ``WH_GROSUB``, the weight that the stem keeps when the grain grows, which a
+      crop with ``FREAR = 0`` never sets.
+    * ``grain_nc_ratio`` of ``WH_GROSUB``, the ratio of nitrogen to carbon of the grain, on a day
+      whose grain asks for 1e-6 g or less.
+    * ``ad_time`` of ``nwheats_ad_rtloss``, the days that a layer without roots has been under the
+      water table.
+    * ``SHOCK``, ``SHOCKD``, ``SHOCKLAI`` and ``LYRDOY`` of ``CALCSHK``, the shock of the
+      transplanting with ``SHME = 2``: a sown rice has what was left of that of the crop before.
+    * ``TNSOIL`` of ``RI_PHENOL``, the soil temperature of the night, for old seedlings
+      transplanted on a day below the base temperature.
+
+NWheat without grains
+    ``WH_PHENOL`` gives a grain to every plant that has none on its day of maturity.
 """
 
 import gzip
@@ -463,6 +492,16 @@ EXPERIMENTS = {
     "cotton_ozone": ("KDAR0102.COX", "KDAR0102", "CRGRO048", 5_000),
     "cropsim_senescence_after_maturity": ("HCAL8105.BAX", "HCAL8105", "CSCRP048", 20_000),
     "rice_flood_uptake_of_the_season_before": ("HFAL8105.RIX", "HFAL8105", "RICER048", 50_000),
+    "nwheat_frost_on_the_day_of_emergence": ("KSPL8101.WHX", "KSAS8101", "WHAPS048", 10_000),
+    "nwheat_hardened_by_the_winter_before": ("KSHI8101.WHX", "KSAS8101", "WHAPS048", 8_000),
+    "nwheat_stem_of_the_crop_before": ("KSST8101.WHX", "KSAS8101", "WHAPS048", 20_000),
+    "nwheat_layers_flooded_before": ("KSAD8101.WHX", "KSAS8101", "WHAPS048", 20_000),
+    "nwheat_grain_nitrogen_of_the_crop_before": ("KSRT8101.WHX", "KSAS8101", "WHAPS048", 20_000),
+    "nwheat_after_one_with_pests": ("KSPT8101.WHX", "KSAS8101", "WHAPS048", 20_000),
+    "nwheat_without_grains": ("KSNG8101.WHX", "KSAS8101", "WHAPS048", 10_000),
+    "sorghum_after_one_with_pests": ("CSPT8201.SGX", "CSKU8201", "SGCER048", 10_000),
+    "rice_shock_of_the_crop_before": ("DTSK8502.RIX", "DTSP8502", "RICER048", 5_000),
+    "rice_transplanted_on_a_cold_day": ("DTTN8502.RIX", "DTSP8502", "RICER048", 8_000),
     "maize_hedley_data_century": ("HGSP5103.MZX", "GHWA0401", "MZCER048", 20_000),
     "soybean_phosphorus_without_fresh_matter": ("KASP5210.SBX", "KASP5210", "CRGRO048", 10_000),
 }

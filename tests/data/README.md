@@ -5046,6 +5046,16 @@ combination of options.
 | `cotton_ozone` | `TXTE8401` 1 (CROPGRO) | the same, and an ecotype file with the coefficients of the damage of ozone | the crop: their columns are not in the header that the file of cotton has in DSSAT |
 | `cropsim_senescence_after_maturity` | `IEBR8201` 1, 2, 3, 4 (CROPSIM, barley) | drawn soils, weather and coefficients, two seasons a treatment | the leaves of the crops of treatment 3 at the end of their cycle: `LSPHE` of their ecotype is 10.36, after its last stage |
 | `rice_flood_uptake_of_the_season_before` | `IRPL8501` 3, 5, 8, 10 (CERES-Rice) | the same | the ammonium of the flood water of the second season of treatments 3 and 10 from its first flood, and the methane with it |
+| `nwheat_frost_on_the_day_of_emergence` | `KSAS8101` 1 twice (NWheat) | `TTHLD` -5, the first cut after 80 days and the second sown on day 45 of 1982 | the leaves that the frost of the day of emergence takes: of the area of the first |
+| `nwheat_hardened_by_the_winter_before` | the same | the same, with a weather of small frosts and then a day of -16 oC | the second stands that day with the hardening of the first |
+| `nwheat_stem_of_the_crop_before` | `KSAS8101` 1, 3 (NWheat) | `FREAR` 0 | the minimum weight of the stem of the second crop, and with it its grain |
+| `nwheat_layers_flooded_before` | `KSAS8101` 4, 5 (NWheat) | `P4AF` 100, a water table at 60 cm that rises to 45 cm | the roots of the second crop in the layers that the first one left flooded |
+| `nwheat_grain_nitrogen_of_the_crop_before` | `KSAS8101` 3, 4 (NWheat) | a second cultivar whose few grains hardly grow | the grain of the second crop and its nitrogen |
+| `nwheat_after_one_with_pests` | `KSAS8101` 1, 2 (NWheat) | the first with diseased leaves and lost assimilates (`PNLA`, `PASM`), the second without pests | the whole second crop |
+| `nwheat_without_grains` | `KSAS8101` 1 (NWheat) | `GRNO` 0.0002 | the number of grains of the last day, one a plant |
+| `sorghum_after_one_with_pests` | `CSKU8201` 1, 2 (CERES-Sorghum) | the first with lost assimilates (`PASM`), the second without pests | the whole second crop |
+| `rice_shock_of_the_crop_before` | `DTSP8502` 1 twice (CERES-Rice) | `SHME` 2 and `SHFC` 3, the first transplanted and cut after three days, the second sown | the development and the leaves of the second crop |
+| `rice_transplanted_on_a_cold_day` | `DTSP8502` 1 twice (CERES-Rice) | the first sown, the second of seedlings of 60 days on a day with a maximum of 8.5 oC | the grain of the second crop, sterile with the temperatures that it adds up |
 | `maize_hedley_data_century` | `GHWA0401` 1, 3, 7, 9 (CERES-Maize) | drawn soils, `MESOM` P and `PHOSP` H, Y, N, H, with a file of Hedley fractionation data | the organic phosphorus of the volcanic layers of the last run, that of `Summary.OUT`, and two messages |
 | `soybean_phosphorus_without_fresh_matter` | `LUGO9502` 1, 2 (CROPGRO) | drawn soils, `PHOSP` H with a file that has an error in 2 | the phosphorus mineralized in the first days of the second run, and with it the crop |
 
