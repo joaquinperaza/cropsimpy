@@ -231,9 +231,9 @@ def input_soil(soil, mesol: str, iswwat: str, iswnit: str, initial, analysis, sl
     if iswwat != "N":
         for j in range(len(profile)):
             if abs(sat[j] - dul[j]) <= 0.0:
-                sat[j] = single(dul[j] + single(0.01))
+                sat[j] = single(single(dul[j]) + single(0.01))
             if abs(dul[j] - ll[j]) <= 0.0:
-                ll[j] = single(dul[j] - single(0.01))
+                ll[j] = single(single(dul[j]) - single(0.01))
     depths = model_depths(profile, mesol)
     nlayr = len(depths)
 

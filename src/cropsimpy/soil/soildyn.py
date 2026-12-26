@@ -259,9 +259,9 @@ def read_soil(
             if dul[j] < 0.0:
                 raise ValueError(f"soil {soil.id}, layer {j + 1}: SDUL is missing")
             if abs(sat[j] - dul[j]) <= 0.0:
-                sat[j] = single(dul[j] + single(0.01))
+                sat[j] = single(single(dul[j]) + single(0.01))
             if abs(dul[j] - ll[j]) <= 0.0:
-                ll[j] = single(dul[j] - single(0.01))
+                ll[j] = single(single(dul[j]) - single(0.01))
             if shf[j] < 0.0:
                 raise ValueError(
                     f"soil {soil.id}, layer {j + 1}: the root growth factor is missing"
