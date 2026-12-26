@@ -451,6 +451,9 @@ class HeaderInputs:
     co2: float | None = None  # CO2 at the start of the season (CO2Header), vpm, if it had one
     rnmode: str = "C"
     coefficients: dict[str, float] = field(default_factory=dict)  # Of the cultivar
+    # Of a cultivar file of CERES wheat or CROPSIM: the codes in the order of its cells, the line
+    # of its header and what follows the cells that IPVAR reads
+    cultivar_row: tuple[tuple[str, ...], str, str] | None = None
 
 
 def short_header(inputs: HeaderInputs, now: datetime) -> list[str]:
@@ -662,6 +665,13 @@ def _opsoil(inputs: HeaderInputs) -> list[str]:
     )
     c = {code: single(value) for code, value in inputs.coefficients.items()}
     model = inputs.model[:5]
+
+    def by_place(names: str) -> None:
+        """Give the names of IPVAR to the cells, whose codes the header may have in another order."""
+        if inputs.cultivar_row is not None:
+            places = [c.get(code, -99.0) for code in inputs.cultivar_row[0]]
+            c.update(zip(names.split(), places))
+
     if model in ("MZCER", "MZIXM"):
         extra1 = extra2 = ""
         if model == "MZIXM":
@@ -731,6 +741,9 @@ def _opsoil(inputs: HeaderInputs) -> list[str]:
         )
     elif model == "CSCRP" and inputs.crop in ("WH", "BA"):
         # OPHEAD.for:669-687, with GNOWT read from the G#WTS column of the cultivar.
+        by_place(
+            "P1 P2 P3 P4 P5 P6 P7 P8 VREQ VBASE VEFF PPS1 PPS2 PHINT LA1S LAFV LAFR SHWTS G#WTS GWTS"
+        )
         for heading, precisions in [
             (
                 "  VREQ VBASE  VEFF  PPS1  PPS2    P1    P2    P3    P4    P5    P6    P7    P8",
@@ -747,11 +760,32 @@ def _opsoil(inputs: HeaderInputs) -> list[str]:
                 )
             )
     elif model == "CSCER":
+        by_place("P1V P1D P5 G1 G2 G3 PHINT")
         lines.append("   P1V   P1D    P5    G1    G2    G3 PHINT")
         text = "".join(" " + f_fmt(c[code], 5, 1) for code in ("P1V", "P1D", "P5", "G1", "G2"))
         lines.append(f"{text} {f_fmt(c['G3'], 5, 2)} {f_fmt(c['PHINT'], 5, 1)}")
-        # The optional text after the coefficients of the cultivar (PLAINTXT) is not kept by
-        # the reader of the cultivar file: those lines are not written.
+    if inputs.cultivar_row is not None and model in ("CSCER", "CSCRP"):
+        start, pairs = (29, 5) if model == "CSCER" else (149, 3)
+        lines += rest_of_the_cultivar(inputs.cultivar_row, start, pairs)
+    return lines
+
+
+def rest_of_the_cultivar(row: tuple, start: int, pairs: int) -> list[str]:
+    """What follows the cells of a cultivar of CERES wheat or CROPSIM, below its header.
+
+    OPHEAD takes the header from the column of the first cell in CERES (``start``), not from that
+    of the text, whose codes are then others.
+    """
+    _, heading, text = row
+    heading = heading[:23].ljust(23) + heading[30:]  # Without the column of the experiment
+    length = max((n for n, x in enumerate(text, 1) if "!" <= x <= "~"), default=0)  # LenString
+    lines = []
+    if length:
+        for k in range(0, 78 * pairs, 78):
+            lines.append(heading[k + start : k + start + 78].rstrip(" "))
+            lines.append(text[k : k + 78].rstrip(" "))
+            if k + 78 > length:
+                break
     return lines
 
 

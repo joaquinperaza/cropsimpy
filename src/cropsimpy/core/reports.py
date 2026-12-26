@@ -319,6 +319,7 @@ class Reports:
             wthstr=environment_text(modifications[0] if modifications else None),
             rnmode=control.rnmode,
             coefficients=dict(cultivar.coefficients) if cultivar is not None else {},
+            cultivar_row=getattr(cultivar, "_row", None),
         )
 
     def daily(self) -> None:
