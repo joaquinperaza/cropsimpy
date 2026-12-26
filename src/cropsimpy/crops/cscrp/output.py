@@ -58,9 +58,9 @@ def maturity_values(s) -> None:
     _, hnpcm, vnpcm = nitrogen(s)
     if s.iswnit == "N":
         s.cnam = s.hnam = s.sdnap = s.rnam = s.nupac = -99.0
-    s.hwumchar = s.hwum
-    s.hnpcmchar = max(-99.0, hnpcm)
-    s.vnpcmchar = max(-99.0, vnpcm)
+    text = as_written({"HN%M": hnpcm, "VN%M": vnpcm}, ("HN%M", "VN%M"))
+    s.hwumchar = s.hwum if s.hwum <= 99999.0 else -99.0
+    s.hnpcmchar, s.vnpcmchar = text.values()
 
 
 def plant_sum(s, run):
