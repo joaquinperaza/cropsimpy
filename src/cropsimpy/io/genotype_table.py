@@ -313,6 +313,11 @@ class Layout:
             expected = _CUL if cul else _ECO + suffix[: max(0, len(columns) - len(_ECO))]
             if editing and (not named or [_ALIASES.get(c, c) for c in columns] != expected):
                 raise ValueError(f"Check CROPGRO column order on line {number}.")
+            if not editing and not cul and named:
+                # The model reads the optional cells by position too, whatever the header lists:
+                # an ecotype file of any crop may have the coefficients of the ozone (IPPLNT).
+                first = columns[len(_ECO) : len(_ECO) + 1]
+                expected = _ECO + (first if first == ["PCTLT"] else _OPTIONAL[:1]) + _OPTIONAL[1:]
             columns = expected
         if not columns or len(set(columns)) != len(columns):
             raise ValueError(f"Check genotype columns on line {number}.")
