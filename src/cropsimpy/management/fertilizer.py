@@ -370,11 +370,17 @@ class FertPlace:
                 "and DSSAT-CSM stops when it reads the file again"
             )
 
-    def _described(self, fertype: int) -> str:
-        """Return the first 35 characters of the text of a material (``READ_DETAIL``)."""
+    def _described(self, fertype: int, code: str) -> str:
+        """Return the first 35 characters of the text of a material (``READ_DETAIL``).
+
+        The search is for the whole code: an old one (``IB002`` for ``FE002``), whose number
+        gives the material, has no text.
+        """
         self.check_detail()
         material = fertilizer_types().get(fertype)
         text = _DETAIL.get(fertype, material.name if material is not None else "")
+        if code != f"FE{fertype:03d}":
+            text = ""
         self.cde_at_end = not text
         return text[:35]
 
@@ -473,7 +479,7 @@ class FertPlace:
                     "FPLACE",
                     [
                         "Invalid fertilizer data in experiment file.",
-                        f"Fertilizer type: {code} {self._described(fertype):35s}",
+                        f"Fertilizer type: {code} {self._described(fertype, code):35s}",
                         f"Amount N specified: {f_fmt(self.anfer[i], 8, 1)} kg/ha",
                         "Check DETAIL.CDE file for valid fertilizer types.",
                         "No N applied on this date.",
@@ -488,7 +494,7 @@ class FertPlace:
                         "FPLACE",
                         [
                             "Invalid fertilizer data in experiment file.",
-                            f"Fertilizer type: {code} {self._described(fertype):35s}",
+                            f"Fertilizer type: {code} {self._described(fertype, code):35s}",
                             f"Amount {element} specified: {f_fmt(amount, 8, 1)} kg/ha",
                             "Check DETAIL.CDE file for valid fertilizer types.",
                             f"No {element} applied on this date.",
