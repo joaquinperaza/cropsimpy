@@ -2146,6 +2146,9 @@ class Methane:
         # Without the nitrogen balance the routine computes nothing, and its output phase
         # hands SOILCBAL the variables that the last run with nitrogen left (zero if none).
         self.stale = dict.fromkeys(_STALE, 0.0)
+        # The methane stored at the end of the run before, which SoilOrg still has when it calls
+        # SOILCBAL at the start of a season: it calls the initialization of this module later.
+        self.ch4stored_before = 0.0
 
     def inherit(self, previous: "Methane") -> None:
         """Take what the routine keeps (``SAVE``) from the run before of the session."""
@@ -2164,6 +2167,7 @@ class Methane:
         day before and the transmissivity of the roots go on from the run before.
         """
         self.model.firsttime = True
+        self.ch4stored_before = self.ch4stored
         if self.pending:  # DSSAT-CSM solved the days that ended the season before
             self.model.setup_was_called()
         self.pending = []

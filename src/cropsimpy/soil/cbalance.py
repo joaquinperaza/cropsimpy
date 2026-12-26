@@ -135,7 +135,9 @@ class SoilCBal:
         """Start a season (``SEASINIT``), with the organic matter as it is initialized.
 
         In a run of a sequence after its first the soil holds the harvest residues of the
-        previous crop (``harvres``, kg/ha, index 0 the surface) and the methane stored.
+        previous crop (``harvres``, kg/ha, index 0 the surface) and the methane stored. CENTURY
+        calls the methane module before SOILCBAL here too, and it sets the methane to zero;
+        SoilOrg calls it after, and the balance has that of the end of the season before.
         """
         control = control if control is not None else Control()
         self.sncldy = 0.0
@@ -147,8 +149,9 @@ class SoilCBal:
             self.ch4stored_init = 0.0
             self.ch4stored_y = 0.0
         else:
-            self.ch4stored_init = methane.ch4stored
-            self.ch4stored_y = methane.ch4stored
+            stored = methane.ch4stored if self.methane_first else methane.ch4stored_before
+            self.ch4stored_init = stored
+            self.ch4stored_y = stored
         # The harvest residue of the previous crop is already in the soil: it is reported
         # apart from the initial values.
         self.harvctot = _residue_carbon(harvres)
