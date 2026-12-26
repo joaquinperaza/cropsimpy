@@ -5040,6 +5040,7 @@ combination of options.
 | `nwheat_methane_null_pivot` | `RORO7401` 1 (NWheat) | a drawn soil | the methane, in the days whose equations have a null pivot at the last depth |
 | `soybean_saturated_at_the_drained_limit` | `CLMO8501` 2 (CROPGRO) | a drawn soil: `SSAT` is `SDUL` in a layer | the water of the profile at saturation in `OVERVIEW.OUT`: 34.7 and not 34.6 cm |
 | `soybean_saturated_without_the_water_balance` | `CLMO8501` 2 (CROPGRO) | a drawn soil with layers whose `SSAT` is their `SDUL`, and `WATER` N | cropsimpy ran it; DSSAT-CSM stops with a floating point exception |
+| `nwheat_day_without_evapotranspiration` | `HAAL8303` 4 (NWheat, everything drawn) | a day with EO = 0 | cropsimpy ran it; DSSAT-CSM stops |
 | `wheat_twenty_layers` | `KSAS8101` 4 (CSCER) | a drawn soil of 20 layers | cropsimpy ran it; DSSAT-CSM stops |
 | `nwheat_ozone` | `RORO7401` 3, 6, 7 (NWheat) | weather files with the ozone and other columns, `DISES` O | the water that evaporates and the nitrate of a layer, a day each: the ozone is a `REAL` |
 | `cotton_ozone` | `TXTE8401` 1 (CROPGRO) | the same, and an ecotype file with the coefficients of the damage of ozone | the crop: their columns are not in the header that the file of cotton has in DSSAT |

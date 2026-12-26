@@ -336,7 +336,12 @@ class Growth:
         slope, intercept = scalar(sp, "TCSLP"), scalar(sp, "TCINT")
         if p.water:
             transpired = total(roots.uptake[: sum(x > 0 for x in roots.rlv)])
-            slope = f(f(slope * f(es + transpired)) / eo) if eo else 0.0
+            if not eo:
+                raise FloatingPointError(
+                    "NWheat, WH_GROSUB: a day without potential evapotranspiration. DSSAT-CSM "
+                    "stops with a floating point exception (it divides by EO)"
+                )
+            slope = f(f(slope * f(es + transpired)) / eo)
         canopy = f(f(humidity * f(slope + intercept)) + high)
         self.canopy, self.vpdf = canopy, humidity
         self.slft = alin(sp["SENST"], sp["SENSF"], canopy)

@@ -1,0 +1,77 @@
+*WHEAT ECOTYPE COEFFICIENTS: WHAPS048 MODEL
+!
+! COEFF       DEFINITIONS
+! =====       ===========
+! TBASE - base temperature below which no development occurs, C
+! TOPT  - temperature at which maximum development rate occurs during vegetative stages, C
+! ROPT  - temperature at which maximum development rate occurs for reproductive stages, C (no effect, WHAPS)
+! TTOP  - temperature above which no development occurs, C
+! P2O   - Daylength below which daylength does not affect development rate, hours	(no effect, WHAPS)
+! VREQ  - Vernalization required for max.development rate (VDays)
+! GDDE  - Growing degree days per cm seed depth required for emergence, GDD/cm
+! DSGFT - GDD from End Ear Growth to Start Grain Filling period, C
+! RUE1  - Pre-anthesis radiation use efficiency, g plant dry matter/MJ PAR
+! RUE2  - Post-anthesis radiation use efficiency, g plant dry matter/MJ PAR
+! KVAL1 - Pre-anthesis canopy light extinction coefficient for daily PAR
+! KVAL2 - Post-anthesis canopy light extinction coefficient for daily PAR
+! SLAP2 - ratio of leaf area to mass at end of leaf growth (cm2/g) 
+! TC1P1 - for calculating tc1: tiller number from emerg. to term. spik.(=stem elongation)
+! TC1P2 - tc1 = tc1_p1 + tc1_p2 *cumph_nw(istage)
+! DTNP1 - for calculating dtiln: tiller number after term. spik.(=stem elongation)
+! PLGP1 - for calculating plag: potential leaf growth.  plag= plag_p1*cumph(istage)**plag_p2
+! PLGP2 - for calculating plag: potential leaf growth.  plag= plag_p1*cumph(istage)**plag_p2
+! P2AF  - threshold AD in a layer becoming effective on root growth
+! P3AF  - length of downwards root not effected under aeration deficit
+! P4AF  - days to be accumulated before aeration deficit effects root growth
+! P5AF  - power term at af1
+! P6AF  - days to be accumulated before aeration deficit effects crop growth
+! ADLAI - threshold aeration deficit (AF2) affecting LAI        (set to 1.0 for no stress run)
+! ADTIL - threshold aeration deficit (AF2) effecting tillering  (set to 1.0 for no stress run)
+! ADPHO - threshold aeration deficit (AF2) effecting photosyn.  (set to 1.0 for no stress run)
+! STEMN - 0=original C to grain translocation, >0 to 1.0 sets % of C of stem to be transloc. to grain
+! MXNUP - max N uptake per day
+! MXNCR - 0.035=20%,   .04=23% protein, max n:c ratio of grain growth
+! WFNU  - power term for water effect on N supply
+! PNUPR - potential uptake rate (mg/meter/day)
+! EXNO3 - exponent for NO3 supply factor
+! MNNO3 - minimum for NO3 supply factor
+! EXNH4 - exponent for NH4 supply factor
+! MNNH4 - minimum for NH4 supply factor
+! INGWT - initial grain weight  (mg/100 grain)
+! INGNC - % protein, initial grain N conc   (init_grain_nconc or p_init_grain_nconc from APSIM Nwheat)
+! FREAR - fraction between end ear and begin grainfilling, setting min stem weight for remobilisation
+! MNNCR - % protein, min n:c ratio of grain growth
+! GPPSS - gpp_start_stage - Grain per plant: 2=stem elong., 3=end leaf stage at which to start accumo. stem for gpp calc.
+! GPPES - gpp_end_stage - Start grainfilling stage at which to end accumulation stem for Grain per plant calc
+! MXGWT - maximum kernal weight  [100 = no effect]
+! MNRTN - min root n due to grain n initialisation [0 = off] (root_n_min or p_root_n_min from APSIM Nwheat)
+! NOMOB - fraction of accum stem weight that is not mobile [0 = original]
+! RTDP1 - sw effect, 0 = old version
+! RTDP2 - crop stress effect, 0 = old version
+! FOZ1  - ozone effect rate on photosynthesis: 0.06 = ozone tolerant, 0.10 = intermediate, 0.50 = ozone sensitive
+! SFOZ1 - ozone effect rate on leaf senescence: 0.08 = ozone tolerant, 0.25 = intermediate, 0.40 = ozone sensitive
+! OBASE - Base mean 7-hour (M7) ozone damage threshold, default = 25.0 ppb
+! TSEN  - Critical temperature below which leaf damage occurs (default 6°C)
+! CDAY  - cold days parameter (default 15)
+
+!                            1     2     3     4     5     6     7     8     9    10    11    12    13    14    15    16    17    18    19    20    21    22    23    24    25    26    27    28    29    30    31    32    33    34    35    36    37    38    39    40    41    42    43    44    45    46    47    48    49    50    51
+@ECO#  ECONAME.........  TBASE  TOPT  ROPT  TTOP   P20  VREQ  GDDE DSGFT  RUE1  RUE2 KVAL1 KVAL2 SLAP2 TC1P1 TC1P2 DTNP1 PLGP1 PLGP2  P2AF  P3AF  P4AF  P5AF  P6AF ADLAI ADTIL ADPHO STEMN MXNUP MXNCR  WFNU PNUPR EXNO3 MNNO3 EXNH4 MNNH4 INGWT INGNC FREAR MNNCR GPPSS GPPES MXGWT MNRTN NOMOB RTDP1 RTDP2  FOZ1 SFOZ1 OBASE  TSEN  CDAY
+IB0001 GENERIC             0.0 28.28  26.0  34.0 14.15 48.72  10.2  200. 2.977   3.8  0.63 .5446 214.4 2.374  0.60 0.005  1402  0.60 .5936 47.71 2.640  1.00 2.673 1.096  1.00 1.027  0.00 .5805 .0342  2.00 0.450  6.75  0.00  6.50  0.00  3.50 0.030 0.250 1.230 1.718 5.572  55.0 3.952 0.250     1     1 .4036 .8151 48.59
+!GENERIC with different SLAP2
+IB0002 GENERIC2            0.0  26.0 24.36 36.37  12.5 51.25 9.986  200.   3.8 3.266 .5999  0.63 282.5  2.50 .6813 .0054  1472  0.60 .6598 49.80 2.724  1.00  3.00  1.00  1.00 .9683  0.00 .6541 0.040 1.734 0.450  6.75  0.00 6.953  0.00  3.50 0.030 .2137 1.230 1.989 3.668 46.88  4.50 .2541     1     1  0.24 .7367  38.0
+!GENERIC with different SLAP2 and TC1P2
+IB0003 GENERIC3            0.0  26.0  26.0  34.0  12.5 47.99  10.2  200. 3.233   3.8 .4658 .6552 260.5 1.924 1.008 0.005 1400. .5323 .5930 53.03  3.00 1.017 2.572  1.00 .8546  1.00  0.00 .6514 .0364 1.942 .4855  6.75  0.00  6.50  0.00  3.50 0.030 .2591 1.230 1.854  5.00 48.13 4.697 0.250     1     1  0.73  0.15  25.0
+IB0004 GENERIC4            0.0 28.97 24.47 37.42  12.5 43.81 9.330  200.   3.8   3.8 .5483  0.63 225.0  2.50 .9775 0.005 1400. .6052 .5363 42.82  3.00 1.072  3.00  1.00  1.00 .9204  0.00  0.60 0.040 1.848 .4080  6.75  0.00  6.50  0.00 3.798 0.030 0.250 1.402 2.175 4.414  55.0 4.375 0.250     1     1  0.00  0.29  25.0
+!GENERIC with different SLAP2 and P5AF
+IB0005 GENERIC5            0.0 29.02  26.0 29.16 14.24 51.52 10.66  200.   3.8   3.8  0.63 .5819 277.9 2.321  0.60 0.005  1564  0.60 .6641 53.51 2.667  3.00 2.736  1.00 .9704  1.00  0.00 .7181 0.040  2.00 .4961  6.75  0.00 6.879  0.00  3.50 0.030 .2806 1.346 2.012 4.391 60.49  4.50 .2400     1     1 .5992  0.00 9.341
+!GENERIC with different SLAP2, P2AF, and P5AF
+IB0006 GENERIC6            0.0 25.10  26.0  34.0  12.5   50. 10.55 190.1 4.173   3.8 .6403  0.63 270.0  2.50  0.60 0.005  1518 .8053  0.10 45.60 2.790 2.257  3.00  1.00  1.00 1.367  0.00 .8837 .0373  2.00 .5043 7.247  0.00  6.50  0.00 3.599 0.030 .2464 1.305 1.963 5.274  55.0  4.50 .2564     1     1  0.00  0.00 25.07
+!GENERIC with different SLAP2 and ADLAI
+IB0007 GENERIC7            0.0  26.0  26.0  34.0  12.5   50. 10.06 190.1 4.231 3.824 .5650  0.63 270.0  2.50  0.60 .0051  1500  0.60 .6574 44.85 2.866 1.034  3.00  0.70 1.140 .9922  0.00  0.60 0.040 2.203 0.450  6.75  0.00  6.50  0.00 3.104 0.030 .2145 1.219  2.00 5.636  55.0  4.50 0.250     1     1  0.00 .2080  25.0
+!GENERIC with different SLAP2, P2AF, P5AF, and ADLAI
+IB0008 GENERIC8            0.0 24.22 27.75  34.0  12.5   50. 8.801 173.8 3.373 3.541 .6037 .7169 270.0  2.50  0.60 0.005  1606 .5334 .0983 54.82  3.00  3.00 4.316  0.50  1.00  1.00  0.00  0.60 0.040 2.120 0.450 5.786  0.00 6.342  0.00 3.720 0.030 0.250 1.205 1.822 4.585  55.0 4.509 .2336     1     1 .5433  0.00  24.4
+DFAULT DEFAULT             0.0 35.57 34.82 37.02 10.64   50. 6.362 158.3 3.903 4.114 .6237 .5443 270.0  2.50 .5305 0.005 1400.  0.60 .5858 53.57  3.00  1.00 3.090  1.00  1.00  1.00  0.00  0.60 0.040 1.783 0.450  6.75  0.00 6.950  0.00  3.50 .0330 0.250 1.230 1.848  5.00 46.95 3.861 0.250     1     1 .7694 .0764 16.43
+
+!chp added this for test of optional temperature input for cold damage
+IB0099 Cold Hardy (test)   0.0  26.0 29.79 37.18 13.76 47.69   6.0  170. 3.983   3.8  0.63  0.63 300.0 2.321  0.60 .0043  1986 .5848 .5414 54.80 2.687 1.069 2.885  1.00  1.00 .9287  0.00 .5574 0.040 2.106 0.450  6.75  0.00  6.50  0.00  3.50 0.030 .2633 1.122 1.996 5.180 46.88 4.993 0.250     1     1 .4313  0.00  22.9 .4641    20
+IB0098 Cold Sens. (test)   0.0 26.52 29.35 37.28 16.16 54.50   6.0 187.8   3.8   3.8 .6763  0.63 300.0  2.50 .5630 0.005 1400. .6828  0.60 51.70  3.00 1.102 2.646  1.00  1.00  1.00  0.00  0.60 0.040 2.881 .4050 5.776  0.00  6.50  0.00  3.50 0.030 0.250 1.267 2.102  5.00 57.10 4.104 .2070     1     1  0.00 .1088  15.4 6.458     5

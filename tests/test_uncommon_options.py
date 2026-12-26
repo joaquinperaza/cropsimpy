@@ -852,6 +852,15 @@ def test_a_layer_without_roots_stops_nwheat():
         Session("A").run(**kw)
 
 
+def test_a_day_without_potential_evapotranspiration_stops_nwheat():
+    # DSSAT-CSM: "Floating-point exception - erroneous arithmetic operation", in WH_GROSUB, which
+    # divides the evaporation and the transpiration of the day by EO for the canopy temperature
+    case = "nwheat_day_without_evapotranspiration"
+    kw = inputs(case, 4, "HAAL8303.WHX", "HAAL8303", "WHAPS048")
+    with pytest.raises(FloatingPointError, match="a day without potential evapotranspiration"):
+        Session("A").run(**kw)
+
+
 def test_a_layer_saturated_at_its_drained_limit_stops_a_run_without_the_water_balance():
     # DSSAT-CSM: "Floating-point exception - erroneous arithmetic operation", in WTDEPT
     case = "soybean_saturated_without_the_water_balance"
