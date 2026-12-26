@@ -166,10 +166,12 @@ class Cscer:
         """
         s = self.state
         year, doy = divmod(s.yeardoy, 1000)
-        slaout = -99.0
-        if s.lfwt > 1.0e-6 and s.sla > 0.0:
+        # SLAOUT keeps the value of the last line for a crop with some leaves, but not 1e-6 g
+        if s.lfwt > 1.0e-6:
             leaf = single(single(s.lfwt * single(1.0 - s.lshfr)) + s.llrswt)
-            slaout = single(single(s.pla - s.senla) / leaf)
+            s.slaout = single(single(s.pla - s.senla) / leaf)
+        if s.sla <= 0.0:
+            s.slaout = -99.0
         saidout = single(s.said + s.lshai)
         stem = single(single(single(s.stwad + s.strswad) + s.lshwad) + s.lshrswad)
         return {
@@ -205,7 +207,7 @@ class Cscer:
             "H#AD": s.grnumad,
             "HWUD": s.gwud,
             "T#AD": s.tnumad,
-            "SLAD": slaout,
+            "SLAD": s.slaout,
             "RDPD": single(s.rtdep / 100.0),
             "PTFD": s.ptf,
             "SWXD": s.h2oa,
