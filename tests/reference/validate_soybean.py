@@ -32,6 +32,7 @@ from contextlib import ExitStack
 from dataclasses import asdict, dataclass
 from decimal import Decimal
 from functools import cache
+from itertools import pairwise
 from pathlib import Path
 
 from cropsimpy.core.outputs import OUTPUT_FILES
@@ -265,6 +266,13 @@ def read_reference(folder, reports=None):
                     fields = [
                         line[start:end].strip() for start, end in zip((0, *SITE_ENDS), SITE_ENDS)
                     ] + line[150:].split()
+                    if len(fields) != len(columns):
+                        # A field as wide as its column (CH4EM) touches the one before. The
+                        # "@" of the headings is a word of its own.
+                        fields[len(SITE_ENDS) :] = [
+                            line[start:end].strip()
+                            for start, end in pairwise((150, *ends[len(SITE_ENDS) + 1 :]))
+                        ]
                 else:
                     fields = line.split()
                     if len(fields) != len(columns):
