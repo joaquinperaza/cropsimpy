@@ -116,6 +116,21 @@ def test_ipphenol_positions_blanks_and_comments(tmp_path):
     assert "XMAGE" not in values
 
 
+def test_the_coefficients_of_the_ozone_are_read_at_their_columns(tmp_path):
+    """IPPLNT reads them with (A6,138X,3F6.0): the headers of most crops do not list them."""
+    for crop, ecotype in (("CH", "KABULI"), ("CO", "CO0005")):
+        catalog = (INPUTS / f"{crop}GRO048.ECO").read_text(encoding="latin-1")
+        rows = [
+            row.rstrip().ljust(144) + "  0.35  0.21  31.5" if row[:6].strip() == ecotype else row
+            for row in catalog.splitlines()
+        ]
+        path = tmp_path / f"{crop}GRO048.ECO"
+        path.write_text("\n".join(rows), encoding="latin-1")
+        stock = Ecotype.from_eco(INPUTS / path.name, ecotype).coefficients
+        values = Ecotype.from_eco(path, ecotype).coefficients
+        assert values == stock | {"FOZ1": 0.35, "SFOZ1": 0.21, "OBASE": 31.5}
+
+
 def test_cropgro_reads_short_ids_embedded_blanks_and_legacy_headers():
     assert Ecotype.from_eco(INPUTS / "CHGRO048.ECO", "DESI").id == "DESI"
     eco = Ecotype.from_eco(INPUTS / "AMGRO048.ECO", "DFAULT").coefficients

@@ -310,6 +310,11 @@ The phosphorus of a layer without fresh organic matter
     ``SoilOrg`` does not set the change of the P of the fresh organic matter (``DLTPI1``) of such
     a layer, which takes that of the layer before. The first ones of a run take that of the last
     layer of the last run with phosphorus: it is a variable that DSSAT-CSM saves.
+
+Ozone, and a weather file with every column that ``IPWTH`` reads
+    With ``DISES = O`` the ozone of the weather file lowers the photosynthesis and ages the leaves,
+    by three coefficients of the ecotype. ``IPPLNT`` reads those of any crop of CROPGRO at the
+    same columns, whatever the header of its file lists.
 """
 
 import gzip
@@ -445,6 +450,8 @@ EXPERIMENTS = {
     "maize_inhibitor_below_the_profile": ("UFFI8201.MZX", "UFGA8201", "MZCER048", 5_000),
     "nwheat_methane_null_pivot": ("HASO0101.WHX", "RORO7401", "WHAPS048", 10_000),
     "soybean_saturated_at_the_drained_limit": ("KASO0108.SBX", "KASO0108", "CRGRO048", 5_000),
+    "nwheat_ozone": ("HAAR0105.WHX", "RORO7401", "WHAPS048", 10_000),
+    "cotton_ozone": ("KDAR0102.COX", "KDAR0102", "CRGRO048", 5_000),
     "maize_hedley_data_century": ("HGSP5103.MZX", "GHWA0401", "MZCER048", 20_000),
     "soybean_phosphorus_without_fresh_matter": ("KASP5210.SBX", "KASP5210", "CRGRO048", 10_000),
 }
@@ -453,13 +460,15 @@ TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")
 TEXT_REPORTS = ("OVERVIEW.OUT", "WARNING.OUT", "INFO.OUT")
 
 
-def genotype_files(model: str, crop: str) -> tuple[Path, Path, Path]:
-    """The cultivar, ecotype and species files of a model and a crop."""
+def genotype_files(model: str, crop: str, folder: Path) -> tuple[Path, Path, Path]:
+    """The cultivar, ecotype and species files of a model and a crop, or the ecotypes of a case."""
     stem = {"CSCER048": f"{crop}CER048", "CSCRP048": f"{crop}CRP048", "CRGRO048": f"{crop}GRO048"}
     name = stem.get(model, model)
     ecotypes = INPUTS / f"{name}.ECO"
     if model == "MZIXM048":
         ecotypes = INPUTS / "mzixm_corrected" / "MZIXM048.ECO"
+    if (folder / ecotypes.name).is_file():
+        ecotypes = folder / ecotypes.name
     return INPUTS / f"{name}.CUL", ecotypes, INPUTS / f"{name}.SPE"
 
 
@@ -491,7 +500,7 @@ def inputs(case: str, treatment: int, filex: str, measured: str, model: str) -> 
     folder, crop = CASES / case, filex[9:11]
     experiment = Experiment.from_filex(folder / filex)
     level = experiment.treatment(treatment)
-    cultivars, ecotypes, species = genotype_files(model, crop)
+    cultivars, ecotypes, species = genotype_files(model, crop, folder)
     # A fallow has no cultivar: it takes the genotype of the first one, which it does not use
     entry = experiment.cultivar(level.cu)
     code = entry.ingeno if entry.cr != "FA" else experiment.cultivar(1).ingeno
