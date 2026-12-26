@@ -13,7 +13,6 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from cropsimpy.core.dates import cstimdif
 from cropsimpy.core.fortran import one_based, single
 from cropsimpy.crops.cscer import output
 from cropsimpy.crops.cscer.growth import growth
@@ -367,10 +366,15 @@ class Cscer:
         def date(yeardoy: int) -> int:
             return yeardoy if 0 < yeardoy < NOT_REACHED else -99
 
-        def days_after_planting(yeardoy: int) -> int:
+        def dapcalc(yeardoy: int) -> tuple[int, int]:
+            """The days after planting of a date, and the date as CER_Output leaves it.
+
+            A stage that comes on the day of planting is a day of the year (289 and not
+            1981289), which DSSAT takes for one of the next year: 365 days.
+            """
             if date(yeardoy) < 0:
-                return -99
-            return cstimdif(s.yearplt, yeardoy)
+                return -99, -99
+            return output.dapcalc(yeardoy, s.yearplt // 1000, s.yearplt % 1000)
 
         vwam = s.vwad
         cwam = s.cwad
@@ -435,12 +439,12 @@ class Cscer:
                 "YPNUM": grp_nupt,
                 "DWAP": s.sdrate,
                 "PDAT": date(s.yearplt),
-                "EDAT": date(s.stgdoy[9]),
-                "ADAT": date(s.adat),
-                "MDAT": date(s.stgdoy[5]),
-                "EDAP": days_after_planting(s.stgdoy[9]),
-                "ADAP": days_after_planting(s.adat),
-                "MDAP": days_after_planting(s.stgdoy[5]),
+                "EDAT": dapcalc(s.stgdoy[9])[1],
+                "ADAT": dapcalc(s.adat)[1],
+                "MDAT": dapcalc(s.stgdoy[5])[1],
+                "EDAP": dapcalc(s.stgdoy[9])[0],
+                "ADAP": dapcalc(s.adat)[0],
+                "MDAP": dapcalc(s.stgdoy[5])[0],
                 "CWAM": cwam,
                 "HWAM": gwam,
                 "HWAH": gwam * s.hpc / 100.0,

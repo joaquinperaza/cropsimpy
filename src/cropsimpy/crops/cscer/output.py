@@ -582,10 +582,10 @@ def harvest_outputs(
     s.plyear = plyear  # PLYEAR, which CER_Init uses again if the next planting is automatic
     hayear, haday = _yr_doy(s.stgdoy[11])
 
-    # PLANT SUMMARY
-    tsdap = _dapcalc(s.tsdat, plyear, plday) if s.tsdat > 0 else -99
-    lldap = _dapcalc(s.lldat, plyear, plday) if s.lldat > 0 else -99
-    adap = _dapcalc(s.adat, plyear, plday) if s.adat < NOT_REACHED else -99
+    # PLANT SUMMARY. Dapcalc changes the dates that it is given (`dapcalc`)
+    tsdap, s.tsdat = dapcalc(s.tsdat, plyear, plday) if s.tsdat > 0 else (-99, s.tsdat)
+    lldap, s.lldat = dapcalc(s.lldat, plyear, plday) if s.lldat > 0 else (-99, s.lldat)
+    adap, s.adat = dapcalc(s.adat, plyear, plday) if s.adat < NOT_REACHED else (-99, s.adat)
     if s.stgdoy[5] < NOT_REACHED:
         mdap, s.stgdoy[5] = dapcalc(s.stgdoy[5], plyear, plday)
     else:
@@ -845,9 +845,9 @@ def harvest_outputs(
         edap = -99
         s.stgdoy[9] = -99
     edapm = edatm if edatm > 0 else -99
-    drdap = _dapcalc(s.drdat, plyear, plday) if s.drdat > 0 else -99
+    drdap, s.drdat = dapcalc(s.drdat, plyear, plday) if s.drdat > 0 else (-99, s.drdat)
     drdapm = drdatm if drdatm > 0 else -99
-    tsdap = _dapcalc(s.tsdat, plyear, plday) if s.tsdat > 0 else -99
+    tsdap = _dapcalc(s.tsdat, plyear, plday) if s.tsdat > 0 else -99  # Changed already
     tsdapm = tsdatm if tsdatm > 0 else -99
     # The jointing dates (JDAP, JDAPM) are computed here too, and written nowhere.
     adap = _dapcalc(s.adat, plyear, plday) if s.adat < NOT_REACHED else -99
