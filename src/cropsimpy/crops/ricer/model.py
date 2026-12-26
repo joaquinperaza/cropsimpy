@@ -120,6 +120,16 @@ class Ricer(RiceOutputs):
         # culm fills its grain (RI_Grosub.for:839, 899, 947). The same seedlings add it to
         # their leaf and their stem on their first day (lines 842-847).
         s.tcarb1 = previous.tcarb1
+        # CALCSHK, with the method of Salaam (SHME = 2 of the species file), starts the shock of
+        # the transplanting (SHOCK, SHOCKLAI) and its last date (LYRDOY) on that day, and takes
+        # the thermal time of each day from them until they end, of any crop: a sown rice has
+        # what was left of the shock of the last one, if its season ended before.
+        s.shock, s.shockd, s.shocklai = previous.shock, previous.shockd, previous.shocklai
+        s.lyrdoy = previous.lyrdoy
+        # RI_PHENOL computes TNSOIL, the soil temperature of the night, on the days that are not
+        # below TBASE. Seedlings transplanted past the panicle initiation on one that is add to
+        # CUMTMP that of the last rice crop, and none (0) when they are the first.
+        s.tnsoil = previous.tnsoil
 
     def update_soil(self, soil: SoilLayers) -> None:
         """Refresh soil properties after today's change of layer thickness or density."""
