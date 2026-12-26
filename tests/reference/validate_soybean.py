@@ -279,6 +279,9 @@ def read_reference(folder, reports=None):
                         # Adjacent full-width fields in PlantC.OUT may touch.
                         # (The "@" of EnvSum.OUT is a word of its own.)
                         last = ends[-len(columns) :]
+                        if "FILEX" in columns:  # Left-aligned: the name goes on after its heading
+                            at = columns.index("FILEX")
+                            last[at] = line.index(" ", last[at])
                         fields = [line[a:b].strip() for a, b in zip([0, *last], last)]
                 row = dict(zip(columns, fields, strict=True))
                 if name in DAILY:

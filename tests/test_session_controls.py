@@ -209,7 +209,7 @@ def rotation(folder: Path, filex: str) -> list:
     def genotypes(entry, model):
         if entry.cr == "FA":
             return None, None, None
-        cultivars, ecotypes, species = genotype_files(f"{model[:5]}048", entry.cr)
+        cultivars, ecotypes, species = genotype_files(f"{model[:5]}048", entry.cr, folder)
         cultivar = Cultivar.from_cul(cultivars, entry.ingeno)
         ecotype = Ecotype.from_eco(ecotypes, cultivar.eco) if ecotypes.is_file() else None
         return cultivar, ecotype, Species.from_spe(species)
