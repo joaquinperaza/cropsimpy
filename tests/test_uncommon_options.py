@@ -288,6 +288,9 @@ A null pivot in the methane model
 A layer whose saturation is its drained limit, or whose drained limit is its lower limit
     ``IPSOIL`` and ``SOILDYN`` separate them by 0.01, a sum of two numbers in single precision.
 
+    Without the water balance ``SOILDYN`` does not, and ``WTDEPT``, which looks for a perched water
+    table when a season starts, divides by the difference.
+
 A soil of twenty layers in CSCER
     ``CER_Growth`` sets ``RNO3U(L)`` to zero with the ``L`` that a loop over the layers left: 21,
     beyond the array. A soil that makes more than twenty layers stops every model.
@@ -826,6 +829,26 @@ def test_a_layer_without_roots_stops_nwheat():
     kw = inputs("nwheat_layer_without_roots", 1, "SWNR7501.WHX", "SWSW7501", "WHAPS048")
     with pytest.raises(FloatingPointError, match="nwheats_cwpot: the root length density"):
         Session("A").run(**kw)
+
+
+def test_a_layer_saturated_at_its_drained_limit_stops_a_run_without_the_water_balance():
+    # DSSAT-CSM: "Floating-point exception - erroneous arithmetic operation", in WTDEPT
+    case = "soybean_saturated_without_the_water_balance"
+    kw = inputs(case, 2, "KASO0307.SBX", "KASO0307", "CRGRO048")
+    assert kw["soil"].layers[-1].sdul == kw["soil"].layers[-1].ssat == 0.345
+    with pytest.raises(ZeroDivisionError, match="saturation of soil layer 9 is .*WTDEPT"):
+        Session("A").run(**kw)
+
+
+def test_the_family_of_a_volcanic_soil_has_its_first_blank_in_the_notes():
+    # The line of SOILLayerClass for such a soil of the sets, with another profile
+    kw = inputs("maize_hedley_data_century", 3, "HGSP5103.MZX", "GHWA0401", "MZCER048")
+    kw["soil"] = inputs(
+        "maize_hedley_data_century", 9, *EXPERIMENTS["maize_hedley_data_century"][:3]
+    )["soil"]
+    (run,) = Session("A").run(**kw)
+    (note,) = (m for m in run.messages if m.kind == "INFO" and m.errkey == "SOILLay")
+    assert "  1      5  ANDISOL           DRAWN FROM SUMO930001, TYPIC ANDISOL" in note.lines
 
 
 def test_a_soil_of_twenty_layers_stops_cscer():

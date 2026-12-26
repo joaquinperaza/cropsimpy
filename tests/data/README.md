@@ -4937,7 +4937,7 @@ The rows from `maize_carbon_of_some_layers` on come from the sets of the next se
 treatments have different simulation controls, and from the reading of the Fortran that their
 differences led to.
 
-The last five rows come from sets with drawn soils: the number of layers and their depths, the
+The last six rows come from sets with drawn soils: the number of layers and their depths, the
 limits of the water, the density, the organic matter, the texture, the pH and the phosphorus of
 each layer, with missing values as those of the soil files of DSSAT, for experiments with a random
 combination of options.
@@ -5038,6 +5038,7 @@ combination of options.
 | `maize_inhibitor_below_the_profile` | `UFGA8201` 1, 2 (CERES-Maize) | an inhibitor at 250 cm in 2, after one at 60 cm in 1 | the layer that the inhibitor reaches, which is that of the run before |
 | `nwheat_methane_null_pivot` | `RORO7401` 1 (NWheat) | a drawn soil | the methane, in the days whose equations have a null pivot at the last depth |
 | `soybean_saturated_at_the_drained_limit` | `CLMO8501` 2 (CROPGRO) | a drawn soil: `SSAT` is `SDUL` in a layer | the water of the profile at saturation in `OVERVIEW.OUT`: 34.7 and not 34.6 cm |
+| `soybean_saturated_without_the_water_balance` | `CLMO8501` 2 (CROPGRO) | a drawn soil with layers whose `SSAT` is their `SDUL`, and `WATER` N | cropsimpy ran it; DSSAT-CSM stops with a floating point exception |
 | `wheat_twenty_layers` | `KSAS8101` 4 (CSCER) | a drawn soil of 20 layers | cropsimpy ran it; DSSAT-CSM stops |
 | `maize_hedley_data_century` | `GHWA0401` 1, 3, 7, 9 (CERES-Maize) | drawn soils, `MESOM` P and `PHOSP` H, Y, N, H, with a file of Hedley fractionation data | the organic phosphorus of the volcanic layers of the last run, that of `Summary.OUT`, and two messages |
 | `soybean_phosphorus_without_fresh_matter` | `LUGO9502` 1, 2 (CROPGRO) | drawn soils, `PHOSP` H with a file that has an error in 2 | the phosphorus mineralized in the first days of the second run, and with it the crop |

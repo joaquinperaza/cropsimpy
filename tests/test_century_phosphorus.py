@@ -3,6 +3,7 @@
 import pytest
 
 from cropsimpy.core.fortran import NL, single
+from cropsimpy.core.messages import MessageLog, collect
 from cropsimpy.management.experiment import InitialConditions
 from cropsimpy.soil.century.century import Century
 from cropsimpy.soil.century.decomposition import immoblimit_c
@@ -99,6 +100,16 @@ def test_hedley_fumigation_and_missing_layer_fallback():
     c.soilprop.orgp[1:3] = [100.0, 110.0]
     sominit_p(c, kg2ppm_single(c.soilprop))
     assert c.som1e_p[1:3] == pytest.approx([3.0, 3.3])
+
+
+def test_the_file_of_hedley_data_has_the_name_of_the_experiment():
+    # IPHEDL: "Error in Hedley fractionation data file, HESP5106.SGH."
+    c = century(iswpho="H")
+    c.control.filex = "HESP5106SG"
+    with collect(MessageLog(c.control)) as log:
+        sominit_p(c, kg2ppm_single(c.soilprop))
+    assert log.messages[0].errkey == "IPHEDL"
+    assert log.messages[0].lines[0].endswith("data file, HESP5106.SGH.")
 
 
 def test_labile_p_limits_carbon_and_nitrogen_together():
