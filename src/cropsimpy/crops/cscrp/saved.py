@@ -77,6 +77,13 @@ def carry_over(old, new, season: bool = False) -> None:
     new.fropadj = old.fropadj
     # CRP_SeasInit sets LAPOTX(1), the first leaf of the new cultivar, and no other.
     new.lapotx[2:] = old.lapotx[2:]
+    # ... and the thresholds of a stage only when the crop has it: the end of the senescence of
+    # the leaves (LSPHE, 10 and over is after the last stage) and the secondary stages.
+    if new.lsphe > 0.0 and not 1 <= int(new.lsphe) <= new.mstg:
+        new.lsphedu = old.lsphedu
+    for number in range(1, new.ssnum + 1):
+        if not 1 <= int(new.sstg[number]) <= new.mstg:
+            new.ssth[number] = old.ssth[number]
     # The measured days of the secondary stages are those of the last FileA that was read.
     new.ssdapm = list(old.ssdapm)
     if new.iplti in ("A", "F"):
