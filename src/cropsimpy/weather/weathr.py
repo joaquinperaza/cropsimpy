@@ -1660,6 +1660,7 @@ class Weathr:
         v.windht = single(v.windht)
         v.vapr = single(v.vapr)
         v.rhum = single(v.rhum)
+        v.ozon7 = single(v.ozon7)
 
     def _derive_standard(self) -> None:
         """Daily variables and hourly light in the default arithmetic."""
