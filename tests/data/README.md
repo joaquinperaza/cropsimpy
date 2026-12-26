@@ -3149,14 +3149,16 @@ last bits of its inputs (see "Flooded fields and methane").
 - `ksas8101_session_a`: the daily fluxes of `N2O.OUT` have the differences of the single runs of
   `KSAS8101`; the cumulative nitrification and its gases, which carry over, agree.
 
-DSSAT's seasonal and sequence examples that need crops cropsimpy does not simulate yet (soybean,
-dry bean, peanut, chickpea, cotton, rice, sorghum): `Seasonal/ITHY7501.SNX` (sorghum),
+DSSAT's seasonal and sequence examples with crops that cropsimpy did not simulate when these runs
+were made (soybean, dry bean, peanut, chickpea, cotton, rice, sorghum) are not kept here:
+`Seasonal/ITHY7501.SNX` (sorghum),
 `UAFD7465.SNX` (rice), `UFGA7805.SNX`, `UFGA7812.SNX`, `UFGA9701.SNX` (soybean), `UFGA9702.SNX`
 (soybean, maize, peanut, dry bean; its maize treatment 2 runs), `Sequence/CHWC0012.SQX` and
 `CHWC0014.SQX` (cotton, wheat, fallow), `ITHY7501.SQX` (soybean, chickpea), `MSKB8901.SQX` and
 `MSKB8902.SQX` (maize, soybean, wheat, with CENTURY), `UFGA7803.SQX` and `UFGA7804.SQX` (soybean,
 dry bean). `QUKY1101.SQX` to `QUKY1103.SQX` (wheat, fallow, maize, with CENTURY) stop DSSAT itself
-at the fallow, and cropsimpy stops there too (see "The CENTURY organic matter").
+at the fallow, and cropsimpy stops there too (see "The CENTURY organic matter"). All of them were
+later run in their own mode, with every output on, and compared with DSSAT-CSM: no value differs.
 
 ## The EPIC soil temperature and the DayCent denitrification (`tests/test_options_methods.py`)
 
@@ -3961,8 +3963,9 @@ values of `N2O.OUT`, which differ in every session as they do with `MESOM = G` (
 `ksas8101_century_flood` (`ET.OUT` and `PlantGro.OUT` on day 172 of 1982, the day the flood dries
 out). The sequence of Gainesville was also run with `MESOM = G`: it found the tillage of the
 fallow, which cropsimpy did not apply, and then agreed. The forecast example with CENTURY is in
-"Yield forecast runs". DSSAT's examples with CENTURY and crops that cropsimpy does not have
-(`Sequence/CHWC0012.SQX`, `CHWC0014.SQX`, `MSKB8902.SQX`) were not run.
+"Yield forecast runs". DSSAT's examples with CENTURY and crops that cropsimpy did not have then
+(`Sequence/CHWC0012.SQX`, `CHWC0014.SQX`, `MSKB8902.SQX`) were compared later, with the other
+seasonal and sequence examples: no value differs.
 
 ## The routines that the CERES models share (`tests/test_ceres_shared.py`)
 
