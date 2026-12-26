@@ -417,6 +417,10 @@ class Plant:
         # 100 cm (its error 14), before the crop model reads it
         if planting.pldp is None or not 0.0 < single(planting.pldp) <= 100.0:
             raise ValueError("the planting depth must be positive and at most 100 cm")
+        # OPTEMPY2K has a format of its own for more than 9999 kg/ha of planting material, which
+        # does not match what it writes with it: DSSAT-CSM stops, whatever the crop
+        if (planting.plwt or 0.0) > 9999.0 >= (planting.ppop or 0.0):
+            raise ValueError("the planting material must be at most 9999 kg/ha")
         if self.model in ("CSCER", "CSCRP"):
             fertilizer = setup.fertilizer
             automatic = setup.automatic_planting
