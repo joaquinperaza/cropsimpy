@@ -217,14 +217,18 @@ class Phenology:
             gdd[previous] = target[previous]
         self.istage = s
         self.stgdur[s] += 1
-        frac = max(0.0, min(1.0, f(gdd[s] / target[s]))) if target[s] > 0 else 0.0
+        # StageFlags keeps FSTAGE from one day to the next, and only a stage with a duration gives
+        # it a value here. An ecotype with DSGFT = 0 starts stage 4 with the value of the day
+        # before, 3 and a fraction, that is, at its end.
+        frac = f(gdd[s] / target[s]) if target[s] > 0 else self.fstage
+        frac = max(0.0, min(1.0, frac))
         self.xstag_nw = {6: 0.0, 7: 8.0, 8: 9.0}.get(s, f(s + frac))
         self.zstage = alin(self.xs, self.zs, self.xstag_nw) if 1 <= self.xstag_nw <= 6 else 0.0
         if s == 9:
-            self.fstage = frac
-            self.dc_code = f(frac * self.dc[0])
+            self.fstage = frac if target[s] > 0 else 0.0
+            self.dc_code = f(self.fstage * self.dc[0])
         elif s <= 6:
-            self.fstage = f(s + frac)
+            self.fstage = f(s + frac) if s < 6 and target[s] > f(0.001) else float(s)
             self.dc_code = alin(self.istageno, self.dc, self.fstage)
         else:
             self.fstage = self.dc_code = 0.0
