@@ -348,7 +348,7 @@ class Layout:
         if self.separated:
             # The model splits on blanks. An editor also needs an unambiguous slot
             # for each token, otherwise a cell patch could overwrite its neighbor.
-            tokens = line[next(iter(self.fields.values())).start :].split()
+            tokens = line[next(iter(self.fields.values())).start :].split("!", 1)[0].split()
             if editing and tokens != cells:
                 raise ValueError(f"Expected {len(cells)} separate coefficients on line {number}.")
             cells = tokens
@@ -484,8 +484,10 @@ def genotype_table(text, extension, path="", *, identifier=None):
         # SG_CERES format 3100 reads and checks PLAM for every ecotype up to the
         # requested one. A malformed preceding row must stop the run, too.
         sorghum = not cul and layout.model == "SGCER"
-        if not editing and (model, extension) in SDK_COLUMNS:
-            # The READ takes the line as it is, with what follows an exclamation mark
+        if not editing:
+            # IGNORE takes an exclamation mark for a comment in the first column only: the READ
+            # has the line as it is. `Layout.read` leaves out what follows one in the tables
+            # that are split into words.
             line = raw.rstrip("\r\n")
         if not editing and ident != identifier and not sorghum:
             if layout.cropgro and not cul and ident == "DFAULT" and default is None:
