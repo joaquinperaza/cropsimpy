@@ -50,6 +50,12 @@ class FloodN:
     dltfnh4: float = 0.0
     dltfno3: float = 0.0
 
+    def keep(self, old: "FloodN") -> None:
+        """Take what only the rice model writes from the record of the run before."""
+        self.ndat = old.ndat
+        self.frnh4u = old.frnh4u
+        self.frno3u = old.frno3u
+
 
 class FChem:
     """The chemistry of the flood water through the day (``FCHEM``)."""

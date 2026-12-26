@@ -73,6 +73,7 @@ from cropsimpy.management.residue import OmPlace
 from cropsimpy.management.tillage import Till
 from cropsimpy.soil.century import Century, CenturyMemory, Residues
 from cropsimpy.soil.century.outputs import CenturyNBalSum, SoilNoBalC
+from cropsimpy.soil.floodn import FloodN
 from cropsimpy.soil.formats import filex_name
 from cropsimpy.soil.methane import Methane, ghg_output
 from cropsimpy.soil.mulch import Mulch
@@ -1157,11 +1158,10 @@ class Land:
             self.mineral_n.without_balance(control.run, control.rnmode)
         elif not carry:
             self.soilni.keep_deeper_layers(self.mineral_n)
-        # FLOODN % NDAT, the days from transplanting that the rice model gives LAND, which
-        # keeps them from run to run (see `floodn_ndat`)
-        self._floodn_ndat = previous.floodn_ndat if previous is not None else 0
+        # What the rice model gives LAND of the flood water, which keeps it from run to run
+        self._floodn = previous.floodn_kept if previous is not None else FloodN()
         if self.soilni is not None:
-            self.soilni.floodchem.floodn.ndat = self._floodn_ndat
+            self.soilni.floodchem.floodn.keep(self._floodn)
         self.mesom = mesom
         self.century = self.soilorg if isinstance(self.soilorg, Century) else None
         if self.century is not None:
@@ -1472,7 +1472,7 @@ class Land:
         # the members of a forecast after the first, for which MULTI stays at zero
         runinit = getattr(self, "plant", None) is None
         if not runinit:
-            self._floodn_ndat = self.floodn_ndat  # What the season before left in LAND
+            self._floodn = self.floodn_kept  # What the season before left in LAND
         hold_crop_season()
         experiment, trt, controls, cultivar, ecotype, species = self._inputs
         options, management = controls.options, controls.management
@@ -1578,8 +1578,13 @@ class Land:
             )
         )
         self.plant.control = self.control
-        if self.model == "RICER" and self.soilni is None and self.plant.ceres is not None:
-            self.plant.ceres.state.floodn.ndat = self._floodn_ndat
+        if self.model == "RICER" and self.plant.ceres is not None:
+            if self.soilni is None:
+                self.plant.ceres.state.floodn.keep(self._floodn)
+            # RI_NUPTAK sets the N that the crop takes up from the flood water to zero when the
+            # season starts. The other models leave that of the last day of the rice before.
+            floodn = self.floodn_kept
+            floodn.frnh4u = floodn.frno3u = 0.0
         if self.plant.cscer is not None:
             # What CER_Output keeps from the runs before
             if self.model == "CSCER":
@@ -1862,21 +1867,23 @@ class Land:
         return not self.fallow and self.yrdoy >= self.yrplt and self.yrplt != -99
 
     @property
-    def floodn_ndat(self) -> int:
-        """``FLOODN % NDAT``: the days from transplanting that the rice model last gave.
+    def floodn_kept(self) -> FloodN:
+        """``FLOODN``, the record of the flood water that LAND keeps from run to run.
 
-        LAND keeps the record of the flood water from run to run, and only the rice model
-        writes this number in it, from its planting day on. Until then FLOOD_CHEM reads that
-        of the rice crop before: a puddled soil is taken to have settled for as many days as
-        that crop was in the field, and its bulk density (``FLBD`` of ``FloodN.OUT``) is not
-        that of the soil when that crop was harvested before 65 days.
+        Only the rice model writes some of it: ``NDAT``, the days from transplanting, from its
+        planting day on, and ``FRNH4U`` and ``FRNO3U``, the N that the crop takes up from the
+        flood water, which stay those of the last day it took up any. Until then FLOOD_CHEM
+        reads what the rice crop before left. A puddled soil is taken to have settled for as
+        many days as that crop was in the field, and its bulk density (``FLBD`` of
+        ``FloodN.OUT``) is not that of the soil when that crop was harvested before 65 days; the
+        flood water of a crop of another model gets the uptake of that last day every day.
         """
         if self.soilni is not None:
-            return self.soilni.floodchem.floodn.ndat
+            return self.soilni.floodchem.floodn
         plant = getattr(self, "plant", None)
         if self.model == "RICER" and plant is not None and plant.ceres is not None:
-            return plant.ceres.state.floodn.ndat
-        return self._floodn_ndat
+            return plant.ceres.state.floodn
+        return self._floodn
 
     @property
     def dltpi1(self) -> float:
