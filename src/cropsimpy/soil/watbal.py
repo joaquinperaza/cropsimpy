@@ -76,7 +76,8 @@ class Watbal:
         self.mesev = mesev
         self.meevp = meevp
         # The depths reach the module through the temporary file of the input module, with the
-        # decimals of its formats (OPTEMPY2K): F5.1 and F5.0.
+        # decimals of its formats (OPTEMPY2K): F5.1 and F5.0. IRRIG reads the initial one with
+        # the water balance alone.
         self.icwd = as_written(icwd, 1) if iswwat == "Y" else -99.0
         if self.icwd >= 999.95:
             raise ValueError(
@@ -190,7 +191,10 @@ class Watbal:
                     self.sw[layer] = single(single(self.sw[layer]) + self.swdeltw[layer])
 
         self.wtdep = 9999.0
-        if self.iswwat == "Y" and self.actwtd > s.ds[nlayr]:
+        if self.actwtd > s.ds[nlayr]:
+            # Without the water balance too, for which IRRIG gives no water table: WTDEPT divides
+            # by the difference of the saturation and the drained upper limit, and SOILDYN keeps
+            # it above zero with the water balance alone.
             self.wtdep = wtdept(nlayr, s.dlayr, s.ds, s.dul, s.sat, self.sw, self.wtdep)
 
         # WBSUM
