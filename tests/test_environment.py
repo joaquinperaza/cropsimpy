@@ -20,6 +20,14 @@ def test_model_layers_follow_the_profile_with_thin_top_layers():
     assert model_depths(profile, "1") == [5, 15, 30, 45, 60, 90, 120, 150, 180]
 
 
+def test_a_profile_that_makes_more_layers_than_the_model_has_stops_the_run():
+    # DSSAT-CSM: "Index '21' of dimension 1 of array 'ds' above upper bound of 20"
+    profile = [5, 15, *range(25, 200, 10)]
+    assert len(model_depths(profile, "3")) == 20
+    with pytest.raises(ValueError, match="the profile makes 21 layers of the model"):
+        model_depths([*profile, 205], "3")
+
+
 def test_fixed_layers_even_out_a_thin_last_layer():
     assert model_depths([20, 100], "1") == [5, 15, 30, 45, 60, 80, 100]
 

@@ -4937,6 +4937,11 @@ The rows from `maize_carbon_of_some_layers` on come from the sets of the next se
 treatments have different simulation controls, and from the reading of the Fortran that their
 differences led to.
 
+The last five rows come from sets with drawn soils: the number of layers and their depths, the
+limits of the water, the density, the organic matter, the texture, the pH and the phosphorus of
+each layer, with missing values as those of the soil files of DSSAT, for experiments with a random
+combination of options.
+
 | Case | Experiment and treatments | What changes in the FileX | What differed before |
 |---|---|---|---|
 | `wheat_asce_weather_ends`, `nwheat_asce_weather_ends` | `RORO7401` 1, 5 (CSCER, NWheat) | `EVAPO` S; sown on day 160 of 1975, no fertilizer: `RORO7501.WTH` ends on day 245 | the evapotranspiration of the last day |
@@ -5031,6 +5036,19 @@ differences led to.
 | `maize_slow_release_fertilizers` | `UFGA8201` 1, 2 (CERES-Maize) | fertilizers of slow release and with inhibitors, on several dates and depths | the nitrogen released, in its last digits |
 | `peanut_slow_release_fertilizers` | `UFGA8201` 5, 7 of the peanut (CROPGRO, from a random combination) | fertilizers of slow release, by date in 5 and by days after planting in 7, in two seasons | the nitrogen released, and the growth |
 | `maize_inhibitor_below_the_profile` | `UFGA8201` 1, 2 (CERES-Maize) | an inhibitor at 250 cm in 2, after one at 60 cm in 1 | the layer that the inhibitor reaches, which is that of the run before |
+| `nwheat_methane_null_pivot` | `RORO7401` 1 (NWheat) | a drawn soil | the methane, in the days whose equations have a null pivot at the last depth |
+| `soybean_saturated_at_the_drained_limit` | `CLMO8501` 2 (CROPGRO) | a drawn soil: `SSAT` is `SDUL` in a layer | the water of the profile at saturation in `OVERVIEW.OUT`: 34.7 and not 34.6 cm |
+| `wheat_twenty_layers` | `KSAS8101` 4 (CSCER) | a drawn soil of 20 layers | cropsimpy ran it; DSSAT-CSM stops |
+| `maize_hedley_data_century` | `GHWA0401` 1, 3, 7, 9 (CERES-Maize) | drawn soils, `MESOM` P and `PHOSP` H, Y, N, H, with a file of Hedley fractionation data | the organic phosphorus of the volcanic layers of the last run, that of `Summary.OUT`, and two messages |
+| `soybean_phosphorus_without_fresh_matter` | `LUGO9502` 1, 2 (CROPGRO) | drawn soils, `PHOSP` H with a file that has an error in 2 | the phosphorus mineralized in the first days of the second run, and with it the crop |
+
+**The reference of `maize_hedley_data_century` is not that of DSSAT-CSM v4.8.6.4.** `IPHedley_C`
+(`Soil/CENTURY_OrganicMatter/IPHedley_C.for`) gives `LMATCH` the depths of the layers in a local array,
+`DS`, that it never sets. With `PHOSP` H, `MESOM` P and such a file, a run of DSSAT-CSM depends on what
+the memory had: two runs of one executable differ, and many of them stop with a floating point
+exception. No experiment of DSSAT has a file of that kind. The case was run with the same sources and one more
+statement in that routine, `DS = SOILPROP % DS`, which is what cropsimpy does. Its second and third
+runs, without those data, are the same in both.
 
 Each folder has the FileX, the soil profile in a `SOIL.SOL`, the FileA and the FileT when they are
 not those of `inputs/`, the weather files that `inputs/` does not have, `Summary.OUT` and, in `reports.zip`, the reports compared. All the runs

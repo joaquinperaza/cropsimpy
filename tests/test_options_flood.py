@@ -27,7 +27,7 @@ from cropsimpy.io.out import read_mgmtevent, read_out_text
 from cropsimpy.management.experiment import Experiment
 from cropsimpy.management.flood import FloodWat
 from cropsimpy.soil.floodn import FloodChem
-from cropsimpy.soil.methane import Methane
+from cropsimpy.soil.methane import STEPS, Methane, _thomas
 from cropsimpy.soil.oxlayer import OxLayer
 from cropsimpy.soil.soil import Soil
 from cropsimpy.soil.soildyn import SoilProp
@@ -350,6 +350,18 @@ def test_the_faster_solver_of_methane_gives_the_results_of_the_literal_translati
         assert bits(fast.daily_output().values()) == bits(literal.daily_output().values())
         assert [bits(row) for row in fast.model.yy] == [bits(row) for row in literal.model.yy]
         assert bits(vars(fast.model.meth).values()) == bits(vars(literal.model.meth).values())
+
+
+def test_a_null_pivot_at_the_last_depth_takes_what_the_array_had_above():
+    # Thomas (Methmod.for) sets e(steps) = e(steps-1) before it computes e(steps-1)
+    size = STEPS + 1
+    a, c = [0.0] * size, [0.0] * size
+    b, d = [1.0] * size, [-1.0] * size
+    b[STEPS] = 0.0
+    errors = [0.0] * size
+    errors[STEPS - 1] = 0.25
+    _thomas(a, b, c, d, errors)
+    assert errors[1:] == [1.0] * (STEPS - 1) + [0.25]
 
 
 def test_a_constant_flood_depth_needs_puddling():

@@ -277,6 +277,36 @@ An inhibitor of the urease or of the nitrification below the last layer
 Pests that eat more leaves than there are
     Nothing in CROPGRO limits the damages of a FileT to the leaves of the plants. With a leaf
     area negative enough an exponential of ``CANOPY`` overflows, and DSSAT-CSM stops.
+
+The cases from here on have soils that were drawn, with the experiments of DSSAT.
+
+A null pivot in the methane model
+    ``Thomas`` gives the last depth the value of the depth above before it has computed it: what
+    the error vector had there, from the iteration before. The vector is a local array that
+    nothing sets to zero.
+
+A layer whose saturation is its drained limit, or whose drained limit is its lower limit
+    ``IPSOIL`` and ``SOILDYN`` separate them by 0.01, a sum of two numbers in single precision.
+
+A soil of twenty layers in CSCER
+    ``CER_Growth`` sets ``RNO3U(L)`` to zero with the ``L`` that a loop over the layers left: 21,
+    beyond the array. A soil that makes more than twenty layers stops every model.
+
+Hedley fractionation data (``PHOSP = H``) with CENTURY
+    ``SOMINIT_C`` has no regression for the organic P of a volcanic layer, or of one of an unknown
+    class, and leaves the stable pool as the last run of the session with phosphorus had it.
+    ``OpSoilOrg`` does not send the organic P of the end of the season to ``Summary.OUT``, and
+    the message about a file with an error cuts the name of the file as ``FILEX`` is.
+    ``IPHedley_C`` takes the depths of the layers from a local array (``DS``) that it never sets:
+    what a run of DSSAT-CSM does with the data depends on what the memory had, and two runs of
+    the same executable differ. **The reference of ``maize_hedley_data_century`` is not that of
+    DSSAT-CSM v4.8.6.4**: it was written by the same sources with one more statement in
+    ``IPHedley_C``, that gives ``DS`` the depths of the soil, which is what cropsimpy does.
+
+The phosphorus of a layer without fresh organic matter
+    ``SoilOrg`` does not set the change of the P of the fresh organic matter (``DLTPI1``) of such
+    a layer, which takes that of the layer before. The first ones of a run take that of the last
+    layer of the last run with phosphorus: it is a variable that DSSAT-CSM saves.
 """
 
 import gzip
@@ -410,6 +440,10 @@ EXPERIMENTS = {
     "maize_slow_release_fertilizers": ("UFFS8201.MZX", "UFGA8201", "MZCER048", 5_000),
     "peanut_slow_release_fertilizers": ("KBFE0105.PNX", "KBFE0105", "CRGRO048", 20_000),
     "maize_inhibitor_below_the_profile": ("UFFI8201.MZX", "UFGA8201", "MZCER048", 5_000),
+    "nwheat_methane_null_pivot": ("HASO0101.WHX", "RORO7401", "WHAPS048", 10_000),
+    "soybean_saturated_at_the_drained_limit": ("KASO0108.SBX", "KASO0108", "CRGRO048", 5_000),
+    "maize_hedley_data_century": ("HGSP5103.MZX", "GHWA0401", "MZCER048", 20_000),
+    "soybean_phosphorus_without_fresh_matter": ("KASP5210.SBX", "KASP5210", "CRGRO048", 10_000),
 }
 # The models that write what was measured with the decimals of FileA
 TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")
@@ -794,6 +828,13 @@ def test_a_layer_without_roots_stops_nwheat():
         Session("A").run(**kw)
 
 
+def test_a_soil_of_twenty_layers_stops_cscer():
+    # DSSAT-CSM: "Index '21' of dimension 1 of array 'rno3u' above upper bound of 20", in CER_Growth
+    kw = inputs("wheat_twenty_layers", 4, "HHSO0107.WHX", "KSAS8101", "CSCER048")
+    with pytest.raises(ValueError, match="a soil of 20 layers: DSSAT-CSM stops"):
+        Session("A").run(**kw)
+
+
 def test_drains_that_do_not_fit_in_the_temporary_file_stop_the_run():
     # DSSAT-CSM: "Error in tile drainage data", at the asterisks of the file
     kw = inputs("soybean_drains_too_far", 2, "UFFS7801.SBX", "UFGA7801", "CRGRO048")
@@ -929,6 +970,17 @@ def test_a_run_without_records_left_in_a_long_weather_file_stops():
     assert [run.summary["HDAT"] for run in seasons] == [2021001, 2021279]
     with pytest.raises(ValueError, match="no records are left to read at the start of the season"):
         session.run(**inputs(case[0], 2, *case[1:]))
+
+
+def test_the_organic_phosphorus_of_a_volcanic_soil_with_hedley_data_is_that_of_the_run_before():
+    """``SOM23E`` of the run with phosphorus before, in the layers without a regression."""
+    kw = [
+        inputs("maize_hedley_data_century", n, "HGSP5103.MZX", "GHWA0401", "MZCER048")
+        for n in (1, 3, 7, 9)
+    ]
+    (alone,) = Session("A", outputs=["SoilOrg.OUT"]).run(**kw[3])
+    (last,) = experiment("maize_hedley_data_century")[0][3:]
+    assert alone.soil_organic[0]["SOPD"] != last.soil_organic[0]["SOPD"]
 
 
 def test_the_phosphorus_that_a_season_without_weather_reports(tmp_path):
