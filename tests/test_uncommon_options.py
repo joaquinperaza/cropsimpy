@@ -315,6 +315,15 @@ Ozone, and a weather file with every column that ``IPWTH`` reads
     With ``DISES = O`` the ozone of the weather file lowers the photosynthesis and ages the leaves,
     by three coefficients of the ecotype. ``IPPLNT`` reads those of any crop of CROPGRO at the
     same columns, whatever the header of its file lists.
+
+The end of the senescence of an ecotype of CROPSIM after its last stage
+    ``CRP_SeasInit`` looks for the stage of ``LSPHE`` among those of the crop, and sets the
+    thermal time of the end of the senescence (``LSPHEDU``) only if it finds it. Nothing clears
+    it: with a stage of 10 and over it is that of the last crop of CROPSIM that had one, or zero.
+
+The nitrogen that rice took up from the flood water of the season before
+    ``LAND`` keeps the record of the flood water, with the uptake of the last day of the crop,
+    that ``FLOOD_CHEM`` adds to the water every day. The start of a rice crop sets it to zero.
 """
 
 import gzip
@@ -452,6 +461,8 @@ EXPERIMENTS = {
     "soybean_saturated_at_the_drained_limit": ("KASO0108.SBX", "KASO0108", "CRGRO048", 5_000),
     "nwheat_ozone": ("HAAR0105.WHX", "RORO7401", "WHAPS048", 10_000),
     "cotton_ozone": ("KDAR0102.COX", "KDAR0102", "CRGRO048", 5_000),
+    "cropsim_senescence_after_maturity": ("HCAL8105.BAX", "HCAL8105", "CSCRP048", 20_000),
+    "rice_flood_uptake_of_the_season_before": ("HFAL8105.RIX", "HFAL8105", "RICER048", 50_000),
     "maize_hedley_data_century": ("HGSP5103.MZX", "GHWA0401", "MZCER048", 20_000),
     "soybean_phosphorus_without_fresh_matter": ("KASP5210.SBX", "KASP5210", "CRGRO048", 10_000),
 }
@@ -460,16 +471,17 @@ TEXT_OBSERVED = ("MZCER048", "MZIXM048", "WHAPS048")
 TEXT_REPORTS = ("OVERVIEW.OUT", "WARNING.OUT", "INFO.OUT")
 
 
-def genotype_files(model: str, crop: str, folder: Path) -> tuple[Path, Path, Path]:
-    """The cultivar, ecotype and species files of a model and a crop, or the ecotypes of a case."""
+def genotype_files(model: str, crop: str, folder: Path | None = None) -> tuple[Path, Path, Path]:
+    """The cultivar, ecotype and species files of a model and a crop, or those of a case."""
     stem = {"CSCER048": f"{crop}CER048", "CSCRP048": f"{crop}CRP048", "CRGRO048": f"{crop}GRO048"}
     name = stem.get(model, model)
     ecotypes = INPUTS / f"{name}.ECO"
     if model == "MZIXM048":
         ecotypes = INPUTS / "mzixm_corrected" / "MZIXM048.ECO"
-    if (folder / ecotypes.name).is_file():
-        ecotypes = folder / ecotypes.name
-    return INPUTS / f"{name}.CUL", ecotypes, INPUTS / f"{name}.SPE"
+    files = (INPUTS / f"{name}.CUL", ecotypes, INPUTS / f"{name}.SPE")
+    if folder is None:
+        return files
+    return tuple(own if (own := folder / file.name).is_file() else file for file in files)
 
 
 def general_method(experiment: Experiment, level) -> str | None:

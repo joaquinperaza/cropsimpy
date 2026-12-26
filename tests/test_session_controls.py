@@ -106,6 +106,8 @@ SESSIONS = {
     "nwheat_after_soybean_with_phosphorus": ("UYPN6901.SQX", "", "", "Q"),
     # Its soil analysis does not start at the layers of the profile: pH, clay... have decimals
     "sorghum_and_wheat_with_phosphorus": ("UYPR6901.SQX", "", "", "Q"),
+    # Methane is left in the soil at the end of the rice, with the organic matter of Godwin
+    "flooded_wheat_after_a_flooded_rice": ("UYFR6601.SQX", "", "", "Q"),
     # START = I, before SDATE: DSSAT looks for the weather file UFGA**01.WTH, which does not exist
     "maize_started_on_its_initial_conditions": ("UFIM8201.MZX", "UFIM8201", "MZCER048", "A"),
     "cropsim_started_on_its_initial_conditions": ("KSIE8101.WHX", "KSIE8101", "CSCRP048", "A"),

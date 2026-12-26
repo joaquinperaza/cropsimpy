@@ -5043,6 +5043,8 @@ combination of options.
 | `wheat_twenty_layers` | `KSAS8101` 4 (CSCER) | a drawn soil of 20 layers | cropsimpy ran it; DSSAT-CSM stops |
 | `nwheat_ozone` | `RORO7401` 3, 6, 7 (NWheat) | weather files with the ozone and other columns, `DISES` O | the water that evaporates and the nitrate of a layer, a day each: the ozone is a `REAL` |
 | `cotton_ozone` | `TXTE8401` 1 (CROPGRO) | the same, and an ecotype file with the coefficients of the damage of ozone | the crop: their columns are not in the header that the file of cotton has in DSSAT |
+| `cropsim_senescence_after_maturity` | `IEBR8201` 1, 2, 3, 4 (CROPSIM, barley) | drawn soils, weather and coefficients, two seasons a treatment | the leaves of the crops of treatment 3 at the end of their cycle: `LSPHE` of their ecotype is 10.36, after its last stage |
+| `rice_flood_uptake_of_the_season_before` | `IRPL8501` 3, 5, 8, 10 (CERES-Rice) | the same | the ammonium of the flood water of the second season of treatments 3 and 10 from its first flood, and the methane with it |
 | `maize_hedley_data_century` | `GHWA0401` 1, 3, 7, 9 (CERES-Maize) | drawn soils, `MESOM` P and `PHOSP` H, Y, N, H, with a file of Hedley fractionation data | the organic phosphorus of the volcanic layers of the last run, that of `Summary.OUT`, and two messages |
 | `soybean_phosphorus_without_fresh_matter` | `LUGO9502` 1, 2 (CROPGRO) | drawn soils, `PHOSP` H with a file that has an error in 2 | the phosphorus mineralized in the first days of the second run, and with it the crop |
 
@@ -5133,6 +5135,7 @@ another run left before those of other models.
 | `rotation_of_two_fields_and_verbosities` | CERES-Maize and CROPGRO, Q, 4 | a rotation of maize and fallow: the field (with and without tile drains), the verbosity, the frequency of the outputs and the initial conditions of each component |
 | `nwheat_after_soybean_with_phosphorus` | CROPGRO and NWheat, Q, 2 | only the soybean asks for the phosphorus model, which goes on in the wheat |
 | `sorghum_and_wheat_with_phosphorus` | CERES-Sorghum and CSCER, Q, 2 | a soil analysis whose layers are not those of the profile: the phosphorus fractions with weighted pH, clay and carbonates |
+| `flooded_wheat_after_a_flooded_rice` | CERES-Rice and CSCER, Q, 2 | `MESOM` G and a flood that methane is stored under: the carbon balance of the wheat starts with it (`CH4STDi` of `SoilCBalSum.OUT`) |
 | `maize_started_on_its_initial_conditions` | CERES-Maize, A, 3 | the second run has `START` I and initial conditions before `SDATE` |
 | `cropsim_started_on_its_initial_conditions` | CROPSIM, A, 3 | the same in every run, without `Weather.OUT` |
 | `maize_with_a_harvest_before_its_start` | CERES-Maize, A, 2 | the same with the weather generator, and a harvest between both dates |

@@ -1,0 +1,159 @@
+*RICE CULTIVAR COEFFICIENTS: RICER048 MODEL
+!
+! COEFF    DEFINITIONS
+! ======== ===========
+! VAR#     Identification code or number for a specific cultivar.
+! VAR-NAME Name of cultivar.
+! EXPNO    Number of experiments used to estimate cultivar parameters
+! ECO#     Ecotype code for this cultivar points to the Ecotype in the ECO
+!          file (currently not used).
+
+! P1       Time period (expressed as growing degree days [GDD] in oC-d above a
+!          base temperature of 9oC) from seedling emergence during which the
+!          rice plant is not responsive to changes in photoperiod. This period
+!          is also referred to as the basic vegetative phase of the plant.
+!          Range: 150-800 oC-d. 
+!          Calibration: flexible, compare with observed panicle initiation 
+!          and flowering dates.
+
+! P2O      Critical photoperiod or the longest day length (in hours) at
+!          which the development occurs at a maximum rate. At values higher
+!          than P2O developmental rate is slowed, hence there is delay due
+!          to longer day lengths. 
+!          Range 11-13 h. Default 12 h. 
+!          Calibration: Do not go below 11 unless data are available. 
+
+! P2R      Extent to which phasic development leading to panicle initiation
+!          is delayed (expressed as GDD in oC-d) for each hour increase in
+!          photoperiod above P2O. 
+!          Range 5-300 oC-d. 
+!          Calibration: Modern rice varieties will have values in 
+!          the lower range.
+
+! P5       Time period in GDD oC-d) from beginning of grain filling (3 to
+!          4 days after flowering) to physiological maturity with a base
+!          temperature of 9oC. 
+!          Range 150-850 oC-d. 
+!          Calibration: Ensure P1, P2O and P2R are correctly calibrated for 
+!          anthesis data. Then calibrate P5 for observed maturity date.
+
+! G1       Potential spikelet number coefficient as estimated from the
+!          number of spikelets per g of main culm dry weight (less leaf
+!          blades and sheaths plus spikes) at anthesis. 
+!          Range 50-75 #/g. A typical value is 55 #/g.
+
+! G2       Single grain weight (g) under ideal growing conditions, i.e.
+!          nonlimiting light, water, nutrients, and absence of pests
+!          and diseases.
+!          Range 0.015-0.030 g. Default 0.025 g.
+!          Calibration: Very low flexibility. 
+
+! G3       Tillering coefficient (scalar value) relative to IR64 cultivar
+!          under ideal conditions. 
+!          Range 0.7-1.3.
+!          Calibration: A higher tillering cultivar would have a coefficient 
+!          greater than 1.0.
+
+! PHINT    Phyllochron Interval (oC-d). Time interval in degree-days for each 
+!          leaf-tip to appear under non-stressed conditions.  
+!          Range 55-90 oC-d. Default 83 oC-d.
+!          Calibration: Recommend to not change unless field data on leaf 
+!          numbers are available.
+
+! THOT     Temperature (oC) above which spikelet sterility is affected by 
+!          high temperature.  
+!          Range 25-34 oC. Default 28oC. 
+!          Calibration: recommended to not change unless hot environment
+!          data are available. Convert old cultivars THOT = 28./G4.
+
+! TCLDP    Temperature (oC) below which panicle initiation is further delayed 
+!          (other than P1, P2O and P2R) by low temperature.
+!          Range 12-18 oC. Default 15oC. 
+!          Calibration: recommended to not change unless cold environment
+!          data are available. Convert old cultivars TCLDP = 15.*G5.
+
+! TCLDF    Temperature (oC) below which spikelet sterility is affected by 
+!          low temperature.
+!          Range 10-20 oC. Default 15oC. 
+!          Calibration: recommended to not change unless cold environment
+!          data are available. Convert old cultivars TCLDF = 15.*G5.
+
+! FOZ1     Ozone stress factor for photosynthesis (0.00-1.00), 0.00 = off,
+!          0.10 = ozone tolerant, 0.30 = intermediate, 0.65 = sensitive
+
+! SFOZ1    Ozone stress factor for leaf senescence (0.00-1.00), 0.00 = off,
+!          0.08 = ozone tolerant, 0.10 = intermediate, 0.12 = sensitive
+
+! OBASE    Base mean 7-hour (M7) ozone damage threshold, default = 25.0 ppb
+
+! The cultivar coefficient G5 was added to DSSAT Version 4.7.5
+! The cultivar coefficients G4 and G5 were removed - DSSAT Version 4.8
+! The cultivar coefficients THOT, TCLDP, and TCLDF were added to DSSAT Version 4.8
+!
+!          P/G/N:Phenology/Growth/Not used for calbration
+!
+@VAR#  VAR-NAME........ EXPNO   ECO#    P1   P2R    P5   P2O    G1    G2    G3 PHINT  THOT TCLDP TCLDF  FOZ1 SFOZ1 OBASE
+!Coefficient #                           1     2     3     4     5     6     7     8     9    10    11    12    13    14
+!Calibration                             P     P     P     P     G     G     G     N     G     N     N     N     N     N
+
+999991 MINIMA               . DFAULT 150.0   5.0 150.0  11.0  50.0 .0150  0.70  55.0  25.0  12.0  10.0  0.00  0.24  25.0
+999992 MAXIMA               . DFAULT 800.0 300.0 850.0  13.0  70.0 .0300  1.30  90.0  34.0  18.0  20.0  0.65  0.00  25.0
+
+990001 IRRI ORIGINALS       . IB0001 853.5  52.0 550.0 10.27 90.17 .0280  1.00 82.41 24.39 16.43 10.78 .5154 1.033 14.25
+990002 IRRI RECENT          . IB0001 447.9 127.9 341.1  11.7  68.0 .0230  1.00  83.0 25.21  15.0  15.0  0.00 1.005 25.89
+990003 JAPANESE             . IB0001 246.7 38.63 507.5 11.01 59.87 .0239 .9669 72.37 27.25 13.19  15.0  0.00  0.48  22.2
+990004 N.AMERICAN           . IB0001 337.7 189.0 550.0 11.41 68.65 .0288  1.00 87.87  28.0 15.29  15.0  0.39  0.28  25.0
+
+IB0003 IR 36                . IB0001 556.8 47.38 373.4 14.12 68.00 .0197 1.074 86.89  31.3  15.0  15.0  0.11 .8921 21.53
+IB0012 IR 58                . IB0001 292.6 94.24 407.3 11.39 70.54 .0180  1.00 83.00  33.9 12.79  15.0  0.16  0.00 23.89
+IB0020 RD 23                . IB0001 528.6 199.7 394.6 12.64 46.08 .0224 1.071 83.00 33.98 16.53  15.0 .0592  0.54  22.5
+IB0050 PR114                . IB0001 698.9 170.6 680.5 13.13 62.86 0.023  1.00 93.23  25.7  15.0 13.18 .0907  0.52  25.0
+IB0055 Basmati 385          . IB0001 531.9 129.0 433.0 13.10 64.17 0.022  0.53 83.00 31.23 16.37  15.0  0.00 .7982 14.40
+IB0118 IR 72                . IB0001 447.8 66.60 420.7 10.65 85.93 0.026  1.00 82.45 28.96 12.94 13.92  0.12 .0099 33.90
+IB0001 IR 8                 . IB0001 901.9  52.0 550.0 10.97 69.04 .0280 .9698 93.83 30.75  15.0  15.0 .0235 .1792 11.05 
+IB0002 IR 20                . IB0001 500.0 153.8 434.9 7.793 69.24 .0310  1.00  83.0 31.24 13.72 16.35 .1815 .1450 27.80 
+IB0004 IR 43                . IB0001 723.0 120.0 606.8  10.5  65.0 .0280 1.019  83.0 29.52  15.0 15.34  0.00  0.15 7.410 
+IB0005 LABELLE              . IB0001 318.0 189.0 483.1  12.8  65.0 .0313  1.00  83.0 29.10 16.58 14.73  0.00  0.84  25.0 
+IB0006 MARS                 . IB0001 668.3 148.0 550.0  13.0  65.0 .0317 1.069 74.56  28.0  15.0 14.23 .6927  0.25  20.3 
+IB0007 NOVA 66              . IB0001 345.6 155.0 536.2 11.80 72.39 .0316  1.00  83.0  28.0 15.10  15.0 .1599 .8741 27.19 
+IB0008 PETA                 . IB0001 414.4 240.0 611.3 12.18  65.0 .0282 1.096 73.31  28.0  15.0 16.92 .0680  0.32 22.62 
+IB0009 STARBONNETT          . IB0001 900.9 182.4 499.2 13.77 96.50 .0262 .8749  83.0 31.69  15.0 15.99  0.00  0.23   7.7 
+IB0010 UPLRI5               . IB0001 553.0 160.0 432.5 12.60 48.75 .0214 .6165 78.99  28.0 16.70  15.0  0.00 .1113 26.69 
+IB0011 UPLRI7               . IB0001 760.0 166.5 450.0 10.35  65.0 .0240 .9772  83.0 24.87  15.0  15.0 .0633  0.00 8.395 
+IB0013 SenTaNi (???)        . IB0001 328.5 43.34 599.7 9.733  70.0 .0300 .9087  83.0 25.07 14.71 13.91  0.00  0.22  25.0 
+IB0014 IR 54                . IB0001 350.0 118.9 585.6  11.5 64.80 .0283 1.041  83.0 29.03 14.72  15.0  0.27 .2423 24.45 
+IB0015 IR 64                . IB0001 500.0 160.0 450.0 12.50  60.0 .0250 1.148  83.0 37.52  15.0  15.0  0.61  0.00 23.77 
+IB0016 IR 60(Est)           . IB0001 375.8 100.0 320.0  11.5  75.0 .0289  1.00 77.88 29.87 14.61 12.94 .2040  0.00  43.9 
+IB0017 IR 66                . IB0001 498.6 46.76 490.0 12.09  62.0 .0228 1.017  83.0  28.0  15.0 16.04 .5730  0.00 26.24 
+IB0018 IR 72x               . IB0001 400.0 98.90 509.7 8.209  76.0 .0230 1.034 84.86  28.0  15.0 10.51 .3716 .3171  21.1 
+IB0019 RD 7 (cal.)          . IB0001 603.3 150.0 403.9  11.2 66.53 .0208 1.100 72.57 29.46  15.0 13.91  0.00 .6141 26.56 
+IB0021 CICA8                . IB0001 700.0 103.0 360.0 10.63 61.35 .0270 1.128  83.0 27.49  15.0 15.30  0.46 .0430 25.63 
+IB0022 LOW TEMP.SEN         . IB0001 392.6 104.1 420.0  12.0 64.68 .0250  1.00  83.0  35.0  15.0  15.0 .4579 .2582  25.0 
+IB0023 LOW TEMP.TOL         . IB0001 356.3 131.1 405.4  12.0 61.92 .0260 1.008 76.10  22.4 13.14  15.0  0.00  0.00 28.59 
+IB0024 17 BR11,T.AMAN       . IB0001 740.0 168.5 400.0 12.03 48.12 .0276 .9499 84.45  31.1  15.0  15.0  0.00 .1387 15.97 
+IB0025 18 BR22,T.AMAN       . IB0001 650.0 123.8 400.0 9.490 58.86 .0250 1.106  83.0 24.74 15.93  15.0 .1916 .3355  35.2 
+IB0026 19 BR 3,T.AMAN       . IB0001 650.0 110.0 595.3  12.0 72.56 .0287  1.00 89.63 26.30  15.0  15.0  0.00 .2345 21.34 
+IB0027 20 BR 3,BORO         . IB0001 650.0 77.99 343.1 11.96 65.32 .0250 1.059 76.97  28.0 16.57 15.17  0.00 .3560  25.0 
+IB0029 CPIC8                . IB0001 389.8 150.0 333.0 11.68  38.0 .0232 1.111  83.0 31.77  15.0  15.0 .0314 .0221 18.20 
+IB0030 LEMONT               . IB0001 428.7 57.44 298.6 13.74  60.0 .0207 .8714  83.0 30.06  15.0 16.37 .3235  0.51  26.3 
+IB0031 RN12                 . IB0001 386.5  50.0 300.0  12.8 39.71 .0203 .6963  83.0  24.3 14.77 16.87  0.00  0.85 23.60 
+IB0032 TW                   . IB0001 314.2 47.67 290.0  12.8  55.0 .0202  1.00 89.55 31.57  15.0  15.0 .2621  0.43 25.17 
+IB0115 IR 64*               . IB0001 540.0 160.0 418.7 11.44  50.0 .0267  1.10 75.02  28.0  15.0  15.0  0.00 .1143  21.4 
+IB0116 HEAT SENSITIVE       . IB0001 460.0 4.455 390.0 14.74 66.37 .0219 .9005 85.41 26.68  15.0 15.53 .6587 .1132  25.0 
+IB0117 BR14                 . IB0001 487.7 211.9 428.3 12.38  45.0 .0258 1.150  83.0 35.21  15.0 14.93  0.00 .7989 21.80 
+IB0119 BR11                 . IB0001 856.8 276.6 383.7  11.5 74.78 .0226  1.00 88.13 26.88 13.13 13.29  0.00  0.00  44.9 
+IB0120 PANT-4               . IB0001 893.6 160.0 300.0 11.54 48.19 .0335  1.00  83.0 34.40 13.13 15.83  0.00 .2739 20.03 
+IB0121 JAYA                 . IB0001 814.2 100.0 217.5  11.4 40.20 .0300 .9165 85.37 35.34 20.83  15.0 .4368 .4074 36.83 
+IB0122 BPRI10               . IB0001 740.0 194.4 224.9 12.71  40.0 .0208  1.00  83.0 29.72  15.0 13.72  0.15 .4746 14.05 
+IB0151 ZHENG DAO 9380       . IB0001 377.0 98.31 420.0  13.0  60.0 .0270 .9261 66.64  24.3 13.79  15.0  0.62 .1697 33.38 
+IB0200 CL-448               . IB0001 117.7 104.6 231.2 13.09 35.89 .0250 1.088  83.0  22.4 16.08 16.85  0.00  0.00 22.91 
+IB0051 KS-282 CRice         . IB0001 249.2 15.51 562.0 9.717  55.0 .0477  1.00  83.0 40.15 15.05 13.28 .4588  0.00 22.87 
+IB0052 Basmati-515 FRice    . IB0001 464.7 120.0 448.0 9.578 40.07 .0210  1.00 68.75  28.0  15.0 14.83  0.14  0.46  25.0 
+
+MC0020 RD 23                . IB0001 280.3 127.3 515.2 10.89 46.78 .0219 .2924  83.0 24.69  15.0  15.0 .0304  0.38 23.43
+TR0001 KDML105              . IB0001 502.3 129.1 386.5 12.59  45.7 .0278  1.00 78.90 32.44  15.0 15.84  0.73 .1474 41.09
+TR0002 NIEW SANPATONG       . IB0001 425.1 128.3 364.2  12.7  40.7 .0311  0.70  83.0 33.43 15.71  15.0 .0688  0.00  25.0
+TR0003 SUPANBURI 60         . IB0001 527.6 154.7 673.5 12.00 84.67 .0280 .9925  83.0 30.22 13.32  15.0  0.00  0.86 28.32
+TR0004 CHAINAT 1            . IB0001 570.0 122.8 334.8  11.9  63.1 .0278 1.136  83.0 30.26 17.15  15.0  0.00  0.00 17.93
+TR0005 DOA 1                . IB0001 388.5  20.0 381.8 10.86  73.8 .0275  1.10 86.96  24.3  15.0  15.0  0.00 .0346  25.0
+
