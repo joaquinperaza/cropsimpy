@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from cropsimpy.core.fortran import f_fmt, i_fmt, single
 from cropsimpy.core.messages import info, warning
 from cropsimpy.crops.crgro._power import exp_real
+from cropsimpy.soil.formats import filex_name
 from cropsimpy.soil.layers import lmatch
 
 if TYPE_CHECKING:
@@ -63,7 +64,7 @@ def _hedley(c: "Century") -> tuple[list[float], list[float]] | None:
         fumig, total = matched("pfumi"), matched("ptotl")
         if all(max(a, b) >= -1.0e-6 for a, b in zip(fumig[1:], total[1:])):
             return fumig, total
-    fileh = c.control.filex.rstrip()[:-1] + "H"
+    fileh = f"{filex_name(c.control.filex)[:11]}H"
     warning(
         "IPHEDL",
         [
