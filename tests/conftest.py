@@ -219,6 +219,18 @@ def read_inp(path: Path) -> dict[str, list[str]]:
     return sections
 
 
+@pytest.fixture(scope="module", autouse=True)
+def release_the_runs_of_a_file(request):
+    """Empty the caches of a test file after its last test: they hold whole runs.
+
+    Kept until the end, as ``functools.cache`` does, those of the suite are gigabytes in a process.
+    """
+    yield
+    for value in vars(request.module).values():
+        if hasattr(value, "cache_clear") and value.__module__ == request.module.__name__:
+            value.cache_clear()
+
+
 @pytest.fixture(scope="session")
 def soybean_reference(tmp_path_factory):
     """Unpack the original, non-tabular mode-A output once for the file readers."""
