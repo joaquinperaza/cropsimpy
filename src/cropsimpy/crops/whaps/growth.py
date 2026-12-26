@@ -47,11 +47,34 @@ class Growth:
         self.slft = self.carbon = self.potential = self.wtncan = 0.0
         self.hardening = self.vpdf = self.canopy = 0.0
         self.nitrogen_by_part = [0.0] * 6
+        self.grain_ratio = 0.0
         self.ozone = False
         self.frost_snow = 0.0
         self.disla = self.asmdot = self.clw = self.sldot = 0.0
         self.pest = None
         self.kg2ppm = list(map(f, soil.layers("kg2ppm")))
+
+    def carry_over(self, old: "Growth") -> None:
+        """Keep the saved variables that no initialization of NWheat sets.
+
+        Each has the value that the last NWheat crop of the process left, whatever ran since:
+
+        * ``hi`` of WH_COLD, the cold hardening, which lowers the temperature that kills tillers
+          and plants;
+        * ``pl_la``, the leaf area of a plant: WH_GROSUB sets that of a seedling after WH_COLD
+          has looked for a frost on the day of emergence;
+        * ``plwtmn`` of WH_GROSUB, the minimum weight of the stem, which the ear growth sets
+          until its thermal time reaches ``FREAR`` of the stage: not at all if its first day is
+          past it;
+        * ``grain_nc_ratio`` of WH_GROSUB (see `_grain`);
+        * ``ad_time`` of nwheats_ad_rtloss, the days of each layer under the water table: of
+          those that the roots have not reached, the ones of the crop before.
+        """
+        self.hardening = old.hardening
+        self.pl_la = old.pl_la
+        self.stem_min = old.stem_min
+        self.grain_ratio = old.grain_ratio
+        self.roots.submerged[:] = old.roots.submerged
 
     def read_soil(self, soil) -> None:
         """Take the layers as SOILDYN left them: WH_GROSUB copies SOILPROP on every call."""
@@ -208,11 +231,15 @@ class Growth:
         potential = f(f(self.gpp * f(p.cul["MXFIL"] * f(0.001))) * unit(rate))
         room = f(f(f(e["MXGWT"] * f(0.001)) * self.gpp) - self.weight[GRAIN])
         increase = min(max(potential, 0.0), max(0.0, room))
-        if increase > f(1e-6):
+        if increase > 0.0:
+            # The ratio of N to carbon of a demand of 1e-6 g or less is that of the last day
+            # with a greater one, which can be of the crop before (`carry_over`).
             flow = min(demand, total(available))
-            ratio = max(f(flow / increase), f(e["MNNCR"] / 100.0))
-            if ratio > f(1e-6):
-                increase = f(flow / ratio)
+            if increase > f(1e-6):
+                self.grain_ratio = f(flow / increase)
+            self.grain_ratio = max(self.grain_ratio, f(e["MNNCR"] / 100.0))
+            if self.grain_ratio > f(1e-6):
+                increase = f(flow / self.grain_ratio)
         return increase
 
     def _partition(self, date, high, low, mean, ti, grain):

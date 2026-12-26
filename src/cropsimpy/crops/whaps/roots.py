@@ -48,7 +48,7 @@ class Roots:
         self.rlv = [0.0] * len(self.width)
         self.uptake = [0.0] * len(self.width)
         self.adf = [1.0] * len(self.width)
-        self.submerged = [0] * len(self.width)
+        self.submerged = [0] * 20  # NL, the layers of DSSAT-CSM: those of the next soil may be more
         self.photo = self.expansion = self.tiller = 1.0
         self.water_table = self.demand = self.vpd = 0.0
 

@@ -1758,7 +1758,8 @@ class Land:
             # WH_PHENOL clears neither the thermal time of the day nor the decimal code of the
             # growth stage: PlantGro.OUT has those of the crop before if none is planted.
             # WH_OPGROW does not clear its count of the days since its last line (COUNT): those
-            # that a season leaves divide the stresses of the first line of the next.
+            # that a season leaves divide the stresses of the first line of the next. The rest
+            # that WH_COLD, WH_GROSUB and nwheats_ad_rtloss keep: `Growth.carry_over`.
             last = self._last_whaps
             whaps = self.plant.whaps
             if last is not None:
@@ -1766,6 +1767,7 @@ class Land:
                 self.plant.xhlai = growth.xhlai = saved.xhlai
                 growth.p.dtt, growth.p.dc_code = saved.p.dtt, saved.p.dc_code
                 whaps.count = last.count
+                growth.carry_over(saved)
             self._last_whaps = whaps
         crgro = self.plant.crgro
         if crgro is not None:
