@@ -22,12 +22,19 @@ def model_depths(profile: Sequence[float], method: str = "2") -> list[float]:
     ``profile`` holds the depths of the bases of the layers of the soil profile. ``method`` is
     the soil layer distribution option of the experiment (``MESOL``): "1" the fixed layers of
     older versions, "2" layers that follow the profile (the default), "3" the profile as it is.
+    A profile that makes more than twenty layers stops DSSAT-CSM: `ValueError`.
     """
     if method == "3":
-        return list(profile)
-    if method == "1":
-        return _fixed_depths(profile)
-    return _matched_depths(profile)
+        depths = list(profile)
+    elif method == "1":
+        depths = _fixed_depths(profile)
+    else:
+        depths = _matched_depths(profile)
+    if len(depths) > NL:
+        raise ValueError(
+            f"the profile makes {len(depths)} layers of the model: DSSAT-CSM has room for {NL}"
+        )
+    return depths
 
 
 def _matched_depths(profile: Sequence[float]) -> list[float]:

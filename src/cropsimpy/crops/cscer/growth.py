@@ -12,6 +12,7 @@ Fortran source: ``Plant/CERES-Wheat_Barley/CER_Growth.for``, and the ``RATE`` br
 from math import sqrt
 
 from cropsimpy.core.dates import csincdat, cstimdif
+from cropsimpy.core.fortran import NL
 from cropsimpy.core.fortran import single as f
 from cropsimpy.crops.crgro._power import exp_real as exp
 from cropsimpy.crops.cscer.state import State
@@ -974,6 +975,12 @@ def _nitrogen_uptake(s: State) -> None:
     s.ndemsoil = f(tndemsoil + rndemsoil)
     s.andem = f(f(s.ndemsoil * s.pltpop) * 10.0)
     s.trnu = 0.0
+    if nlayr >= NL:
+        # CER_Growth:1298 sets RNO3U(L) to zero with the L that the loop over the layers left.
+        raise ValueError(
+            f"a soil of {nlayr} layers: DSSAT-CSM stops (RNO3U({nlayr + 1}) exceeds the upper "
+            f"bound {NL} in CER_Growth.for:1298)"
+        )
     # Potential N uptake in the soil layers with roots
     for layer in range(1, nlayr + 1):
         if s.rlv[layer] > f(1e-06):
