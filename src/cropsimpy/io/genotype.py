@@ -74,19 +74,24 @@ def _record(path, extension, identifier):
 def read_cul(path: str | PathLike[str], cultivar_id: str) -> Cultivar:
     """Read one cultivar from a ``.CUL`` file. Raises ``KeyError`` if it is not there."""
     row = _record(path, "CUL", cultivar_id)
-    return Cultivar(
+    cultivar = Cultivar(
         id=row["id"],
         name=row["name"],
         expno=row["expno"] or None,
         eco=row["eco"] or None,
         coefficients=row["coefficients"],
     )
+    # The cells that are no number, whose text CERES wheat and CROPSIM write in their warnings
+    cultivar._text = row.get("text", {})
+    cultivar._row = row.get("row")  # The row as their part of the header of OVERVIEW.OUT has it
+    return cultivar
 
 
 def read_eco(path: str | PathLike[str], ecotype_id: str) -> Ecotype:
     """Read an ecotype, falling back to DFAULT for CROPGRO as in IPPHENOL."""
     row = _record(path, "ECO", ecotype_id)
     ecotype = Ecotype(id=row["id"], coefficients=row["coefficients"])
+    ecotype._text = row.get("text", {})  # As in `read_cul`
     if "PEAR" in ecotype.coefficients and "PSTM" in ecotype.coefficients:
         # IXIM reads two fields a second time, under different numeric formats.
         # Keep the raw cells until PHENOL runs (the P/K checks come first).

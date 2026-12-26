@@ -11,8 +11,9 @@ names although no ``READ`` takes them. A declared table is decoded by position b
 blank optional cell stays blank when the table is written back. The tables of CERES-Maize
 (`SDK_COLUMNS`) are decoded by position by the SDK only: the editors open them by the names
 of their header, and only when every cell is alone in its columns, where the two readings are
-one. The tables of the models without a declaration (CERES wheat and barley, CROPSIM), which
-find their cells by the names of the header themselves, are read by those names.
+one. The tables of the models without a declaration (CERES wheat and barley, CROPSIM) are read
+by the names of their header, as these models do themselves, but for the first cells of a
+cultivar (`POSITIONAL_CELLS`), which the input module reads by position.
 
 Fortran sources of the declared layouts: ``InputModule/IPVAR.for`` (formats 800 and 850, and
 that of CERES-Maize), ``Plant/CERES-Sorghum/SG_CERES.for``, ``Plant/NWHEAT/WH_PHENOL.for``,
@@ -170,6 +171,39 @@ SDK_COLUMNS = {
 }  # fmt: skip
 
 
+# CERES wheat and barley and CROPSIM do not read the cultivar file: IPVAR reads this many cells
+# from its columns (formats 830 and 810: ``7F6.0`` and ``20F6.0``) and OPTEMPXY2K writes them to
+# the temporary file, in that order, under the codes of the header. A blank cell is a zero. What
+# follows the seven cells of CERES is copied as text, which the model splits into words.
+POSITIONAL_CELLS = {"CSCER": 7, "CSCRP": 20}
+
+
+def words(text: str, width: int = 13) -> list[str]:
+    """Split a line of data as the readers of CROPSIM do (``Standc``).
+
+    The words end at the blanks and one character before ``width``; the one at it is lost.
+    """
+    return [w[i : i + width - 1] for w in text.split() for i in range(0, len(w), width)]
+
+
+def words_of_ecotype(heading: str, line: str) -> list[str]:
+    """Split a row of ecotypes as AMAKE1 does, without the code of the ecotype and its name.
+
+    ``Standc`` takes the text below the code with dots (``ECONAME....``) from its columns. Where
+    the header has none, it does so with the last code: its cell begins at the column of the code,
+    or up to two before if the row has something there. The other cells are words.
+    """
+    heading = " " + heading[1:].split("!")[0].rstrip()
+    line = line.split("!")[0].rstrip()
+    dots = heading.find(". ")
+    if dots >= 0:
+        return words(line[dots + 1 :], 24)
+    start = heading.rfind(" ") + 1
+    for _ in range(2):
+        start -= line[start - 1 : start] not in ("", " ")
+    return [*words(line[:start], 24)[1:], (line[start : start + 52].split() or ["-99"])[0]]
+
+
 def table_model(path, lines) -> str:
     """Return the model that reads a genotype file, or ``""`` if neither its name nor its title says.
 
@@ -252,6 +286,11 @@ class Layout:
     # the cells of `later`
     scanned: bool = False
     later: tuple[str, ...] = ()
+    # The line is split into the words of CROPSIM (`words`), after this many cells that are read
+    # by position (`POSITIONAL_CELLS`)
+    standc: bool = False
+    positional: int = 0
+    heading: str = field(default="", compare=False)  # The line of the header
 
     @property
     def named(self):
@@ -330,7 +369,20 @@ class Layout:
             width = 3 if narrow and key in ("MG", "TM") else 6
             fields[key] = slice(offset + int(narrow), offset + width)
             offset += width
-        return cls(labels, fields, not named or (cul and not cropgro), cropgro)
+        separated = not named or (cul and not cropgro)
+        standc = model in POSITIONAL_CELLS and not editing
+        positional = POSITIONAL_CELLS[model] if standc and cul else 0
+        return cls(labels, fields, separated, cropgro, standc=standc, positional=positional)
+
+    def keeps_heading(self, line: str) -> bool:
+        """Whether CERES wheat or CROPSIM read on with this header after another one.
+
+        OPTEMPXY2K copies the first header of the cultivar file. The reader of the ecotypes
+        (AMAKE1) takes a new one if it differs in the columns 2 to 40, with the codes of the rest.
+        """
+        if not self.standc:
+            return False
+        return self.positional > 0 or line[1:40].split("!")[0] == self.heading[1:40].split("!")[0]
 
     def read(self, line, number, editing):
         record = {"name": "", "expno": "", "eco": ""}
@@ -343,6 +395,14 @@ class Layout:
                 raise ValueError(f"Extra genotype values on line {number}.")
         if self.model:
             record["coefficients"] = self._read_declared(line, number, editing)
+            return record
+        if self.standc:
+            record["coefficients"], record["text"] = self._read_words(line, number)
+            if self.positional:
+                # What OPHEAD writes in OVERVIEW.OUT: the codes in the order of the cells, the
+                # header, and what follows the cells (PLAINTXT)
+                end = list(self.fields.values())[: self.positional][-1].stop
+                record["row"] = (tuple(self.fields), self.heading, line[end : end + 360])
             return record
         cells = [line[span].strip() for span in self.fields.values()]
         if self.separated:
@@ -375,6 +435,35 @@ class Layout:
                 values[key] = value
         record["coefficients"] = values
         return record
+
+    def _read_words(self, line, number):
+        """Read a row of CERES wheat or CROPSIM: its coefficients, and the words that are no number.
+
+        The cells by position come first (`POSITIONAL_CELLS`), where such a word stops the model.
+        The rest is what follows them, up to an exclamation mark, in the words of CROPSIM.
+        """
+        keys, spans = list(self.fields), list(self.fields.values())
+        count = self.positional
+        values, text = {}, {}
+        for key, span in zip(keys[:count], spans):
+            try:
+                values[key] = real(line[span])
+            except ValueError:
+                raise ValueError(f"Check {key} on line {number}.") from None
+        if count:
+            cells = words(line[spans[count - 1].stop :].split("!", 1)[0])
+        else:
+            cells = words_of_ecotype(self.heading, line)
+        for key, word in zip(keys[count:], cells):
+            # Tvrfromc: ten characters of twelve, without a final R
+            word = word[:12]
+            word = (word[:-1] if word[-1] in "Rr" else word)[:10]
+            try:
+                if word:
+                    values[key] = real(word)
+            except ValueError:
+                text[key] = word  # The model warns and takes -99
+        return values, text
 
     def scan(self, line, number):
         """Decode a row that the model reads on its way to the one that it looks for."""
@@ -448,9 +537,10 @@ def genotype_table(text, extension, path="", *, identifier=None):
             continue
         if line.startswith("@"):
             new = Layout.from_header(line.split(), cul, cropgro, index + 1, editing, model)
-            if new == layout:
+            if new == layout or layout and layout.keeps_heading(raw):
                 continue  # repeated page header
             layout = new
+            layout.heading = raw.rstrip("\r\n")
             if (
                 editing
                 and codes
