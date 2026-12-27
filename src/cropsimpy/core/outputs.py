@@ -657,6 +657,10 @@ def session_files(land: Any, before: Collection[str]) -> frozenset[str]:
         files |= {"PlantGro.OUT", "PlantGr2.OUT", "PlantGrf.OUT"}
         if land.iswnit != "N":
             files.add("PlantN.OUT")
+    if _soilpobal_written(land) and not _century(land):
+        # SoilNoPoBal calls SoilNBalSum for the phosphorus alone too (NIOUT = N), which makes its
+        # file with the title before it sees that there is no line to write.
+        files.add("SoilNBalSum.OUT")
     return frozenset(files)
 
 

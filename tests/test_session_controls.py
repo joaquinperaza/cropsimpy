@@ -119,6 +119,8 @@ SESSIONS = {
     "maize_with_phosphorus_two_years": ("HGPS0201.MZX", "HGPS0201", "MZCER048", "A"),
     # N2O.OUT prints four layers of a soil of three, and materials without the N or the P to apply
     "sorghum_with_phosphorus_in_two_soils": ("HEPS8201.SGX", "HEPS8201", "SGCER048", "A"),
+    # SoilNoPoBal makes SoilNBalSum.OUT for the phosphorus alone, with its title and no line
+    "sorghum_with_phosphorus_without_nitrogen_outputs": ("BATCH.v48", "", "", "B"),
     # Phosphorus measured by no known method, and carbon at half a hundredth, in the messages
     "sorghum_of_an_analysis_without_its_method": ("HEPS1401.SGX", "HEPS1401", "SGCER048", "A"),
     # The window of the automatic planting, which the experiment does not ask for, is of days
