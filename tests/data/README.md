@@ -4330,6 +4330,17 @@ The line of the cultivar in the `DSSAT48.INH` of each run is in the test. To reg
 the cultivar file of the folder beside the experiment files and run
 `dscsm048 CSCRP048 A KSAS8101.WHX`.
 
+### The errors of the grain nitrogen (`cscrp_errors/`, `tests/test_cscrp.py`)
+
+`Plantera.OUT` and `Plantres.OUT` of two mode-A runs of `CSCRP048` (DSSAT-CSM v4.8.6.4), each
+with two treatments of `RORO7401.WHX` and `VBOSE` = A: the third one, and the same crop sown a year
+later without fertilizer, whose season ends with the weather (day 365 of 1975) before the harvest.
+`roro7401_gnam` has the stock FileA, with the measured grain N under `GNAM`; in `roro7401_hnam`
+the column is `HNAM`. `CRP_Output.for:2876` gives the error of `HNAM` only when `GNAM` has a
+measured and a simulated value: with an `HNAM` in the FileA `GNAM` is not read (line 750) and the
+error is -99, and the simulated `GNAM` of the crop before gives the second treatment, which has no
+grain, an error of -230 %.
+
 ### The daylength factor (`cscrp_daylength_factor.zip`, `tests/test_cscrp.py`)
 
 `CRP_Growth.for:488-491` computes the daylength factor of the long-day response of the wheat

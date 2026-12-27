@@ -653,3 +653,30 @@ def test_layer_boundary(tmp_path):
         assert list(actual[0]) == codes
         for day, (row, expected) in enumerate(zip(actual, rows, strict=True)):
             compare(name, row, expected, 1, day)
+
+
+@pytest.mark.parametrize("case", ["roro7401_gnam", "roro7401_hnam"])
+def test_the_error_of_the_grain_nitrogen(case):
+    """HNAME of Plantera.OUT asks for GNAM, both the measured and the simulated one.
+
+    ``CRP_Output`` reads the GNAM of the FileA only when it has no HNAM: with an HNAM there is no
+    error. The simulated GNAM has a value from the maturity on, and no run resets it: the second
+    crop, whose season ends with the weather, has the error of its missing HNAM (-99) because the
+    crop before had a GNAM.
+    """
+    folder = DATA / "cscrp_errors" / case
+    observed = read_observed(folder / "RORO7401.WHA")
+    session = Session("A", outputs=["Plantera.OUT", "Plantres.OUT"])
+    printed = {
+        "plant_errors_a": read_out_text(folder / "Plantera.OUT")[0][3],
+        "plant_res": read_out_text(folder / "Plantres.OUT")[0][3],
+    }
+    for run, treatment in enumerate((3, 4), 1):
+        weather = ["RORO7401.WTH", "RORO7501.WTH"]
+        kw = arguments(folder / "RORO7401.WHX", treatment, weather, "SOIL.SOL", "WHCRP048")
+        (result,) = session.run(**kw, model="CSCRP048", observed=observed)
+        for attribute, records in printed.items():
+            name = "Plantera.OUT" if attribute == "plant_errors_a" else "Plantres.OUT"
+            compare(name, getattr(result, attribute), records[run - 1], run, None)
+    errors = [row["HNAME"] for row in printed["plant_errors_a"]]
+    assert errors == (["-38", "-230"] if case == "roro7401_gnam" else ["-99", "-99"])

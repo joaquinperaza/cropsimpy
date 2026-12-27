@@ -357,6 +357,7 @@ def measurements(
     m["L#SM"] = read("L#SM", "LNOSM")
     m["CNAM"], m["VNAM"] = read("CNAM"), read("VNAM")
     m["HNAM"] = read("HNAM", "GNAM")
+    m["GNAM"] = read("GNAM") if read("HNAM") <= 0 else -99.0  # Read only without HNAM (750)
     m["HN%M"] = read("HN%M", "HNPCM", "GN%M", "GNPCM")
     m["VN%M"] = read("VN%M", "VNPCM")
     m["HIAM"], m["HINM"], m["CWAC"] = read("HIAM"), -99.0, -99.0
@@ -427,9 +428,8 @@ def measurements(
         warn("ProductNo/area/ShootNo used for H#GMM ")
     if m["T#AM"] <= 0 and m["H#AM"] > 0 and m["H#UM"] > 0:
         m["T#AM"] = f(m["H#AM"] / m["H#UM"])
-    gnam = read("GNAM") if read("HNAM") <= 0 else -99.0  # Read only without HNAM (CRP_Output:750)
-    if m["CNAM"] <= 0 and m["VNAM"] > 0 and gnam > 0:
-        m["CNAM"] = f(m["VNAM"] + gnam)
+    if m["CNAM"] <= 0 and m["VNAM"] > 0 and m["GNAM"] > 0:
+        m["CNAM"] = f(m["VNAM"] + m["GNAM"])
     if m["VNAM"] <= 0 and m["HNAM"] >= 0 and m["CNAM"] > 0:
         m["VNAM"] = f(m["CNAM"] - m["HNAM"])
     if m["HNAM"] > 0 and m["CNAM"] > 0:
@@ -583,7 +583,11 @@ def errors(s, run, simulated, measured):
                 difference = f(f(f(actual * s.hpcf) / 100.0) - harvest)
                 percent = f(f(100 * difference) / f(f(harvest * s.hpcf) / 100.0))
                 percent = max(-9999.0, min(99999.0, percent))
-        elif target > 0 and (actual > 0 or code in ("EDAP", "MDAP")):
+        elif code == "HNAM" and (measured["GNAM"] <= 0 or s.gnam <= 0):
+            # CRP_Output:2876 asks for GNAM: that of the FileA, read only without an HNAM, and
+            # that of the last crop that matured, also when this one did not.
+            pass
+        elif target > 0 and (actual > 0 or code in ("EDAP", "MDAP", "HNAM")):
             difference = f(actual - target)
             if code in ("H#GM", "LAIX", "L#SM", "S#AM"):
                 percent = f(100 * f(difference / target))
