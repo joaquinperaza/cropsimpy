@@ -737,6 +737,12 @@ def _plantp_written(land: Any) -> bool:
     return _phosphorus(land) and not land.fallow and s.idetp != "N" and s.idetl not in "N0"
 
 
+def _plantp_csv_written(land: Any) -> bool:
+    # CsvOutPlantP adds its lines from the planting day on, and ListtofilePlantP writes no file
+    # without lines: none for a crop that was never sown, whose PlantP.OUT has the heading
+    return _plantp_written(land) and land.planted
+
+
 def _soilpi_written(land: Any) -> bool:
     # OpSoilPi: MIOUT = Y and a verbosity other than 0
     s = land.switches
@@ -982,7 +988,7 @@ for _name, _attribute, _rule in (
     ("somlitc.csv", "som_carbon", _csv_rule(_somlit_csv_written)),
     ("somlitn.csv", "som_nitrogen", _csv_rule(_somlit_csv_written)),
     # OpPlantP and OpSoilPi (CsvOutPlantP, CsvOutSoilPi)
-    ("plantp.csv", "plant_p", _csv_rule(_plantp_written)),
+    ("plantp.csv", "plant_p", _csv_rule(_plantp_csv_written)),
     ("soilpi.csv", "soil_p", _csv_rule(_soilpi_written)),
     # OPGROW of CROPGRO (CsvOutPlCCrGro) and OPETPHOT (CsvOutETPhot)
     ("plantc.csv", "plant_c", _csv_crop_rule("plantc.csv")),
