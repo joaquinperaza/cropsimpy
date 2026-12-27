@@ -19,6 +19,19 @@ def nint(value: float) -> int:
     return int(value + 0.5) if value >= 0 else -int(-value + 0.5)
 
 
+def nint4(value: float) -> int:
+    """Return ``NINT`` as an ``INTEGER*4`` keeps it, for a number that may not fit in one.
+
+    On a 64-bit Linux gfortran rounds to an integer of 64 bits and keeps its low 32 bits; what
+    does not fit in 64 bits becomes -2**63, whose low bits are zero.
+    """
+    if -2147483648.0 <= value < 2147483648.0:
+        return nint(value)
+    if not -9223372036854775808.0 <= value < 9223372036854775808.0:
+        return 0
+    return (nint(value) + 2**31) % 2**32 - 2**31
+
+
 def single_buffer() -> memoryview:
     """Return a buffer of one ``REAL``: what is stored in it is rounded to single precision.
 

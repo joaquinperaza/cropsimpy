@@ -17,6 +17,7 @@ from functools import cache
 import pytest
 from conftest import DATA, INPUTS, arguments, differences, printed_tolerance
 
+from cropsimpy.core.fortran import nint, nint4
 from cropsimpy.core.messages import Message
 from cropsimpy.core.outputs import (
     OUTPUT_FILES,
@@ -662,6 +663,43 @@ def test_blank_lines_of_the_filet(name):
     assert not lines[1].strip()
     assert [line.strip() for line in lines[-5:]] == [""] * 5
     assert lines[-6].split()[0] == str(max(row["TRNO"] for row in read_observed(INPUTS / name)))
+
+
+def test_percentages_that_do_not_fit_an_integer():
+    # The errors of Plantera.OUT are percentages of the simulated value, written with NINT. This
+    # crop is left with a weight near zero: the error of CWAM, -3732328677376 %, is what remains
+    # of it in the 32 bits of an INTEGER*4, -2097152, and those of S#AM and VWAM do not fit their
+    # fields either way.
+    whole = WholeExperiment(
+        "ksas8101_nint", "KSAS8101.WHX", KSAS_WEATHER, "SOIL.SOL", "WHCER048", 1
+    )
+    folder = FOLDER / whole.folder
+    observed, observed_daily = observations(folder, whole.filex)
+    values = arguments(folder / whole.filex, 3, whole.weather, whole.soil_file, whole.genotype)
+    session = Session("A", ["Plantera.OUT"])
+    (result,) = session.run(
+        **values, model="CSCER048", observed=observed, observed_daily=observed_daily
+    )
+    (printed,) = read_run_table(folder / "Plantera.OUT")
+    overflowed = {code for code, text in printed.items() if text == "*" * 8}
+    assert overflowed == {"S#AME", "VWAME"}
+    assert printed["CWAME"] == "-2097152"
+    assert (
+        compare_values(
+            {code: text for code, text in printed.items() if code not in overflowed},
+            result.plant_errors_a,
+            "Plantera.OUT",
+        )
+        == []
+    )
+    assert all(len(str(nint(result.plant_errors_a[code]))) > 8 for code in overflowed)
+
+
+def test_nint4_keeps_the_low_32_bits():
+    assert [nint4(x) for x in (-0.5, 2.5, -99.0)] == [-1, 3, -99]
+    assert [nint4(x) for x in (2147483647.0, 2147483648.0)] == [2147483647, -2147483648]
+    assert nint4(-3732328677376.0) == -2097152
+    assert [nint4(x) for x in (1e19, float("-inf"))] == [0, 0]
 
 
 # --- The utilities of CSUTS -------------------------------------------------------------------

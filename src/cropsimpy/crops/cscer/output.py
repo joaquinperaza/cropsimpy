@@ -62,7 +62,7 @@ from datetime import date
 from typing import Any
 
 from cropsimpy.core.dates import to_yrdoy, y4k_doy
-from cropsimpy.core.fortran import f_fmt, fit, i_fmt, nint, single, tab
+from cropsimpy.core.fortran import f_fmt, fit, i_fmt, nint, nint4, single, tab
 from cropsimpy.core.messages import info
 from cropsimpy.crops.cscer.state import State
 from cropsimpy.io.observed import file_lines, filea_table, real_of
@@ -1176,11 +1176,15 @@ def _errors_a(
     else:
         hwaherr = -99.0
 
+    def stored(percent: float) -> float:
+        # A crop left with next to nothing has errors that NINT does not keep whole
+        return percent if abs(percent) < 2147483648.0 else float(nint4(percent))
+
     def error(simulated: str, measured: str) -> float:
         sim = v[simulated]
         meas = v[measured]
         if meas > 0 and sim > 0:
-            return single(single(100.0 * single(sim - meas)) / sim)
+            return stored(single(single(100.0 * single(sim - meas)) / sim))
         return -99.0
 
     def ratio_error(simulated: str, measured: str) -> float:
@@ -1188,7 +1192,7 @@ def _errors_a(
         sim = v[simulated]
         meas = v[measured]
         if meas > 0 and sim > 0:
-            return single(100.0 * single(single(sim - meas) / sim))
+            return stored(single(100.0 * single(single(sim - meas) / sim)))
         return -99.0
 
     return {

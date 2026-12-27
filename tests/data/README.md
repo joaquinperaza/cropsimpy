@@ -2808,6 +2808,7 @@ files.
 | `iebr8201_trt3` | `IEBR8201.BAX` 3, barley | `iebr8201_trt3/` | Barley; a FileA, no FileT |
 | `mtbo7701_water_trt1` | `MTBO7701.BAX` 1, barley | `mtbo7701_water_trt1/` | Barley with irrigation, without N |
 | `ksas8101_planting_days` | `KSAS8101.WHX`, three dryland treatments: NEWTON planted on 81289, TAMU112 on 81280 and on 81289 | the folder | The planting day of `Plantres.OUT` and `Plantrem.OUT` in a session: 289, 645 and 654 |
+| `ksas8101_nint` | `KSAS8101.WHX` 3, planted six days later and 1.6 cm deep, without N | the folder | A crop left with next to no shoots nor weight: percentages of `Plantera.OUT` that do not fit an `INTEGER*4` |
 | `ksas8101_harvs_r_trt3` | `KSAS8101.WHX` 3 | `ksas8101_harvs_r_trt3/` | CSCER harvests on the reported date |
 | `ksas8101_harvs_d_trt3` | `KSAS8101.WHX` 3 | `ksas8101_harvs_d_trt3/` | The management module ends the season 132 days after planting: `CER_Output` writes at the end of the season |
 | `ksas8101_flood_trt3` | `KSAS8101.WHX` 3 | `ksas8101_flood_trt3/` | A flooded field |

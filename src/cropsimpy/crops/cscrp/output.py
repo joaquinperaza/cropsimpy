@@ -540,7 +540,7 @@ def response(s, run, evaluated, measured=None):
 
 def errors(s, run, simulated, measured):
     """Plantera.OUT errors, in percent of the observation (CRP_Output:2767-2940)."""
-    from cropsimpy.core.fortran import nint
+    from cropsimpy.core.fortran import nint4
 
     row = {"RUN": run, "EXCODE": s.excode, "TRNO": s.tn, "RN": s.rn, "CR": s.crop}
     primary = {
@@ -594,7 +594,7 @@ def errors(s, run, simulated, measured):
             else:
                 percent = f(f(100 * difference) / target)
         row[code] = actual
-        row[code + "E"] = int(percent) if code in ("EDAP", "ADAP", "MDAP") else nint(percent)
+        row[code + "E"] = int(percent) if code in ("EDAP", "ADAP", "MDAP") else nint4(percent)
     return row
 
 
