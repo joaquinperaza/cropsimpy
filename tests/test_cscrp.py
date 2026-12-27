@@ -687,10 +687,13 @@ def test_odd_measurements(name):
     """A FileA with values of zero, -9 and -99.9 for the missing ones, and days of the year.
 
     An HWAM of zero stays when there is no GWAM, but a GNPCM of zero becomes -99, and so does a
-    number of grains below zero. A day of the year goes with the last two digits of the YEAR.
+    number of grains below zero. A day of the year goes with the last two digits of the YEAR, and a
+    date of zero is one for the double ridges, not for the key stages. The FileT has GWAD before
+    HWAD, and the yield of the third treatment, which the FileA does not have, is that of GWAD.
     """
     folder = DATA / "cscrp_odd_measurements"
     observed = read_observed(folder / "RORO7401.WHA")
+    daily = read_observed(folder / "RORO7401.WHT")
     session = Session("A", outputs=[name])
     attribute = {
         "Phenolm.OUT": "phenology_measured",
@@ -702,7 +705,7 @@ def test_odd_measurements(name):
     weather = ["RORO7401.WTH", "RORO7501.WTH"]
     for run, treatment in enumerate((2, 3, 5), 1):
         kw = arguments(folder / "RORO7401.WHX", treatment, weather, "SOIL.SOL", "WHCRP048")
-        (result,) = session.run(**kw, model="CSCRP048", observed=observed)
+        (result,) = session.run(**kw, model="CSCRP048", observed=observed, observed_daily=daily)
         actual = getattr(result, attribute)
         compare(
             name, actual[0] if isinstance(actual, list) else actual, printed[run - 1], run, None

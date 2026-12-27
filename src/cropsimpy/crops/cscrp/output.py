@@ -206,13 +206,17 @@ def _filea_row(s, observed):
     return row
 
 
-def _measured_date(s, row, code):
-    """AREADI of the date of a key growth stage, CRP_Output:773-801."""
+def _measured_date(s, row, code, any_value=False):
+    """AREADI of the date of a growth stage, CRP_Output:773-805.
+
+    A date that is not above zero is no date for the key stages; those of the others
+    (``any_value``) are used as they are, a zero too.
+    """
     code = {"TSAT": "TSDAT", "DRAT": "DRDAT"}.get(code, code)
     value = row.get(code)
     if isinstance(value, date):
         value = int(getattr(value, "text", to_yrdoy(value)))
-    if value is None or value <= 0:
+    if value is None or (value <= 0 and not any_value):
         value = s.edatmx if code == "EDAT" else -99
     if 0 < value < 1000 and (row.get("YEAR") or 0) > 0:
         year = int(row["YEAR"])  # CSYDOY: of 1900 or 2000 on, without the century
@@ -231,9 +235,9 @@ def _dap(s, yeardoy):
     return dapcalc(int(yeardoy), s.plyear, s.plday)[0]
 
 
-def _measured_dap(s, row, code):
-    """AREADI and Dapcalc for key growth stages, CRP_Output:773-804."""
-    return _dap(s, _measured_date(s, row, code))
+def _measured_dap(s, row, code, any_value=False):
+    """AREADI and Dapcalc of the date of a growth stage, CRP_Output:773-805."""
+    return _dap(s, _measured_date(s, row, code, any_value))
 
 
 def _file_name(s, letter):
@@ -268,9 +272,9 @@ def _time_course_values(s, daily):
             continue
 
         def value(code, item=item):
+            if code.startswith("HW"):  # A heading GW.. is read as HW..: the first of both
+                code = next((key for key in item if key in (code, "GW" + code[2:])), code)
             number = item.get(code)
-            if number is None and code.startswith("HW"):
-                number = item.get("GW" + code[2:])  # A heading GW.. is read as HW..
             return f(number) if isinstance(number, int | float) else -99.0
 
         t["LAIX"] = max(t["LAIX"], value("LAID"))
@@ -329,10 +333,10 @@ def measurements(
                 break
         return value
 
-    measured = {"EDAP": _measured_dap(s, row, "EDAT"), "GDAP": _measured_dap(s, row, "GDAT")}
+    measured = {"EDAP": _measured_dap(s, row, "EDAT"), "GDAP": _measured_dap(s, row, "GDAT", True)}
     if filea:
         for i in range(1, s.ssnum + 1):
-            s.ssdapm[i] = _measured_dap(s, row, s.ssabv[i])
+            s.ssdapm[i] = _measured_dap(s, row, s.ssabv[i], True)
     # Without a FileA the days of the secondary stages are not set: they are those of the
     # last run that had one, or zero (`saved`).
     for i in s.keyss[1:]:

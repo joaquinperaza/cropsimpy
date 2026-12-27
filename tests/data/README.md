@@ -4348,12 +4348,14 @@ grain, an error of -230 %.
 
 ### Odd measurements (`cscrp_odd_measurements/`, `tests/test_cscrp.py`)
 
-Three treatments of `RORO7401.WHX` with `VBOSE` = A and a FileA written for the test (DSSAT-CSM
-v4.8.6.4, mode A, `CSCRP048`): zeros, -9 and -99.9 among the missing values and dates that are the
-day of the year of a column `YEAR`, one of them before the planting. `CRP_Output.for:700-805`
+Three treatments of `RORO7401.WHX` with `VBOSE` = A and a FileA and a FileT written for the test
+(DSSAT-CSM v4.8.6.4, mode A, `CSCRP048`): zeros, -9 and -99.9 among the missing values and dates
+that are the day of the year of a column `YEAR`, one of them before the planting. `CRP_Output.for:700-805`
 keeps an `HWAM` of zero when there is no `GWAM`, gives -99 for a grain N below or equal to zero and
-for a number of grains below zero, and dates a day of the year with `CSYDOY`, which drops the
-century (`Phenolm.OUT`, `Plantrem.OUT`, `Plantera.OUT` and `Evaluate.OUT`).
+for a number of grains below zero, dates a day of the year with `CSYDOY`, which drops the century,
+and counts the days to a double ridges date (`DRDAT`) of zero. The FileT has `GWAD` and `HWAD`: a
+heading `GW..` is renamed `HW..` (line 895) and the first of both columns completes the yield of the
+third treatment (`Phenolm.OUT`, `Plantrem.OUT`, `Plantera.OUT` and `Evaluate.OUT`).
 
 ### The daylength factor (`cscrp_daylength_factor.zip`, `tests/test_cscrp.py`)
 

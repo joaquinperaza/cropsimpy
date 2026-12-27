@@ -707,6 +707,7 @@ def test_measured_numbers_of_grains_below_zero():
     # numbers of grains below zero are -99.
     folder = DATA / "cscer_odd_measurements"
     observed = read_observed(folder / "RORO7401.WHA")
+    daily = read_observed(folder / "RORO7401.WHT")
     tables = ("Plantrem.OUT", "Plantera.OUT", "Evaluate.OUT")
     session = Session("A", tables)
     printed = {name: read_run_table(folder / name) for name in tables}
@@ -714,7 +715,7 @@ def test_measured_numbers_of_grains_below_zero():
     for run, treatment in enumerate((2, 3, 5)):
         weather = ("RORO7401.WTH", "RORO7501.WTH")
         values = arguments(folder / "RORO7401.WHX", treatment, weather, "SOIL.SOL", "WHCER048")
-        (result,) = session.run(**values, model="CSCER048", observed=observed)
+        (result,) = session.run(**values, model="CSCER048", observed=observed, observed_daily=daily)
         for name in tables:
             row = getattr(result, RUN_TABLES[name])
             found += compare_values(printed[name][run], row, f"run {run + 1} {name}")
