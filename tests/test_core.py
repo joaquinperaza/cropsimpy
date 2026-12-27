@@ -1,3 +1,5 @@
+import copy
+import pickle
 from calendar import isleap
 from datetime import date, timedelta
 
@@ -62,6 +64,8 @@ def test_a_start_that_is_not_a_day_of_the_calendar():
     assert to_yrdoy(start_date(901) + timedelta(days=1)) == 2171
     assert (date(1980, 1, 1) - start).days == timdif(-99, 1980001)
     assert start < date(1899, 1, 1)
+    assert [to_yrdoy(x) for x in (copy.copy(start), copy.deepcopy(start))] == [-99, -99]
+    assert to_yrdoy(pickle.loads(pickle.dumps(start))) == -99
     assert start_date(1980165) == date(1980, 6, 13)
 
 

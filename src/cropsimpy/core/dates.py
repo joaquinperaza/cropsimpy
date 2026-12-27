@@ -36,6 +36,9 @@ class Undated(date):
         self.yrdoy = yrdoy
         return self
 
+    def __reduce__(self) -> tuple[type["Undated"], tuple[int]]:  # type: ignore[override]
+        return Undated, (self.yrdoy,)  # A date copies its year, month and day
+
     def __add__(self, other: timedelta) -> "Undated":  # type: ignore[override]
         return Undated(incyd(self.yrdoy, other.days))
 
