@@ -687,8 +687,8 @@ def test_odd_measurements(name):
     """A FileA with values of zero, -9 and -99.9 for the missing ones, and days of the year.
 
     An HWAM of zero stays when there is no GWAM, but a GNPCM of zero becomes -99, and so does a
-    number of grains below zero. A day of the year goes with the last two digits of the YEAR, and a
-    date of zero is one for the double ridges, not for the key stages. The FileT has GWAD before
+    number of grains below zero. A day of the year goes with the last two digits of the YEAR (that
+    of the emergence does not), and a date of zero is one for the double ridges, not for the key stages. The FileT has GWAD before
     HWAD, and the yield of the third treatment, which the FileA does not have, is that of GWAD.
     """
     folder = DATA / "cscrp_odd_measurements"

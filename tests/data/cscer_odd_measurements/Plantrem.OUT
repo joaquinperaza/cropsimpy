@@ -2,6 +2,6 @@ $PLANT RESPONSES (MEASURED)
   
 *RESPONSES(M):RORO7401WH  CSCER048                                                                                                                                                  
 @  RUN EXCODE    TRNO RN    CR  PDOY  EDAP TSDAP  ADAP  MDAP  HWAM  HWUM  H#AM  H#GM  LAIX  L#SM  T#AM  CWAM  VWAM  HIAM  RWAM  HN%M  TNAM  CNAM  HNAM  HINM PLPOP  NICM SRADA TMAXA TMINA  PRCP
-     1 RORO7401WH   2  0    WH   310   -99   -99   -99   350     0 -99.0   -99   -99 -99.0 -99.0 -99.0  8800   -99 -99.0   -99 -99.0   -99   -99   -99 -99.0 277.0    30   9.0  12.7   5.1   513
+     1 RORO7401WH   2  0    WH   310    15   -99   -99   350     0 -99.0   -99   -99 -99.0 -99.0 -99.0  8800   -99 -99.0   -99 -99.0   -99   -99   -99 -99.0 277.0    30   9.0  12.7   5.1   513
      2 RORO7401WH   3  0    WH   310   -99   -99   -99   351  5040 0.046 10850    31 -99.0 -99.0 350.0 10800  5760 0.467   -99 -99.0   -99   -99   -99 -99.0 277.0    60   9.0  12.7   5.1   513
      3 RORO7401WH   5  0    WH   310   -99   -99   -99   354   -99 -99.0   -99    33 -99.0 -99.0 -99.0   -99   -99 -99.0   -99 -99.0   -99   -99   -99 -99.0 277.0   120   9.0  12.7   5.1   513

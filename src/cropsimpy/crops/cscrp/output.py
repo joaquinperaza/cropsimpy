@@ -206,11 +206,12 @@ def _filea_row(s, observed):
     return row
 
 
-def _measured_date(s, row, code, any_value=False):
+def _measured_date(s, row, code, any_value=False, year=True):
     """AREADI of the date of a growth stage, CRP_Output:773-805.
 
     A date that is not above zero is no date for the key stages; those of the others
-    (``any_value``) are used as they are, a zero too.
+    (``any_value``) are used as they are, a zero too. A day of the year gets the YEAR of the
+    file, but not in the EDAT and the GDAT read before the stages (``year``).
     """
     code = {"TSAT": "TSDAT", "DRAT": "DRDAT"}.get(code, code)
     value = row.get(code)
@@ -218,7 +219,7 @@ def _measured_date(s, row, code, any_value=False):
         value = int(getattr(value, "text", to_yrdoy(value)))
     if value is None or (value <= 0 and not any_value):
         value = s.edatmx if code == "EDAT" else -99
-    if 0 < value < 1000 and (row.get("YEAR") or 0) > 0:
+    if 0 < value < 1000 and (row.get("YEAR") or 0) > 0 and year:
         year = int(row["YEAR"])  # CSYDOY: of 1900 or 2000 on, without the century
         value += (year - 2000 if year >= 2000 else year - 1900 if year >= 1900 else year) * 1000
     return int(value)
@@ -235,9 +236,9 @@ def _dap(s, yeardoy):
     return dapcalc(int(yeardoy), s.plyear, s.plday)[0]
 
 
-def _measured_dap(s, row, code, any_value=False):
+def _measured_dap(s, row, code, any_value=False, year=True):
     """AREADI and Dapcalc of the date of a growth stage, CRP_Output:773-805."""
-    return _dap(s, _measured_date(s, row, code, any_value))
+    return _dap(s, _measured_date(s, row, code, any_value, year))
 
 
 def _file_name(s, letter):
@@ -333,7 +334,10 @@ def measurements(
                 break
         return value
 
-    measured = {"EDAP": _measured_dap(s, row, "EDAT"), "GDAP": _measured_dap(s, row, "GDAT", True)}
+    measured = {
+        "EDAP": _measured_dap(s, row, "EDAT", year=False),
+        "GDAP": _measured_dap(s, row, "GDAT", True, year=False),
+    }
     if filea:
         for i in range(1, s.ssnum + 1):
             s.ssdapm[i] = _measured_dap(s, row, s.ssabv[i], True)
