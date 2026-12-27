@@ -9,14 +9,22 @@ Fortran sources: ``Utilities/DATES.for`` (``YR_DOY``, ``YDOY``, ``INCYD``, ``TIM
 """
 
 from datetime import date, timedelta
+from functools import cache
 
 # Two-digit years up to this value belong to the 2000s, the rest to the 1900s (Y4K_DOY).
 CENTURY_CROSSOVER = 35
 
 
+@cache
+def _before_year(year: int) -> int:
+    """What the ordinal of a date of the year lacks to be its ``YRDOY``."""
+    return year * 1000 - date(year, 1, 1).toordinal() + 1
+
+
 def to_yrdoy(day: date) -> int:
     """Return the ``YRDOY`` integer of a date."""
-    return day.year * 1000 + day.timetuple().tm_yday
+    # Without timetuple(): a weather file of 26 years has 9,500 dates to convert
+    return day.toordinal() + _before_year(day.year)
 
 
 def from_yrdoy(yrdoy: int) -> date:

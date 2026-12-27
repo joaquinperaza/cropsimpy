@@ -1,3 +1,4 @@
+from calendar import isleap
 from datetime import date
 
 import pytest
@@ -27,6 +28,13 @@ def test_two_digit_years_cross_over_at_35():
     assert expand_year(36001) == 1936001
     assert expand_year(1981289) == 1981289
     assert expand_year(-99) == -99
+
+
+@pytest.mark.parametrize("year", [1, 4, 1900, 1981, 2000, 2023, 2024, 9999])
+def test_the_yrdoy_of_every_day_of_a_year(year):
+    days = [date.fromordinal(date(year, 1, 1).toordinal() + n) for n in range(365)]
+    assert [to_yrdoy(day) for day in days] == [year * 1000 + n for n in range(1, 366)]
+    assert to_yrdoy(date(year, 12, 31)) == year * 1000 + (366 if isleap(year) else 365)
 
 
 def test_date_arithmetic_crosses_years():
