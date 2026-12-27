@@ -688,8 +688,10 @@ def test_odd_measurements(name):
 
     An HWAM of zero stays when there is no GWAM, but a GNPCM of zero becomes -99, and so does a
     number of grains below zero. A day of the year goes with the last two digits of the YEAR (that
-    of the emergence does not), and a date of zero is one for the double ridges, not for the key stages. The FileT has GWAD before
-    HWAD, and the yield of the third treatment, which the FileA does not have, is that of GWAD.
+    of the emergence does not), and a date of zero is one for the double ridges, not for the key
+    stages. The FileT has GWAD before HWAD, and the yield of the third treatment, which the FileA
+    does not have, is that of GWAD. Its maturity, a year before, has days after planting in
+    Plantrem.OUT and no error in Plantera.OUT: Dapcalc changed the date when it counted them.
     """
     folder = DATA / "cscrp_odd_measurements"
     observed = read_observed(folder / "RORO7401.WHA")
@@ -710,3 +712,14 @@ def test_odd_measurements(name):
         compare(
             name, actual[0] if isinstance(actual, list) else actual, printed[run - 1], run, None
         )
+
+
+def test_a_measured_maturity_before_planting():
+    """DSSAT-CSM divides by the days after planting of the MDAT, and stops when they are zero."""
+    folder = DATA / "cscrp_odd_measurements"
+    observed = read_observed(folder / "RORO7401.WHA")
+    observed[0]["YEAR"] = 1974  # 240 is a day of 1974, and the crop is sown on day 310
+    weather = ["RORO7401.WTH", "RORO7501.WTH"]
+    kw = arguments(folder / "RORO7401.WHX", 2, weather, "SOIL.SOL", "WHCRP048")
+    with pytest.raises(FloatingPointError, match="the measured maturity"):
+        Session("A").run(**kw, model="CSCRP048", observed=observed)

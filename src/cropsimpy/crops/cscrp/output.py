@@ -225,6 +225,26 @@ def _measured_date(s, row, code, any_value=False, year=True):
     return int(value)
 
 
+def _stage_dates(s, row):
+    """PSDATM, the measured dates of the principal stages, as CRP_Output:779-793 leaves them.
+
+    The YEAR of the file goes with a day of the year in ``PSDATM = CSYDOY(YEARM,PSDATM(L))``,
+    which gives that date to the whole array: also to the stages read before. ``Dapcalc``
+    changes its argument, a date with the year that is not after planting, to what is left
+    without the year of planting.
+    """
+    from cropsimpy.crops.cscer.output import dapcalc
+
+    dates = {}
+    for i in range(1, s.psnum + 1):
+        code = s.psabv[i].strip()
+        when = _measured_date(s, row, code)
+        if when > 0 and when != _measured_date(s, row, code, year=False):
+            dates = dict.fromkeys(dates, when)
+        dates[i] = dapcalc(when, s.plyear, s.plday)[1] if when > 0 else when
+    return dates
+
+
 def _dap(s, yeardoy):
     """Dapcalc of a measured date, CRP_Output:789 and 1328-1343.
 
@@ -348,11 +368,7 @@ def measurements(
             measured[s.ssabv[i][:-1] + "P"] = s.ssdapm[i]
     for i, code in stages(s):
         measured[code] = _measured_dap(s, row, s.psabv[i])
-    # PSDATM of the anthesis and of the maturity, which the FileT may complete
-    psdatm = {
-        code: _measured_date(s, row, code) if any(code == x.strip() for x in s.psabv[1:]) else None
-        for code in ("ADAT", "MDAT")
-    }
+    psdatm = _stage_dates(s, row)
     m = measured
     m["CWAA"], m["CNAA"] = read("CWAA"), read("CNAA")
     m["HWAM"] = read("HWAM")
@@ -415,14 +431,15 @@ def measurements(
                 if m[code] <= 0.0 and t[code] > 0.0:
                     m[code] = t[code]
                     warn(message)
-        for code in ("ADAT", "MDAT"):
-            if psdatm[code] is not None and psdatm[code] <= 0 and tdates[code] > 0:
-                psdatm[code] = tdates[code]
+        for i in psdatm:
+            code = s.psabv[i].strip()
+            if code in tdates and psdatm[i] <= 0 and tdates[code] > 0:
+                psdatm[i] = tdates[code]
                 warn(f"Time-course data used for {code}M")
-                if code == "MDAT" and s.psabv[s.mstg].strip() == "MDAT":
-                    # MDATM is PSDATM(MSTG) and MDAPM its day after planting
-                    # (CRP_Output:1196 and 1343); the day of Evaluate.OUT (PSDAPM) stays.
-                    m["MDAPM"] = _dap(s, tdates[code])
+    # MDATM is PSDATM(MSTG) and MDAPM its day after planting (CRP_Output:1196 and 1343), which
+    # only Plantera.OUT uses: the day of the other files is PSDAPM.
+    m["MDATM"] = psdatm.get(s.mstg, -99)
+    m["MDAPM"] = _dap(s, m["MDATM"])
     if m["VWAM"] > 0 and m["HWAM"] > 0:
         m["CWAM"] = f(m["VWAM"] + m["HWAM"])
     if m["HWAM"] > 0 and m["CWAM"] > 0:
@@ -587,8 +604,8 @@ def errors(s, run, simulated, measured):
     ):
         actual = primary[code] if code in primary else simulated[code]
         target = measured[reference]
-        if code == "MDAP" and target <= 0:
-            target = measured.get("MDAPM", target)  # The maturity of the FileT
+        if code == "MDAP":
+            target = measured["MDAPM"] if measured["MDATM"] > 0 else -99.0
         percent = -99.0
         if code == "ADAP":
             # ADATM is never assigned from PSDATM, though Evaluate uses PSDAPM.
@@ -752,6 +769,12 @@ def harvest(
     if not verbose:
         return
     has_data = bool(observed) or (switches.idetl == "A" and bool(daily))
+    errors_written = has_data and switches.idetl == "A"
+    if errors_written and measured["MDATM"] > 0 and measured["MDAPM"] == 0:
+        raise FloatingPointError(
+            "CRP_Output: the measured maturity (MDAT) is not after planting and Plantera.OUT "
+            "divides by its days after planting: DSSAT-CSM stops with a floating point exception"
+        )
     if wants("Phenols.OUT"):
         result.phenology_simulated = phenology(s)
     if has_data and wants("Phenolm.OUT"):
@@ -760,7 +783,7 @@ def harvest(
         simulated = response(s, run, evaluated)
         if wants("Plantres.OUT"):
             result.plant_res = as_written(simulated, RESPONSE_TEXT)
-        if has_data and switches.idetl == "A" and wants("Plantera.OUT"):
+        if errors_written and wants("Plantera.OUT"):
             result.plant_errors_a = errors(s, run, simulated, measured)
     if has_data and wants("Plantrem.OUT"):
         result.plant_rem = as_written(response(s, run, evaluated, measured), MEASURED_RESPONSE_TEXT)
