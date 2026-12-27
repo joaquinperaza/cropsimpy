@@ -1,0 +1,10 @@
+$ERRORS (T-FILE DATA)
+
+! This file summarizes the differences between simulated
+! and measured values for individual runs. Abbreviations
+! are based on those listed in the DATA.CDE file, but with
+! an E added to indicate error. The units for the errors
+! are % of simulated values (ie.100*[SIM-MEAS]/SIM).
+ 
+! A -99 indicates that no data were available. Here, this
+! could be simulated as well as measured data.

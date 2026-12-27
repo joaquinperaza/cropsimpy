@@ -511,6 +511,18 @@ EXPERIMENTS = [
         "BACER048",
         9,
     ),
+    # Two cultivars and two planting days, 289, 280 and 289: Plantres.OUT and Plantrem.OUT print
+    # 289, 645 and 654. A crop planted on an earlier day of the year than the run before has 365
+    # days more, and the third one is compared with the 645 of the second.
+    WholeExperiment(
+        "ksas8101_planting_days",
+        "KSAS8101.WHX",
+        KSAS_WEATHER,
+        "SOIL.SOL",
+        "WHCER048",
+        3,
+        blank_lines=[0, 0, 0],
+    ),
 ]
 
 

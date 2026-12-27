@@ -103,7 +103,6 @@ class CerOutputMemory:
     evalout: int = 0  # Lines written to Evaluate.OUT for the experiment
     evheadnm: int = 0  # Headings written to Evaluate.OUT
     pldayp: int = 0  # Planting day of the run before (Plantres.OUT)
-    varnop: str = " "  # Cultivar of the run before
     adapm: int = 0  # Measured anthesis, days after planting: kept when there is no FileA
     hnumgm: float = 0.0  # Grains per shoot: kept when there are no shoots
     dapwrite: str = ""  # The days after planting or sowing last written (Measured.OUT)
@@ -987,16 +986,11 @@ def harvest_outputs(
     if writes_responses or wants("Plantres.OUT") or wants("Plantrem.OUT"):
         if excode != m.excodep or s.tname[:1] == "*":
             pldayp = 0
-        if plday < pldayp:
-            if s.varno == m.varnop:
-                pldayp = plday + 365
-            else:
-                pldayp = plday
-        else:
-            pldayp = plday
+        # CER_Output asks for the cultivar of the run before too (VARNO.EQ.VARNOP), which is always
+        # that of the run: CER_Init has set VARNOP to it.
+        pldayp = plday + 365 if plday < pldayp else plday
         if writes_responses:
             m.pldayp = pldayp
-            m.varnop = s.varno
     if wants("Plantres.OUT"):
         out.plant_res = {
             "RUN": run,
