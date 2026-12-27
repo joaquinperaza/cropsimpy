@@ -422,11 +422,14 @@ def test_the_overview_and_the_messages_are_those_of_dssat(case):
 @pytest.mark.parametrize("case", SESSIONS, scope="module")
 def test_the_operations_and_the_balances_are_those_of_dssat(case):
     done = session(case)
-    if done.events and done.mode == "A":  # In a seasonal analysis they are in one block
-        written = in_file(done, "MgmtEvent.OUT")
-        assert len(done.events) == len(written)
-        for number, expected in zip(written, done.events):
-            assert event_differences(expected, done.runs[number - 1].management_events) == []
+    if done.events:
+        events = [done.runs[n - 1].management_events for n in in_file(done, "MgmtEvent.OUT")]
+        blocks = done.events
+        if done.mode != "A":  # The runs of a seasonal analysis are in one block
+            blocks, events = [sum(blocks, [])], [sum(events, [])]
+        assert len(blocks) == len(events)
+        for expected, mine in zip(blocks, events):
+            assert event_differences(expected, mine) == []
     for name, reports in done.balances.items():
         written = in_file(done, name)
         assert len(reports) == len(written), name
