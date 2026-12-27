@@ -14,7 +14,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from cropsimpy.core.dates import timdif, to_yrdoy, y4k_doy
+from cropsimpy.core.dates import timdif, to_yrdoy, y4k_doy, yr_doy
 from cropsimpy.core.fortran import a_fmt, f_fmt, i_fmt, nint, single
 from cropsimpy.crops.mzcer.state import State
 from cropsimpy.crops.opstress import PlantStres
@@ -133,7 +133,7 @@ def reada_dates(xdat: str, yrsim: int, first_weather_date: int = -99) -> int:
         idat = int(single(real_of(xdat)))
     except ValueError:
         raise ValueError(f"FileA: {xdat!r} is not a date") from None
-    yr, isim = divmod(yrsim, 1000)
+    yr, isim = yr_doy(yrsim)
     if 0 < idat < 1000:
         idat = yr * 1000 + idat if idat > isim else (yr + 1) * 1000 + idat
     elif idat >= 1000:

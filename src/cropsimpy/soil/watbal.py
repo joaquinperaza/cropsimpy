@@ -28,6 +28,7 @@ The water table is in `cropsimpy.soil.watertable`, the tile drains in
 from collections.abc import Sequence
 from datetime import date
 
+from cropsimpy.core.dates import to_yrdoy, yr_doy
 from cropsimpy.core.fortran import NL, anint, as_written, single
 from cropsimpy.core.precision import crop_real, soil_kernel
 from cropsimpy.core.precision import rounded as r32
@@ -556,7 +557,7 @@ class Watbal:
             self.navwb = 0
             self.avwtd = 0.0
             self.avmwtd = 0.0
-        year, doy = day.year, day.timetuple().tm_yday
+        year, doy = yr_doy(to_yrdoy(day))
         return {"YEAR": year, "DOY": doy, "DAS": das, **record}
 
     def layer_output(self, yrdoy: int, das: int) -> dict[str, float]:
@@ -567,7 +568,8 @@ class Watbal:
         """
         s = self.soilprop
         nlayr = s.nlayr
-        record: dict[str, float] = {"YEAR": yrdoy // 1000, "DOY": yrdoy % 1000, "DAS": das % 100000}
+        year, doy = yr_doy(yrdoy)
+        record: dict[str, float] = {"YEAR": year, "DOY": doy, "DAS": das % 100000}
         for code, values in (("LL", s.ll), ("DUL", s.dul), ("SAT", s.sat), ("BD", s.bd)):
             for layer in range(1, nlayr + 1):
                 record[f"{code}{layer}D"] = values[layer]

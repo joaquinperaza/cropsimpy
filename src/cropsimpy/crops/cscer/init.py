@@ -12,7 +12,7 @@ Fortran source: ``Plant/CERES-Wheat_Barley/CER_Init.for`` and ``CER_Init_VarInit
 import re
 from dataclasses import dataclass, field
 
-from cropsimpy.core.dates import expand_year
+from cropsimpy.core.dates import expand_year, yr_doy
 from cropsimpy.core.fortran import as_written, f_fmt
 from cropsimpy.core.fortran import single as f
 from cropsimpy.core.messages import warning
@@ -191,7 +191,7 @@ def init(s: State, inputs: Inputs) -> None:
     s.paradfac = 0.5  # PAR as a fraction of solar radiation
     s.yeardoy = inputs.yeardoy
     s.yearsim = inputs.yeardoy
-    year, doy = divmod(inputs.yeardoy, 1000)
+    year, doy = yr_doy(inputs.yeardoy)
 
     s.crop = inputs.crop.upper()
     s.iswwat = inputs.iswwat

@@ -22,7 +22,15 @@ from pathlib import Path
 from typing import Any
 
 from cropsimpy.core.control import Control
-from cropsimpy.core.dates import from_yrdoy, incyd, to_yrdoy, weather_century, yr_doy
+from cropsimpy.core.dates import (
+    from_yrdoy,
+    incdat,
+    incyd,
+    start_date,
+    to_yrdoy,
+    weather_century,
+    yr_doy,
+)
 from cropsimpy.core.fortran import NL, nint, single
 from cropsimpy.core.messages import (
     HeldMessages,
@@ -93,7 +101,13 @@ from cropsimpy.spam.stemp import Stemp
 from cropsimpy.weather.climate import Climate
 from cropsimpy.weather.co2 import Co2Table, Co2Val
 from cropsimpy.weather.weather import Weather
-from cropsimpy.weather.weathr import WeatherVars, Weathr, first_weather_date, makefilew
+from cropsimpy.weather.weathr import (
+    WeatherVars,
+    Weathr,
+    first_weather_date,
+    makefilew,
+    unnamed_file,
+)
 from cropsimpy.weather.wthmod import WthMod
 
 
@@ -587,7 +601,7 @@ def weather_start(
     first = -99
     for _ in range(2):  # The file is that of the year of the start, once its century is known
         first = first_weather_date(
-            weather, climate, methods.wther, from_yrdoy(start), field.wsta if field else None
+            weather, climate, methods.wther, start_date(start), field.wsta if field else None
         )
         start = simulation_start(experiment, entry, first, kept=kept)
     return start, first
@@ -674,8 +688,6 @@ def simulation_start(
         yric = yrdoy(initial.icdat) if initial is not None else -99
         if yrsim > yric > 0:
             yrsim = yric
-    if yrsim <= 0:
-        raise ValueError(f"the start of the simulation has no date (START = {isimi})")
     return yrsim
 
 
@@ -775,9 +787,10 @@ class Land:
         # value is planting on the reported date.
         iplti = (management.plant or " ").upper()
         # IPEXP: a run that starts at emergence (START = E) is planted on its emergence date
-        # (EDATE), so its planting date may be missing (TXTE8401.COX).
-        at_emergence = (controls.general.start or "").upper() == "E" and planting.edate is not None
-        if not fallow and iplti not in ("A", "F") and planting.pdate is None and not at_emergence:
+        # (EDATE), so its planting date may be missing (TXTE8401.COX). Without the date that it
+        # starts on, a run with START = E or P ends before its first day (`simulation_start`).
+        on_planting = (controls.general.start or "").upper() in ("E", "P")
+        if not fallow and iplti not in ("A", "F") and planting.pdate is None and not on_planting:
             raise ValueError("the planting date is missing")
 
         # Methods, with the defaults of the input module (IPSIM).
@@ -981,6 +994,16 @@ class Land:
         # The input module then starts on the date of the initial conditions (START = I), and
         # writes its year into the name of the weather file (see Weathr).
         self.renamed: int | None = None
+        # A run that starts on a date that the experiment does not give looks for a file whose
+        # name has no year either
+        self.unnamed = None
+        if self.yrsim_input <= 0:
+            field = experiment.field(trt.fl)
+            self.unnamed = unnamed_file(
+                _input_weather(experiment, trt, weather, generated),
+                (field.wsta or "") if field else "",
+                (methods.wther or " ").upper(),
+            )
         if carry:
             self.yrsim_input = self.yrsim_checked  # INPUT_SUB reads no initial conditions
         elif self.yrsim_input < self.yrsim_checked:
@@ -995,7 +1018,7 @@ class Land:
         if control.yrsim <= 0:
             control.yrsim = self.yrsim_input
         self.yrsim = control.yrsim
-        self.start: date = from_yrdoy(self.yrsim)
+        self.start: date = start_date(self.yrsim)
         # The input module runs once per treatment, before the soil and weather
         # modules. Later seasons and forecast members reuse these inputs.
         self._inputs = (experiment, trt, controls, cultivar, ecotype, species)
@@ -1220,6 +1243,8 @@ class Land:
             # What SPAM and the soil modules keep from the run before, which their
             # initialization does not set again (see `_carry_over`).
             self._carry_over(previous, carry)
+        else:
+            self._mharvest = 0, 0.0  # ModuleData's, at the start of the process
         self._prior_omplace = previous.omplace if previous is not None else None
         self._prior_fert = previous.fert if previous is not None else None
         if self._prior_fert is not None:
@@ -1659,6 +1684,11 @@ class Land:
         self.watbal.runoff = previous.watbal.runoff
         # ModuleData keeps MHARVEST % HARVF from the run before.
         self._prior_harvf = previous.authar.harvf
+        self._mharvest = previous._in_season_harvest()
+        # PETMEY keeps its temperatures of the last three days, which it sets again in the first
+        # days after YRSIM: not in a season without a date of start (see `petmey`).
+        new_pet, old_pet = self.spam.petstate, previous.spam.petstate
+        new_pet.tavt, new_pet.tavy1, new_pet.tavy2 = old_pet.tavt, old_pet.tavy1, old_pet.tavy2
         old, new = previous.spam.stemp, self.spam.stemp
         if carry and type(new) is type(old):
             self.spam.stemp = old
@@ -1855,7 +1885,7 @@ class Land:
         """
         control = self.control
         self.yrsim = control.yrsim
-        self.start = from_yrdoy(self.yrsim)
+        self.start = start_date(self.yrsim)
         self.day = self.start - timedelta(days=1)
         self.yrdoy = to_yrdoy(self.day)
         self.das = 0
@@ -1943,6 +1973,7 @@ class Land:
         field_ = self._inputs[0].field(self._inputs[1].fl)
         self.weathr.initial_station = (field_.wsta or "").strip() if field_ else ""
         self.weathr.renamed = self.renamed
+        self.weathr.undated, self.weathr.unnamed = self.yrsim_input <= 0, self.unnamed
         self.weathr.y4k = self.first_weather_date > 0
         self.wvars = self.weathr.seasinit(self.start)
         # The coordinates of the weather file or the climate, and the station (SiteData)
@@ -1997,9 +2028,8 @@ class Land:
         first = self.watbal.seasinit(self.mulch)
         if first is not None and first_record:
             # The initial conditions are dated the day before the simulation starts.
-            result.soil_water.append(
-                {"YEAR": self.day.year, "DOY": self.yrdoy % 1000, "DAS": 0, **first}
-            )
+            year, doy = yr_doy(incdat(self.yrsim, -1))
+            result.soil_water.append({"YEAR": year, "DOY": doy, "DAS": 0, **first})
             # OPWBAL writes zero as the flow of the tile drains and the runoff of that line of
             # SoilWat.OUT, and in soilwat.csv those that WATBAL has: of the last day of the run
             # before
@@ -2009,7 +2039,7 @@ class Land:
         if first is not None and self.mulch_effects:
             # OPMULCH writes the initial conditions in every run, also in the runs of a
             # sequence after the first, whose daily records go on in one table.
-            result.mulch.append(self._mulch_record(incyd(self.yrsim, -1), 0))
+            result.mulch.append(self._mulch_record(incdat(self.yrsim, -1), 0))
 
         # The reports of the soil modules (SoilWatBal.OUT, SoilCBal.OUT...) that are asked for
         self.soil_reports = SoilReports(self, result)
@@ -2019,7 +2049,7 @@ class Land:
         # saturation that SOILDYN sets to it, and the mass of the mulch that SoilOrg put when
         # the season started.
         self.spam.seasinit(
-            self.watbal.sw, self.wvars, self.yrsim % 1000, carry,
+            self.watbal.sw, self.wvars, yr_doy(self.yrsim)[1], carry,
             swi=self.watbal.sw_input, mulchmass=self.mulch.mulchmass,
         )  # fmt: skip
 
@@ -2034,10 +2064,13 @@ class Land:
         # The reports of the run (OVERVIEW.OUT, Evaluate.OUT, EnvSum.OUT, OUTPUT.LST)
         self.reports = Reports(self)
 
-        if self.weathr.yrend > 0:
-            # The weather to start the season with had errors (WeatherError): the season ends
-            # on its first day, before the daily loop. The end of the season sees the date of
-            # the start (CONTROL % YRDOY) and no day after it.
+        if self.yrdoy <= self.weathr.yrend:
+            # The daily loop goes on while YRDOY > YREND, -99 until the season ends. The weather
+            # to start the season with had errors (WeatherError): the season ends on its first
+            # day, before the loop. The end of the season sees the date of the start
+            # (CONTROL % YRDOY) and no day after it. So does a season that starts on -99, a date
+            # that the experiment does not give; the next one, which starts on 901, has a day
+            # (INCYD gives 2169 for the day before).
             self.yrend = self.authar.yrend = self.weathr.yrend
             self.yrdoy = self.yrsim
             self.ended = True
@@ -2048,14 +2081,15 @@ class Land:
         floodwat = self.floodwat
         soilorg = self.soilorg
         # An error in the weather of the first day ends the season before the P starts, except
-        # in a run of a sequence after the first, whose P goes on from the run before.
-        yrend = self.weathr.yrend if self.weathr.yrend == self.yrsim else -99
-        soilpi.seasinit(self.watbal.sw_init, floodwat.nbund, floodwat.flood, carry, yrend)
+        # in a run of a sequence after the first, whose P goes on from the run before. A run
+        # that starts on -99 is taken for one: that is YREND when it has no value yet.
+        failed = self.weathr.yrend == self.yrsim
+        soilpi.seasinit(self.watbal.sw_init, floodwat.nbund, floodwat.flood, carry, failed)
         self.opsoilpi = None
         self.soilpi_started = False
         if self.iswpho == "N":
             return
-        if yrend > 0 and not carry:
+        if failed and not carry:
             # SoilPi returns before it starts its outputs. At the end of the season they report
             # what they keep of the last season that did start them.
             self.opsoilpi = self.opsoilpi_memory or OpSoilPi(False)
@@ -2466,7 +2500,7 @@ class Land:
                 result.soil_n.append(self.soilni.daily_output(self.yrdoy, das, self.fertdata))
                 result.n2o.append(self.soilni.n2o_output(self.yrdoy, das))
             # OpGHG and OpMethane (which writes every day, only with VBOSE = D and FROPT 1)
-            day = {"YEAR": self.yrdoy // 1000, "DOY": self.yrdoy % 1000, "DAS": das}
+            day = {"YEAR": yr_doy(self.yrdoy)[0], "DOY": yr_doy(self.yrdoy)[1], "DAS": das}
             n2o = self.soilni.n2o
             if every:
                 result.ghg.append(
@@ -2667,11 +2701,15 @@ class Land:
         )
 
     def _in_season_harvest(self) -> tuple[int, float]:
-        """Return the date and the weight of the last in-season harvest (``MHARVEST``)."""
+        """Return the date and the weight of the last in-season harvest (``MHARVEST``).
+
+        Only the fresh weight routine sets them, to -99 when a season with fresh weight starts:
+        the runs of other crops see what the last one left, or zero.
+        """
         crgro = self.plant.crgro
-        if crgro is None:
-            return -99, -99.0
-        return crgro.state.fresh.ish_date, crgro.state.fresh.ish_weight
+        if crgro is not None and crgro.state.fresh.ish_date is not None:
+            self._mharvest = crgro.state.fresh.ish_date, crgro.state.fresh.ish_weight
+        return self._mharvest
 
     def _mulch_record(self, yrdoy: int, das: int) -> dict[str, float]:
         """Return the values of the variables DSSAT writes to ``Mulch.OUT`` (``OPMULCH``)."""
@@ -2852,7 +2890,7 @@ class Land:
             # (a fallow's planting date, -99, is that of its summary)
             result.summary.values["PDAT"] = self.yrplt
         result.summary.values["HDAT"] = self.yrdoy
-        result.summary.values["HYEAR"] = self.yrdoy // 1000
+        result.summary.values["HYEAR"] = yr_doy(self.yrdoy)[0]
         # PLANT: the status that the harvest gives, unless the crop model set one.
         cropstatus = plant.cropstatus if plant.cropstatus > 0 else self.authar.cropstatus
         result.summary.values["CRST"] = cropstatus
@@ -2941,7 +2979,7 @@ class Land:
         experiment, trt, controls, *_ = self._inputs
         model = model_name(self.crop_code, controls.general.smodel, self.model_argument)
         # The weather year that WEATHR puts at the end of the season (WYEAR)
-        wyear = getattr(self.weathr, "wyear", 0) or self.yrsim // 1000
+        wyear = getattr(self.weathr, "wyear", 0) or yr_doy(self.yrsim)[0]
         result.summary.site = self.site.columns(
             self.control, trt, self.crop_code, model, experiment.name, wyear
         )

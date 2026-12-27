@@ -12,6 +12,7 @@ Fortran source: ``SPAM/STEMP.for`` (``STEMP``, ``SOILT``) and the daily values t
 from collections.abc import Sequence
 from math import cos, exp, log, sqrt
 
+from cropsimpy.core.dates import yr_doy
 from cropsimpy.core.fortran import NL, nint, single
 from cropsimpy.soil.soildyn import SoilProp
 
@@ -234,7 +235,7 @@ def opstemp_record(
 ) -> dict[str, float]:
     """Return the values that ``OPSTEMP`` writes to ``SoilTemp.OUT`` for a day: the temperature
     of the surface and of the first layers (at least 4, at most 10)."""
-    year, doy = divmod(yrdoy, 1000)
+    year, doy = yr_doy(yrdoy)
     record = {"YEAR": year, "DOY": doy, "DAS": das, "TS0D": srftemp}
     n_lyr = min(10, max(4, nlayr))
     for layer in range(1, n_lyr + 1):

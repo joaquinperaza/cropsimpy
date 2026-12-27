@@ -9,6 +9,7 @@ the effect of water stress during seed filling from one day to the next.
 
 from collections.abc import Sequence
 
+from cropsimpy.core.dates import yr_doy
 from cropsimpy.core.fortran import as_written
 from cropsimpy.core.fortran import single as f32
 from cropsimpy.crops.crgro._power import exp_real, pow_real
@@ -255,7 +256,7 @@ class ETPhot:
 
     def daily_output(self, yrdoy: int, das: int) -> dict[str, float]:
         """Return the daily and solar-noon variables of ``ETPhot.OUT``."""
-        year, doy = divmod(yrdoy, 1000)
+        year, doy = yr_doy(yrdoy)
         return {
             "YEAR": year,
             "DOY": doy,
@@ -283,7 +284,7 @@ def fallow_output(
     ``last`` is the last crop of the session with leaf photosynthesis, whose values ``ETPHOT``
     keeps (zero without one). The temperatures are those of the last day of the fallow.
     """
-    year, doy = divmod(yrdoy, 1000)
+    year, doy = yr_doy(yrdoy)
     if last is None:
         names = ("LI%D", "PHAD", "PHAN", "LI%N", "SLLN", "SLHN", "N%LN", "N%HN", "LMLN", "LMHN")
         record = dict.fromkeys(names, 0.0)

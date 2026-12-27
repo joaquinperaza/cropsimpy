@@ -24,7 +24,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from cropsimpy.core.control import Control
-from cropsimpy.core.dates import incyd, yr_doy
+from cropsimpy.core.dates import incdat, yr_doy
 from cropsimpy.core.fortran import NL, f_fmt, i_fmt, single, tab
 from cropsimpy.soil.formats import filex_name, report_text
 from cropsimpy.soil.methane import Methane
@@ -173,7 +173,7 @@ class SoilCBal:
         self.lctd_y = self.lctd_init
         self.totalcy = self.totalc_init
         self.cumbal = 0.0
-        self.yr, self.doy = yr_doy(incyd(yrdoy, -1))
+        self.yr, self.doy = yr_doy(incdat(yrdoy, -1))
         self.initialyr = self.yr
         self.initialdoy = self.doy
         self.daily = []

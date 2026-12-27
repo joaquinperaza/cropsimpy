@@ -32,6 +32,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from cropsimpy.core.control import Control
+from cropsimpy.core.dates import yr_doy
 from cropsimpy.core.fortran import NL
 from cropsimpy.core.precision import rounded
 from cropsimpy.soil.mulch import Mulch, mulch_evap
@@ -183,7 +184,9 @@ class Spam:
         self.es_lyr = [0.0] * (NL + 1)
         self.upflow = [0.0] * (NL + 1)
         self.petstate.et0 = [0.0] * len(self.petstate.et0)
-        self.yrsim = weather.yrdoy
+        # CONTROL % YRSIM: the weather of a season without a date of start is that of a day of
+        # the run before
+        self.yrsim = self.control.yrsim if self.control.yrsim > 0 else weather.yrdoy
         if self.et_means is not None:
             self.et_means.reset()  # OPSPAM, SEASINIT
 
@@ -243,7 +246,7 @@ class Spam:
         `cropsimpy.spam.stemp_epic`).
         """
         s = self.soilprop
-        doy = yrdoy % 1000
+        doy = yr_doy(yrdoy)[1]
         nlayr = s.nlayr
         self.xhlai = xhlai
         self.swdeltx = [0.0] * (NL + 1)
@@ -405,7 +408,7 @@ class Spam:
         ``cef``, is that of the flood module (which keeps the flood water from evaporating more
         than there was); without it, that of this module.
         """
-        year, doy = divmod(yrdoy, 1000)
+        year, doy = yr_doy(yrdoy)
         # With the ASCE methods, the reference evapotranspiration and the crop coefficients
         # that the day ended with: evapotranspiration, transpiration and evaporation over the
         # reference.
@@ -492,8 +495,8 @@ class Spam:
                 es10 = rounded(es10 + self.es_lyr[layer])
             es.append(es10)
         return {
-            "YEAR": yrdoy // 1000,
-            "DOY": yrdoy % 1000,
+            "YEAR": yr_doy(yrdoy)[0],
+            "DOY": yr_doy(yrdoy)[1],
             "DAS": das,
             "KCAA": _ieee_ratio(self.et, refet),
             "KBSA": _ieee_ratio(self.ep, refet),

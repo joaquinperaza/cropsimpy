@@ -124,13 +124,13 @@ def multirun(header: list[str], run: int, yrsim: int, yrplt: int, wstat: str) ->
     for i, line in enumerate(header[1:], 1):
         if line[:6] == " START":
             idys, rms = nailuj(yrsim)
-            header[i] = f" STARTING DATE  : {rms} {i_fmt(idys, 2)} {i_fmt(yrsim // 1000, 4)}"
+            header[i] = f" STARTING DATE  : {rms} {i_fmt(idys, 2)} {i_fmt(yr_doy(yrsim)[0], 4)}"
             break
     if yrplt > 0:
         for i, line in enumerate(header[1:], 1):
             if line[:6] == " PLANT":
                 idys, rms = nailuj(yrplt)
-                text = f"{rms} {i_fmt(idys, 2)} {i_fmt(yrplt // 1000, 4)}"
+                text = f"{rms} {i_fmt(idys, 2)} {i_fmt(yr_doy(yrplt)[0], 4)}"
                 header[i] = f"{line:36s}"[:18] + text + " " * 7 + line[36:]
                 break
     for i, line in enumerate(header[1:], 1):
@@ -142,6 +142,12 @@ def multirun(header: list[str], run: int, yrsim: int, yrplt: int, wstat: str) ->
 
 def nailuj(yrdoy: int) -> tuple[int, str]:
     """Return the day of the month and the month (``JAN``...) of a date (``NAILUJ``)."""
+    if yrdoy <= 99366:  # none of the calendar (`Undated`): the day of a month as it comes
+        doy = yrdoy - int(yrdoy / 1000) * 1000
+        for month, days in zip(MONTHS, (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)):
+            if doy <= days:
+                return doy, month
+            doy -= days
     day = from_yrdoy(yrdoy)
     return day.day, MONTHS[day.month - 1]
 
@@ -491,7 +497,7 @@ def header_lines(inputs: HeaderInputs, now: datetime) -> list[str]:
         f" CROP           : {fit(CROPD.get(inputs.crop, ''), 16)} CULTIVAR :"
         f"{fit(inputs.vrname, 16).rjust(17)} ECOTYPE :{fit(inputs.econo, 6)}"
     )
-    ipyrs = inputs.yrsim // 1000
+    ipyrs = yr_doy(inputs.yrsim)[0]
     idys, rms = nailuj(inputs.yrsim)
     lines.append(f" STARTING DATE  : {rms} {i_fmt(idys, 2)} {i_fmt(ipyrs, 4)}")
     ipyrp, iplt = yr_doy(inputs.yrplt) if inputs.yrplt > 0 else (0, -99)
@@ -509,7 +515,7 @@ def header_lines(inputs: HeaderInputs, now: datetime) -> list[str]:
             f"{f_fmt(single(inputs.rowspc), 5, 0)}cm "
         )
     if s["ihari"] == "R" and inputs.rnmode not in "FQNY":
-        hyr = inputs.hdate // 1000
+        hyr = yr_doy(inputs.hdate)[0]
         hday, hmon = nailuj(inputs.hdate) if inputs.hdate > 0 else (0, "   ")
         lines.append(f" HARVEST DATE   : {hmon} {i_fmt(hday, 2)} {i_fmt(hyr, 4)}")
     lines.append(f" WEATHER        : {fit(inputs.wsta, 4)}   {i_fmt(ipyrs, 4)}")

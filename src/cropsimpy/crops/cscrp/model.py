@@ -1,6 +1,6 @@
 """DSSAT-CSM CROPSIM interface and crop outputs, CSCRP_Interface and CRP_Output."""
 
-from cropsimpy.core.dates import cstimdif
+from cropsimpy.core.dates import cstimdif, yr_doy
 from cropsimpy.core.fortran import one_based
 from cropsimpy.core.fortran import single as f
 from cropsimpy.core.messages import HeldMessages, collect
@@ -120,7 +120,7 @@ class Cscrp:
     def rate(self, env: Environment) -> None:
         """Supply the current CSM fields, preserving yesterday's YEARDOY until CRP_Growth."""
         s = self.state
-        s.year, s.doy = divmod(env.yeardoy, 1000)
+        s.year, s.doy = yr_doy(env.yeardoy)
         for name in (
             "srad",
             "tmax",

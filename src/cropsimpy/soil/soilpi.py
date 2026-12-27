@@ -38,6 +38,7 @@ Fortran source: ``Soil/Inorganic_P/SoilPi.for`` (``SoilPi``, ``P_FERTINDEX``, ``
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
+from cropsimpy.core.dates import yr_doy
 from cropsimpy.core.fortran import NL, f_fmt, i_fmt
 from cropsimpy.core.messages import info, warning
 from cropsimpy.core.precision import add as real_sum
@@ -192,13 +193,14 @@ class SoilPi:
         self.proflab2act = self.profact2lab = self.profact2sta = self.profsta2act = 0.0
 
     def seasinit(
-        self, sw: Sequence[float], nbund: int, flood: float, carry: bool, yrend: int = -99
+        self, sw: Sequence[float], nbund: int, flood: float, carry: bool, failed: bool = False
     ) -> None:
         """Start the season (``SEASINIT``), and integrate as the routine does then.
 
         ``sw`` is the soil water as the soil module holds it when ``SoilPi`` starts its
         season (that of the last day of the run before in a session, zero at its start);
-        ``carry`` a run of a sequence after the first, whose pools go on.
+        ``carry`` a run of a sequence after the first, whose pools go on, and ``failed``
+        whether the season has already ended (``YREND == YRDOY``): the pools do not start.
         """
         s = self.soilprop
         nlayr = s.nlayr
@@ -239,7 +241,7 @@ class SoilPi:
             self.piactive = init.piactive
             self.pilabile = init.pilabile
             self.pistable = init.pistable
-            if yrend > 0:
+            if failed:
                 return  # An error in the initialization
             for layer in range(1, nlayr + 1):
                 self.fracpsoln[layer] = r32(_FRACPSOLN.get(s.soillayertype[layer], 0.02))
@@ -791,8 +793,8 @@ class OpSoilPi:
         self, pi: SoilPi, yrdoy: int, das: int, amtfer_p: float, puptake: Sequence[float]
     ) -> dict[str, float]:
         record: dict[str, float] = {
-            "YEAR": yrdoy // 1000,
-            "DOY": yrdoy % 1000,
+            "YEAR": yr_doy(yrdoy)[0],
+            "DOY": yr_doy(yrdoy)[1],
             "DAS": das,
             "PIAD": pi.spitotprof,
             "PAVLD": pi.spiavlprof,

@@ -37,6 +37,7 @@ Fortran sources: ``Weather/WGEN.for`` (``WGEN``, ``WGENIN``, ``SIMMIN``, ``WGENP
 from math import sqrt
 from typing import TYPE_CHECKING
 
+from cropsimpy.core.dates import yr_doy
 from cropsimpy.core.fortran import single
 from cropsimpy.crops.crgro._power import exp_real, pow_real
 from cropsimpy.spam._optics import logf
@@ -582,7 +583,7 @@ class Wgen:
         the day if the generated weather has an error, which ends the season, and -99
         otherwise.
         """
-        yr, doy = divmod(yrdoy, 1000)
+        yr, doy = yr_doy(yrdoy)
         yy = yr
 
         # Reset month if mid-month boundary is crossed.

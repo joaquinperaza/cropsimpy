@@ -4,7 +4,7 @@ Fortran sources: Plant/CROPGRO/GROW.for, Plant/CROPGRO/SENES.for, Plant/CROPGRO/
 """
 
 from cropsimpy.core import overview
-from cropsimpy.core.dates import timdif
+from cropsimpy.core.dates import timdif, yr_doy
 from cropsimpy.core.fortran import f_fmt, i_fmt, single
 from cropsimpy.core.messages import warning
 from cropsimpy.core.phases import Phase
@@ -797,7 +797,7 @@ def stress(s: State) -> None:
         s.cropstatus = 39
     if s.ihari == "M":
         dap = max(0, timdif(s.yrplt, s.yrdoy))
-        year, doy = divmod(s.yrdoy, 1000)
+        year, doy = yr_doy(s.yrdoy)
         message = [
             f"Plant died due to extreme stress at {i_fmt(dap, 3)} days after planting.",
             (

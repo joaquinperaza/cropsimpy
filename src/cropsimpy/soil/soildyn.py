@@ -33,6 +33,7 @@ from collections.abc import Sequence
 
 from cropsimpy.core import precision
 from cropsimpy.core.control import Control
+from cropsimpy.core.dates import yr_doy
 from cropsimpy.core.fortran import NL, as_written, f_fmt, fit, i_fmt, nint, one_based, single
 from cropsimpy.core.messages import current_control, info, warning
 from cropsimpy.core.precision import crop_real, soil_kernel
@@ -1629,8 +1630,8 @@ class Soildyn:
             return None
         s = self.soilprop
         record: dict[str, float] = {
-            "YEAR": yrdoy // 1000,
-            "DOY": yrdoy % 1000,
+            "YEAR": yr_doy(yrdoy)[0],
+            "DOY": yr_doy(yrdoy)[1],
             "DAS": das,
             "CRAIN": self.crain,
             "SOLCOV": self.soilcov,

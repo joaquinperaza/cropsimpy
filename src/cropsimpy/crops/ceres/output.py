@@ -9,7 +9,7 @@ Fortran source: ``Plant/CERES-Maize/MZ_OPGROW.for`` and ``MZ_OPNIT.for``.
 
 from typing import Any
 
-from cropsimpy.core.dates import timdif
+from cropsimpy.core.dates import timdif, yr_doy
 from cropsimpy.core.fortran import single as f
 
 
@@ -39,7 +39,7 @@ def opgrow(s: Any, prints: bool = True) -> dict[str, float] | None:
     since its last line in ``s.opgrow``, the `OpGrow` of the session.
     """
     nlayr = s.nlayr
-    year, doy = divmod(s.yrdoy, 1000)
+    year, doy = yr_doy(s.yrdoy)
     podwtd = 0.0
     dap = max(0, timdif(s.yrplt, s.yrdoy))
     if dap > s.das:
@@ -120,7 +120,7 @@ def opnit(s: Any, prints: bool = True) -> dict[str, float] | None:
 
     It adds the nitrogen senesced today to ``cumsensurfn`` and ``cumsensoiln``.
     """
-    year, doy = divmod(s.yrdoy, 1000)
+    year, doy = yr_doy(s.yrdoy)
 
     # Cumulative N senesced
     s.cumsensurfn = f(s.cumsensurfn + s.senesce_rese[0])

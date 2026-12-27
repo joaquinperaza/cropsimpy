@@ -11,7 +11,7 @@ from os import PathLike
 from pathlib import Path
 from typing import Any
 
-from cropsimpy.core.dates import timdif, to_yrdoy, y4k_doy
+from cropsimpy.core.dates import timdif, to_yrdoy, y4k_doy, yr_doy
 from cropsimpy.core.fortran import anint, nint, single
 from cropsimpy.core.messages import info
 from cropsimpy.io.observed import file_lines, filea_table, real_of
@@ -84,7 +84,7 @@ def _date(text: str, yrsim: int, first_weather_date: int = -99) -> int:
     """READA_Dates assigns a DOY on or before the simulation start to the next year."""
     idat = int(single(real_of(text)))
     if 0 < idat < 1000:
-        year, doy = divmod(yrsim, 1000)
+        year, doy = yr_doy(yrsim)
         return (year + int(idat <= doy)) * 1000 + idat
     return y4k_doy(idat, first_weather_date)
 
@@ -189,7 +189,7 @@ def evaluate(
         planted = s.yrplt > 0 or code not in ("EDAT", "R8AT")
         idat = _date(x.get(code, "-99"), s.yrsim, first_weather_date)
         day = -99
-        if idat > 0 and s.yrplt > 0 and iplti == "R" and isens == 0:
+        if idat > 0 and iplti == "R" and isens == 0:
             day = timdif(s.yrplt, idat)
         measured.append(_write(day))
         dap = timdif(s.yrplt, stage) if planted else -99

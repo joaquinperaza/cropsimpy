@@ -276,6 +276,14 @@ def _weather_written(land: Any) -> bool:  # OPWEATH
     return s.idetg == "Y" and s.idetl != "0" and land.weathr.started
 
 
+def _weather_csv_written(land: Any) -> bool:
+    # OPWEATH opens no unit for weather.csv: a season without a date of start that runs a day
+    # (`cropsimpy.core.dates.Undated`) is in it, though its lines of Weather.OUT are not (they go
+    # to a file that gfortran names after the unit, fort.52).
+    s = land.switches
+    return s.idetg == "Y" and s.idetl != "0" and (land.weathr.started or land.das > 0)
+
+
 def _soilni_written(land: Any) -> bool:  # OPSOILNI, OpN2O and OpGHG
     return _nitrogen(land) and land.switches.idetn == "Y"
 
@@ -748,9 +756,10 @@ def _plantp_csv_written(land: Any) -> bool:
 
 
 def _soilpi_written(land: Any) -> bool:
-    # OpSoilPi: MIOUT = Y and a verbosity other than 0
+    # OpSoilPi: MIOUT = Y and a verbosity other than 0. SoilPi does not call it to open the file
+    # in a season without weather to start with (`Land._soilpi_seasinit`).
     s = land.switches
-    return _phosphorus(land) and s.idetp == "Y" and s.idetl != "0"
+    return _phosphorus(land) and s.idetp == "Y" and s.idetl != "0" and land.soilpi_started
 
 
 def _soilpibal_written(land: Any) -> bool:
@@ -780,7 +789,12 @@ def _somlitp_written(land: Any) -> bool:
 register("PlantP.OUT", "plant_p", True, lambda land: _plantp_written(land) and not _csv(land))
 register("PlantPBal.OUT", "plant_p_balance", False, _plantp_written)
 register("SoilPi.OUT", "soil_p", True, lambda land: _soilpi_written(land) and not _csv(land))
-register("SoilPiBal.OUT", "inorganic_p_balance", False, _soilpibal_written)
+register(
+    "SoilPiBal.OUT",
+    "inorganic_p_balance",
+    False,
+    lambda land: _soilpibal_written(land) and land.soilpi_started,
+)
 register("SoilPBalSum.OUT", "p_balance_summary", True, _soilpibal_written)
 register("SoilPoBal.OUT", "organic_p_balance", False, _soilpobal_written)
 register("SOMLITP.OUT", "som_phosphorus", False, _somlitp_written)
@@ -982,7 +996,7 @@ for _name, _attribute, _rule in (
     ("soiltemp.csv", "soil_temperature", _csv_rule(_soiltemp_written)),
     ("et.csv", "et", _csv_rule(_et_written)),
     ("soilni.csv", "soil_n", _csv_rule(_soilni_written)),
-    ("weather.csv", "weather", _csv_rule(_weather_written)),
+    ("weather.csv", "weather", _csv_rule(_weather_csv_written)),
     ("summary.csv", "summary", _csv_rule(_summary_written)),
     ("EnvSum.csv", "env_summary", _csv_env_summary_written),
     ("soilorg.csv", "soil_organic", _csv_rule(_soil_organic_csv_written)),

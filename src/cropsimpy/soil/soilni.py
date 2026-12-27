@@ -32,7 +32,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from cropsimpy.core import precision
-from cropsimpy.core.dates import incyd, yr_doy
+from cropsimpy.core.dates import incdat, incyd, yr_doy
 from cropsimpy.core.fortran import NL, nint, single
 from cropsimpy.core.precision import rounded as r32
 from cropsimpy.core.precision import soil_kernel
@@ -292,7 +292,7 @@ class SoilNi:
         self._integrate()
 
         # The initial conditions are dated the day before the season starts.
-        year, doy = yr_doy(incyd(yrdoy, -1))
+        year, doy = yr_doy(incdat(yrdoy, -1))
         record = self._record(0, 0)
         for code in ("NMNC", "NITC", "NDNC", "NIMC", "AMLC", "NNMNC", "NUCM", "NLCC", "TDNC"):
             record[code] = 0.0

@@ -78,7 +78,9 @@ class MessageLog:
             if self.first_warning_hook is not None:
                 self.first_warning_hook()
         control = self.control
-        self.messages.append(Message(kind, errkey.strip(), control.yrdoy, control.run, list(lines)))
+        # WARNING writes no date of the year 0 or before (see `cropsimpy.core.dates.Undated`)
+        yrdoy = 0 if kind == "WARNING" and control.yrdoy < 1000 else control.yrdoy
+        self.messages.append(Message(kind, errkey.strip(), yrdoy, control.run, list(lines)))
 
 
 @contextmanager

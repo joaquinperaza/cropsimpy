@@ -41,6 +41,7 @@ Fortran source: the calls of the output routines in ``Soil/SoilWater/WATBAL.for`
 
 from typing import Any
 
+from cropsimpy.core.dates import incdat
 from cropsimpy.soil.cbalance import SoilCBal
 from cropsimpy.soil.century.outputs import (
     somlitc_line,
@@ -162,7 +163,7 @@ class SoilReports:
                 soilorg.daily_output(
                     land.omplace.omadata.cumreswt,
                     land.omplace.omadata.cumresn,
-                    land.yrdoy,
+                    incdat(yrsim, -1),
                     0,
                     land.omplace.omadata.cumresp,
                 )

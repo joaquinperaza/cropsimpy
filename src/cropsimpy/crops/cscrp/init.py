@@ -2,7 +2,7 @@
 
 from types import SimpleNamespace
 
-from cropsimpy.core.dates import expand_year
+from cropsimpy.core.dates import expand_year, yr_doy
 from cropsimpy.core.fortran import f_fmt
 from cropsimpy.core.fortran import single as f
 from cropsimpy.core.messages import warning
@@ -82,7 +82,7 @@ def init(inputs: Inputs, *, ppoe, plme, plph, sprl, photo, albedo, idetg="Y", hd
     s.yearsim = inputs.yeardoy
     # CRP_RunInit:414, and nowhere else: the end of a season has been written in this run
     s.seasendout = "N"
-    s.year, s.doy = divmod(inputs.yeardoy, 1000)
+    s.year, s.doy = yr_doy(inputs.yeardoy)
     s.iswwat, s.iswnit = inputs.iswwat, inputs.iswnit
     s.iswdis = "N"
     s.rnmode = "A"

@@ -24,6 +24,7 @@ Fortran source: ``SPAM/PET.for`` (``PET``, ``PETPT``, ``PETPEN``, ``PETASCE``, `
 from dataclasses import dataclass, field
 from math import acos, cos, exp, log, sin, sqrt, tan
 
+from cropsimpy.core.dates import yr_doy
 from cropsimpy.weather.weathr import TS, WeatherVars, vpsat, vpslop
 
 # The methods of PET. DSSAT-CSM stops with any other value of EVAPO.
@@ -81,7 +82,7 @@ def pet(
     """
     if yrdoy is None:
         yrdoy = weather.yrdoy
-    doy = yrdoy % 1000
+    doy = yr_doy(yrdoy)[1]
     if meevp == "R":
         eo = petpt(et_alb, weather.srad, weather.tmax, weather.tmin, xhlai)
     elif meevp == "F":
@@ -570,9 +571,12 @@ def petmey(
 
     "Standard reference evaporation calculation for inland south eastern Australia": a Penman
     combination equation with coefficients fitted there. The soil heat flux comes from the
-    mean temperature of today and of the two days before, which ``state`` keeps.
+    mean temperature of today and of the two days before, which ``state`` keeps. The first
+    three days after ``yrsim`` start it again; the day that a season without a date of start
+    runs is years after its ``yrsim`` (`cropsimpy.core.dates.Undated`), and takes the
+    temperatures that the run before it left.
     """
-    jday = yrdoy % 1000
+    jday = yr_doy(yrdoy)[1]
 
     # Mean temperature of three days: today's, for the first days of the simulation.
     tav = meantemp

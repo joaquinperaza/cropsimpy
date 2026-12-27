@@ -45,7 +45,7 @@ from functools import lru_cache
 from math import asin, cos, exp, log, sin, sqrt, tan
 
 from cropsimpy.core.control import Control
-from cropsimpy.core.dates import from_yrdoy, incyd, to_yrdoy, yr_doy
+from cropsimpy.core.dates import from_yrdoy, incyd, start_date, to_yrdoy, yr_doy
 from cropsimpy.core.fortran import single
 from cropsimpy.core.messages import warning
 from cropsimpy.core.phases import Phase
@@ -389,6 +389,26 @@ class _File:
 METHODS = ("M", "G", "S", "W")  # WTHER: daily weather read (M, G) or generated (S, W)
 
 
+def unnamed_file(weather: Weather | None, station: str, mewth: str) -> str | None:
+    """Return the weather file that a run without a date of start looks for in vain, if it does.
+
+    The input module names the file after the year of the start (``IPEXP``). That of -99 is zero,
+    from which it takes 1900: the number does not fit in the two columns, and the name gets two
+    asterisks (``TXBD**01.WTH``). A station of eight characters names its file alone, and one of
+    four may have a file of several years (``TXBD.WTH``). A series that was not read from files
+    is taken for files of a year. None for a climate.
+    """
+    sources = [x for x in (weather.sources if weather is not None else ()) if x is not None]
+    station = station.strip().upper()
+    if mewth not in ("M", "G") or len(station) > 4:
+        return None
+    if f"{station}.WTH" in {os.path.basename(x.path).upper() for x in sources}:
+        return None
+    suffix = ".WTG" if mewth == "G" else ".WTH"
+    folder = os.path.dirname(sources[0].path) if sources else ""
+    return os.path.join(folder, f"{station:4}**01{suffix}")
+
+
 def makefilew(
     weather: Weather | None,
     climate: Climate | None,
@@ -558,6 +578,10 @@ class Weathr:
         self.initial_station = ""  # The station of the field, which names the file (WSTA)
         # The year of SDATE, in a run that starts on an earlier date of the initial conditions
         self.renamed: int | None = None
+        # The run starts on a date that the experiment does not give, and the file that the input
+        # module then looks for in vain (`unnamed_file`)
+        self.undated = False
+        self.unnamed: str | None = None
         self.unread = False  # IPWTH returned without a file for the season
         # Whether WEATHR set the weather of the start of the season, or it returned before
         # (`seasinit`). A season that has not begun is one that will, for its list of files.
@@ -711,7 +735,7 @@ class Weathr:
         self._printed = None
         yrsim = to_yrdoy(start)
         yrdoy = control.yrdoy if control.yrdoy > 0 else yrsim
-        self.wyear = yrsim // 1000
+        self.wyear = yr_doy(yrsim)[0]
         mewth = self.mewth
         forecast = self.forecast if control.rnmode == "Y" else None
         if forecast is not None:
@@ -721,7 +745,7 @@ class Weathr:
             # Forecast mode - read in-season weather and store in memory; the weather of the
             # member is that of the year of the ensemble (CONTROL2).
             self.fyrdoy, self.fyrsim = forecast.store(self, control)
-            self.wyear = self.fyrsim // 1000
+            self.wyear = yr_doy(self.fyrsim)[0]
         if mewth in ("M", "G"):
             if forecast is not None:
                 control2 = replace(control, yrdoy=self.fyrdoy, yrsim=self.fyrsim)
@@ -767,7 +791,7 @@ class Weathr:
             # For forecast mode, retrieve initial weather data
             self.fyrdoy = forecast.retrieve(incdat(yrsim, -1), control, v)
 
-        doy = yrsim % 1000
+        doy = yr_doy(yrsim)[1]
         v.yrdoy = yrsim
         v.dayl, v.dec, v.sndn, v.snup = self._daylen(doy, v.xlat)
         v.co2 = self.co2_header = self.co2val.seasinit(yrsim, self.cco2)
@@ -811,12 +835,14 @@ class Weathr:
         yrdoy = control.yrdoy if control.yrdoy > 0 else yrsim
         self.unread = False
         misnamed = self._misnamed_file(control) if self.renamed is not None else None
+        if self.unnamed is not None:
+            misnamed = self.unnamed, 29 if control.multi > 1 else 30
         if misnamed is not None:
             self.unread = True
             path, errcode = misnamed
             if errcode == 30:
                 self.wsta = os.path.basename(path)[:8]
-                self._span, self._long = (0, 0), False
+                self._span, self._long = (self._span[0], 0), False
             self.yrend = weather_error(control, errcode, path, 0, self.yrdoywy)
             return
         file, missing = self._season_file(start, control)
@@ -834,7 +860,7 @@ class Weathr:
     def _initial_weather(self, control: Control, yrdoy: int, yrsim: int) -> None:
         """Take the record that initializes a season (the end of ``IPWTH``, ``SEASINIT``)."""
         v = self.vars
-        start = from_yrdoy(yrdoy)
+        start = start_date(yrdoy)
         # YRDOY_WY: zero, or the day before in the seasons after the first of a seasonal run
         yrdoy_wy = incyd(yrsim, -1) if control.multi > 1 else 0
         self.yrdoywy = incyd(yrsim, -1)
@@ -960,6 +986,8 @@ class Weathr:
             self._wfpass += 1
             y4k = source is not None and bool(records) and _seven_digits(records[0])
             misread = source is not None and self.y4k is not None and self.y4k != y4k
+            # A run that starts on -99 gives no century to the dates of five digits
+            misread = misread or (source is not None and not y4k and self.undated)
             if dates:
                 if misread:
                     dates = self._misread(control, records, yrdoy, yrsim, yrdoywy)
@@ -1031,7 +1059,7 @@ class Weathr:
         are not an integer (``92115-99.0``).
         """
         dates: list[int] = []
-        century = yrsim // 100000
+        century = int(yrsim / 100000)
         for record in records:
             source, number = Weather.source_of(record)
             assert source is not None
@@ -1044,7 +1072,7 @@ class Weathr:
                 continue
             # Y2K_DOYW
             yr, doy = divmod(raw, 1000)
-            yeary = yrdoywy // 1000
+            yeary = yr_doy(yrdoywy)[0]
             if raw <= 99365:
                 year = century * 100 + yr
             else:
@@ -1160,13 +1188,16 @@ class Weathr:
         station = self.initial_station.upper()
         suffix = suffix or (".WTG" if self.mewth == "G" else ".WTH")
         if len(station) <= 4:
-            file = named.get(f"{station}{start.year % 100:02d}01{suffix}")
+            file = None
+            if not self.undated:
+                file = named.get(f"{station}{start.year % 100:02d}01{suffix}")
         else:
             file = named.get(station[:8] + suffix)
         file = file or named.get(station[:4] + ".WTH") or self._file_of_date(files, start)
-        # RUNINIT forgets the last date of a file with another name (FILEW /= LastFileW).
+        # RUNINIT forgets the last date of a file with another name (FILEW /= LastFileW), not the
+        # first, which is negative after a run without a date of start (`_nyear`).
         if file.name != os.path.basename(self.fileww).upper():
-            self._span = (0, 0)
+            self._span = (self._span[0], 0)
         self.nyear = self._nyear(file.name)
         return file, ""
 
@@ -1302,7 +1333,7 @@ class Weathr:
             # itself, and an error in the generated weather leaves its code in it.
             self._generate(control, yrdoy, yrsim, self._climate_name())
         v.yrdoy = yrdoy
-        doy = v.yrdoy % 1000
+        doy = yr_doy(v.yrdoy)[1]
         v.dayl, v.dec, v.sndn, v.snup = self._daylen(doy, v.xlat)
         if self._real:
             from cropsimpy.weather._real import twilight_real
@@ -1440,12 +1471,17 @@ class Weathr:
             self.yrdoywy = self._span[1]
         else:
             files = self._weather_files()
+            if self.unnamed is not None:
+                # No file yet: IPWTH writes the year of the day in the name it looked for
+                path = _next_file(self.unnamed, yr_doy(yrdoy)[0])
+                self.yrend = weather_error(control, 30, path, 0, self.yrdoywy)
+                return False
             opened = self._file
             assert opened is not None
             # The records of the series that follow and were not read from a file
             file = next((f for f in files if f.source is None and yrdoy <= f.dates[-1]), None)
             if file is None and opened.source is None:
-                if yrdoy // 1000 != self._span[1] // 1000:
+                if yr_doy(yrdoy)[0] != self._span[1] // 1000:
                     self.yrend = weather_error(control, 30, "", 0, self.yrdoywy)
                 else:
                     self.yrend = weather_error(control, 10, "", 0, yrdoy)
@@ -1510,7 +1546,7 @@ class Weathr:
         if last <= first and name:
             tens, units = (ord(char) - 48 for char in name.ljust(8)[6:8])
             return tens * 10 + units
-        nyear = last // 1000 - first // 1000 + 1
+        nyear = yr_doy(last)[0] - yr_doy(first)[0] + 1
         if self._long:
             return max(2, nyear)
         return max(1, nyear)
@@ -1741,7 +1777,7 @@ class Weathr:
         them) and the others are those of the day before.
         """
         v = self.vars
-        year, doy = divmod(yrdoy, 1000)
+        year, doy = yr_doy(yrdoy)
         values = {
             "YEAR": year,
             "DOY": doy,

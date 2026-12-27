@@ -20,7 +20,7 @@ Fortran source: ``Soil/CENTURY_OrganicMatter/OPSOMLIT_C.for``, ``SOMLITPRINT_C.f
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
-from cropsimpy.core.dates import incyd, yr_doy
+from cropsimpy.core.dates import incdat, yr_doy
 from cropsimpy.core.fortran import NL, a_fmt, f_fmt, i_fmt, nint, single, tab
 from cropsimpy.core.precision import add, crop_real
 from cropsimpy.soil.formats import report_text
@@ -551,7 +551,7 @@ class SoilNoBalC:
             self.cumbal = 0.0
             self.sennyest = 0.0
             self.torgny = add(self.torgni, self.harvresn)
-            year, doy = yr_doy(incyd(yrdoy, -1))
+            year, doy = yr_doy(incdat(yrdoy, -1))
             # TORGN is not set yet in the first run: zero (a variable that DSSAT keeps)
             self.daily.append(
                 {
@@ -779,7 +779,7 @@ class SoilPoBalC:
         self.cumminer = self.cumimmob = 0.0
         self.daily = []
         self._summary(c, "SEASINIT")
-        self.output(c, 0.0, incyd(yrdoy, -1), 0)
+        self.output(c, 0.0, incdat(yrdoy, -1), 0)
 
     def output(
         self,

@@ -6,7 +6,7 @@ Fortran sources: Plant/CERES-Rice/RICE.for, RI_Opgrow.for and RI_Opharv.for.
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
-from cropsimpy.core.dates import timdif
+from cropsimpy.core.dates import timdif, yr_doy
 from cropsimpy.core.fortran import NL, nint
 from cropsimpy.core.fortran import single as r
 from cropsimpy.crops.ceres.residues import hres_ceres
@@ -121,7 +121,7 @@ class RiceOutputs:
         hi = r(s.grnwt / s.biomas) if s.biomas > 0.0 and s.grnwt >= 0.0 else 0.0
         gm2kg = r(s.pltpop * 10.0)
         dap = max(0, timdif(s.yrplt, s.yrdoy))
-        year, doy = divmod(s.yrdoy, 1000)
+        year, doy = yr_doy(s.yrdoy)
         day = {"YEAR": year, "DOY": doy, "DAS": s.das, "DAP": dap if dap <= s.das else 0}
         nitrogen = self._plant_n(day, wtlf) if s.iswnit == "Y" else None
         pcnl = s.pcnl

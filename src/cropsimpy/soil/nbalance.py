@@ -24,7 +24,7 @@ Fortran source: ``Soil/SoilUtilities/SoilNBalSum.for`` (``SoilNBalSum``), with t
 
 from collections.abc import Sequence
 
-from cropsimpy.core.dates import incyd, yr_doy
+from cropsimpy.core.dates import incdat, yr_doy
 from cropsimpy.core.fortran import NL, f_fmt, i_fmt, tab
 from cropsimpy.core.precision import add, soil_kernel
 from cropsimpy.core.precision import rounded as r32
@@ -284,7 +284,7 @@ class SoilNiBal:
             self.cumbal = 0.0
             self.daybal = 0.0
             # The initial conditions are dated the day before the season starts.
-            year, doy = yr_doy(incyd(yrdoy, -1))
+            year, doy = yr_doy(incdat(yrdoy, -1))
             record: dict[str, float] = {"YEAR": year, "DOY": doy, "DAS": 0}
             record.update(
                 {
@@ -537,7 +537,7 @@ class SoilNoPoBal:
             self.cumbal = 0.0
             self.seneyest = 0.0
             # The initial conditions are dated the day before the season starts.
-            year, doy = yr_doy(incyd(yrdoy, -1))
+            year, doy = yr_doy(incdat(yrdoy, -1))
             record: dict[str, float] = {"YEAR": year, "DOY": doy, "DAS": das}
             record.update({"HUMN": soilorg.tsome, "FON": soilorg.tlite, "RESN": mulchn})
             for code in ("ARESN", "ASENN", "AIMMOBN", "RMINERP", "DBAL", "CBAL"):
@@ -732,7 +732,7 @@ class SoilPoBal:
             self.cumbal = 0.0
             self.seneyest = 0.0
             # The initial conditions are dated the day before the season starts.
-            year, doy = yr_doy(incyd(yrdoy, -1))
+            year, doy = yr_doy(incdat(yrdoy, -1))
             record: dict[str, float] = {"YEAR": year, "DOY": doy, "DAS": das}
             record.update({"HUMP": soilorg.tsome_p, "FOP": soilorg.tlite_p, "RESP": mulchp})
             for code in ("ARESP", "ASENP", "AIMMOBP", "RMINERP", "DBAL", "CBAL"):

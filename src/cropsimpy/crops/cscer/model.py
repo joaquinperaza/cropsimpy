@@ -13,6 +13,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from cropsimpy.core.dates import yr_doy
 from cropsimpy.core.fortran import one_based, single
 from cropsimpy.crops.cscer import output
 from cropsimpy.crops.cscer.growth import growth
@@ -164,7 +165,7 @@ class Cscer:
         The keys are DSSAT's output codes. Call it after `integrate`.
         """
         s = self.state
-        year, doy = divmod(s.yeardoy, 1000)
+        year, doy = yr_doy(s.yeardoy)
         # SLAOUT keeps the value of the last line for a crop with some leaves, but not 1e-6 g
         if s.lfwt > 1.0e-6:
             leaf = single(single(s.lfwt * single(1.0 - s.lshfr)) + s.llrswt)
@@ -231,7 +232,7 @@ class Cscer:
         The keys are DSSAT's output codes. Call it after `integrate`.
         """
         s = self.state
-        year, doy = divmod(s.yeardoy, 1000)
+        year, doy = yr_doy(s.yeardoy)
         return {
             "YEAR": year,
             "DOY": doy,
@@ -374,7 +375,7 @@ class Cscer:
             """
             if date(yeardoy) < 0:
                 return -99, -99
-            return output.dapcalc(yeardoy, s.yearplt // 1000, s.yearplt % 1000)
+            return output.dapcalc(yeardoy, yr_doy(s.yearplt)[0], yr_doy(s.yearplt)[1])
 
         vwam = s.vwad
         cwam = s.cwad

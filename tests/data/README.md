@@ -5187,7 +5187,12 @@ another run left before those of other models.
 | `barleys_after_a_wheat_never_sown` | CSCER, N, 8 of 2 and 3 seasons | two treatments of barley after a wheat whose second season was never sown: the measurements that each season compares |
 | `barley_after_cropsim_without_harvest` | CROPSIM and CSCER, N, 3 | `OVERVIEW.OUT` left open by a wheat that is not harvested, and a barley of CSCER; a wheat with a weight of the by-product (`BWAH`) below -1 |
 | `fallows_after_a_tomato_a_wheat_and_a_sorghum` | CROPGRO, CROPSIM and CERES-Sorghum, B, 6 | fallows with `PHOTO` L after crops whose species files have no leaf angle, with CENTURY after a wheat, and with `START` P: what a fallow keeps of the crops before it |
+| `wheat_without_a_start_after_a_barley` | CROPSIM and CSCER, B, 2 of 2 and 3 seasons | `START` E without the emergence date (`EDATE`): the wheat starts on -99, and its next seasons on 901 and 1901 |
+| `ixim_after_a_maize_without_a_start` | CERES-Maize and IXIM, N, 2 | the first run has no date of start; the weather file that the second one opens after it |
+| `fallow_without_a_start_after_a_sunflower` | CROPGRO, N, 2 of 1 and 2 seasons | a fallow with `EVAPO` M, which keeps the temperatures of the sunflower: it has no date of start, and `weather.csv` has its days |
 | `sorghum_with_phosphorus_without_nitrogen_outputs` | CERES-Sorghum, B, 2 | the phosphorus model with the organic matter of Godwin and `NIOUT` N: `SoilNBalSum.OUT` has its title alone |
+| `sorghum_without_a_start` | CERES-Sorghum, A, 8 | none has a date of start; `SoilNBalSum.OUT` has its title alone, with the phosphorus model and `NIOUT` N |
+| `peanut_without_a_start` | CROPGRO, A, 2 | none has a date of start; the measured dates of the FileA |
 | `rainfed_cotton_after_an_irrigated_one` | CROPGRO, A, 2 | the irrigation, in a tilled soil |
 | `sunflower_evaluation_that_ends_blank` | CROPGRO, A, 2 | lines of `evaluate.csv` whose last measurements are blank |
 | `rice_without_nitrogen_after_a_flooded_one` | CERES-Rice, A, 2 | the nitrogen balance, after a flooded rice that stores methane |

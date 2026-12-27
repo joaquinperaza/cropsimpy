@@ -1,5 +1,6 @@
 """Crop reports from WH_OPGROW.for, WH_OPNIT.for and WH_OPHARV.for."""
 
+from cropsimpy.core.dates import yr_doy
 from cropsimpy.core.fortran import nint
 from cropsimpy.core.fortran import single as f
 from cropsimpy.crops.whaps.growth import Growth
@@ -29,7 +30,7 @@ def daily(
     vn = 0.0
     if g.weight[STEM] > 0.0:
         vn = f(f(total(n.pool[j] for j in (STEM, LEAF, SHEATH)) / vegetative) * 100.0)
-    time = {"YEAR": date // 1000, "DOY": date % 1000, "DAS": das, "DAP": dap}
+    time = {"YEAR": yr_doy(date)[0], "DOY": yr_doy(date)[1], "DAS": das, "DAP": dap}
     grow = {
         **time,
         "DCCD": p.dc_code,

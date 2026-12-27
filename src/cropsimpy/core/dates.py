@@ -21,8 +21,41 @@ def _before_year(year: int) -> int:
     return year * 1000 - date(year, 1, 1).toordinal() + 1
 
 
+class Undated(date):
+    """A ``YRDOY`` that is no day of the calendar, where DSSAT-CSM counts days from a missing date.
+
+    A simulation that starts on a date that the experiment does not give (``START = E`` without
+    the emergence date) starts on -99, and its next season on 901. It comes before every date of
+    the calendar.
+    """
+
+    yrdoy: int
+
+    def __new__(cls, yrdoy: int) -> "Undated":
+        self = super().__new__(cls, 1, 1, 1)
+        self.yrdoy = yrdoy
+        return self
+
+    def __add__(self, other: timedelta) -> "Undated":  # type: ignore[override]
+        return Undated(incyd(self.yrdoy, other.days))
+
+    def __sub__(self, other):  # type: ignore[no-untyped-def, override]
+        if isinstance(other, timedelta):
+            return Undated(incyd(self.yrdoy, -other.days))
+        return timedelta(days=timdif(to_yrdoy(other), self.yrdoy))
+
+    def __rsub__(self, other: date) -> timedelta:
+        return timedelta(days=timdif(self.yrdoy, to_yrdoy(other)))
+
+    @property
+    def year(self) -> int:  # type: ignore[override]
+        return _int(self.yrdoy, 1000)
+
+
 def to_yrdoy(day: date) -> int:
     """Return the ``YRDOY`` integer of a date."""
+    if type(day) is Undated:
+        return day.yrdoy
     # Without timetuple(): a weather file of 26 years has 9,500 dates to convert
     return day.toordinal() + _before_year(day.year)
 
@@ -31,6 +64,14 @@ def from_yrdoy(yrdoy: int) -> date:
     """Return the date of a ``YRDOY`` integer. Two-digit years are expanded first."""
     year, doy = divmod(expand_year(yrdoy), 1000)
     return date(year, 1, 1) + timedelta(days=doy - 1)
+
+
+def start_date(yrsim: int) -> date:
+    """Return the date of the start of a season, which may be none of the calendar (`Undated`).
+
+    The seasons after the first of a seasonal run that starts on -99 start on 901, 1901...
+    """
+    return from_yrdoy(yrsim) if yrsim > 99366 else Undated(yrsim)
 
 
 def expand_year(yrdoy: int) -> int:
@@ -87,8 +128,14 @@ def weather_century(yrdoy: int, first_weather_date: int = -99) -> int:
 
 
 def yr_doy(yrdoy: int) -> tuple[int, int]:
-    """Split a ``YRDOY`` integer into ``(year, day of year)``."""
-    return divmod(yrdoy, 1000)
+    """Split a ``YRDOY`` integer into ``(year, day of year)``.
+
+    Fortran's division truncates toward zero: -99 is the day -99 of the year 0.
+    """
+    if yrdoy >= 0:
+        return divmod(yrdoy, 1000)
+    year = _int(yrdoy, 1000)
+    return year, yrdoy - year * 1000
 
 
 def add_years(yrdoy: int, years: int) -> int:
@@ -105,7 +152,42 @@ def add_years(yrdoy: int, years: int) -> int:
 
 def incyd(yrdoy: int, days: int) -> int:
     """Return the ``YRDOY`` that lies ``days`` after ``yrdoy`` (before it if negative)."""
-    return to_yrdoy(from_yrdoy(yrdoy) + timedelta(days=days))
+    if yrdoy > 99366:
+        return to_yrdoy(from_yrdoy(yrdoy) + timedelta(days=days))
+    # A literal translation, for the dates that are none of the calendar (`Undated`)
+    yr = _int(yrdoy, 1000)
+    doy = yrdoy - yr * 1000 + days
+    while not 0 < doy <= _endyr(yr):
+        if doy > 0:
+            doy -= _endyr(yr)
+            yr += 1
+        else:
+            yr -= 1
+            doy += _endyr(yr)
+    return yr * 1000 + doy
+
+
+def incdat(yrdoy: int, days: int) -> int:
+    """Return the ``YRDOY`` that lies ``days`` after ``yrdoy`` (``INCDAT``).
+
+    `incyd` gives the same day before a date of the calendar. Past the end of a year this one
+    counts every year with the days of the first: the day before 901 is 2168, not 2169.
+    """
+    yr = _int(yrdoy, 1000)
+    doy = yrdoy - yr * 1000 + days
+    ndyr = _endyr(yr)
+    while doy > ndyr:
+        yr += 1
+        doy -= ndyr
+    while doy <= 0:
+        yr -= 1
+        doy += _endyr(yr)
+    return yr * 1000 + doy
+
+
+def _endyr(yr: int) -> int:
+    """Return the days of a year (``ENDYR``)."""
+    return 366 if yr % 4 == 0 and (yr % 100 != 0 or yr % 400 == 0) else 365
 
 
 def doyc(yr: int, doy: int) -> int:

@@ -10,7 +10,7 @@ shells removed leave the plant in GROW (``HPODWT``, ``HSDWT``, ``HSHELWT``).
 The routine keeps its totals between calls (``SAVE``): `FreshWtState` holds them.
 """
 
-from cropsimpy.core.dates import timdif
+from cropsimpy.core.dates import timdif, yr_doy
 from cropsimpy.core.fortran import nint, single
 from cropsimpy.core.messages import warning
 from cropsimpy.core.phases import Phase
@@ -233,7 +233,7 @@ def freshwt(
         # Daily output every FROP days
         if s.das % frop != 0:
             return None
-        year, doy = divmod(s.yrdoy, 1000)
+        year, doy = yr_doy(s.yrdoy)
         dap = max(0, timdif(s.yrplt, s.yrdoy))
         if dap > s.das:
             dap = 0

@@ -7,6 +7,7 @@ calculates daily canopy assimilation after phenology and pest damage.
 
 from typing import TYPE_CHECKING
 
+from cropsimpy.core.dates import yr_doy
 from cropsimpy.core.fortran import NL, single
 from cropsimpy.core.messages import message_path, warning
 from cropsimpy.core.phases import Phase
@@ -431,7 +432,7 @@ class Crgro:
         # on planting and maturity, even if they fall between intervals.
         self.pest_output = s.pest.output(s) if s.pest is not None and interval else {}
         self._opharv(day, s.yrdoy)
-        year, doy = divmod(s.yrdoy, 1000)
+        year, doy = yr_doy(s.yrdoy)
         dap = max(0, timdif(s.yrplt, s.yrdoy))
         date = {"YEAR": year, "DOY": doy, "DAS": s.das, "DAP": dap if dap <= s.das else 0}
         self.cumulative[0] = single(self.cumulative[0] + s.senesce_reswt[0])

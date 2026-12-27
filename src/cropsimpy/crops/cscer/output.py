@@ -61,7 +61,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
-from cropsimpy.core.dates import to_yrdoy, y4k_doy
+from cropsimpy.core.dates import to_yrdoy, y4k_doy, yr_doy
 from cropsimpy.core.fortran import f_fmt, fit, i_fmt, nint, nint4, single, tab
 from cropsimpy.core.messages import info
 from cropsimpy.crops.cscer.state import State
@@ -291,7 +291,7 @@ def daily_gr2(s: State) -> dict[str, float]:
     ``Csopline`` writes some of them with as many decimals as fit in six characters: the
     values are given unrounded.
     """
-    year, doy = divmod(s.yeardoy, 1000)
+    year, doy = yr_doy(s.yeardoy)
     laiprod = single(single(s.pla * s.pltpop) * single(0.0001))
     row = {
         "YEAR": year,
@@ -321,7 +321,7 @@ def daily_gr2(s: State) -> dict[str, float]:
 
 def daily_grf(s: State) -> dict[str, float]:
     """Return today's values of ``PlantGrf.OUT``, the growth factors, keyed by its codes."""
-    year, doy = divmod(s.yeardoy, 1000)
+    year, doy = yr_doy(s.yeardoy)
     return {
         "YEAR": year,
         "DOY": doy,

@@ -92,6 +92,15 @@ SESSIONS = {
     "barley_after_cropsim_without_harvest": ("BATCH.v48", "", "", "N"),
     # A fallow keeps the leaf angle, the fresh weights and the planting date of the crops before it
     "fallows_after_a_tomato_a_wheat_and_a_sorghum": ("BATCH.v48", "", "", "B"),
+    # START = E or P, and the experiment does not give that date: DSSAT starts the season on -99
+    # and ends it there, on a date before those of the calendar. The next seasons start on 901
+    # and 1901, and run one day with the weather and the temperatures of the crop before
+    "wheat_without_a_start_after_a_barley": ("BATCH.v48", "", "", "B"),
+    # The run after it takes the weather file of the next year for one that it cannot open
+    "ixim_after_a_maize_without_a_start": ("BATCH.v48", "", "", "N"),
+    "fallow_without_a_start_after_a_sunflower": ("BATCH.v48", "", "", "N"),
+    "sorghum_without_a_start": ("HEHO0109.SGX", "HEHO0109", "SGCER048", "A"),
+    "peanut_without_a_start": ("KBHO0103.PNX", "KBHO0103", "CRGRO048", "A"),
     # A tilled soil that the irrigation of the run before goes on settling
     "rainfed_cotton_after_an_irrigated_one": ("KDTI0401.COX", "KDTI0401", "CRGRO048", "A"),
     "sunflower_evaluation_that_ends_blank": ("KHEV0501.SUX", "KHEV0501", "CRGRO048", "A"),

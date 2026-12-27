@@ -15,7 +15,7 @@ Fortran source: ``Soil/SoilWater/WBAL.for`` (``Wbal``), which ``Soil/SoilWater/W
 calls in its ``SEASINIT``, ``OUTPUT`` and ``SEASEND`` phases.
 """
 
-from cropsimpy.core.dates import incyd, yr_doy
+from cropsimpy.core.dates import incdat, yr_doy
 from cropsimpy.core.fortran import f_fmt, i_fmt, single, tab
 from cropsimpy.core.precision import crop_real, rounded
 from cropsimpy.soil.formats import filex_name, report_text
@@ -88,7 +88,7 @@ class Wbal:
         self.daily = []
         if self.daily_table:
             # The initial conditions are dated the day before the season starts.
-            year, doy = yr_doy(incyd(yrdoy, -1))
+            year, doy = yr_doy(incdat(yrdoy, -1))
             record: dict[str, float] = {"YEAR": year, "DOY": doy, "DAS": das}
             record.update(
                 {

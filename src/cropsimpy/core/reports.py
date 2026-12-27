@@ -26,6 +26,7 @@ Fortran source: ``Utilities/OPSUM.for`` (``Evaluate.OUT``, ``EnvSum.OUT``),
 (``OPNAMES``).
 """
 
+import os
 from datetime import datetime
 from typing import Any
 
@@ -596,6 +597,18 @@ def input_messages(land: Any) -> None:
             )
         if land.mulch_warning:
             warning("IPSIM ", MULCH_WARNING)
+        if land.unnamed is not None:
+            filew = os.path.basename(land.unnamed)
+            control.errcode = 29  # The run is an aborted one, whatever IPWTH finds later
+            warning(
+                "IPEXP ",
+                [
+                    "Weather file not found.",
+                    f"  Neither {filew:12s} nor {filew[:4]}.WTH",
+                    "  were found in weather or experiment directories.",
+                    "Simulation will end.",
+                ],
+            )
         residue = experiment.residue(trt.mr)
         for number, application in enumerate(
             residue.applications if residue is not None else [], start=1

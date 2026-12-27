@@ -68,7 +68,7 @@ from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from typing import Any
 
 from cropsimpy.core.control import RUN_MODES, Control
-from cropsimpy.core.dates import incyd, to_yrdoy
+from cropsimpy.core.dates import incyd, to_yrdoy, yr_doy
 from cropsimpy.core.messages import MessageLog, collect
 from cropsimpy.core.phases import Phase
 from cropsimpy.core.simulation import (
@@ -224,7 +224,7 @@ class Session:
             self.yrsim_save = self.yrsim
         if c.rnmode in ("F", "Q"):
             if c.run == 1:
-                yr, isim = divmod(self.yrsim, 1000)
+                yr, isim = yr_doy(self.yrsim)
                 self.yrdoy_end = incyd((yr + self.nyrs) * 1000 + isim, -1)
             self.nyrs = 1
         if c.rnmode == "Y":
@@ -236,7 +236,7 @@ class Session:
         endyrs = 0
         if c.rnmode in ("F", "Q") and c.run > 1:
             self.yrsim = incyd(self.yrdoy, 1)
-            yrdif = self.yrsim // 1000 - self.yrsim_save // 1000
+            yrdif = yr_doy(self.yrsim)[0] - yr_doy(self.yrsim_save)[0]
         nyrs = self.nyrs
         c.nyrs, c.multi, c.yrdif = nyrs, multi, yrdif
         c.yrsim = self.yrsim  # CONTROL % YRDOY stays 0 while the input module runs
@@ -289,7 +289,7 @@ class Session:
                     endyrs = 1
                 if multi > 1:
                     c.run = c.run + 1
-                    yr, isim = divmod(self.yrsim_save, 1000)
+                    yr, isim = yr_doy(self.yrsim_save)
                     self.yrsim = (yr + multi - 1) * 1000 + isim
                     if c.errcode != 0:
                         c.errcode = 0

@@ -8,6 +8,7 @@ The shared SPAM class still owns the seasonal state, output and the EPIC method.
 from collections.abc import Sequence
 from math import inf, sqrt
 
+from cropsimpy.core.dates import yr_doy
 from cropsimpy.core.fortran import NL
 from cropsimpy.core.fortran import single as f
 from cropsimpy.crops.crgro._power import exp_real, pow_real
@@ -200,7 +201,7 @@ def petasce(
     albedo = f(msalb) if xhlai <= 0.0 else f(0.23)
     rns = f(f(1.0 - albedo) * srad)
     pie = f(3.14159265359)
-    angle = f(f(f(2.0 * pie) / 365.0) * (yrdoy % 1000))
+    angle = f(f(f(2.0 * pie) / 365.0) * yr_doy(yrdoy)[1])
     dr = f(1.0 + f(f(0.033) * cosf(angle)))
     ldelta = f(f(0.409) * sinf(f(angle - f(1.39))))
     lat = f(f(xlat * pie) / 180.0)
@@ -323,7 +324,7 @@ def petmey(
     dodpg = f(delta / f(delta + f(0.066)))
 
     # Solar irradiance of a clear day (MJ/m2/d), fitted to data of south-eastern Australia.
-    radj = f(f(f((yrdoy % 1000) / 365.25) * f(shared_pet.PI)) * 2.0)
+    radj = f(f(f(yr_doy(yrdoy)[1] / 365.25) * f(shared_pet.PI)) * 2.0)
     clear = f(f(22.357) + f(f(11.0947) * cosf(radj)))
     clear = f(clear - f(f(2.3594) * sinf(radj)))
 
@@ -743,7 +744,7 @@ class Spam(spam.Spam):
         """Compute daily water fluxes and update SWDELTU in place for MESEV = S."""
         xhlai, xlai, flood = f(xhlai), f(xlai), f(flood)
         s = self.soilprop
-        doy = yrdoy % 1000
+        doy = yr_doy(yrdoy)[1]
         nlayr = s.nlayr
         self.xhlai = xhlai
         self.swdeltx = [0.0] * (NL + 1)

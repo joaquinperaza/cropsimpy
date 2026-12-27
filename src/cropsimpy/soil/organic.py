@@ -40,6 +40,7 @@ from importlib import resources
 from typing import TYPE_CHECKING
 
 from cropsimpy.core import precision
+from cropsimpy.core.dates import yr_doy
 from cropsimpy.core.fortran import NL, as_written, nint, single
 from cropsimpy.core.messages import current_control, warning
 from cropsimpy.core.precision import rounded as r32
@@ -1338,8 +1339,8 @@ def soilorg_line(
     socd = r32(r32(som.somlitc[0] + som.tsomc) + som.tlitc)
     sond = r32(r32(som.somlite[0] + som.tsome) + som.tlite)
     record = {
-        "YEAR": yrdoy // 1000,
-        "DOY": yrdoy % 1000,
+        "YEAR": yr_doy(yrdoy)[0],
+        "DOY": yr_doy(yrdoy)[1],
         "DAS": das,
         "OMAC": nint(cumres),
         "SCDD": nint(scdd),

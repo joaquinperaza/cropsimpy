@@ -1,5 +1,5 @@
 from calendar import isleap
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
@@ -8,7 +8,9 @@ from cropsimpy.core.dates import (
     cstimdif,
     expand_year,
     from_yrdoy,
+    incdat,
     incyd,
+    start_date,
     timdif,
     to_yrdoy,
     yr_doy,
@@ -41,6 +43,26 @@ def test_date_arithmetic_crosses_years():
     assert incyd(1981365, 1) == 1982001
     assert incyd(1982001, -1) == 1981365
     assert timdif(1981289, 1982174) == 250
+
+
+def test_date_arithmetic_of_dates_that_are_not_of_the_calendar():
+    """What INCYD, INCDAT, TIMDIF and YR_DOY of DSSAT-CSM return for a start on -99, 901, 1901."""
+    dates = (-100, -99, 901, 1901)
+    assert [incyd(day, -1) for day in dates] == [-736, -735, 2169, 3170]
+    assert [incdat(day, -1) for day in dates] == [-736, -735, 2168, 3170]
+    assert [incyd(day, 1) for day in dates] == [-734, -733, 2171, 3172]
+    assert [timdif(day, 1980165) for day in dates] == [723459, 723458, 722458, 722093]
+    assert [yr_doy(day) for day in dates] == [(0, -100), (0, -99), (0, 901), (1, 901)]
+
+
+def test_a_start_that_is_not_a_day_of_the_calendar():
+    start = start_date(-99)
+    assert to_yrdoy(start) == -99
+    assert to_yrdoy(start_date(901) - timedelta(days=1)) == 2169
+    assert to_yrdoy(start_date(901) + timedelta(days=1)) == 2171
+    assert (date(1980, 1, 1) - start).days == timdif(-99, 1980001)
+    assert start < date(1899, 1, 1)
+    assert start_date(1980165) == date(1980, 6, 13)
 
 
 def test_cstimdif_counts_days_and_goes_negative_for_a_stage_not_reached():
