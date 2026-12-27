@@ -2819,6 +2819,10 @@ files.
 | `ksas8101_experiment`, `swsw7501_experiment`, `roro7401_experiment`, `iebr8201_experiment`, `mtbo7701_experiment` | All 41 treatments, run in one go | `inputs/` | One line per treatment, and the runs after the first of a session |
 | `ksas8101_experiment_dises_y`, `iebr8201_experiment_dises_y` | All treatments of `KSAS8101.WHX` (6) and `IEBR8201.BAX` (4), run in one go | the folder's: that of `ksas8101_experiment/` and `iebr8201_experiment/` with `DISES = Y` on the options line | Pests and diseases switched on. CERES-Wheat and Barley simulate no damage (`CSCER.for` sets `cswdis = 'N'` and its call of `Disease` is commented out): every file is the same as with `DISES = N` but for the options line of `OVERVIEW.OUT` (`PESTS :Y`), which `test_the_options_line_of_every_overview` compares |
 
+`cscer_odd_measurements/` has the same experiment and FileA as `cscrp_odd_measurements/` (zeros, -9 and
+-99.9 among the missing values, days of the year of a column `YEAR`), run by `CSCER048` in mode A:
+`CER_Output.for:1614-1615` gives -99 for a measured number of grains below zero.
+
 The experiment file of each folder is the file that was run: that of the folder or of
 `inputs/` named in the table, with `VBOSE = A` on the line of the outputs. The FileA and the
 FileT are those of `inputs/`, unless the folder has its own.

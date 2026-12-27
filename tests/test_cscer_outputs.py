@@ -702,6 +702,25 @@ def test_nint4_keeps_the_low_32_bits():
     assert [nint4(x) for x in (1e19, float("-inf"))] == [0, 0]
 
 
+def test_measured_numbers_of_grains_below_zero():
+    # A FileA with values of zero, -9 and -99.9 for the missing ones, and days of the year: the
+    # numbers of grains below zero are -99.
+    folder = DATA / "cscer_odd_measurements"
+    observed = read_observed(folder / "RORO7401.WHA")
+    tables = ("Plantrem.OUT", "Plantera.OUT", "Evaluate.OUT")
+    session = Session("A", tables)
+    printed = {name: read_run_table(folder / name) for name in tables}
+    found = []
+    for run, treatment in enumerate((2, 3, 5)):
+        weather = ("RORO7401.WTH", "RORO7501.WTH")
+        values = arguments(folder / "RORO7401.WHX", treatment, weather, "SOIL.SOL", "WHCER048")
+        (result,) = session.run(**values, model="CSCER048", observed=observed)
+        for name in tables:
+            row = getattr(result, RUN_TABLES[name])
+            found += compare_values(printed[name][run], row, f"run {run + 1} {name}")
+    assert found == []
+
+
 # --- The utilities of CSUTS -------------------------------------------------------------------
 
 

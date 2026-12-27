@@ -784,6 +784,10 @@ def harvest_outputs(
         hnumgmm = single(hnumamm / tnumamm)
     if tnumamm <= 0 and hnumamm > 0.0 and hnumgmm > 0:
         tnumamm = single(hnumamm / hnumgmm)
+    if hnumgmm < 0.0:
+        hnumgmm = -99.0
+    if hnumamm < 0.0:
+        hnumamm = -99.0
     if vnamm > 0 and gnamm > 0 and cnamm <= 0:
         cnamm = single(vnamm + gnamm)
     if vnamm <= 0 and gnamm >= 0 and cnamm > 0:
