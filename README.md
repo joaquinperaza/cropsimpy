@@ -37,9 +37,9 @@ CROPGRO runs all [189 soybean treatments](https://github.com/joaquinperaza/crops
   CERES. Use `model="CSCRP048"` and the matching `WHCRP048` or `BACRP048` files.
   The 41 distributed treatments are checked against daily crop and soil tables,
   seasonal summaries, the full `OVERVIEW.OUT`, soil balances, greenhouse gas emissions
-  and all eight CSV files produced by those experiments. Enabling diseases with
-  `DISES = Y` or `R` stops the stock model in
-  `CSDISEASE.for` before the first crop day. With 20 soil layers, the reference
+  and all eight CSV files produced by those experiments. Any disease option
+  (`DISES`) but `N` stops the stock model before the first crop day, in
+  `CSDISEASE.for` or, if it is blank, in `CRP_SeasInit.for`. With 20 soil layers, the reference
   can stop when root N concentration exceeds its maximum and CROPSIM reads
   layer 21. Python reports both errors at the same point as DSSAT.
 - **Sorghum** (`SGCER`) simulates growth, water, nitrogen, phosphorus and pest damage.

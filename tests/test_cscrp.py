@@ -311,16 +311,36 @@ def test_cropsim_takes_the_evaporation_of_the_soil_alone(monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize("filex", RUNS)
-@pytest.mark.parametrize("disease", ["Y", "R"])
+@pytest.mark.parametrize("disease", ["Y", "R", "O", "D", "1", "y", "."])
 def test_disease_stops_before_rate(filex, disease):
-    """Each stock executable stopped with an empty file name in CSDISEASE.for:292."""
+    """Each stock executable stopped with an empty file name in CSDISEASE.for:292.
+
+    CSCRP.for:261 calls Disease with every option but N: with O, the ozone damage of other crop
+    models, as well.
+    """
     kw = inputs(filex, 1)
     exp = kw["experiment"]
     switches = exp.simulation_control(exp.treatment(1).sm)
     switches.general.smodel = "CSCRP048"
     switches.options.dises = disease
-    with pytest.raises(FileNotFoundError, match=rf"CSCRP DISES={disease}.*CSDISEASE.for:292"):
+    message = rf"CSCRP DISES={re.escape(disease.upper())}: CSDISEASE.for:292"
+    with pytest.raises(FileNotFoundError, match=message):
         simulate(**kw)
+
+
+@pytest.mark.parametrize("filex", RUNS)
+def test_a_blank_disease_option_stops_the_season(filex):
+    """The stock executable stopped in CRP_SeasInit.for:186 (lower bound 0 of ISWDIS), and with a
+    small n it runs as with N."""
+    kw = inputs(filex, 1)
+    exp = kw["experiment"]
+    switches = exp.simulation_control(exp.treatment(1).sm)
+    switches.general.smodel = "CSCRP048"
+    switches.options.dises = None
+    with pytest.raises(IndexError, match=r"DISES is blank.*CRP_SeasInit\.for:186"):
+        simulate(**kw)
+    switches.options.dises = "n"
+    assert simulate(**kw).summary["HWAM"] > 0
 
 
 @pytest.mark.parametrize(

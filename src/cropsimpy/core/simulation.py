@@ -941,8 +941,15 @@ class Land:
         # `cswdis = 'N'` and its call of Disease is commented out. Only OVERVIEW.OUT shows the
         # option (PESTS :Y).
         iswdis = (options.dises or "N").upper()
-        if model == "CSCRP" and iswdis in ("Y", "R"):
-            # Both options abort before the first RATE in the stock 4.8.6.4 executable.
+        # CROPSIM calls Disease with any option but N, also that of the ozone damage of CERES-Maize
+        # and CROPGRO (CSCRP.for:261), and does not admit a blank one (CRP_SeasInit.for:186): the
+        # stock 4.8.6.4 executable aborts with all of them before the first RATE.
+        if model == "CSCRP" and not (options.dises or "").strip():
+            raise IndexError(
+                "CSCRP: the pest and disease option DISES is blank: DSSAT-CSM stops "
+                "(CRP_SeasInit.for:186, substring out of bounds). N simulates none"
+            )
+        if model == "CSCRP" and iswdis != "N":
             raise FileNotFoundError(
                 "CSCRP DISES=" + iswdis + ": CSDISEASE.for:292 opens an empty file name"
             )
