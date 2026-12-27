@@ -86,6 +86,38 @@ def test_event_dates_when_daily_operations_stop_and_resume():
     assert (alone["DATE"], alone["DOY"], alone["DAP"]) == ("JAN  0,    0", 0, 0)
 
 
+def test_a_run_without_the_reports_leaves_the_date_of_the_one_before():
+    # DSSAT-CSM 4.8.6.004, HELV0401 (ICGA8001 with other controls): the first run fertilizes and
+    # has OPOUT = N, the second one has no operation. DPRINT asks for both, so the second prints
+    # the date that the variables start with, and not that of the harvest of the first.
+    def report(run, fertilizer, idetr):
+        return OpMgmt("N", fertilizer, "N", "N", "N", "Y", "SG", run=run, idetr=idetr)
+
+    def planting(r):
+        (event,) = r.events(1980169, 5, 1980169, -99, 0, -99, 0, -99, 0, 0, 0)
+        return event
+
+    silent = report(1, "R", "N")
+    assert not silent.dprint
+    # What cropsimpy gives of a report that DSSAT-CSM does not write has its own dates
+    event = planting(silent)
+    assert (event["DATE"], event["DOY"], event["DAP"]) == ("JUN 17, 1980", 169, 0)
+    end = silent.seasend(114, [1.0, 0.0], 5465.0, 0.0)[-1]
+    assert (end["DATE"], end["DAS"]) == ("JUN 17, 1980", 114)
+    second = report(2, "N", "Y")
+    second.keep_stage(silent)
+    assert format_event(planting(second))[0].rstrip() == (
+        "   2 JAN  0,    0  000      5      0  SG                Planting"
+    )
+    end = second.seasend(114, [1.0, 0.0], 6930.0, 0.0)[-1]
+    assert format_event(end)[0].rstrip() == (
+        "   2 JAN  0,    0  000    114      0  SG                End simulation"
+    )
+    third = report(3, "R", "Y")
+    third.keep_stage(second)
+    assert planting(third)["DATE"] == "JUN 17, 1980"
+
+
 def test_sequence_event_residue_lines_roundtrip(tmp_path):
     report = OpMgmt("N", "D", "N", "N", "N", "Y", "WH")
     report.events(2000259, 259, 2000136, -99, 0, -99, 0, -99, 0, 0, 0)

@@ -1447,6 +1447,7 @@ class Land:
             iswpho=iswpho,
             iswpot=iswpot,
             run=control.run,
+            idetr=self.switches.idetr,
         )
 
     def _seasinit_multi(self) -> int:

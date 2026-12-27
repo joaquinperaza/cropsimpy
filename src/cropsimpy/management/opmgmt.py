@@ -19,7 +19,7 @@ Fortran source: ``OpMgmt`` in ``Management/MgmtOps.for``, the stage that ``OPVIE
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from cropsimpy.core.dates import timdif, yr_doy
 from cropsimpy.core.fortran import nint, single
@@ -77,7 +77,8 @@ class OpMgmt:
 
     ``iirri``, ``iferi``, ``iresi``, ``iswtil`` and ``iswche`` are the options of irrigation,
     fertilizer, residues, tillage and chemicals; ``iswnit``, ``iswpho`` and ``iswpot`` the
-    switches of nitrogen, phosphorus and potassium; ``crop`` the code of the crop.
+    switches of nitrogen, phosphorus and potassium; ``crop`` the code of the crop; ``idetr``
+    the switch of the two reports (``OPOUT``).
     """
 
     def __init__(
@@ -92,6 +93,7 @@ class OpMgmt:
         iswpho: str = "N",
         iswpot: str = "N",
         run: int = 1,
+        idetr: str = "Y",
     ) -> None:
         self.iirri = iirri
         self.iferi = iferi
@@ -103,19 +105,22 @@ class OpMgmt:
         self.iswpot = iswpot
         self.crop = crop
         self.run = run
-        # Whether the daily file is written (DPRINT): an option of irrigation, fertilizer,
-        # residues, tillage or chemicals is on.
+        self.idetr = idetr
+        # The daily file reports an option of irrigation, fertilizer, residues, tillage or
+        # chemicals that is on
         self.irrigation = iirri != " " and iirri in "AFPWRDET"
         self.fertilizer = iferi != " " and iferi in "ARFD"
         self.residues = iresi != " " and iresi in "ANRFD"
         self.tillage = iswtil in ("Y", "R")
-        self.dprint = (
+        self.operations = (
             self.irrigation
             or (iferi != " " and iferi in "AFRFD")
             or (iresi != " " and iresi in "ARFD")
             or self.tillage
             or iswche == "Y"
         )
+        # Whether DSSAT-CSM writes the daily file (DPRINT)
+        self.dprint = self.operations and idetr == "Y"
         # OpMgmt computes the date and the days after planting only when it writes the daily
         # file. These SAVE variables start at zero in the first run.
         self.year = 0
@@ -126,13 +131,15 @@ class OpMgmt:
         self.istgdoy = 0
         self.istname = ""
         self.date_txt = " " * 12  # The date of the events, "MMM DD, YYYY"
+        self.unwritten: EventDay | None = None  # The last day of a run without the reports
 
     def keep_stage(self, previous: "OpMgmt") -> None:
         """Carry OPVIEW's last stage and the saved OpMgmt report date.
 
         A fallow can report the preceding harvest if it reaches that date again.
         OpMgmt refreshes YEAR, DOY and DAP only with DPRINT. Without daily
-        operations, events use the previous report date and the current DAS.
+        operations, events use the previous report date and the current DAS. A run without
+        the reports (``idetr`` N) refreshes none of them either.
         This affects neither the simulation clock nor the crop's state.
         """
         self.year = previous.year
@@ -156,6 +163,15 @@ class OpMgmt:
                 self.istname = stname[i]
 
     def _day(self, yrdoy: int, das: int, yrplt: int) -> EventDay:
+        if self.idetr != "Y":
+            # DSSAT-CSM writes no report and what OpMgmt keeps does not change: the events that
+            # cropsimpy gives all the same have their own date
+            year, doy = yr_doy(yrdoy)
+            rmon, nday = nailuj(doy, year)
+            dap = max(0, timdif(yrplt, yrdoy)) if yrplt > 0 else 0
+            date = f"{rmon}{nday:3d}, {year:4d}"
+            self.unwritten = EventDay(self.run, date, doy, das, dap, self.crop)
+            return self.unwritten
         if self.dprint:
             self.dap = max(0, timdif(yrplt, yrdoy)) if yrplt > 0 else 0
             self.year, self.doy = yr_doy(yrdoy)
@@ -195,7 +211,7 @@ class OpMgmt:
         N is simulated; P and K the same when they are) and the residues (number, and their N
         and P to date).
         """
-        if not self.dprint:
+        if not self.operations:
             return None
         dap = max(0, timdif(yrplt, yrdoy)) if yrplt > 0 else 0
         year, doy = yr_doy(yrdoy)
@@ -312,6 +328,8 @@ class OpMgmt:
         """
         # The date of the last daily output, as OpMgmt keeps it: blank if there was none.
         day = EventDay(self.run, self.date_txt, self.doy, das, self.dap, self.crop)
+        if self.unwritten is not None:
+            day = replace(self.unwritten, das=das)
         found = []
         if yrdoy == ish_date:
             # An in-season harvest on the last day, which the daily output did not report
