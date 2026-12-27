@@ -15,7 +15,7 @@ from cropsimpy.core.session import Session
 from cropsimpy.core.simulation import Land, SimulationResult, simulate
 from cropsimpy.io.csvout import write_csv
 from cropsimpy.io.observed import read_observed
-from cropsimpy.io.out import read_balance_report, read_out_text
+from cropsimpy.io.out import read_balance_report, read_out_text, read_run_table
 
 RUNS = {
     "KSAS8101.WHX": 6,
@@ -680,3 +680,30 @@ def test_the_error_of_the_grain_nitrogen(case):
             compare(name, getattr(result, attribute), records[run - 1], run, None)
     errors = [row["HNAME"] for row in printed["plant_errors_a"]]
     assert errors == (["-38", "-230"] if case == "roro7401_gnam" else ["-99", "-99"])
+
+
+@pytest.mark.parametrize("name", ["Phenolm.OUT", "Plantrem.OUT", "Plantera.OUT", "Evaluate.OUT"])
+def test_odd_measurements(name):
+    """A FileA with values of zero, -9 and -99.9 for the missing ones, and days of the year.
+
+    An HWAM of zero stays when there is no GWAM, but a GNPCM of zero becomes -99, and so does a
+    number of grains below zero. A day of the year goes with the last two digits of the YEAR.
+    """
+    folder = DATA / "cscrp_odd_measurements"
+    observed = read_observed(folder / "RORO7401.WHA")
+    session = Session("A", outputs=[name])
+    attribute = {
+        "Phenolm.OUT": "phenology_measured",
+        "Plantrem.OUT": "plant_rem",
+        "Plantera.OUT": "plant_errors_a",
+        "Evaluate.OUT": "evaluate",
+    }[name]
+    printed = read_run_table(folder / name)
+    weather = ["RORO7401.WTH", "RORO7501.WTH"]
+    for run, treatment in enumerate((2, 3, 5), 1):
+        kw = arguments(folder / "RORO7401.WHX", treatment, weather, "SOIL.SOL", "WHCRP048")
+        (result,) = session.run(**kw, model="CSCRP048", observed=observed)
+        actual = getattr(result, attribute)
+        compare(
+            name, actual[0] if isinstance(actual, list) else actual, printed[run - 1], run, None
+        )

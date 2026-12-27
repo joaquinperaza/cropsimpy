@@ -215,7 +215,8 @@ def _measured_date(s, row, code):
     if value is None or value <= 0:
         value = s.edatmx if code == "EDAT" else -99
     if 0 < value < 1000 and (row.get("YEAR") or 0) > 0:
-        value += int(row["YEAR"]) * 1000
+        year = int(row["YEAR"])  # CSYDOY: of 1900 or 2000 on, without the century
+        value += (year - 2000 if year >= 2000 else year - 1900 if year >= 1900 else year) * 1000
     return int(value)
 
 
@@ -346,7 +347,9 @@ def measurements(
     }
     m = measured
     m["CWAA"], m["CNAA"] = read("CWAA"), read("CNAA")
-    m["HWAM"] = read("HWAM", "GWAM")
+    m["HWAM"] = read("HWAM")
+    if m["HWAM"] <= 0 and read("GWAM") > 0:  # Without a GWAM, an HWAM of zero stays (702-708)
+        m["HWAM"] = read("GWAM")
     if 0 < m["HWAM"] < 50:
         m["HWAM"] = f(m["HWAM"] * 1000.0)
     m["HWUM"] = read("HWUM", "GWUM")
@@ -359,6 +362,8 @@ def measurements(
     m["HNAM"] = read("HNAM", "GNAM")
     m["GNAM"] = read("GNAM") if read("HNAM") <= 0 else -99.0  # Read only without HNAM (750)
     m["HN%M"] = read("HN%M", "HNPCM", "GN%M", "GNPCM")
+    if m["HN%M"] <= 0:
+        m["HN%M"] = -99.0
     m["VN%M"] = read("VN%M", "VNPCM")
     m["HIAM"], m["HINM"], m["CWAC"] = read("HIAM"), -99.0, -99.0
     if m["HIAM"] >= 1:
@@ -437,6 +442,9 @@ def measurements(
     for organ in ("V", "H"):
         if m[organ + "N%M"] <= 0 and m[organ + "WAM"] > 0 and m[organ + "NAM"] > 0:
             m[organ + "N%M"] = f(f(m[organ + "NAM"] / m[organ + "WAM"]) * 100.0)
+    for code in ("H#UM", "H#AM"):
+        if m[code] < 0:
+            m[code] = -99.0
     if m["EDAP"] > 200:
         warn("Measured emergence over 200DAP Maybe reported before planting.Check files")
     return measured

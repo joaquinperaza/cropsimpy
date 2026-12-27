@@ -4342,6 +4342,15 @@ measured and a simulated value: with an `HNAM` in the FileA `GNAM` is not read (
 error is -99, and the simulated `GNAM` of the crop before gives the second treatment, which has no
 grain, an error of -230 %.
 
+### Odd measurements (`cscrp_odd_measurements/`, `tests/test_cscrp.py`)
+
+Three treatments of `RORO7401.WHX` with `VBOSE` = A and a FileA written for the test (DSSAT-CSM
+v4.8.6.4, mode A, `CSCRP048`): zeros, -9 and -99.9 among the missing values and dates that are the
+day of the year of a column `YEAR`, one of them before the planting. `CRP_Output.for:700-805`
+keeps an `HWAM` of zero when there is no `GWAM`, gives -99 for a grain N below or equal to zero and
+for a number of grains below zero, and dates a day of the year with `CSYDOY`, which drops the
+century (`Phenolm.OUT`, `Plantrem.OUT`, `Plantera.OUT` and `Evaluate.OUT`).
+
 ### The daylength factor (`cscrp_daylength_factor.zip`, `tests/test_cscrp.py`)
 
 `CRP_Growth.for:488-491` computes the daylength factor of the long-day response of the wheat
