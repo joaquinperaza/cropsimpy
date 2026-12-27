@@ -206,6 +206,11 @@ def _filea_row(s, observed):
     return row
 
 
+def _day_of_the_year(row, value):
+    """Whether AREADI gave a day of the year and the file has a YEAR for it (CRP_Output:784-786)."""
+    return 0 < value < 1000 and (row.get("YEAR") or 0) > 0
+
+
 def _measured_date(s, row, code, any_value=False, year=True):
     """AREADI of the date of a growth stage, CRP_Output:773-805.
 
@@ -219,7 +224,7 @@ def _measured_date(s, row, code, any_value=False, year=True):
         value = int(getattr(value, "text", to_yrdoy(value)))
     if value is None or (value <= 0 and not any_value):
         value = s.edatmx if code == "EDAT" else -99
-    if 0 < value < 1000 and (row.get("YEAR") or 0) > 0 and year:
+    if year and _day_of_the_year(row, value):
         year = int(row["YEAR"])  # CSYDOY: of 1900 or 2000 on, without the century
         value += (year - 2000 if year >= 2000 else year - 1900 if year >= 1900 else year) * 1000
     return int(value)
@@ -239,7 +244,7 @@ def _stage_dates(s, row):
     for i in range(1, s.psnum + 1):
         code = s.psabv[i].strip()
         when = _measured_date(s, row, code)
-        if when > 0 and when != _measured_date(s, row, code, year=False):
+        if _day_of_the_year(row, _measured_date(s, row, code, year=False)):
             dates = dict.fromkeys(dates, when)
         dates[i] = dapcalc(when, s.plyear, s.plday)[1] if when > 0 else when
     return dates

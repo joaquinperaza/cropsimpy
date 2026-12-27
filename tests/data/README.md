@@ -4357,6 +4357,11 @@ for a number of grains below zero, dates a day of the year with `CSYDOY`, which 
 heading `GW..` is renamed `HW..` (line 895) and the first of both columns completes the yield of the
 third treatment (`Phenolm.OUT`, `Plantrem.OUT`, `Plantera.OUT` and `Evaluate.OUT`).
 
+`year_2000/` and `year_missing/` have another FileA and FileT of the same experiment and its
+`WARNING.OUT` (`tests/test_cscrp_messages.py`): no `ADAT`, an `MDAT` that is a day of the year and a
+`YEAR` of 2000 or -99. `PSDATM = CSYDOY(YEARM,PSDATM(L))` (line 786) gives the date to all the stages,
+with 2000 the same day of the year: the FileT is then not asked for the anthesis, as it is with -99.
+
 ### The daylength factor (`cscrp_daylength_factor.zip`, `tests/test_cscrp.py`)
 
 `CRP_Growth.for:488-491` computes the daylength factor of the long-day response of the wheat

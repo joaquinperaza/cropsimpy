@@ -31,7 +31,7 @@ from functools import cache
 from zipfile import ZipFile
 
 import pytest
-from conftest import DATA, INPUTS
+from conftest import DATA, INPUTS, arguments
 from test_cscrp import RUNS, inputs
 
 from cropsimpy.core.session import Session
@@ -110,6 +110,28 @@ def test_the_warnings_are_those_of_dssat_in_their_order(case, reference):
         for a, b in zip(mine, theirs, strict=True):
             if a.errkey != "IPWTH":  # IPWTH writes the path of the weather file
                 assert text(a) == text(b), (number, a.errkey, a.yrdoy)
+
+
+@pytest.mark.parametrize("year", ["year_2000", "year_missing"])
+def test_the_year_of_the_measurements(year):
+    """A FileA without an ADAT, whose MDAT is a day of the year, and a FileT with the anthesis.
+
+    With a YEAR above zero the date of the maturity goes to all the stages (CRP_Output:786), and
+    then the FileT does not give the anthesis: also with 2000, which adds nothing to the day.
+    """
+    folder = DATA / "cscrp_odd_measurements"
+    weather = ["RORO7401.WTH", "RORO7501.WTH"]
+    kw = arguments(folder / "RORO7401.WHX", 2, weather, "SOIL.SOL", "WHCRP048")
+    observed = read_observed(folder / year / "RORO7401.WHA")
+    daily = read_observed(folder / year / "RORO7401.WHT")
+    session = Session("A", outputs=["WARNING.OUT"])
+    (run,) = session.run(**kw, model="CSCRP048", observed=observed, observed_daily=daily)
+    # The file has the three runs of the experiment: the treatment 2 is the first
+    expected = [m for m in read_messages(folder / year / "WARNING.OUT") if m.run == 1]
+    lines = [text(m) for m in warnings(run) if m.errkey == "CSCRP"]
+    assert lines == [text(m) for m in expected if m.errkey == "CSCRP"]
+    given = any("Time-course data used for ADATM" in line for m in lines for line in m)
+    assert given == (year == "year_missing")
 
 
 def test_the_warning_of_seasinit_follows_those_of_the_weather(reference):
