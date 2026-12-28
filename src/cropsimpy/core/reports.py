@@ -108,8 +108,9 @@ class Reports:
             self._token = overview.open_file(self.file)
             if self.opview is not None:
                 self.file.open = True
-                if control.run == 1:
-                    # The title of the file, which the first run of a session opens
+                if control.run == 1 and control.repno <= 1:
+                    # The title of the file, which the first run of a session opens (the
+                    # runs of a sequence are numbered again in each replication)
                     self.file.lines.append("*SIMULATION OVERVIEW FILE")
         self.inputs = self._header_inputs(land.soil_input, cultivar)
         # CO2Header: the concentration of the start of the season

@@ -930,7 +930,10 @@ class Land:
                 self.soilorg = SoilOrg(self.soilprop, crop_code, initial, iswnit, iswpho)
             # Methane, which SoilOrg calls. A run after the first of a DSSAT-CSM session
             # starts its steady-state model without the buffer of the first (see ArahModel).
-            self.methane = Methane(self.soilprop, iswnit, first_run=control.run == 1)
+            # (The runs of a sequence are numbered again in each replication.)
+            self.methane = Methane(
+                self.soilprop, iswnit, first_run=control.run == 1 and control.repno <= 1
+            )
             if previous is not None and getattr(previous, "methane", None) is not None:
                 self.methane.inherit(previous.methane)
             self.soilni = (
