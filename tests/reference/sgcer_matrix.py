@@ -238,6 +238,34 @@ def simulate(folder, mode, file, treatment=None, outputs=None, model="SGCER048",
             model=model,
         )
 
+    hedley = folder / (file[:-1] + "H")
+    if mode == "C" and hedley.is_file():
+        # The Hedley fractions of the soil P (PHOSP = H), which a single run takes.
+        from cropsimpy.core.simulation import simulate as simulate_one
+        from cropsimpy.io.hedley import read_hedley
+
+        exp = experiment(file)
+        entry = exp.treatment(treatment)
+        field = exp.field(entry.fl)
+        cultivar, ecotype, species = inputs.genotype(
+            exp.cultivar(entry.cu), run_model(exp, entry, model)
+        )
+        return [
+            simulate_one(
+                exp,
+                treatment,
+                weather=inputs.weather(field.wsta),
+                soil=inputs.soil(field.id_soil),
+                cultivar=cultivar,
+                ecotype=ecotype,
+                species=species,
+                observed=inputs.observed(file, "A"),
+                observed_daily=inputs.observed(file, "T"),
+                outputs=outputs,
+                hedley=read_hedley(hedley),
+                model=model,
+            )
+        ]
     try:
         if sequence:
             # CSM: the lines of the batch are the components; the rotation repeats until the

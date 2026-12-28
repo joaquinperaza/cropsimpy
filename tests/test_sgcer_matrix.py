@@ -25,13 +25,14 @@ DATA = Path(__file__).parent / "data"
 FIXTURES = DATA / "sgcer_matrix"
 MANIFEST = json.loads((FIXTURES / "manifest.json").read_text())
 
-# Cells with values on the other side of a rounding boundary of the decimals that DSSAT
-# printed: sums and means kept in REAL in the soil and evapotranspiration modules, which
-# differ from DSSAT's in their last bit.
+# Cells with REAL values of the soil and evapotranspiration modules that differ from DSSAT's
+# in their last bits: they show where a sum or a mean falls on a rounding boundary of the
+# decimals printed, and in the residuals of the balances (differences of large sums).
 TIES = {
     "evapo_d", "evapo_m", "evapo_p", "evapo_s",
     "environment_evapo_d", "environment_evapo_m", "environment_evapo_p",
     "environment_evapo_s", "environment_evapo_t",
+    "metmp_e", "metmp_e_godwin", "metmp_e_meghg_1",
     "seasonal_simmeteo", "forecast",
 }  # fmt: skip
 # What cropsimpy does not reproduce yet, each recorded with the files that differ.
@@ -41,8 +42,6 @@ OPEN = {
     "environment_abort",
     # EnvSum.OUT without Summary.OUT (SUMRY = N): OPSUM leaves the texts of the summary blank.
     "sumry_n",
-    # IPFERT stops a run with a missing depth or amount of N (-99).
-    "fert_depth_missing", "fert_amount_missing",
     # A blank forecast date is a date of zero for IPSIM, which stops the forecast.
     "forecast_blank_date",
     # The first run of a second replication with the CERES organic matter: the surface N
@@ -87,7 +86,7 @@ def test_the_known_differences_are_the_documented_ones():
 
 
 def test_the_matrix_covers_what_it_says():
-    assert len(MANIFEST) >= 250
-    assert sum(record["fields"] for record in MANIFEST.values()) > 18_000_000
+    assert len(MANIFEST) >= 281
+    assert sum(record["fields"] for record in MANIFEST.values()) > 23_000_000
     stops = [cell for cell, record in MANIFEST.items() if "stop" in record]
-    assert len(stops) >= 25
+    assert len(stops) >= 30

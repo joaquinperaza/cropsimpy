@@ -435,48 +435,30 @@
  },
  "fert_amount_missing": {
   "command": "SGCER048 C ITHY8001.SGX 1",
-  "fields": 2,
-  "files": 3,
-  "known": {
-   "INFO.OUT": [
-    "1 messages in DSSAT, 12 in cropsimpy",
-    "first unmatched"
-   ],
-   "WARNING.OUT": [
-    "1 messages in DSSAT, 3 in cropsimpy",
-    "message 1"
-   ]
-  },
-  "runs": 1,
+  "fields": 0,
+  "files": 0,
+  "known": {},
+  "runs": 0,
   "stop": {
-   "day": null,
+   "day": 1980164,
    "dssat": "Error in amount of N-fertilizer input.  Correct input file. | File: ITHY8001.SGX   Line:    61   Error key: IPFERT",
-   "error": null,
+   "error": "ValueError",
    "last_day": null,
-   "message": null
+   "message": "the N of a fertilizer application is negative or missing"
   }
  },
  "fert_depth_missing": {
   "command": "SGCER048 C ITHY8001.SGX 1",
-  "fields": 2,
-  "files": 3,
-  "known": {
-   "INFO.OUT": [
-    "1 messages in DSSAT, 12 in cropsimpy",
-    "first unmatched"
-   ],
-   "WARNING.OUT": [
-    "1 messages in DSSAT, 3 in cropsimpy",
-    "message 1"
-   ]
-  },
-  "runs": 1,
+  "fields": 0,
+  "files": 0,
+  "known": {},
+  "runs": 0,
   "stop": {
-   "day": null,
+   "day": 1980164,
    "dssat": "Error in depth of fertilizer application input.  Correct input file. | File: ITHY8001.SGX   Line:    61   Error key: IPFERT",
-   "error": null,
+   "error": "ValueError",
    "last_day": null,
-   "message": null
+   "message": "the depth of a fertilizer application is negative or missing"
   }
  },
  "fert_depths": {
@@ -994,6 +976,20 @@
   "known": {},
   "runs": 1
  },
+ "initial_conditions_later": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 47857,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "initial_residue": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 75902,
+  "files": 35,
+  "known": {},
+  "runs": 1
+ },
  "irrig_a": {
   "command": "SGCER048 C CSKU8201.SGX 1",
   "fields": 53050,
@@ -1092,6 +1088,20 @@
   "known": {},
   "runs": 1
  },
+ "meghg_1": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 75903,
+  "files": 35,
+  "known": {},
+  "runs": 1
+ },
+ "meghg_1_csku": {
+  "command": "SGCER048 C CSKU8201.SGX 3",
+  "fields": 83278,
+  "files": 35,
+  "known": {},
+  "runs": 1
+ },
  "mesev_s": {
   "command": "SGCER048 C ITHY8001.SGX 1",
   "fields": 48095,
@@ -1117,6 +1127,118 @@
   "command": "SGCER048 C ITHY8001.SGX 1",
   "fields": 40277,
   "files": 25,
+  "known": {},
+  "runs": 1
+ },
+ "metmp_e": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 75904,
+  "files": 35,
+  "known": {
+   "SoilCBal.OUT": [
+    "run 1 1980-185 CUMBAL",
+    "run 1 1980-187 CUMBAL",
+    "run 1 1980-239 CUMBAL",
+    "run 1 1980-260 CUMBAL",
+    "run 1 1980-261 CUMBAL",
+    "run 1 1980-264 CUMBAL",
+    "run 1 1980-272 CUMBAL"
+   ],
+   "SoilNiBal.OUT": [
+    "run 1 1980-233 CBAL",
+    "run 1 1980-258 CBAL"
+   ]
+  },
+  "runs": 1
+ },
+ "metmp_e_godwin": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 60231,
+  "files": 32,
+  "known": {
+   "ET.OUT": [
+    "run 1 1980-248 EPAC"
+   ],
+   "Methane.OUT": [
+    "run 1 1980-249 CH4BLC",
+    "run 1 1980-250 CH4BLC"
+   ],
+   "SWBalSum.OUT": [
+    "run 1 CUMWBAL"
+   ],
+   "SoilCBal.OUT": [
+    "run 1 1980-168 CUMBAL",
+    "run 1 1980-169 CUMBAL",
+    "run 1 1980-179 CUMBAL",
+    "run 1 1980-180 CUMBAL",
+    "run 1 1980-190 CUMBAL",
+    "run 1 1980-202 CUMBAL",
+    "run 1 1980-206 CUMBAL",
+    "run 1 1980-210 CUMBAL",
+    "run 1 1980-214 DAYBAL",
+    "run 1 1980-214 CUMBAL",
+    "run 1 1980-220 CUMBAL",
+    "run 1 1980-228 CUMBAL",
+    "run 1 1980-232 CUMBAL",
+    "run 1 1980-252 CUMBAL",
+    "run 1 1980-255 CUMBAL",
+    "run 1 1980-260 CUMBAL",
+    "run 1 1980-266 CUMBAL",
+    "run 1 1980-269 CUMBAL",
+    "run 1 1980-270 CUMBAL",
+    "run 1 1980-272 CUMBAL",
+    "run 1 1980-276 CUMBAL",
+    "run 1 1980-277 CUMBAL"
+   ],
+   "SoilNiBal.OUT": [
+    "run 1 1980-238 CBAL",
+    "run 1 1980-244 CBAL",
+    "run 1 1980-256 CBAL",
+    "run 1 1980-257 CBAL",
+    "run 1 1980-264 CBAL",
+    "run 1 1980-266 CBAL",
+    "run 1 1980-267 CBAL",
+    "run 1 1980-271 CBAL"
+   ]
+  },
+  "runs": 1
+ },
+ "metmp_e_meghg_1": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 75904,
+  "files": 35,
+  "known": {
+   "ET.OUT": [
+    "run 1 1980-238 EPAA"
+   ],
+   "Methane.OUT": [
+    "run 1 1980-277 CO2EC"
+   ],
+   "SoilCBal.OUT": [
+    "run 1 1980-185 CUMBAL",
+    "run 1 1980-187 CUMBAL",
+    "run 1 1980-191 CUMBAL",
+    "run 1 1980-215 CUMBAL",
+    "run 1 1980-222 CUMBAL",
+    "run 1 1980-231 CUMBAL",
+    "run 1 1980-241 CUMBAL",
+    "run 1 1980-249 CUMBAL"
+   ],
+   "SoilNiBal.OUT": [
+    "run 1 1980-265 CBAL",
+    "run 1 1980-268 CBAL",
+    "run 1 1980-269 CBAL",
+    "run 1 1980-270 CBAL",
+    "run 1 1980-271 CBAL",
+    "run 1 1980-272 CBAL"
+   ]
+  },
+  "runs": 1
+ },
+ "metmp_e_potential": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 11272,
+  "files": 14,
   "known": {},
   "runs": 1
  },
@@ -1187,6 +1309,13 @@
   "command": "SGCER048 C ITSA1415.SGX 6",
   "fields": 49082,
   "files": 27,
+  "known": {},
+  "runs": 1
+ },
+ "no_initial_conditions": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 47856,
+  "files": 28,
   "known": {},
   "runs": 1
  },
@@ -1547,6 +1676,48 @@
    "message": "float division by zero"
   }
  },
+ "phosp_godwin": {
+  "command": "SGCER048 C ITSA1415.SGX 6",
+  "fields": 96390,
+  "files": 38,
+  "known": {},
+  "runs": 1
+ },
+ "phosp_godwin_session": {
+  "command": "SGCER048 A ITSA1415.SGX",
+  "fields": 1126475,
+  "files": 33,
+  "known": {},
+  "runs": 16
+ },
+ "phosp_h": {
+  "command": "SGCER048 C ITSA1415.SGX 6",
+  "fields": 127056,
+  "files": 42,
+  "known": {},
+  "runs": 1
+ },
+ "phosp_h_godwin": {
+  "command": "SGCER048 C ITSA1415.SGX 6",
+  "fields": 96389,
+  "files": 38,
+  "known": {},
+  "runs": 1
+ },
+ "phosp_h_no_file": {
+  "command": "SGCER048 C ITSA1415.SGX 6",
+  "fields": 127058,
+  "files": 42,
+  "known": {},
+  "runs": 1
+ },
+ "phosp_n": {
+  "command": "SGCER048 C ITSA1415.SGX 6",
+  "fields": 102699,
+  "files": 35,
+  "known": {},
+  "runs": 1
+ },
  "phosp_y_no_soil_p": {
   "command": "SGCER048 C ITHY8001.SGX 1",
   "fields": 0,
@@ -1621,6 +1792,20 @@
   "command": "SGCER048 C ITHY8001.SGX 1",
   "fields": 51123,
   "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "plastic_mulch": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 75903,
+  "files": 35,
+  "known": {},
+  "runs": 1
+ },
+ "plastic_mulch_mesev_s": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 136909,
+  "files": 35,
   "known": {},
   "runs": 1
  },

@@ -1419,5 +1419,85 @@ CELLS["sequence_godwin"] = _sequence_cell("G", vbose="D", caout="Y")
 CELLS["sequence_century_replicated"] = _sequence_cell("P", nyers=2, nreps=2)
 CELLS["sequence_godwin_replicated"] = _sequence_cell("G", nyers=2, nreps=2)
 
+
+# --- Phosphorus methods -------------------------------------------------------------------------
+_HEDLEY = """\
+*HEDLEY
+! Hypothetical Hedley fractions for the reference runs of the low-P field of ITSA1415
+@ SLLB PIRES PIBIC PINAO PINAS PIHCL PIHCH PRESI POBIC PONAO PONAS POHCH PFUMI
+    20   1.5   3.0   9.0   4.0  12.0   6.0  40.0   2.0  14.0   5.0   4.0   1.0
+    70   1.0   2.0   7.0   3.0  10.0   5.0  35.0   1.5  10.0   4.0   3.0   0.5
+   120   0.5   1.5   6.0   3.0   9.0   5.0  30.0   1.0   8.0   3.0   2.0   0.5
+"""
+CELLS["phosp_godwin"] = Cell("ITSA1415.SGX", FULL + controls(mesom="G"), treatment=6)
+CELLS["phosp_godwin_session"] = Cell("ITSA1415.SGX", controls(mesom="G"), mode="A")
+CELLS["phosp_h"] = Cell(
+    "ITSA1415.SGX", FULL + controls(phosp="H"), treatment=6, files={"ITSA1415.SGH": _HEDLEY}
+)
+CELLS["phosp_h_godwin"] = Cell(
+    "ITSA1415.SGX",
+    FULL + controls(phosp="H", mesom="G"),
+    treatment=6,
+    files={"ITSA1415.SGH": _HEDLEY},
+)
+CELLS["phosp_h_no_file"] = Cell("ITSA1415.SGX", FULL + controls(phosp="H"), treatment=6)
+CELLS["phosp_n"] = Cell("ITSA1415.SGX", FULL + controls(phosp="N"), treatment=6)
+
+
+# --- Soil temperature and gas methods, plastic mulch, initial conditions -----------------
+
+
+def methods(metmp="D", meghg="0"):
+    """Add the METMP and MEGHG columns to the lines of methods."""
+
+    def change(text):
+        lines = text.split("\n")
+        for i, line in enumerate(lines):
+            if line.startswith("@N METHODS"):
+                lines[i] = line.rstrip() + " METMP MEGHG"
+                lines[i + 1] = (
+                    lines[i + 1].rstrip().ljust(len(line.rstrip())) + f"     {metmp}     {meghg}"
+                )
+        return "\n".join(lines)
+
+    return (("call", change),)
+
+
+def plastic(albedo, width):
+    def change(text):
+        lines = text.split("\n")
+        i = next(k for k, line in enumerate(lines) if line.startswith("@L ...........XCRD"))
+        lines[i + 2 : i + 2] = ["@L  PMALB  PMWD", f" 1 {albedo:>6} {width:>5}"]
+        return "\n".join(lines)
+
+    return (("call", change),)
+
+
+CELLS["metmp_e"] = Cell(edits=FULL + methods(metmp="E"))
+CELLS["meghg_1"] = Cell(edits=FULL + methods(meghg="1"))
+CELLS["metmp_e_meghg_1"] = Cell(edits=FULL + methods("E", "1"))
+CELLS["metmp_e_godwin"] = Cell(edits=FULL + controls(mesom="G") + methods(metmp="E"))
+CELLS["meghg_1_csku"] = Cell(CSKU, FULL + methods(meghg="1"), treatment=3)
+CELLS["metmp_e_potential"] = Cell(edits=OPS + controls(water="N", nitro="N") + methods(metmp="E"))
+CELLS["plastic_mulch"] = Cell(edits=FULL + plastic(".5", 30))
+# Under the mulch the seed never germinates: the run lasts as long as the weather (one year).
+CELLS["plastic_mulch_mesev_s"] = Cell(
+    edits=FULL + SHORT + controls(mesev="S") + plastic(".6", 45), files=ONE_YEAR
+)
+CELLS["no_initial_conditions"] = Cell(edits=OPS + (factor("IC", 0),))
+CELLS["initial_residue"] = Cell(
+    edits=FULL
+    + (
+        ("*INITIAL", "ICRES", 3000, 1, 1),
+        ("*INITIAL", "ICREN", "1.2", 1, 1),
+        ("*INITIAL", "ICRIP", 50, 1, 1),
+        ("*INITIAL", "ICRID", 20, 1, 1),
+        ("*INITIAL", "PCR", "MZ", 1, 1),
+        ("*INITIAL", "ICRT", 1500, 1, 1),
+        ("*INITIAL", "ICND", 5, 1, 1),
+    )
+)
+CELLS["initial_conditions_later"] = Cell(edits=OPS + (("*INITIAL", "ICDAT", "80168", 1, 1),))
+
 if __name__ == "__main__":
     main()
