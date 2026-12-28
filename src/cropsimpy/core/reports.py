@@ -173,11 +173,7 @@ class Reports:
             "iswdis": _upper(options.dises, "N"),
             "mepho": mepho,
             "meevp": _upper(methods.evapo),
-            # IPSIM: no mulch effects in a sequence with the CERES organic matter.
-            "meinf": "N"
-            if (methods.mesom if methods.mesom in ("P", "G") else "G") == "G"
-            and control.rnmode in ("F", "Q")
-            else _upper(methods.infil),
+            "meinf": _upper(methods.infil),
             "mehyd": _upper(methods.hydro, "R"),
             "mesom": methods.mesom if methods.mesom in ("P", "G") else "G",
             "ico2": ico2,
@@ -192,6 +188,17 @@ class Reports:
             "mewth": _upper(methods.wther),
             "iswtil": _upper(options.till, "N"),
         }
+        if control.rnmode in ("F", "Q"):
+            # FILL_ISWITCH keeps these switches of the first run of a sequence, and OPHEAD
+            # prints them in the header of every run: the infiltration without the effects
+            # of the mulch (N) that IPSIM sets with the Godwin organic matter, too.
+            kept = land.iswitch
+            switches["iswpho"] = kept["iswpho"] if iswwat == "Y" else "N"
+            for code in ("ico2", "mewth", "meevp", "meinf", "mehyd", "mesev", "mesol", "metmp"):
+                switches[code] = _upper(kept[code])
+            nswitch = kept["nswit"] or 0
+            if nswitch <= 0 and iswnit == "Y":
+                nswitch = 1
         # IPMAN: the irrigations, fertilizer and residue applications reported
         totapw, napw = 0.0, 0
         irrigation = experiment.irrigation(trt.mi)
@@ -421,8 +428,13 @@ class Reports:
             else:
                 written.discard(name)
         # OPNAMES lists the files that exist: those of the runs before of the session too.
+        own = "plantc.csv" in written
         written |= self.land.files_written
         self.land.files_written = set(written)
+        if not own:
+            # CsvOutputs writes the comma-separated files of the crop model of the last run:
+            # no plantc.csv (CsvOutPlCCrGro) in a session that ends with another model.
+            written.discard("plantc.csv")
         return written
 
 
@@ -485,10 +497,20 @@ def input_messages(land: Any) -> None:
                     f'from "L" to "C" for compatibility with crop model, {model[:5]}.',
                 ],
             )
-        if getattr(land, "mulch_warning", False):  # MulchWarn: once a session
-            from cropsimpy.core.simulation import MULCH_WARNING
-
-            warning("IPSIM ", list(MULCH_WARNING))
+        mesom = methods.mesom if methods.mesom in ("P", "G") else "G"
+        mulch = mesom == "G" and control.rnmode in ("F", "Q") and _upper(methods.infil) != "N"
+        if mulch and getattr(land, "mulch_warning", False):  # MulchWarn: once a session
+            warning(
+                "IPSIM ",
+                [
+                    "Long-term simulation of surface residues may not be accurate",
+                    "when using Godwin soil organic matter module.  The effects of",
+                    "a surface mulch layer on runoff and evaporation will not be modeled.",
+                    "Simulation Options/Methods/Infiltration = 'No mulch effects'",
+                    "You may want to consider using the Parton (CENTURY) method of",
+                    "modeling soil organic matter.",
+                ],
+            )
         residue = experiment.residue(trt.mr)
         for number, application in enumerate(
             residue.applications if residue is not None else [], start=1

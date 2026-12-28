@@ -781,7 +781,7 @@ class OpSoilPi:
         self.written = written
         self.csv = written and csv
         self.csv_lines: list[dict[str, float]] = []
-        self._written_date = 0
+        self.written_date = 0  # The day of the last line of SoilPi.OUT (YEAR and DOY, saved)
         self.records: list[dict[str, float]] = []
         self.cumuptakep = 0.0  # P taken up since the start of the season, kg/ha
 
@@ -845,11 +845,11 @@ class OpSoilPi:
         if not self.written:
             return
         if prints:
-            self._written_date = yrdoy
+            self.written_date = yrdoy
         if prints or self.csv:
             # The CSV call is outside DOPRINT. It uses today's DAS and P pools,
             # but the YEAR and DOY of the last day the text routine printed.
-            line = self._line(pi, self._written_date, das, amtfer_p, puptake)
+            line = self._line(pi, self.written_date, das, amtfer_p, puptake)
             if prints:
                 self.records.append(line)
             if self.csv:

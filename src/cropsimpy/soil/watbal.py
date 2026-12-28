@@ -92,6 +92,9 @@ class Watbal:
         )
         self.sw: list[float] = list(sw)  # Water content of the layers, cm3/cm3
         self.sw_init: list[float] = list(sw)
+        # The initial water content as IPWBAL reads it: not limited to saturation, as SOILDYN
+        # limits that of the first season (`reread`)
+        self.sw_read: list[float] = list(getattr(soilprop, "sw_read", sw))
         self.snow = 0.0  # Snow on the ground, mm
         self.watavl = 0.0  # Water available for infiltration or runoff, mm
         self.mulchwater = MulchWater(meinf)
@@ -155,6 +158,11 @@ class Watbal:
         s = self.soilprop
         nlayr = s.nlayr
         self.sw = list(self.sw_init)  # Set by SOILDYN
+        if self.reread and self.iswwat == "Y" and not self.carry:
+            # WATBAL calls IPWBAL again in a season after the first and in a forecast: the
+            # water content of the initial conditions, above saturation too. The other soil
+            # modules started the season before, with the water content of SOILDYN.
+            self.sw = list(self.sw_read)
         self.actwtd = 1000.0
         self.adjwtd = 1000.0
         self.netlatflow = 0.0
