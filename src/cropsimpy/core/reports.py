@@ -172,7 +172,11 @@ class Reports:
             "iswdis": _upper(options.dises, "N"),
             "mepho": mepho,
             "meevp": _upper(methods.evapo),
-            "meinf": _upper(methods.infil),
+            # IPSIM: no mulch effects in a sequence with the CERES organic matter.
+            "meinf": "N"
+            if (methods.mesom if methods.mesom in ("P", "G") else "G") == "G"
+            and control.rnmode in ("F", "Q")
+            else _upper(methods.infil),
             "mehyd": _upper(methods.hydro, "R"),
             "mesom": methods.mesom if methods.mesom in ("P", "G") else "G",
             "ico2": ico2,
@@ -216,6 +220,12 @@ class Reports:
         icres = 0.0
         if initial is not None and initial.icres is not None:
             icres = max(initial.icres, 0.0) if iswnit == "Y" else initial.icres
+        if control.rnmode in ("F", "Q") and control.run > 1:
+            # The input module reads the initial conditions (IPSLIN) only in the first run
+            # of a sequence: the header of the runs that follow has its initial residue.
+            icres = land.icres_first
+        else:
+            land.icres_first = icres
         automatic = controls.irrigation
         if automatic is not None:
             dsoil = automatic.imdep if automatic.imdep is not None else -99.0
@@ -228,6 +238,7 @@ class Reports:
         model = (control.model or land.model)[:5] + "048"
         return HeaderInputs(
             run=control.run,
+            rotnum=control.rotnum,
             exper=experiment.name[:8],
             cg=experiment.name[8:10],
             ename=experiment.description,
@@ -473,20 +484,10 @@ def input_messages(land: Any) -> None:
                     f'from "L" to "C" for compatibility with crop model, {model[:5]}.',
                 ],
             )
-        mesom = methods.mesom if methods.mesom in ("P", "G") else "G"
-        mulch = mesom == "G" and control.rnmode in ("F", "Q") and _upper(methods.infil) != "N"
-        if mulch and control.run == 1:  # MulchWarn: once a session
-            warning(
-                "IPSIM ",
-                [
-                    "Long-term simulation of surface residues may not be accurate",
-                    "when using Godwin soil organic matter module.  The effects of",
-                    "a surface mulch layer on runoff and evaporation will not be modeled.",
-                    "Simulation Options/Methods/Infiltration = 'No mulch effects'",
-                    "You may want to consider using the Parton (CENTURY) method of",
-                    "modeling soil organic matter.",
-                ],
-            )
+        if getattr(land, "mulch_warning", False):  # MulchWarn: once a session
+            from cropsimpy.core.simulation import MULCH_WARNING
+
+            warning("IPSIM ", list(MULCH_WARNING))
         residue = experiment.residue(trt.mr)
         for number, application in enumerate(
             residue.applications if residue is not None else [], start=1

@@ -613,6 +613,8 @@ class Land:
         self.observed_daily = list(observed_daily) if observed_daily is not None else []
         # The control variable (CONTROL) that the modules read, and the output switches
         self.control = control if control is not None else Control(run=run, trtnum=treatment)
+        # The initial residue that the header of the runs of a sequence names (see Reports)
+        self.icres_first = previous.icres_first if previous is not None else 0.0
         self.switches = OutputSwitches.from_controls(
             controls.outputs if controls else None, self.control.rnmode
         )
@@ -694,9 +696,9 @@ class Land:
         if mesom == "G" and self.control.rnmode in ("F", "Q") and meinf != "N":
             # IPSIM: a sequence with the CERES organic matter (Godwin) leaves out the effects
             # of the mulch, and warns once a session.
+            # The warning is written with the others of the input module (`input_messages`).
             meinf = "N"
-            if previous is None or not getattr(previous, "mulch_warned", False):
-                warning("IPSIM", MULCH_WARNING)
+            self.mulch_warning = previous is None or not getattr(previous, "mulch_warned", False)
             self.mulch_warned = True
         elif previous is not None:
             self.mulch_warned = getattr(previous, "mulch_warned", False)

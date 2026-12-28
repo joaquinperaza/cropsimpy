@@ -446,6 +446,7 @@ class HeaderInputs:
     wthstr: str = ""  # Environmental modifications
     co2: float = 0.0  # CO2 concentration at the start of the season (CO2Header), vpm
     rnmode: str = "C"
+    rotnum: int = 0  # Component of a sequence, which names the treatment in its header
     coefficients: dict[str, float] = field(default_factory=dict)  # Of the cultivar
 
 
@@ -467,7 +468,9 @@ def short_header(inputs: HeaderInputs, now: datetime) -> list[str]:
         model_line,
         f" EXPERIMENT     : {fit(inputs.exper, 8)} {fit(inputs.cg, 2)} {fit(inputs.ename, 50)}",
         " DATA PATH      : ",
-        f" TREATMENT{i_fmt(inputs.trtno % 1000, 3)}   : {trt}",
+        # OPHEAD: the rotation number in a sequence.
+        f" TREATMENT{i_fmt((inputs.rotnum if inputs.rnmode in 'FQ' else inputs.trtno) % 1000, 3)}"
+        f"   : {trt}",
         " ",
     ]
 
