@@ -458,6 +458,8 @@ def short_header(inputs: HeaderInputs, now: datetime) -> list[str]:
         model_line = f" MODEL          : {fit(model, 8)} - {fit(CROPD.get(inputs.crop, ''), 16)}"
     else:
         model_line = "  "  # WRITE(HEADER(4),*) " "
+    # OPHEAD: the header names the component of a sequence as its treatment.
+    number = inputs.rotnum if inputs.rnmode in ("F", "Q") else inputs.trtno
     return [
         stamp_line(now),
         " ",
@@ -468,9 +470,7 @@ def short_header(inputs: HeaderInputs, now: datetime) -> list[str]:
         model_line,
         f" EXPERIMENT     : {fit(inputs.exper, 8)} {fit(inputs.cg, 2)} {fit(inputs.ename, 50)}",
         " DATA PATH      : ",
-        # OPHEAD: the rotation number in a sequence.
-        f" TREATMENT{i_fmt((inputs.rotnum if inputs.rnmode in 'FQ' else inputs.trtno) % 1000, 3)}"
-        f"   : {trt}",
+        f" TREATMENT{i_fmt(number % 1000, 3)}   : {trt}",
         " ",
     ]
 
