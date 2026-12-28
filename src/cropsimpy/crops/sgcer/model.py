@@ -110,6 +110,25 @@ class Sgcer(CeresModel):
         # days since the last output, even if a season ended before that output.
         s.tss[:] = prev.tss
         s.count_opgrow = prev.count_opgrow
+        # No initialization of SG_CERES, SG_PHENOL or SG_GROSUB sets the stage, the thermal
+        # time since germination or the grain N of the last maturity; SG_PHASEI sets the
+        # first two when a crop matures (stage 7, zero), so they differ only after a crop
+        # that was harvested before maturity. Until the next sowing, SG_OPHARV counts the
+        # days in the stress phase of that stage; SG_ROOTGR deepens the roots of the sowing
+        # day at the rate of a crop past 275 degree days; and a crop that does not mature
+        # reports the grain N of the last one that did (GNAM).
+        s.istage = prev.istage
+        s.cumdtt = prev.cumdtt
+        s.gnup = prev.gnup
+        # The root depth and the thermal time of the last day stay until the next sowing
+        # sets them: a crop that is never planted prints them on its last day.
+        s.rtdep = prev.rtdep
+        s.dtt = prev.dtt
+        if season:
+            # SG_CERES reads the population in RUNINIT only, and no RUNINIT precedes a season
+            # after the first: the plants that pests destroyed (SG_GROSUB) or that a seed
+            # sown too deep never gave (SG_PHENOL) are missing in the seasons that follow.
+            s.pltpop = prev.pltpop
         # SG_CERES keeps RTWTO, PODWT and SDWT between runs. P_Ceres reads
         # these on SEASINIT before the new crop replaces them at emergence.
         self._p_masses = (
@@ -147,6 +166,22 @@ class Sgcer(CeresModel):
         self.opview.output(
             yrdoy, s.yrplt, s.yrsim, plantstres, s.stgdoy, f(s.topwt * 10.0), s.xlai, s.xn,
             s.wtncan, s.istage, header,
+        )  # fmt: skip
+
+    def before_planting(self, env: Environment) -> None:
+        """Count a day before planting in the stress phase of the stage left by the last crop.
+
+        SG_CERES calls SG_OPHARV every day of the simulation (the ``OUTPUT`` phase). The
+        stage is the one the crop before left (see `carry_over`): after a crop harvested in
+        stages 1 to 5, ``OPSTRESS`` counts the days until sowing in the phase of that stage.
+        """
+        s = self.state
+        if not 0 < s.istage < 6:
+            return
+        s.yrdoy = env.yrdoy
+        self.opstress.output(
+            plant_stres(s, self.plantstres), env.tmax, env.tmin, env.rain, env.dayl, env.srad,
+            env.co2, env.et, env.ep, env.eo, env.evap,
         )  # fmt: skip
 
     def integrate(self, env: Environment) -> None:

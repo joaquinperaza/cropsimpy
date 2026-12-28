@@ -1947,6 +1947,10 @@ class Land:
             growth, nitrogen = self.plant.output(self._plant_day(), frop)
             if growth is not None:
                 result.daily.append(growth)
+        elif self.model == "SGCER":
+            # SG_CERES calls SG_OPHARV every day, also before planting: the stage that a crop
+            # harvested before maturity left counts these days in its stress phase.
+            self.plant.ceres.before_planting(self.plant._ceres_environment(self._plant_day()))
         # CROPGRO sets the harvest stage in OUTPUT. OPVIEW must see it before OpMgmt.
         result.management_events.extend(self._management_events())
         self.reports.daily()  # OPVIEW: the lines of the crop in OVERVIEW.OUT
