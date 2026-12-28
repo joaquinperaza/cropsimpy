@@ -480,6 +480,10 @@ class Weathr:
         self.rseed = [0, 0, 0, 0, 0]  # RSEED(4): the seeds of the generator (index 0 unused)
         self.wgen = Wgen()
         self.yrend = -99  # A day whose weather has errors or no record: it ends the season
+        # An error that IPWTH found while it read the weather of the season: WEATHR calls it
+        # with a copy of the control variable (CONTROL2), so the error code never reaches
+        # CSM's own, which it puts back before the next phase (see `Land`).
+        self.copied_error = False
         self.lastfilew: object = None  # The file read last (LastFileW)
         self.current: WeatherSource | None = None  # The file of the records being read
         self.fileww = ""  # Its path, as the messages give it (FILEWW)
@@ -618,6 +622,7 @@ class Weathr:
                     return v
             else:
                 self._ipwth_seasinit(start)
+                self.copied_error = control.errcode > 0
                 if self.yrend == yrdoy:
                     return v  # WEATHR returns before it computes the weather of the day.
         if mewth in ("S", "W"):
@@ -905,6 +910,7 @@ class Weathr:
                     self._generate(yrdoy, yrsim, self._filew)
         elif self.mewth in ("M", "G"):
             self._ipwth_rate(day)
+            self.copied_error = control.errcode > 0
             if self.yrend == yrdoy:
                 return v
         else:

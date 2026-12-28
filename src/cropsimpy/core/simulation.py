@@ -1541,7 +1541,19 @@ class Land:
         if self.wants("soilpi.csv"):
             result.csv_values["soilpi.csv"] = self.opsoilpi.csv_lines
 
+    def _put_control(self) -> None:
+        """Start a phase with CSM's own control variable (``PUT(CONTROL)``).
+
+        IPWTH reads the weather of a day with a copy of it (``CONTROL2`` of ``WEATHR``): the
+        error code of a day without weather lasts until the end of the phase, for the
+        messages, and the season ends as a normal one.
+        """
+        if self.weathr.copied_error:
+            self.control.errcode = 0
+            self.weathr.copied_error = False
+
     def _rate(self) -> None:
+        self._put_control()
         yrdoy = self.yrdoy
         nlayr = self.soilprop.nlayr
         watbal = self.watbal
@@ -1783,6 +1795,7 @@ class Land:
         )
 
     def _integr(self) -> None:
+        self._put_control()
         watbal = self.watbal
         spam = self.spam
         plant = self.plant
