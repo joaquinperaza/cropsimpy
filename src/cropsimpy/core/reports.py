@@ -421,8 +421,13 @@ class Reports:
             else:
                 written.discard(name)
         # OPNAMES lists the files that exist: those of the runs before of the session too.
+        own = "plantc.csv" in written
         written |= self.land.files_written
         self.land.files_written = set(written)
+        if not own:
+            # CsvOutputs writes the comma-separated files of the crop model of the last run:
+            # no plantc.csv (CsvOutPlCCrGro) in a session that ends with another model.
+            written.discard("plantc.csv")
         return written
 
 

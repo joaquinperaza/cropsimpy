@@ -987,6 +987,11 @@ class Land:
         self._init_management()
         control.yrdoy = yrdoy
         self.yrend = -99  # Last day of the season, once it is known
+        # The date of the last line of OpSoilPi in the run before (see `_soilpi_seasinit`)
+        self.soilpi_date = 0
+        if previous is not None:
+            before = previous.opsoilpi
+            self.soilpi_date = before.written_date if before is not None else previous.soilpi_date
         # What CER_Output (CSCER) keeps from one run of the session to the next
         self.cer_memory = getattr(previous, "cer_memory", None) or CerOutputMemory()
         # The CSCER module survives intervening runs of other crop models.
@@ -1519,6 +1524,8 @@ class Land:
         # An error in the weather of the first day ends the season before the P starts.
         yrend = self.weathr.yrend if self.weathr.yrend == self.yrsim else -99
         soilpi.seasinit(self.watbal.sw_init, floodwat.nbund, floodwat.flood, carry, yrend)
+        if self.opsoilpi is not None:
+            self.soilpi_date = self.opsoilpi.written_date
         self.opsoilpi = None
         if self.iswpho == "N" or yrend > 0:
             return
@@ -1533,6 +1540,10 @@ class Land:
             and (self.wants("SoilPi.OUT") or self.wants("soilpi.csv"))
         )
         self.opsoilpi = OpSoilPi(written, csv=self.wants("soilpi.csv"))
+        # OpSoilPi keeps the year and the day of its last line: its comma-separated line of the
+        # start of a run of a sequence after the first, which the text file does not have,
+        # shows the last day of the run before.
+        self.opsoilpi.written_date = self.soilpi_date
         # The line of the initial conditions, dated the start of the run, except in a run of a
         # sequence after the first
         prints = not (self.control.rnmode in ("Q", "F") and self.control.run > 1)
