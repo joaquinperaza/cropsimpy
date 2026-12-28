@@ -25,12 +25,18 @@ from cropsimpy.io.out import read_out_text, read_summary_text
 
 # Case: the runs of cropsimpy, and the files and the fields compared
 CASES = {
-    "csv_a": (2, 23, 39_066),
-    "csv_c": (1, 23, 19_042),
-    "csv_n": (6, 23, 120_740),
-    "csv_qg": (4, 23, 88_800),
-    "csv_qp": (4, 23, 89_025),
-    "csv_y": (6, 23, 121_502),
+    # The mowing of brachiaria (its pest file), three seasons
+    "brach_n": (6, 34, 738_329),
+    # The ozone with the canopy photosynthesis
+    "canopy_n": (6, 31, 305_787),
+    "canopy_qg": (4, 30, 435_516),
+    "canopy_y": (6, 31, 306_956),
+    "csv_a": (2, 24, 39_073),
+    "csv_c": (1, 24, 19_049),
+    "csv_n": (6, 24, 120_747),
+    "csv_qg": (4, 24, 88_807),
+    "csv_qp": (4, 24, 89_032),
+    "csv_y": (6, 24, 121_509),
     "detach_a": (2, 32, 101_874),
     "detach_c": (1, 32, 46_976),
     "detach_n": (6, 32, 303_510),
@@ -43,6 +49,9 @@ CASES = {
     "ozone_qg": (4, 31, 449_662),
     "ozone_qp": (4, 34, 617_362),
     "ozone_y": (6, 32, 318_208),
+    # The comma-separated files of the peanut with pests, phosphorus and CENTURY
+    "pcsv_n": (4, 30, 105_769),
+    "pcsv_qp": (3, 29, 60_307),
     "peanut_a": (8, 42, 605_556),
     "peanut_c": (1, 42, 75_744),
     "peanut_n": (4, 42, 301_489),
@@ -75,8 +84,8 @@ STOPS = {
 # The summaries of the balances of a first run that stopped: DSSAT wrote their headers only
 HEADERS_ONLY = ["SWBalSum.OUT", "SoilCBalSum.OUT", "SoilNBalSum.OUT"]
 # The sequences with phosphorus: the note of RootSoilVol of the maize runs (see `_messages`)
-MAIZE_NOTES = {"pestp_qg": 2, "pestp_qp": 2, "peanut_qg": 2, "peanut_qp": 2, "yearend_qg": 1,
-               "yearend_qp": 1}  # fmt: skip
+MAIZE_NOTES = {"pestp_qg": 2, "pestp_qp": 2, "peanut_qg": 2, "peanut_qp": 2, "pcsv_qp": 2,
+               "yearend_qg": 1, "yearend_qp": 1}  # fmt: skip
 
 
 @lru_cache(maxsize=2)
@@ -101,7 +110,7 @@ def _tables(name, file, tmp_path):
 
 def test_every_case_is_listed():
     assert {path.name for path in FIXTURES.iterdir() if path.is_dir()} == set(CASES)
-    assert sum(fields for _, _, fields in CASES.values()) == 9_691_997
+    assert sum(fields for _, _, fields in CASES.values()) == 11_644_703
 
 
 @pytest.mark.parametrize("name", CASES)
@@ -220,3 +229,42 @@ def test_the_water_balance_reads_the_initial_water_again_without_the_limit_of_sa
     assert [season.soil_water[0]["SW7D"] for season in seasons] == [0.171, 0.230, 0.171, 0.230]
     members = _case("peanut_y")[1]
     assert {member.soil_water[0]["SW7D"] for member in members} == {0.230}
+
+
+def test_a_session_that_ends_with_maize_has_no_plantc_csv():
+    # CsvOutputs writes the files of the crop model of the last run: after maize, peanut and
+    # maize, plantgro.csv and plantn.csv are the maize's and there is no plantc.csv, though
+    # the peanut sent its lines; etphot.csv, which no model owns, has those of the peanut.
+    from cropsimpy.io.csvout import write_csv
+
+    folder, results = _case("pcsv_qp")
+    assert [result.summary["CR"] for result in results] == ["MZ", "PN", "MZ"]
+    assert results[1].plant_c and not (folder / "plantc.csv").exists()
+    assert write_csv(results, "plantc.csv") is None
+    assert "plantc.csv" in results[1].output_list
+    assert "plantc.csv" not in results[2].output_list
+    assert "plantc.csv" not in (folder / "OUTPUT.LST").read_text()
+    assert {line.split(",")[0] for line in write_csv(results, "etphot.csv").splitlines()[1:]} == {
+        "2"
+    }
+    # soilpi.csv has a line of the start of every run, which SoilPi.OUT has in the first run
+    # only: OpSoilPi dates it with the last day that it printed, the end of the run before.
+    lines = [line.split(",") for line in write_csv(results, "soilpi.csv").splitlines()[1:]]
+    starts = [line[:8] for line in lines if line[7] == "0"]
+    assert starts == [
+        ["1", "GHWA0305", "1", "1", "1", "2003", "1", "0"],
+        ["2", "GHWA0305", "1", "2", "1", "2003", "101", "0"],
+        ["3", "GHWA0305", "1", "1", "1", "2003", "272", "0"],
+    ]
+
+
+def test_the_mowing_of_brachiaria_moves_a_year_a_season():
+    # The pest file of a third crop (BRGRO048.PST, the mowing MOW of CCQU7901.BRT, to 1000 kg/ha): IPPROG
+    # moves the dates of FileT by a year in every season after the first (MULTI).
+    results = _case("brach_n")[1]
+    assert [result.multi for result in results] == [1, 2, 3, 1, 2, 3]
+    mown = [[row["DAS"] for row in result.pest if row["DLFM"] > 0.0] for result in results]
+    # April 21 of 1980 and of 1982; the crop of the second season has less than is left
+    assert mown == [[232], [], [232], [192, 232], [], [192, 232]]
+    days = [(row["YEAR"], row["DOY"]) for n in (0, 2) for row in results[n].pest if row["DLFM"] > 0]
+    assert days == [(1980, 112), (1982, 112)]

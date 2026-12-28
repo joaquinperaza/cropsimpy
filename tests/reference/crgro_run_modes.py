@@ -59,6 +59,7 @@ LAST = {"ozone": 2, "pestp": 4, "csv": 2, "detach": 2, "peanut": 8, "yearend": 1
 GENOTYPES = {"MZ": "MZCER048"}
 OWN_GENOTYPES = {
     "ozone": OPTIONS / "ozone" / "SBGRO048.ECO",
+    "canopy": OPTIONS / "ozone" / "SBGRO048.ECO",
     "detach": OPTIONS / "detach" / "PNGRO048.SPE",
     "yearend": OPTIONS / "detach" / "PNGRO048.SPE",
 }
@@ -146,7 +147,8 @@ class Base:
 
     def __init__(self, name, filex, crop, treatments, *, station=None, extra=(), ozone=False,
                  fmopt="A", maize="UFGA", nyers=3, ahead=3, members=None, fodat=(8, 15),
-                 sequence_years=None, sequence_treatment=None, pests=False):  # fmt: skip
+                 sequence_years=None, sequence_treatment=None, pests=False, modes="acngpy",
+                 harvest=None, mown=None):  # fmt: skip
         self.name, self.filex, self.crop, self.treatments = name, filex, crop, treatments
         self.station, self.extra, self.ozone, self.fmopt = station, extra, ozone, fmopt
         self.maize, self.nyers, self.ahead, self.fodat = maize, nyers, ahead, fodat
@@ -154,10 +156,18 @@ class Base:
         self.sequence_years = sequence_years if sequence_years is not None else nyers
         self.sequence_treatment = sequence_treatment or treatments[0]
         self.pests = pests
+        # The cases to write: a and c (session), n (seasonal), g and p (sequences), y (forecast)
+        self.modes = modes
+        self.harvest = harvest  # The date of the harvest, if not that of the experiment
+        self.mown = mown  # The mass that the mowings of FileT leave, if not 5000 kg/ha
 
     def experiment(self):
         experiment = Experiment.from_filex(self.filex)
         everything_on(experiment, self.fmopt)
+        if self.harvest is not None:
+            for level in experiment.harvests:
+                for event in level.events:
+                    event.hdate = self.harvest
         if self.station:
             for field in experiment.fields:
                 field.wsta = self.station  # The file of each year, not a file name
@@ -202,6 +212,9 @@ class Base:
                         line = f"{new:6d}" + line[6:]
                     lines.append(line)
                 target.write_bytes("".join(lines).encode("latin-1"))
+            if kind == "T" and self.mown is not None:
+                text = target.read_bytes().decode("latin-1")
+                target.write_bytes(text.replace(" 5000.", f"{self.mown:5d}.").encode("latin-1"))
 
     def session(self, out, dssat):
         """Modes A and C: the experiment as it is, with every output."""
@@ -303,10 +316,15 @@ class Base:
             ozone_weather(dssat, folder, range(year, year + self.sequence_years + 2))
 
     def all(self, out, dssat):
-        self.session(out, dssat)
-        self.seasonal(out, dssat)
-        self.sequence(out, dssat, "G")
-        self.sequence(out, dssat, "P")
+        if "a" in self.modes:
+            self.session(out, dssat)
+        if "n" in self.modes:
+            self.seasonal(out, dssat)
+        for mesom in "GP":
+            if mesom.lower() in self.modes:
+                self.sequence(out, dssat, mesom)
+        if "y" not in self.modes:
+            return
         if self.pests:
             # IPPROG moves the dates of FileT by MULTI - 1 years, and MULTI is 0 in a forecast
             # of several years: the pests of a FileT dated in the forecast year come a year
@@ -332,6 +350,17 @@ def bases(dssat):
         Base("yearend", OPTIONS / "detach_year_end/GHWA0305/GHWA0305.PNX", "PN", [1],
              station="GHWA", extra=[species], maize="GHWA", nyers=2, ahead=1, members=1,
              sequence_years=2, fodat=(10, 27)),
+        # The comma-separated files of the peanut with pests, phosphorus and CENTURY
+        Base("pcsv", dssat / "Peanut/GHWA0305.PNX", "PN", [1, 8], station="GHWA", fmopt="C",
+             maize="GHWA", nyers=2, sequence_years=1, modes="np"),
+        # The ozone with the canopy photosynthesis (PHOTO = C)
+        Base("canopy", OPTIONS / "ozone_canopy/UFGA7801/UFGA7801.SBX", "SB", [1, 2],
+             extra=[OPTIONS / "ozone/SBGRO048.ECO"], ozone=True, modes="ngy"),
+        # The pest file of a third crop: the mowing of brachiaria (CCQU7901.BRX harvested in
+        # May 1980 instead of 1982, for three seasons of the weather of 1979 to 1982, and mown
+        # to 1000 kg/ha instead of 5000, which the crop of the first months does not reach)
+        Base("brach", DATA / "crgro/BR/CCQU7901/CCQU7901.BRX", "BR", [1, 4], modes="n",
+             harvest=date(1980, 5, 4), mown=1000),
     ]  # fmt: skip
 
 
@@ -770,8 +799,20 @@ def compare(folder, results):
                 if difference(text, got.get(key), key)[0] != "match":
                     found.append(f"{key}: DSSAT {text}, cropsimpy {got.get(key)}")
         out["SoilPBalSum.OUT"] = (compared, found)
-    for path in sorted(folder.glob("*.csv")):
+    written = sorted(folder.glob("*.csv"))
+    for path in written:
         _csv(path, results, out)
+    if written:
+        # cropsimpy writes no file of CROPGRO or of the run that DSSAT did not write: no
+        # plantc.csv in a session that ends with a run of another model
+        found = []
+        for name in sorted(KEPT_CSV - {path.name for path in written}):
+            try:
+                if write_csv(results, name) is not None:
+                    found.append(f"{name}: written by cropsimpy and not by DSSAT")
+            except ValueError:
+                pass  # A file of a process that the runs do not simulate
+        out["no other csv"] = (len(KEPT_CSV), found)
     other = [
         p.name
         for p in sorted(folder.iterdir())
