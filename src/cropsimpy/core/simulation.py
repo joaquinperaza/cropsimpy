@@ -691,10 +691,10 @@ class Land:
             _check_water_options(meevp, mesom)
         if mesom == "G" and self.control.rnmode in ("F", "Q") and meinf != "N":
             # IPSIM: a sequence with the CERES organic matter (Godwin) leaves out the effects
-            # of the mulch, and warns once a session.
+            # of the mulch, and warns once a session (MulchWarn), among the other warnings of
+            # the input module (`input_messages`).
             meinf = "N"
-            if previous is None or not getattr(previous, "mulch_warned", False):
-                warning("IPSIM", MULCH_WARNING)
+            self.mulch_warning = previous is None or not getattr(previous, "mulch_warned", False)
             self.mulch_warned = True
         elif previous is not None:
             self.mulch_warned = getattr(previous, "mulch_warned", False)
@@ -738,7 +738,7 @@ class Land:
             "iswwat": iswwat, "iswnit": iswnit, "iswpho": iswpho, "iswpot": iswpot,
             "ico2": ico2, "mewth": methods.wther, "mesom": mesom, "meinf": meinf,
             "mesev": mesev, "mesol": mesol, "metmp": metmp, "meghg": meghg,
-            "nswit": methods.nswit, "meevp": meevp,
+            "nswit": methods.nswit, "meevp": meevp, "mehyd": (methods.hydro or "R").upper(),
         }  # fmt: skip
         if previous is not None and self.control.rnmode in ("F", "Q"):
             self.iswitch = previous.iswitch
@@ -981,7 +981,11 @@ class Land:
             # initialization does not set again (see `_carry_over`).
             self._carry_over(previous, carry)
         self._prior_omplace = previous.omplace if previous is not None else None
+        # MGMTOPS reads its inputs in SEASINIT: its messages have the date of the start of the
+        # run, also in a run of a sequence after the first (RUNINIT has the day before).
+        yrdoy, control.yrdoy = control.yrdoy, self.yrsim
         self._init_management()
+        control.yrdoy = yrdoy
         self.yrend = -99  # Last day of the season, once it is known
         # What CER_Output (CSCER) keeps from one run of the session to the next
         self.cer_memory = getattr(previous, "cer_memory", None) or CerOutputMemory()
@@ -1183,7 +1187,11 @@ class Land:
         if self.model == "CRGRO" and not self.fallow:
             mepho = (controls.methods.photo or "L").upper()
             if source is not None:
-                file_a = source.with_suffix(f".{self.crop_code}A")
+                # IPEXP names FileA after the FileX (EXPER.CG, with A): UFGA7801.SNA beside
+                # UFGA7801.SNX, whatever the crop of the treatment.
+                from cropsimpy.crops.pest import observation_file
+
+                file_a = observation_file(source, self.crop_code, "A")
                 if not self.observed and file_a.is_file():
                     # READA_Y4K takes measurements by position. Only OPHARV knows
                     # which fields are dates and which season a bare day belongs to.
@@ -1485,6 +1493,9 @@ class Land:
             self.watbal.sw, self.wvars, self.yrsim % 1000, carry,
             swi=self.watbal.sw_init, mulchmass=self.mulch.mulchmass,
         )  # fmt: skip
+        # MULCH_EVAP, which SPAM calls in its SEASINIT: no evaporation from the mulch yet. The
+        # mulch of a member of a forecast is that of the member before.
+        self.mulch.mulchevap = 0.0
 
         # Crop: its extinction coefficient partitions the potential evapotranspiration.
         self.plant.seasinit()
@@ -2418,14 +2429,3 @@ def _total(values: list[float]) -> float:
     for value in values:
         total = total + value
     return total
-
-
-# IPSIM's warning when a sequence leaves out the effects of the mulch (CERES organic matter)
-MULCH_WARNING = (
-    "Long-term simulation of surface residues may not be accurate",
-    "when using Godwin soil organic matter module.  The effects of",
-    "a surface mulch layer on runoff and evaporation will not be modeled.",
-    "Simulation Options/Methods/Infiltration = 'No mulch effects'",
-    "You may want to consider using the Parton (CENTURY) method of",
-    "modeling soil organic matter.",
-)

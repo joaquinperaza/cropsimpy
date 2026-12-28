@@ -102,13 +102,13 @@ def _divide(a: float, b: float, where: str) -> float:
     return f(a / b)
 
 
-def observation_file(source: Path, crop: str) -> Path:
-    """Locate FileT for a FileX without an explicit observation path (IPEXP)."""
+def observation_file(source: Path, crop: str, kind: str = "T") -> Path:
+    """Locate FileT (or FileA, ``kind`` "A") for a FileX without an explicit path (IPEXP)."""
     # IPEXP uses the code in the filename, including SQ for sequences and the
     # experiment's crop for fallow. The SDK also accepts arbitrary FileX names.
     ext = source.suffix
     code = ext[1:3] if len(ext) == 4 and ext[-1].upper() == "X" else crop
-    suffix = f".{code}T"
+    suffix = f".{code}{kind}"
     # Try the literal Fortran spelling first, then conventional casing on Linux.
     for candidate in (suffix, suffix.upper(), suffix.lower()):
         path = source.with_suffix(candidate)

@@ -187,6 +187,17 @@ class Reports:
             "mewth": _upper(methods.wther),
             "iswtil": _upper(options.till, "N"),
         }
+        if control.rnmode in ("F", "Q"):
+            # FILL_ISWITCH keeps these switches of the first run of a sequence, and OPHEAD
+            # prints them in the header of every run: the infiltration without the effects
+            # of the mulch (N) that IPSIM sets with the Godwin organic matter, too.
+            kept = land.iswitch
+            switches["iswpho"] = kept["iswpho"] if iswwat == "Y" else "N"
+            for code in ("ico2", "mewth", "meevp", "meinf", "mehyd", "mesev", "mesol", "metmp"):
+                switches[code] = _upper(kept[code])
+            nswitch = kept["nswit"] or 0
+            if nswitch <= 0 and iswnit == "Y":
+                nswitch = 1
         # IPMAN: the irrigations, fertilizer and residue applications reported
         totapw, napw = 0.0, 0
         irrigation = experiment.irrigation(trt.mi)
@@ -232,6 +243,7 @@ class Reports:
             cg=experiment.name[8:10],
             ename=experiment.description,
             trtno=trt.n,
+            rotnum=control.rotnum,
             titlet=trt.tname,
             model=model,
             crop=control.crop,
@@ -475,7 +487,7 @@ def input_messages(land: Any) -> None:
             )
         mesom = methods.mesom if methods.mesom in ("P", "G") else "G"
         mulch = mesom == "G" and control.rnmode in ("F", "Q") and _upper(methods.infil) != "N"
-        if mulch and control.run == 1:  # MulchWarn: once a session
+        if mulch and getattr(land, "mulch_warning", False):  # MulchWarn: once a session
             warning(
                 "IPSIM ",
                 [

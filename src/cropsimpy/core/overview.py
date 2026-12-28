@@ -441,10 +441,13 @@ class HeaderInputs:
     co2: float = 0.0  # CO2 concentration at the start of the season (CO2Header), vpm
     rnmode: str = "C"
     coefficients: dict[str, float] = field(default_factory=dict)  # Of the cultivar
+    rotnum: int = 0  # Number of the component of a sequence (ROTNUM)
 
 
 def short_header(inputs: HeaderInputs, now: datetime) -> list[str]:
     """Return the first eight lines of the header of a run (``OPHEAD``, ``RUNINIT``)."""
+    # The line of the treatment has the number of the component in a sequence (ROTNUM)
+    number = inputs.rotnum if inputs.rnmode in ("F", "Q") else inputs.trtno
     model = inputs.model
     trt = f"{fit(inputs.titlet, 25)} {fit(model, 8)}"
     if " " not in model:
@@ -461,7 +464,7 @@ def short_header(inputs: HeaderInputs, now: datetime) -> list[str]:
         model_line,
         f" EXPERIMENT     : {fit(inputs.exper, 8)} {fit(inputs.cg, 2)} {fit(inputs.ename, 50)}",
         " DATA PATH      : ",
-        f" TREATMENT{i_fmt(inputs.trtno % 1000, 3)}   : {trt}",
+        f" TREATMENT{i_fmt(number % 1000, 3)}   : {trt}",
         " ",
     ]
 
