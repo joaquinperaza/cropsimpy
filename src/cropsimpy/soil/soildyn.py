@@ -483,6 +483,9 @@ def read_soil(
                 sw[layer] = swnew
     if msg:
         warning(ERRKEY, msg)
+    # IPWBAL reads the same values with the same lower limits and no limit at saturation:
+    # the water balance takes them when it reads the initial conditions again (`Watbal`).
+    s.sw_read = list(sw)
     msg = []
     for layer in range(1, nlayr + 1):
         if sw[layer] > s.sat[layer]:
