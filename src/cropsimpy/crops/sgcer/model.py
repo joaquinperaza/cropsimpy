@@ -65,16 +65,7 @@ class Sgcer(CeresModel):
         s.nlayr = len(soil.dlayr)
         self.update_soil(soil)
         self.pest = None
-        if inputs.iswdis == "Y":
-            self.pest = CeresPest(
-                inputs.path_t,
-                inputs.treatment_number,
-                s,
-                experiment_dir=inputs.experiment_dir,
-                multi=inputs.multi,
-                rnmode=inputs.rnmode,
-                yrdif=inputs.yrdif,
-            )
+        self._inputs = inputs
         # The plant phosphorus model (P_Ceres), with the root zone that it shares with the soil
         rootsoilvol = inputs.rootsoilvol if inputs.rootsoilvol is not None else RootSoilVol()
         s.pceres = PCeres(rootsoilvol, inputs.species, inputs.plantp_outputs)
@@ -98,6 +89,19 @@ class Sgcer(CeresModel):
     def seasinit(self) -> None:
         """SG_GROSUB calls P_Ceres after the weather and soil seasonal initialization."""
         s = self.state
+        inputs = self._inputs
+        if inputs.iswdis == "Y":
+            # SG_CERES calls PEST first in its SEASINIT, after the soil modules have started
+            # their season: IPPROG reads the FileT, and warns of a file without pests, there.
+            self.pest = CeresPest(
+                inputs.path_t,
+                inputs.treatment_number,
+                s,
+                experiment_dir=inputs.experiment_dir,
+                multi=inputs.multi,
+                rnmode=inputs.rnmode,
+                yrdif=inputs.yrdif,
+            )
         grosub_seasinit(s)
         if self._p_masses is not None:
             pp = s.pceres.pp

@@ -25,6 +25,11 @@ class Inputs:
     ppoe: float  # Plants per m2 at emergence; if it is not positive, those at seeding count
     plrs: float  # Row spacing, cm; if it is not positive, that of a square arrangement
     pldp: float  # Planting depth, cm
+    # What else IPPLNT checks before a run of sorghum: the planting method, the weight of
+    # the transplants and the direction of the rows (-99 if missing).
+    plme: str = "S"
+    plwt: float = -99.0
+    plrd: float = 0.0
     iswwat: str = "N"  # Water balance simulated: Y or N
     iswnit: str = "N"  # Nitrogen balance simulated: Y or N
     iswpho: str = "N"  # Phosphorus simulated
