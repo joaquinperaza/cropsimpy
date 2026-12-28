@@ -281,8 +281,14 @@ def _nbalsum_written(land: Any) -> bool:  # SoilNBalSum
     return land.iswnit == "Y" and s.idetn != "N" and s.idetl not in ("0", "N")
 
 
-def _mgmt_written(land: Any) -> bool:  # OpMgmt
+def _mgmt_written(land: Any) -> bool:  # OpMgmt: MgmtEvent.OUT
     return land.switches.idetr == "Y"
+
+
+def _mgmtops_written(land: Any) -> bool:  # OpMgmt: MgmtOps.OUT
+    # The daily file is opened only when an option of irrigation, fertilizer, residues,
+    # tillage or chemicals is on (DPRINT).
+    return land.switches.idetr == "Y" and land.opmgmt.dprint
 
 
 def _methane_written(land: Any) -> bool:  # OpMethane
@@ -345,7 +351,7 @@ for _name, _attribute, _rule in (
     ("N2O.OUT", "n2o", _soilni_written),
     ("Mulch.OUT", "mulch", _mulch_written),
     ("SoilNBalSum.OUT", "n_balance", _nbalsum_written),
-    ("MgmtOps.OUT", "management", _mgmt_written),
+    ("MgmtOps.OUT", "management", _mgmtops_written),
     ("MgmtEvent.OUT", "management_events", _mgmt_written),
     ("GHG.OUT", "ghg", _soilni_written),
     ("Methane.OUT", "methane", _methane_written),
