@@ -161,6 +161,45 @@ written: the tests check that cropsimpy does not stop before it.
 - `IPPLNT` and `IPFERT` stop a run with an invalid planting method, row direction or
   transplant weight, and with a fertilizer application without depth or amount of N.
 
+**What CERES-Sorghum does that may look like an error of the port** (each reproduced, and
+checked by the cell named):
+
+- *The second photoperiod method* (`PBASE` and `PSAT`, both above 0.01; with one of them the
+  standard method runs: `pbase_alone`, `psat_alone`). `SG_PHENOL` sets `SIND` from the rate
+  but never adds to `CUMP2`, and stage 2 still ends by the test `CUMP2 >= RATEIN`: panicle
+  initiation comes on the first day of stage 2 whose rate is zero or negative (day length
+  at or above `PBASE` with `PSAT < PBASE`: `pbase_ends_stage_2`, 12 and 11 h, anthesis
+  1980230 instead of 1980236), and never otherwise (`pbase_never_ends_stage_2`, 16 and
+  12.5 h; `pbase_psat_above`): the crop stays in stage 2 until the weather ends.
+- *The crop receives rounded coefficients.* The input module writes one decimal for `P1`,
+  `P2O`, `P2R`, `PANTH`, `P3`, `P5`, `PHINT`, `G1` and `G2` and two for `P2`, `P4`, `PBASE`
+  and `PSAT`, after it stored them as REAL: a `G2` of 5.954 or 5.98 grows as 6.0 and 5.95
+  (5.9499998) as 5.9 (`g2_5954`, `g2_598`, `g2_595`). A coefficient of zero stops DSSAT-CSM
+  with a floating-point exception on the day it divides by it (`p3_blank`, `p5_zero`,
+  `phint_zero`); a missing ecotype and a `PLAM` of zero in any entry before the ecotype of
+  the run stop it with a message (`ecotype_missing`, `ecotype_plam_zero_other`).
+- *N uptake and root growth go on after maturity* (`harvs_d_140`, `harvs_r_late`):
+  `SG_GROSUB` is not called from stage 6 on, so the uptake and the root growth of the last
+  day repeat until harvest.
+- *A harvest during grain filling reports no yield* (`harvs_d_90`, `harvs_r_grain_fill`):
+  `PlantGro.OUT` has the grain of the last day, `Summary.OUT` a yield of zero and no
+  maturity date; the yield is computed only at maturity.
+- `GSTD` is 6 from the end of grain filling and 7 from the day of maturity, the day after.
+  `MgmtEvent.OUT` has no "Start Sim" stage (`SG_PHENOL` clears the stage dates).
+- *Deep sowing kills the seed* when `50 + GDDE*SDEPTH` exceeds `DGET` (`deep_sowing`, crop
+  status 12); a seed in dry soil waits until the weather ends (`dry_seed`); a day without
+  growth in grain filling ends the crop ("matured early", `cold_day_grain_filling*`).
+- `OVERVIEW.OUT` and the stress tables never show P stress (`SG_OPHARV` has P factors of its
+  own, fixed at 1), while `PlantGro.OUT` does (`mode_a_itsa`). `PlantP.OUT` starts a run of
+  a session with the root, shell and grain masses of the run before, until emergence.
+- `SG_ROOTGR` deepens the roots from the planting day, on top of the 0.15 cm per degree day
+  of stage 9; the days a layer has been saturated (`TSS`) are never reset between runs.
+- The model computes no canopy height: `PLANT` sets it to 0.5 m from the first day with
+  leaf area under `EVAPO = D` (`evapo_d`, `CHTD`), and it is 0 with the other methods.
+- With pests, DSSAT-CSM stops on day 301 of a simulation (`pest_day_301`, an array of the
+  pest module), and pests that leave no leaf, root or plant stop it with a floating-point
+  exception (`pest_leaf_stem`, `pest_artd`, `pest_nwpd`, `seasonal_pests_all_plants`).
+
 **Last-bit differences** (14 cells, 169 fields of the 1,137,214 of those cells): with the
 evapotranspiration methods `P`, `S`, `T`, `D` and `M` (`evapo_*`, `environment_evapo_*`: 21
 fields in nine cells), with the EPIC soil temperature (`metmp_e*`, 59 fields in three
