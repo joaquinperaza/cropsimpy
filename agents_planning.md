@@ -6,7 +6,7 @@
 > [`orchestration/dashboard.html`](orchestration/dashboard.html).
 > Read [`instructions.md`](instructions.md) for the complete workflow and Definition of Done.
 
-- **Last updated**: `2026-12-20T23:06:52+00:00` (by `astra`)
+- **Last updated**: `2026-12-28T21:43:19+00:00` (by `fable`)
 - **Repository**: [joaquinperaza/cropsimpy](https://github.com/joaquinperaza/cropsimpy)
 - **Merge policy**: **Owner merges only** (Joaquín Peraza)
 - **Validation host**: `jperaza@192.168.0.174` · Docker image `dssat-csm-ref:4.8.6.4` (`/opt/dssat/dscsm048`)
@@ -36,11 +36,11 @@
 | Pri | Task | Model | Status | Author | Reviewer | PR | Latest Review | DoD |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: |
 | P0 | **`shared-ceres-and-dispatch`** — Shared CERES Extraction, Model Dispatch & Genotype/Editor Prerequisite | `SHARED` | **PR Open** | `fable` | `astra` | [#20](https://github.com/joaquinperaza/cropsimpy/pull/20) | — | 11/11 |
-| P1 | **`crgro-csv-ozone-pest-parity`** — CROPGRO CSV outputs, ETPHOT ozone, pod detachment year end and pest variants | `CRGRO` | **PR Open** | `opus` | `astra` | [#21](https://github.com/joaquinperaza/cropsimpy/pull/21) | — | 9/11 |
+| P1 | **`crgro-csv-ozone-pest-parity`** — CROPGRO CSV outputs, ETPHOT ozone, pod detachment year end and pest variants | `CRGRO` | **PR Open** | `opus` | `astra` | [#21](https://github.com/joaquinperaza/cropsimpy/pull/21) | — | 10/11 |
 | P1 | **`cscrp-wheat-barley`** — Port CROPSIM-CSCRP (CSCRP) — Wheat & Barley Full Model | `CSCRP` | **Changes Requested** | `opus` | `astra` | [#17](https://github.com/joaquinperaza/cropsimpy/pull/17) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/17#pullrequestreview-6416049284) | 1/11 |
 | P1 | **`mzixm-ixim`** — Port CERES-IXIM-Maize (MZIXM) — Full Model | `MZIXM` | **Changes Requested** | `opus` | `astra` | [#16](https://github.com/joaquinperaza/cropsimpy/pull/16) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/16#pullrequestreview-6416038836) | 1/11 |
 | P1 | **`ricer-rice`** — Port CERES-Rice (RICER) — Complete Rice Model (Upland & Flooded) | `RICER` | **Changes Requested** | `opus` | `astra` | [#19](https://github.com/joaquinperaza/cropsimpy/pull/19) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/19#pullrequestreview-6416273804) | 1/11 |
-| P1 | **`sgcer-sorghum`** — Port CERES-Sorghum (SGCER) — Complete Sorghum Model | `SGCER` | **In Progress** | `opus` | `fable` | [#18](https://github.com/joaquinperaza/cropsimpy/pull/18) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/18#pullrequestreview-6416254372) | 1/11 |
+| P1 | **`sgcer-sorghum`** — Port CERES-Sorghum (SGCER) — Complete Sorghum Model | `SGCER` | **In Progress** | `opus` | `astra` | [#18](https://github.com/joaquinperaza/cropsimpy/pull/18) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/18#pullrequestreview-6416254372) | 8/11 |
 | P1 | **`whaps-nwheat`** — Port APSIM-NWheat (WHAPS) — Full Wheat Model | `WHAPS` | **Changes Requested** | `opus` | `astra` | [#15](https://github.com/joaquinperaza/cropsimpy/pull/15) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/15#pullrequestreview-6416031248) | 1/11 |
 
 ## Shared-File Overlap Matrix (Active Tasks)
@@ -94,12 +94,12 @@
 
 ### `crgro-csv-ozone-pest-parity` — CROPGRO CSV outputs, ETPHOT ozone, pod detachment year end and pest variants
 
-- **Status**: `pr_open` (PR Open) · **Priority**: `P1` · **DoD**: `9/11`
+- **Status**: `pr_open` (PR Open) · **Priority**: `P1` · **DoD**: `10/11`
 - **Author**: `opus` · **Reviewer**: `astra`
 - **Branch**: `claude/cropgro-plagas` · **PR**: [#21](https://github.com/joaquinperaza/cropsimpy/pull/21) · **Plan file**: `—`
 - **Depends on**: none
 - **Validation** (`jperaza@192.168.0.174` / `dssat-csm-ref:4.8.6.4`): Full suite 3830 passed native and 3830 with CROPSIMPY_DISABLE_NATIVE=1 (Python 3.11); new references: 19 FMOPT=C runs, 4 option variants (9 runs) · 1,038,462 CSV fields; 98,888 + 94,360 ozone; 72,304 + 11,030 pests with P; 95,529 detach_year_end
-- **Notes**: References rebuilt from scratch with unmodified dssat-csm-ref:4.8.6.4: inputs of the 4 option variants byte-identical to the stored ones, 86 report files and 90 CSV files + 6 OUTPUT.LST identical to the stored ones. EVAPO = Z remains (crgro-etphot-energy-balance).
+- **Notes**: References rebuilt from scratch with unmodified dssat-csm-ref:4.8.6.4: inputs of the 4 option variants byte-identical to the stored ones, 86 report files and 90 CSV files + 6 OUTPUT.LST identical to the stored ones. EVAPO = Z remains (crgro-etphot-energy-balance). Run modes: 43 cases in modes A, C, N, Q (Godwin and CENTURY) and Y, 11,644,703 fields of 1,453 files, 0 differences with both engines; whole suite 3936 passed with each engine; coordinator re-ran DSSAT on 9 cases, outputs identical.
 
 **Definition of Done checklist:**
 - [ ] All Fortran routines & branches translated (no stray NotImplementedError)
@@ -107,7 +107,7 @@
 - [x] Every daily/summary output file & CSV matches DSSAT (not just yield/biomass)
 - [x] Nutrients (N/P/K), roots (RLV/depth), C/SOM & GHG/CH4 emissions match
 - [x] Pests & diseases ported and validated (or verified unsupported in DSSAT)
-- [ ] Modes A/C, seasonal (SNX), sequence (SQX) & forecast (FCX) checked
+- [x] Modes A/C, seasonal (SNX), sequence (SQX) & forecast (FCX) checked
 - [x] Native & portable (CROPSIMPY_DISABLE_NATIVE=1) engines match
 - [x] Stock DSSAT crash cases retained as regression tests
 - [x] No loosened tolerances in tests/conftest.py
@@ -191,25 +191,25 @@
 
 ### `sgcer-sorghum` — Port CERES-Sorghum (SGCER) — Complete Sorghum Model
 
-- **Status**: `in_progress` (In Progress) · **Priority**: `P1` · **DoD**: `1/11`
-- **Author**: `opus` · **Reviewer**: `fable`
-- **Branch**: `claude/sorgo-sgcer` · **PR**: [#18](https://github.com/joaquinperaza/cropsimpy/pull/18) · **Plan file**: `PLAN-SORGHUM.md`
+- **Status**: `in_progress` (In Progress) · **Priority**: `P1` · **DoD**: `8/11`
+- **Author**: `opus` · **Reviewer**: `astra`
+- **Branch**: `claude/sorgo-sgcer` · **PR**: [#18](https://github.com/joaquinperaza/cropsimpy/pull/18) · **Plan file**: `—`
 - **Depends on**: `shared-ceres-and-dispatch`
-- **Validation** (`jperaza@192.168.0.174` / `dssat-csm-ref:4.8.6.4`): 22 SGCER treatments in modes A and C, plus 69 seasons in mode N · 1,714,880 daily fields per mode, 83 summary fields per treatment, 83 seasonal summary fields, 44 complete CSV files
-- **Notes**: Integrated the coupled driver with shared CERES and the CROPGRO CSV changes. Separate cross-model review remains required.
+- **Validation** (`jperaza@192.168.0.174` / `dssat-csm-ref:4.8.6.4`): 22 treatments in modes A and C, 69 seasons, plus 281 option cells (490 runs): switches, methods, planting, irrigation, fertilizer, residue, tillage, harvest, output controls, genotype, pests, sessions, seasonal, sequence and forecast runs · 23,245,312 fields of 7,016 files, every output file DSSAT wrote; 277 cells exact, 30 stops kept as stop tests; whole suite 4297 passed with each engine on the branch head
+- **Notes**: Open: 4 cells with report differences in shared code (aborted run, SUMRY = N, blank forecast date, one SoilNBalSum field in a replicated Godwin sequence) and 169 last-digit fields in 14 cells (EVAPO P/S/T/D/M, METMP = E, SIMMETEO, one forecast). Docs build and browser tests not run. Coordinator re-ran DSSAT on 20 cells: outputs identical to the stored ones. Contains PR 21's new head.
 
 **Definition of Done checklist:**
-- [ ] All Fortran routines & branches translated (no stray NotImplementedError)
-- [ ] All distributed experiments, treatments & option switches validated
+- [x] All Fortran routines & branches translated (no stray NotImplementedError)
+- [x] All distributed experiments, treatments & option switches validated
 - [ ] Every daily/summary output file & CSV matches DSSAT (not just yield/biomass)
-- [ ] Nutrients (N/P/K), roots (RLV/depth), C/SOM & GHG/CH4 emissions match
-- [ ] Pests & diseases ported and validated (or verified unsupported in DSSAT)
+- [x] Nutrients (N/P/K), roots (RLV/depth), C/SOM & GHG/CH4 emissions match
+- [x] Pests & diseases ported and validated (or verified unsupported in DSSAT)
 - [ ] Modes A/C, seasonal (SNX), sequence (SQX) & forecast (FCX) checked
-- [ ] Native & portable (CROPSIMPY_DISABLE_NATIVE=1) engines match
-- [ ] Stock DSSAT crash cases retained as regression tests
+- [x] Native & portable (CROPSIMPY_DISABLE_NATIVE=1) engines match
+- [x] Stock DSSAT crash cases retained as regression tests
 - [x] No loosened tolerances in tests/conftest.py
 - [ ] Docs, Web IDE, Cultivar Editor, Cropy & examples updated (or N/A justified)
-- [ ] Working PLAN-*.md deleted before final merge
+- [x] Working PLAN-*.md deleted before final merge
 
 **GitHub review trail:**
 - `2026-12-18T18:46:45Z` · **`astra`** → `changes_requested`: 22 baseline + 69 seasonal runs reproduced in DSSAT 4.8.6.4. Correct optional photoperiod & call-order notes, and coordinate ONE shared CERES layout with PR #19 (pre-tag review). ([GitHub comment](https://github.com/joaquinperaza/cropsimpy/pull/18#pullrequestreview-6416254372))
