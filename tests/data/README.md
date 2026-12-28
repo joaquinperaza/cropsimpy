@@ -54,6 +54,129 @@ where printed, management events, warnings and information messages. To regenera
 the compressed secondary reports from the reference output directories, run
 `PYTHONPATH=src:tests python tests/reference/ceres_secondary.py <output-root>`.
 
+### The option matrix (`sgcer_matrix/`)
+
+The three experiments use few of the options that DSSAT-CSM accepts with `SGCER048`.
+`tests/reference/sgcer_variants.py` writes the inputs of 264 variants of them (the cells of
+`CELLS`), each with a switch, a method, a management rule, an output control, a genotype
+coefficient or a run mode changed; DSSAT-CSM 4.8.6.4 ran each one in a fresh folder, and
+`tests/test_sgcer_matrix.py` simulates the same session and compares **every output file
+that DSSAT-CSM wrote**, each value at the precision printed (`reference.validate_soybean.
+difference`: half a unit of the last decimal, no relative tolerance) and each text line as
+it is: 460 runs, 6,447 files and 20.8 million fields, with both engines.
+
+```bash
+OUT=$(mktemp -d)
+PYTHONPATH=src:tests python tests/reference/sgcer_variants.py "$OUT"
+for cell in "$OUT"/*/; do
+    # A folder's own SGCER048.CUL or .ECO replaces DSSAT's; EXIT keeps the exit status.
+    mounts=""
+    for f in SGCER048.CUL SGCER048.ECO; do
+        [ -f "$cell$f" ] && mounts="$mounts -v $cell$f:/opt/dssat/Genotype/$f:ro"
+    done
+    docker run --rm --network none --ulimit core=0 --user "$(id -u):$(id -g)" \
+        -v "$DATA:/data:ro" -v "$cell:/work" $mounts -w /work \
+        dssat-csm-ref:4.8.6.4 /opt/dssat/dscsm048 $(cat "$cell/COMMAND")
+    echo $? > "$cell/EXIT"
+done
+PYTHONPATH=src:tests python tests/reference/sgcer_matrix.py "$OUT/plant_a"   # one cell
+PYTHONPATH=src:tests python tests/reference/sgcer_matrix.py --pack "$OUT" tests/data/sgcer_matrix $(ls "$OUT")
+PYTHONPATH=src:tests python tests/reference/sgcer_matrix.py --manifest "$OUT" tests/data/sgcer_matrix/manifest.json
+```
+
+`sgcer_matrix.py` takes the weather, the soils and the climate that a cell does not hold
+from `dssat-csm-data` mounted at `/data`, then from `inputs/`; the tests take the weather of
+Patancheru (1975 to 1997) from `ceres_coupled/seasons.zip` and the climate from
+`sgcer_matrix/ITHY.CLI` (`dssat-csm-data/Weather/Climate`, unchanged). A fixture
+(`<cell>.tar.xz`) holds the FileX, FileA and FileT of the cell, its batch file, the files
+that it changes (`SGCER048.CUL`, `SGCER048.ECO`, a weather file) and every output file of
+DSSAT-CSM. `manifest.json` records for each cell its command, the runs, files and fields
+compared, how both programs stopped and the known differences. The cell `harvs_g_5`
+(harvest at a stage that sorghum never reports: DSSAT-CSM runs on for 20 years, 2.96 million
+fields, all equal) is not packed; `weather_ends_before_stage` is the same run with one year
+of weather.
+
+| Cells | What changes | Base |
+| ----- | ------------ | ---- |
+| `potential*`, `water_only*`, `symbi_y`, `co2_d`, `co2_w`, `phosp_y_no_soil_p`, `potas_y` | Water, nitrogen, symbiosis, phosphorus, potassium and CO2 switches | ITHY8001 1, CSKU8201, ITSA1415 (16 runs) |
+| `evapo_{f,p,s,t,d,m,h,z}`, `infil_{r,n}`, `photo_{l,r}`, `mesom_g`, `mesev_s`, `mesol_{1,3}`, `nswit_{0,8}` | Evapotranspiration, infiltration, photosynthesis, organic matter, soil evaporation, soil layers, N options | ITHY8001 1 |
+| `wther_{w,s,g}`, `wther_w_csku` | WGEN, SIMMETEO and a `.WTG` file; a station without climate file | ITHY8001 1, CSKU8201 1 |
+| `plant_a*`, `plant_f`, `potential_plant_{a,f}`, `plme_*`, `plds_*`, `plrs_missing`, `plrd_*`, `ppo*_missing`, `population_missing`, `pldp_*`, `pdate_missing`, `start_{p,e}`, `edate_given`, `deep_sowing` | Automatic and forced planting (planted, window failed, too cold, dry topsoil, window before the start), the nine planting methods, distributions, missing and invalid planting details | ITHY8001 1 |
+| `irrig_*`, `flood*`, `bund`, `water_table*`, `drains*` | Irrigation options A F E T P W N D R, efficiencies, methods, growth-stage lines, drip depth; bunds, flood and puddling; water table; tile drains | CSKU8201 1 |
+| `ferti_{n,a,f,d}`, `fert_*` | Fertilizer options, 18 materials, 19 application methods, slow release, inhibitors, depths | ITHY8001 1 and 2 |
+| `resid_{r,d,a,n}`, `till_*`, `potential_till`, `chem_y`, `environment*` | Residue applications, tillage, chemicals, environmental modifications with every operator (and with six evapotranspiration methods) | ITHY8001 1 |
+| `harvs_*` | Harvest on a date, days after planting, at stages 1 to 6, automatic (window, wet soil, late), `X`, harvest fractions | ITHY8001 1 |
+| `ovvew_*`, `sumry_n`, `grout_n`, `caout_y`, `waout_n`, `niout_n`, `miout_*`, `diout_y`, `chout_y`, `opout_y`, `fname_y`, `vbose_{0,n,y,d,a}*`, `fropt_*`, `fmopt_c*`, `all_outputs_off`, `*_n_itsa` | Every output switch, `VBOSE` levels, `FROPT` 0 to 50, comma-separated files, files named after the experiment | ITHY8001 1, ITSA1415 6 (phosphorus) |
+| `pbase_*`, `psat_alone`, `g2_*`, `p3_blank`, `p5_zero`, `phint_zero`, `g1_large_tillers`, `ecotype_*`, `cultivar_missing` | The second photoperiod method (`PBASE`, `PSAT`), the rounding of `G2`, coefficients of zero, the ecotype | ITHY8001 1 |
+| `pest_*` | The 13 pests of `SGCER048.PST` alone and together, in a session, without water, with phosphorus; no FileT, a FileT without pests, day 301 | ITHY8001, ITSA1415 6 |
+| `cold_day_grain_filling*`, `dry_seed`, `weather_ends_before_stage` | Maturity forced by a day without growth; a seed that never germinates; a crop that outlives its weather | ITHY8001 1, CSKU8201 1 |
+| `mode_a_*`, `mode_b_*`, `mode_c_trt3` | Sessions of every treatment (`A`), batches (`B`), one treatment (`C`), with `VBOSE = D` | the three experiments |
+| `session_*` | What a crop leaves to the next run of a session: harvests before maturity at several stages, a seed sown too deep, a crop never planted, with and without water, N, P and pests | ITHY8001, ITSA1415 |
+| `seasonal_*` | Mode `N`: `ITHY7501.SNX` as distributed (69 seasons) and with daily outputs, CENTURY, automatic planting, harvest and irrigation, WGEN, SIMMETEO, pests that destroy plants, early harvest, deep sowing | ITHY7501 |
+| `sequence_*` | Mode `Q`: maize (`MZCER048`), sorghum, soybean (`CRGRO048`), sorghum, three years, with CENTURY and with the CERES organic matter, and two replications of two years | soil and weather of ITHY8001 |
+| `forecast*` | Mode `Y`: ITHY8001 in 1985 with ensembles of the years before, forecast dates in and at the start of the season, CENTURY and CERES organic matter, WGEN, automatic planting | ITHY8001 |
+
+**Where DSSAT-CSM stops** (30 cells; cropsimpy raises an exception in 27 of them, see below
+for the other three): `potas_y` and `evapo_z` (`IPSIM`), `phosp_y_no_soil_p` (`SPINIT`),
+`evapo_h` (`TRANS`, on the first day with leaves), `plant_a_window_before_start`,
+`plme_invalid`, `plme_t_no_weight`, `plrd_negative`, `pldp_zero`, `pldp_over_100`,
+`population_missing` (`IPPLNT`), `pdate_missing`, `cultivar_missing`, `ecotype_missing`,
+`ecotype_plam_zero`, `ecotype_plam_zero_other` (a `PLAM` of zero in an ecotype before the
+one of the run), `pest_no_file_t`, `wther_w_csku` (no climate file), and with a
+floating-point exception or an array out of bounds (no `ERROR.OUT`; `EXIT` holds the exit
+status 136 or 2): `p3_blank`, `p5_zero`, `phint_zero`, `pest_leaf_stem`,
+`pest_root_seed_plants`, `pest_artd`, `pest_nwpd` (pests that leave no leaf, root or plant),
+`seasonal_pests_all_plants` and `pest_day_301`. After a crash the lines in the buffers of
+DSSAT's files are lost, so the day of the crash is only known to be later than the last day
+written: the tests check that cropsimpy does not stop before it.
+
+**What the runs show of DSSAT-CSM** (each was a difference of cropsimpy before this work):
+
+- `SG_CERES` reads the population in `RUNINIT` only: plants that pests destroy, or the zero
+  population of a seed sown too deep, last through the seasons of a seasonal run.
+- No initialization sets `ISTAGE`, `CUMDTT`, `GNUP`, `RTDEP` or `DTT`. After a crop harvested
+  before maturity, `SG_OPHARV` counts the days before the next sowing in the stress phase of
+  the stale stage (`OVERVIEW.OUT`, `EnvSum.OUT`), `SG_ROOTGR` deepens the roots of the sowing
+  day at the rate of a crop past 275 degree days (every daily file changes), a crop that
+  does not mature reports the grain N of the last that did (`GNAM`), and a crop that is
+  never planted prints the stale root depth and thermal time on its last day.
+- A crop that outlives its weather ends as a normal run: `WEATHR` reads the day with a copy
+  of the control variable, so the error code never reaches `CSM` (`Evaluate.OUT`,
+  `OVERVIEW.OUT`, `INFO.OUT`).
+- `PEST` reads the FileT in `SEASINIT`, after the soil modules (the order of `WARNING.OUT`).
+- `MgmtOps.OUT` is written only with an irrigation, fertilizer, residue, tillage or chemical
+  option on (`DPRINT`).
+- In a sequence the header names the component as the treatment and keeps the initial
+  residue of the first run; with the CERES organic matter it shows `INFIL:N`, and `IPSIM`
+  warns once, after `MODELN`. The runs are numbered again in each replication: the title of
+  `OVERVIEW.OUT` and the surface buffer of the methane model belong to the first run of the
+  session only. The first methane of a session in a later run (a member of a forecast, a
+  component of a sequence) starts without that buffer.
+- A forecast with generated weather reports the coordinates of the observed weather file.
+
+**Last-bit differences** (11 cells, 110 fields of the 925,175 of those cells): with the
+evapotranspiration methods `P`, `S`, `T`, `D` and `M` (`evapo_*`, `environment_evapo_*`: 21
+fields in nine cells), with SIMMETEO (`seasonal_simmeteo`, 5 fields) and in the second and
+third members of the first treatment of `forecast` (84 fields), REAL values of the soil and
+evapotranspiration modules differ from DSSAT's in their last bits. They show where a sum or
+a mean falls on a rounding boundary of the decimals printed (`EOAC`, `ETAC`, `EPAC`, `NITC`,
+`N2FLC`, the means of `ET.OUT`, and in `forecast` also values of the crop that follow from
+them, such as `CWAD` 9017 against 9016.45) and where a column is a difference of large sums
+(`CUMWBAL`, the final balance of `SoilWatBal.OUT`, `CO2END`). `manifest.json` lists each one
+(file, run, day and code) and the test fails if another appears. Their cause was not found;
+the base method (`EVAPO = R`) and the other 253 cells have none.
+
+**Open differences** (6 cells, pinned in `manifest.json` and in `OPEN` of the test, so that
+they cannot grow unnoticed):
+
+| Cell | DSSAT-CSM | cropsimpy |
+| ---- | --------- | --------- |
+| `environment_abort` | The modified maximum temperature falls below the minimum: `WTHMOD` ends the season with error code 76; `Summary.OUT` has -99 in every value that `SUMVALS` receives, `OVERVIEW.OUT` "SIMULATION ABORTED", `MgmtEvent.OUT` -99 harvested, `WARNING.OUT` the `ENDRUN` message, `EnvSum.OUT` its line on the header line | The season ends the same day and every daily file is equal, but the reports are those of a normal end |
+| `sumry_n` | `EnvSum.OUT` without `Summary.OUT` (`SUMRY = N`): the texts that `OPSUM` prepares for the summary stay blank | The complete line |
+| `fert_depth_missing`, `fert_amount_missing` | `IPFERT` stops on a depth or an amount of N of -99 | Reads them as zero (the reader keeps no difference between -99 and a blank) |
+| `forecast_blank_date` | A `SIMDATES` line with a blank forecast date is a date of zero: `FORCST` stops | Takes the date as missing |
+| `sequence_godwin_replicated` | `SoilNBalSum.OUT`, first run of the second replication: the initial surface N is that of the last run of the first | Zero; every other file of the 10 runs is equal |
+
 ## Canola seasons
 
 The five original `.CNX` experiments in `canola/` have 14 treatments. The three Ontario

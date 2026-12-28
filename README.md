@@ -324,7 +324,7 @@ The coupled CERES tests run each treatment separately and in batches.
 | Wheat   | CERES-Wheat (`CSCER`)     | Validated: potential, water and nitrogen      |
 | Barley  | CERES-Barley (`CSCER`)    | Validated: potential, water and nitrogen      |
 | Maize   | CERES-Maize (`MZCER`)     | Validated: potential, water and nitrogen      |
-| Sorghum | CERES-Sorghum (`SGCER`) | 22 treatments and 69 seasonal runs |
+| Sorghum | CERES-Sorghum (`SGCER`) | 22 treatments, 69 seasonal runs and 264 option runs |
 | Soybean | CROPGRO-Soybean (`CRGRO`) | Coupled validation on 189 treatments         |
 | Canola  | CROPGRO-Canola (`CRGRO`)  | Coupled validation on 14 treatments          |
 
