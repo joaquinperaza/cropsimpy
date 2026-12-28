@@ -56,7 +56,9 @@ def potential_phenology(inputs: Inputs, weather: Weather) -> PhenologyResult:
 
     Supply daily solar radiation and maximum and minimum temperature from planting
     onward. This calculation assumes no snow cover, no pests and no water or nutrient
-    stress. It uses the standard monthly CO2 series. Daily growth determines
+    stress: inputs with one of those switches on, or without a fixed planting date
+    (automatic planting), are a ``ValueError``; `cropsimpy.core.simulation.simulate` runs
+    them with the soil and the management. It uses the standard monthly CO2 series. Daily growth determines
     leaf appearance and whether zero photosynthesis cuts grain filling short.
     The result contains stage dates and leaf appearance through maturity,
     emergence failure or the last weather record. Unreached dates stay at -99.
@@ -69,10 +71,14 @@ def potential_phenology(inputs: Inputs, weather: Weather) -> PhenologyResult:
         flag != "N"
         for flag in (inputs.iswwat, inputs.iswnit, inputs.iswpho, inputs.iswpot, inputs.iswdis)
     ):
-        raise NotImplementedError(
-            "Potential sorghum phenology requires water, nutrient and pest simulation off"
+        # A crop with water, nutrients or pests needs the soil and the management of the
+        # whole simulation: `cropsimpy.core.simulation.simulate` runs it.
+        raise ValueError(
+            "Potential sorghum phenology takes inputs with water, nutrient and pest "
+            "simulation off: use cropsimpy.core.simulation.simulate for a coupled run"
         )
     if inputs.yrplt <= 0 or inputs.yrplt < inputs.yrsim:
+        # Automatic planting gives no date (-99): AUTPLT finds it from the soil, in `simulate`.
         raise ValueError("Supply a fixed planting date on or after the start of the simulation")
     date = from_yrdoy(inputs.yrplt)
     if to_yrdoy(date) != inputs.yrplt:

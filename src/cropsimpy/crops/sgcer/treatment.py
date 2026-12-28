@@ -11,11 +11,13 @@ from cropsimpy.management import Experiment
 def inputs_from_experiment(
     experiment: Experiment, treatment: int, *, genotype_dir: str | Path
 ) -> Inputs:
-    """Prepare development inputs for one sorghum treatment with a reported date.
+    """Prepare the inputs of the sorghum model for one treatment.
 
     The directory must contain SGCER048.CUL, SGCER048.ECO and SGCER048.SPE.
     For potential phenology, disable water, nutrient and pest switches in the
-    experiment or explicitly change them on the returned inputs.
+    experiment or explicitly change them on the returned inputs. With automatic
+    planting (``PLANT = A`` or ``F``) the planting date of the inputs is -99: the
+    simulation finds it in the planting window (``AUTPLT``).
     """
     cultivar, species, planting, options, yrsim, yrplt = reported_treatment(
         experiment, treatment, "SG", genotype_dir
@@ -39,6 +41,9 @@ def inputs_from_experiment(
         ppoe=value(planting.ppoe),
         plrs=value(planting.plrs),
         pldp=value(planting.pldp),
+        plme=planting.plme or "",
+        plwt=value(planting.plwt),
+        plrd=0.0 if planting.plrd is None else planting.plrd,
         iswwat=options.water,
         iswnit=options.nitro,
         iswpho=options.phosp,
