@@ -174,7 +174,7 @@ class Cscer:
             s.slaout = -99.0
         saidout = single(s.said + s.lshai)
         stem = single(single(single(s.stwad + s.strswad) + s.lshwad) + s.lshrswad)
-        return {
+        row = {
             "YEAR": year,
             "DOY": doy,
             "DAS": s.das,
@@ -225,6 +225,7 @@ class Cscer:
             "VRNFD": single(1.0 - s.vf),
             "DYLFD": single(1.0 - s.df),
         }
+        return output.beyond_csopline(row, output.GRO_TEXT)
 
     def daily_output_n(self) -> dict[str, float]:
         """Return today's values of the variables DSSAT writes to ``PlantN.OUT``.
@@ -233,7 +234,7 @@ class Cscer:
         """
         s = self.state
         year, doy = yr_doy(s.yeardoy)
-        return {
+        row = {
             "YEAR": year,
             "DOY": doy,
             "DAS": s.das,
@@ -267,6 +268,7 @@ class Cscer:
             "NUPRD": min(2.0, s.nupr),
             "NDEMD": s.andem,
         }
+        return output.beyond_csopline(row, output.N_TEXT)
 
     def daily_output_gr2(self) -> dict[str, float]:
         """Return today's values of ``PlantGr2.OUT`` (see `output.daily_gr2`)."""

@@ -117,6 +117,9 @@ SESSIONS = {
     "sorghum_and_wheat_with_phosphorus": ("UYPR6901.SQX", "", "", "Q"),
     # Methane is left in the soil at the end of the rice, with the organic matter of Godwin
     "flooded_wheat_after_a_flooded_rice": ("UYFR6601.SQX", "", "", "Q"),
+    # The line of maxima of the cultivar file: its dead leaves do not fit in the five characters of
+    # Csopline, and SNWLD is -99 from the day on which they pass 99999 kg/ha
+    "barley_with_100_tonnes_of_dead_leaves": ("BATCH.v48", "", "", "B"),
     # START = I, before SDATE: DSSAT looks for the weather file UFGA**01.WTH, which does not exist
     "maize_started_on_its_initial_conditions": ("UFIM8201.MZX", "UFIM8201", "MZCER048", "A"),
     "cropsim_started_on_its_initial_conditions": ("KSIE8101.WHX", "KSIE8101", "CSCRP048", "A"),

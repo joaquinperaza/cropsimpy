@@ -26,7 +26,7 @@ from cropsimpy.core.outputs import (
     cscer_overview_written,
 )
 from cropsimpy.core.session import Session
-from cropsimpy.crops.cscer.output import csopline, dapcalc
+from cropsimpy.crops.cscer.output import GRO_TEXT, beyond_csopline, csopline, dapcalc
 from cropsimpy.io.observed import read_observed
 from cropsimpy.io.out import read_messages, read_out_text, read_run_table
 from cropsimpy.management.experiment import Experiment
@@ -735,6 +735,16 @@ def test_csopline_writes_as_many_decimals_as_fit():
     assert csopline(0.995) == "     1"  # Between the ranges of 3 decimals
     assert csopline(21449.0) == " 21449"
     assert csopline(123456.0) == "   -99"
+
+
+def test_a_daily_value_that_csopline_cannot_write_is_missing():
+    row = {"SNWLD": 99999.0, "SNWSD": 100000.0, "HWUD": 40.0, "CWAD": 123456.0}
+    assert beyond_csopline(row, GRO_TEXT) == {
+        "SNWLD": 99999.0,
+        "SNWSD": -99.0,
+        "HWUD": 40.0,
+        "CWAD": 123456.0,
+    }
 
 
 def test_dapcalc_changes_a_date_that_is_not_after_planting():

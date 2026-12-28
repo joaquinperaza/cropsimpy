@@ -176,6 +176,24 @@ def csopline(opreal: float) -> str:
     return " " + _iw(nint(x), 5)
 
 
+# The columns of the daily files that ``Csopline`` writes
+GRO_TEXT = ("SNWLD", "SNWSD", "HWUD")
+GR2_TEXT = ("GSTD", "LAIPD", "LAID", "CHTD", *GRO_TEXT)
+N_TEXT = ("SNN0D", "SNN1D")
+
+
+def beyond_csopline(row: dict[str, float], codes: tuple[str, ...]) -> dict[str, float]:
+    """Return a line of a daily file with -99 for the values that ``Csopline`` cannot write.
+
+    Its five characters do not hold a number over 99999: the kg/ha of dead leaves that a crop
+    with the coefficients of no real cultivar leaves on the soil in two years.
+    """
+    for code in codes:
+        if row[code] > 99999.0:
+            row[code] = -99.0
+    return row
+
+
 def calendar(iyr: int, doy: int) -> tuple[int, str]:
     """Return the day of the month and the month of a day of the year (``Calendar``)."""
     if doy > 366 or iyr > 3000:
@@ -289,7 +307,7 @@ def daily_gr2(s: State) -> dict[str, float]:
     """Return today's values of ``PlantGr2.OUT``, keyed by its codes.
 
     ``Csopline`` writes some of them with as many decimals as fit in six characters: the
-    values are given unrounded.
+    values are given unrounded, but for one that does not fit in them (`beyond_csopline`).
     """
     year, doy = yr_doy(s.yeardoy)
     laiprod = single(single(s.pla * s.pltpop) * single(0.0001))
@@ -316,7 +334,7 @@ def daily_gr2(s: State) -> dict[str, float]:
     }
     for layer in range(1, 11):
         row[f"RL{layer}D"] = s.rlv[layer]
-    return row
+    return beyond_csopline(row, GR2_TEXT)
 
 
 def daily_grf(s: State) -> dict[str, float]:

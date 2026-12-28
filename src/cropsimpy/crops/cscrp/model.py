@@ -7,12 +7,13 @@ from cropsimpy.core.messages import HeldMessages, collect
 from cropsimpy.core.precision import exp
 from cropsimpy.crops.cscer.init import Inputs
 from cropsimpy.crops.cscer.model import Cscer, Environment, SoilLayers
+from cropsimpy.crops.cscer.output import GR2_TEXT, beyond_csopline
 from cropsimpy.crops.summary import Summary
 
 from .growth import growth
 from .init import init
 from .integrate import integrate
-from .output import PRODUCTIVITY, cycle_not_completed
+from .output import GRO_TEXT, N_TEXT, PRODUCTIVITY, cycle_not_completed
 from .physics import canopy_layers
 from .saved import carry_over
 
@@ -192,7 +193,7 @@ class Cscrp:
         slaout = -99.0
         if s.lfwt > f(1e-6) and s.sla > 0.0:
             slaout = f(f(f(s.pla - s.senla) - s.laphc) / f(f(s.lfwt * f(1.0 - s.lshfr)) + s.llrswt))
-        return {
+        row = {
             "YEAR": s.year,
             "DOY": s.doy,
             "DAS": s.das,
@@ -243,11 +244,12 @@ class Cscrp:
             "VRNFD": f(1 - s.vf),
             "DYLFD": f(1 - s.dfout),
         }
+        return beyond_csopline(row, GRO_TEXT)
 
     def daily_output_n(self):
         """PlantN.OUT."""
         s = self.state
-        return {
+        row = {
             "YEAR": s.year,
             "DOY": s.doy,
             "DAS": s.das,
@@ -281,11 +283,12 @@ class Cscrp:
             "NUPRD": min(2.0, s.nupratio),
             "NDEMD": s.andem,
         }
+        return beyond_csopline(row, N_TEXT)
 
     def daily_output_gr2(self):
         """PlantGr2.OUT."""
         s = self.state
-        return {
+        row = {
             "YEAR": s.year,
             "DOY": s.doy,
             "DAS": s.das,
@@ -307,6 +310,7 @@ class Cscrp:
             "RDPD": f(s.rtdep / 100),
             **{f"RL{i}D": s.rlv[i] for i in range(1, 11)},
         }
+        return beyond_csopline(row, GR2_TEXT)
 
     def daily_output_grf(self):
         """PlantGrf.OUT."""

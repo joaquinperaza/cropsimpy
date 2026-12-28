@@ -29,6 +29,9 @@ def as_written(row, codes):
     return row
 
 
+# The columns of PlantGro.OUT and PlantN.OUT that Csopline writes
+GRO_TEXT = ("GSTD", "LAID", "CAID", "SDWAD", "SNWLD", "SNWSD", "HWUD")
+N_TEXT = ("GSTD", "HIND", "SNN0D", "SNN1D")
 # The values that Evaluate.OUT, Plantres.OUT and Plantrem.OUT have as that text
 EVALUATE_TEXT = ("HWUMM", "HIAMS", "HIAMM", "HN%MS", "HN%MM", "VN%MS", "VN%MM", "HINMS", "HINMM")
 RESPONSE_TEXT = ("LAIX", "HIAM", "HN%M", "HINM")

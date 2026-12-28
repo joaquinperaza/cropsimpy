@@ -5192,6 +5192,7 @@ another run left before those of other models.
 | `fallow_without_a_start_after_a_sunflower` | CROPGRO, N, 2 of 1 and 2 seasons | a fallow with `EVAPO` M, which keeps the temperatures of the sunflower: it has no date of start, and `weather.csv` has its days |
 | `sorghum_with_phosphorus_without_nitrogen_outputs` | CERES-Sorghum, B, 2 | the phosphorus model with the organic matter of Godwin and `NIOUT` N: `SoilNBalSum.OUT` has its title alone |
 | `sorghum_without_a_start` | CERES-Sorghum, A, 8 | none has a date of start; `SoilNBalSum.OUT` has its title alone, with the phosphorus model and `NIOUT` N |
+| `barley_with_100_tonnes_of_dead_leaves` | CROPSIM and CSCER, B, 2 | the cultivar 999992, sown in June 1967 and not harvested until its weather ends: `SNWLD` passes 99999 kg/ha, and `Csopline` writes -99 |
 | `peanut_without_a_start` | CROPGRO, A, 2 | none has a date of start; the measured dates of the FileA |
 | `rainfed_cotton_after_an_irrigated_one` | CROPGRO, A, 2 | the irrigation, in a tilled soil |
 | `sunflower_evaluation_that_ends_blank` | CROPGRO, A, 2 | lines of `evaluate.csv` whose last measurements are blank |
