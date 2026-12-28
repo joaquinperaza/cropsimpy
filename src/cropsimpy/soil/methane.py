@@ -2133,6 +2133,13 @@ class Methane:
         day before and the transmissivity of the roots go on from the run before.
         """
         self.model.firsttime = True
+        # The days of the season before that never needed the steady-state model were not
+        # solved (see `rate`), but DSSAT-CSM called Setup on each of them: its first call of a
+        # session takes the buffer of the surface (ys0 = -ya0, ya0 = 0) and its second one
+        # leaves none, for every season that follows.
+        for _ in self.pending[:2]:
+            self.model.ys0[BB] = -self.model.ya0[BB]
+            self.model.ya0[BB] = 0.0
         self.pending = []
         if self.iswnit == "N":
             for name in [
