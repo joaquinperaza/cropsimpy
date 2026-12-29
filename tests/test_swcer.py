@@ -7,6 +7,7 @@ those of ``dscsm048 SWCER048 A UFCI0201.SWX`` with that input changed.
 """
 
 import re
+import shutil
 
 import pytest
 from conftest import INPUTS
@@ -102,6 +103,17 @@ def test_a_crop_without_plants_divides_by_zero(planting, day):
     """
     with pytest.raises(FloatingPointError, match=f"no plants on {day}"):
         run(**arguments(1, **planting))
+
+
+def test_pests_that_kill_every_plant_divide_by_zero(tmp_path):
+    """DSSAT-CSM stops there too: 100% of the plants a day from 02169 to 02171 (``PWPD``)."""
+    folder = tmp_path / "killed"
+    without_reports = shutil.ignore_patterns("reports.zip")
+    shutil.copytree(CASES / "sweet_corn_with_pests", folder, ignore=without_reports)
+    rows = ["@TRNO   DATE  PWPD", "     1 02169 100.0", "     1 02171 100.0", ""]
+    (folder / "UFCI0201.SWT").write_text("\n".join(rows), encoding="latin-1")
+    with pytest.raises(FloatingPointError, match="no plants"):
+        run(**inputs(folder, 1, "UFCI0201.SWX", "UFCI0201", "SWCER048"))
 
 
 def test_the_deepest_sowing_that_emerges():

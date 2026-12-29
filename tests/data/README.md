@@ -1326,11 +1326,12 @@ Harvest reads the separate, labelled PLIG coefficients for the residues.
 
 `inputs/SWCER048.CUL`, `.ECO` and `.SPE` are those of `dssat-csm-os/Data/Genotype`, unchanged.
 DSSAT-CSM has no coefficient file of pests for this model: a run with `DISES` Y stops, unless a
-`SWCER048.PST` is beside the experiment.
+`SWCER048.PST` is beside the experiment. That of `sweet_corn_with_pests` is `MZCER048.PST` with
+another name.
 
 `MZ_CERES` runs sweet corn with the routines of CERES-Maize but for the growth, `SW_GROSUB`, and
-the fresh weight of the ears, `SW_FreshWt`. The four experiments of DSSAT, six drawn cultivars, a
-session with maize and tomato and a rotation with IXIM and maize are cases of
+the fresh weight of the ears, `SW_FreshWt`. The four experiments of DSSAT, six drawn cultivars,
+one experiment with pests, a session with maize and tomato and a rotation with IXIM and maize are cases of
 `tests/test_session_controls.py` (`sweet_corn_*`, see "Sessions with several simulation
 controls"): every file that DSSAT-CSM left is compared. `tests/test_swcer.py` changes one input of
 the third treatment of UFCI0201 at a time, or of the first one for the crops that do not emerge.
@@ -1344,7 +1345,8 @@ What the runs show of DSSAT-CSM:
   1000 as none. With more than 9999 seeds/m2 the population is written without a decimal point,
   and `F5.2` gives it two decimals: 12000 grows as 120. No field of sweet corn is so dense.
 - It has no test for a crop that did not germinate or emerge, which `MZ_GROSUB` has
-  (`MDATE == YRDOY`), and divides by the population, zero. The reference executable traps the
+  (`MDATE == YRDOY`), and divides by the population, zero. So it does when the pests kill every
+  plant. The reference executable traps the
   division by zero: the session ends there, and the crops after it do not run. cropsimpy raises
   `FloatingPointError`. An executable without the traps would go on with an infinite number.
 - The critical nitrogen concentration has its two coefficients in the code (1.52 and 0.160):
@@ -5598,6 +5600,7 @@ another run left before those of other models.
 | `rotation_with_phosphorus_every_ten_days` | CROPGRO and CSCER, Q | `FROPT` 10 in comma-separated files: the date of the lines of `soilpi.csv` before the first one printed; `WATER`, `NITRO` and `MESOM` in small letters |
 | `sweet_corn_of_2002`, `..._2003`, `..._2004`, `..._2005` | CERES-Sweetcorn, A, 5, 5, 2 and 2 | nothing: the four experiments that DSSAT distributes (UFCI0201 to UFCI0501), as they are |
 | `sweet_corn_of_drawn_cultivars` | CERES-Sweetcorn, A, 6 | the cultivar and its ecotype, drawn over a wider range than those of `SWCER048.CUL` |
+| `sweet_corn_with_pests` | CERES-Sweetcorn, A, 5 | the damage: to the leaves, the stems, the roots, the grains, the assimilates and the plants, two or three in each treatment |
 | `sweet_corn_maize_and_tomato` | CERES-Sweetcorn, CERES-Maize and CROPGRO, B, 5 | the crop, with `FROPT` 10: `KSTD` of `PlantGro.OUT` in a sweet corn before and after a maize; `FreshWt.OUT` of two models |
 | `rotation_of_sweet_corn_ixim_and_maize` | CERES-Sweetcorn, IXIM, CERES-Maize and CROPGRO, Q, 4 components | `FROPT` 7 and CENTURY: the days since the last line that `MZ_OPGROW` counts from one model to the next, and the residues of each harvest |
 | `farm_of_a_soybean_and_a_wheat` | CROPGRO and CSCER, F, 2 | the farm model: each line of the batch file once, on the soil that the run before left; the measurements, which the soybean finds and the wheat does not |
