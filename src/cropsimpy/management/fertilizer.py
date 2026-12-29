@@ -293,10 +293,16 @@ class FertPlace:
                     raise ValueError(
                         "a fertilizer application is dated before the simulation starts"
                     )
-            # The input module writes the depth and the amounts without decimals.
-            # A missing depth or amount of N is -99, which IPFERT refuses (errors 11 and 12).
-            dfert = as_written(-99.0 if application.fdep is None else application.fdep, 0)
-            anfer = as_written(-99.0 if application.famn is None else application.famn, 0)
+            # A missing depth or amount of N is -99, which IPFERT refuses (errors 11 and 12), as
+            # it refuses any negative value of the file, before the input module writes the
+            # depth and the amounts without decimals.
+            dfert = -99.0 if application.fdep is None else f(application.fdep)
+            anfer = -99.0 if application.famn is None else f(application.famn)
+            if not 0.0 <= dfert <= 99999.0:
+                raise ValueError("the depth of a fertilizer application is negative or missing")
+            if not 0.0 <= anfer <= 99999.0:
+                raise ValueError("the N of a fertilizer application is negative or missing")
+            dfert, anfer = as_written(dfert, 0), as_written(anfer, 0)
             # IPFERT: a missing or invalid amount of P or K becomes zero only when its element
             # is simulated; otherwise it reaches Fert_Place as it is (-99).
             apfer = as_written(-99.0 if application.famp is None else application.famp, 0)
@@ -305,10 +311,6 @@ class FertPlace:
                 apfer = 0.0
             if iswpot == "Y" and (akfer < 0.0 or akfer > 99999.0):
                 akfer = 0.0
-            if dfert < 0:
-                raise ValueError("the depth of a fertilizer application is negative or missing")
-            if anfer < 0:
-                raise ValueError("the N of a fertilizer application is negative or missing")
             fmcd = (application.fmcd or "").strip()
             try:
                 fertyp = int(fmcd.rjust(5)[2:5])
