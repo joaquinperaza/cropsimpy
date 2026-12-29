@@ -389,6 +389,14 @@ class _File:
 METHODS = ("M", "G", "S", "W")  # WTHER: daily weather read (M, G) or generated (S, W)
 
 
+def check_method(mewth: str) -> None:
+    """Stop with a method that the input module does not know, in capitals (``MAKEFILEW``)."""
+    if mewth not in METHODS:  # CALL ERROR (ERRKEY,16,FILEX,LINEXP)
+        raise ValueError(
+            f"simulation option WTHER must be M, G, S or W, not {mewth!r}: DSSAT-CSM stops"
+        )
+
+
 def unnamed_file(weather: Weather | None, station: str, mewth: str) -> str | None:
     """Return the weather file that a run without a date of start looks for in vain, if it does.
 
@@ -662,18 +670,15 @@ class Weathr:
         control = self.control
         self.co2_header = None
         if control.rnmode not in ("F", "Q") or control.run == 1:
-            self.mewth = (mewth or " ").upper()  # IPSIM: UPCASE
+            # MAKEFILEW reads WTHER before IPSIM changes it to capitals, and stops with any other
+            self.mewth = mewth or " "
             self.rseed1 = rseed1
             self.weather = weather
             self.climate = climate
             self.generated = generated
         self.series = self.weather
         mewth = self.mewth
-        if mewth not in METHODS:
-            # WEATHR: CALL ERROR(ERRKEY,1,' ',0), when it looks for the weather of a day.
-            raise ValueError(
-                f"simulation option WTHER must be M, G, S or W, not {mewth!r}: DSSAT-CSM stops"
-            )
+        check_method(mewth)
         if control.rnmode == "Y":
             if self.forecast is None:
                 self.forecast = Forecast()

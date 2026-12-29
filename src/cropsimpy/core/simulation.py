@@ -104,6 +104,7 @@ from cropsimpy.weather.weather import Weather
 from cropsimpy.weather.weathr import (
     WeatherVars,
     Weathr,
+    check_method,
     first_weather_date,
     makefilew,
     unnamed_file,
@@ -989,6 +990,9 @@ class Land:
         # The first date of the weather file gives the century of the dates (Y4K_DOY).
         # A fallow without a planting level has the planting dates of the run before.
         kept = previous.planting_dates if previous is not None else (-99, -99)
+        # MAKEFILEW reads WTHER in every run, also in those of a sequence, which keep the method
+        # of the first one, and before IPSIM changes it to capitals (error 16)
+        check_method(methods.wther or " ")
         self.yrsim_input, self.first_weather_date = weather_start(
             experiment, trt, weather, climate, generated, kept
         )
@@ -1040,7 +1044,7 @@ class Land:
         with switches_of(self.idetl_before):
             self.input_filew = makefilew(
                 _input_weather(experiment, trt, weather, generated),
-                climate, self.iswitch["mewth"], sdate,
+                climate, methods.wther, sdate,
                 previous.input_filew if previous is not None else None,
                 field.wsta if field else None,
             )  # fmt: skip
