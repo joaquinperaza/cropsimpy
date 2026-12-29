@@ -107,9 +107,12 @@ def _id(block: list[str]) -> str:
 
 
 def _remember_field(soil: Soil, name: str, field: str) -> None:
-    """Keep the initial blanks of an A50 field outside the public JSON data."""
+    """Keep the initial blanks of an A50 field outside the public JSON data, and whether a field
+    without a value was blank or -99: DSSAT-CSM echoes what it reads."""
     value = getattr(soil, name)
-    if value and field.startswith(" "):
+    if not value:
+        soil.__dict__.setdefault("_text", {})[name] = field.rstrip() or " "
+    elif field.startswith(" "):
         padding = len(field) - len(field.lstrip())
         soil.__dict__.setdefault("_text", {})[name] = " " * padding + value
 
@@ -118,7 +121,8 @@ def _field(soil: Soil, name: str) -> str:
     """Return a field as read, unless the caller has changed its value."""
     value = getattr(soil, name) or ""
     original = soil.__dict__.get("_text", {}).get(name, "")
-    return original if original.strip() == value else value
+    same = original.strip() == value or not value and original.strip() == "-99"
+    return original if same else value
 
 
 def texture_field(soil: Soil) -> str:
