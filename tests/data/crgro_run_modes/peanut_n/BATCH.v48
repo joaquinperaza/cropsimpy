@@ -1,0 +1,4 @@
+$BATCH(SEASONAL)
+@FILEX                                                                                       TRTNO     RP     SQ     OP     CO
+GHWA0305.SNX                                                                                      1      1      0      0      0
+GHWA0305.SNX                                                                                      8      1      0      0      0

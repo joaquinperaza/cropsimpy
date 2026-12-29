@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING
 from cropsimpy.core.fortran import f_fmt, i_fmt, single
 from cropsimpy.core.messages import info, warning
 from cropsimpy.crops.crgro._power import exp_real
-from cropsimpy.soil.formats import filex_name
 from cropsimpy.soil.layers import lmatch
 
 if TYPE_CHECKING:
@@ -46,7 +45,7 @@ _ESTIMATE = {
 }
 
 
-def _hedley(c: "Century") -> tuple[list[float], list[float]] | None:
+def hedley_fractions(c: "Century") -> tuple[list[float], list[float]] | None:
     """Match Hedley measurements to soil layers, or use default initialization throughout."""
     if c.iswpho != "H":
         return None
@@ -64,7 +63,11 @@ def _hedley(c: "Century") -> tuple[list[float], list[float]] | None:
         fumig, total = matched("pfumi"), matched("ptotl")
         if all(max(a, b) >= -1.0e-6 for a, b in zip(fumig[1:], total[1:])):
             return fumig, total
-    fileh = f"{filex_name(c.control.filex)[:11]}H"
+    # The experiment file with H as the last letter of its extension (ITSA1415.SGH)
+    filex = c.control.filex.rstrip()
+    if "." not in filex and len(filex) >= 10:
+        filex = f"{filex[:8]}.{filex[8:10]}X"
+    fileh = filex[:-1] + "H"
     warning(
         "IPHEDL",
         [
@@ -79,7 +82,8 @@ def sominit_p(c: "Century", kg2ppm: list[float]) -> None:
     """Estimate organic P and partition it within the microbial and stable C:P limits."""
     f = single
     fix, s = c.fix, c.soilprop
-    hedley = _hedley(c)
+    # SOMINIT_C reads the fractions before it initializes the layers (see `sominit_c`).
+    hedley = c.hedley_matched if hasattr(c, "hedley_matched") else hedley_fractions(c)
     pcr = (c.initial.pcr or "").strip() if c.initial else ""
     c.ces1_p[0] = fix.ces1[0][P]
     c.ces23_p[0] = fix.ces23[0][P]

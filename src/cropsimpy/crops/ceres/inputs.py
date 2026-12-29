@@ -26,6 +26,11 @@ class Inputs:
     ppoe: float  # Plants per m2 at emergence; if it is not positive, those at seeding count
     plrs: float  # Row spacing, cm; if it is not positive, that of a square arrangement
     pldp: float  # Planting depth, cm
+    # What else IPPLNT checks before a run: the planting method, the weight of the
+    # transplants and the direction of the rows (-99 if missing).
+    plme: str = "S"
+    plwt: float = -99.0
+    plrd: float = -99.0  # Degrees; IXIM uses it too
     iswwat: str = "N"  # Water balance simulated: Y or N
     iswnit: str = "N"  # Nitrogen balance simulated: Y or N
     iswpho: str = "N"  # Phosphorus simulated
@@ -55,4 +60,3 @@ class Inputs:
     # What MZ_OPGROW keeps between the runs of a session
     # (cropsimpy.crops.ceres.output.OpGrow): a new one if not given
     opgrow: OpGrow | None = None
-    plrd: float = -99.0  # Row direction for IXIM (degrees)

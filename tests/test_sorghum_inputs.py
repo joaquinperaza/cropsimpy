@@ -1,5 +1,7 @@
 """CERES-Sorghum input handling and model selection, DSSAT-CSM 4.8.6.4."""
 
+from datetime import date
+
 import pytest
 from conftest import INPUTS
 
@@ -169,3 +171,20 @@ def test_rejects_invalid_row_direction(azimuth):
     exp.planting(exp.treatment(1).mp).plrd = azimuth
     with pytest.raises(ValueError, match="PLRD"):
         sgcer.inputs_from_experiment(exp, 1, genotype_dir=INPUTS)
+
+
+def test_automatic_planting_has_no_date_before_the_simulation_finds_it():
+    # ITHY8001.SGX with PLANT = A: its window starts before the simulation (DSSAT-CSM stops:
+    # cell plant_a_window_before_start of the matrix). From the day after the start, the
+    # input module has no date to give (AUTPLT finds it), and the potential helper asks for one.
+    exp = Experiment.from_filex(INPUTS / "ITHY8001.SGX")
+    controls = exp.simulation_control(1)
+    controls.management.plant = "A"
+    with pytest.raises(ValueError, match="window starts before the simulation"):
+        sgcer.inputs_from_experiment(exp, 1, genotype_dir=INPUTS)
+    controls.planting.pfrst = date(1980, 6, 14)
+    inputs = sgcer.inputs_from_experiment(exp, 1, genotype_dir=INPUTS)
+    assert inputs.yrplt == -99
+    inputs.iswwat = inputs.iswnit = "N"
+    with pytest.raises(ValueError, match="fixed planting date"):
+        sgcer.potential_phenology(inputs, Weather.from_wth(INPUTS / "ITHY8001.WTH"))

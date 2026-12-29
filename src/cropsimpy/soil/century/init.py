@@ -423,6 +423,11 @@ def sominit_c(c: "Century", real_stocks: dict[int, float] | None = None) -> None
     totn, totorgn = s.totn, [f(value) for value in s.totorgn]
 
     som1frac, som2frac, som3frac = somfrac_init(c)
+    # SOMINIT_C reads the Hedley fractions (IPHedley_C) before it initializes the layers:
+    # its warning of a file that cannot be used comes before theirs.
+    from cropsimpy.soil.century.phosphorus import hedley_fractions
+
+    c.hedley_matched = hedley_fractions(c)
 
     c.accmnr = [0.0] * (NL + 1)
     c.accco2 = [0.0, 0.0]

@@ -1,4 +1,11 @@
-"""Reported planting and genotype selection for early CERES development.
+"""Planting and genotype selection of a treatment for the CERES models.
+
+`reported_treatment` reads what the input module gives the crop of one treatment: its
+cultivar and species, its planting details, the switches that the crop sees and the dates of
+the start of the simulation and of planting. With automatic planting (``PLANT = A`` or
+``F``) the input module has no planting date to give: ``AUTPLT`` finds it day by day from
+the soil in the planting window, and the date returned is -99, as it is in DSSAT-CSM until
+the day the crop is planted. `cropsimpy.core.simulation.simulate` runs that search.
 
 Fortran sources: InputModule/ipexp.for, IPVAR.for and ipsim.for.
 """
@@ -16,7 +23,7 @@ from cropsimpy.management import Experiment, Planting, SimulationOptions
 def reported_treatment(
     experiment: Experiment, treatment: int, crop: str, genotype_dir: str | Path
 ) -> tuple[Cultivar, Species, Planting, SimulationOptions, int, int]:
-    """Read one treatment with a fixed planting date and its model-specific files."""
+    """Read one treatment and its model-specific files; the planting date is -99 if automatic."""
     trt = experiment.treatment(treatment)
     entry = experiment.cultivar(trt.cu)
     if entry is None or (entry.cr or "").upper() != crop or not entry.ingeno:
@@ -31,8 +38,7 @@ def reported_treatment(
         or planting is None
     ):
         raise ValueError(f"treatment {treatment} needs simulation controls and planting details")
-    if (controls.management.plant or "").upper() in ("A", "F"):
-        raise NotImplementedError("automatic planting requires daily soil and flood conditions")
+    automatic = (controls.management.plant or "").upper() in ("A", "F")
     # IPPLNT_Inp validates the FileX values before any rounding in DSSAT48.INP.
     method = (planting.plme or "").upper()
     if len(method) != 1 or method not in "TSPNRCBHIV":
@@ -41,13 +47,25 @@ def reported_treatment(
         raise ValueError("transplant weight (PLWT) must be nonnegative")
     if planting.plrd is not None and (-90 < planting.plrd < 0 or planting.plrd > 99999):
         raise ValueError("invalid row direction (PLRD)")
-    date = planting.edate if (controls.general.start or "").upper() == "E" else planting.pdate
-    if date is None:
-        raise ValueError("the planting date is missing")
     yrsim = simulation_start(experiment, trt)
-    yrplt = to_yrdoy(date)
-    if yrplt < yrsim:
-        raise ValueError("planting precedes the start of the simulation")
+    if automatic:
+        # IPSIM: the window must lie in the simulated period. AUTPLT sets the date.
+        window = controls.planting
+        if window is None or window.pfrst is None or window.plast is None:
+            raise ValueError("automatic planting (PLANT = A or F) needs a planting window")
+        first, last = to_yrdoy(window.pfrst), to_yrdoy(window.plast)
+        if first < yrsim or last < yrsim:
+            raise ValueError("the planting window starts before the simulation")
+        if first > last:
+            raise ValueError("the planting window ends before it starts")
+        yrplt = -99
+    else:
+        date = planting.edate if (controls.general.start or "").upper() == "E" else planting.pdate
+        if date is None:
+            raise ValueError("the planting date is missing")
+        yrplt = to_yrdoy(date)
+        if yrplt < yrsim:
+            raise ValueError("planting precedes the start of the simulation")
     model = crop_model(crop, controls.general.smodel)
     # IPSIM checks phosphorus before IPIBS turns it off for a crop without N.
     options = controls.options

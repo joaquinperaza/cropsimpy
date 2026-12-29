@@ -220,7 +220,7 @@ def test_potential_phenology_incomplete_and_missing_weather():
 def test_potential_phenology_rejects_coupled_runs(flag):
     run = inputs()
     setattr(run, flag, "Y")
-    with pytest.raises(NotImplementedError, match="Potential"):
+    with pytest.raises(ValueError, match="simulate for a coupled run"):
         sgcer.potential_phenology(run, Weather.from_wth(INPUTS / "ITHY8001.WTH"))
 
 

@@ -1,0 +1,4 @@
+$BATCH(FORECAST)
+@FILEX                                                                                       TRTNO     RP     SQ     OP     CO
+GHWA0305.FCX                                                                                      1      1      0      0      0
+GHWA0305.FCX                                                                                      8      1      0      0      0

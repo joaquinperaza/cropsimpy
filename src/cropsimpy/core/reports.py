@@ -268,11 +268,11 @@ class Reports:
         model = (control.model or land.model)[:5] + "048"
         return HeaderInputs(
             run=control.run,
+            rotnum=control.rotnum,
             exper=experiment.name[:8],
             cg=experiment.name[8:10],
             ename=experiment.description,
             trtno=trt.n,
-            component=trt.r if control.rnmode in ("F", "Q") else trt.n,
             titlet=trt.tname,
             model=model,
             crop=control.crop,

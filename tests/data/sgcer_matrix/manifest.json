@@ -1,0 +1,2287 @@
+{
+ "all_outputs_off": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 27,
+  "files": 5,
+  "known": {},
+  "runs": 1
+ },
+ "bund": {
+  "command": "SGCER048 C CSKU8201.SGX 1",
+  "fields": 86943,
+  "files": 37,
+  "known": {},
+  "runs": 1
+ },
+ "caout_y": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 55864,
+  "files": 30,
+  "known": {},
+  "runs": 1
+ },
+ "chem_y": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 75903,
+  "files": 35,
+  "known": {},
+  "runs": 1
+ },
+ "chout_y": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46727,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "co2_d": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46726,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "co2_w": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46726,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "cold_day_grain_filling": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 8750,
+  "files": 14,
+  "known": {},
+  "runs": 1
+ },
+ "cold_day_grain_filling_water": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 37068,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "cultivar_missing": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 0,
+  "files": 0,
+  "known": {},
+  "runs": 0,
+  "stop": {
+   "day": null,
+   "dssat": "Error in Cultivar entry.  Fix cultivar input file. | File: SGCER048.CUL   Line: *****   Error key: IPVAR",
+   "error": "KeyError",
+   "last_day": null,
+   "message": "\"cultivar 'ZZ9999' not found in SGCER048.CUL\""
+  }
+ },
+ "deep_sowing": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 6111,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "diout_y": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46727,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "drains": {
+  "command": "SGCER048 C CSKU8201.SGX 1",
+  "fields": 83263,
+  "files": 35,
+  "known": {},
+  "runs": 1
+ },
+ "drains_water_table": {
+  "command": "SGCER048 C CSKU8201.SGX 1",
+  "fields": 83264,
+  "files": 35,
+  "known": {},
+  "runs": 1
+ },
+ "dry_seed": {
+  "command": "SGCER048 C CSKU8201.SGX 1",
+  "fields": 55403,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "ecotype_missing": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 0,
+  "files": 0,
+  "known": {},
+  "runs": 0,
+  "stop": {
+   "day": null,
+   "dssat": "Ecotpye not found. | File: SGCER048.ECO   Line:    23   Error key: SG_CER",
+   "error": "KeyError",
+   "last_day": null,
+   "message": "\"ecotype 'IB0009' not found in SGCER048.ECO\""
+  }
+ },
+ "ecotype_plam_zero": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 0,
+  "files": 0,
+  "known": {},
+  "runs": 0,
+  "stop": {
+   "day": null,
+   "dssat": "Missing ECOTYPE coefficient. | File: SGCER048.ECO   Line:    20   Error key: SG_CER",
+   "error": "ValueError",
+   "last_day": null,
+   "message": "SGCER ecotype IB0001 requires positive PLAM"
+  }
+ },
+ "ecotype_plam_zero_other": {
+  "command": "SGCER048 C ITSA1415.SGX 1",
+  "fields": 0,
+  "files": 0,
+  "known": {},
+  "runs": 0,
+  "stop": {
+   "day": null,
+   "dssat": "Missing ECOTYPE coefficient. | File: SGCER048.ECO   Line:    20   Error key: SG_CER",
+   "error": "ValueError",
+   "last_day": null,
+   "message": "SGCER ecotype IB0001 requires positive PLAM"
+  }
+ },
+ "ecotype_rue_kcan": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46727,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "ecotype_tbase_topt": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 52817,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "edate_given": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46727,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "environment": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 73926,
+  "files": 35,
+  "known": {},
+  "runs": 1
+ },
+ "environment_abort": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 34867,
+  "files": 35,
+  "known": {
+   "EnvSum.OUT": [
+    "0 lines in DSSAT, 1 in cropsimpy"
+   ]
+  },
+  "runs": 1
+ },
+ "environment_evapo_d": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 45510,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "environment_evapo_f": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 45509,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "environment_evapo_m": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 45509,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "environment_evapo_p": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 45509,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "environment_evapo_s": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 45509,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "environment_evapo_t": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 45509,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "evapo_d": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46728,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "evapo_f": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46727,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "evapo_h": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 0,
+  "files": 0,
+  "known": {},
+  "runs": 0,
+  "stop": {
+   "day": 1980175,
+   "dssat": "VPD sensitivity parameter PHSV missing for EVAPO method H. | Error key: TRANS",
+   "error": "ValueError",
+   "last_day": 1980174,
+   "message": "EVAPO = H (hourly Priestley-Taylor): the VPD sensitivity par"
+  }
+ },
+ "evapo_m": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46727,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "evapo_p": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46727,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "evapo_s": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46727,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "evapo_t": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46727,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "evapo_z": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 0,
+  "files": 0,
+  "known": {},
+  "runs": 0,
+  "stop": {
+   "day": null,
+   "dssat": "Impossible combination--for MEEVP='Z', MEPHO must be 'L' | Error key: IPSIM",
+   "error": "NotImplementedError",
+   "last_day": null,
+   "message": "evapotranspiration method EVAPO = Z (hourly energy balance, "
+  }
+ },
+ "fert_amount_missing": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 0,
+  "files": 0,
+  "known": {},
+  "runs": 0,
+  "stop": {
+   "day": 1980164,
+   "dssat": "Error in amount of N-fertilizer input.  Correct input file. | File: ITHY8001.SGX   Line:    61   Error key: IPFERT",
+   "error": "ValueError",
+   "last_day": null,
+   "message": "the N of a fertilizer application is negative or missing"
+  }
+ },
+ "fert_depth_missing": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 0,
+  "files": 0,
+  "known": {},
+  "runs": 0,
+  "stop": {
+   "day": 1980164,
+   "dssat": "Error in depth of fertilizer application input.  Correct input file. | File: ITHY8001.SGX   Line:    61   Error key: IPFERT",
+   "error": "ValueError",
+   "last_day": null,
+   "message": "the depth of a fertilizer application is negative or missing"
+  }
+ },
+ "fert_depths": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 47916,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "fert_inhibitors": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 47927,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "fert_methods": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 48064,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "fert_slow_release": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 47927,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "fert_types": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 48037,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "ferti_a": {
+  "command": "SGCER048 C ITHY8001.SGX 2",
+  "fields": 47858,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "ferti_d": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 47883,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "ferti_f": {
+  "command": "SGCER048 C ITHY8001.SGX 2",
+  "fields": 47858,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "ferti_n": {
+  "command": "SGCER048 C ITHY8001.SGX 2",
+  "fields": 46830,
+  "files": 27,
+  "known": {},
+  "runs": 1
+ },
+ "flood": {
+  "command": "SGCER048 C CSKU8201.SGX 1",
+  "fields": 62080,
+  "files": 37,
+  "known": {},
+  "runs": 1
+ },
+ "flood_puddled": {
+  "command": "SGCER048 C CSKU8201.SGX 1",
+  "fields": 62080,
+  "files": 37,
+  "known": {},
+  "runs": 1
+ },
+ "fmopt_c": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 3309,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "fmopt_c_fropt_4": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 1178,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "fmopt_c_itsa": {
+  "command": "SGCER048 C ITSA1415.SGX 6",
+  "fields": 47689,
+  "files": 41,
+  "known": {},
+  "runs": 1
+ },
+ "fmopt_c_potential": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 483,
+  "files": 12,
+  "known": {},
+  "runs": 1
+ },
+ "fmopt_c_vbose_d": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 23514,
+  "files": 34,
+  "known": {},
+  "runs": 1
+ },
+ "fname_y": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46727,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "forecast": {
+  "command": "SGCER048 Y BATCH.v48",
+  "fields": 386590,
+  "files": 28,
+  "known": {},
+  "runs": 8
+ },
+ "forecast_at_start": {
+  "command": "SGCER048 Y BATCH.v48",
+  "fields": 190450,
+  "files": 28,
+  "known": {},
+  "runs": 4
+ },
+ "forecast_blank_date": {
+  "command": "SGCER048 Y BATCH.v48",
+  "fields": 19,
+  "files": 4,
+  "known": {
+   "INFO.OUT": [
+    "9 messages in DSSAT, 22 in cropsimpy",
+    "first unmatched"
+   ],
+   "WARNING.OUT": [
+    "5 messages in DSSAT, 7 in cropsimpy",
+    "message 4"
+   ]
+  },
+  "runs": 4,
+  "stop": {
+   "day": null,
+   "dssat": "Forecast date is before start of simulation date. | Error key: FORCST",
+   "error": null,
+   "last_day": null,
+   "message": null
+  }
+ },
+ "forecast_century_full": {
+  "command": "SGCER048 Y BATCH.v48",
+  "fields": 228907,
+  "files": 35,
+  "known": {},
+  "runs": 3
+ },
+ "forecast_godwin": {
+  "command": "SGCER048 Y BATCH.v48",
+  "fields": 125524,
+  "files": 27,
+  "known": {},
+  "runs": 3
+ },
+ "forecast_plant_a": {
+  "command": "SGCER048 Y BATCH.v48",
+  "fields": 147226,
+  "files": 28,
+  "known": {},
+  "runs": 3
+ },
+ "forecast_wgen": {
+  "command": "SGCER048 Y BATCH.v48",
+  "fields": 145135,
+  "files": 28,
+  "known": {},
+  "runs": 3
+ },
+ "fropt_0": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 5736,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "fropt_10": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 5736,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "fropt_2": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 24473,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "fropt_3_vbose_d": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 75903,
+  "files": 35,
+  "known": {},
+  "runs": 1
+ },
+ "fropt_5": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 10234,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "fropt_50": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 2001,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "fropt_7_itsa": {
+  "command": "SGCER048 C ITSA1415.SGX 6",
+  "fields": 12613,
+  "files": 35,
+  "known": {},
+  "runs": 1
+ },
+ "g1_large_tillers": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46727,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "g2_595": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46727,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "g2_5954": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46727,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "g2_598": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46727,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "grout_n": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 36729,
+  "files": 23,
+  "known": {},
+  "runs": 1
+ },
+ "grout_n_itsa": {
+  "command": "SGCER048 C ITSA1415.SGX 6",
+  "fields": 69579,
+  "files": 32,
+  "known": {},
+  "runs": 1
+ },
+ "harvs_a": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 69866,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "harvs_a_late": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 69866,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "harvs_a_wet": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 57416,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "harvs_a_window_before": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 48286,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "harvs_d_140": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 60731,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "harvs_d_60": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 27500,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "harvs_d_90": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 39971,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "harvs_g_1": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 12943,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "harvs_g_2": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 15445,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "harvs_g_3": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 26661,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "harvs_g_4": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 32492,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "harvs_g_6": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 47857,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "harvs_m_fractions": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 47857,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "harvs_r_grain_fill": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 39972,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "harvs_r_late": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 56997,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "harvs_r_vegetative": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 27501,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "harvs_x": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 39971,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "infil_n": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 45917,
+  "files": 25,
+  "known": {},
+  "runs": 1
+ },
+ "infil_r": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46727,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "initial_conditions_later": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 47857,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "initial_residue": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 75902,
+  "files": 35,
+  "known": {},
+  "runs": 1
+ },
+ "irrig_a": {
+  "command": "SGCER048 C CSKU8201.SGX 1",
+  "fields": 53050,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "irrig_a_eff": {
+  "command": "SGCER048 C CSKU8201.SGX 1",
+  "fields": 53215,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "irrig_a_stages": {
+  "command": "SGCER048 C CSKU8201.SGX 1",
+  "fields": 52819,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "irrig_d": {
+  "command": "SGCER048 C CSKU8201.SGX 1",
+  "fields": 52852,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "irrig_drip_depth": {
+  "command": "SGCER048 C CSKU8201.SGX 1",
+  "fields": 52874,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "irrig_e": {
+  "command": "SGCER048 C CSKU8201.SGX 1",
+  "fields": 52940,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "irrig_f": {
+  "command": "SGCER048 C CSKU8201.SGX 1",
+  "fields": 53248,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "irrig_f_amount": {
+  "command": "SGCER048 C CSKU8201.SGX 1",
+  "fields": 53083,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "irrig_f_avwat": {
+  "command": "SGCER048 C CSKU8201.SGX 1",
+  "fields": 52896,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "irrig_n": {
+  "command": "SGCER048 C CSKU8201.SGX 1",
+  "fields": 52536,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "irrig_p": {
+  "command": "SGCER048 C CSKU8201.SGX 1",
+  "fields": 52938,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "irrig_r_methods": {
+  "command": "SGCER048 C CSKU8201.SGX 1",
+  "fields": 52896,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "irrig_t": {
+  "command": "SGCER048 C CSKU8201.SGX 1",
+  "fields": 52863,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "irrig_w": {
+  "command": "SGCER048 C CSKU8201.SGX 1",
+  "fields": 52960,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "meghg_1": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 75903,
+  "files": 35,
+  "known": {},
+  "runs": 1
+ },
+ "meghg_1_csku": {
+  "command": "SGCER048 C CSKU8201.SGX 3",
+  "fields": 83278,
+  "files": 35,
+  "known": {},
+  "runs": 1
+ },
+ "mesev_s": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 48095,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "mesol_1": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 44902,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "mesol_3": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 41253,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "mesom_g": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 40277,
+  "files": 25,
+  "known": {},
+  "runs": 1
+ },
+ "metmp_e": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 75904,
+  "files": 35,
+  "known": {
+   "SoilCBal.OUT": [
+    "run 1 1980-185 CUMBAL",
+    "run 1 1980-187 CUMBAL",
+    "run 1 1980-239 CUMBAL",
+    "run 1 1980-260 CUMBAL",
+    "run 1 1980-261 CUMBAL",
+    "run 1 1980-264 CUMBAL",
+    "run 1 1980-272 CUMBAL"
+   ],
+   "SoilNiBal.OUT": [
+    "run 1 1980-233 CBAL",
+    "run 1 1980-258 CBAL"
+   ]
+  },
+  "runs": 1
+ },
+ "metmp_e_godwin": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 60231,
+  "files": 32,
+  "known": {
+   "ET.OUT": [
+    "run 1 1980-248 EPAC"
+   ],
+   "Methane.OUT": [
+    "run 1 1980-249 CH4BLC",
+    "run 1 1980-250 CH4BLC"
+   ],
+   "SWBalSum.OUT": [
+    "run 1 CUMWBAL"
+   ],
+   "SoilCBal.OUT": [
+    "run 1 1980-168 CUMBAL",
+    "run 1 1980-169 CUMBAL",
+    "run 1 1980-179 CUMBAL",
+    "run 1 1980-180 CUMBAL",
+    "run 1 1980-190 CUMBAL",
+    "run 1 1980-202 CUMBAL",
+    "run 1 1980-206 CUMBAL",
+    "run 1 1980-210 CUMBAL",
+    "run 1 1980-214 DAYBAL",
+    "run 1 1980-214 CUMBAL",
+    "run 1 1980-220 CUMBAL",
+    "run 1 1980-228 CUMBAL",
+    "run 1 1980-232 CUMBAL",
+    "run 1 1980-252 CUMBAL",
+    "run 1 1980-255 CUMBAL",
+    "run 1 1980-260 CUMBAL",
+    "run 1 1980-266 CUMBAL",
+    "run 1 1980-269 CUMBAL",
+    "run 1 1980-270 CUMBAL",
+    "run 1 1980-272 CUMBAL",
+    "run 1 1980-276 CUMBAL",
+    "run 1 1980-277 CUMBAL"
+   ],
+   "SoilNiBal.OUT": [
+    "run 1 1980-238 CBAL",
+    "run 1 1980-244 CBAL",
+    "run 1 1980-256 CBAL",
+    "run 1 1980-257 CBAL",
+    "run 1 1980-264 CBAL",
+    "run 1 1980-266 CBAL",
+    "run 1 1980-267 CBAL",
+    "run 1 1980-271 CBAL"
+   ]
+  },
+  "runs": 1
+ },
+ "metmp_e_meghg_1": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 75904,
+  "files": 35,
+  "known": {
+   "ET.OUT": [
+    "run 1 1980-238 EPAA"
+   ],
+   "Methane.OUT": [
+    "run 1 1980-277 CO2EC"
+   ],
+   "SoilCBal.OUT": [
+    "run 1 1980-185 CUMBAL",
+    "run 1 1980-187 CUMBAL",
+    "run 1 1980-191 CUMBAL",
+    "run 1 1980-215 CUMBAL",
+    "run 1 1980-222 CUMBAL",
+    "run 1 1980-231 CUMBAL",
+    "run 1 1980-241 CUMBAL",
+    "run 1 1980-249 CUMBAL"
+   ],
+   "SoilNiBal.OUT": [
+    "run 1 1980-265 CBAL",
+    "run 1 1980-268 CBAL",
+    "run 1 1980-269 CBAL",
+    "run 1 1980-270 CBAL",
+    "run 1 1980-271 CBAL",
+    "run 1 1980-272 CBAL"
+   ]
+  },
+  "runs": 1
+ },
+ "metmp_e_potential": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 11272,
+  "files": 14,
+  "known": {},
+  "runs": 1
+ },
+ "miout_n_itsa": {
+  "command": "SGCER048 C ITSA1415.SGX 6",
+  "fields": 63694,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "miout_y": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46727,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "mode_a_csku": {
+  "command": "SGCER048 A CSKU8201.SGX",
+  "fields": 249637,
+  "files": 35,
+  "known": {},
+  "runs": 3
+ },
+ "mode_a_ithy": {
+  "command": "SGCER048 A ITHY8001.SGX",
+  "fields": 227576,
+  "files": 35,
+  "known": {},
+  "runs": 3
+ },
+ "mode_a_itsa": {
+  "command": "SGCER048 A ITSA1415.SGX",
+  "fields": 2282961,
+  "files": 42,
+  "known": {},
+  "runs": 16
+ },
+ "mode_b_one_treatment": {
+  "command": "SGCER048 B BATCH.v48",
+  "fields": 47873,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "mode_b_reversed": {
+  "command": "SGCER048 B BATCH.v48",
+  "fields": 143498,
+  "files": 28,
+  "known": {},
+  "runs": 3
+ },
+ "mode_c_trt3": {
+  "command": "SGCER048 C ITHY8001.SGX 3",
+  "fields": 75930,
+  "files": 35,
+  "known": {},
+  "runs": 1
+ },
+ "niout_n": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 22998,
+  "files": 18,
+  "known": {},
+  "runs": 1
+ },
+ "niout_n_itsa": {
+  "command": "SGCER048 C ITSA1415.SGX 6",
+  "fields": 49082,
+  "files": 27,
+  "known": {},
+  "runs": 1
+ },
+ "no_initial_conditions": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 47856,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "nswit_0": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46727,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "nswit_8": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46727,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "opout_y": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 47857,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "ovvew_e": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46582,
+  "files": 25,
+  "known": {},
+  "runs": 1
+ },
+ "ovvew_n": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46440,
+  "files": 23,
+  "known": {},
+  "runs": 1
+ },
+ "p3_blank": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 0,
+  "files": 0,
+  "known": {},
+  "runs": 0,
+  "stop": {
+   "day": 1980237,
+   "dssat": "exit status 136",
+   "error": "ZeroDivisionError",
+   "last_day": 1980236,
+   "message": "float division by zero"
+  }
+ },
+ "p5_zero": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 0,
+  "files": 0,
+  "known": {},
+  "runs": 0,
+  "stop": {
+   "day": 1980241,
+   "dssat": "exit status 136",
+   "error": "ZeroDivisionError",
+   "last_day": 1980240,
+   "message": "float division by zero"
+  }
+ },
+ "pbase_alone": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46727,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "pbase_ends_stage_2": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 45368,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "pbase_never_ends_stage_2": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 84749,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "pbase_potential": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 9830,
+  "files": 12,
+  "known": {},
+  "runs": 1
+ },
+ "pbase_psat_above": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 84749,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "pdate_missing": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 0,
+  "files": 0,
+  "known": {},
+  "runs": 0,
+  "stop": {
+   "day": null,
+   "dssat": "Planting date is defined prior to the start of simulation date. | Error key: LAND",
+   "error": "ValueError",
+   "last_day": null,
+   "message": "the planting date is missing"
+  }
+ },
+ "pest_alad": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 35701,
+  "files": 29,
+  "known": {},
+  "runs": 1
+ },
+ "pest_all_six_a": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 55211,
+  "files": 36,
+  "known": {},
+  "runs": 1
+ },
+ "pest_all_six_b": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 79325,
+  "files": 36,
+  "known": {},
+  "runs": 1
+ },
+ "pest_almd": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 35704,
+  "files": 29,
+  "known": {},
+  "runs": 1
+ },
+ "pest_almd_mild": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 51279,
+  "files": 29,
+  "known": {},
+  "runs": 1
+ },
+ "pest_artd": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 0,
+  "files": 0,
+  "known": {},
+  "runs": 0,
+  "stop": {
+   "day": 1980201,
+   "dssat": "exit status 136",
+   "error": "ZeroDivisionError",
+   "last_day": 1980200,
+   "message": "float division by zero"
+  }
+ },
+ "pest_artd_mild": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 51279,
+  "files": 29,
+  "known": {},
+  "runs": 1
+ },
+ "pest_asdd": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 51279,
+  "files": 29,
+  "known": {},
+  "runs": 1
+ },
+ "pest_asmd": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 51279,
+  "files": 29,
+  "known": {},
+  "runs": 1
+ },
+ "pest_assimilate": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 51279,
+  "files": 29,
+  "known": {},
+  "runs": 1
+ },
+ "pest_day_301": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 0,
+  "files": 0,
+  "known": {},
+  "runs": 0,
+  "stop": {
+   "day": 1980301,
+   "dssat": "exit status 2",
+   "error": "IndexError",
+   "last_day": 1980300,
+   "message": "SEEDDM: day 301 of the simulation is more than 300 days afte"
+  }
+ },
+ "pest_file_t_without_pests": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 51280,
+  "files": 29,
+  "known": {},
+  "runs": 1
+ },
+ "pest_leaf_stem": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 0,
+  "files": 0,
+  "known": {},
+  "runs": 0,
+  "stop": {
+   "day": 1980227,
+   "dssat": "exit status 136",
+   "error": "ValueError",
+   "last_day": 1980208,
+   "message": "cannot convert float NaN to integer"
+  }
+ },
+ "pest_no_file_t": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 0,
+  "files": 0,
+  "known": {},
+  "runs": 0,
+  "stop": {
+   "day": 1980164,
+   "dssat": "Treatment not found in input file. Check file. | File: ITHY8001.SGT   Line:     0   Error key: IPPROG",
+   "error": "ValueError",
+   "last_day": 1980164,
+   "message": "sorghum pest simulation requires a FileT (.SGT) observation "
+  }
+ },
+ "pest_nwpd": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 0,
+  "files": 0,
+  "known": {},
+  "runs": 0,
+  "stop": {
+   "day": 1980193,
+   "dssat": "exit status 136",
+   "error": "ValueError",
+   "last_day": 1980192,
+   "message": "negative PODCOMP discriminant"
+  }
+ },
+ "pest_nwpd_mild": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 51279,
+  "files": 29,
+  "known": {},
+  "runs": 1
+ },
+ "pest_pasm": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 51279,
+  "files": 29,
+  "known": {},
+  "runs": 1
+ },
+ "pest_phosphorus": {
+  "command": "SGCER048 C ITSA1415.SGX 6",
+  "fields": 85248,
+  "files": 36,
+  "known": {},
+  "runs": 1
+ },
+ "pest_plad": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 51279,
+  "files": 29,
+  "known": {},
+  "runs": 1
+ },
+ "pest_plmd": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 51279,
+  "files": 29,
+  "known": {},
+  "runs": 1
+ },
+ "pest_potential": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 14693,
+  "files": 15,
+  "known": {},
+  "runs": 1
+ },
+ "pest_prtd": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 51279,
+  "files": 29,
+  "known": {},
+  "runs": 1
+ },
+ "pest_psdd": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 51279,
+  "files": 29,
+  "known": {},
+  "runs": 1
+ },
+ "pest_psmd": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 51279,
+  "files": 29,
+  "known": {},
+  "runs": 1
+ },
+ "pest_pwpd": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 51279,
+  "files": 29,
+  "known": {},
+  "runs": 1
+ },
+ "pest_root_seed_plants": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 0,
+  "files": 0,
+  "known": {},
+  "runs": 0,
+  "stop": {
+   "day": 1980190,
+   "dssat": "exit status 136",
+   "error": "ZeroDivisionError",
+   "last_day": 1980188,
+   "message": "float division by zero"
+  }
+ },
+ "pest_session": {
+  "command": "SGCER048 A ITHY8001.SGX",
+  "fields": 153760,
+  "files": 29,
+  "known": {},
+  "runs": 3
+ },
+ "phint_zero": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 0,
+  "files": 0,
+  "known": {},
+  "runs": 0,
+  "stop": {
+   "day": 1980174,
+   "dssat": "exit status 136",
+   "error": "ZeroDivisionError",
+   "last_day": 1980171,
+   "message": "float division by zero"
+  }
+ },
+ "phosp_godwin": {
+  "command": "SGCER048 C ITSA1415.SGX 6",
+  "fields": 96390,
+  "files": 38,
+  "known": {},
+  "runs": 1
+ },
+ "phosp_godwin_session": {
+  "command": "SGCER048 A ITSA1415.SGX",
+  "fields": 1126475,
+  "files": 33,
+  "known": {},
+  "runs": 16
+ },
+ "phosp_h": {
+  "command": "SGCER048 C ITSA1415.SGX 6",
+  "fields": 127056,
+  "files": 42,
+  "known": {},
+  "runs": 1
+ },
+ "phosp_h_godwin": {
+  "command": "SGCER048 C ITSA1415.SGX 6",
+  "fields": 96389,
+  "files": 38,
+  "known": {},
+  "runs": 1
+ },
+ "phosp_h_no_file": {
+  "command": "SGCER048 C ITSA1415.SGX 6",
+  "fields": 127058,
+  "files": 42,
+  "known": {},
+  "runs": 1
+ },
+ "phosp_n": {
+  "command": "SGCER048 C ITSA1415.SGX 6",
+  "fields": 102699,
+  "files": 35,
+  "known": {},
+  "runs": 1
+ },
+ "phosp_y_no_soil_p": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 0,
+  "files": 0,
+  "known": {},
+  "runs": 0,
+  "stop": {
+   "day": 1980164,
+   "dssat": "Insufficient soil P data provided.  Program will stop. | Error key: SPINIT",
+   "error": "ValueError",
+   "last_day": 1980164,
+   "message": "soil layer 1 has no measured phosphorus: DSSAT-CSM cannot ru"
+  }
+ },
+ "photo_l": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46728,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "photo_r": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46727,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "plant_a": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 47094,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "plant_a_cold": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 4882,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "plant_a_dry_top": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 48205,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "plant_a_fail": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 4882,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "plant_a_window_before_start": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 0,
+  "files": 0,
+  "known": {},
+  "runs": 0,
+  "stop": {
+   "day": 1980164,
+   "dssat": "Automatic planting date is defined prior to the start of simulation. | File: ITHY8001.SGX   Line:    90   Error key: IPSIM",
+   "error": "ValueError",
+   "last_day": null,
+   "message": "the planting window starts before the simulation"
+  }
+ },
+ "plant_f": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 51123,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "plastic_mulch": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 75903,
+  "files": 35,
+  "known": {},
+  "runs": 1
+ },
+ "plastic_mulch_mesev_s": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 136909,
+  "files": 35,
+  "known": {},
+  "runs": 1
+ },
+ "pldp_over_100": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 0,
+  "files": 0,
+  "known": {},
+  "runs": 0,
+  "stop": {
+   "day": 1980164,
+   "dssat": "Error in planting depth input.  Check format. | File: ITHY8001.SGX   Line:    56   Error key: IPPLNT",
+   "error": "ValueError",
+   "last_day": null,
+   "message": "the planting depth must be positive and at most 100 cm"
+  }
+ },
+ "pldp_zero": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 0,
+  "files": 0,
+  "known": {},
+  "runs": 0,
+  "stop": {
+   "day": 1980164,
+   "dssat": "Error in planting depth input.  Check format. | File: ITHY8001.SGX   Line:    56   Error key: IPPLNT",
+   "error": "ValueError",
+   "last_day": null,
+   "message": "the planting depth must be positive and at most 100 cm"
+  }
+ },
+ "plds_h": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46727,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "plds_u": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46727,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "plme_b": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46727,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "plme_c": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46727,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "plme_h": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46727,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "plme_i": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46727,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "plme_invalid": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 0,
+  "files": 0,
+  "known": {},
+  "runs": 0,
+  "stop": {
+   "day": 1980164,
+   "dssat": "Invalid planting method.  Please check input data. | File: ITHY8001.SGX   Line:    56   Error key: IPPLNT",
+   "error": "ValueError",
+   "last_day": null,
+   "message": "invalid planting method 'X' (PLME)"
+  }
+ },
+ "plme_n": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46727,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "plme_p": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46727,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "plme_r": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46727,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "plme_t": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46727,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "plme_t_no_weight": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 0,
+  "files": 0,
+  "known": {},
+  "runs": 0,
+  "stop": {
+   "day": 1980164,
+   "dssat": "Error in initial weight of transplants.  Please check format. | File: ITHY8001.SGX   Line:    56   Error key: IPPLNT",
+   "error": "ValueError",
+   "last_day": null,
+   "message": "transplant weight (PLWT) must be nonnegative"
+  }
+ },
+ "plme_v": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46727,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "plrd_45": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46727,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "plrd_minus_90": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46727,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "plrd_negative": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 0,
+  "files": 0,
+  "known": {},
+  "runs": 0,
+  "stop": {
+   "day": 1980164,
+   "dssat": "Error in row orientation input.  Check format. | File: ITHY8001.SGX   Line:    56   Error key: IPPLNT",
+   "error": "ValueError",
+   "last_day": null,
+   "message": "invalid row direction (PLRD)"
+  }
+ },
+ "plrs_missing": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46728,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "population_missing": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 0,
+  "files": 0,
+  "known": {},
+  "runs": 0,
+  "stop": {
+   "day": 1980164,
+   "dssat": "Error in plant population input.  Check format. | File: ITHY8001.SGX   Line:    56   Error key: IPPLNT",
+   "error": "ValueError",
+   "last_day": null,
+   "message": "the plant population of the planting details is missing"
+  }
+ },
+ "potas_y": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 0,
+  "files": 0,
+  "known": {},
+  "runs": 0,
+  "stop": {
+   "day": null,
+   "dssat": "Potassium model not enabled for this crop. Contact CSM team for more info. | Error key: IPSIM",
+   "error": "ValueError",
+   "last_day": null,
+   "message": "the potassium model (POTAS = Y) is not enabled for the crop "
+  }
+ },
+ "potential": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 10369,
+  "files": 12,
+  "known": {},
+  "runs": 1
+ },
+ "potential_csku": {
+  "command": "SGCER048 C CSKU8201.SGX 2",
+  "fields": 11383,
+  "files": 12,
+  "known": {},
+  "runs": 1
+ },
+ "potential_itsa": {
+  "command": "SGCER048 A ITSA1415.SGX",
+  "fields": 220183,
+  "files": 14,
+  "known": {},
+  "runs": 16
+ },
+ "potential_plant_a": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 11181,
+  "files": 14,
+  "known": {},
+  "runs": 1
+ },
+ "potential_plant_f": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 11675,
+  "files": 14,
+  "known": {},
+  "runs": 1
+ },
+ "potential_till": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 11784,
+  "files": 14,
+  "known": {},
+  "runs": 1
+ },
+ "ppoe_missing": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46727,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "ppop_missing": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46727,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "psat_alone": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46727,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "resid_a": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 75918,
+  "files": 35,
+  "known": {},
+  "runs": 1
+ },
+ "resid_d": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 75951,
+  "files": 35,
+  "known": {},
+  "runs": 1
+ },
+ "resid_n": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 75906,
+  "files": 35,
+  "known": {},
+  "runs": 1
+ },
+ "resid_r": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 75951,
+  "files": 35,
+  "known": {},
+  "runs": 1
+ },
+ "seasonal_century": {
+  "command": "SGCER048 N BATCH.v48",
+  "fields": 228212,
+  "files": 35,
+  "known": {},
+  "runs": 3
+ },
+ "seasonal_daily": {
+  "command": "SGCER048 N BATCH.v48",
+  "fields": 335211,
+  "files": 27,
+  "known": {},
+  "runs": 8
+ },
+ "seasonal_deep_sowing": {
+  "command": "SGCER048 N BATCH.v48",
+  "fields": 11166,
+  "files": 27,
+  "known": {},
+  "runs": 2
+ },
+ "seasonal_distributed": {
+  "command": "SGCER048 N BATCH.v48",
+  "fields": 6831,
+  "files": 2,
+  "known": {},
+  "runs": 69
+ },
+ "seasonal_harvest_a_irrig_a": {
+  "command": "SGCER048 N BATCH.v48",
+  "fields": 130731,
+  "files": 27,
+  "known": {},
+  "runs": 3
+ },
+ "seasonal_harvest_before_maturity": {
+  "command": "SGCER048 N BATCH.v48",
+  "fields": 71239,
+  "files": 27,
+  "known": {},
+  "runs": 3
+ },
+ "seasonal_mode_c": {
+  "command": "SGCER048 C ITHY7501.SNX 2",
+  "fields": 124492,
+  "files": 27,
+  "known": {},
+  "runs": 3
+ },
+ "seasonal_pests_all_plants": {
+  "command": "SGCER048 N BATCH.v48",
+  "fields": 0,
+  "files": 0,
+  "known": {},
+  "runs": 0,
+  "stop": {
+   "day": 1975200,
+   "dssat": "exit status 136",
+   "error": "ZeroDivisionError",
+   "last_day": 1975200,
+   "message": "float division by zero"
+  }
+ },
+ "seasonal_pests_destroy_plants": {
+  "command": "SGCER048 N BATCH.v48",
+  "fields": 134738,
+  "files": 28,
+  "known": {},
+  "runs": 3
+ },
+ "seasonal_plant_a": {
+  "command": "SGCER048 N BATCH.v48",
+  "fields": 213961,
+  "files": 27,
+  "known": {},
+  "runs": 5
+ },
+ "seasonal_simmeteo": {
+  "command": "SGCER048 N BATCH.v48",
+  "fields": 124130,
+  "files": 27,
+  "known": {
+   "ET.OUT": [
+    "run 1 1975-247 EOAC",
+    "run 2 1976-266 EPAA"
+   ],
+   "N2O.OUT": [
+    "run 1 1975-277 N2FLC"
+   ],
+   "SoilNoBal.OUT": [
+    "run 2"
+   ]
+  },
+  "runs": 3
+ },
+ "seasonal_wgen": {
+  "command": "SGCER048 N BATCH.v48",
+  "fields": 248158,
+  "files": 27,
+  "known": {},
+  "runs": 6
+ },
+ "sequence_century": {
+  "command": "SGCER048 Q BATCH.v48",
+  "fields": 812646,
+  "files": 37,
+  "known": {},
+  "runs": 7
+ },
+ "sequence_century_replicated": {
+  "command": "SGCER048 Q BATCH.v48",
+  "fields": 702091,
+  "files": 29,
+  "known": {},
+  "runs": 10
+ },
+ "sequence_godwin": {
+  "command": "SGCER048 Q BATCH.v48",
+  "fields": 633540,
+  "files": 33,
+  "known": {},
+  "runs": 7
+ },
+ "sequence_godwin_replicated": {
+  "command": "SGCER048 Q BATCH.v48",
+  "fields": 590753,
+  "files": 27,
+  "known": {},
+  "runs": 10
+ },
+ "session_deep_sowing_then_normal": {
+  "command": "SGCER048 A ITHY8001.SGX",
+  "fields": 101928,
+  "files": 28,
+  "known": {},
+  "runs": 3
+ },
+ "session_early_phosphorus": {
+  "command": "SGCER048 A ITSA1415.SGX",
+  "fields": 1581893,
+  "files": 42,
+  "known": {},
+  "runs": 16
+ },
+ "session_early_potential": {
+  "command": "SGCER048 A ITHY8001.SGX",
+  "fields": 30177,
+  "files": 14,
+  "known": {},
+  "runs": 3
+ },
+ "session_early_stages": {
+  "command": "SGCER048 A ITHY8001.SGX",
+  "fields": 63728,
+  "files": 28,
+  "known": {},
+  "runs": 3
+ },
+ "session_early_then_not_planted": {
+  "command": "SGCER048 B BATCH.v48",
+  "fields": 59795,
+  "files": 28,
+  "known": {},
+  "runs": 3
+ },
+ "session_early_water_only": {
+  "command": "SGCER048 A ITHY8001.SGX",
+  "fields": 68980,
+  "files": 21,
+  "known": {},
+  "runs": 3
+ },
+ "session_grain_fill_then_seedling": {
+  "command": "SGCER048 A ITHY8001.SGX",
+  "fields": 89875,
+  "files": 28,
+  "known": {},
+  "runs": 3
+ },
+ "session_harvest_60": {
+  "command": "SGCER048 A ITHY8001.SGX",
+  "fields": 130637,
+  "files": 35,
+  "known": {},
+  "runs": 3
+ },
+ "session_harvest_90": {
+  "command": "SGCER048 A ITHY8001.SGX",
+  "fields": 119840,
+  "files": 28,
+  "known": {},
+  "runs": 3
+ },
+ "session_mature_early_mature": {
+  "command": "SGCER048 A ITHY8001.SGX",
+  "fields": 236139,
+  "files": 35,
+  "known": {},
+  "runs": 3
+ },
+ "session_mature_then_not_planted": {
+  "command": "SGCER048 B BATCH.v48",
+  "fields": 100508,
+  "files": 28,
+  "known": {},
+  "runs": 3
+ },
+ "session_pests_early": {
+  "command": "SGCER048 A ITHY8001.SGX",
+  "fields": 137281,
+  "files": 29,
+  "known": {},
+  "runs": 3
+ },
+ "start_e": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 45776,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "start_p": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 45370,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "sumry_n": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46614,
+  "files": 25,
+  "known": {},
+  "runs": 1
+ },
+ "symbi_y": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46727,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "till_deep": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 76423,
+  "files": 35,
+  "known": {},
+  "runs": 1
+ },
+ "till_n": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 75903,
+  "files": 35,
+  "known": {},
+  "runs": 1
+ },
+ "till_resid": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 76470,
+  "files": 35,
+  "known": {},
+  "runs": 1
+ },
+ "till_y": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 76422,
+  "files": 35,
+  "known": {},
+  "runs": 1
+ },
+ "vbose_0": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 237,
+  "files": 4,
+  "known": {},
+  "runs": 1
+ },
+ "vbose_0_itsa": {
+  "command": "SGCER048 C ITSA1415.SGX 6",
+  "fields": 237,
+  "files": 4,
+  "known": {},
+  "runs": 1
+ },
+ "vbose_a": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 70543,
+  "files": 34,
+  "known": {},
+  "runs": 1
+ },
+ "vbose_a_itsa": {
+  "command": "SGCER048 C ITSA1415.SGX 6",
+  "fields": 119488,
+  "files": 41,
+  "known": {},
+  "runs": 1
+ },
+ "vbose_d": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 75903,
+  "files": 35,
+  "known": {},
+  "runs": 1
+ },
+ "vbose_d_itsa": {
+  "command": "SGCER048 C ITSA1415.SGX 6",
+  "fields": 127057,
+  "files": 42,
+  "known": {},
+  "runs": 1
+ },
+ "vbose_n": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 40142,
+  "files": 19,
+  "known": {},
+  "runs": 1
+ },
+ "vbose_n_itsa": {
+  "command": "SGCER048 C ITSA1415.SGX 6",
+  "fields": 58989,
+  "files": 22,
+  "known": {},
+  "runs": 1
+ },
+ "vbose_y": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 46727,
+  "files": 26,
+  "known": {},
+  "runs": 1
+ },
+ "vbose_y_itsa": {
+  "command": "SGCER048 C ITSA1415.SGX 6",
+  "fields": 80416,
+  "files": 35,
+  "known": {},
+  "runs": 1
+ },
+ "waout_n": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 32270,
+  "files": 19,
+  "known": {},
+  "runs": 1
+ },
+ "waout_n_itsa": {
+  "command": "SGCER048 C ITSA1415.SGX 6",
+  "fields": 59394,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "water_only": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 24866,
+  "files": 19,
+  "known": {},
+  "runs": 1
+ },
+ "water_only_csku_rainfed": {
+  "command": "SGCER048 C CSKU8201.SGX 1",
+  "fields": 27754,
+  "files": 19,
+  "known": {},
+  "runs": 1
+ },
+ "water_table": {
+  "command": "SGCER048 C CSKU8201.SGX 1",
+  "fields": 83264,
+  "files": 35,
+  "known": {},
+  "runs": 1
+ },
+ "water_table_ir007": {
+  "command": "SGCER048 C CSKU8201.SGX 1",
+  "fields": 83165,
+  "files": 35,
+  "known": {},
+  "runs": 1
+ },
+ "weather_ends_before_stage": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 84802,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "wther_g": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 47857,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "wther_s": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 47441,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "wther_w": {
+  "command": "SGCER048 C ITHY8001.SGX 1",
+  "fields": 47026,
+  "files": 28,
+  "known": {},
+  "runs": 1
+ },
+ "wther_w_csku": {
+  "command": "SGCER048 C CSKU8201.SGX 1",
+  "fields": 0,
+  "files": 0,
+  "known": {},
+  "runs": 0,
+  "stop": {
+   "day": 1982144,
+   "dssat": "Weather file not found.  Please check file name or create file. | File: CSKU.CLI   Line:     0   Error key: MAKEFW",
+   "error": "ValueError",
+   "last_day": null,
+   "message": "the simulation controls generate the daily weather (WGEN, WT"
+  }
+ }
+}

@@ -69,6 +69,9 @@ its Fortran source files in its docstring) and these files copied from it:
         detachment switch on)
     tests/data/pest_soybean/*/SBGRO048.PST and tests/data/pest_maize/*/MZCER048.PST
         (SBGRO048.PST and MZCER048.PST with pests added for the reference runs)
+    tests/data/sgcer_matrix/*.tar.xz (SGCER048.CUL and SGCER048.ECO with
+        coefficients of one entry changed for the reference runs, in the cells that
+        change a genotype coefficient)
 
 and tables copied from its data files into the code: the descriptions of the
 variables of Data/DATA.CDE (src/cropsimpy/crops/mzcer/opharv.py), the crop names

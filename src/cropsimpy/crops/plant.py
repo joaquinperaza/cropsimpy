@@ -578,6 +578,9 @@ class Plant:
                     ppoe=_or_missing(planting.ppoe),
                     plrs=_or_missing(planting.plrs),
                     pldp=_or_missing(planting.pldp),
+                    plme=planting.plme or "",
+                    plwt=_or_missing(planting.plwt),
+                    plrd=_or_missing(planting.plrd),
                     iswwat=setup.iswwat,
                     iswnit=setup.iswnit,
                     iswpho=setup.iswpho,
@@ -596,7 +599,6 @@ class Plant:
                     first_weather_date=setup.first_weather_date,
                     pest_pid=setup.pest_pid,
                     model=self.model,
-                    plrd=_or_missing(planting.plrd),
                     senlig=setup.senlig,
                     # MZ_OPGROW returns at once without the growth outputs (GROUT = N, or
                     # VBOSE = 0): the count of the session does not see those days

@@ -824,8 +824,11 @@ class Land:
         self.mulch_warned: bool = getattr(previous, "mulch_warned", False)
         self.mulch_warning = False
         if mesom == "G" and self.control.rnmode in ("F", "Q") and meinf != "N":
+            # IPSIM: a sequence with the CERES organic matter (Godwin) leaves out the effects
+            # of the mulch, and warns once a session (MulchWarn), among the other warnings of
+            # the input module (`input_messages`).
             meinf = "N"
-            self.mulch_warning = not self.mulch_warned
+            self.mulch_warning = previous is None or not getattr(previous, "mulch_warned", False)
             self.mulch_warned = True
         # OM_Place's notes on the default N and P of residues, once a session (see OmPlace)
         self.residue_note = getattr(previous, "residue_note", False)
@@ -1253,6 +1256,11 @@ class Land:
         self._prior_till = previous.till if previous is not None else None
         self._read_management(previous.autplt.pudltime if previous is not None else 0)
         self.yrend = -99  # Last day of the season, once it is known
+        # The date of the last line of OpSoilPi in the run before (see `_soilpi_seasinit`)
+        self.soilpi_date = 0
+        if previous is not None:
+            before = previous.opsoilpi
+            self.soilpi_date = before.written_date if before is not None else previous.soilpi_date
         # What CER_Output (CSCER) keeps from one run of the session to the next
         self.cer_memory = getattr(previous, "cer_memory", None) or CerOutputMemory()
         # The CSCER module survives intervening runs of other crop models.
@@ -1547,9 +1555,11 @@ class Land:
             if not self.fallow:
                 mepho = (controls.methods.photo or "L").upper()
             if source is not None:
-                # The FileA has the name and the crop of the FileX (IPEXP), which a fallow and
-                # the crops of a rotation (SQ) do not have
-                file_a = source.with_suffix(f".{source.suffix[1:3]}A")
+                # IPEXP names FileA after the FileX (EXPER.CG, with A): UFGA7801.SNA beside
+                # UFGA7801.SNX, whatever the crop of the treatment.
+                from cropsimpy.crops.pest import observation_file
+
+                file_a = observation_file(source, self.crop_code, "A")
                 if not self.observed and file_a.is_file():
                     # READA_Y4K takes measurements by position. Only OPHARV knows
                     # which fields are dates and which season a bare day belongs to.
@@ -2050,12 +2060,11 @@ class Land:
         # the season started.
         self.spam.seasinit(
             self.watbal.sw, self.wvars, yr_doy(self.yrsim)[1], carry,
-            swi=self.watbal.sw_input, mulchmass=self.mulch.mulchmass,
+            swi=self.watbal.sw_read, mulchmass=self.mulch.mulchmass,
         )  # fmt: skip
-
-        # SPAM.for calls MULCH_EVAP at SEASINIT. Copy its zeroed EM back to
-        # the shared mulch before MULCHWATER uses it in the first RATE step.
-        self.mulch.mulchevap = self.spam.em
+        # MULCH_EVAP, which SPAM calls in its SEASINIT: no evaporation from the mulch yet. The
+        # mulch of a member of a forecast is that of the member before.
+        self.mulch.mulchevap = 0.0
 
         # Crop: its extinction coefficient partitions the potential evapotranspiration.
         start_crop_season()
@@ -2085,6 +2094,8 @@ class Land:
         # that starts on -99 is taken for one: that is YREND when it has no value yet.
         failed = self.weathr.yrend == self.yrsim
         soilpi.seasinit(self.watbal.sw_init, floodwat.nbund, floodwat.flood, carry, failed)
+        if self.opsoilpi is not None:
+            self.soilpi_date = self.opsoilpi.written_date
         self.opsoilpi = None
         self.soilpi_started = False
         if self.iswpho == "N":
@@ -2107,6 +2118,10 @@ class Land:
         )
         self.opsoilpi = OpSoilPi(written, csv=self.wants("soilpi.csv"))
         self.opsoilpi_memory = self.opsoilpi
+        # OpSoilPi keeps the year and the day of its last line: its comma-separated line of the
+        # start of a run of a sequence after the first, which the text file does not have,
+        # shows the last day of the run before.
+        self.opsoilpi.written_date = self.soilpi_date
         # The line of the initial conditions, dated the start of the run, except in a run of a
         # sequence after the first
         prints = not (self.control.rnmode in ("Q", "F") and self.control.run > 1)

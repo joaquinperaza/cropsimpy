@@ -417,7 +417,6 @@ class HeaderInputs:
     cg: str  # Crop group of the experiment, e.g. "MZ"
     ename: str  # Description of the experiment
     trtno: int
-    component: int  # The number of the TREATMENT line: that of the component in a rotation
     titlet: str  # Name of the treatment
     model: str  # Crop model and version, e.g. "MZCER048"
     crop: str
@@ -456,6 +455,7 @@ class HeaderInputs:
     wthstr: str = ""  # Environmental modifications
     co2: float | None = None  # CO2 at the start of the season (CO2Header), vpm, if it had one
     rnmode: str = "C"
+    rotnum: int = 0  # Component of a sequence, which names the treatment in its header
     coefficients: dict[str, float] = field(default_factory=dict)  # Of the cultivar
     # Of a cultivar file of CERES wheat or CROPSIM: the codes in the order of its cells, the line
     # of its header and what follows the cells that IPVAR reads
@@ -470,6 +470,8 @@ def short_header(inputs: HeaderInputs, now: datetime) -> list[str]:
         model_line = f" MODEL          : {fit(model, 8)} - {fit(CROPD.get(inputs.crop, ''), 16)}"
     else:
         model_line = "  "  # WRITE(HEADER(4),*) " "
+    # OPHEAD: the header names the component of a sequence as its treatment.
+    number = inputs.rotnum if inputs.rnmode in ("F", "Q") else inputs.trtno
     return [
         stamp_line(now),
         " ",
@@ -480,7 +482,7 @@ def short_header(inputs: HeaderInputs, now: datetime) -> list[str]:
         model_line,
         f" EXPERIMENT     : {fit(inputs.exper, 8)} {fit(inputs.cg, 2)} {fit(inputs.ename, 50)}",
         " DATA PATH      : ",
-        f" TREATMENT{i_fmt(inputs.component % 1000, 3)}   : {trt}",
+        f" TREATMENT{i_fmt(number % 1000, 3)}   : {trt}",
         " ",
     ]
 

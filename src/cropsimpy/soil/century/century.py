@@ -878,7 +878,7 @@ class Century:
         if self.iswnit == "Y":
             values["ONTAM"] = r32(r32(self.somlite[0] + self.tsome) + self.tlite)
             values["ONAM"] = r32(self.tsome + self.tlite)
-        if self.iswpho == "Y":  # Not with Hedley data (H), although there is organic P
+        if self.iswpho == "Y":  # OpSoilOrg: not with the Hedley fractions (PHOSP = H)
             values["OPTAM"] = r32(r32(self.somlite_p[0] + self.tsome_p) + self.tlite_p)
             values["OPAM"] = r32(self.tsome_p + self.tlite_p)
         return values

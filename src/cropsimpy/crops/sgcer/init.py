@@ -60,9 +60,17 @@ def _planting(s: State, inputs: Inputs) -> None:
     rowspc = single(inputs.plrs)
     if rowspc <= 0.0:
         rowspc = single(single(1.0 / single(sqrt(pltpop))) * 100.0)
+    azir = single(inputs.plrd)
+    if -90.0 < azir < 0.0 or azir > 99999.0:
+        raise ValueError("invalid row direction (PLRD)")
     sdepth = single(inputs.pldp)
     if not 0.0 < sdepth <= 100.0:
         raise ValueError("the planting depth must be positive and at most 100 cm")
+    method = (inputs.plme or "").upper()
+    if len(method) != 1 or method not in "TSPNRCBHIV":
+        raise ValueError(f"invalid planting method {method!r} (PLME)")
+    if method == "T" and single(inputs.plwt) < 0.0:
+        raise ValueError("transplant weight (PLWT) must be nonnegative")
 
     # OPTEMPY2K formats 70-73, read back as REAL by SG_CERES format 60.
     s.pltpop = single(nint(pltpop) if plants > 9999.0 else as_written(pltpop, 1))
