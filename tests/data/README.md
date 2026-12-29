@@ -1062,6 +1062,7 @@ None of the weather files of the experiments has wind, dew point, humidity or va
 the last three were added for the methods of evapotranspiration. They are not the weather of any
 wheat, barley or maize experiment of DSSAT: experiments were moved to their year (see below).
 | `MZCER048.CUL`, `.ECO`, `.SPE`   | `dssat-csm-os/Data/Genotype`                               |
+| `SWCER048.CUL`, `.ECO`, `.SPE`   | `dssat-csm-os/Data/Genotype`, unchanged                    |
 | `WHAPS048.CUL`, `.ECO`, `.SPE`; `WHCRP048.CUL`, `.ECO` | `dssat-csm-os/Data/Genotype`, unchanged: the cultivar and ecotype files of the two other wheat models of DSSAT-CSM (NWheat and CROPSIM). They hold the cultivar `IB0488` of the CERES file with other coefficients: `tests/test_model_dispatch.py` looks up the genotype of a run by its model |
 | `SGCER048.CUL`, `.ECO`; `RICER048.CUL`; `MZIXM048.CUL`, `.ECO`; `BACRP048.CUL`, `.ECO` | `dssat-csm-os/Data/Genotype`, unchanged: the cultivar and ecotype files of CERES-Sorghum, CERES-Rice (which has no ecotype file), IXIM and CROPSIM barley. With the wheat files of the line above, the tests open every entry and write the tables back byte for byte (see "Genotype tables read by position") |
 
@@ -1320,6 +1321,39 @@ and a four-phase CENTURY sequence. Use the supplied batch files with the
 corrected ecotype from the IXIM input directory and the commands documented
 in `tests/test_mzixm_rotation.py`. Growth reads the numeric composition row.
 Harvest reads the separate, labelled PLIG coefficients for the residues.
+
+## Sweet corn (CERES-Sweetcorn, model `SWCER048`)
+
+`inputs/SWCER048.CUL`, `.ECO` and `.SPE` are those of `dssat-csm-os/Data/Genotype`, unchanged.
+DSSAT-CSM has no coefficient file of pests for this model: a run with `DISES` Y stops, unless a
+`SWCER048.PST` is beside the experiment.
+
+`MZ_CERES` runs sweet corn with the routines of CERES-Maize but for the growth, `SW_GROSUB`, and
+the fresh weight of the ears, `SW_FreshWt`. The four experiments of DSSAT, six drawn cultivars, a
+session with maize and tomato and a rotation with IXIM and maize are cases of
+`tests/test_session_controls.py` (`sweet_corn_*`, see "Sessions with several simulation
+controls"): every file that DSSAT-CSM left is compared. `tests/test_swcer.py` changes one input of
+the third treatment of UFCI0201 at a time, or of the first one for the crops that do not emerge.
+Its numbers are those of `dscsm048 SWCER048 A UFCI0201.SWX` with the same change.
+
+What the runs show of DSSAT-CSM:
+
+- `SW_GROSUB` reads the population from the file of the input module (`DSSAT48.INP`) a column
+  later than `MZ_GROSUB` and `MZ_PHENOL`: `(25X,F5.2)` where `OPTEMPY2K` writes `F6.1` from the
+  column 25. A population of 1000 plants/m2 or more loses its first digit: 1100 grows as 100, and
+  1000 as none. With more than 9999 seeds/m2 the population is written without a decimal point,
+  and `F5.2` gives it two decimals: 12000 grows as 120. No field of sweet corn is so dense.
+- It has no test for a crop that did not germinate or emerge, which `MZ_GROSUB` has
+  (`MDATE == YRDOY`), and divides by the population, zero. The reference executable traps the
+  division by zero: the session ends there, and the crops after it do not run. cropsimpy raises
+  `FloatingPointError`. An executable without the traps would go on with an infinite number.
+- The critical nitrogen concentration has its two coefficients in the code (1.52 and 0.160):
+  `CTCNP1` and `CTCNP2` of `SWCER048.SPE` are not read.
+- The fresh weight needs a capital `Y` in the first ten columns of the first record after the
+  heading `*FRESH`: any other record is an `N`, and `FreshWt.OUT` is not written.
+- `KSTRES`, the potassium stress, is given a value by `MZ_GROSUB` alone, as with IXIM. `KSTD` of
+  `PlantGro.OUT` is one over the days since the last line in a sweet corn (0.100 every ten days)
+  until a CERES-Maize runs in the same session, and 0 from then on.
 
 ## Maize (CERES-Maize, model `MZCER048`)
 
@@ -5562,10 +5596,14 @@ another run left before those of other models.
 | `soybean_after_rice_with_the_epic_soil_temperature` | CERES-Rice and CROPGRO, B, 2 | `METMP` E, which reads the dry matter of the crop, and finds that of the crop before on the first day of the next one |
 | `wheat_never_sown_with_a_population_that_does_not_fit` | CSCER, A | a population of 1500, which `CSUTS` warns of: a crop after one that was never sown gives no warning |
 | `rotation_with_phosphorus_every_ten_days` | CROPGRO and CSCER, Q | `FROPT` 10 in comma-separated files: the date of the lines of `soilpi.csv` before the first one printed; `WATER`, `NITRO` and `MESOM` in small letters |
+| `sweet_corn_of_2002`, `..._2003`, `..._2004`, `..._2005` | CERES-Sweetcorn, A, 5, 5, 2 and 2 | nothing: the four experiments that DSSAT distributes (UFCI0201 to UFCI0501), as they are |
+| `sweet_corn_of_drawn_cultivars` | CERES-Sweetcorn, A, 6 | the cultivar and its ecotype, drawn over a wider range than those of `SWCER048.CUL` |
+| `sweet_corn_maize_and_tomato` | CERES-Sweetcorn, CERES-Maize and CROPGRO, B, 5 | the crop, with `FROPT` 10: `KSTD` of `PlantGro.OUT` in a sweet corn before and after a maize; `FreshWt.OUT` of two models |
+| `rotation_of_sweet_corn_ixim_and_maize` | CERES-Sweetcorn, IXIM, CERES-Maize and CROPGRO, Q, 4 components | `FROPT` 7 and CENTURY: the days since the last line that `MZ_OPGROW` counts from one model to the next, and the residues of each harvest |
 | `farm_of_a_soybean_and_a_wheat` | CROPGRO and CSCER, F, 2 | the farm model: each line of the batch file once, on the soil that the run before left; the measurements, which the soybean finds and the wheat does not |
 
-The last five were made with the DSSAT-CSM 4.8.6.4 built on Windows that the option matrix of
-sorghum describes above, as the other ones of this folder.
+The last five, and those of sweet corn, were made with the DSSAT-CSM 4.8.6.4 built on Windows that
+the option matrix of sorghum describes above, as the other ones of this folder.
 
 ### What the runs show of DSSAT-CSM
 
