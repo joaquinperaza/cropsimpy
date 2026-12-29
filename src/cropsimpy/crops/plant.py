@@ -39,6 +39,7 @@ Fortran source: ``Plant/plant.for`` (``PLANT``, ``READ_ASCE_KT``),
 and ``InputModule/PATH.for`` (``MODEL_NAME``, ``ValidModel``).
 """
 
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import date
 from functools import partial
@@ -47,7 +48,7 @@ from pathlib import Path
 from cropsimpy.core.control import Control
 from cropsimpy.core.dates import to_yrdoy, weather_century, y4k_doy
 from cropsimpy.core.fortran import NL, as_written, one_based, single
-from cropsimpy.core.messages import warning
+from cropsimpy.core.messages import HeldMessages, collect, warning
 from cropsimpy.crops import cscer, cscrp, mzcer
 from cropsimpy.crops.ceres.environment import Environment, SoilLayers
 from cropsimpy.crops.ceres.inputs import Inputs
@@ -223,6 +224,9 @@ class PlantSetup:
     # The outputs of the plant P model (cropsimpy.crops.plantp.OpPlantP), if asked for
     plantp_outputs: OpPlantP | None = None
     runinit_yrdoy: int | None = None  # CSCER reads YEARDOY at RUNINIT
+    # CSCER keeps the crop of the run before, never planted (CFLINIT = Y): CER_Init returns
+    # before it reads the inputs of this one, so that it gives no warning about them
+    cscer_kept: bool = False
     # The run, for the dates of the pest observations of FileT (IPPROG)
     multi: int = 1  # Season of a seasonal run, from 1 (MULTI)
     rnmode: str = "B"  # Run mode (RNMODE)
@@ -477,64 +481,66 @@ class Plant:
                     "frop": setup.frop,
                     "hdates": [date for date, _ in setup.harvests],
                 }
-            self.cscer = factory(
-                cscer.Inputs(
-                    crop=setup.crop_code,
-                    cultivar=setup.cultivar,
-                    ecotype=setup.ecotype,
-                    species=setup.species,
-                    yeardoy=setup.runinit_yrdoy or setup.yrsim,
-                    ppop=_or_missing(planting.ppop),
-                    pldp=planting.pldp,
-                    # CER_Init and CRP_SeasInit read the original PDATE and HDATE together, in
-                    # each season. They shift the harvest by the change in planting year,
-                    # which can differ from the date advanced by AUTHAR, and keep the date as
-                    # read for a crop with automatic planting after this one.
-                    pdate=yrdoy(planting.pdate) if planting.pdate is not None else setup.yrplt,
-                    plrs=_or_missing(planting.plrs),
-                    plwt=_or_missing(planting.plwt),
-                    page=_or_missing(planting.page),
-                    iplti=management.plant,
-                    ihari=management.harvs,
-                    hdate=hdate,
-                    hpc=hpc,
-                    hbpc=hbpc,
-                    harvfrac=setup.harvfrac,
-                    # The window and the limits of the automatic planting and harvest
-                    # CER_Init and CRP_SeasInit: with the century of Y4K_DOY
-                    pfrst=century(automatic.pfrst if automatic else None, "planting"),
-                    plast=century(automatic.plast if automatic else None, "planting"),
-                    ph2ol=limit("ph2ol"),
-                    ph2ou=limit("ph2ou"),
-                    ph2od=limit("ph2od"),
-                    pstmx=limit("pstmx"),
-                    pstmn=limit("pstmn"),
-                    hfrst=hfrst,
-                    hlast=century(window.hlast if window else None, "harvest"),
-                    iferi=management.ferti,
-                    # The amounts reach the crop without decimals, as the input module writes
-                    # them.
-                    fertilizer=[
-                        (yrdoy(application.fdate), as_written(_or_missing(application.famn), 0))
-                        for application in (fertilizer.applications if fertilizer else [])
-                        if application.fdate is not None
-                    ],
-                    iswwat=setup.iswwat,
-                    iswnit=setup.iswnit,
-                    slpf=soilprop.slpf,
-                    excode=setup.excode,
-                    ename=setup.ename,
-                    tn=setup.trtno,
-                    sn=setup.rotation,
-                    tname=setup.tname,
-                    runname=setup.sname,
-                    varno=setup.ingeno,
-                    vrname=setup.cname,
-                    edate=yrdoy(planting.edate),
-                ),
-                self._cscer_layers(),
-                **extra,
-            )
+            unread = collect(HeldMessages()) if setup.cscer_kept else nullcontext()
+            with unread:
+                self.cscer = factory(
+                    cscer.Inputs(
+                        crop=setup.crop_code,
+                        cultivar=setup.cultivar,
+                        ecotype=setup.ecotype,
+                        species=setup.species,
+                        yeardoy=setup.runinit_yrdoy or setup.yrsim,
+                        ppop=_or_missing(planting.ppop),
+                        pldp=planting.pldp,
+                        # CER_Init and CRP_SeasInit read the original PDATE and HDATE together, in
+                        # each season. They shift the harvest by the change in planting year,
+                        # which can differ from the date advanced by AUTHAR, and keep the date as
+                        # read for a crop with automatic planting after this one.
+                        pdate=yrdoy(planting.pdate) if planting.pdate is not None else setup.yrplt,
+                        plrs=_or_missing(planting.plrs),
+                        plwt=_or_missing(planting.plwt),
+                        page=_or_missing(planting.page),
+                        iplti=management.plant,
+                        ihari=management.harvs,
+                        hdate=hdate,
+                        hpc=hpc,
+                        hbpc=hbpc,
+                        harvfrac=setup.harvfrac,
+                        # The window and the limits of the automatic planting and harvest
+                        # CER_Init and CRP_SeasInit: with the century of Y4K_DOY
+                        pfrst=century(automatic.pfrst if automatic else None, "planting"),
+                        plast=century(automatic.plast if automatic else None, "planting"),
+                        ph2ol=limit("ph2ol"),
+                        ph2ou=limit("ph2ou"),
+                        ph2od=limit("ph2od"),
+                        pstmx=limit("pstmx"),
+                        pstmn=limit("pstmn"),
+                        hfrst=hfrst,
+                        hlast=century(window.hlast if window else None, "harvest"),
+                        iferi=management.ferti,
+                        # The amounts reach the crop without decimals, as the input module writes
+                        # them.
+                        fertilizer=[
+                            (yrdoy(application.fdate), as_written(_or_missing(application.famn), 0))
+                            for application in (fertilizer.applications if fertilizer else [])
+                            if application.fdate is not None
+                        ],
+                        iswwat=setup.iswwat,
+                        iswnit=setup.iswnit,
+                        slpf=soilprop.slpf,
+                        excode=setup.excode,
+                        ename=setup.ename,
+                        tn=setup.trtno,
+                        sn=setup.rotation,
+                        tname=setup.tname,
+                        runname=setup.sname,
+                        varno=setup.ingeno,
+                        vrname=setup.cname,
+                        edate=yrdoy(planting.edate),
+                    ),
+                    self._cscer_layers(),
+                    **extra,
+                )
         elif self.model == "RICER":
             from cropsimpy.crops.ricer import Inputs as RiceInputs
             from cropsimpy.crops.ricer import Ricer

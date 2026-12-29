@@ -1589,9 +1589,16 @@ class Land:
                 fertilizer=experiment.fertilizer(trt.mf),
                 soilprop=self.soilprop,
                 yrsim=self.yrsim,
-                # CER_Init reads YEARSIM from the date of RUNINIT. In a sequence
-                # this is the last day of the preceding run, before SEASINIT.
-                runinit_yrdoy=self.control.yrdoy if self.control.rnmode == "Q" else self.yrsim,
+                # CER_Init reads YEARSIM from the date of RUNINIT. In a sequence and in a farm
+                # this is the day before the start of the run, before SEASINIT.
+                runinit_yrdoy=(
+                    self.control.yrdoy if self.control.rnmode in ("F", "Q") else self.yrsim
+                ),
+                cscer_kept=(
+                    self.model == "CSCER"
+                    and self._cscer_state is not None
+                    and self._cscer_state.cflinit == "Y"
+                ),
                 yrplt=self.yrplt,
                 iswwat=self.iswwat,
                 iswnit=iswnit,
