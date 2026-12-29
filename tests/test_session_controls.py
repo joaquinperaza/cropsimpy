@@ -190,6 +190,9 @@ SESSIONS = {
     # A damage to each part of the plant in SW_GROSUB, from before the emergence. DSSAT has no
     # coefficients of pests for sweet corn: those of CERES-Maize, renamed, are beside the FileX
     "sweet_corn_with_pests": ("UFCI0201.SWX", "UFCI0201", "SWCER048", "A"),
+    # The five ways in which SW_GROSUB ends the crop: grains that fill too slowly, days without
+    # assimilates, CDAY cold days, no leaves in the cold and no leaves without water
+    "sweet_corn_that_ends_early": ("UFCI0201.SWX", "UFCI0201", "SWCER048", "A"),
     # KSTD is the one that the maize left in the module of the plant, and FreshWt.OUT has the
     # lines of the sweet corn and those of the tomato, every ten days
     "sweet_corn_maize_and_tomato": ("BATCH.v48", "", "", "B"),

@@ -123,6 +123,22 @@ def test_the_deepest_sowing_that_emerges():
     assert weights_of(result) == [4.8, 0.8, 225.4, 0.0, 0.0]
 
 
+@pytest.mark.parametrize(
+    "depth, crop, weights",
+    [
+        (45.0, [361, 14, 10], [3.0, 0.5, 142.9, 0.0, 0.0]),
+        (100.0, [357, 21, 9], [3.6, 0.7, 170.7, 0.0, 0.0]),
+    ],
+)
+def test_the_roots_lack_air_over_a_shallow_water_table(depth, crop, weights):
+    """The factor of the saturated layers (``SATFAC``), after two days of saturation."""
+    kw = arguments(1)
+    kw["experiment"].initial_condition(1).icwd = depth
+    result = run(**kw)
+    assert crop_of(result) == crop
+    assert weights_of(result) == weights
+
+
 def changed_species(tmp_path, change) -> Species:
     path = tmp_path / "SWCER048.SPE"
     text = change(SPECIES.read_text(encoding="latin-1"))

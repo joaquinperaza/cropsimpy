@@ -1331,7 +1331,7 @@ another name.
 
 `MZ_CERES` runs sweet corn with the routines of CERES-Maize but for the growth, `SW_GROSUB`, and
 the fresh weight of the ears, `SW_FreshWt`. The four experiments of DSSAT, six drawn cultivars,
-one experiment with pests, a session with maize and tomato and a rotation with IXIM and maize are cases of
+one experiment with pests and one whose crops end early, a session with maize and tomato and a rotation with IXIM and maize are cases of
 `tests/test_session_controls.py` (`sweet_corn_*`, see "Sessions with several simulation
 controls"): every file that DSSAT-CSM left is compared. `tests/test_swcer.py` changes one input of
 the third treatment of UFCI0201 at a time, or of the first one for the crops that do not emerge.
@@ -5601,6 +5601,7 @@ another run left before those of other models.
 | `sweet_corn_of_2002`, `..._2003`, `..._2004`, `..._2005` | CERES-Sweetcorn, A, 5, 5, 2 and 2 | nothing: the four experiments that DSSAT distributes (UFCI0201 to UFCI0501), as they are |
 | `sweet_corn_of_drawn_cultivars` | CERES-Sweetcorn, A, 6 | the cultivar and its ecotype, drawn over a wider range than those of `SWCER048.CUL` |
 | `sweet_corn_with_pests` | CERES-Sweetcorn, A, 5 | the damage: to the leaves, the stems, the roots, the grains, the assimilates and the plants, two or three in each treatment |
+| `sweet_corn_that_ends_early` | CERES-Sweetcorn, A, 5 | the ends of `SW_GROSUB` before the maturity: grains that fill too slowly, days without assimilates, cold days, and a crop without leaves in the cold and without water |
 | `sweet_corn_maize_and_tomato` | CERES-Sweetcorn, CERES-Maize and CROPGRO, B, 5 | the crop, with `FROPT` 10: `KSTD` of `PlantGro.OUT` in a sweet corn before and after a maize; `FreshWt.OUT` of two models |
 | `rotation_of_sweet_corn_ixim_and_maize` | CERES-Sweetcorn, IXIM, CERES-Maize and CROPGRO, Q, 4 components | `FROPT` 7 and CENTURY: the days since the last line that `MZ_OPGROW` counts from one model to the next, and the residues of each harvest |
 | `farm_of_a_soybean_and_a_wheat` | CROPGRO and CSCER, F, 2 | the farm model: each line of the batch file once, on the soil that the run before left; the measurements, which the soybean finds and the wheat does not |
