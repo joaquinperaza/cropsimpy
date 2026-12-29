@@ -113,8 +113,9 @@ def read_spe(path: str | PathLike[str]) -> Species:
     A CROPGRO file has positional tables for plant composition and growth responses.
     The remaining files have the layout of the CERES models: one coefficient per line, its name
     first. DSSAT-CSM reads those files by position (the first line of ``*ROOT PARAMETERS`` is
-    the minimum pore space, whatever its name says). The file of CERES-Maize, which its name
-    (``MZCER048.SPE``) or its title tells, is read so: see `_read_spe_maize`. A file of this
+    the minimum pore space, whatever its name says). The files of CERES-Maize and of
+    CERES-Sweetcorn, which their names (``MZCER048.SPE``, ``SWCER048.SPE``) or their titles
+    tell, are read so: see `_read_spe_maize`. A file of this
     layout that names no model is read by the names of its lines, which must then be those of
     the files distributed with DSSAT. The rows of the phosphorus section,
     which have no names, are read by position, as the plant phosphorus model reads them, and
@@ -126,11 +127,11 @@ def read_spe(path: str | PathLike[str]) -> Species:
     if _is_cropgro(path, lines):
         # The file name is the species (SBGRO048).
         species = _read_spe_cropgro(lines, Path(path).stem.upper())
-    elif model != "MZCER" and any(
+    elif model not in _POSITIONAL_SPE and any(
         line.upper().startswith("*RICE SPECIES") or line.startswith("RI OPT") for line in lines
     ):
         species = _read_spe_rice(lines)
-    elif model == "MZCER" or not any(line.startswith("@") for line in lines):
+    elif model in _POSITIONAL_SPE or not any(line.startswith("@") for line in lines):
         # A line that begins with "@" is a comment for the READs of CERES-Maize (IGNORE).
         species = _read_spe_ceres(lines, model)
     else:
@@ -442,12 +443,18 @@ def _read_spe_ceres(lines: list[str], model: str = "") -> Species:
     coefficients.update(_read_spe_phosphorus(lines))
     if any(line.startswith("*LEAF AREA PARAMETERS") for line in lines):
         coefficients.update(_ixim_tables(lines))
-    if model == "MZCER":
+    selectors: dict[str, list[str]] = {}
+    if model in _POSITIONAL_SPE:
         # What MZ_GROSUB and MZ_PHENOL read, and no other row of those names.
         for code in _MAIZE_CODES:
             coefficients.pop(code, None)
         coefficients.update(_read_spe_maize(lines))
-    return Species(name=name, coefficients=coefficients)
+        if model == "SWCER":
+            # SW_GROSUB does not read the two coefficients of the critical N concentration
+            for code, *_ in _MAIZE_CTCNP:
+                coefficients.pop(code, None)
+            selectors["ISWFWT"] = [_fresh_weight_switch(lines)]
+    return Species(name=name, coefficients=coefficients, selectors=selectors)
 
 
 def _ixim_tables(lines: list[str]) -> dict[str, list[float]]:
@@ -489,6 +496,9 @@ def _ixim_tables(lines: list[str]) -> dict[str, list[float]]:
     return result
 
 
+# The models of MZ_CERES whose species file is read by position. MZ_GROSUB and SW_GROSUB have
+# the same READs, but for the coefficients of the critical nitrogen concentration.
+_POSITIONAL_SPE = ("MZCER", "SWCER")
 # The coefficients that MZ_GROSUB reads from the species file of CERES-Maize, in the order of
 # its READs: the section that FIND looks for and, for each record that IGNORE then returns, the
 # code that cropsimpy gives the coefficient, the first column of its values (from 0), the
@@ -624,6 +634,19 @@ def _read_spe_maize(lines: list[str]) -> dict[str, list[float]]:
             except ValueError:
                 pass
     return values
+
+
+def _fresh_weight_switch(lines: list[str]) -> str:
+    """Read the switch of the fresh weight of sweet corn, ``Y`` or ``N``, as ``SW_GROSUB`` does.
+
+    It is ``Y`` when the first record after the heading ``*FRESH`` has a capital ``Y`` in its
+    first ten columns, and ``N`` in a file without the section.
+    """
+    file = _Records(lines)
+    if not file.find("*FRESH"):
+        return "N"
+    file.ignore()
+    return "Y" if "Y" in file.record[:10] else "N"
 
 
 # The rows of the phosphorus section, in the order that P_IPPLNT reads them: the optimum and

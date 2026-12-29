@@ -169,6 +169,8 @@ SDK_COLUMNS = {
         optional=frozenset({"TSEN", "CDAY"}), scanned=True, later=("CDAY",),
     ),
 }  # fmt: skip
+# CERES-Sweetcorn: IPVAR and MZ_PHENOL read its files with the formats of CERES-Maize
+SDK_COLUMNS |= {("SWCER", kind): SDK_COLUMNS["MZCER", kind] for kind in ("CUL", "ECO")}
 
 
 # CERES wheat and barley and CROPSIM do not read the cultivar file: IPVAR reads this many cells
