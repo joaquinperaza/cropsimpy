@@ -128,6 +128,7 @@ SESSIONS = {
     "maize_with_a_harvest_before_its_start": ("UFIH8201.MZX", "UFIH8201", "MZCER048", "A"),
     # START = P in the year after SDATE, whose weather file is the one that MAKEFILEW looks at
     "wheat_started_on_its_planting_date": ("KSIP8101.WHX", "KSIP8101", "CSCER048", "A"),
+    "maize_with_a_start_date_in_the_year_before": ("UFSD0201.MZX", "UFSD0201", "MZCER048", "A"),
     # A crop starts its second season with REAL numbers as it does the first
     "maize_with_phosphorus_two_years": ("HGPS0201.MZX", "HGPS0201", "MZCER048", "A"),
     # N2O.OUT prints four layers of a soil of three, and materials without the N or the P to apply

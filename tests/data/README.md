@@ -5546,6 +5546,7 @@ another run left before those of other models.
 | `cropsim_started_on_its_initial_conditions` | CROPSIM, A, 3 | the same in every run, without `Weather.OUT` |
 | `maize_with_a_harvest_before_its_start` | CERES-Maize, A, 2 | the same with the weather generator, and a harvest between both dates |
 | `wheat_started_on_its_planting_date` | CSCER, A, 3 | `START` S and P, with a planting date of the year after `SDATE` |
+| `maize_with_a_start_date_in_the_year_before` | CERES-Maize, A, 2 | `START` E and P with `SDATE` in the year before: the first date of the weather file, from which the dates take their century, is that of the file of the year of `SDATE` |
 | `maize_with_phosphorus_two_years` | CERES-Maize, A, 1 | two seasons with the phosphorus model |
 | `sorghum_with_phosphorus_in_two_soils` | CERES-Sorghum, A, 2 | the phosphorus model on a soil of three layers after one on a deeper soil, and fertilizers without the N or the P that the experiment gives them |
 | `sorghum_of_an_analysis_without_its_method` | CERES-Sorghum, A, 1 | a soil analysis with extractable phosphorus and `SMPX` missing, and an organic carbon of 1.085 % |

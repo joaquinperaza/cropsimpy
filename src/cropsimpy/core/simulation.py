@@ -591,21 +591,25 @@ def weather_start(
     weather of 2050 a simulation that starts on the day 50100 starts in 2050, not in 1950. In a
     forecast with generated weather (``generated``) the file is that one, not the observed.
     ``kept`` are the dates of the planting of the run before (see `planting_dates`).
+
+    ``MAKEFILEW`` names the file after the year of ``SDATE``, whatever ``START`` is: a run that
+    starts on a planting or an emergence of the next year takes the first date of the file of
+    the year before.
     """
     start = simulation_start(experiment, entry, kept=kept)
     weather = _input_weather(experiment, entry, weather, generated)
     sources = weather.sources if weather is not None else ()
     if not any(source is not None and source.y4k for source in sources):
         return start, -99
-    methods = experiment.simulation_control(entry.sm).methods
+    controls = experiment.simulation_control(entry.sm)
     field = experiment.field(entry.fl)
     first = -99
-    for _ in range(2):  # The file is that of the year of the start, once its century is known
+    for _ in range(2):  # The file is that of the year of SDATE, once its century is known
+        sdate = start_date(weather_century(to_yrdoy(controls.general.sdate), first))
         first = first_weather_date(
-            weather, climate, methods.wther, start_date(start), field.wsta if field else None
+            weather, climate, controls.methods.wther, sdate, field.wsta if field else None
         )
-        start = simulation_start(experiment, entry, first, kept=kept)
-    return start, first
+    return simulation_start(experiment, entry, first, kept=kept), first
 
 
 def _input_weather(
