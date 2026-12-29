@@ -107,6 +107,29 @@ def test_a_crop_without_plants_divides_by_zero(planting, day):
         run(**arguments(1, **planting))
 
 
+def test_a_soil_too_dry_to_germinate_divides_by_zero(tmp_path):
+    """DSSAT-CSM stops there too, without irrigation or rain: ``DSGT``, 21 days after the sowing."""
+    text = (CASE / "UFCI0201.SWX").read_bytes().decode("latin-1").replace("\r\n", "\n")
+    no_rain = (
+        "*ENVIRONMENT MODIFICATIONS\n"
+        "@E ODATE EDAY  ERAD  EMAX  EMIN  ERAIN ECO2  EDEW  EWIND ENVNAME\n"
+        " 1 02001 A   0 A   0 A   0 A   0 R   0 A   0 A   0 A   0 \n\n"
+    )
+    treatment = " 1 1 1 0 0N                         1  1  0  1  1  0  1  0  0  0  "
+    for old, new in (
+        ("*HARVEST DETAILS", no_rain + "*HARVEST DETAILS"),
+        (" 1 MA              R     A ", " 1 MA              R     N "),
+        (treatment + "0", treatment + "1"),
+    ):
+        assert text.count(old) == 1
+        text = text.replace(old, new)
+    folder = tmp_path / "dry"
+    shutil.copytree(CASE, folder, ignore=shutil.ignore_patterns("reports.zip"))
+    (folder / "UFCI0201.SWX").write_text(text, encoding="latin-1", newline="\n")
+    with pytest.raises(FloatingPointError, match="no plants on 2002137"):
+        run(**inputs(folder, 1, "UFCI0201.SWX", "UFCI0201", "SWCER048"))
+
+
 def test_pests_that_kill_every_plant_divide_by_zero(tmp_path):
     """DSSAT-CSM stops there too: 100% of the plants a day from 02169 to 02171 (``PWPD``)."""
     folder = tmp_path / "killed"

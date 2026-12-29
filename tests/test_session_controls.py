@@ -185,6 +185,8 @@ SESSIONS = {
     "sweet_corn_of_2003": ("UFCI0301.SWX", "UFCI0301", "SWCER048", "A"),
     "sweet_corn_of_2004": ("UFCI0401.SWX", "UFCI0401", "SWCER048", "A"),
     "sweet_corn_of_2005": ("UFCI0501.SWX", "UFCI0501", "SWCER048", "A"),
+    # FMOPT C: CsvOutputs has no line for sweet corn, and there is no plantgro.csv
+    "sweet_corn_in_csv_files": ("UFCI0401.SWX", "UFCI0401", "SWCER048", "A"),
     # Drawn coefficients, over a wider range than those of SWCER048.CUL
     "sweet_corn_of_drawn_cultivars": ("UFCI0201.SWX", "UFCI0201", "SWCER048", "A"),
     # A damage to each part of the plant in SW_GROSUB, from before the emergence. DSSAT has no

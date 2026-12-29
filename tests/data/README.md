@@ -1330,7 +1330,8 @@ DSSAT-CSM has no coefficient file of pests for this model: a run with `DISES` Y 
 `sweet_corn_damaged_in_the_filling` are `MZCER048.PST` with another name.
 
 `MZ_CERES` runs sweet corn with the routines of CERES-Maize but for the growth, `SW_GROSUB`, and
-the fresh weight of the ears, `SW_FreshWt`. The four experiments of DSSAT, six drawn cultivars,
+the fresh weight of the ears, `SW_FreshWt`. The four experiments of DSSAT, one of them with
+comma-separated files too, six drawn cultivars,
 two experiments with pests and one whose crops end early, a session with maize and tomato and a
 rotation with IXIM and maize are cases of `tests/test_session_controls.py` (`sweet_corn_*`, see
 "Sessions with several simulation controls"): every file that DSSAT-CSM left is compared. `tests/test_swcer.py` changes one input of
@@ -5602,6 +5603,7 @@ another run left before those of other models.
 | `wheat_never_sown_with_a_population_that_does_not_fit` | CSCER, A | a population of 1500, which `CSUTS` warns of: a crop after one that was never sown gives no warning |
 | `rotation_with_phosphorus_every_ten_days` | CROPGRO and CSCER, Q | `FROPT` 10 in comma-separated files: the date of the lines of `soilpi.csv` before the first one printed; `WATER`, `NITRO` and `MESOM` in small letters |
 | `sweet_corn_of_2002`, `..._2003`, `..._2004`, `..._2005` | CERES-Sweetcorn, A, 5, 5, 2 and 2 | nothing: the four experiments that DSSAT distributes (UFCI0201 to UFCI0501), as they are |
+| `sweet_corn_in_csv_files` | CERES-Sweetcorn, A, 2 | `FMOPT` C in UFCI0401: the comma-separated files, without `plantgro.csv`, `plantn.csv` or `evaluate.csv` |
 | `sweet_corn_of_drawn_cultivars` | CERES-Sweetcorn, A, 6 | the cultivar and its ecotype, drawn over a wider range than those of `SWCER048.CUL` |
 | `sweet_corn_with_pests` | CERES-Sweetcorn, A, 5 | the damage: to the leaves, the stems, the roots, the grains, the assimilates and the plants, two or three in each treatment |
 | `sweet_corn_damaged_in_the_filling` | CERES-Sweetcorn, A, 5 | pests in the grain filling: less than one plant in 100 m², and stems and leaves with less nitrogen than the grains need |
