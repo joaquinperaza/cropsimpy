@@ -4,7 +4,7 @@ from functools import partial
 from types import SimpleNamespace
 
 from cropsimpy.core.dates import timdif
-from cropsimpy.core.fortran import f_fmt
+from cropsimpy.core.fortran import as_written, f_fmt, nint
 from cropsimpy.core.fortran import single as f
 from cropsimpy.core.precision import exp
 from cropsimpy.crops.ceres.lignin import SenLig, senlig_ceres
@@ -73,19 +73,22 @@ class Whaps:
         if setup.ecotype is None or setup.species is None:
             raise ValueError("WHAPS requires its ecotype and species coefficients")
         self.yrplt = setup.yrplt
+        # The population at emergence, or at seeding if it is not positive (IPPLNT_Inp), and the
+        # depth, as OPTEMPY2K writes them: whole populations with more than 9999 seeds per m2
+        ppop, ppoe = f(planting.ppop or 0.0), f(planting.ppoe or 0.0)
+        pltpop = ppoe if ppoe > 0.0 else ppop
+        pltpop = f(nint(pltpop) if ppop > 9999.0 else as_written(pltpop, 1))
         self.phen = p = Phenology(
             setup.cultivar,
             setup.ecotype,
             setup.species,
-            planting.pldp,
+            f(as_written(planting.pldp, 1)),
             soil.layers("dlayr"),
             soil.layers("ll"),
             setup.iswwat == "Y",
         )
         p.stgdoy[7] = setup.yrsim
-        self.growth = g = Growth(
-            p, soil, setup.species, planting.ppoe or planting.ppop, setup.iswnit == "Y"
-        )
+        self.growth = g = Growth(p, soil, setup.species, pltpop, setup.iswnit == "Y")
         g.ozone = setup.iswdis == "O"
         g.swfac = 1.0
         self.soil_seen = [soil.layers(name) for name in self.soil_properties]

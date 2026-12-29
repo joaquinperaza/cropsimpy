@@ -14,7 +14,7 @@ Fortran source: the ``RUNINIT`` sections of ``Plant/CERES-Maize/MZ_PHENOL.for`` 
 from functools import partial
 from math import sqrt
 
-from cropsimpy.core.fortran import as_written, single
+from cropsimpy.core.fortran import as_written, nint, single
 from cropsimpy.crops.ceres.inputs import Inputs
 from cropsimpy.crops.ceres.lignin import SenLig, senlig_ceres
 from cropsimpy.crops.genotype import Cultivar
@@ -58,7 +58,8 @@ def init(s: State, inputs: Inputs) -> None:
         rowspc = single(single(1.0 / single(sqrt(single(pltpop)))) * 100.0)
     if inputs.pldp <= 0.0 or inputs.pldp > 100.0:
         raise ValueError("the planting depth of the planting details is missing")
-    s.pltpop = as_written(pltpop, 1)
+    # OPTEMPY2K writes whole populations with the format of more than 9999 seeds per m2
+    s.pltpop = float(nint(pltpop)) if inputs.ppop > 9999.0 else as_written(pltpop, 1)
     s.rowspc = as_written(rowspc, 0)
     s.sdepth = as_written(inputs.pldp, 1)
 

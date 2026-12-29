@@ -90,7 +90,7 @@ def leaf_parameters(coefficients: dict[str, float]) -> tuple[int, float, float]:
 def init_ixim(s: State, inputs: Inputs) -> None:
     """Read the additional cultivar, ecotype and species fields of IXIM."""
     s.lfn, s.ax, s.lx = leaf_parameters(inputs.cultivar.coefficients)
-    s.azir = f(as_written(inputs.plrd, 2))
+    s.azir = f(as_written(inputs.plrd, 0))
     eco = inputs.ecotype
     if not {"PSTM", "PEAR"} <= eco.coefficients.keys():
         raise ValueError("MZIXM requires the IXIM ecotype coefficients PSTM and PEAR")
