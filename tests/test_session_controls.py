@@ -8,7 +8,7 @@ weather, or run experiments of several crops and models in turns. What a module 
 to the next (``SAVE``) then shows, and so does which files each run writes, adds lines to or
 deletes.
 
-Each case is one call of ``dscsm048`` (``A``, or ``N``, ``B``, ``Q`` or ``Y`` with a batch file), and ``reports.zip`` has
+Each case is one call of ``dscsm048`` (``A``, or ``N``, ``B``, ``Q``, ``F`` or ``Y`` with a batch file), and ``reports.zip`` has
 every file that it left: its names are part of the reference. What is compared:
 
 - the files that the session leaves, and the lines of ``OUTPUT.LST``;
@@ -47,7 +47,7 @@ from cropsimpy.core.outputs import (
     dssat_outputs,
 )
 from cropsimpy.core.reports import Reports
-from cropsimpy.core.session import Session, simulate_sequence
+from cropsimpy.core.session import Session, run_model, simulate_sequence
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
 from cropsimpy.crops.plant import crop_model
 from cropsimpy.io.csvout import CSV_FILES, write_csv
@@ -161,6 +161,25 @@ SESSIONS = {
     # The second treatment goes on where the first one left the file of 1979, past the end of
     # that of 1980: the last day read is the weather of the whole observed season
     "forecast_of_rice_past_the_last_record": ("HFLV0304.RIX", "HFLV0304", "RICER048", "Y"),
+    # The crop models read the planting details as the input module writes them: the direction of
+    # the rows without decimals (IXIM), whole populations with more than 9999 seeds per m2
+    # (CERES-Maize), and one decimal of the population at seeding, without that at emergence, and
+    # of the depth (NWheat)
+    "planting_details_with_more_decimals": ("BATCH.v48", "", "", "B"),
+    # EPIC reads the dry matter of the tops that OPVIEW sent the day before, in every crop
+    "soybean_after_rice_with_the_epic_soil_temperature": ("BATCH.v48", "", "", "B"),
+    # CSCER does not read the inputs of the crop after one never sown, nor warns of them again
+    "wheat_never_sown_with_a_population_that_does_not_fit": (
+        "HHHO3508.WHX",
+        "HHHO3508",
+        "CSCER048",
+        "A",
+    ),
+    # The first lines of soilpi.csv in a run after the first have the date of the last one of the
+    # run before. Its first component has WATER, NITRO and MESOM in small letters
+    "rotation_with_phosphorus_every_ten_days": ("UYPH6625.SQX", "", "", "Q"),
+    # The farm model (F): CSCER counts the days of the second run from the day before its start
+    "farm_of_a_soybean_and_a_wheat": ("UYPH6620.SQX", "", "", "F"),
 }
 OWN_EVALUATE = ("CSCER", "CSCRP")  # The models that write Evaluate.OUT themselves
 BALANCES = {
@@ -214,11 +233,8 @@ def forecast_weather(folder: Path) -> dict[str, Weather]:
     return found
 
 
-def rotation(folder: Path, filex: str) -> list:
-    """The runs of the rotation of a FileX, with the genotype files of the model of each crop."""
-    experiment = Experiment.from_filex(folder / filex)
-    first = experiment.treatments[0]
-    soil = Soil.from_sol(folder / "SOIL.SOL", experiment.field(first.fl).id_soil)
+def genotypes_of(folder: Path):
+    """The function that gives a rotation the genotype files of the model of each crop."""
 
     def genotypes(entry, model):
         if entry.cr == "FA":
@@ -228,10 +244,37 @@ def rotation(folder: Path, filex: str) -> list:
         ecotype = Ecotype.from_eco(ecotypes, cultivar.eco) if ecotypes.is_file() else None
         return cultivar, ecotype, Species.from_spe(species)
 
+    return genotypes
+
+
+def rotation(folder: Path, filex: str, mode: str = "Q") -> list:
+    """The runs of the rotation of a FileX, with the genotype files of the model of each crop."""
+    experiment = Experiment.from_filex(folder / filex)
+    first = experiment.treatments[0]
+    soil = Soil.from_sol(folder / "SOIL.SOL", experiment.field(first.fl).id_soil)
     return simulate_sequence(
         experiment, weather=field_weather(folder, experiment, first), soil=soil,
-        genotypes=genotypes, outputs=[*OUTPUT_FILES],
+        genotypes=genotypes_of(folder), outputs=[*OUTPUT_FILES], rnmode=mode,
     )  # fmt: skip
+
+
+def farm(folder: Path, filex: str, process: Session) -> list:
+    """The runs of a farm: the lines of its batch file, a treatment each."""
+    experiment = Experiment.from_filex(folder / filex)
+    first = experiment.treatments[0]
+    weather = field_weather(folder, experiment, first)
+    soil = Soil.from_sol(folder / "SOIL.SOL", experiment.field(first.fl).id_soil)
+    runs = []
+    for line in (folder / "BATCH.v48").read_text(encoding="latin-1").splitlines()[3:]:
+        entry = experiment.treatment(int(line[92:99]))
+        cultivar, ecotype, species = genotypes_of(folder)(
+            experiment.cultivar(entry.cu), run_model(experiment, entry)
+        )
+        runs += process.run(
+            experiment, entry.n, int(line[106:113]), weather=weather, soil=soil,
+            cultivar=cultivar, ecotype=ecotype, species=species,
+        )  # fmt: skip
+    return runs
 
 
 @lru_cache(maxsize=2)  # The tests go case by case (scope="module")
@@ -253,7 +296,9 @@ def session(case: str) -> SimpleNamespace:
     with patch.object(Reports, "seasend", noting):
         if mode == "Q":
             runs = rotation(CASES / case, SESSIONS[case][0])
-        for filex, treatment, measured, model, asked in runs_of(case) if mode != "Q" else ():
+        elif mode == "F":
+            runs = farm(CASES / case, SESSIONS[case][0], process)
+        for filex, treatment, measured, model, asked in runs_of(case) if mode not in "QF" else ():
             arguments = inputs(CASES / case, treatment, filex, measured, model)
             if not asked:
                 arguments.pop("model", None)
@@ -582,3 +627,28 @@ def test_a_seasonal_fallow_without_evaluation_keeps_the_headings_of_the_sorghum(
                 controls.outputs.ovvew = "Y"
         (result,) = process.run(**arguments)
     assert result.evaluate_opsum["TEXT"] == "   4 HBLV2408WH     4  1 WH" + "     -99" * 46
+
+
+def test_the_farm_model_runs_each_component_of_a_rotation_once(tmp_path):
+    """In the farm model DSSAT-CSM reads a line of the batch file for each run, and ends with them.
+
+    IPEXP looks for the rotation number of the line in the sequence mode only: both runs are the
+    soybean of the first component. The values are those of ``dscsm048 F BATCH.v48``, which stops
+    with the dates of the rotation: the second run starts again in 1966, and the weather file at
+    hand is that of 1967, in which the first one ended.
+    """
+    source = CASES / "rotation_with_phosphorus_every_ten_days"
+    with pytest.raises(ValueError, match="Weather record not found for YR DOY: 1966 291") as stop:
+        rotation(source, "UYPH6625.SQX", "F")
+    assert len(stop.value.results) == 1
+    text = (source / "UYPH6625.SQX").read_text(encoding="latin-1")
+    for old, new in (("66290", "67001"), ("66342", "67010"), ("67297", "67300")):
+        text = text.replace(old, new)
+    for path in source.iterdir():
+        if path.suffix in (".WTH", ".SOL"):
+            (tmp_path / path.name).write_bytes(path.read_bytes())
+    (tmp_path / "UYPH6625.SQX").write_text(text, encoding="latin-1", newline="\n")
+    runs = rotation(tmp_path, "UYPH6625.SQX", "F")
+    assert [(run.run, run.trtnum, run.rotnum) for run in runs] == [(1, 1, 1), (2, 1, 2)]
+    values = [[round(run.summary[code]) for code in ("SDAT", "CWAM", "HWAM")] for run in runs]
+    assert values == [[1967001, 2388, 1540], [1967002, 2390, 1540]]

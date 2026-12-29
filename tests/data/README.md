@@ -113,13 +113,21 @@ the summary of each season and every day and column of `PlantGro.OUT`, `PlantN.O
 ### The option matrix (`sgcer_matrix/`)
 
 The three experiments use few of the options that DSSAT-CSM accepts with `SGCER048`.
-`tests/reference/sgcer_variants.py` writes the inputs of 282 variants of them (the cells of
+`tests/reference/sgcer_variants.py` writes the inputs of 290 variants of them (the cells of
 `CELLS`), each with a switch, a method, a management rule, an output control, a genotype
 coefficient or a run mode changed; DSSAT-CSM 4.8.6.4 ran each one in a fresh folder, and
 `tests/test_sgcer_matrix.py` simulates the same session and compares **every output file
 that DSSAT-CSM wrote**, each value at the precision printed (`reference.validate_soybean.
 difference`: half a unit of the last decimal, no relative tolerance) and each text line as
-it is: 281 cells packed, 490 runs, 7,016 files and 23.2 million fields, with both engines.
+it is: 289 cells packed, 531 runs, 7,245 files and 25.7 million fields, with both engines.
+
+DSSAT-CSM ran 281 of those cells in the Docker image `dssat-csm-ref:4.8.6.4`, as below. The
+other eight (`session_nitro_nyn`, `session_water_nyn`, `session_pests_yny`,
+`sequence_nitro_n_phosp_y`, `sequence_nitro_n_first`, `sequence_water_n_first`,
+`sequence_godwin_metmp_e` and `seasonal_metmp_e`) come from DSSAT-CSM 4.8.6.4 built from the
+same sources with gfortran 13.2 on Windows and linked with the mathematical functions of glibc
+2.36. That program also ran the cells of the image: it wrote the same files, but for four
+values of `seasonal_simmeteo` (see the last-bit differences).
 
 ```bash
 OUT=$(mktemp -d)
@@ -169,13 +177,13 @@ of weather.
 | `pest_*` | The 13 pests of `SGCER048.PST` alone and together, in a session, without water, with phosphorus; no FileT, a FileT without pests, day 301 | ITHY8001, ITSA1415 6 |
 | `cold_day_grain_filling*`, `dry_seed`, `weather_ends_before_stage` | Maturity forced by a day without growth; a seed that never germinates; a crop that outlives its weather | ITHY8001 1, CSKU8201 1 |
 | `mode_a_*`, `mode_b_*`, `mode_c_trt3` | Sessions of every treatment (`A`), batches (`B`), one treatment (`C`), with `VBOSE = D` | the three experiments |
-| `session_*` | What a crop leaves to the next run of a session: harvests before maturity at several stages, a seed sown too deep, a crop never planted, with and without water, N, P and pests | ITHY8001, ITSA1415 |
-| `seasonal_*` | Mode `N`: `ITHY7501.SNX` as distributed (69 seasons) and with daily outputs, CENTURY, automatic planting, harvest and irrigation, WGEN, SIMMETEO, pests that destroy plants, early harvest, deep sowing | ITHY7501 |
-| `sequence_*` | Mode `Q`: maize (`MZCER048`), sorghum, soybean (`CRGRO048`), sorghum, three years, with CENTURY and with the CERES organic matter, and two replications of two years | soil and weather of ITHY8001 |
+| `session_*` | What a crop leaves to the next run of a session: harvests before maturity at several stages, a seed sown too deep, a crop never planted, with and without water, N, P and pests; N, water or pests off in some runs of the session (`session_nitro_nyn`, `session_water_nyn`, `session_pests_yny`) | ITHY8001, ITSA1415 |
+| `seasonal_*` | Mode `N`: `ITHY7501.SNX` as distributed (69 seasons) and with daily outputs, CENTURY, automatic planting, harvest and irrigation, WGEN, SIMMETEO, pests that destroy plants, early harvest, deep sowing, EPIC soil temperature | ITHY7501 |
+| `sequence_*` | Mode `Q`: maize (`MZCER048`), sorghum, soybean (`CRGRO048`), sorghum, three years, with CENTURY and with the CERES organic matter, with the EPIC soil temperature, with P but without N or water in every component or in the first, and two replications of two years | soil and weather of ITHY8001 |
 | `forecast*` | Mode `Y`: ITHY8001 in 1985 with ensembles of the years before, forecast dates in and at the start of the season, CENTURY and CERES organic matter, WGEN, automatic planting | ITHY8001 |
 
-**Where DSSAT-CSM stops** (30 cells; cropsimpy raises an exception in 29 of them, see below
-for the other one): `potas_y` and `evapo_z` (`IPSIM`), `phosp_y_no_soil_p` (`SPINIT`),
+**Where DSSAT-CSM stops** (30 cells; cropsimpy raises an exception in all of them):
+`forecast_blank_date` (`FORCST`: a blank forecast date is a date of zero), `potas_y` and `evapo_z` (`IPSIM`), `phosp_y_no_soil_p` (`SPINIT`),
 `evapo_h` (`TRANS`, on the first day with leaves), `plant_a_window_before_start`,
 `plme_invalid`, `plme_t_no_weight`, `plrd_negative`, `pldp_zero`, `pldp_over_100`,
 `population_missing` (`IPPLNT`), `fert_depth_missing`, `fert_amount_missing` (`IPFERT`),
@@ -217,6 +225,14 @@ written: the tests check that cropsimpy does not stop before it.
 - `IPPLNT` and `IPFERT` stop a run with an invalid planting method, row direction or
   transplant weight, and with a fertilizer application without depth or amount of N.
 
+- A run without N or without water prints what the last run with them left: the N of the leaves
+  and of the stem in `PlantGro.OUT` and `PlantN.OUT` (`session_nitro_nyn`, `session_water_nyn`).
+- The EPIC soil temperature reads the dry matter of the crop that `OPVIEW` puts: CROPGRO,
+  CERES-Maize, sorghum, rice and NWheat cover the soil; CSCER and CSCRP do not
+  (`sequence_godwin_metmp_e`, `seasonal_metmp_e`).
+- A season without phases writes its line of `EnvSum.OUT` after the header, in the same line
+  (`environment_abort`).
+
 **What CERES-Sorghum does that may look like an error of the port** (each reproduced, and
 checked by the cell named):
 
@@ -256,11 +272,8 @@ checked by the cell named):
   pest module), and pests that leave no leaf, root or plant stop it with a floating-point
   exception (`pest_leaf_stem`, `pest_artd`, `pest_nwpd`, `seasonal_pests_all_plants`).
 
-**Last-bit differences** (4 cells, pinned in `manifest.json` and in `TIES` of the test):
+**Last-bit differences** (1 cell, pinned in `manifest.json` and in `TIES` of the test):
 
-- With the EPIC soil temperature (`metmp_e*`, 59 fields in three cells, 37 of them the
-  residual `CUMBAL` of `SoilCBal.OUT`) the temperatures of the layers differ from DSSAT's in
-  their last bits.
 - With SIMMETEO (`seasonal_simmeteo`) four values of the 124,130 differ from the stored files:
   `EOAC` 356.76 against 356.75, `EPAA` 1.605 against 1.604, `N2FLC` 2.363 against 2.364, and
   the final balance of `SoilNoBal.OUT` 0.001 against 0.000. The cause is not in cropsimpy
@@ -268,14 +281,6 @@ checked by the cell named):
   mathematical functions of glibc 2.36, with and without FMA, reproduces every other file of
   the matrix and writes in this cell the values that cropsimpy computes. What differs in the
   machine that ran the stored files is not known.
-
-**Open differences** (2 cells, pinned in `manifest.json` and in `OPEN` of the test, so that
-they cannot grow unnoticed):
-
-| Cell | DSSAT-CSM | cropsimpy |
-| ---- | --------- | --------- |
-| `environment_abort` | `EnvSum.OUT` of a season without phases: its line follows the header in the same line of the file | The comparison does not find the line of DSSAT; the other files are equal |
-| `forecast_blank_date` | A `SIMDATES` line with a blank forecast date is a date of zero: `FORCST` stops | Takes the date as missing |
 
 ## Canola seasons
 
@@ -5549,6 +5554,14 @@ another run left before those of other models.
 | `forecast_of_barley_with_a_window_it_does_not_use` | CROPSIM, Y | the window of an automatic planting that the experiment does not ask for, before the first day of the weather file |
 | `wheat_in_a_year_of_other_columns` | CSCER, N, 1 of 2 seasons | a weather file for each year, each with its own columns |
 | `soybean_without_weather_on_its_first_day` | CROPGRO, N, 1 of 2 seasons | the same, with dates of five and of seven digits: a season that ends on the day of its start, on which it is sown |
+| `planting_details_with_more_decimals` | IXIM, CERES-Maize and NWheat, B, 3 | a row azimuth of 45.4, a population of 10000 and one of 81.27 with a negative one at emergence, a depth of 5.26 cm: with how many decimals each model reads them |
+| `soybean_after_rice_with_the_epic_soil_temperature` | CERES-Rice and CROPGRO, B, 2 | `METMP` E, which reads the dry matter of the crop, and finds that of the crop before on the first day of the next one |
+| `wheat_never_sown_with_a_population_that_does_not_fit` | CSCER, A | a population of 1500, which `CSUTS` warns of: a crop after one that was never sown gives no warning |
+| `rotation_with_phosphorus_every_ten_days` | CROPGRO and CSCER, Q | `FROPT` 10 in comma-separated files: the date of the lines of `soilpi.csv` before the first one printed; `WATER`, `NITRO` and `MESOM` in small letters |
+| `farm_of_a_soybean_and_a_wheat` | CROPGRO and CSCER, F, 2 | the farm model: each line of the batch file once, on the soil that the run before left |
+
+The last five were made with the DSSAT-CSM 4.8.6.4 built on Windows that the option matrix of
+sorghum describes above, as the other ones of this folder.
 
 ### What the runs show of DSSAT-CSM
 
@@ -5627,6 +5640,32 @@ another run left before those of other models.
   season ends so on its first day, and the crop is sown on it, `EnvSum.OUT`, `Summary.OUT` and the
   tables of `OVERVIEW.OUT` have as means of the season the weather of the last day of the season,
   or of the run, before.
+- `CER_Init` returns before it reads its inputs while a run before did not sow its crop
+  (`CFLINIT`): the crops of CSCER after it give none of the warnings on their inputs.
+- The farm model (mode F) reads the experiment as a batch does, by the number of the treatment:
+  the rotation number of the batch file only goes to the heading of `OVERVIEW.OUT` and to the row
+  of the FileA. The soil goes on from a run to the next one, which starts on the day after.
+- The switches of the simulation controls may be in small letters, but for `WTHER`.
+
+## Values that stop the input module (`input_stops/`, `tests/test_input_stops.py`)
+
+`runs.json` has 133 runs of the same DSSAT-CSM, each an experiment of `session_controls/` with one
+or two values changed, and whether the input module stopped (`stop`, the error key) or not (null).
+The planting details have the same rules in every model (`IPPLNT_Inp`), also in a fallow that has a
+planting level:
+
+| Value | DSSAT-CSM |
+|---|---|
+| `PPOP` and `PPOE` missing, or zero | stops |
+| `PPOE` missing | takes `PPOP` |
+| `PLRD` below zero, but for the missing values; above 99999 | stops |
+| `PLDP` zero, missing or above 100 cm | stops |
+| `PLME` of a letter that it does not know, or in small letters | stops |
+| `PLME` T without `PLWT` | stops, but in rice |
+| neither `PDATE` nor `EDATE` | stops if the run before had `PLANT` R, whatever this one has: the input module has not read its option yet. With `PLANT` R and any other run before, it is `LAND` that stops |
+| `FDEP` and `FAMN` of a fertilizer below zero, also -0.4; above 99999 | stops (`IPFERT`) |
+| `WTHER` in small letters | stops (`MAKEFW`) |
+| the other methods and switches in small letters | runs |
 
 ## Seasons and replications (`tests/test_seasons_and_replications.py`)
 
