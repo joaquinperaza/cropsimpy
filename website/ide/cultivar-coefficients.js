@@ -131,21 +131,176 @@ const cropgroEco = {
   ...ozone,
 };
 
-export function coefficientInfo(code, codes, extension) {
-  const columns = codes.map(name => name.toUpperCase());
-  const has = name => columns.includes(name);
-  let definitions;
-  if (extension === "CUL") {
-    if (has("P1V") || has("P1D")) definitions = smallGrain;
-    else if (has("CSDL") || has("PPSEN")) definitions = cropgro;
-    else if (has("P1") && has("P2") && has("G2")) definitions = maize;
-  } else if (extension === "ECO") {
-    if (has("P2FR1") || has("VEFF")) definitions = smallGrainEco;
-    else if (has("THVAR") || has("TRIFL")) definitions = cropgroEco;
-    else if (has("DJTI") || has("GDDE")) definitions = maizeEco;
+// Tables for models that cropsimpy has not ported yet, from the headers of the DSSAT 4.8
+// files. They exist to tell the models apart: the same code means another thing in each
+// (P2 is a delay in days per hour in maize and a thermal time in sorghum; G2 is kernels per
+// plant in maize, a partitioning scaler in sorghum and a grain weight in rice). A code
+// without an entry shows the generic text, never the definition of another model.
+const temperatures = {
+  TBASE: ["Base temperature for development", "°C"],
+  TOPT: ["Optimum temperature for vegetative development", "°C"],
+  ROPT: ["Optimum temperature for reproductive development", "°C"],
+};
+const emergence = ["Thermal time to emergence per cm of planting depth", "°C·d/cm"];
+const juvenile = ["Emergence to end of the juvenile phase", thermalTime];
+
+const sorghum = {
+  P1: juvenile,
+  P2: ["End of the juvenile phase to panicle initiation under short days", thermalTime],
+  P2O: dayLength,
+  P2R: ["Delay of panicle initiation per hour of day length above P2O", "°C·d/h"],
+  PANTH: ["End of panicle initiation to anthesis", thermalTime],
+  P3: ["End of flag leaf expansion to anthesis", thermalTime],
+  P4: ["Anthesis to start of grain filling", thermalTime],
+  P5: ["Start of grain filling to physiological maturity", thermalTime],
+  PHINT: phint,
+  G1: ["Scaler for relative leaf size", "factor"],
+  G2: ["Scaler for the partitioning of assimilates to the panicle", "factor"],
+  PBASE: ["Day length above which development stops. Optional. The standard photoperiod method applies if either value is missing", "h"],
+  PSAT: ["Day length below which development is not delayed. Optional. The standard photoperiod method applies if either value is missing", "h"],
+};
+
+const sorghumEco = {
+  ...temperatures,
+  GDDE: emergence,
+  RUE: ["Dry matter produced per unit of PAR", "g/MJ"],
+  KCAN: kcan,
+  STPC: ["Stem growth as a share of potential leaf growth", "fraction"],
+  RTPC: ["Root growth as a share of the available carbohydrates", "fraction"],
+  TILFC: ["Tillering factor, from none to full tillering", "0–1"],
+  PLAM: ["Maximum leaf area of the plant", "cm²/plant"],
+};
+
+const rice = {
+  P1: ["Basic vegetative phase: emergence to the end of the phase without response to day length, base 9 °C", thermalTime],
+  P2R: ["Delay of panicle initiation per hour of day length above P2O", "°C·d/h"],
+  P5: ["Start of grain filling to physiological maturity, base 9 °C", thermalTime],
+  P2O: dayLength,
+  G1: ["Potential spikelets per gram of main culm at anthesis", "spikelets/g"],
+  G2: ["Single grain weight under ideal conditions", "g"],
+  G3: ["Tillering coefficient relative to IR64", "factor"],
+  PHINT: phint,
+  THOT: ["Temperature above which heat causes spikelet sterility", "°C"],
+  TCLDP: ["Temperature below which cold delays panicle initiation", "°C"],
+  TCLDF: ["Temperature below which cold causes spikelet sterility", "°C"],
+  ...ozone,
+};
+
+const nwheat = {
+  VSEN: ["Sensitivity to vernalization", "factor"],
+  PPSEN: ["Sensitivity to photoperiod", "factor"],
+  P1: juvenile,
+  P5: ["Start of grain filling to maturity, base 0 °C", thermalTime],
+  PHINT: phint,
+  GRNO: ["Kernels per gram of stem at the start of grain filling", "kernels/g"],
+  MXFIL: ["Potential kernel growth rate", "mg/kernel/day"],
+  STMMX: ["Potential final dry weight of a tiller, without grain", "g/stem"],
+  SLAP1: ["Leaf area per unit of leaf mass at emergence", "cm²/g"],
+};
+
+const nwheatEco = {
+  ...temperatures,
+  TTOP: ["Temperature above which development stops", "°C"],
+  VREQ: ["Vernalization required for the maximum development rate", "days"],
+  GDDE: emergence,
+  TSEN: ["Temperature below which cold damages leaves. Optional: 6 °C if blank", "°C"],
+  CDAY: ["Cold-day count for leaf damage. Optional: 15 if blank", "days"],
+  ...ozone,
+};
+
+const ixim = {
+  ...maize,
+  AX: ["Area of the largest leaf. Optional: computed from the leaf number if blank", "cm²/leaf"],
+  ALL: ["Longevity of the longest-lived leaf. Optional: computed from AX if blank", thermalTime],
+};
+
+// IXIM reads no TSEN, CDAY or ozone cell of its own in the ecotype file.
+const { TSEN, CDAY, FOZ1, SFOZ1, OBASE, ...iximShared } = maizeEco;
+const iximEco = {
+  ...iximShared,
+  PSTM: ["Share of carbon partitioned to the stem in stages 3 and 4", "0–1"],
+  PEAR: ["Share of carbon partitioned to the ear during ear growth. Shares columns with CDAY and cannot be edited independently", "0–1"],
+};
+
+// By the code of the model that reads the file (DSSAT's five letters).
+const definitions = {
+  CSCER: { CUL: smallGrain, ECO: smallGrainEco },
+  MZCER: { CUL: maize, ECO: maizeEco },
+  CRGRO: { CUL: cropgro, ECO: cropgroEco },
+  SGCER: { CUL: sorghum, ECO: sorghumEco },
+  RICER: { CUL: rice },
+  WHAPS: { CUL: nwheat, ECO: nwheatEco },
+  MZIXM: { CUL: ixim, ECO: iximEco },
+};
+
+// Models whose cultivars have no ecotype file in DSSAT 4.8 (no .ECO in Data/Genotype).
+export const withoutEcotype = new Set(["PIALO", "RICER", "TFCER", "TNARO", "TRARO"]);
+
+// DSSAT names a genotype file with the crop and the last three letters of the model, then
+// the version: SGCER048.CUL is CERES-Sorghum, WHCRP048.ECO is wheat on CSCRP. The models
+// that share their last letters are told apart by the crop.
+const families = { GRO: "CRGRO", FRM: "PRFRM", CRP: "CSCRP" };
+const cscer = new Set(["WH", "BA", "RY"]);
+
+/** The model named by a DSSAT genotype file name, or "" for a name that follows no rule. */
+export function fileModel(path) {
+  const name = String(path ?? "").split(/[\\/]/).pop().toUpperCase();
+  const match = name.match(/^([A-Z]{2})([A-Z]{3})\d{3}\.(CUL|ECO|SPE)$/);
+  if (!match) return "";
+  const [, crop, family] = match;
+  if (families[family]) return families[family];
+  if (family === "CER" && cscer.has(crop)) return "CSCER";
+  return crop + family;
+}
+
+// Codes that one model has and no other: a renamed file is known by them. A code that two
+// models share never selects (P2R is in the rice and in the sorghum cultivar file, PPSEN in
+// CROPGRO and NWheat, GDDE in the maize, sorghum and NWheat ecotype files, DJTI in maize,
+// IXIM and millet). `all` asks for every code, the others for any.
+const selectors = {
+  CUL: [
+    ["SGCER", ["PANTH"]],
+    ["RICER", ["TCLDP", "TCLDF"]],
+    ["WHAPS", ["VSEN", "GRNO"]],
+    ["MZIXM", ["AX", "ALL", "P1", "G2"], "all"],
+    ["CSCER", ["P1V", "P1D"]],
+    ["CRGRO", ["CSDL", "EM-FL"]],
+    ["MZCER", ["P1", "P2", "P5", "G2", "G3", "PHINT"], "all"],
+  ],
+  ECO: [
+    ["SGCER", ["TILFC", "PLAM"]],
+    ["WHAPS", ["TTOP", "KVAL1"]],
+    ["MZIXM", ["PSTM", "PEAR"]],
+    ["CSCER", ["P2FR1", "VEFF"]],
+    ["CRGRO", ["THVAR", "TRIFL"]],
+    ["MZCER", ["DJTI", "DSGFT"], "all"],
+  ],
+};
+
+/**
+ * The model that reads a table: the one its file name says, else the one its codes select.
+ * "" when neither tells: the coefficients then show the generic text.
+ */
+export function genotypeModel(path, codes, extension) {
+  const named = fileModel(path);
+  if (named) return named;
+  const columns = new Set(codes.map(name => name.toUpperCase()));
+  for (const [model, wanted, mode] of selectors[extension] ?? []) {
+    const found = wanted.filter(name => columns.has(name)).length;
+    if (mode === "all" ? found === wanted.length : found > 0) return model;
   }
+  return "";
+}
+
+/**
+ * The description and the unit of a coefficient. `model` is the model that reads the table,
+ * as the runtime reports it (from the name of the file, or its title); without it the codes
+ * decide. A model without a table, and a code without an entry, show the generic text.
+ */
+export function coefficientInfo(code, codes, extension, model = "") {
+  const table = definitions[model || genotypeModel("", codes, extension)]?.[extension];
   const key = code.toUpperCase();
-  const [description, unit] = definitions && Object.hasOwn(definitions, key)
-    ? definitions[key] : ["Model-specific coefficient", "—"];
+  const [description, unit] = table && Object.hasOwn(table, key)
+    ? table[key] : ["Model-specific coefficient", "—"];
   return { description, unit };
 }

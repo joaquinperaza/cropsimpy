@@ -6,7 +6,7 @@ import {
 import { cultivarForm } from "./form-cultivar.js";
 import { experimentForm } from "./form-experiment.js";
 
-export function renderForm(host, { kind, data, onChange, files = [] }) {
+export function renderForm(host, { kind, data, onChange, files = [], path = "" }) {
   const root = el("div", "if-form");
   host.replaceChildren(root);
   const create = { soil: soilForm, weather: weatherForm, experiment: experimentForm, cultivar: cultivarForm }[kind];
@@ -14,7 +14,7 @@ export function renderForm(host, { kind, data, onChange, files = [] }) {
     form.update?.(record, key);
     onChange();
   });
-  const form = create(root, data, ui, onChange, files);
+  const form = create(root, data, ui, onChange, files, path);
   form.render();
   let issue;
   return {

@@ -28,8 +28,8 @@ _COEFFICIENTS = _names(
     """
     p1 p2 p5 g2 g3 phint tbase topt ropt p2o djti gdde dsgft rue kcan tsen foz1 sfoz1 obase
     dsgt dget swcg parsr fslfw fslfn fslfp sdsz rsgr rsgrt carbot stmwte rtwte lfwte seedrve
-    leafnoe plae tmnc tance rcnp rance ctcnp1 ctcnp2 pormin rwumx rlwr rwuep1 pliglf pligst
-    pligrt pligsh pligsd pltpop rowspc sdepth slpf
+    leafnoe plae tmnc tance rcnp rance ctcnp1 ctcnp2 pormin rwumx rlwr rwuep1 pliglf pligrt
+    pltpop rowspc sdepth slpf
 """
 )
 
@@ -119,3 +119,6 @@ class State:
         self.harvres_resp: list[float] = [0.0] * (NL + 1)  # Their phosphorus
         # The plant phosphorus model (P_Ceres, cropsimpy.crops.plantp.PCeres), set by Mzcer
         self.pceres: Any = None
+        # SenLig_Ceres for the crop and the species of the run: called with the labels of plant
+        # parts, it returns their lignin fractions (cropsimpy.crops.ceres.lignin), set by init
+        self.senlig: Any = None

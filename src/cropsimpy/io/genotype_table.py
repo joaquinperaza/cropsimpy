@@ -2,12 +2,27 @@
 
 IPVAR, IPPHENOL (3100), IPCANOPY, IPDMND, IPPODS, IPPLNT and LTGROW
 assign CROPGRO coefficients by position. Header names are not a field map.
+
+DSSAT-CSM reads the tables of the other models by position too, each with the FORMAT of its
+own ``READ``. `MODEL_COLUMNS` declares those layouts: the cells that the model reads, where
+they are, which may be blank because the model has a default for them, and which the header
+names although no ``READ`` takes them. A declared table is decoded by position by the SDK
+(`cropsimpy.io.genotype.read_cul`, `read_eco`) and by the editors of the IDE alike, and a
+blank optional cell stays blank when the table is written back. The tables of the models
+without a declaration (CERES wheat, barley and maize, CROPSIM) are read as before, by the
+names of their header.
+
+Fortran sources of the declared layouts: ``InputModule/IPVAR.for`` (formats 800 and 850),
+``Plant/CERES-Sorghum/SG_CERES.for``, ``Plant/NWHEAT/WH_PHENOL.for`` and
+``Plant/CERES-IXIM-Maize/MZ_IX_PHENOL.for`` (the ecotype formats and the optional cells).
 """
 
 import math
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+
+from cropsimpy.crops.codes import genotype_model
 
 _CUL = [
     "CSDL",
@@ -53,6 +68,100 @@ _OPTIONAL = ["XMAGE", "XFPHT", "XFINT", "FOZ1", "SFOZ1", "OBASE"]
 _ALIASES = {"PP-SS": "THVAR", "LNHSH": "LNGSH"}
 
 
+@dataclass(frozen=True)
+class Columns:
+    """The cells of a model's cultivar or ecotype table, as its Fortran ``READ`` takes them."""
+
+    names: tuple[str, ...]  # The codes of the header, in the order of the cells
+    spans: tuple[tuple[int, int], ...]  # First column and the one after the last, from 0
+    # Implied decimals of each cell (Fw.d: a number without a point is divided by 10**d);
+    # None for an integer cell (Iw)
+    decimals: tuple[int | None, ...]
+    optional: frozenset[str] = frozenset()  # Cells that may be blank: the model has a default
+    # Optional cells that the model uses together: both are given or both are blank
+    pairs: tuple[tuple[str, str], ...] = ()
+    # Codes that the header lists after the cells and that no READ of the model takes
+    unread: tuple[str, ...] = ()
+
+
+def _columns(names, start, width, read=None, decimals=0, tail=(), **rules) -> Columns:
+    """Declare cells of equal width from a column on; the model reads the last ``read`` of each.
+
+    ``decimals`` is one number for every cell or one per cell; ``tail`` holds cells apart:
+    (code, first column, column after the last, decimals).
+    """
+    names = names.split()
+    read = width if read is None else read
+    spans = [(start + i * width + width - read, start + (i + 1) * width) for i in range(len(names))]
+    decimals = [decimals] * len(names) if isinstance(decimals, int) else list(decimals)
+    for name, first, last, digits in tail:
+        names.append(name)
+        spans.append((first, last))
+        decimals.append(digits)
+    assert len(names) == len(spans) == len(decimals)
+    return Columns(tuple(names), tuple(spans), tuple(decimals), **rules)
+
+
+# The cultivar tables start after A6,1X,A16,7X,A6 (36 columns), the ecotype tables after
+# A6,1X,A16,1X (24). By model and extension.
+MODEL_COLUMNS = {
+    # IPVAR, format 800 (21F6.0). PBASE and PSAT are optional: the model uses its second
+    # photoperiod method only when both are positive (IPVAR, SG_CERES, SG_PHENOL).
+    ("SGCER", "CUL"): _columns(
+        "P1 P2 P2O P2R PANTH P3 P4 P5 PHINT G1 G2 PBASE PSAT", 36, 6,
+        optional=frozenset({"PBASE", "PSAT"}),
+    ),
+    # SG_CERES: (A6,1X,A16,1X,10(1X,F5.0))
+    ("SGCER", "ECO"): _columns("TBASE TOPT ROPT GDDE RUE KCAN STPC RTPC TILFC PLAM", 24, 6, 5),
+    # IPVAR, format 800. CERES-Rice has no ecotype file.
+    ("RICER", "CUL"): _columns(
+        "P1 P2R P5 P2O G1 G2 G3 PHINT THOT TCLDP TCLDF FOZ1 SFOZ1 OBASE", 36, 6
+    ),
+    # IPVAR, format 850 (9F6.0). The header names P1 the cell that IPVAR reads into P2.
+    ("WHAPS", "CUL"): _columns("VSEN PPSEN P1 P5 PHINT GRNO MXFIL STMMX SLAP1", 36, 6),
+    # WH_PHENOL: (A6,1X,A16,1X,49(F6.0)), then TSEN from columns 321 to 325 (F5.0) and CDAY
+    # from 327 to 331 (I5), each with a default when its five columns are blank.
+    ("WHAPS", "ECO"): _columns(
+        "TBASE TOPT ROPT TTOP P20 VREQ GDDE DSGFT RUE1 RUE2 KVAL1 KVAL2 SLAP2 TC1P1 TC1P2 "
+        "DTNP1 PLGP1 PLGP2 P2AF P3AF P4AF P5AF P6AF ADLAI ADTIL ADPHO STEMN MXNUP MXNCR WFNU "
+        "PNUPR EXNO3 MNNO3 EXNH4 MNNH4 INGWT INGNC FREAR MNNCR GPPSS GPPES MXGWT MNRTN NOMOB "
+        "RTDP1 RTDP2 FOZ1 SFOZ1 OBASE", 24, 6,
+        tail=(("TSEN", 320, 325, 0), ("CDAY", 326, 331, None)),
+        optional=frozenset({"TSEN", "CDAY"}),
+    ),
+    # IPVAR, format 800. AX and ALL are optional and independent: IPVAR computes each one
+    # that is zero (AX from the leaf number, LX from AX).
+    ("MZIXM", "CUL"): _columns(
+        "P1 P2 P5 G2 G3 PHINT AX ALL", 36, 6, optional=frozenset({"AX", "ALL"})
+    ),
+    # MZ_IX_PHENOL: (A6,1X,A16,1X,9(1X,F5.1),2(1X,F5.2)). The header also lists TSEN and CDAY,
+    # but the model reads them from columns 80 to 84 and 86 to 90, which are the cells of PSTM
+    # and PEAR: nothing reads the columns under those two codes.
+    ("MZIXM", "ECO"): _columns(
+        "TBASE TOPT ROPT P20 DJTI GDDE DSGFT RUE KCAN PSTM PEAR", 24, 6, 5,
+        decimals=[1] * 9 + [2] * 2, unread=("TSEN", "CDAY"),
+    ),
+}  # fmt: skip
+
+
+def table_model(path, lines) -> str:
+    """Return the model that reads a genotype file, or ``""`` if neither its name nor its title says.
+
+    The files of DSSAT-CSM are named with the crop and the last three letters of the model
+    (``SGCER048.CUL``); their title names that code or the model
+    (``*SORGHUM CULTIVAR COEFFICIENTS: SGCER048 MODEL``), which tells the model of a renamed
+    file.
+    """
+    title = next((line for line in lines if line.startswith("*")), "")
+    codes = [Path(path).stem.upper()[:8], *re.findall(r"[A-Z0-9]{5}0\d\d", title.upper())]
+    for code in codes:
+        if re.fullmatch(r"[A-Z0-9]{5}(0\d\d)?", code):
+            model = genotype_model(code)
+            if model:
+                return model
+    return ""
+
+
 def is_cropgro(path, lines):
     """Recognize the model even when the user renames a DSSAT catalog."""
     title = next((line for line in lines if line.startswith("*")), "")
@@ -73,17 +182,58 @@ class Layout:
     fields: dict[str, slice]
     separated: bool
     cropgro: bool
+    # A layout declared for a model (`MODEL_COLUMNS`): its code, the implied decimals of its
+    # cells, those that may be blank, the pairs given together, and whether the header lists
+    # codes that the model does not read after its cells
+    model: str = ""
+    decimals: dict[str, int | None] = field(default_factory=dict)
+    optional: frozenset[str] = frozenset()
+    pairs: tuple[tuple[str, str], ...] = ()
+    unread: tuple[str, ...] = ()
 
     @property
     def named(self):
         return "name" in self.labels
 
     @classmethod
-    def from_header(cls, header, cul, cropgro, number, editing):
+    def declared(cls, model, columns, cul):
+        """The layout that the ``READ`` of a model fixes, whatever the header says."""
+        # The name is A16; the column after it, which the ecotype formats skip (1X), belongs to
+        # the name of an ecotype in the files, as in the tables read by their header.
+        labels = {"id": slice(0, 6), "name": slice(7, 23 if cul else 24)}
+        if cul:
+            labels.update(expno=slice(23, 29), eco=slice(29, 36))
+        return cls(
+            labels,
+            {name: slice(*span) for name, span in zip(columns.names, columns.spans)},
+            False,
+            False,
+            model,
+            dict(zip(columns.names, columns.decimals)),
+            columns.optional,
+            columns.pairs,
+            columns.unread,
+        )
+
+    @classmethod
+    def from_header(cls, header, cul, cropgro, number, editing, model=""):
         if header[0] != ("@VAR#" if cul else "@ECO#") or (cul and header[3:4] != ["ECO#"]):
             raise ValueError(f"Unexpected genotype header on line {number}.")
         named = cul or (len(header) > 1 and header[1].startswith("ECONAME"))
         columns = header[4 if cul else 2 if named else 1 :]
+        extension = "CUL" if cul else "ECO"
+        if not cropgro and not model:
+            # A file whose name and title name no model: the declared layout with these codes
+            model = next(
+                (m for (m, e), c in MODEL_COLUMNS.items()
+                 if e == extension and [*c.names, *c.unread] == columns),
+                model,
+            )  # fmt: skip
+        if not cropgro and (model, extension) in MODEL_COLUMNS:
+            declared = MODEL_COLUMNS[model, extension]
+            if editing and (not named or columns != [*declared.names, *declared.unread]):
+                raise ValueError(f"Check {model} column order on line {number}.")
+            return cls.declared(model, declared, cul)
         cropgro = cropgro or columns[:2] == (_CUL if cul else _ECO)[:2]
         labels = {"id": slice(0, 6)}
         if cul:
@@ -116,8 +266,12 @@ class Layout:
         if editing:
             if not re.fullmatch(r"[A-Za-z0-9_-]{1,6}", record["id"]) or line[6:7] != " ":
                 raise ValueError(f"Check the ID on line {number}.")
-            if line[next(reversed(self.fields.values())).stop :].strip():
+            # What follows the cells of a table with unread codes is kept as it is.
+            if not self.unread and line[next(reversed(self.fields.values())).stop :].strip():
                 raise ValueError(f"Extra genotype values on line {number}.")
+        if self.model:
+            record["coefficients"] = self._read_declared(line, number, editing)
+            return record
         cells = [line[span].strip() for span in self.fields.values()]
         if self.separated:
             # The model splits on blanks. An editor also needs an unambiguous slot
@@ -150,6 +304,48 @@ class Layout:
         record["coefficients"] = values
         return record
 
+    def _read_declared(self, line, number, editing):
+        """Decode the cells of a declared layout as the formatted ``READ`` of the model does.
+
+        A blank optional cell is ``None`` for an editor and absent for the SDK: the model
+        takes its default. Any other blank cell is zero in Fortran, without a message: the
+        SDK returns that zero, and an editor asks for the value.
+        """
+        values = {}
+        blank = {}
+        for key, span in self.fields.items():
+            cell = line[span]
+            digits = self.decimals[key]
+            blank[key] = not cell.strip()
+            try:
+                if blank[key]:
+                    if key in self.optional:
+                        value = None
+                    elif editing:
+                        raise ValueError
+                    else:
+                        value = 0.0
+                elif digits is None:
+                    # An integer cell (Iw): a decimal point is an error of the READ.
+                    if not re.fullmatch(r"[+-]?\d+", cell.replace(" ", "")):
+                        raise ValueError
+                    value = float(cell.replace(" ", ""))
+                else:
+                    value = real(cell, digits)
+                if value is not None and not math.isfinite(value):
+                    raise ValueError
+            except ValueError:
+                raise ValueError(f"Check {key} on line {number}.") from None
+            if editing or value is not None:
+                values[key] = value
+        for first, second in self.pairs:
+            if blank[first] != blank[second]:
+                raise ValueError(
+                    f"{first} and {second} go together on line {number}: "
+                    "give both or leave both blank."
+                )
+        return values
+
 
 def genotype_table(text, extension, path="", *, identifier=None):
     """Read a single SDK entry or all editable entries with their original line numbers.
@@ -160,6 +356,7 @@ def genotype_table(text, extension, path="", *, identifier=None):
     lines = text.removeprefix("\ufeff").partition("\x1a")[0].splitlines(keepends=True)
     cul = extension == "CUL"
     cropgro = is_cropgro(path, lines)
+    model = "CRGRO" if cropgro else table_model(path, lines)
     editing = identifier is None
     records, codes, blocks, lookup = [], [], [], {}
     layout = None
@@ -169,7 +366,7 @@ def genotype_table(text, extension, path="", *, identifier=None):
         if not line.strip() or line.startswith(("*", "$")):
             continue
         if line.startswith("@"):
-            new = Layout.from_header(line.split(), cul, cropgro, index + 1, editing)
+            new = Layout.from_header(line.split(), cul, cropgro, index + 1, editing, model)
             if new == layout:
                 continue  # repeated page header
             layout = new
@@ -183,8 +380,13 @@ def genotype_table(text, extension, path="", *, identifier=None):
             rows = {}
             blocks.append((layout, rows))
             continue
-        if (cropgro or layout and layout.cropgro) and line.startswith(" "):
+        if (cropgro or layout and (layout.cropgro or layout.model)) and line.startswith(" "):
             continue  # IPPHENOL skips column guides such as the one in SRGRO048.ECO.
+        if layout is None and (model, extension) in MODEL_COLUMNS and not editing:
+            # The READ of the model needs no header: its cells are where its FORMAT says.
+            layout = Layout.declared(model, MODEL_COLUMNS[model, extension], cul)
+            rows = {}
+            blocks.append((layout, rows))
         if layout is None and cropgro and not cul and not editing:
             # IPPHENOL also accepts a standalone ECO record without an @ header.
             suffix = ["PCTLT"] if Path(path).stem.upper().startswith("COGRO") else _OPTIONAL
@@ -227,5 +429,15 @@ def genotype_table(text, extension, path="", *, identifier=None):
         raise KeyError(f"{kind} {identifier!r} not found in {path}")
     if not records or any(len(rows) != len(records) for _, rows in blocks):
         raise ValueError(f"Expected a complete {extension} table.")
-    data = {"extension": extension, "named": layout.named, "codes": codes, "records": records}
+    data = {
+        "extension": extension,
+        "named": layout.named,
+        "codes": codes,
+        "records": records,
+        # The model that reads the table ("" if unknown), its cells that may be blank and
+        # those that go in pairs: what an editor needs besides the codes
+        "model": layout.model or ("CRGRO" if layout.cropgro else model),
+        "optional": [code for code in codes if code in layout.optional],
+        "pairs": [list(pair) for pair in layout.pairs],
+    }
     return data, lines, blocks

@@ -561,6 +561,8 @@ None of the weather files of the experiments has wind, dew point, humidity or va
 the last three were added for the methods of evapotranspiration. They are not the weather of any
 wheat, barley or maize experiment of DSSAT: experiments were moved to their year (see below).
 | `MZCER048.CUL`, `.ECO`, `.SPE`   | `dssat-csm-os/Data/Genotype`                               |
+| `WHAPS048.CUL`, `.ECO`; `WHCRP048.CUL`, `.ECO` | `dssat-csm-os/Data/Genotype`, unchanged: the cultivar and ecotype files of the two other wheat models of DSSAT-CSM (NWheat and CROPSIM), which are not ported. They hold the cultivar `IB0488` of the CERES file with other coefficients: `tests/test_model_dispatch.py` looks up the genotype of a run by its model |
+| `SGCER048.CUL`, `.ECO`; `RICER048.CUL`; `MZIXM048.CUL`, `.ECO`; `BACRP048.CUL`, `.ECO` | `dssat-csm-os/Data/Genotype`, unchanged: the cultivar and ecotype files of CERES-Sorghum, CERES-Rice (which has no ecotype file), IXIM and CROPSIM barley, none of them ported. No model reads them: with the wheat files of the line above, the tests open every entry and write the tables back byte for byte (see "Genotype tables read by position") |
 
 The DSSAT data repository does not state a license. Check with the DSSAT Foundation before
 redistributing these files.
@@ -802,6 +804,59 @@ is zero without a water balance), `PlantN.OUT` (17 columns, all zero: CERES-Maiz
 file without a nitrogen balance too), `Summary.OUT` (42 values are compared) and `DSSAT48.INP`,
 which shows the cultivar coefficients and the planting details as the model receives them,
 rounded. Every day and every column agrees.
+
+### The choice of the crop model (`ufga8201_potential_modeln/`)
+
+`IPSIM` takes the model of a run from the simulation controls of the experiment (`SMODEL`),
+then from the command line, then from `DSSATPRO` (the lines `M` + crop code), and `MODEL_NAME`
+(`InputModule/PATH.for`) checks each name against the section `*Simulation/Crop Models` of
+`SIMULATION.CDE`. A model that does not simulate the crop does not stop DSSAT-CSM. These runs
+of `UFGA8201.MZX` (all its treatments, mode `A`) and of `UFGA7801.SBX` show it:
+
+| `SMODEL` | Command line | `WARNING.OUT` of each run | Model that runs |
+| -------- | ------------ | ------------------------- | --------------- |
+| blank | `MZCER048` | no `MODELN` | `MZCER048` |
+| `SGCER` | `MZCER048` | one `MODELN`, "Crop: MZ; Model: SGCER048" | `MZCER048`, same `Summary.OUT` |
+| blank | `SGCER048` | one `MODELN` | `MZCER048`, the default of `DSSATPRO` |
+| `SGCER` | `SGCER048` | two `MODELN`, one for each name | `MZCER048` |
+| `SGCER` | none (`dscsm048 A UFGA8201.MZX`) | one `MODELN` | `MZCER048` |
+| `XXXXX` | `MZCER048` | one `MODELN`, "Model: XXXXX048" | `MZCER048` |
+| `mzcer` | `SGCER048` | no `MODELN`: the name is put in capitals, and the experiment comes first | `MZCER048` |
+| `MZCER` (soybean) | `MZIXM048` | two `MODELN`: "Crop: SB; Model: MZCER048", then "Model: MZIXM048" | `CRGRO048`, same `Summary.OUT` |
+| `MZCER` (the fallows of `EBPL8501.MZX`, and of the sequence below) | `MZCER048` | one `MODELN` in each run of a fallow, "Crop: FA; Model: MZCER048" | `CRGRO048`, the only model of a fallow in `SIMULATION.CDE`: `IPSIM` puts `CRGRO` in the place of the model of the command line |
+
+The warning is "Invalid model specified." / "Crop: MZ; Model: SGCER048" / "Use default model
+from DSSATPRO.", without a date (the input module writes it), after the warning of a missing
+row spacing (`IPPLNT`) and before that of the photosynthesis method (`IPEXP`). A name whose
+last three characters are not digits gets the version of the program. A valid model of another
+version (`MZCER047`) is taken as it is and stops DSSAT-CSM, which finds no `MZCER047.CUL`:
+cropsimpy rejects unsupported numeric versions before looking up the genotype.
+
+`ufga8201_potential_modeln/` keeps one of them: `ufga8201_potential/UFGA8201.MZX` with
+`SMODEL = SGCER`, `PHOTO = L` and a missing row spacing (`PLRS = -99`), run as
+
+```bash
+dscsm048 SGCER048 C UFGA8201.MZX 1
+```
+
+with its `WARNING.OUT` (`IPPLNT`, `MODELN`, `MODELN`, `IPEXP`, then those of the soil) and its
+`Summary.OUT`. The test asks for the same model (`simulate(..., model="SGCER048")`) and compares
+every warning but that of the weather file, which names its path, and the 42 values of
+`Summary.OUT`. Without the missing row spacing, the daily files of the run are those of
+`ufga8201_potential/` byte for byte.
+
+`ufga8201_century_sequence_modeln/` keeps the fallow case in a sequence:
+`ufga8201_century_sequence/UFGA8201.SQX` with `SMODEL = MZCER` in the simulation controls of
+its fallow, run as `dscsm048 MZCER048 Q BATCH.v48`, with its `WARNING.OUT`. The warning is the
+first of the run of the fallow, `Summary.OUT` names its model `CRGRO048`, and `Summary.OUT`,
+`SOMLITC.OUT` and `PlantGro.OUT` are those of the sequence without the name, byte for byte.
+Before this change cropsimpy named the model of such a fallow after its `SMODEL` (`MZCER048`)
+and wrote no warning; no reference run had the case.
+
+cropsimpy keeps DSSAT-CSM's whole table (`cropsimpy.crops.codes`: 24 models, 50 crops and
+their default models) apart from the list of the models it has ported. A valid pair that is
+not ported (`MZ` with `MZIXM`, `WH` with `WHAPS` or `CSCRP`) is `NotImplementedError`: a run
+never takes another model than the one DSSAT-CSM would run.
 
 ### With the soil water balance (`*_water_*/`)
 
@@ -3357,6 +3412,91 @@ out). The sequence of Gainesville was also run with `MESOM = G`: it found the ti
 fallow, which cropsimpy did not apply, and then agreed. The forecast example with CENTURY is in
 "Yield forecast runs". DSSAT's examples with CENTURY and crops that cropsimpy does not have
 (`Sequence/CHWC0012.SQX`, `CHWC0014.SQX`, `MSKB8902.SQX`) were not run.
+
+## The routines that the CERES models share (`tests/test_ceres_shared.py`)
+
+`cropsimpy.crops.ceres` holds the routines of `Plant/CERES-SharedFiles` (`HRes_Ceres`,
+`SenLig_Ceres`) and the routines of CERES-Maize that other CERES models call themselves
+(`MZ_OPGROW`, `MZ_OPNIT`, `MZ_KUPTAK`, and `MZ_NUPTAK`, which `SG_NUPTAK` copies but for one
+divisor). Maize is the only model that uses them today, and every maize reference of this
+folder runs through them. Two things have no stock maize run:
+
+**`SenLig_Ceres` without lignin in the species file.** `MZCER048.SPE` has the section
+`*PLANT COMPOSITION VALUES`; `SGCER048.SPE` has none. DSSAT-CSM then takes default fractions
+(0.07 for leaf, stem and root, 0.28 for the shell, 0.02 for the seed) and writes the note
+`SENLIG`, "Default values used for plant lignin fractions.", in `INFO.OUT`, once per crop in a
+session. To check the branch with maize, the sequence of `ufga8201_century_sequence/` (maize, a
+fallow, maize and maize, with CENTURY, which uses the lignin of the senesced roots and of the
+harvest residues) was run with a `MZCER048.SPE` in the run folder, which DSSAT-CSM takes before
+that of its `Genotype` folder:
+
+```bash
+# in a copy of tests/data/ufga8201_century_sequence with UFGA8301.WTH and UFGA8401.WTH
+sed '50,55d' "$CSM/Data/Genotype/MZCER048.SPE" > MZCER048.SPE         # none/: no section
+sed '52d;54,55d' "$CSM/Data/Genotype/MZCER048.SPE" > MZCER048.SPE     # leaf_root/: PLIGLF, PLIGRT
+dscsm048 MZCER048 Q BATCH.v48
+```
+
+| Folder of `ufga8201_century_sequence_senlig/` | Species file | `INFO.OUT` |
+| ------------ | ------------ | ---------- |
+| `none/` | Without the section | One `SENLIG` note in the four runs, dated 1982 056: `MZ_GROSUB` asks for the lignin of leaves and roots when the first run starts |
+| `leaf_root/` | With `PLIGLF` and `PLIGRT` only | One note, dated 1982 185, the last day of the first run: `HRes_Ceres`, which asks for every part at the end of a season of a sequence, finds three missing |
+
+In both, every other output file of DSSAT-CSM (33 files) is that of the stock run byte for
+byte, but for the line with the date of the run: the defaults are the values of the stock
+file. A third run with other values (`PLIGLF` and `PLIGRT` 0.15, `PLIGSH` 0.10) changed
+`Summary.OUT`, `SOMLITC.OUT` and 28 other files, so the sequence does depend on the fractions;
+it was not kept. Each folder keeps the `INFO.OUT` of its run. The test runs the sequence with
+the same coefficients removed from the species, compares `Summary.OUT`, `SOMLITC.OUT`,
+`SOMLITN.OUT`, `SoilOrg.OUT`, `PlantGro.OUT` and `Mulch.OUT` with the stored outputs of the
+stock run, and the note with DSSAT's: its run, its date and its place among the other notes.
+
+`SenLig_Ceres` saves its variables between runs: it reads the species file only when the crop
+differs from that of its last call, and looks for the crop in the list of crops already noted
+with `INDEX` (a code that straddles two entries of the list counts as noted). Both are
+reproduced and tested on the routine itself.
+
+**The divisor of `SG_NUPTAK`.** `diff` of `MZ_NUPTAK.for` and `SG_NUPTAK.for` without comments
+shows two statements that differ: the nitrogen lost with the senesced roots is divided by
+`PLTPOP` in maize and by `PLTPOP*10.0` in sorghum, for the tops and for the roots. `nuptak`
+takes that factor as an argument (1.0 by default); the test checks that 10.0 changes the
+nitrogen of tops and roots by nine tenths of the loss and nothing else. The sorghum model
+itself is not ported: its runs will validate the value.
+
+## Genotype tables read by position (`tests/test_genotype_tables.py`, `website/test_inputs.py`)
+
+DSSAT-CSM reads the cultivar and ecotype files by column position, each model with the
+`FORMAT` of its own `READ`, and some of the shipped files leave cells blank at the end of a
+row because the model has a default for them. `cropsimpy.io.genotype_table` declares the layout
+of the models to come (`MODEL_COLUMNS`), and the SDK readers (`Cultivar.from_cul`,
+`Ecotype.from_eco`) and the editors of the IDE (`website/runtime/webrun_inputs.py`) decode
+them with the same code. The files in `inputs/` are those of `dssat-csm-os/Data/Genotype`,
+unchanged, with their CRLF line ends.
+
+| File | `READ` and format | Cells that may be blank |
+| ---- | ----------------- | ----------------------- |
+| `SGCER048.CUL` (57 entries) | `IPVAR`, format 800, `21F6.0` from column 37 | `PBASE` and `PSAT`, independently. `IPVAR` turns each one below 0.01 into -99, and `SG_CERES` and `SG_PHENOL` use the second photoperiod method only if both are positive: a row with only one retains it and uses the standard method. No entry of the file gives them |
+| `SGCER048.ECO` (3) | `SG_CERES`, `10(1X,F5.0)` from column 25 | none |
+| `RICER048.CUL` (57) | `IPVAR`, format 800 | none. CERES-Rice has no `.ECO`: its cultivars name ecotypes (`IB0001`) that no file defines (`MODELS_WITHOUT_ECOTYPE` of `cropsimpy.crops.codes`) |
+| `WHAPS048.CUL` (17) | `IPVAR`, format 850, `9F6.0` | none. The header names `P1` the cell that `IPVAR` reads into `P2` |
+| `WHAPS048.ECO` (11) | `WH_PHENOL`, `49(F6.0)` from column 25, then `TSEN` from columns 321 to 325 (`F5.0`) and `CDAY` from 327 to 331 (`I5`) | `TSEN` and `CDAY`, each on its own: each has its default (6.0 and 15) when its five columns are blank. Two entries of the file give both |
+| `MZIXM048.CUL` (134) | `IPVAR`, format 800 | `AX` and `ALL`, each on its own: `IPVAR` computes `AX` from the leaf number when it is zero, and `LX` (the column `ALL`) from `AX` when it is zero. 117 entries leave both blank |
+| `MZIXM048.ECO` (4) | `MZ_IX_PHENOL`, `9(1X,F5.1),2(1X,F5.2)` from column 25 | none. The header also lists `TSEN` and `CDAY`, which no `READ` takes: the model reads them from columns 80 to 84 and 86 to 90, the cells of `PSTM` and `PEAR` (see the IXIM plan). The reader gives the eleven cells of the format and leaves what follows them untouched |
+| `WHCRP048.CUL`, `.ECO`, `BACRP048.CUL`, `.ECO` | CROPSIM reads them by the codes of their header (`Utilities/CSREADS.for`) | not declared: they are read as the CERES wheat and barley files are |
+
+A blank optional cell is left out by the SDK (the model takes its default) and is an empty
+field in the editors, which write it back blank: every file above comes back byte for byte
+when nothing is edited. A blank compulsory cell is the zero that the Fortran `READ` gives for
+the SDK, and an error for an editor. Cells of `F5.1` and `F5.2` keep their decimal point when
+they are written: without it Fortran would take their last digits as decimals. The model of a
+file is told by its name (`SGCER048.CUL`), then by its title (`*SORGHUM CULTIVAR
+COEFFICIENTS: SGCER048 MODEL`), then by a header that lists exactly the codes of a layout.
+
+Before and after this change the reader was run on the 113 `.CUL` and `.ECO` files of
+`Data/Genotype`: the SDK gives the same record for each of their 1413 entries, and the
+editors the same table for 109 files; the other four (`SGCER048.CUL`, `WHAPS048.ECO`,
+`MZIXM048.CUL`, `MZIXM048.ECO`) could not be opened before ("Expected 13 separate coefficients
+on line 43", "Check TSEN on line 59") and open now.
 
 ## Regenerating
 
