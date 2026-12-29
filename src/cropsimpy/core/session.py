@@ -218,8 +218,11 @@ class Session:
                 # IPSIM reads the forecast date from the line after those of the automatic
                 # management (SIMDATES), when they are there; otherwise CONTROL keeps it.
                 simdates = controls.simdates
-                fodat = simdates.fodat if simdates is not None else None
-                c.fodat = to_yrdoy(fodat) if fodat is not None else -99
+                c.fodat = -99
+                if simdates is not None and simdates.fodat is not None:
+                    c.fodat = to_yrdoy(simdates.fodat)
+                elif simdates is not None and simdates.foday is not None:
+                    c.fodat = simdates.foday  # A blank: zero, before any start of a simulation
         if self.nyrs > 1:
             self.yrsim_save = self.yrsim
         if c.rnmode in ("F", "Q"):

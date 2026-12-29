@@ -175,7 +175,7 @@ _LEFT = {"tname", "wsta", "sltx", "id_soil", "sname", "smodel", "cname", "flname
 _LEFT |= {"plname", "irname", "fername", "rename", "hname", "saname", "fwfile", "foname"}
 _ALIASES = {"model": "smodel", "long": "vbose", "amvs": "hmvs"}  # headers of old files
 # Date columns that may hold days after planting instead, and the fields for those
-_DAYS = {"idate": "iday", "fdate": "fday", "rdate": "rday", "hdate": "hday"}
+_DAYS = {"idate": "iday", "fdate": "fday", "rdate": "rday", "hdate": "hday", "fodat": "foday"}
 # The numbers that DSSAT's files leave blank, or have no column for, where a value is missing
 _OPTIONAL = {"iirv", "saea", "pmalb", "pmwd", "avwat", "ifreq", "sdur", "fstryr", "fendyr"}
 _OPTIONAL |= {"hmfrq", "hmgdd", "hmcut", "hmmow", "hrspl", "hmvs"}
@@ -428,6 +428,9 @@ def _fill(record: Any, cells: dict[str, str]) -> Any:
         elif name == "hdate" and (not text or text.isdigit() and not 0 < int(text) % 1000 < 367):
             # IPHAR reads any number, zero from a blank, and most harvest options do not use it
             name, text = _DAYS[name], text or "0"
+        elif name == "fodat" and not text:
+            # IPSIM reads zero from a blank, not a missing date (-99): FORCST stops with it
+            name, text = _DAYS[name], "0"
         kind = kinds.get(name)
         if dataclasses.is_dataclass(kind):
             if getattr(record, name) is None:

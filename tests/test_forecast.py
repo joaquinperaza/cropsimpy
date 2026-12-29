@@ -535,6 +535,22 @@ def test_the_forecast_date_is_read_from_the_simulation_controls():
     assert session.control.fodat == -99  # missing: IPSIM's -99
 
 
+def test_a_blank_forecast_date_is_a_date_of_zero(tmp_path):
+    text = (CAPE / "CAPE2002.FCX").read_text(encoding="latin-1")
+    line = next(line for line in text.splitlines() if line.startswith(" 1 SI"))
+    path = tmp_path / "CAPE2002.FCX"
+    path.write_text(text.replace(line, line.replace("2020153", " " * 7)), encoding="latin-1")
+    simdates = Experiment.from_filex(path).simulation_control(1).simdates
+    assert (simdates.fodat, simdates.foday) == (None, 0)
+    copy = tmp_path / "COPY2002.FCX"
+    Experiment.from_filex(path).to_filex(copy)
+    simdates = Experiment.from_filex(copy).simulation_control(1).simdates
+    assert (simdates.fodat, simdates.foday) == (None, 0)
+    # FORCST stops: the date is before the start of the simulation
+    with pytest.raises(ValueError, match="before the start of the simulation"):
+        Session("Y").run(Experiment.from_filex(path), 1, weather=cape_weather(), **wheat())
+
+
 def test_incdat_keeps_dates_of_five_digits():
     # INCDAT does not expand a two-digit year: the day after 20229 is 20230, and the day
     # after the last of 1999 written with two digits is the first of the year 100.
