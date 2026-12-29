@@ -5,7 +5,7 @@ rounds the soil water after uptake before taking its difference with the input.
 The shared SPAM class still owns the seasonal state, output and the EPIC method.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from math import inf, sqrt
 
 from cropsimpy.core.dates import yr_doy
@@ -740,14 +740,44 @@ class Spam(spam.Spam):
         snow: float = 0.0,
         depir: float = 0.0,
         biomas: float = 0.0,
+        energy_balance: Callable[[], None] | None = None,
     ) -> None:
-        """Compute daily water fluxes and update SWDELTU in place for MESEV = S."""
+        """Compute daily water fluxes and update SWDELTU in place for MESEV = S.
+
+        With the hourly energy balance (``EVAPO = Z``) ETPHOT computes the soil temperature,
+        the root water uptake, the soil evaporation and the transpiration: SPAM calls it,
+        ``energy_balance``, which leaves them here (``eop``, ``ep``, ``es``, ``rwu``,
+        ``trwup``), and extracts the water of the transpiration from the layers. It is not
+        called for a fallow, whose evapotranspiration then stays at zero.
+        """
         xhlai, xlai, flood = f(xhlai), f(xlai), f(flood)
         s = self.soilprop
         doy = yr_doy(yrdoy)[1]
         nlayr = s.nlayr
         self.xhlai = xhlai
         self.swdeltx = [0.0] * (NL + 1)
+
+        if self.meevp == "Z":
+            sw_avail = [0.0] * (NL + 1)
+            if self.iswwat == "Y":
+                for layer in range(1, nlayr + 1):
+                    sw_avail[layer] = max(
+                        0.0, f(f(f(sw[layer]) + f(swdelts[layer])) + f(swdeltu[layer]))
+                    )
+            if energy_balance is None:
+                return
+            energy_balance()
+            self.evap = self.es
+            if self.iswwat == "Y":
+                # The evaporation of the Suleiman-Ritchie method by layer stays at zero: only
+                # the other method takes the evaporation off the water of the top layer.
+                if self.mesev == "R":
+                    loss = f(f(_MM_TO_CM * self.es) / f(s.dlayr[1]))
+                    sw_avail[1] = max(0.0, f(sw_avail[1] - loss))
+                self.ep, self.swdeltx, self.trwu = xtract(
+                    nlayr, s.dlayr, s.ll, sw, sw_avail, self.trwup, uh2o, self.ep, self.rwu
+                )
+            return
 
         stemp = self.stemp
         if isinstance(stemp, StempEpic):

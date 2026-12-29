@@ -2,7 +2,9 @@
 
 The comma-separated files (``FMOPT = C``), the ozone factor (``DISES = O``), the pod detachment
 (``DETACH = Y``) and its stop at the end of the year, the pests of peanut (its own pest file,
-with phosphorus and CENTURY) and the pests of soybean with phosphorus are compared with the
+with phosphorus and CENTURY), the pests of soybean with phosphorus and the hourly energy balance
+(``EVAPO = Z``, with and without a water balance, and where it dries the soil below zero and
+DSSAT stops) are compared with the
 unmodified DSSAT-CSM 4.8.6.4 in the seasonal, sequence and forecast modes, and alone in mode
 ``C`` beside the session of mode ``A`` (see "The options of CROPGRO in every run mode" in
 ``tests/data/README.md``). Run from the repository root, in the development container::
@@ -46,15 +48,17 @@ from cropsimpy.io.csvout import write_csv
 from cropsimpy.io.observed import read_observed_text
 from cropsimpy.io.out import read_balance_report, read_messages, read_mgmtevent
 from cropsimpy.management import Experiment
-from cropsimpy.management.experiment import SimulationDates
+from cropsimpy.management.experiment import CultivarEntry, Harvest, HarvestEvent, SimulationDates
 from cropsimpy.soil import Soil
 from cropsimpy.weather import Weather
 
 FIXTURES = DATA / "crgro_run_modes"
 OPTIONS = DATA / "crgro_options"
 MAIZE = 9  # The level of the maize component of a sequence in every section
+FALLOW = 8  # That of the fallow
 # The treatment that mode C runs alone: the last of the file
-LAST = {"ozone": 2, "pestp": 4, "csv": 2, "detach": 2, "peanut": 8, "yearend": 1}
+LAST = {"ozone": 2, "pestp": 4, "csv": 2, "detach": 2, "peanut": 8, "yearend": 1,
+        "zonal": 12, "zdry": 12, "zstop": 2, "zlater": 2, "zfpe": 1, "zrad": 4}  # fmt: skip
 # The genotype files of the crops, and those of a case that are not DSSAT's
 GENOTYPES = {"MZ": "MZCER048"}
 OWN_GENOTYPES = {
@@ -219,6 +223,8 @@ class Base:
     def session(self, out, dssat):
         """Modes A and C: the experiment as it is, with every output."""
         for case in "ac":
+            if case not in self.modes:
+                continue
             folder = self.start(out, case)
             self.experiment().to_filex(folder / self.filex.name)
             self.observed(folder, self.crop)
@@ -255,9 +261,15 @@ class Base:
         if self.ozone:
             ozone_weather(dssat, folder, range(year - self.members, year + 2))
 
-    def sequence(self, out, dssat, mesom):
-        """Maize, then the treatment of the option, and so on over the years."""
-        folder = self.start(out, "q" + mesom.lower())
+    def sequence(self, out, dssat, mesom, first=False, metmp=None):
+        """Maize, then the treatment of the option, and so on over the years.
+
+        With ``first`` the treatment of the option comes first, and then the maize (``_qf``):
+        the runs of a sequence keep the methods of the first one, among them the
+        evapotranspiration method. With ``metmp`` both have that soil temperature method
+        (``_qe``: ``E``, that of EPIC).
+        """
+        folder = self.start(out, ("qe" if metmp else "qf") if first else "q" + mesom.lower())
         experiment = self.experiment()
         entry = copy.deepcopy(experiment.treatment(self.sequence_treatment))
         own = experiment.simulation_control(entry.sm)
@@ -300,29 +312,113 @@ class Base:
             setattr(controls.options, code, getattr(own.options, code))
         controls.outputs = copy.deepcopy(own.outputs)
         controls.methods.mesom = own.methods.mesom = mesom
+        if metmp:
+            controls.methods.metmp = own.methods.metmp = metmp
         entry.n, entry.r, entry.o, entry.sa = 1, 2, 1, 0
         maize.n, maize.o = 1, 1
         experiment.treatments = [maize, entry]
         experiment.simulation_controls = [controls, own]
+        if first:
+            entry.r, maize.r = 1, 2
+            own.general.nyers = self.sequence_years
+            experiment.treatments = [entry, maize]
+            experiment.simulation_controls = [own, controls]
         name = f"{self.filex.stem}.SQX"
         experiment.name = experiment.name[:8] + "SQ"
         experiment.to_filex(folder / name)
         # The measurements of the treatment: FileT under the number of the treatment of the
         # sequence (1: IPPROG), FileA under that of the component (2: TRT_ROT of OPHARV)
-        numbers = {"A": (self.sequence_treatment, 2), "T": (self.sequence_treatment, 1)}
+        numbers = {"A": (self.sequence_treatment, entry.r), "T": (self.sequence_treatment, 1)}
         self.observed(folder, "SQ", numbers=numbers)
         write_batch(folder, "SEQUENCE", name, [(1, 1, 1, 0, 0), (1, 1, 2, 0, 0)])
         if self.ozone:
             ozone_weather(dssat, folder, range(year, year + self.sequence_years + 2))
 
+    def rotation(self, out, dssat, second):
+        """The treatment of the option every year (``_qs``), with a fallow after it (``_qw``)
+        or with the same crop after it, with the canopy photosynthesis (``_qx``, ``_qh``).
+
+        The first run of these sequences is the option's, whose methods the others keep: the
+        crop again a year later, from the day after its harvest, a fallow until March (with
+        ``MESEV = S`` in every run, whose ET.OUT has the root water uptake), or the crop again
+        on January 20 with ``PHOTO = C``, which is its own (the evapotranspiration method is
+        that of the first run). In ``_qh`` that crop is harvested the day after it is sown and
+        the daily files are written every seven days: its season ends without leaves on a
+        day that is not printed.
+        """
+        folder = self.start(out, "q" + second)
+        experiment = self.experiment()
+        entry = copy.deepcopy(experiment.treatment(self.sequence_treatment))
+        own = experiment.simulation_control(entry.sm)
+        own.general.nyers = self.sequence_years
+        own.methods.mesom = "G"
+        entry.n, entry.r, entry.o, entry.sa = 1, 1, 1, 0
+        experiment.treatments = [entry]
+        experiment.simulation_controls = [own]
+        lines = [(1, 1, 1, 0, 0)]
+        if second == "w":
+            fallow = copy.deepcopy(entry)
+            fallow.r, fallow.tname, fallow.cu, fallow.sm, fallow.mh = 2, "Fallow", *[FALLOW] * 3
+            fallow.ic = fallow.mp = fallow.mi = fallow.mf = fallow.mr = 0
+            fallow.mc = fallow.mt = fallow.me = 0
+            experiment.cultivars.append(
+                CultivarEntry(level=FALLOW, cr="FA", ingeno="IB0001", cname="-99")
+            )
+            end = HarvestEvent(hdate=date(self.year() + 1, 3, 1), hstg="GS000", hpc=100.0, hbpc=0.0)
+            experiment.harvests.append(Harvest(level=FALLOW, events=[end]))
+            controls = copy.deepcopy(own)
+            controls.level = FALLOW
+            controls.methods.photo, controls.methods.evapo = "C", "R"
+            controls.options.symbi = "N"
+            controls.management.harvs = "R"
+            own.methods.mesev = controls.methods.mesev = "S"
+            experiment.treatments.append(fallow)
+            experiment.simulation_controls.append(controls)
+            lines.append((1, 1, 2, 0, 0))
+        if second in "xh":
+            again = copy.deepcopy(entry)
+            again.r, again.tname, again.sm, again.mp = 2, "Canopy photosynthesis", FALLOW, FALLOW
+            again.ic = again.mf = 0
+            planting = copy.deepcopy(experiment.planting(entry.mp))
+            planting.level, planting.pdate = FALLOW, date(self.year() + 1, 1, 20)
+            experiment.plantings.append(planting)
+            controls = copy.deepcopy(own)
+            controls.level = FALLOW
+            controls.methods.photo, controls.methods.evapo = "C", "R"
+            if second == "h":
+                end = HarvestEvent(hdate=planting.pdate + timedelta(days=1), hstg="GS000",
+                                   hpc=100.0, hbpc=0.0)  # fmt: skip
+                experiment.harvests.append(Harvest(level=FALLOW, events=[end]))
+                again.mh = FALLOW
+                controls.management.harvs = "R"
+                own.outputs.fropt = controls.outputs.fropt = 7
+            experiment.treatments.append(again)
+            experiment.simulation_controls.append(controls)
+            lines.append((1, 1, 2, 0, 0))
+        name = f"{self.filex.stem}.SQX"
+        experiment.name = experiment.name[:8] + "SQ"
+        experiment.to_filex(folder / name)
+        numbers = {"A": (self.sequence_treatment, 1), "T": (self.sequence_treatment, 1)}
+        self.observed(folder, "SQ", numbers=numbers)
+        write_batch(folder, "SEQUENCE", name, lines)
+        if self.ozone:
+            ozone_weather(dssat, folder, range(self.year(), self.year() + self.sequence_years + 2))
+
     def all(self, out, dssat):
-        if "a" in self.modes:
+        if "a" in self.modes or "c" in self.modes:
             self.session(out, dssat)
         if "n" in self.modes:
             self.seasonal(out, dssat)
         for mesom in "GP":
             if mesom.lower() in self.modes:
                 self.sequence(out, dssat, mesom)
+        if "f" in self.modes:
+            self.sequence(out, dssat, "G", first=True)
+        if "e" in self.modes:
+            self.sequence(out, dssat, "G", first=True, metmp="E")
+        for second in "swxh":
+            if second in self.modes:
+                self.rotation(out, dssat, second)
         if "y" not in self.modes:
             return
         if self.pests:
@@ -361,6 +457,28 @@ def bases(dssat):
         # to 1000 kg/ha instead of 5000, which the crop of the first months does not reach)
         Base("brach", DATA / "crgro/BR/CCQU7901/CCQU7901.BRX", "BR", [1, 4], modes="n",
              harvest=date(1980, 5, 4), mown=1000),
+        # The hourly energy balance (EVAPO = Z): the beans of CCPA8629.BNX with the water
+        # balance and without it (the last treatment alone and the seasonal runs), and the
+        # soybean of UFGA7801.SBX, whose top layer the evaporation of the energy balance dries
+        # below zero (DSSAT stops). In the sequences the beans come after the maize (g: every
+        # run keeps the method of the first one, the maize's), before it (f: the maize goes
+        # back to Priestley-Taylor's method and DSSAT stops in the soil temperature, which
+        # never started), every year (s), before a fallow (w) and before the beans again with
+        # the canopy photosynthesis (x: the energy balance without the leaf photosynthesis).
+        Base("zonal", OPTIONS / "energy_balance/CCPA8629/CCPA8629.BNX", "BN", [1, 12],
+             station="CCPA", sequence_treatment=12, fodat=(10, 15), modes="acngyfeswxh"),
+        Base("zdry", OPTIONS / "energy_balance_dry/CCPA8629/CCPA8629.BNX", "BN", [1, 12],
+             station="CCPA", modes="cn"),
+        Base("zstop", OPTIONS / "energy_balance_stop/UFGA7801/UFGA7801.SBX", "SB", [1, 2],
+             station="UFGA", modes="acny"),
+        # The beans of UFGA8601.BNX: the first treatment ends and the second one stops
+        Base("zlater", OPTIONS / "energy_balance_stop_later/UFGA8601/UFGA8601.BNX", "BN", [1, 2],
+             modes="a"),
+        # The soybean of OHWO8801.SBX: a floating point exception in the energy balance
+        Base("zfpe", OPTIONS / "energy_balance_fpe/OHWO8801/OHWO8801.SBX", "SB", [1], modes="a"),
+        # The peanut of UFMA8301.PNX: a day with more PAR than solar radiation (RADABS stops)
+        Base("zrad", OPTIONS / "energy_balance_radiation/UFMA8301/UFMA8301.PNX", "PN", [1, 4],
+             modes="a"),
     ]  # fmt: skip
 
 
@@ -471,7 +589,7 @@ def run(folder, outputs=None):
     Land.run = recording
     try:
         _run(folder, mode, treatments, results, outputs)
-    except (IndexError, ValueError, FileNotFoundError, KeyError) as error:
+    except (IndexError, ValueError, FileNotFoundError, KeyError, ArithmeticError) as error:
         # DSSAT stopped here too: the daily files have the days before
         partial = reached.get("result")
         if partial is not None and all(partial is not result for result in results):
@@ -481,7 +599,12 @@ def run(folder, outputs=None):
                 partial.plant_p = op.records
             results.append(partial)
         results.stopped = len(results)
-        results.error, results.yrdoy, results.phase = error, reached["yrdoy"], reached["phase"]
+        # (An error before the first phase of the first run has no day.)
+        results.error, results.yrdoy, results.phase = (
+            error,
+            reached.get("yrdoy"),
+            reached.get("phase"),
+        )
     finally:
         Land.run = land_run
     return results
@@ -672,7 +795,10 @@ def _messages(kind, folder, results, out, notes):
 def _overview(path, results, out, stopped):
     text = "".join(result.overview for result in results)
     reference = path.read_text(encoding="latin-1")
-    if stopped is not None:
+    if stopped is not None and reference.count("*RUN ") < stopped:
+        # DSSAT stopped before the header of the run (in its first rates)
+        text = text.rstrip("\n") + "\n" if text else ""
+    elif stopped is not None:
         # DSSAT wrote the header of the run that stopped: cut it, from its line of the version
         lines = reference.splitlines(keepends=True)
         start = max(i for i, line in enumerate(lines) if line.startswith("*RUN "))
@@ -774,6 +900,8 @@ def compare(folder, results):
     path = folder / "MgmtEvent.OUT"
     if path.is_file():
         expected = read_mgmtevent(path)
+        if stopped is not None and len(expected) == stopped and not expected[-1]:
+            del expected[-1]  # The header of a run that stopped before its first event
         have = [result.management_events for result in results if result.management_events]
         found = []
         if len(expected) != len(have):

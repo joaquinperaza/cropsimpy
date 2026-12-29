@@ -612,6 +612,7 @@ class Weathr:
         self._rated = False
         # WEATHR's own mean growth temperature (TGROAV), when a crop gives another (`output`)
         self._tgroav = 0.0
+        self._tgrody = 0.0
         self.mewth = "M"
         self.rseed1 = 2150
         self.weather: Weather | None = None
@@ -1656,7 +1657,11 @@ class Weathr:
             v.srad = single(v.srad)
         sign = 1.0 if v.xlat >= 0.0 else -1.0
         v.ta = v.tav - sign * (v.tamp / 2) * cos((doy - 20.0) * RAD_WEATHR)
-        self._tgroav = v.tgroav
+        if self._real:
+            from cropsimpy.weather._real import ta_real
+
+            v.ta = ta_real(v.tav, v.tamp, v.xlat, doy)
+        self._tgroav, self._tgrody = v.tgroav, v.tgrody
         # What the modules see if a later day has no weather (WEATHR returns before it sets
         # WEATHER).
         self._saved = (v.srad, v.tmax, v.tmin, v.rain, v.tdew, v.windsp, v.par, v.rhum, v.vapr,
@@ -1756,12 +1761,15 @@ class Weathr:
         prints the day (``printed``); then WEATHR puts its own back in the shared one. So a day
         that is not printed loses the temperature of the canopy, and the line that the end of
         the season writes for the last day has that of the air. A day without a record, which
-        has no temperature of its own, has the one that the last day left.
+        has no temperature of its own, has the one that the last day left. The same holds for
+        the mean of the daylight hours (``TGRODY``), where the hourly energy balance of ETPHOT
+        leaves that of the canopy.
         """
+        v = self.vars
         if printed:
-            self._tgroav = self.vars.tgroav
+            self._tgroav, self._tgrody = v.tgroav, v.tgrody
         else:
-            self.vars.tgroav = self._tgroav
+            v.tgroav, v.tgrody = self._tgroav, self._tgrody
 
     @property
     def rain_written(self) -> float:

@@ -13,8 +13,16 @@ precision DSSAT printed with no tolerance, the overview and the comma-separated 
 the messages one by one. Where DSSAT stops, cropsimpy stops on the same day and the files
 that DSSAT left agree. See "The options of CROPGRO in every run mode" in
 ``tests/data/README.md``.
+
+The hourly energy balance (``EVAPO = Z``) has the same modes (``zonal``, and ``zdry`` without
+the water balance), a sequence of the crop alone (``_qs``), with a fallow (``_qw``) and with
+the canopy photosynthesis (``_qx``) or maize (``_qf``) after it, and the runs that DSSAT
+does not end: the soil water below zero (``zstop``, ``zlater``), an hour with more ``PAR``
+than solar radiation (``zrad``) and the floating point exceptions (``zfpe_a``; ``zonal_qf``
+and ``zonal_qe``, the maize with either soil temperature method).
 """
 
+import re
 from functools import lru_cache
 from zipfile import ZipFile
 
@@ -72,14 +80,62 @@ CASES = {
     "yearend_qg": (2, 35, 135_905),
     "yearend_qp": (2, 39, 200_166),
     "yearend_y": (1, 33, 115_764),
+    # The hourly energy balance (EVAPO = Z) without the water balance
+    "zdry_c": (1, 18, 191_140),
+    "zdry_n": (6, 18, 800_673),
+    # A floating point exception in the energy balance of the third day (STOPS)
+    "zfpe_a": (1, 24, 982),
+    # The soil water below zero in the second treatment (STOPS)
+    "zlater_a": (2, 31, 69_772),
+    # The hourly energy balance of CCPA8629.BNX
+    "zonal_a": (12, 32, 564_957),
+    "zonal_c": (1, 32, 48_063),
+    "zonal_n": (6, 32, 281_140),
+    # Maize after the beans: a division by zero in its soil temperature (STOPS)
+    "zonal_qe": (2, 30, 47_229),
+    "zonal_qf": (2, 30, 47_228),
+    "zonal_qg": (7, 31, 465_616),
+    "zonal_qh": (7, 31, 68_305),
+    # The beans every year, alone, with a fallow after them (MESEV = S) and with the beans
+    # again, with the canopy photosynthesis, after them
+    "zonal_qs": (4, 31, 443_982),
+    "zonal_qw": (7, 31, 453_166),
+    "zonal_qx": (7, 31, 458_055),
+    "zonal_y": (6, 32, 280_703),
+    # More photosynthetically active radiation than solar radiation on the 61st day (STOPS)
+    "zrad_a": (1, 24, 25_725),
+    # The soil water below zero on the 26th day (STOPS)
+    "zstop_a": (1, 24, 10_223),
+    "zstop_c": (1, 24, 10_220),
+    "zstop_n": (1, 24, 10_223),
+    "zstop_y": (1, 24, 2_545),
 }
-# Case: the run in which DSSAT stops and the day (PODDET leaves its arrays on January 1)
+# Case: the run in which DSSAT stops, the day, the phase, and the error of cropsimpy with the
+# whole of its message (a regular expression). PODDET leaves its arrays on January 1 (an array
+# bound); WATBAL finds the water of the top layer below zero (its error 99, with ERROR.OUT);
+# RADABS finds an hour with more PAR than solar radiation (a STOP statement, without
+# ERROR.OUT); the two floating point exceptions, of the energy balance and of STEMP.
+PODDET = (IndexError, ".*PODDET counts its cohorts.*")
+DRY = (ArithmeticError, "soil water less than zero in layer 1")
+ENERGY = (FloatingPointError, "overflow or invalid operation in the hourly energy balance")
+STEMP = (FloatingPointError, r"STEMP: the depth of the soil profile is zero because .*")
+STEMP_EPIC = (FloatingPointError, r"STEMP_EPIC: the depth of the soil profile is zero because .*")
+RADABS = (ArithmeticError, r"Error in RADHR or PARHR for hour  6\. DSSAT-CSM stops: .*")
 STOPS = {
-    "yearend_c": (1, 2004001),
-    "yearend_n": (1, 2004001),
-    "yearend_qg": (2, 2004001),
-    "yearend_qp": (2, 2004001),
-    "yearend_y": (1, 2005001),
+    "yearend_c": (1, 2004001, "INTEGR", *PODDET),
+    "yearend_n": (1, 2004001, "INTEGR", *PODDET),
+    "yearend_qg": (2, 2004001, "INTEGR", *PODDET),
+    "yearend_qp": (2, 2004001, "INTEGR", *PODDET),
+    "yearend_y": (1, 2005001, "INTEGR", *PODDET),
+    "zfpe_a": (1, 1988124, "RATE", *ENERGY),
+    "zlater_a": (2, 1986168, "INTEGR", *DRY),
+    "zonal_qe": (2, 1986353, "RATE", *STEMP_EPIC),
+    "zonal_qf": (2, 1986353, "RATE", *STEMP),
+    "zrad_a": (1, 1983184, "RATE", *RADABS),
+    "zstop_a": (1, 1978191, "INTEGR", *DRY),
+    "zstop_c": (1, 1978191, "INTEGR", *DRY),
+    "zstop_n": (1, 1978191, "INTEGR", *DRY),
+    "zstop_y": (1, 1981172, "INTEGR", *DRY),
 }
 # The summaries of the balances of a first run that stopped: DSSAT wrote their headers only
 HEADERS_ONLY = ["SWBalSum.OUT", "SoilCBalSum.OUT", "SoilNBalSum.OUT"]
@@ -110,7 +166,7 @@ def _tables(name, file, tmp_path):
 
 def test_every_case_is_listed():
     assert {path.name for path in FIXTURES.iterdir() if path.is_dir()} == set(CASES)
-    assert sum(fields for _, _, fields in CASES.values()) == 11_644_703
+    assert sum(fields for _, _, fields in CASES.values()) == 15_924_650
 
 
 @pytest.mark.parametrize("name", CASES)
@@ -123,15 +179,22 @@ def test_every_output_file_agrees_with_dssat(name):
     assert len(results) == runs
     assert (len(files), sum(compared for compared, _ in files.values())) == (count, fields)
     if name in STOPS:
-        stopped, yrdoy = STOPS[name]
-        assert (results.stopped, results.yrdoy, results.phase) == (stopped, yrdoy, "INTEGR")
-        assert isinstance(results.error, IndexError)
-        assert "PODDET counts its cohorts" in str(results.error)
+        stopped, yrdoy, phase, error, text = STOPS[name]
+        assert (results.stopped, results.yrdoy, results.phase) == (stopped, yrdoy, phase)
+        assert type(results.error) is error
+        assert re.fullmatch(text, str(results.error), re.DOTALL), results.error
         # The summary has the runs before: DSSAT did not reach the end of this one
         assert ("Summary.OUT" in files) == (stopped > 1)
-        assert other == (HEADERS_ONLY if stopped == 1 else [])
-        for file in other:
-            assert not [line for line in _reference(name, file).splitlines() if line[:3] == "  1"]
+        headers = HEADERS_ONLY if stopped == 1 else []
+        # WATBAL stops with an error message (ERROR.OUT); RADABS with a STOP statement, an
+        # array bound and a floating point exception with none
+        assert other == (["ERROR.OUT"] if (error, text) == DRY else []) + headers
+        for file in headers:
+            lines = _reference(name, file).splitlines()
+            assert not [line for line in lines if line.split()[:1] == ["1"]]
+        if (error, text) == DRY:
+            stop = _reference(name, "ERROR.OUT")
+            assert "Error number:    99" in stop and "Error key: WATBAL" in stop
     else:
         assert results.stopped is None, results.error
         assert other == []
@@ -268,3 +331,83 @@ def test_the_mowing_of_brachiaria_moves_a_year_a_season():
     assert mown == [[232], [], [232], [192, 232], [], [192, 232]]
     days = [(row["YEAR"], row["DOY"]) for n in (0, 2) for row in results[n].pest if row["DLFM"] > 0]
     assert days == [(1980, 112), (1982, 112)]
+
+
+def test_a_sequence_keeps_the_evapotranspiration_method_of_its_first_run():
+    # FILL_ISWITCH keeps MEEVP from the first run of a sequence, whatever the line of a later
+    # component says. After the maize (EVAPO = R) the beans, whose line says Z, have Priestley
+    # and Taylor's method and no energy balance.
+    beans = _case("zonal_qg")[1][1]
+    assert beans.summary["CR"] == "BN"
+    assert "PHOTO   :L  ET      :R" in beans.overview
+    # After the beans (Z) a fallow, whose line says R, has the energy balance and no crop to
+    # solve it for: SPAM, which leaves the evaporation and the soil temperature to ETPHOT,
+    # computes neither. No line of SoilTemp.OUT, and no evaporation in 73 to 76 days. Nor
+    # does it set the potential root water uptake again: ET.OUT (with MESEV = S) prints that
+    # of the last day of the beans on every day of the fallow.
+    results = _case("zonal_qw")[1]
+    assert [result.summary["CR"] for result in results] == ["BN", "FA"] * 3 + ["BN"]
+    assert "PHOTO   :L  ET      :Z" in results[0].overview
+    for beans, fallow in zip(results[::2], results[1::2]):
+        assert len(fallow.et) > 70 and fallow.soil_temperature == []
+        assert fallow.summary["ETCM"] == fallow.summary["ESCM"] == 0.0
+        assert beans.et[-1]["TWUPD"] > 0.0
+        assert {row["TWUPD"] for row in fallow.et} == {beans.et[-1]["TWUPD"]}
+    for beans in results[::2]:
+        assert len(beans.soil_temperature) == len(beans.et)
+        assert beans.summary["ESCM"] > 100.0
+
+
+def test_the_energy_balance_goes_on_without_the_leaf_photosynthesis():
+    # The beans again after the beans, with PHOTO = C in their own line: the photosynthesis
+    # method is that of each run and the evapotranspiration method that of the first one. ETPHOT
+    # then solves the energy balance of the night and of the bare soil only (in the hours of
+    # daylight with leaves nothing transpires or evaporates), computes no photosynthesis and is
+    # not called in the output phases: no line of ETPhot.OUT or of SoilTemp.OUT.
+    results = _case("zonal_qx")[1]
+    assert [result.summary["CR"] for result in results] == ["BN"] * 7
+    for leaf, canopy in zip(results[::2], results[1::2]):
+        assert "PHOTO   :L  ET      :Z" in leaf.overview
+        assert "PHOTO   :C  ET      :Z" in canopy.overview
+        assert leaf.etphot and leaf.soil_temperature
+        assert canopy.etphot == [] and canopy.soil_temperature == []
+        assert canopy.summary["HWAM"] > 3000.0
+        # A tenth to a fifth of the evapotranspiration of the crop before
+        assert 0.0 < canopy.summary["ETCM"] < 0.2 * leaf.summary["ETCM"]
+
+
+def test_a_day_that_is_not_printed_loses_the_canopy_temperature_without_the_leaf_photosynthesis():
+    # WEATHR puts its own means of the day (those of the air) back in the weather that the
+    # modules share at the end of every call, and OPWEATH takes the shared ones (those of the
+    # canopy, which ETPHOT left in the rates) only on a day that it prints. With PHOTO = L
+    # SPAM calls ETPHOT again in the output phases, and it puts them back; with PHOTO = C under
+    # a kept energy balance it does not. zonal_qh: the beans with PHOTO = C are harvested the
+    # day after they are sown, with the daily files every seven days: the line that the end of
+    # the season adds to Weather.OUT has the temperatures of the air, and the lines of the
+    # days printed, over bare soil, those of the energy balance.
+    results = _case("zonal_qh")[1]
+    for canopy in results[1::2]:
+        *printed, last = canopy.weather
+        assert last["DAS"] % 7
+        assert (last["TGAD"], last["TGRD"]) == (last["TAVD"], last["TDYD"])
+        assert all(row["DAS"] % 7 == 0 or row["DAS"] == 1 for row in printed)
+        assert all(row["TGRD"] > row["TDYD"] + 1.0 for row in printed)
+
+
+@pytest.mark.parametrize("name", ["zonal_qf", "zonal_qe"])
+def test_maize_after_the_energy_balance_stops_on_its_first_day(name):
+    # PLANT finds in RUNINIT that the model of the run has no energy balance and changes Z to R
+    # with a warning, after SPAM's RUNINIT. STEMP (STEMP_EPIC with METMP = E: _qe), which SPAM
+    # leaves to ETPHOT with Z and which starts in the first run of a sequence only, never
+    # started: its first rate divides by the depth of the profile, zero, and DSSAT-CSM stops
+    # with a floating point exception.
+    results = _case(name)[1]
+    assert (results.stopped, results.yrdoy, results.phase) == (2, 1986353, "RATE")
+    assert results[0].summary["CR"] == "BN" and results[0].summary["HDAT"] == 1986352
+    warnings = [m for m in results[1].messages if m.kind == "WARNING" and m.errkey == "PLANTS"]
+    assert [(m.yrdoy, m.lines[0]) for m in warnings] == [
+        (1986352, "You have specified use of the Zonal evapotranspiration")
+    ]
+    # DSSAT wrote that warning (the case compares it) and no line of any daily file
+    assert "option, which is not available for crop MZ." in _reference(name, "WARNING.OUT")
+    assert results[1].daily == [] and results[1].soil_temperature == []

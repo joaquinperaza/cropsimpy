@@ -240,6 +240,15 @@ class StempEpic:
     ) -> None:
         """Update the five-day memory and the temperature of each layer (``SOILT_EPIC``)."""
         tav, tavg = f(tav), f(tavg)
+        if f(ww * self.cumdpt) == 0.0:
+            # STEMP_EPIC, like STEMP, starts in the first run of a sequence only: SPAM did not
+            # call it there with the hourly energy balance (see `Stemp._started`).
+            raise FloatingPointError(
+                "STEMP_EPIC: the depth of the soil profile is zero because the soil "
+                "temperature never started (a run of a sequence after one with the hourly "
+                "energy balance, EVAPO = Z): DSSAT-CSM stops with a floating point exception "
+                "(division by zero)"
+            )
         # Ratio: cm / mm * mm/cm
         wc = f(f(max(f(0.01), pesw) / f(ww * self.cumdpt)) * 10.0)
 

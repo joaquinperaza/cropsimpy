@@ -208,9 +208,21 @@ The Kansas, Rothamsted and Swift Current experiments are checked in three config
 against DSSAT-CSM 4.8.6.4. The default wheat model stays CERES. Six additional treatments in each of five Kansas
 variants cover pests, ozone, frost, snow and five-day reports.
 
+The hourly energy balance of ETPHOT (`EVAPO = Z`, with the leaf photosynthesis `PHOTO = L`)
+runs for the CROPGRO crops: the temperatures of the canopy and of the soil, the transpiration
+and the soil evaporation of every hour come from the energy balance of the sunlit and shaded
+leaves and the soil surface, and the crop grows at the temperature of its canopy. Many
+experiments do not end with it in DSSAT-CSM 4.8.6.4, and they stop here on the same day: the
+soil water below zero and an hour with more photosynthetically active than solar radiation
+are `ArithmeticError`, a floating point exception of the balance `FloatingPointError`.
+DSSAT-CSM refuses `EVAPO = Z` with the canopy photosynthesis and with any other crop model
+(`ValueError` and `NotImplementedError` here). A sequence keeps the method of its first run:
+a later CROPGRO crop with `PHOTO = C` then has the energy balance without the leaf
+photosynthesis, as in DSSAT-CSM.
+
 Sweet corn, the FORAGE model (bahia, alfalfa and
 the brachiaria experiments that name it), the phosphorus of crops that DSSAT-CSM has not
-linked, potassium and the hourly energy balance (`EVAPO = Z`) are still unsupported. A pest
+linked and potassium are still unsupported. A pest
 file that DSSAT-CSM distributes for a model cropsimpy has not ported raises
 `NotImplementedError` naming it.
 

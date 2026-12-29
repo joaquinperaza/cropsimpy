@@ -29,7 +29,8 @@ from collections.abc import Sequence
 from datetime import date
 
 from cropsimpy.core.dates import to_yrdoy, yr_doy
-from cropsimpy.core.fortran import NL, anint, as_written, single
+from cropsimpy.core.fortran import NL, anint, as_written, f_fmt, single
+from cropsimpy.core.messages import warning
 from cropsimpy.core.precision import crop_real, soil_kernel
 from cropsimpy.core.precision import rounded as r32
 from cropsimpy.management.flood import FloodWat
@@ -461,7 +462,7 @@ class Watbal:
         for layer in range(1, nlayr + 1):
             in_single = real or self.tiledrain.swdeltt[layer] != 0.0 or self.swdeltw[layer] != 0.0
             thickness = self.dlayr_yest[layer]
-            water = sw[layer]
+            water = yesterday = sw[layer]
             evaporating = layer == 1 and (self.mesev != "S" or self.meevp == "Z")
             # Keep the order of WATBAL's fluxes even when layer thickness changes.
             if not in_single:
@@ -496,6 +497,35 @@ class Watbal:
                 water = f(f(water_mm / f(s.dlayr[layer])) / 10.0)
                 newsw = anint(f(water * 1.0e6)) / 1.0e6
             if water < 0.0:
+                # DSSAT-CSM stops (error 99 of WATBAL), after these two messages. It happens
+                # where the evaporation is not limited by the water of the layer, as that of
+                # the hourly energy balance (EVAPO = Z) on a dry soil.
+                fluxes = (
+                    ("SW yesterday", yesterday),
+                    ("SW today    ", water),
+                    ("Drainage    ", self.swdelts[layer]),
+                    ("Root uptake ", swdeltx[layer]),
+                    ("Tillage     ", self.swdeltl[layer]),
+                    ("Upflow      ", self.swdeltu[layer]),
+                    ("Tiledrain   ", self.tiledrain.swdeltt[layer]),
+                    ("Water table ", self.swdeltw[layer]),
+                )
+                warning(
+                    "WATBAL",
+                    [
+                        "Soil water less than zero. Model will stop.",
+                        f"Soil layer {layer:2d} Values below are mm3/mm3",
+                        *(name + f_fmt(single(value), 10, 3) for name, value in fluxes),
+                    ],
+                )
+                warning(
+                    "WATBAL",
+                    [
+                        f"Unknown ERROR. Error number: {99:5d}",
+                        "Error key: WATBAL",
+                        "Simulations terminated.",
+                    ],
+                )
                 raise ArithmeticError(f"soil water less than zero in layer {layer}")
 
             if abs(newsw) < 1.0e-4:

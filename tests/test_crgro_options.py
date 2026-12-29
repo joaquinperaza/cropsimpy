@@ -4,6 +4,7 @@ Each case is a controlled variant of an example, run with the unmodified DSSAT-C
 (`tests/data/README.md` says how): every numeric report must agree at the printed precision.
 """
 
+import re
 import shutil
 import zipfile
 from contextlib import ExitStack
@@ -46,7 +47,54 @@ OPTIONS = {
     "ozone_canopy": ("SB", "soybean", 2, 94_360),
     # The insect damage of UFGA7802.SBX with phosphorus (a synthetic soil analysis).
     "pests_phosphorus": ("SB", "soybean", 4, 72_304),
+    # EVAPO = Z: the hourly energy balance of ETPHOT (the temperatures of the canopy, at which
+    # the crop grows, and of the soil, the transpiration and the soil evaporation), with the
+    # water balance and without it (WATER = N), and with the daily files written every seven
+    # days (FROPT = 7), with the line that the end of the season adds for a day not printed.
+    "energy_balance": ("BN", "crgro", 12, 540_510),
+    "energy_balance_dry": ("BN", "crgro", 12, 2_100_624),
+    "energy_balance_frequency": ("BN", "crgro", 12, 83_400),
 }
+# Where DSSAT-CSM stops with the hourly energy balance. Case: experiment, crop, inputs, the
+# treatments that end before the one that stops, the day and the phase of the stop, the error
+# of cropsimpy and the whole of its message (a regular expression), the last day of the daily
+# files that DSSAT left of that run and the numeric fields compared. The two cases that end
+# with a floating point exception were run with unbuffered output
+# (GFORTRAN_UNBUFFERED_ALL=1), without which DSSAT loses the lines that its buffers held.
+ENERGY_STOPS = {
+    # UFGA7801.SBX: the evaporation dries the top layer below zero on the 26th day
+    # (WATBAL: "Soil water less than zero. Model will stop.", error 99).
+    "energy_balance_stop": (
+        "UFGA7801", "SB", "soybean", 0, 1978191, Phase.INTEGR, ArithmeticError,
+        "soil water less than zero in layer 1", ("1978", "190"), 9_821,
+    ),
+    # UFGA8601.BNX: the first treatment (irrigated every day) ends and the second one (every
+    # fourth day) stops so.
+    "energy_balance_stop_later": (
+        "UFGA8601", "BN", "crgro", 1, 1986168, Phase.INTEGR, ArithmeticError,
+        "soil water less than zero in layer 1", ("1986", "167"), 67_100,
+    ),
+    # OHWO8801.SBX: a floating point exception in the energy balance of the third day.
+    "energy_balance_fpe": (
+        "OHWO8801", "SB", "soybean", 0, 1988124, Phase.RATE, FloatingPointError,
+        "overflow or invalid operation in the hourly energy balance", ("1988", "123"), 936,
+    ),
+    # UAFD0801.SUX, its second treatment alone, with CENTURY: the energy balance leaves a soil
+    # layer between -49.7 and -46 degrees, and the exponential of the temperature factor of the
+    # decomposition (DECRAT_C) overflows the next day, before the energy balance of that day.
+    "energy_balance_century": (
+        "UAFD0801", "SU", "crgro", 0, 2008125, Phase.RATE, FloatingPointError,
+        "DECRAT_C: the temperature factor of the decomposition overflows .*",
+        ("2008", "124"), 37_874,
+    ),
+    # UFMA8301.PNX: the weather of July 3, 1983 has more photosynthetically active radiation
+    # (48.8 mol/m2) than its solar radiation (3.9 MJ/m2) holds. RADABS writes a warning and
+    # stops (a STOP statement: the files closed, the exit status 0 and no ERROR.OUT).
+    "energy_balance_radiation": (
+        "UFMA8301", "PN", "crgro", 0, 1983184, Phase.RATE, ArithmeticError,
+        r"Error in RADHR or PARHR for hour  6\. DSSAT-CSM stops: .*", ("1983", "183"), 25_032,
+    ),
+}  # fmt: skip
 
 
 PHOSPHORUS_REPORTS = {
@@ -159,6 +207,101 @@ def test_pod_detachment_stops_on_the_first_day_of_the_next_year(tmp_path, monkey
                 assert not totals[kind], (table, kind, totals[kind])
             compared += totals["compared"]
     assert compared == 95_529
+
+
+@pytest.mark.parametrize("name", sorted(ENERGY_STOPS))
+def test_energy_balance_stops_where_dssat_does(name, tmp_path, monkeypatch):
+    """The runs with ``EVAPO = Z`` that DSSAT-CSM does not end stop on the same day.
+
+    The daily files that DSSAT left of the run have every day before the stop, which must
+    agree, and no other: DSSAT closes its files where the soil water falls below zero or the
+    radiation of an hour is not possible, and writes each line at once, with unbuffered
+    output, where it ends with a floating point exception (``tests/data/README.md``).
+    """
+    experiment, crop, drivers, ended, day, phase, error, message, last, fields = ENERGY_STOPS[name]
+    folder = CASES / name
+    filex = folder / experiment / f"{experiment}.{crop}X"
+    first = Experiment.from_filex(filex).treatments[0].n
+    inputs = Inputs(INPUTS / drivers, INPUTS, crop)
+    inputs.start_experiment(filex)
+    reached = {}
+    run = Land.run
+
+    def recording(land, phase, result):
+        reached.update(result=result, yrdoy=land.yrdoy, phase=phase)
+        return run(land, phase, result)
+
+    monkeypatch.setattr(Land, "run", recording)
+    loaded = Experiment.from_filex(filex)
+    results = [inputs.run(loaded, number) for number in range(first, first + ended)]
+    with pytest.raises(error) as raised:
+        inputs.run(loaded, first + ended)
+    assert type(raised.value) is error
+    assert re.fullmatch(message, str(raised.value), re.DOTALL), raised.value
+    assert (reached["yrdoy"], reached["phase"]) == (day, phase)
+    results.append(reached["result"])
+    if error is ArithmeticError:
+        # A stop of DSSAT's own: the routine says why in WARNING.OUT before it stops
+        warnings = [m for m in reached["result"].messages if m.kind == "WARNING"]
+        assert warnings[-1].errkey == ("RADABS" if "RADHR" in message else "WATBAL")
+        assert warnings[-1].yrdoy == day
+
+    with zipfile.ZipFile(folder / "reports.zip") as archive, ExitStack() as stack:
+        reference = read_reference(folder / experiment, zipfile.Path(archive) / experiment)
+        writers = open_reports(stack, tmp_path)
+        assert sorted(reference) == list(range(1, ended + 2))
+        compared = 0
+        for number, tables in reference.items():
+            assert ("Summary" in tables) == (number <= ended)
+            if number > ended:
+                # Every daily report of the run that stopped (two more with CENTURY)
+                assert len(set(tables) & set(DAILY)) == (16 if "century" in name else 14)
+            for table, expected in tables.items():
+                if table not in DAILY:
+                    continue
+                if number > ended:
+                    assert (expected[-1]["YEAR"], expected[-1]["DOY"]) == last, table
+                simulated = getattr(results[number - 1], DAILY[table])
+                key = (experiment, first + number - 1, number, table)
+                totals = compare_daily(writers, key, expected, simulated)
+                for kind in ("mismatches", "large", "missing_rows", "extra_rows", "unavailable"):
+                    assert not totals[kind], (table, kind, totals[kind])
+                compared += totals["compared"]
+    assert compared == fields
+
+
+@pytest.mark.parametrize("photo", ["C", None])
+def test_energy_balance_needs_the_leaf_photosynthesis(photo):
+    """IPSIM: "Impossible combination--for MEEVP='Z', MEPHO must be 'L'" (DSSAT-CSM stops).
+
+    The message is the third of IPSIM in ``MODEL.ERR``; a blank ``PHOTO`` is not ``L`` either.
+    """
+    filex = CASES / "energy_balance" / "CCPA8629" / "CCPA8629.BNX"
+    inputs = Inputs(INPUTS / "crgro", INPUTS, "BN")
+    inputs.start_experiment(filex)
+    experiment = Experiment.from_filex(filex)
+    for controls in experiment.simulation_controls:
+        controls.methods.photo = photo
+    with pytest.raises(ValueError, match="EVAPO = Z .* needs the leaf-level photosynthesis"):
+        inputs.run(experiment, 1)
+
+
+def test_the_references_of_the_energy_balance_differ_from_the_usual_ones():
+    """The references of the energy balance do differ from those of Priestley-Taylor's method.
+
+    The mean temperature of growth of Weather.OUT (TGAD) is that of the canopy, not that of
+    the air (TAVD), on most days, and the yield of every treatment changes.
+    """
+    with zipfile.ZipFile(CASES / "energy_balance" / "reports.zip") as archive:
+        text = archive.read("CCPA8629/Weather.OUT").decode("latin-1")
+    header = next(line for line in text.splitlines() if line.startswith("@YEAR")).split()
+    rows = [line.split() for line in text.splitlines() if line[:3] == " 19"]
+    air, canopy = header.index("TAVD"), header.index("TGAD")
+    assert sum(row[air] != row[canopy] for row in rows) > 0.9 * len(rows)
+    usual = read_summary_text(DATA / "crgro" / "BN" / "CCPA8629" / "Summary.OUT")
+    zonal = read_summary_text(CASES / "energy_balance" / "CCPA8629" / "Summary.OUT")
+    assert len(usual) == len(zonal) == 12
+    assert all(a["HWAM"] != b["HWAM"] for a, b in zip(usual, zonal))
 
 
 def test_phosphorus_reports_of_soybean_with_pests(tmp_path):
