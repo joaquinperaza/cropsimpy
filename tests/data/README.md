@@ -907,9 +907,11 @@ What the runs show of DSSAT-CSM:
   printed lines have 2 to 9 degrees more in `TGRD`). A fallow whose own line says `PHOTO = L`
   is called by SPAM at the end of its season, and ETPHOT writes then a line of soil
   temperature with what the last crop left: with comma-separated files it is in
-  `soiltemp.csv`, and with text files in `SoilTemp.OUT` only after a crop with `PHOTO = C`,
-  which opened the file at its start and, not being called at its end, never closed it
-  (after a crop with `PHOTO = L` the unit is closed and the line goes to `fort.47`). The
+  `soiltemp.csv`, and with text files in `SoilTemp.OUT` only while a crop with `PHOTO = C`,
+  which opened the file at its start and, not being called at its end, never closed it, was
+  the last to open it (after a crop with `PHOTO = L`, or another such fallow, the unit is
+  closed and the line goes to `fort.47`). It has the number of layers of the last heading of
+  that file, those of the soil of another run in a session of several soils. The
   line of that fallow in `etphot.csv` has then zeros in the photosynthesis, which the start
   of the crop with `PHOTO = C` set. Both are reproduced and were compared with DSSAT in runs
   that are not kept. Maize after the beans

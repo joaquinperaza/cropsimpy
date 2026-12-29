@@ -177,11 +177,15 @@ class EtphotMemory:
     of noon of its last day), which the end of a fallow prints again. ``stemp_open`` says
     whether ``SoilTemp.OUT`` is open: ETPHOT has OPSTEMP open it when a season starts with the
     energy balance and close it when one ends, but SPAM makes that last call for
-    ``PHOTO = L`` only, so that a crop with ``PHOTO = C`` leaves it open.
+    ``PHOTO = L`` only, so that a crop with ``PHOTO = C`` leaves it open. ``stemp_layers`` is
+    the number of layers of the last heading of that file (``N_LYR`` of OPSTEMP, which the
+    start of a season sets with STEMP or with ETPHOT, and a fallow with the energy balance
+    has neither): the line of the end of such a fallow has the layers of the run before.
     """
 
     __slots__ = (
-        "leaf", "palb", "palbw", "salb", "srftemp", "stemp_open", "tcan", "tcanav", "tcandy",
+        "leaf", "palb", "palbw", "salb", "srftemp", "stemp_layers", "stemp_open", "tcan",
+        "tcanav", "tcandy",
     )  # fmt: skip
 
     def __init__(self) -> None:
@@ -190,6 +194,7 @@ class EtphotMemory:
         self.palbw = 0.0
         self.salb = 0.0
         self.srftemp = 0.0
+        self.stemp_layers = 0
         self.stemp_open = False
         self.tcan = [0.0] * (TS + 1)
         self.tcanav = 0.0

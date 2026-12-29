@@ -2141,6 +2141,18 @@ class Land:
                 self.spam.trwup = 0.0
             self.etphot_memory.stemp_open = True  # OPSTEMP, which ETPHOT calls here
             self.wvars.tgroav, self.wvars.tgrody = self.etphot.tcanav, self.etphot.tcandy
+        # OPSTEMP keeps the number of layers of the heading that it writes when a season
+        # starts (but in the later runs of a sequence), called by STEMP or by ETPHOT: no one
+        # calls it then in a fallow with the energy balance.
+        switches = self.switches
+        if (
+            (self.meevp != "Z" or self.etphot is not None)
+            and not (switches.idetw == "N" or switches.idetl == "0" or self.iswwat == "N")
+            and (self.control.rnmode != "Q" or self.control.run == 1)
+        ):
+            from cropsimpy.spam.stemp import opstemp_layers
+
+            self.etphot_memory.stemp_layers = opstemp_layers(self.soilprop.nlayr)
 
         # Crop: its extinction coefficient partitions the potential evapotranspiration.
         start_crop_season()
@@ -2604,7 +2616,8 @@ class Land:
         the season (``season_end``) if its own line says ``PHOTO = L``, which SPAM calls
         ETPHOT for whatever the crop: it has the temperatures that the last crop left. It is
         in the comma-separated file, and in the text file only if a crop with ``PHOTO = C``
-        left it open (``EtphotMemory.stemp_open``; closed, the line goes to ``fort.47``).
+        left it open (``EtphotMemory.stemp_open``; closed, the line goes to ``fort.47``), and
+        has the layers of the last heading of the file (``EtphotMemory.stemp_layers``).
         """
         if self.meevp == "Z" and (self.etphot is None or not self.etphot.leaf):
             # (SPAM calls ETPHOT in the output phases for the leaf photosynthesis only.)
@@ -2612,8 +2625,10 @@ class Land:
             if season_end and self.leaf_fallow and written:
                 from cropsimpy.spam.stemp import opstemp_record
 
-                surface = self.etphot_memory.srftemp
-                return opstemp_record(self.yrdoy, das, surface, self.spam.st, self.soilprop.nlayr)
+                memory = self.etphot_memory
+                return opstemp_record(
+                    self.yrdoy, das, memory.srftemp, self.spam.st, 0, memory.stemp_layers
+                )
             return None
         if self.etphot is not None and self.etphot.zonal:
             from cropsimpy.spam.stemp import opstemp_record

@@ -247,14 +247,22 @@ class Stemp:
         return opstemp_record(yrdoy, das, self.srftemp, self.st, self.soilprop.nlayr)
 
 
+def opstemp_layers(nlayr: int) -> int:
+    """Return the number of layers of ``SoilTemp.OUT`` (``N_LYR``): at least 4, at most 10."""
+    return min(10, max(4, nlayr))
+
+
 def opstemp_record(
-    yrdoy: int, das: int, srftemp: float, st: Sequence[float], nlayr: int
-) -> dict[str, float]:
+    yrdoy: int, das: int, srftemp: float, st: Sequence[float], nlayr: int,
+    n_lyr: int | None = None,
+) -> dict[str, float]:  # fmt: skip
     """Return the values that ``OPSTEMP`` writes to ``SoilTemp.OUT`` for a day: the temperature
-    of the surface and of the first layers (at least 4, at most 10)."""
+    of the surface and of the first layers (``n_lyr``, which is that of the soil unless given:
+    OPSTEMP keeps the one of the last heading that it wrote)."""
     year, doy = yr_doy(yrdoy)
     record = {"YEAR": year, "DOY": doy, "DAS": das, "TS0D": srftemp}
-    n_lyr = min(10, max(4, nlayr))
+    if n_lyr is None:
+        n_lyr = opstemp_layers(nlayr)
     for layer in range(1, n_lyr + 1):
         record[f"TS{layer}D" if layer < 10 or n_lyr < 10 else "TS10"] = st[layer]
     return record
