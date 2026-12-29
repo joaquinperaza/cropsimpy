@@ -1308,8 +1308,8 @@ class Land:
         self.totir = 0.0  # Irrigation applied, as the crop knows it, mm
         self.irramt = 0.0  # Irrigation that reaches the soil today, mm
         # The dry matter of the tops of the crop as ModuleData holds it (PLANT BIOMAS, kg/ha),
-        # which the EPIC soil temperature reads: OPVIEW puts it in the outputs of each day,
-        # and only CERES-Maize calls OPVIEW. It goes on from one run of a session to the next.
+        # which the EPIC soil temperature reads: OPVIEW puts it in the outputs of each day, and
+        # CSCER and CSCRP never call OPVIEW. It goes on from one run of a session to the next.
         self.biomas = previous.biomas if previous is not None else 0.0
         self.wvars: WeatherVars = self.weathr.vars
         self._zeros1 = [0.0] * (NL + 1)
@@ -2592,9 +2592,13 @@ class Land:
         result.management_events.extend(self._management_events())
         self.reports.daily()  # OPVIEW: the lines of the crop in OVERVIEW.OUT
         if self.plant.ceres is not None:
-            # OPVIEW puts the dry matter of the tops (MZ_OPHARV's TOPWT * 10) every day, also
-            # before planting (PLANT BIOMAS of ModuleData, see __init__).
-            self.biomas = single(self.plant.ceres.state.topwt * 10.0)
+            # OPVIEW puts the dry matter of the tops (TOPWT * 10 of MZ_OPHARV and SG_OPHARV) every
+            # day, also before planting (PLANT BIOMAS of ModuleData, see __init__).
+            state = self.plant.ceres.state
+            rice = self.crop_code == "RI"  # RI_OPHARV passes the PBIOMS that RI_GROSUB left
+            self.biomas = state.pbioms if rice else single(state.topwt * 10.0)
+        elif self.plant.crgro is not None and not self.fallow:  # OPHARV; OPVIEW skips a fallow
+            self.biomas = single(self.plant.crgro.state.topwt * 10.0)
         if self.csv:
             self._csv_output(result)
 

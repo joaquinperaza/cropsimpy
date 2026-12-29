@@ -12,8 +12,8 @@ The routine reads what other modules put in DSSAT-CSM's ``ModuleData``, as they 
 the mass of the mulch (``SoilOrg`` puts it when the season starts and every day in its
 integration), the snow (the water balance puts it in its rates, and only with the water
 balance switched on; zero when a run starts), the dry matter of the tops of the crop (``OPVIEW``
-puts it in the outputs of the day; only CERES-Maize calls it: the wheat and barley model never
-does, and their crop does not cover the soil) and the irrigation (the irrigation module puts it
+puts it in the outputs of the day; CROPGRO and the CERES models of maize, sorghum, rice and
+NWheat call it, CSCER and CSCRP never do, and their crop does not cover the soil) and the irrigation (the irrigation module puts it
 in its integration: the routine sees yesterday's). The driver passes those values.
 
 DSSAT's quirks, reproduced:
@@ -29,6 +29,10 @@ DSSAT's quirks, reproduced:
 - ``SOILT_EPIC`` keeps the mean surface temperature of its last call (``X2_PREV``) from one run
   of a session to the next: `SoiltEpicMemory`.
 
+Every operation is rounded to a REAL as the Fortran stores it, with the REAL exponential and
+logarithm: the balances of the soil print small differences of large sums, where the last bits
+of the temperature of a layer show.
+
 Arrays keep their Fortran indices: index 0 is not used and layer 1 is the top layer.
 
 Fortran source: ``SPAM/STEMP_EPIC.for`` (``STEMP_EPIC``, ``SOILT_EPIC``) and the daily values
@@ -37,11 +41,13 @@ that ``SPAM/OpStemp.for`` writes to ``SoilTemp.OUT``.
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from math import exp, log
 
 from cropsimpy.core.fortran import NL, nint
+from cropsimpy.core.fortran import single as f
 from cropsimpy.core.messages import warning
+from cropsimpy.crops.crgro._power import exp_real as expf
 from cropsimpy.soil.soildyn import SoilProp
+from cropsimpy.spam._optics import logf
 from cropsimpy.spam.stemp import opstemp_record
 
 ERRKEY = "EPIC S"  # "EPIC STEMP", in the six characters of its declaration
@@ -101,8 +107,6 @@ class StempEpic:
         """
         s = self.soilprop
         nlayr = s.nlayr
-        bd = s.bd
-        dlayr = s.dlayr
         ll = s.ll
         dul = s.dul
 
@@ -117,51 +121,27 @@ class StempEpic:
             else:
                 swi = list(dul)
 
-            tbd = 0.0
-            tll = 0.0
-            tsw = 0.0
             self.tdl = 0.0
             self.cumdpt = 0.0
             for layer in range(1, nlayr + 1):
-                self.dsmid[layer] = self.cumdpt + dlayr[layer] * 5.0  # mm depth to midpoint
-                self.cumdpt = self.cumdpt + dlayr[layer] * 10.0  # mm profile depth
-                tbd = tbd + bd[layer] * dlayr[layer]
-                tll = tll + ll[layer] * dlayr[layer]
-                tsw = tsw + swi[layer] * dlayr[layer]
-                self.tdl = self.tdl + dul[layer] * dlayr[layer]
+                thickness = f(s.dlayr[layer])
+                self.dsmid[layer] = f(self.cumdpt + f(thickness * 5.0))  # mm depth to midpoint
+                self.cumdpt = f(self.cumdpt + f(thickness * 10.0))  # mm profile depth
+            b, dp, pesw, ww = self._profile(swi)
 
-            if self.iswwat == "Y":
-                pesw = max(0.0, tsw - tll)  # cm
-            else:
-                # Without a water balance, the water content at the drained upper limit
-                pesw = max(0.0, self.tdl - tll)
-
-            abd = tbd / s.ds[nlayr]
-            fx = abd / (abd + 686.0 * exp(-5.63 * abd))
-            dp = 1000.0 + 2500.0 * fx
-            ww = 0.356 - 0.144 * abd
-            b = log(500.0 / dp)
-
-            tma = self.tma
             for i in range(1, 6):
-                tma[i] = nint(tavg * 10000.0) / 10000.0
-            self.x2_avg = tma[1] * 5.0
+                self.tma[i] = f(nint(f(f(tavg) * 10000.0)) / 10000.0)
+            self.x2_avg = f(self.tma[1] * 5.0)
 
             for layer in range(1, nlayr + 1):
-                self.st[layer] = tavg
+                self.st[layer] = f(tavg)
 
             # Memory of the last 30 days: the fraction of wet days (rain and irrigation)
-            self.wft = 0.1
+            self.wft = f(0.1)
             self.wetday = [0] * 31
             self.ndays = 0
 
-            # Soil cover
-            snow = self.snow
-            cv = mulchmass / 1000.0  # t/ha
-            bcv1 = cv / (cv + exp(5.3396 - 2.3951 * cv))
-            bcv2 = snow / (snow + exp(2.303 - 0.2197 * snow))
-            bcv = max(bcv1, bcv2)
-
+            bcv = self._cover(f(mulchmass))
             for _ in range(8):
                 self._soilt(b, bcv, dp, pesw, tav, tavg, tmax, tmin, 0, ww)
 
@@ -194,32 +174,7 @@ class StempEpic:
         (kg/ha), and ``snow`` the snow on the ground (mm), as DSSAT's ``ModuleData`` holds
         them (see the module).
         """
-        s = self.soilprop
-        nlayr = s.nlayr
-        bd = s.bd
-        dlayr = s.dlayr
-        tbd = 0.0
-        tll = 0.0
-        tsw = 0.0
-        for layer in range(1, nlayr + 1):
-            tbd = tbd + bd[layer] * dlayr[layer]
-            # Not reset: it grows from day to day, as in STEMP_EPIC. It is used only when
-            # the water balance is switched off.
-            self.tdl = self.tdl + s.dul[layer] * dlayr[layer]
-            tll = tll + s.ll[layer] * dlayr[layer]
-            tsw = tsw + sw[layer] * dlayr[layer]
-
-        abd = tbd / s.ds[nlayr]
-        fx = abd / (abd + 686.0 * exp(-5.63 * abd))
-        dp = 1000.0 + 2500.0 * fx  # mm
-        ww = 0.356 - 0.144 * abd  # Volume fraction
-        b = log(500.0 / dp)
-
-        if self.iswwat == "Y":
-            pesw = max(0.0, tsw - tll)  # cm
-        else:
-            # Without a water balance, the water content at the drained upper limit
-            pesw = max(0.0, self.tdl - tll)  # cm
+        b, dp, pesw, ww = self._profile(sw)
 
         # Memory of the last 30 days: the fraction of wet days (rain and irrigation)
         wetday = self.wetday
@@ -228,23 +183,47 @@ class StempEpic:
                 wetday[i] = wetday[i + 1]
         else:
             self.ndays = self.ndays + 1
-        if rain + depir > 1.0e-6:
+        if f(f(rain) + f(depir)) > f(1.0e-6):
             wetday[self.ndays] = 1
         else:
             wetday[self.ndays] = 0
         nwetdays = 0
         for i in range(1, 31):
             nwetdays = nwetdays + wetday[i]
-        self.wft = float(nwetdays) / float(self.ndays)
+        self.wft = f(nwetdays / self.ndays)
 
-        # Soil cover
         self.snow = snow
-        cv = (biomas + mulchmass) / 1000.0  # t/ha
-        bcv1 = cv / (cv + exp(5.3396 - 2.3951 * cv))
-        bcv2 = snow / (snow + exp(2.303 - 0.2197 * snow))
-        bcv = max(bcv1, bcv2)
+        bcv = self._cover(f(f(biomas) + f(mulchmass)))
 
         self._soilt(b, bcv, dp, pesw, tav, tavg, tmax, tmin, wetday[self.ndays], ww)
+
+    def _profile(self, sw: Sequence[float]) -> tuple[float, float, float, float]:
+        """The scale of the damping depth (``B``, ``DP``), the water (``PESW``) and ``WW``."""
+        s = self.soilprop
+        tbd = tll = tsw = 0.0
+        for layer in range(1, s.nlayr + 1):
+            thickness = f(s.dlayr[layer])
+            tbd = f(tbd + f(f(s.bd[layer]) * thickness))
+            tll = f(tll + f(f(s.ll[layer]) * thickness))
+            tsw = f(tsw + f(f(sw[layer]) * thickness))
+            # Not reset in the rates: it grows from day to day, as in STEMP_EPIC. It is used only
+            # when the water balance is switched off.
+            self.tdl = f(self.tdl + f(f(s.dul[layer]) * thickness))
+        # Without a water balance, the water content at the drained upper limit
+        pesw = max(0.0, f((tsw if self.iswwat == "Y" else self.tdl) - tll))  # cm
+        abd = f(tbd / f(s.ds[s.nlayr]))
+        fx = f(abd / f(abd + f(686.0 * expf(f(f(-5.63) * abd)))))
+        dp = f(1000.0 + f(2500.0 * fx))  # mm
+        ww = f(f(0.356) - f(f(0.144) * abd))  # Volume fraction
+        return logf(f(500.0 / dp)), dp, pesw, ww
+
+    def _cover(self, mass: float) -> float:
+        """The cover of the soil (``BCV``), of the dry matter on it (kg/ha) or of the snow."""
+        cv = f(mass / 1000.0)  # t/ha
+        bcv1 = f(cv / f(cv + expf(f(f(5.3396) - f(f(2.3951) * cv)))))
+        snow = f(self.snow)
+        bcv2 = f(snow / f(snow + expf(f(f(2.303) - f(f(0.2197) * snow)))))
+        return max(bcv1, bcv2)
 
     def _soilt(
         self,
@@ -260,17 +239,19 @@ class StempEpic:
         ww: float,
     ) -> None:
         """Update the five-day memory and the temperature of each layer (``SOILT_EPIC``)."""
-        wc = max(0.01, pesw) / (ww * self.cumdpt) * 10.0  # Ratio: cm / mm * mm/cm
+        tav, tavg = f(tav), f(tavg)
+        # Ratio: cm / mm * mm/cm
+        wc = f(f(max(f(0.01), pesw) / f(ww * self.cumdpt)) * 10.0)
 
-        fx = exp(b * ((1.0 - wc) / (1.0 + wc)) ** 2)
-        dd = fx * dp  # Damping depth, mm
+        ratio = f(f(1.0 - wc) / f(1.0 + wc))
+        dd = f(expf(f(b * f(ratio * ratio))) * dp)  # Damping depth, mm
 
         # Potter and Williams (1994): the surface temperature of a wet day (eq. 2) and of a
         # dry day (eq. 1, without its term of the surface temperature).
         if wetday > 0:
-            x2 = self.wft * (tavg - tmin) + tmin
+            x2 = f(f(self.wft * f(tavg - f(tmin))) + f(tmin))
         else:
-            x2 = self.wft * (tmax - tavg) + tavg + 2.0
+            x2 = f(f(f(self.wft * f(f(tmax) - tavg)) + tavg) + 2.0)
 
         tma = self.tma
         tma[1] = x2
@@ -278,21 +259,21 @@ class StempEpic:
             tma[k] = tma[k - 1]
         total = 0.0
         for k in range(1, 6):
-            total = total + tma[k]
-        self.x2_avg = total / 5.0
+            total = f(total + tma[k])
+        self.x2_avg = f(total / 5.0)
 
         # Eq. 4: the cover holds the surface at yesterday's temperature.
-        x3 = (1.0 - bcv) * self.x2_avg + bcv * self.memory.x2_prev
+        x3 = f(f(f(1.0 - bcv) * self.x2_avg) + f(bcv * self.memory.x2_prev))
         self.srftemp = min(self.x2_avg, x3)
 
         # Eq. 6 to 8
-        x1 = tav - x3
+        x1 = f(tav - x3)
         st = self.st
         dsmid = self.dsmid
         for layer in range(1, self.soilprop.nlayr + 1):
-            zd = dsmid[layer] / dd
-            f = zd / (zd + exp(-0.8669 - 2.0775 * zd))
-            st[layer] = LAG * st[layer] + (1.0 - LAG) * (f * x1 + x3)
+            zd = f(dsmid[layer] / dd)
+            share = f(zd / f(zd + expf(f(f(-0.8669) - f(f(2.0775) * zd)))))
+            st[layer] = f(f(LAG * st[layer]) + f(f(1.0 - LAG) * f(f(share * x1) + x3)))
 
         self.memory.x2_prev = self.x2_avg
 
