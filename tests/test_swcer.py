@@ -69,6 +69,8 @@ def test_the_population_loses_its_sixth_column(seeds, plants, read):
 POPULATIONS = [
     (100.0, 100.0, [11171, 3663, 4692], [29.0, 5.3, 25810.5, 18715.4, 85810.6]),
     (5.5, 1100.0, [11171, 3663, 4692], [29.0, 5.3, 25810.5, 18715.4, 85810.6]),  # as 100
+    # The seedlings use all the reserves of the seed
+    (999.9, 999.9, [7951, 755, 10820], [0.8, 0.1, 6529.9, 4593.1, 26986.1]),
     (1234.5, 1234.5, [12022, 3381, 5910], [12.0, 2.2, 23969.9, 18854.2, 86356.7]),
     (12000.0, 12000.0, [11317, 3625, 4824], [24.2, 4.4, 25496.0, 18635.2, 85495.4]),
     (12000.0, 8.0, [218, 37, 48], [927.6, 168.0, 742.0, 0.0, 0.0]),
@@ -114,6 +116,16 @@ def test_pests_that_kill_every_plant_divide_by_zero(tmp_path):
     (folder / "UFCI0201.SWT").write_text("\n".join(rows), encoding="latin-1")
     with pytest.raises(FloatingPointError, match="no plants"):
         run(**inputs(folder, 1, "UFCI0201.SWX", "UFCI0201", "SWCER048"))
+
+
+def test_without_the_nitrogen_balance():
+    """``NITRO`` N: the treatments, which only differ in the fertilizer, are the same."""
+    for treatment in (1, 3):
+        kw = arguments(treatment)
+        kw["experiment"].simulation_control(1).options.nitro = "N"
+        result = run(**kw)
+        assert crop_of(result) == [7682, 1328, 1724]
+        assert weights_of(result) == [353.9, 64.1, 19462.3, 16338.6, 76478.5]
 
 
 def test_the_deepest_sowing_that_emerges():

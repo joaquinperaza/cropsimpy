@@ -190,6 +190,9 @@ SESSIONS = {
     # A damage to each part of the plant in SW_GROSUB, from before the emergence. DSSAT has no
     # coefficients of pests for sweet corn: those of CERES-Maize, renamed, are beside the FileX
     "sweet_corn_with_pests": ("UFCI0201.SWX", "UFCI0201", "SWCER048", "A"),
+    # The same coefficients in the grain filling: less than one plant in 100 m2 is left, and with
+    # few stems and leaves the grains take nitrogen from the roots
+    "sweet_corn_damaged_in_the_filling": ("UFCI0201.SWX", "UFCI0201", "SWCER048", "A"),
     # The five ways in which SW_GROSUB ends the crop: grains that fill too slowly, days without
     # assimilates, CDAY cold days, no leaves in the cold and no leaves without water
     "sweet_corn_that_ends_early": ("UFCI0201.SWX", "UFCI0201", "SWCER048", "A"),
