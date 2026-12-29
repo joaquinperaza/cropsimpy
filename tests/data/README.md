@@ -1331,26 +1331,29 @@ DSSAT-CSM has no coefficient file of pests for this model: a run with `DISES` Y 
 
 `MZ_CERES` runs sweet corn with the routines of CERES-Maize but for the growth, `SW_GROSUB`, and
 the fresh weight of the ears, `SW_FreshWt`. The four experiments of DSSAT, six drawn cultivars,
-two experiments with pests and one whose crops end early, a session with maize and tomato and a rotation with IXIM and maize are cases of
-`tests/test_session_controls.py` (`sweet_corn_*`, see "Sessions with several simulation
-controls"): every file that DSSAT-CSM left is compared. `tests/test_swcer.py` changes one input of
+two experiments with pests and one whose crops end early, a session with maize and tomato and a
+rotation with IXIM and maize are cases of `tests/test_session_controls.py` (`sweet_corn_*`, see
+"Sessions with several simulation controls"): every file that DSSAT-CSM left is compared. `tests/test_swcer.py` changes one input of
 the third treatment of UFCI0201 at a time, or of the first one for the crops that do not emerge.
 Its numbers are those of `dscsm048 SWCER048 A UFCI0201.SWX` with the same change.
 
 What the runs show of DSSAT-CSM:
 
 - `SW_GROSUB` reads the population from the file of the input module (`DSSAT48.INP`) a column
-  later than `MZ_GROSUB` and `MZ_PHENOL`: `(25X,F5.2)` where `OPTEMPY2K` writes `F6.1` from the
+  later than `MZ_GROSUB`: `(25X,F5.2)` where `OPTEMPY2K` writes `F6.1` from the
   column 25. A population of 1000 plants/m2 or more loses its first digit: 1100 grows as 100, and
-  1000 as none. With more than 9999 seeds/m2 the population is written without a decimal point,
+  1000 as none, which stops the run. With more than 9999 seeds/m2 the population is written without a decimal point,
   and `F5.2` gives it two decimals: 12000 grows as 120. No field of sweet corn is so dense.
 - It has no test for a crop that did not germinate or emerge, which `MZ_GROSUB` has
   (`MDATE == YRDOY`), and divides by the population, zero. So it does when the pests kill every
-  plant. The reference executable traps the
-  division by zero: the session ends there, and the crops after it do not run. cropsimpy raises
-  `FloatingPointError`. An executable without the traps would go on with an infinite number.
+  plant. The reference executable traps the division by zero: the session ends there, and the
+  crops after it do not run. cropsimpy raises `FloatingPointError`. An executable without the
+  traps would go on with numbers that are not finite.
 - The critical nitrogen concentration has its two coefficients in the code (1.52 and 0.160):
-  `CTCNP1` and `CTCNP2` of `SWCER048.SPE` are not read.
+  `CTCNP1` and `CTCNP2` of `SWCER048.SPE` are not read. `RANCE` is read and not used: the roots
+  emerge without nitrogen.
+- `CsvOutputs` has no line for this model: with `FMOPT` C, a session whose last crop is a sweet
+  corn leaves no `plantgro.csv`, `plantn.csv` or `evaluate.csv`.
 - The fresh weight needs a capital `Y` in the first ten columns of the first record after the
   heading `*FRESH`: any other record is an `N`, and `FreshWt.OUT` is not written.
 - `KSTRES`, the potassium stress, is given a value by `MZ_GROSUB` alone, as with IXIM. `KSTD` of
