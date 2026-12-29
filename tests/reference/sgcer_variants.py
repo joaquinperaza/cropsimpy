@@ -1458,6 +1458,28 @@ CELLS["sequence_water_n_first"] = _sequence_cell(
     "P", ((CONTROLS, "WATER", "N", 1), (CONTROLS, "PHOSP", "Y", 1)), vbose="D", caout="Y"
 )
 
+# The water table of the initial conditions, which the first run alone has: the second has none
+# until an irrigation operation brings one, and neither has the third.
+_WATER_TABLE = """\
+*IRRIGATION AND WATER MANAGEMENT
+@I  EFIR  IDEP  ITHR  IEPT  IOFF  IAME  IAMT IRNAME
+ 1     1   -99   -99   -99   -99   -99   -99 -99
+@I IDATE  IROP IRVAL
+ 1 75320 IR007   110
+ 1 75340 IR007   150"""
+_SECOND_IRRIGATED = "MAIZE        2  1  0  0  2  1"  # MI of the second component
+CELLS["sequence_water_table"] = _sequence_cell(
+    "G",
+    (
+        ("*INITIAL", "ICWD", 90),
+        ("section", "*IRRIGATION", _WATER_TABLE),
+        ("call", lambda text: text.replace("MAIZE        2  1  0  0  2  0", _SECOND_IRRIGATED)),
+        (CONTROLS, "IRRIG", "R", 2),
+    ),
+    nyers=1,
+    vbose="D",
+)
+
 
 # --- Phosphorus methods -------------------------------------------------------------------------
 _HEDLEY = """\

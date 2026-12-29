@@ -1928,6 +1928,13 @@
   "known": {},
   "runs": 7
  },
+ "sequence_water_table": {
+  "command": "SGCER048 Q BATCH.v48",
+  "fields": 262035,
+  "files": 33,
+  "known": {},
+  "runs": 3
+ },
  "session_deep_sowing_then_normal": {
   "command": "SGCER048 A ITHY8001.SGX",
   "fields": 101928,

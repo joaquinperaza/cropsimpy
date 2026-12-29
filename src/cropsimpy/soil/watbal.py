@@ -146,10 +146,9 @@ class Watbal:
         """Start a run of a sequence after the first (``RUNINIT``, run mode ``Q`` or ``F``).
 
         The input module reads neither the initial conditions (``IPWBAL``) nor the field
-        (``IPEXP``): the soil water is the one that the run before left, and so is the depth of
-        the managed water table, and the tile drains are those of the first run, whatever the
-        field of the component. ``RUNINIT`` melts the snow, and the switches are those of the
-        new run.
+        (``IPEXP``): the soil water is the one that the run before left, there is no managed
+        water table, and the tile drains are those of the first run, whatever the field of the
+        component. ``RUNINIT`` melts the snow, and the switches are those of the new run.
         """
         self.iswwat = iswwat
         self.meinf = meinf
@@ -175,10 +174,12 @@ class Watbal:
         self.adjwtd = 1000.0
         self.netlatflow = 0.0
         if self.iswwat == "Y":
-            # The management module starts the season with the initial water table (IRRIG).
-            if not self.carry:
-                # IRRIG: not in a run of a sequence after the first, which keeps the depth.
-                self.mgmtwtd = self.icwd
+            # The management module starts the season with the initial water table. IRRIG reads
+            # it in the first run of a sequence alone: the runs after it have no water table
+            # until an irrigation operation brings one.
+            if self.carry:
+                self.icwd = -99.0
+            self.mgmtwtd = self.icwd
             # The initial water table and its capillary rise set the initial water content.
             # WaterTable takes the initial depth that the irrigation module put (ICWD of the
             # initial conditions). In the seasons after the first of a seasonal run (`reread`)

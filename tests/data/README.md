@@ -113,19 +113,19 @@ the summary of each season and every day and column of `PlantGro.OUT`, `PlantN.O
 ### The option matrix (`sgcer_matrix/`)
 
 The three experiments use few of the options that DSSAT-CSM accepts with `SGCER048`.
-`tests/reference/sgcer_variants.py` writes the inputs of 290 variants of them (the cells of
+`tests/reference/sgcer_variants.py` writes the inputs of 291 variants of them (the cells of
 `CELLS`), each with a switch, a method, a management rule, an output control, a genotype
 coefficient or a run mode changed; DSSAT-CSM 4.8.6.4 ran each one in a fresh folder, and
 `tests/test_sgcer_matrix.py` simulates the same session and compares **every output file
 that DSSAT-CSM wrote**, each value at the precision printed (`reference.validate_soybean.
 difference`: half a unit of the last decimal, no relative tolerance) and each text line as
-it is: 289 cells packed, 531 runs, 7,245 files and 25.7 million fields, with both engines.
+it is: 290 cells packed, 534 runs, 7,278 files and 25.9 million fields, with both engines.
 
 DSSAT-CSM ran 281 of those cells in the Docker image `dssat-csm-ref:4.8.6.4`, as below. The
-other eight (`session_nitro_nyn`, `session_water_nyn`, `session_pests_yny`,
+other nine (`session_nitro_nyn`, `session_water_nyn`, `session_pests_yny`,
 `sequence_nitro_n_phosp_y`, `sequence_nitro_n_first`, `sequence_water_n_first`,
-`sequence_godwin_metmp_e` and `seasonal_metmp_e`) come from DSSAT-CSM 4.8.6.4 built from the
-same sources with gfortran 13.2 on Windows and linked with the mathematical functions of glibc
+`sequence_godwin_metmp_e`, `seasonal_metmp_e` and `sequence_water_table`) come from DSSAT-CSM
+4.8.6.4 built from the same sources with gfortran 13.2 on Windows and linked with the mathematical functions of glibc
 2.36. That program also ran the cells of the image: it wrote the same files, but for four
 values of `seasonal_simmeteo` (see the last-bit differences).
 
@@ -179,7 +179,7 @@ of weather.
 | `mode_a_*`, `mode_b_*`, `mode_c_trt3` | Sessions of every treatment (`A`), batches (`B`), one treatment (`C`), with `VBOSE = D` | the three experiments |
 | `session_*` | What a crop leaves to the next run of a session: harvests before maturity at several stages, a seed sown too deep, a crop never planted, with and without water, N, P and pests; N, water or pests off in some runs of the session (`session_nitro_nyn`, `session_water_nyn`, `session_pests_yny`) | ITHY8001, ITSA1415 |
 | `seasonal_*` | Mode `N`: `ITHY7501.SNX` as distributed (69 seasons) and with daily outputs, CENTURY, automatic planting, harvest and irrigation, WGEN, SIMMETEO, pests that destroy plants, early harvest, deep sowing, EPIC soil temperature | ITHY7501 |
-| `sequence_*` | Mode `Q`: maize (`MZCER048`), sorghum, soybean (`CRGRO048`), sorghum, three years, with CENTURY and with the CERES organic matter, with the EPIC soil temperature, with P but without N or water in every component or in the first, and two replications of two years | soil and weather of ITHY8001 |
+| `sequence_*` | Mode `Q`: maize (`MZCER048`), sorghum, soybean (`CRGRO048`), sorghum, three years, with CENTURY and with the CERES organic matter, with the EPIC soil temperature, with P but without N or water in every component or in the first, with a water table, and two replications of two years | soil and weather of ITHY8001 |
 | `forecast*` | Mode `Y`: ITHY8001 in 1985 with ensembles of the years before, forecast dates in and at the start of the season, CENTURY and CERES organic matter, WGEN, automatic planting | ITHY8001 |
 
 **Where DSSAT-CSM stops** (30 cells; cropsimpy raises an exception in all of them):
@@ -230,6 +230,9 @@ written: the tests check that cropsimpy does not stop before it.
 - The EPIC soil temperature reads the dry matter of the crop that `OPVIEW` puts: CROPGRO,
   CERES-Maize, sorghum, rice and NWheat cover the soil; CSCER and CSCRP do not
   (`sequence_godwin_metmp_e`, `seasonal_metmp_e`).
+- In a sequence or a farm, `IRRIG` reads the initial depth of the water table (`ICWD`) in the
+  first run alone. The runs after it have no water table, until an irrigation operation `IR007`
+  brings one, and the next run has none again (`sequence_water_table`).
 - A season without phases writes its line of `EnvSum.OUT` after the header, in the same line
   (`environment_abort`).
 
