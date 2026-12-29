@@ -183,13 +183,9 @@
  },
  "environment_abort": {
   "command": "SGCER048 C ITHY8001.SGX 1",
-  "fields": 34867,
+  "fields": 34894,
   "files": 35,
-  "known": {
-   "EnvSum.OUT": [
-    "0 lines in DSSAT, 1 in cropsimpy"
-   ]
-  },
+  "known": {},
   "runs": 1
  },
  "environment_evapo_d": {
@@ -467,25 +463,16 @@
  },
  "forecast_blank_date": {
   "command": "SGCER048 Y BATCH.v48",
-  "fields": 19,
-  "files": 4,
-  "known": {
-   "INFO.OUT": [
-    "9 messages in DSSAT, 22 in cropsimpy",
-    "first unmatched"
-   ],
-   "WARNING.OUT": [
-    "5 messages in DSSAT, 7 in cropsimpy",
-    "message 4"
-   ]
-  },
-  "runs": 4,
+  "fields": 0,
+  "files": 0,
+  "known": {},
+  "runs": 0,
   "stop": {
-   "day": null,
+   "day": 1985164,
    "dssat": "Forecast date is before start of simulation date. | Error key: FORCST",
-   "error": null,
+   "error": "ValueError",
    "last_day": null,
-   "message": null
+   "message": "forecast date 0 is before the start of the simulation (19851"
   }
  },
  "forecast_century_full": {
@@ -898,105 +885,21 @@
   "command": "SGCER048 C ITHY8001.SGX 1",
   "fields": 75904,
   "files": 35,
-  "known": {
-   "SoilCBal.OUT": [
-    "run 1 1980-185 CUMBAL",
-    "run 1 1980-187 CUMBAL",
-    "run 1 1980-239 CUMBAL",
-    "run 1 1980-260 CUMBAL",
-    "run 1 1980-261 CUMBAL",
-    "run 1 1980-264 CUMBAL",
-    "run 1 1980-272 CUMBAL"
-   ],
-   "SoilNiBal.OUT": [
-    "run 1 1980-233 CBAL",
-    "run 1 1980-258 CBAL"
-   ]
-  },
+  "known": {},
   "runs": 1
  },
  "metmp_e_godwin": {
   "command": "SGCER048 C ITHY8001.SGX 1",
   "fields": 60231,
   "files": 32,
-  "known": {
-   "ET.OUT": [
-    "run 1 1980-248 EPAC"
-   ],
-   "Methane.OUT": [
-    "run 1 1980-249 CH4BLC",
-    "run 1 1980-250 CH4BLC"
-   ],
-   "SWBalSum.OUT": [
-    "run 1 CUMWBAL"
-   ],
-   "SoilCBal.OUT": [
-    "run 1 1980-168 CUMBAL",
-    "run 1 1980-169 CUMBAL",
-    "run 1 1980-179 CUMBAL",
-    "run 1 1980-180 CUMBAL",
-    "run 1 1980-190 CUMBAL",
-    "run 1 1980-202 CUMBAL",
-    "run 1 1980-206 CUMBAL",
-    "run 1 1980-210 CUMBAL",
-    "run 1 1980-214 DAYBAL",
-    "run 1 1980-214 CUMBAL",
-    "run 1 1980-220 CUMBAL",
-    "run 1 1980-228 CUMBAL",
-    "run 1 1980-232 CUMBAL",
-    "run 1 1980-252 CUMBAL",
-    "run 1 1980-255 CUMBAL",
-    "run 1 1980-260 CUMBAL",
-    "run 1 1980-266 CUMBAL",
-    "run 1 1980-269 CUMBAL",
-    "run 1 1980-270 CUMBAL",
-    "run 1 1980-272 CUMBAL",
-    "run 1 1980-276 CUMBAL",
-    "run 1 1980-277 CUMBAL"
-   ],
-   "SoilNiBal.OUT": [
-    "run 1 1980-238 CBAL",
-    "run 1 1980-244 CBAL",
-    "run 1 1980-256 CBAL",
-    "run 1 1980-257 CBAL",
-    "run 1 1980-264 CBAL",
-    "run 1 1980-266 CBAL",
-    "run 1 1980-267 CBAL",
-    "run 1 1980-271 CBAL"
-   ]
-  },
+  "known": {},
   "runs": 1
  },
  "metmp_e_meghg_1": {
   "command": "SGCER048 C ITHY8001.SGX 1",
   "fields": 75904,
   "files": 35,
-  "known": {
-   "ET.OUT": [
-    "run 1 1980-238 EPAA"
-   ],
-   "Methane.OUT": [
-    "run 1 1980-277 CO2EC"
-   ],
-   "SoilCBal.OUT": [
-    "run 1 1980-185 CUMBAL",
-    "run 1 1980-187 CUMBAL",
-    "run 1 1980-191 CUMBAL",
-    "run 1 1980-215 CUMBAL",
-    "run 1 1980-222 CUMBAL",
-    "run 1 1980-231 CUMBAL",
-    "run 1 1980-241 CUMBAL",
-    "run 1 1980-249 CUMBAL"
-   ],
-   "SoilNiBal.OUT": [
-    "run 1 1980-265 CBAL",
-    "run 1 1980-268 CBAL",
-    "run 1 1980-269 CBAL",
-    "run 1 1980-270 CBAL",
-    "run 1 1980-271 CBAL",
-    "run 1 1980-272 CBAL"
-   ]
-  },
+  "known": {},
   "runs": 1
  },
  "metmp_e_potential": {
@@ -1902,6 +1805,13 @@
   "known": {},
   "runs": 3
  },
+ "seasonal_metmp_e": {
+  "command": "SGCER048 N BATCH.v48",
+  "fields": 335219,
+  "files": 27,
+  "known": {},
+  "runs": 8
+ },
  "seasonal_mode_c": {
   "command": "SGCER048 C ITHY7501.SNX 2",
   "fields": 124492,
@@ -1983,12 +1893,40 @@
   "known": {},
   "runs": 7
  },
+ "sequence_godwin_metmp_e": {
+  "command": "SGCER048 Q BATCH.v48",
+  "fields": 633547,
+  "files": 33,
+  "known": {},
+  "runs": 7
+ },
  "sequence_godwin_replicated": {
   "command": "SGCER048 Q BATCH.v48",
   "fields": 590753,
   "files": 27,
   "known": {},
   "runs": 10
+ },
+ "sequence_nitro_n_first": {
+  "command": "SGCER048 Q BATCH.v48",
+  "fields": 481281,
+  "files": 29,
+  "known": {},
+  "runs": 7
+ },
+ "sequence_nitro_n_phosp_y": {
+  "command": "SGCER048 Q BATCH.v48",
+  "fields": 481281,
+  "files": 29,
+  "known": {},
+  "runs": 7
+ },
+ "sequence_water_n_first": {
+  "command": "SGCER048 Q BATCH.v48",
+  "fields": 112056,
+  "files": 16,
+  "known": {},
+  "runs": 7
  },
  "session_deep_sowing_then_normal": {
   "command": "SGCER048 A ITHY8001.SGX",
@@ -2067,10 +2005,31 @@
   "known": {},
   "runs": 3
  },
+ "session_nitro_nyn": {
+  "command": "SGCER048 A ITHY8001.SGX",
+  "fields": 158500,
+  "files": 35,
+  "known": {},
+  "runs": 3
+ },
  "session_pests_early": {
   "command": "SGCER048 A ITHY8001.SGX",
   "fields": 137281,
   "files": 29,
+  "known": {},
+  "runs": 3
+ },
+ "session_pests_yny": {
+  "command": "SGCER048 A ITHY8001.SGX",
+  "fields": 134442,
+  "files": 29,
+  "known": {},
+  "runs": 3
+ },
+ "session_water_nyn": {
+  "command": "SGCER048 A ITHY8001.SGX",
+  "fields": 72121,
+  "files": 35,
   "known": {},
   "runs": 3
  },
