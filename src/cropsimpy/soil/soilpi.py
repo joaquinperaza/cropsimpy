@@ -871,8 +871,10 @@ class OpSoilPi:
     ) -> dict[str, float]:
         """The values of the season for ``Summary.OUT``, and the line of the last day if
         ``prints`` (``SEASEND``). That line has no labile P by layer: the routine writes it
-        with a list that ends before them."""
+        with a list that ends before them. The next run of a sequence dates its first lines of
+        ``soilpi.csv`` with that day."""
         if self.written and prints:
+            self.written_date = yrdoy
             record = self._line(pi, yrdoy, das, amtfer_p, puptake)
             for layer in range(1, 6):
                 del record[f"PLAB{layer}"]
