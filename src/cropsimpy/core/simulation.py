@@ -777,11 +777,11 @@ class Land:
             if fallow_entry(entry)
             else f"{crop_code}{model[2:]}048.SPE"
         )
-        self.iswwat = iswwat = options.water
+        self.iswwat = iswwat = (options.water or "").upper()
         if iswwat not in ("Y", "N"):
             raise ValueError(f"simulation option WATER must be Y or N, not {iswwat!r}")
         # Without a water balance there is no nitrogen balance (IPSIM).
-        self.iswnit = iswnit = options.nitro if iswwat == "Y" else "N"
+        self.iswnit = iswnit = (options.nitro or "").upper() if iswwat == "Y" else "N"
         if iswnit not in ("Y", "N"):
             raise ValueError(f"simulation option NITRO must be Y or N, not {iswnit!r}")
         # Planting option (IPSIM): in capitals. A is automatic and F forced planting; any other
@@ -807,7 +807,8 @@ class Land:
                 f"it for the crop model {model}"
             )
         mesev = "S" if (methods.mesev or "R").upper() == "S" else "R"
-        mesom = methods.mesom if methods.mesom in ("P", "G") else "G"
+        mesom = (methods.mesom or "").upper()
+        mesom = mesom if mesom in ("P", "G") else "G"
         mesol = methods.mesol if methods.mesol in ("1", "2", "3") else "2"
         # Soil temperature (IPSIM): D, DSSAT's (Kimball's) by default, R the earlier one of
         # DSSAT, E EPIC's.

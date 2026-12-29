@@ -215,7 +215,7 @@ class Reports:
             "meinf": kept["meinf"],
             "mehyd": kept["mehyd"],
             # The only method that OPHEAD does not take from ISWITCH
-            "mesom": methods.mesom if methods.mesom in ("P", "G") else "G",
+            "mesom": "P" if _upper(methods.mesom) == "P" else "G",
             "ico2": kept["ico2"],
             "mesev": kept["mesev"],
             "mesol": kept["mesol"],
