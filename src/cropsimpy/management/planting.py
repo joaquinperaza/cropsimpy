@@ -22,10 +22,11 @@ Arrays keep their Fortran indices: index 0 is not used and layer 1 is the top la
 Fortran source: ``Management/AUTPLT.for`` (``AUTPLT``, ``IPAPLT``), its calls in
 ``Management/MgmtOps.for`` and, for what the input module does with the planting line of the
 automatic management, ``InputModule/IPSIM.for`` and FORMAT 930 of
-``InputModule/optempy2k.for``.
+``InputModule/optempy2k.for``. The planting details: ``InputModule/ipexp.for`` (``IPPLNT_Inp``).
 """
 
 from collections.abc import Sequence
+from typing import Any
 
 from cropsimpy.core import overview
 from cropsimpy.core.control import Control
@@ -33,6 +34,31 @@ from cropsimpy.core.dates import add_years, timdif, to_yrdoy, weather_century
 from cropsimpy.core.fortran import as_written, f_fmt, single
 from cropsimpy.core.messages import warning
 from cropsimpy.management.experiment import AutomaticPlanting
+
+
+def check_planting(planting: Any, crop: str) -> None:
+    """Stop at the planting details that stop DSSAT-CSM (``IPPLNT_Inp``).
+
+    ``planting`` is a planting level, or the inputs of a crop model with its fields. The input
+    module checks the level of every treatment that has one, whatever its crop, also that of a
+    fallow, with the values as they are in FileX: before it rounds them for the crop models and
+    without changing the planting method to capitals.
+    """
+    ppop, ppoe, plrd, pldp, plwt = (
+        -99.0 if value is None else single(value)
+        for value in (planting.ppop, planting.ppoe, planting.plrd, planting.pldp, planting.plwt)
+    )
+    if ppop <= 0.0 and ppoe <= 0.0:
+        raise ValueError("the plant population of the planting details is missing")
+    if -90.0 < plrd < 0.0 or plrd > 99999.0:
+        raise ValueError("invalid row direction (PLRD)")
+    if not 0.0 < pldp <= 100.0:
+        raise ValueError("the planting depth must be positive and at most 100 cm")
+    method = planting.plme or ""
+    if len(method) != 1 or method not in "TSPNRCBHIV":
+        raise ValueError(f"invalid planting method {method!r} (PLME)")
+    if method == "T" and crop != "RI" and plwt < 0.0:
+        raise ValueError("transplant weight (PLWT) must be nonnegative")
 
 
 class AutPlt:

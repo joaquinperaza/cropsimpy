@@ -68,6 +68,7 @@ from cropsimpy.management.experiment import (
     SimulationManagement,
 )
 from cropsimpy.management.harvest import harvest_percentages
+from cropsimpy.management.planting import check_planting
 from cropsimpy.soil.floodn import FloodN
 from cropsimpy.soil.soildyn import SoilProp
 from cropsimpy.weather.weathr import WeatherVars
@@ -409,14 +410,12 @@ class Plant:
         self.crgro = None
         self.whaps = None
         self.fallow = setup.crop_code == "FA"  # No crop: the crop model is never called
+        if planting is not None:
+            check_planting(planting, setup.crop_code)
         if self.fallow:
             return
         if planting is None or setup.cultivar is None:
             raise ValueError("a crop needs a planting level and a cultivar")
-        # IPEXP stops the run of any crop whose planting depth is not positive or is over
-        # 100 cm (its error 14), before the crop model reads it
-        if planting.pldp is None or not 0.0 < single(planting.pldp) <= 100.0:
-            raise ValueError("the planting depth must be positive and at most 100 cm")
         # OPTEMPY2K has a format of its own for more than 9999 kg/ha of planting material, which
         # does not match what it writes with it: DSSAT-CSM stops, whatever the crop
         if (planting.plwt or 0.0) > 9999.0 >= (planting.ppop or 0.0):

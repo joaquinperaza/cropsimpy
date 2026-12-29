@@ -16,6 +16,7 @@ from cropsimpy.crops.genotype import Cultivar, Species
 from cropsimpy.crops.ricer.phenol import rice_init
 from cropsimpy.crops.ricer.state import State
 from cropsimpy.management import Planting
+from cropsimpy.management.planting import check_planting
 
 # FORMAT 1985. The cultivar's ECO# is not dereferenced by RICER.
 _DECIMALS = dict(
@@ -103,20 +104,14 @@ def initialize(inputs: Inputs) -> State:
             raise ValueError(f"RICER needs {code} in the cultivar file")
 
     p = inputs.planting
+    check_planting(p, "RI")
     plants, pltpop = value(p.ppop), value(p.ppoe)
     if pltpop <= 0.0 and plants > 0.0:
         pltpop = plants
-    if pltpop <= 0.0:
-        raise ValueError("the plant population of the planting details is missing")
     rowspc = value(p.plrs)
     if rowspc <= 0.0:
         rowspc = r(r(1.0 / r(sqrt(pltpop))) * 100.0)
-    sdepth = value(p.pldp)
-    if not 0.0 < sdepth <= 100.0:
-        raise ValueError("the planting depth must be positive and at most 100 cm")
-    plme = (p.plme or "").upper()
-    if len(plme) != 1 or plme not in "TSPNRCBHIV":
-        raise ValueError(f"invalid planting method {plme!r} (PLME)")
+    plme = p.plme
     atemp = written(value(p.penv), 1)
     if plme == "T" and atemp < 0.0:
         raise ValueError("transplanted rice needs a nursery temperature (PENV)")
@@ -124,7 +119,7 @@ def initialize(inputs: Inputs) -> State:
         plants, pltpop = r(nint(plants)), r(nint(pltpop))
     else:
         plants, pltpop = written(plants, 1), written(pltpop, 1)
-    sdepth = written(sdepth, 1)
+    sdepth = written(value(p.pldp), 1)
     # RI_IPROOTGR runs during SEASINIT even when WATER=N.
     if sdepth <= 0.0:
         sdepth = 2.0

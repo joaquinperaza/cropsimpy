@@ -994,6 +994,11 @@ class Land:
         )
         self.yrsim_checked = simulation_start(experiment, trt, self.first_weather_date, False, kept)
         self.planting_dates = planting_dates(experiment, trt, self.first_weather_date, kept)
+        # IPPLNT_Inp asks for a date only if planting is on the reported date, but IPSIM has not
+        # read the option of the run yet: it is that of the run before in the session
+        dated = planting is None or planting.pdate is not None or planting.edate is not None
+        if previous is not None and previous.autplt.iplti == "R" and not dated:
+            raise ValueError("the planting date is missing")
         # The input module then starts on the date of the initial conditions (START = I), and
         # writes its year into the name of the weather file (see Weathr).
         self.renamed: int | None = None
