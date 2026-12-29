@@ -38,7 +38,7 @@ class CultivarIndexTests(unittest.TestCase):
                 self.assertEqual(ecotype.id, variety.eco)
                 self.assertNotEqual(ecotype.id, "DFAULT")
                 self.assertTrue(variety.coefficients and ecotype.coefficients)
-        self.assertEqual(set(crops), {"wheat", "barley", "maize", "soybean", "canola"})
+        self.assertEqual(set(crops), {"wheat", "barley", "maize", "soybean", "canola", "sorghum"})
         self.assertEqual([r["name"] for r in crops["maize"][:3]], ["CORNL281", "CP170", "LG11"])
         self.assertEqual([r["name"] for r in crops["canola"]], ["KABEL (11)", "Invigor5440"])
         self.assertFalse(any("GROUP" in r["name"] for r in crops["soybean"]))

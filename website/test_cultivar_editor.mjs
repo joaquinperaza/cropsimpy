@@ -124,9 +124,8 @@ test("a model without an ecotype file offers its cultivars only", async () => {
   assert.ok(withoutEcotype.has("RICER") && !withoutEcotype.has("SGCER"));
   const table = { SG: { name: "Sorghum", model: "SGCER" }, RI: { name: "Rice", model: "RICER" } };
   assert.deepEqual(genotypeOptions(table).map(([, value]) => value), ["SG.CUL", "SG.ECO", "RI.CUL"]);
-  // The crops with samples today all have both files.
   assert.deepEqual(genotypeOptions().map(([, value]) => value),
-    ["WH", "BA", "MZ", "SB", "CN"].flatMap(crop => [crop + ".CUL", crop + ".ECO"]));
+    ["WH", "BA", "MZ", "SB", "CN", "SG"].flatMap(crop => [crop + ".CUL", crop + ".ECO"]));
   const writes = [];
   const workspace = { freePath: name => name, exists: () => false, write: p => writes.push(p) };
   const python = { input: async () => ({ text: "sample" }) };

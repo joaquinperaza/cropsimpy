@@ -281,8 +281,9 @@ def test_a_valid_model_that_is_not_ported_never_runs_another_model():
             with pytest.raises(NotImplementedError, match=model):
                 crop_model(crop, *arguments)
     # The default model of a crop that is not ported, after an invalid name
-    with pytest.raises(NotImplementedError, match="SGCER"):
-        crop_model("SG", "MZCER048")
+    assert crop_model("SG", "MZCER048") == "SGCER"
+    with pytest.raises(NotImplementedError, match="MLCER"):
+        crop_model("ML", "MZCER048")
     # Rye is a crop of CSCER in DSSAT-CSM that cropsimpy has not validated.
     with pytest.raises(NotImplementedError, match="'RY'.*CSCER"):
         crop_model("RY", None)

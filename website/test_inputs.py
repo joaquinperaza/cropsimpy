@@ -609,7 +609,7 @@ class TestInputs(unittest.TestCase):
                 self.assertEqual(starter["data"]["cultivars"][0]["cr"], crop)
                 starter["data"]["plantings"][0]["ppop"] = 12.5
                 self.round_trip(starter, text)
-        self.assertEqual(crops, {"WH", "BA", "MZ", "CN", "SB"})
+        self.assertEqual(crops, {"WH", "BA", "MZ", "CN", "SB", "SG"})
 
     def test_preserve_other_soils_and_comments(self):
         source = SOILS.replace("\n", "\r\n")

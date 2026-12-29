@@ -400,11 +400,19 @@ def genotype_table(text, extension, path="", *, identifier=None):
                 raise ValueError(f"Expected a {extension} header before line {index + 1}.")
             continue
         ident = line[:6].strip()
-        if not editing and ident != identifier:
+        # SG_CERES format 3100 reads and checks PLAM for every ecotype up to the
+        # requested one. A malformed preceding row must stop the run, too.
+        sorghum = not cul and layout.model == "SGCER"
+        if not editing and ident != identifier and not sorghum:
             if layout.cropgro and not cul and ident == "DFAULT" and default is None:
                 default = (layout, line, index + 1)
             continue
         record = layout.read(line, index + 1, editing)
+        if sorghum:
+            if record["coefficients"]["PLAM"] <= 0:
+                raise ValueError(f"SGCER ecotype {ident} requires positive PLAM")
+            if not editing and ident != identifier:
+                continue
         if len(blocks) == 1 or not editing and not records:
             row = len(records)
             lookup[ident] = row

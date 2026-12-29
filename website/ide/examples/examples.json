@@ -25,6 +25,14 @@
       "description": "Run irrigated maize in Florida and print its yield components; the maize model names some daily variables differently."
     },
     {
+      "file": "sorghum_nitrogen.py",
+      "icon": "bars",
+      "title": "Sorghum response to nitrogen",
+      "crop": "sorghum",
+      "topic": "management",
+      "description": "Compare a control with incorporated and split urea at Patancheru, India."
+    },
+    {
       "file": "soybean_first_simulation.py",
       "icon": "sprout",
       "title": "First simulation: soybean",
@@ -45,7 +53,11 @@
       "icon": "calendar",
       "title": "Crop rotation at La Estanzuela",
       "crop": "all",
-      "crops": ["wheat", "maize", "soybean"],
+      "crops": [
+        "wheat",
+        "maize",
+        "soybean"
+      ],
       "topic": "management",
       "description": "Use Session(\"Q\") to simulate a rainfed sequence of maize or soybean followed by wheat in Uruguay. Check soil water and nitrogen carryover through the rotation."
     },
@@ -134,7 +146,11 @@
       "icon": "line",
       "title": "Simulated against observed during the season",
       "crop": "all",
-      "crops": ["wheat", "maize", "soybean"],
+      "crops": [
+        "wheat",
+        "maize",
+        "soybean"
+      ],
       "topic": "validation",
       "description": "Choose wheat, maize or soybean and compare observed leaf area and biomass with daily simulations for each treatment."
     },

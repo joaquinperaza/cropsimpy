@@ -47,6 +47,7 @@ from math import asin, cos, exp, log, sin, sqrt, tan
 
 from cropsimpy.core.control import Control
 from cropsimpy.core.dates import from_yrdoy, incyd, to_yrdoy, yr_doy
+from cropsimpy.core.fortran import single
 from cropsimpy.core.messages import warning
 from cropsimpy.core.phases import Phase
 from cropsimpy.crops.codes import CRGRO_CROPS
@@ -337,7 +338,8 @@ def calc_tdew(tmin: float, rhum: float) -> float:
     c = 237.3
     es = a * exp(b * tmin / (tmin + c))
     ea = rhum / 100.0 * es
-    return (c * log(ea) - log(a) * c) / (log(a) + b - log(ea))
+    ratio = log(ea / a)
+    return c * ratio / (b - ratio)
 
 
 def _or_missing(value: float | None) -> float:
@@ -353,6 +355,7 @@ def makefilew(
     mewth: str | None,
     start: date,
     lastfilew: str | None = None,
+    station: str | None = None,
 ) -> str:
     """Write the note of the input module on the dates of the weather file (``MAKEFILEW``).
 
@@ -370,6 +373,18 @@ def makefilew(
         if weather.sources:
             first = next((day for day in weather.days if day.date >= start), None)
             source = Weather.source_of(first)[0] if first else weather.sources[-1]
+            # MAKEFILEW checks an explicit eight-character WSTA in FileX.
+            # IPWTH can subsequently read the following year's measured data.
+            if station and len(station.strip()) == 8:
+                requested = station.strip().upper() + (".WTH" if mewth == "M" else ".WTG")
+                source = next(
+                    (
+                        item
+                        for item in weather.sources
+                        if os.path.basename(item.path).upper() == requested
+                    ),
+                    source,
+                )
             if source is not None:
                 filew = os.path.basename(source.path)
                 y4k = source.y4k
@@ -465,9 +480,14 @@ class Weathr:
         self.rseed = [0, 0, 0, 0, 0]  # RSEED(4): the seeds of the generator (index 0 unused)
         self.wgen = Wgen()
         self.yrend = -99  # A day whose weather has errors or no record: it ends the season
+        # An error that IPWTH found while it read the weather of the season: WEATHR calls it
+        # with a copy of the control variable (CONTROL2), so the error code never reaches
+        # CSM's own, which it puts back before the next phase (see `Land`).
+        self.copied_error = False
         self.lastfilew: object = None  # The file read last (LastFileW)
         self.current: WeatherSource | None = None  # The file of the records being read
         self.fileww = ""  # Its path, as the messages give it (FILEWW)
+        self.initial_station = ""  # An explicit eight-character WSTA overrides the start year
         self.wsta = ""  # The name of the weather file read last, without its extension (WSTA)
         self.recnum = 0  # Line of the last record looked at (RecNum)
         self.lastrec = -1  # Position in the series of the last record used (LastRec)
@@ -602,6 +622,7 @@ class Weathr:
                     return v
             else:
                 self._ipwth_seasinit(start)
+                self.copied_error = control.errcode > 0
                 if self.yrend == yrdoy:
                     return v  # WEATHR returns before it computes the weather of the day.
         if mewth in ("S", "W"):
@@ -672,7 +693,20 @@ class Weathr:
         weather = self.weather
         yrsim = to_yrdoy(start)
         yrdoy = control.yrdoy if control.yrdoy > 0 else yrsim
-        records = self._batch(start)
+        # MAKEFILEW preserves a full station filename. IPWTH opens that file
+        # before looking for the day preceding SDAT. If the day is absent, it
+        # initializes from the last record in that file. RATE then advances
+        # into the next annual file for the simulation itself.
+        station = self.initial_station.upper()
+        if (
+            len(station) == 8
+            and station[4:].isdigit()
+            and control.multi > 1
+            and station[6:] == "01"
+        ):
+            year = (int(station[4:6]) + control.multi - 1) % 100
+            station = f"{station[:4]}{year:02d}01"
+        records = self._batch(start, station=station)
         source = Weather.source_of(records[0])[0] if records else None
         filew = source if source is not None else weather
         # WSTAT = WFile(1:8): the name of the file of the season
@@ -790,7 +824,12 @@ class Weathr:
         return days
 
     def _batch(
-        self, start: date, year: int | None = None, series: Weather | None = None
+        self,
+        start: date,
+        year: int | None = None,
+        series: Weather | None = None,
+        *,
+        station: str = "",
     ) -> list[WeatherDay]:
         """Return the records that IPWTH has read when the season starts (``IpWRec``).
 
@@ -800,7 +839,13 @@ class Weathr:
         record is not before the start, or the last batch.
         """
         series = series if series is not None else self.weather
-        days = self._file_days(start, start.year if year is None else year, series)
+        named = None
+        if len(station) == 8:
+            named = next((src for src in series.sources if _station(src).upper() == station), None)
+        if named is not None:
+            days = [day for day in series.days if Weather.source_of(day)[0] is named]
+        else:
+            days = self._file_days(start, start.year if year is None else year, series)
         first = 0
         while len(days) - first > MAXRECORDS and days[first + MAXRECORDS - 1].date < start:
             first = first + MAXRECORDS
@@ -865,6 +910,7 @@ class Weathr:
                     self._generate(yrdoy, yrsim, self._filew)
         elif self.mewth in ("M", "G"):
             self._ipwth_rate(day)
+            self.copied_error = control.errcode > 0
             if self.yrend == yrdoy:
                 return v
         else:
@@ -889,7 +935,8 @@ class Weathr:
             yrend = self.wthmod.rate(v.yrdoy, v, self.fileww, control, real=self._real)
             if yrend > 0:
                 self.yrend = yrend
-        v.cpred += v.rain
+        # WEATHER % CPRED = WEATHER % CPRED + RAIN, a REAL sum (weather.csv shows its digits)
+        v.cpred = single(v.cpred + single(v.rain)) if self._real else v.cpred + v.rain
         self._derive(doy)
         return v
 

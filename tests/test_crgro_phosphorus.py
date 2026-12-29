@@ -70,7 +70,7 @@ def test_summary_and_p_stress(case):
         assert len(target) == 99
         for key, text in target.items():
             value = result.summary[key]
-            assert difference(text, value, key)[0] in ("match", "difference"), (n, key, text, value)
+            assert difference(text, value, key)[0] == "match", (n, key, text, value)
             assert brief.summary[key] == value
         assert result.summary["PUPC"] > 0
         assert result.plant_p_balance["season"]
@@ -94,7 +94,7 @@ def test_daily_phosphorus_parity(case):
                 for key, text in expected.items():
                     compared += 1
                     status, _, _ = difference(text, actual[key], key)
-                    assert status in ("match", "difference"), (
+                    assert status == "match", (
                         ref.name,
                         n,
                         day,

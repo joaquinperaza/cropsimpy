@@ -73,6 +73,7 @@ DSSAT_DEFAULT_MODELS = {
 # model here and nowhere else: `cropsimpy.crops.plant.crop_model` refuses a valid pair that is
 # not listed, and `cropsimpy.core.precision` runs the soil of every listed crop in REAL.
 PORTED_MODEL_CROPS = {
+    "SGCER": ("SG",),
     "CSCER": ("WH", "BA"),
     "MZCER": ("MZ",),
     "CRGRO": CRGRO_CROPS,

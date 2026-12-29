@@ -207,6 +207,11 @@ class SiteData:
                     self.read_station(weathr.weather, weathr.current)
                 self.ipwth()
         elif mewth in ("S", "W"):
+            if control.rnmode == "Y" and weathr.weather is not None:
+                # A yield forecast reads the observed weather first (FCAST_STORE): IPWTH puts
+                # the station of its file, and WGENIN only what is still missing.
+                self.read_station(weathr.weather, weathr.current)
+                self.ipwth()
             self.wgenin(weathr.climate)
         wsta = weathr.wsta
         if not wsta:

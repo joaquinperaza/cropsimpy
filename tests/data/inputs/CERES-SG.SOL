@@ -1,0 +1,65 @@
+*SOILS: Profiles from dssat-csm-data v4.8.6.0
+
+*IBSG910011  IBSNAT      -99     130 Weakly self-mulching grey medium to heavy clay
+@SITE        COUNTRY          LAT     LONG SCS FAMILY
+ -99         -99              -99      -99 HEAVY CLAY
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE
+   -99  0.13   6.0  0.50  60.0  1.00  0.80  IB001 IB001 IB001
+!   -99  0.13   6.0  0.50  60.0  0.00  0.90 IB001 IB001 IB001
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC
+     5   -99 0.154 0.231 0.414 1.000   -99  1.10  2.00   -99   -99   -99   -99   -99   -99   -99   -99
+    20   -99 0.153 0.228 0.290 0.900   -99  1.30  1.00   -99   -99   -99   -99   -99   -99   -99   -99
+    30   -99 0.164 0.231 0.273 0.800   -99  1.40  0.90   -99   -99   -99   -99   -99   -99   -99   -99
+    40   -99 0.166 0.228 0.277 0.700   -99  1.50  0.80   -99   -99   -99   -99   -99   -99   -99   -99
+    50   -99 0.164 0.241 0.296 0.600   -99  1.50  0.60   -99   -99   -99   -99   -99   -99   -99   -99
+    70   -99 0.169 0.236 0.285 0.500   -99  1.50  0.50   -99   -99   -99   -99   -99   -99   -99   -99
+    90   -99 0.172 0.241 0.284 0.400   -99  1.50  0.30   -99   -99   -99   -99   -99   -99   -99   -99
+   110   -99 0.180 0.256 0.308 0.200   -99  1.50  0.30   -99   -99   -99   -99   -99   -99   -99   -99
+   130   -99 0.180 0.256 0.308 0.050   -99  1.60  0.20   -99   -99   -99   -99   -99   -99   -99   -99
+
+*IBSG910085  IBSNAT      -99     172 Patencheru
+@SITE        COUNTRY          LAT     LONG SCS FAMILY
+ Patancheru  India            -99      -99 ALFISOL Udic Rhodustalf, Patencheru Series
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE
+   -99  0.13   6.0  0.30  80.0  1.00  1.00 IB001 IB001 IB001
+!   -99  0.13   6.0  0.30  80.0  1.00  1.10 IB001 IB001 IB001   GH/2011
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC
+    10   -99 0.080 0.220 0.310 1.000   -99  1.61  0.85   -99   -99   -99   -99   -99   -99   -99   -99
+    22   -99 0.090 0.220 0.310 0.900   -99  1.61  0.55   -99   -99   -99   -99   -99   -99   -99   -99
+    52   -99 0.125 0.245 0.315 0.700   -99  1.62  0.51   -99   -99   -99   -99   -99   -99   -99   -99
+    82   -99 0.150 0.230 0.290 0.500   -99  1.64  0.63   -99   -99   -99   -99   -99   -99   -99   -99
+   112   -99 0.160 0.240 0.310 0.100   -99  1.64  0.10   -99   -99   -99   -99   -99   -99   -99   -99
+   142   -99 0.173 0.240 0.310 0.050   -99  1.64  0.10   -99   -99   -99   -99   -99   -99   -99   -99
+   172   -99 0.193 0.250 0.320 0.030   -99  1.64  0.10   -99   -99   -99   -99   -99   -99   -99   -99
+
+*ICML050002  Clerget05hi SL       120  ICRI_SAT_CLERG
+@SITE        COUNTRY          LAT     LONG SCS FAMILY
+ Samanko     Mali           12.52    -8.07 -99
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE
+    BN   .13     6    .5    76     1    .6 IB001 SA002 IB001
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC
+     0    LS   .07  .178  .439     1  25.9  1.42    .2   7.8  33.1   -99   .03   5.2   -99   1.9   -99
+    20    LS   .07  .178  .439     1  25.9  1.42    .2   7.8  33.1   -99   .03   5.2   -99   1.9   -99
+    70    LS  .149  .279  .436  .407  13.2  1.43   .18  23.6  39.9   -99   .03   5.3   -99   2.9   -99
+   120    CL  .178  .316  .458   .15   .23  1.37   .12  29.7  42.7   -99   .03   5.1   -99   2.9   -99
+@  SLB  SLPX  SLPT  SLPO CACO3  SLAL  SLFE  SLMN  SLBS  SLPA  SLPB  SLKE  SLMG  SLNA  SLSU  SLEC  SLCA
+     0  20.4   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99
+    20  20.3   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99
+    70    18   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99
+   120    18   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99
+
+*ICML130001  AK_2013       SL     120  ICRI_SAT_CLERG
+@SITE        COUNTRY          LAT     LONG SCS FAMILY
+ Samanko     Mali           12.52    -8.07 -99
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE
+    BN   .13     6    .5    76     1    .6 IB001 SA002 IB001
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC
+     0    LS  .071  .153  .407     1  2.59  1.51   .23   7.8  20.1   -99   .03   5.2   -99     4   -99
+    20    LS  .071  .153  .407     1  2.59  1.51   .23   7.8  20.1   -99   .03   5.2   -99     4   -99
+    70    LS  .149  .241  .393  .407   .43  1.55   .18  23.6  20.9   -99   .03   5.3   -99   3.5   -99
+   120    CL  .178  .272   .39   .15   .43  1.56   .12  29.7  20.7   -99   .03   5.1   -99   3.5   -99
+@  SLB  SLPX  SLPT  SLPO CACO3  SLAL  SLFE  SLMN  SLBS  SLPA  SLPB  SLKE  SLMG  SLNA  SLSU  SLEC  SLCA
+     0  4.43   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99
+    20   4.3   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99
+    70     4   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99
+   120   3.5   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99

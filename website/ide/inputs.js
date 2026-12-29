@@ -29,6 +29,7 @@ const crops = {
   WH: { name: "Wheat", model: "CSCER" }, BA: { name: "Barley", model: "CSCER" },
   MZ: { name: "Maize", model: "MZCER" }, SB: { name: "Soybean", model: "CRGRO" },
   CN: { name: "Canola", model: "CRGRO" },
+  SG: { name: "Sorghum", model: "SGCER" },
 };
 
 /**

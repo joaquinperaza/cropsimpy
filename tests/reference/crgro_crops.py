@@ -33,6 +33,11 @@ from cropsimpy.management import Experiment
 
 DATA = Path(__file__).resolve().parents[1] / "data"
 NUMERIC = {name + ".OUT" for name in (DAILY.keys() | SEASONAL.keys()) - {"Summary"}}
+# The reports of the phosphorus model, which a variant with phosphorus keeps apart
+PHOSPHORUS = {
+    "PlantP.OUT", "SoilPi.OUT", "PlantPBal.OUT", "SoilPBalSum.OUT", "SoilPiBal.OUT",
+    "SoilPoBal.OUT",
+}  # fmt: skip
 
 
 def cropgro_experiments(folder: Path, crop: str) -> list[Path]:
@@ -130,8 +135,31 @@ def variant(reference: Path, name: str, crop: str) -> None:
             source = filex.with_suffix(f".{crop}{suffix}")
             if source.is_file():
                 shutil.copyfile(source, folder / source.name)
-        shutil.copyfile(filex.parent / "Summary.OUT", folder / "Summary.OUT")
+        if (filex.parent / "Summary.OUT").is_file():  # none of a run that stopped DSSAT
+            shutil.copyfile(filex.parent / "Summary.OUT", folder / "Summary.OUT")
     pack(experiments, target / "reports.zip", NUMERIC)
+    if name.endswith("_phosphorus"):
+        pack(experiments, target / "phosphorus.zip", PHOSPHORUS)
+
+
+def csv_variant(reference: Path, name: str, crop: str) -> None:
+    """Store a run with ``FMOPT = C`` (``crgro_csv/<name>``): see the README.
+
+    ``reference`` is the folder in which DSSAT ran one experiment: its files, ``OUTPUT.LST``
+    and every comma-separated file that DSSAT wrote (``csv.zip``).
+    """
+    target = DATA / "crgro_csv" / name
+    shutil.rmtree(target, ignore_errors=True)
+    target.mkdir(parents=True)
+    (filex,) = sorted(reference.glob(f"*.{crop}X"))
+    for suffix in "XAT":
+        source = filex.with_suffix(f".{crop}{suffix}")
+        if source.is_file():
+            shutil.copyfile(source, target / source.name)
+    shutil.copyfile(reference / "OUTPUT.LST", target / "OUTPUT.LST")
+    with ZipFile(target / "csv.zip", "x", compression=ZIP_LZMA) as archive:
+        for report in sorted(reference.glob("*.csv")):
+            archive.writestr(ZipInfo(report.name), report.read_bytes(), compress_type=ZIP_LZMA)
 
 
 if __name__ == "__main__":
@@ -141,9 +169,13 @@ if __name__ == "__main__":
     parser.add_argument("genotype", type=Path, nargs="?")
     parser.add_argument("--crops", nargs="+")
     parser.add_argument("--variant", nargs=2, metavar=("NAME", "CROP"))
+    parser.add_argument("--csv", nargs=2, metavar=("NAME", "CROP"))
     args = parser.parse_args()
     if args.variant:
         variant(args.reference, *args.variant)
+        raise SystemExit
+    if args.csv:
+        csv_variant(args.reference, *args.csv)
         raise SystemExit
     crops = args.crops or sorted(
         p.name for p in args.reference.iterdir() if p.is_dir() and p.name not in ("SB", "CN")

@@ -1,0 +1,184 @@
+{
+  "CSKU8201": {
+    "EnvSum.csv": [
+      4,
+      "a9940562f2e7ef0664c751b892bbe6c7dc878a46348b4e300b65e50a975ab5a1"
+    ],
+    "et.csv": [
+      370,
+      "e338dc7896b1a5ff6386b424614fcbeec5ac723bc9d09e86822423a2c644ae07"
+    ],
+    "evaluate.csv": [
+      4,
+      "f30c879b63cbb9656d7217377e86e86a68126d5b190b1ec4f614a18d0fd0f1e7"
+    ],
+    "mulch.csv": [
+      373,
+      "93725b77adde725097e2543e982cf9ed32c2a222ee9e62726c600453c74d95cf"
+    ],
+    "n2o.csv": [
+      370,
+      "ef6d2929bec2baee6567602ff69b5f91bec44e57e3bb74e12274ec89a11ccd67"
+    ],
+    "plantgro.csv": [
+      367,
+      "83d8520c09acd4cf015a208d812ca83084241848783605057314d9a54a52b62d"
+    ],
+    "plantn.csv": [
+      367,
+      "1ec0a98b4453de45bd02e26fab0a24bc624b0b695d494c523d2616775f80b4d7"
+    ],
+    "soilni.csv": [
+      373,
+      "1bbb44304c0e5b3f2a58590882b1c73dc9aa535faea19f632fb92573ea7053c3"
+    ],
+    "soiltemp.csv": [
+      370,
+      "d1dda2b1267990fdcad47f0126552fb70fe954c452dafe26c3fd63ea88c7ef2d"
+    ],
+    "soilwat.csv": [
+      373,
+      "0f52f31bc92d9263fbcac8ba987108cf9c8e3fadc046de23d11cb2cf55c69387"
+    ],
+    "somlitc.csv": [
+      373,
+      "ae830d32061ba1112995ea6326552d26c0ac7ce6c5069d67924564653d7f201f"
+    ],
+    "somlitn.csv": [
+      373,
+      "1eab92611fbcf623a6afbec103307a4bc917ad60f91c8c7ebf29d86e6f8902cb"
+    ],
+    "summary.csv": [
+      4,
+      "96ee19223682c3c7a513a2db3c1839714d2f15314e300d9ca18f5368b49c0311"
+    ],
+    "weather.csv": [
+      370,
+      "cefdc2b80f7d72ddc1b180a278d50bfffe6c60ec4d079695d123165dd09a762c"
+    ]
+  },
+  "ITHY8001": {
+    "EnvSum.csv": [
+      4,
+      "d8f37769be119946ff79c8f84b677cbd2309314053486369201fce09254b8408"
+    ],
+    "et.csv": [
+      343,
+      "5770dc78231e02d8b765c418193ec110c3ff722455d827e5de587b8199014d36"
+    ],
+    "evaluate.csv": [
+      4,
+      "b65a4ca4c7f70fda2a3a1abee833234dc026929c1a92521c1d07cf25e6d77c31"
+    ],
+    "mulch.csv": [
+      346,
+      "8f8143c10ae47281eedf4f1c89963cfae4286eb41c4e02b89fd4feee0eb451e9"
+    ],
+    "n2o.csv": [
+      343,
+      "9a9cfc02e98ab02a6a865e282e547e2c36003cbfb1614bef821cf8b501870177"
+    ],
+    "plantgro.csv": [
+      331,
+      "a3cd5fc098a3408a8700bf0bc957b8134cc32f3b0d169b2574da1b21bff68d81"
+    ],
+    "plantn.csv": [
+      331,
+      "03ef410ceeac091c42da9c67458ef35e58d5931a6fac245d01a5472d2f34e442"
+    ],
+    "soilni.csv": [
+      346,
+      "c6b623104bf3b5842140f1f2b47e9a41e7184c17e7fa837905b20e3ae345a287"
+    ],
+    "soiltemp.csv": [
+      343,
+      "657ce91c6cf60c08b6a2fa49e38670f17a44498ac6b13806647ec399b48511e7"
+    ],
+    "soilwat.csv": [
+      346,
+      "bb69a6954e8850c098128e0659a036b565c9906d480acafa9ceb6fc08cf7a81d"
+    ],
+    "somlitc.csv": [
+      346,
+      "ebe5902ad99d7c272d5d58704013ddf836c9f52728787ab03a5c37b509fde559"
+    ],
+    "somlitn.csv": [
+      346,
+      "fad0eab6505b4ab1500d5561bd6b82f913b6b135d5532cfa722f72fec7e6846a"
+    ],
+    "summary.csv": [
+      4,
+      "162026666dbc98704f66411b787b9e39be32af93c2bff3a0d632a7c75002befb"
+    ],
+    "weather.csv": [
+      343,
+      "d6f07b72c06a4b3b45d8d28009339931e5663299ae149ba6d508ed1aa4090b99"
+    ]
+  },
+  "ITSA1415": {
+    "EnvSum.csv": [
+      17,
+      "e8c4818dc191985a6d88bf3d68a513c997957a843919412e67a3e3f78d31ab80"
+    ],
+    "et.csv": [
+      2897,
+      "9612101f67e0741467258b538306930a194bef4db17e6300d1108626d7e56af9"
+    ],
+    "evaluate.csv": [
+      17,
+      "dcbc1d1be23a3c4f90792efb7d9f4910efe86bb14a4b358195741769e1d1c6f2"
+    ],
+    "mulch.csv": [
+      2913,
+      "8a4310ca1fdeea440ccb6f5ea932aac90ea4987ba41cae73db54ca5cc279d5fa"
+    ],
+    "n2o.csv": [
+      2897,
+      "972698772d22ad0ebfc3c67149c21b868a49edde129932e719024e77b0e534c0"
+    ],
+    "plantgro.csv": [
+      1993,
+      "991343deafca577cff66ca1b82efb2cb2200aadc0fa6206228027e2b2b78417d"
+    ],
+    "plantn.csv": [
+      1993,
+      "ba8f9c743205e986452e3c9ed50022154f30513b1b6de1e7a668434761cf7381"
+    ],
+    "plantp.csv": [
+      1993,
+      "e3d68456af1e4d42ba27529d94e0a3848516c19d3b7c724896f50c2aa1304096"
+    ],
+    "soilni.csv": [
+      2913,
+      "ef649427e35c870cacc2667ef4ec35f910eb6431c8b5b56c6aae7ea636d99a70"
+    ],
+    "soilpi.csv": [
+      2913,
+      "e8a96414f535c47a920e39026265dd11c6c59b0dc46e550d5d4e86637b3cd6f0"
+    ],
+    "soiltemp.csv": [
+      2897,
+      "f93e52a780cf5454016092c1d0f6660058c785a4cdbec34c5e1dca5b66df6297"
+    ],
+    "soilwat.csv": [
+      2913,
+      "58886503e3ea1f60f0a2dc56a51a2295499afb067f4130b31aac2fb1537d5951"
+    ],
+    "somlitc.csv": [
+      2913,
+      "e123373331c17aed8d73bb5b9858c2ee3e1c721e9e451cf321b0f480c52a0c54"
+    ],
+    "somlitn.csv": [
+      2913,
+      "990b538cdb73d39ad72cf1da32bc4d54aaa748b68cd33b4e31eff796ff6582cf"
+    ],
+    "summary.csv": [
+      17,
+      "a389cb7cd248960df1bc6e70cd7de0639eeea876ddccb1764483e9c32ca66194"
+    ],
+    "weather.csv": [
+      2897,
+      "adf2b59ddb78f1d61657c74c4c2886d19c7ecc954fc52cfa9acc7428b2546df8"
+    ]
+  }
+}
