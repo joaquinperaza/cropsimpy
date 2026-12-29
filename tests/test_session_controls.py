@@ -51,6 +51,7 @@ from cropsimpy.core.session import Session, run_model, simulate_sequence
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
 from cropsimpy.crops.plant import crop_model
 from cropsimpy.io.csvout import CSV_FILES, write_csv
+from cropsimpy.io.observed import read_observed
 from cropsimpy.io.out import read_balance_report, read_messages, read_mgmtevent
 from cropsimpy.management import Experiment
 from cropsimpy.soil import Soil
@@ -178,7 +179,8 @@ SESSIONS = {
     # The first lines of soilpi.csv in a run after the first have the date of the last one of the
     # run before. Its first component has WATER, NITRO and MESOM in small letters
     "rotation_with_phosphorus_every_ten_days": ("UYPH6625.SQX", "", "", "Q"),
-    # The farm model (F): CSCER counts the days of the second run from the day before its start
+    # The farm model (F): CSCER counts the days of the second run from the day before its start,
+    # and does not find the measurements of its treatment, as in a rotation
     "farm_of_a_soybean_and_a_wheat": ("UYPH6620.SQX", "", "", "F"),
 }
 OWN_EVALUATE = ("CSCER", "CSCRP")  # The models that write Evaluate.OUT themselves
@@ -267,12 +269,15 @@ def farm(folder: Path, filex: str, process: Session) -> list:
     runs = []
     for line in (folder / "BATCH.v48").read_text(encoding="latin-1").splitlines()[3:]:
         entry = experiment.treatment(int(line[92:99]))
-        cultivar, ecotype, species = genotypes_of(folder)(
-            experiment.cultivar(entry.cu), run_model(experiment, entry)
-        )
+        model = run_model(experiment, entry)
+        cultivar, ecotype, species = genotypes_of(folder)(experiment.cultivar(entry.cu), model)
+        measured = {}
+        if model[:5] != "CRGRO":  # It finds its FileA beside the experiment
+            for argument, letter in (("observed", "A"), ("observed_daily", "T")):
+                measured[argument] = read_observed(folder / f"{filex[:-1]}{letter}")
         runs += process.run(
             experiment, entry.n, int(line[106:113]), weather=weather, soil=soil,
-            cultivar=cultivar, ecotype=ecotype, species=species,
+            cultivar=cultivar, ecotype=ecotype, species=species, **measured,
         )  # fmt: skip
     return runs
 

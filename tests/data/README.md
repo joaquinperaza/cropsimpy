@@ -5561,7 +5561,7 @@ another run left before those of other models.
 | `soybean_after_rice_with_the_epic_soil_temperature` | CERES-Rice and CROPGRO, B, 2 | `METMP` E, which reads the dry matter of the crop, and finds that of the crop before on the first day of the next one |
 | `wheat_never_sown_with_a_population_that_does_not_fit` | CSCER, A | a population of 1500, which `CSUTS` warns of: a crop after one that was never sown gives no warning |
 | `rotation_with_phosphorus_every_ten_days` | CROPGRO and CSCER, Q | `FROPT` 10 in comma-separated files: the date of the lines of `soilpi.csv` before the first one printed; `WATER`, `NITRO` and `MESOM` in small letters |
-| `farm_of_a_soybean_and_a_wheat` | CROPGRO and CSCER, F, 2 | the farm model: each line of the batch file once, on the soil that the run before left |
+| `farm_of_a_soybean_and_a_wheat` | CROPGRO and CSCER, F, 2 | the farm model: each line of the batch file once, on the soil that the run before left; the measurements, which the soybean finds and the wheat does not |
 
 The last five were made with the DSSAT-CSM 4.8.6.4 built on Windows that the option matrix of
 sorghum describes above, as the other ones of this folder.
@@ -5645,6 +5645,12 @@ sorghum describes above, as the other ones of this folder.
   or of the run, before.
 - `CER_Init` returns before it reads its inputs while a run before did not sow its crop
   (`CFLINIT`): the crops of CSCER after it give none of the warnings on their inputs.
+- In a sequence and in a farm, `CER_Output` asks `READA_Y4K` for the row of the FileA of
+  `CONTROL % ROTNUM`, where `CONTROL` is a variable of its own that nothing fills: with its
+  `SAVE` and the first values of its type it is zero in the memory of the program. The FileA has
+  no treatment 0, so that CSCER notes in `INFO.OUT` that it does not use the measurements, and
+  has none in `OVERVIEW.OUT` and `Evaluate.OUT`. It finds those of the FileT, by the treatment
+  (`Measured.OUT`), and the other models find both.
 - The farm model (mode F) reads the experiment as a batch does, by the number of the treatment:
   the rotation number of the batch file only goes to the heading of `OVERVIEW.OUT` and to the row
   of the FileA. The soil goes on from a run to the next one, which starts on the day after.

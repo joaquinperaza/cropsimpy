@@ -2809,7 +2809,6 @@ class Land:
             totir=self.totir,
             run=self.control.run,
             rnmode=self.control.rnmode,
-            rotnum=self.control.rotnum,
             switches=self.switches,
             observed=self.observed,
             observed_daily=self.observed_daily,

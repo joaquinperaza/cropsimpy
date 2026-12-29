@@ -507,7 +507,6 @@ def harvest_outputs(
     totir: float,
     run: int,
     rnmode: str,
-    rotnum: int,
     idetg: str,
     idetl: str,
     ideto: str,
@@ -720,7 +719,9 @@ def harvest_outputs(
     adapm = m.adapm
 
     if observed:
-        trt_rot = rotnum if rnmode in ("F", "Q") else tn
+        # In a sequence and in a farm CER_Output looks for the rotation number of a CONTROL of its
+        # own, which nothing fills: it is zero (SAVE), and no FileA has a treatment 0.
+        trt_rot = 0 if rnmode in ("F", "Q") else tn
         x, found = reada_y4k(observed, trt_rot)
         if not found:
             info("READA ", [" Error in FILEA-Measured data not used"])
