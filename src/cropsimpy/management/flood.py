@@ -33,7 +33,7 @@ the daily values of ``FloodW.OUT``); ``FloodWatType`` of ``Utilities/ModuleDefs.
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from cropsimpy.core.dates import incyd, yr_doy
+from cropsimpy.core.dates import incyd_run, yr_doy
 from cropsimpy.core.precision import rounded as r32
 
 
@@ -167,7 +167,7 @@ class FloodIrrig:
                 (self.dates.irrdat, self.condat),
             ):
                 daily = self.iirri == "D"
-                saved[: len(given)] = [incyd(yrplt, day) if daily else day for day in given]
+                saved[: len(given)] = [incyd_run(yrplt, day) if daily else day for day in given]
             self.converted = True
 
         # Today's percolation rate
@@ -277,13 +277,13 @@ class PaddyMgmt:
                 flood = 0.0
                 ef = max(0.0, r32(ef - fl_deficit))
                 # The drying processes start tomorrow, in the rates of the soil.
-                floodwat.yrdry = incyd(yrdoy, 1)
+                floodwat.yrdry = incyd_run(yrdoy, 1)
         else:
             # Dry at the beginning of the day
             flood = max(0.0, after_infiltration)
             if flood > r32(0.001):
                 # A new flood event: its processes start tomorrow.
-                floodwat.yrwet = incyd(yrdoy, 1)
+                floodwat.yrwet = incyd_run(yrdoy, 1)
             else:
                 flood = 0.0
 

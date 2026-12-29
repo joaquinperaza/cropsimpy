@@ -25,7 +25,7 @@ from cropsimpy.core.control import Control
 from cropsimpy.core.dates import (
     from_yrdoy,
     incdat,
-    incyd,
+    incyd_run,
     start_date,
     to_yrdoy,
     weather_century,
@@ -1057,7 +1057,7 @@ class Land:
         # after the first with the day before it (CSM).
         control.yrdoy = self.yrsim
         if previous is not None and control.run > 1 and control.rnmode in ("F", "Q"):
-            before = previous.yrdoy if control.rnmode == "Q" else incyd(self.yrsim, -1)
+            before = previous.yrdoy if control.rnmode == "Q" else incyd_run(self.yrsim, -1)
             control.yrdoy = before
         csm_note(control, experiment, trt, self.model_argument)
         control.crop, control.model, control.filex = crop_code, model, experiment.name
@@ -2910,7 +2910,7 @@ class Land:
             # such line.
             from cropsimpy.crops.pest import sequence_end_output
 
-            result.pest.append(sequence_end_output(incyd(self.yrdoy, 1)))
+            result.pest.append(sequence_end_output(incyd_run(self.yrdoy, 1)))
         result.summary = plant.seasend(
             self.yrdoy, self.totir, self.irrig.totir, self.spam.cep, self.fertdata.amtfer
         )

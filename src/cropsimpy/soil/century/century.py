@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from cropsimpy.core.control import Control
-from cropsimpy.core.dates import incyd
+from cropsimpy.core.dates import incyd_run
 from cropsimpy.core.fortran import NL, f_fmt, i_fmt, single, single_buffer
 from cropsimpy.core.messages import warning
 from cropsimpy.core.precision import crop_real, soil_kernel
@@ -456,7 +456,7 @@ class Century:
             while len(self.disturbend) <= r32(self.disturbnum):
                 self.disturbend.append(0)
                 self.disturbdepth.append(0.0)
-            self.disturbend[self.disturbnum] = incyd(yrdoy, 30)
+            self.disturbend[self.disturbnum] = incyd_run(yrdoy, 30)
             self.disturbdepth[self.disturbnum] = mixdep
 
             incorpor_c(self, mixdep, mixpct)

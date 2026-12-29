@@ -24,7 +24,7 @@ import re
 import tempfile
 from dataclasses import replace
 from functools import lru_cache
-from itertools import islice
+from itertools import chain, islice
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -489,7 +489,10 @@ def test_the_operations_and_the_balances_are_those_of_dssat(case):
         events = [done.runs[n - 1].management_events for n in in_file(done, "MgmtEvent.OUT")]
         blocks = done.events
         if done.mode != "A":  # The runs of a seasonal analysis are in one block
-            blocks, events = [sum(blocks, [])], [sum(events, [])]
+            blocks, events = (
+                [list(chain.from_iterable(blocks))],
+                [list(chain.from_iterable(events))],
+            )
         assert len(blocks) == len(events)
         for expected, mine in zip(blocks, events):
             assert event_differences(expected, mine) == []

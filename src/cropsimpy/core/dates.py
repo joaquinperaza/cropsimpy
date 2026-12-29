@@ -10,6 +10,7 @@ Fortran sources: ``Utilities/DATES.for`` (``YR_DOY``, ``YDOY``, ``INCYD``, ``TIM
 
 from datetime import date, timedelta
 from functools import cache
+from typing import Self
 
 # Two-digit years up to this value belong to the 2000s, the rest to the 1900s (Y4K_DOY).
 CENTURY_CROSSOVER = 35
@@ -27,11 +28,16 @@ class Undated(date):
     A simulation that starts on a date that the experiment does not give (``START = E`` without
     the emergence date) starts on -99, and its next season on 901. It comes before every date of
     the calendar.
+
+    Two of them are the same date when they have the same ``YRDOY``, and they are ordered by it,
+    as DSSAT-CSM compares the integers: the starts of the seasons of a run (-99, 901, 1901) are
+    different dates and different keys of a dictionary. None of them equals a date of the
+    calendar.
     """
 
     yrdoy: int
 
-    def __new__(cls, yrdoy: int) -> "Undated":
+    def __new__(cls, yrdoy: int) -> Self:
         self = super().__new__(cls, 1, 1, 1)
         self.yrdoy = yrdoy
         return self
@@ -40,11 +46,11 @@ class Undated(date):
         return Undated, (self.yrdoy,)  # A date copies its year, month and day
 
     def __add__(self, other: timedelta) -> "Undated":  # type: ignore[override]
-        return Undated(incyd(self.yrdoy, other.days))
+        return Undated(incyd_run(self.yrdoy, other.days))
 
     def __sub__(self, other):  # type: ignore[no-untyped-def, override]
         if isinstance(other, timedelta):
-            return Undated(incyd(self.yrdoy, -other.days))
+            return Undated(incyd_run(self.yrdoy, -other.days))
         return timedelta(days=timdif(to_yrdoy(other), self.yrdoy))
 
     def __rsub__(self, other: date) -> timedelta:
@@ -53,6 +59,44 @@ class Undated(date):
     @property
     def year(self) -> int:  # type: ignore[override]
         return _int(self.yrdoy, 1000)
+
+    # The comparisons of `date` look at the year, the month and the day, which are the same in
+    # every instance. Python asks these first when the other side is a date of the calendar.
+    def __eq__(self, other: object) -> bool:
+        if isinstance(other, Undated):
+            return self.yrdoy == other.yrdoy
+        return False if isinstance(other, date) else NotImplemented
+
+    def __ne__(self, other: object) -> bool:
+        if isinstance(other, Undated):
+            return self.yrdoy != other.yrdoy
+        return True if isinstance(other, date) else NotImplemented
+
+    def __lt__(self, other: date) -> bool:
+        if isinstance(other, Undated):
+            return self.yrdoy < other.yrdoy
+        return True if isinstance(other, date) else NotImplemented
+
+    def __le__(self, other: date) -> bool:
+        if isinstance(other, Undated):
+            return self.yrdoy <= other.yrdoy
+        return True if isinstance(other, date) else NotImplemented
+
+    def __gt__(self, other: date) -> bool:
+        if isinstance(other, Undated):
+            return self.yrdoy > other.yrdoy
+        return False if isinstance(other, date) else NotImplemented
+
+    def __ge__(self, other: date) -> bool:
+        if isinstance(other, Undated):
+            return self.yrdoy >= other.yrdoy
+        return False if isinstance(other, date) else NotImplemented
+
+    def __hash__(self) -> int:
+        return hash((Undated, self.yrdoy))
+
+    def __repr__(self) -> str:
+        return f"Undated({self.yrdoy})"
 
 
 def to_yrdoy(day: date) -> int:
@@ -154,10 +198,27 @@ def add_years(yrdoy: int, years: int) -> int:
 
 
 def incyd(yrdoy: int, days: int) -> int:
-    """Return the ``YRDOY`` that lies ``days`` after ``yrdoy`` (before it if negative)."""
+    """Return the ``YRDOY`` that lies ``days`` after a date of the calendar (before it if negative).
+
+    A date of five digits (``YYDDD``) gets its four-digit year first, as in `from_yrdoy`: the
+    day after 81365 is 1982001. A missing date (zero or negative) is no day of the calendar and
+    is advanced as `incyd_run` does.
+    """
+    if yrdoy > 0:
+        return to_yrdoy(from_yrdoy(yrdoy) + timedelta(days=days))
+    return incyd_run(yrdoy, days)
+
+
+def incyd_run(yrdoy: int, days: int) -> int:
+    """Return the date of a run that lies ``days`` after ``yrdoy`` (``INCYD``).
+
+    The date of a run with a start that the experiment does not give is none of the calendar
+    (`Undated`): it goes -99, 901, 2170, numbers of up to five digits that are not ``YYDDD``
+    dates. They are advanced with a literal translation of ``INCYD``, which adds no century
+    (the day after 81365 is 82001). A date with a four-digit year gives what `incyd` gives.
+    """
     if yrdoy > 99366:
         return to_yrdoy(from_yrdoy(yrdoy) + timedelta(days=days))
-    # A literal translation, for the dates that are none of the calendar (`Undated`)
     yr = _int(yrdoy, 1000)
     doy = yrdoy - yr * 1000 + days
     while not 0 < doy <= _endyr(yr):

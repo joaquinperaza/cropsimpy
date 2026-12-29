@@ -32,7 +32,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from cropsimpy.core import precision
-from cropsimpy.core.dates import incdat, incyd, yr_doy
+from cropsimpy.core.dates import incdat, incyd_run, yr_doy
 from cropsimpy.core.fortran import NL, nint, single
 from cropsimpy.core.precision import rounded as r32
 from cropsimpy.core.precision import soil_kernel
@@ -381,7 +381,7 @@ class SoilNi:
                 if r32(fertdata.addurea[layer]) > r32(0.0001):
                     # All the urea is taken to have hydrolysed 21 days from now.
                     self.iuon = True
-                    self.iuof = yr_doy(incyd(yrdoy, 21))[1]
+                    self.iuof = yr_doy(incyd_run(yrdoy, 21))[1]
                 sumfert = r32(
                     r32(
                         r32(r32(sumfert) + r32(fertdata.addsno3[layer]))
@@ -398,10 +398,10 @@ class SoilNi:
                 floodn.dltfurea = r32(r32(floodn.dltfurea) + r32(fertdata.addfurea))
                 if r32(fertdata.addfurea) > r32(0.0001):
                     self.iuon = True
-                    self.iuof = yr_doy(incyd(yrdoy, 21))[1]
+                    self.iuof = yr_doy(incyd_run(yrdoy, 21))[1]
 
             self.oxlayr.dailycalc = False
-            self.lfd10 = incyd(yrdoy, 10)
+            self.lfd10 = incyd_run(yrdoy, 10)
 
         # Tillage today: the inorganic N of the layers, with what was added to it today, is
         # mixed down to the tillage depth.

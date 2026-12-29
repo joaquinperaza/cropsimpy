@@ -68,7 +68,7 @@ from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from typing import Any
 
 from cropsimpy.core.control import RUN_MODES, Control
-from cropsimpy.core.dates import incyd, to_yrdoy, yr_doy
+from cropsimpy.core.dates import incyd_run, to_yrdoy, yr_doy
 from cropsimpy.core.messages import MessageLog, collect
 from cropsimpy.core.phases import Phase
 from cropsimpy.core.simulation import (
@@ -230,7 +230,7 @@ class Session:
         if c.rnmode in ("F", "Q"):
             if c.run == 1:
                 yr, isim = yr_doy(self.yrsim)
-                self.yrdoy_end = incyd((yr + self.nyrs) * 1000 + isim, -1)
+                self.yrdoy_end = incyd_run((yr + self.nyrs) * 1000 + isim, -1)
             self.nyrs = 1
         if c.rnmode == "Y":
             c.repno = 1
@@ -240,7 +240,7 @@ class Session:
         yrdif = 0
         endyrs = 0
         if c.rnmode in ("F", "Q") and c.run > 1:
-            self.yrsim = incyd(self.yrdoy, 1)
+            self.yrsim = incyd_run(self.yrdoy, 1)
             yrdif = yr_doy(self.yrsim)[0] - yr_doy(self.yrsim_save)[0]
         nyrs = self.nyrs
         c.nyrs, c.multi, c.yrdif = nyrs, multi, yrdif

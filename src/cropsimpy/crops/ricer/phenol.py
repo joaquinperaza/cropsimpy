@@ -1,7 +1,7 @@
 """Rice establishment and thermal time from Plant/CERES-Rice/RI_Phenol.for."""
 
 from cropsimpy.core import overview
-from cropsimpy.core.dates import incyd
+from cropsimpy.core.dates import incyd_run
 from cropsimpy.core.fortran import single as r
 from cropsimpy.core.messages import warning
 from cropsimpy.crops.crgro._power import exp_real, pow_real
@@ -21,10 +21,10 @@ def rice_init(s: State, yrdoy: int) -> None:
         s.presow = False
     specified = s.yrplt > 0
     if not specified and s.yrsow > 0:
-        s.yrplt = incyd(s.yrsow, int(s.tage))
+        s.yrplt = incyd_run(s.yrsow, int(s.tage))
     if s.plme in ("N", "P"):
         if specified:
-            s.yrsow = incyd(s.yrplt, -int(s.tage))
+            s.yrsow = incyd_run(s.yrplt, -int(s.tage))
         s.itrans = 2 if s.plme == "N" else 4
         s.tf_gro = True
         s.field = s.itrans == 4 and not specified

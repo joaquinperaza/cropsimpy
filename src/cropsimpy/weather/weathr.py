@@ -45,7 +45,7 @@ from functools import lru_cache
 from math import asin, cos, exp, log, sin, sqrt, tan
 
 from cropsimpy.core.control import Control
-from cropsimpy.core.dates import from_yrdoy, incyd, start_date, to_yrdoy, yr_doy
+from cropsimpy.core.dates import from_yrdoy, incyd_run, start_date, to_yrdoy, yr_doy
 from cropsimpy.core.fortran import single
 from cropsimpy.core.messages import warning
 from cropsimpy.core.phases import Phase
@@ -867,8 +867,8 @@ class Weathr:
         v = self.vars
         start = start_date(yrdoy)
         # YRDOY_WY: zero, or the day before in the seasons after the first of a seasonal run
-        yrdoy_wy = incyd(yrsim, -1) if control.multi > 1 else 0
-        self.yrdoywy = incyd(yrsim, -1)
+        yrdoy_wy = incyd_run(yrsim, -1) if control.multi > 1 else 0
+        self.yrdoywy = incyd_run(yrsim, -1)
         if not self._records and not self._ipwrec(control, yrdoy, yrdoy_wy):
             return
         records, dates = self._records, self._dates
@@ -1414,7 +1414,7 @@ class Weathr:
         if yrdoy > self._span[1] and not self._more_records(control, yrdoy, yrsim):
             return
         records, dates = self._records, self._dates
-        self.yrdoywy = yrdoywy = incyd(yrdoy, -1)
+        self.yrdoywy = yrdoywy = incyd_run(yrdoy, -1)
         if 0 <= self.lastrec < len(dates) and yrdoywy < dates[self.lastrec]:
             self.lastrec = -1
         # Retrieve daily weather data from stored arrays
@@ -1511,7 +1511,7 @@ class Weathr:
             self._next = self._rewound = 0
         self.lastrec = -1
         if yrdoy == yrsim:
-            self.yrdoywy = incyd(yrsim, -1)
+            self.yrdoywy = incyd_run(yrsim, -1)
         return self._ipwrec(control, yrdoy, self.yrdoywy)
 
     def _restore(self) -> None:

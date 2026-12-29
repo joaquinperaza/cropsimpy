@@ -43,7 +43,7 @@ from importlib import resources
 
 from cropsimpy.core import precision
 from cropsimpy.core.control import Control
-from cropsimpy.core.dates import add_years, incyd, timdif, to_yrdoy, weather_century
+from cropsimpy.core.dates import add_years, incyd_run, timdif, to_yrdoy, weather_century
 from cropsimpy.core.fortran import NL, as_written, f_fmt, nint
 from cropsimpy.core.fortran import single as f
 from cropsimpy.core.messages import warning
@@ -593,14 +593,14 @@ class FertPlace:
             # layer that holds the application depth.
             if properties.uieff > 1.0e-6:
                 fertdata.uieff = properties.uieff
-                fertdata.uiend = incyd(yrdoy, nint(properties.uidur))
+                fertdata.uiend = incyd_run(yrdoy, nint(properties.uidur))
                 for layer in range(1, nlayr + 1):
                     if ds[layer] > ferdepth:
                         fertdata.uilyr = layer
                         break
             if properties.nieff > 1.0e-6:
                 fertdata.nieff = properties.nieff
-                fertdata.niend = incyd(yrdoy, nint(properties.nidur))
+                fertdata.niend = incyd_run(yrdoy, nint(properties.nidur))
                 for layer in range(1, nlayr + 1):
                     if ds[layer] > ferdepth:
                         fertdata.nilyr = layer

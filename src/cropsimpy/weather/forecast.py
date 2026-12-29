@@ -102,7 +102,7 @@ def incdat(adate: int, delta: int) -> int:
     """Return the ``YRDOY`` that lies ``delta`` days after ``adate`` (``INCDAT``).
 
     A literal translation: a date of five digits stays one (its year is taken as it is, the
-    year 20 for ``20229``), unlike `cropsimpy.core.dates.incyd`, which expands it first.
+    year 20 for ``20229``), unlike `cropsimpy.core.dates.incyd_run`, which expands it first.
     """
     ayr = int(adate / 1000)  # YR_DOY: Fortran's division
     adoy = adate - ayr * 1000
