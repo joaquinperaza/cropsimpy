@@ -125,7 +125,7 @@ DSSAT-CSM ran 281 of those cells in the Docker image `dssat-csm-ref:4.8.6.4`, as
 other nine (`session_nitro_nyn`, `session_water_nyn`, `session_pests_yny`,
 `sequence_nitro_n_phosp_y`, `sequence_nitro_n_first`, `sequence_water_n_first`,
 `sequence_godwin_metmp_e`, `seasonal_metmp_e` and `sequence_water_table`) come from DSSAT-CSM
-4.8.6.4 built from the same sources with gfortran 13.2 on Windows and linked with the mathematical functions of glibc
+4.8.6.4 built from the same sources with gfortran 13.3.0 on Windows and linked with the mathematical functions of glibc
 2.36. That program also ran the cells of the image: it wrote the same files, but for four
 values of `seasonal_simmeteo` (see the last-bit differences).
 
@@ -280,7 +280,7 @@ checked by the cell named):
 - With SIMMETEO (`seasonal_simmeteo`) four values of the 124,130 differ from the stored files:
   `EOAC` 356.76 against 356.75, `EPAA` 1.605 against 1.604, `N2FLC` 2.363 against 2.364, and
   the final balance of `SoilNoBal.OUT` 0.001 against 0.000. The cause is not in cropsimpy
-  alone: DSSAT-CSM 4.8.6.4 built with gfortran 13.2 on Windows and linked with the
+  alone: DSSAT-CSM 4.8.6.4 built with gfortran 13.3.0 on Windows and linked with the
   mathematical functions of glibc 2.36, with and without FMA, reproduces every other file of
   the matrix and writes in this cell the values that cropsimpy computes. What differs in the
   machine that ran the stored files is not known.
