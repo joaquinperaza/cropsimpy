@@ -84,7 +84,7 @@ class Reports:
         plant = land.plant
         control = land.control
         # MZ_OPHARV and OPHARV: what the crop compares with the measurements at the end
-        rotnum = trt.r if control.rnmode in ("F", "Q") else trt.n
+        rotnum = control.rotnum if control.rnmode in ("F", "Q") else trt.n
         plant.evaluate_inputs = {
             "observed": land.observed,
             "trtnum": rotnum,

@@ -24,7 +24,7 @@ What the other run modes of DSSAT-CSM do:
 | ``C`` | One treatment from the command line | `simulate`, or `simulate_seasons` with ``rnmode="C"`` |
 | ``N`` | Seasonal analysis: treatments of a batch file over ``NYERS`` years | `simulate_seasons` |
 | ``Q`` | Sequence analysis: the rotation of a batch file, ``NREPS`` times | `simulate_sequence` |
-| ``F`` | Farm model: as ``Q``, with each batch line a field | `simulate_sequence` with ``rnmode="F"`` |
+| ``F`` | Farm model: as ``Q``, but one run per batch line, all of the first line of the treatment | `simulate_sequence` with ``rnmode="F"`` |
 | ``S`` | Spatial analysis: the lines of a batch file, each a grid cell | `simulate_treatments` with ``rnmode="S"`` |
 | ``E`` | Sensitivity analysis from a batch file | `simulate_treatments` with ``rnmode="E"`` (see below) |
 | ``G``, ``T`` | GENCALC, the genetic coefficient calculator | `simulate_treatments` with ``rnmode="G"`` (one year) |
@@ -193,6 +193,8 @@ class Session:
         c.yrdoy = 0
         c.rotnum, c.trtnum = rotation, treatment
         c.errcode, c.cropstatus = 0, -99
+        if c.rnmode == "F":
+            rotation = 0  # IPEXP looks for the rotation number only in Q: the headers name it
         entry = treatment_entry(experiment, treatment, rotation)
         if c.rnmode in ("A", "I"):
             # In these modes the input module counts the lines of the treatments (TRTN) and
@@ -312,7 +314,7 @@ class Session:
                     self.yrdoy = self.yrsim
                 c.das, c.yrsim, c.yrdoy = 0, self.yrsim, self.yrdoy
                 c.multi, c.endyrs = multi, endyrs
-                result.run, result.trtnum, result.rotnum = c.run, treatment, rotation
+                result.run, result.trtnum, result.rotnum = c.run, treatment, c.rotnum
                 result.multi, result.repno = multi, c.repno
                 if multi > 1 or member:
                     land.start_season()
@@ -628,6 +630,10 @@ def simulate_sequence(
     ``NREPS``. ``model`` is the crop model asked for, which counts for the components whose
     simulation controls name none that simulates their crop.
 
+    In the farm model (``rnmode="F"``) DSSAT-CSM runs each line of the batch file once, with the
+    soil that the run before left, and does not look for the rotation number in the experiment:
+    every run is that of the first line of the treatment. There is then one run per component.
+
     Returns one result per run. If a run stops the session (DSSAT-CSM would stop there too),
     the exception carries the results of the runs before it in its attribute ``results``.
     """
@@ -640,10 +646,17 @@ def simulate_sequence(
     soil_object = _pick(soil, field_.id_soil if field_ else None)
     weather_object = _pick(weather, field_.wsta if field_ else None)
     results: list[SimulationResult] = []
+    farm = session.control.rnmode == "F"
+    lines = 0  # Lines of the batch file that the farm model has read
     while True:
         k = 0
         while True:
             entry = entries[k % len(entries)]
+            rotation = entry.r
+            if farm:
+                rotation = entries[lines].r
+                entry = first
+                lines += 1
             try:
                 cultivar, ecotype, species = _genotype(
                     genotypes, experiment.cultivar(entry.cu), run_model(experiment, entry, model)
@@ -651,7 +664,7 @@ def simulate_sequence(
                 runs = session.run(
                     experiment,
                     entry.n,
-                    entry.r,
+                    rotation,
                     weather=weather_object,
                     climate=climate,
                     soil=soil_object,
@@ -666,11 +679,11 @@ def simulate_sequence(
                 raise
             results.extend(runs)
             k = k + 1
-            if session.sequence_done:
+            if session.sequence_done or lines == len(entries):
                 break
         if replications is not None:
             session.nreps = replications
-        if not session.next_replication():
+        if lines == len(entries) or not session.next_replication():
             break
     return results
 

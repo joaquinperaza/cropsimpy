@@ -1049,10 +1049,12 @@ class Land:
                 previous.input_filew if previous is not None else None,
                 field.wsta if field else None,
             )  # fmt: skip
-        # RUNINIT is dated with the start of the run, or in a run of a sequence after the
-        # first with the last day of the run before (CSM).
-        sequence = previous is not None and control.rnmode == "Q" and control.run > 1
-        control.yrdoy = previous.yrdoy if sequence else self.yrsim
+        # RUNINIT is dated with the start of the run, or in a run of a sequence or of a farm
+        # after the first with the day before it (CSM).
+        control.yrdoy = self.yrsim
+        if previous is not None and control.run > 1 and control.rnmode in ("F", "Q"):
+            before = previous.yrdoy if control.rnmode == "Q" else incyd(self.yrsim, -1)
+            control.yrdoy = before
         csm_note(control, experiment, trt, self.model_argument)
         control.crop, control.model, control.filex = crop_code, model, experiment.name
         self.fallow = fallow
