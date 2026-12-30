@@ -30,10 +30,10 @@ initial soil water are those of ``IPWBAL`` in ``Soil/SoilWater/WBSUBS.for``.
 """
 
 from collections.abc import Sequence
-from math import nan
 
 from cropsimpy.core import precision
 from cropsimpy.core.control import Control
+from cropsimpy.core.dates import yr_doy
 from cropsimpy.core.fortran import NL, as_written, f_fmt, fit, i_fmt, nint, one_based, single
 from cropsimpy.core.messages import current_control, info, warning
 from cropsimpy.core.precision import crop_real, soil_kernel
@@ -43,7 +43,7 @@ from cropsimpy.management.experiment import InitialConditions, SoilAnalysis
 from cropsimpy.management.tillage import TillVals, tillevent
 from cropsimpy.soil.layers import MISSING, lmatch, model_depths
 from cropsimpy.soil.mulch import Mulch
-from cropsimpy.soil.retc_vg import calbrokcrypara, van_genuchten
+from cropsimpy.soil.retc_vg import brooks_corey, van_genuchten
 from cropsimpy.soil.soil import Soil
 from cropsimpy.soil.soilmixing import MixingMemory, soilmixing
 from cropsimpy.soil.texture import residual_water, textureclass
@@ -65,6 +65,9 @@ class SoilProp:
         self.clay: list[float] = [0.0] * (NL + 1)  # %
         self.dlayr: list[float] = [0.0] * (NL + 1)  # Thickness, cm
         self.ds: list[float] = [0.0] * (NL + 1)  # Depth of the base, cm
+        # The same as the input module has it (no index 0): a layer divided in two can end at
+        # 41.5 cm, which the temporary file rounds to 42
+        self.input_depths: list[float] = []
         # Alternative electron acceptors, mol Ceq/m3 (methane production)
         self.saea: list[float] = [26.5] * (NL + 1)
         self.dul: list[float] = [0.0] * (NL + 1)  # Drained upper limit, cm3/cm3
@@ -254,9 +257,9 @@ def read_soil(
             if dul[j] < 0.0:
                 raise ValueError(f"soil {soil.id}, layer {j + 1}: SDUL is missing")
             if abs(sat[j] - dul[j]) <= 0.0:
-                sat[j] = dul[j] + 0.01
+                sat[j] = single(single(dul[j]) + single(0.01))
             if abs(dul[j] - ll[j]) <= 0.0:
-                ll[j] = dul[j] - 0.01
+                ll[j] = single(single(dul[j]) - single(0.01))
             if shf[j] < 0.0:
                 raise ValueError(
                     f"soil {soil.id}, layer {j + 1}: the root growth factor is missing"
@@ -283,7 +286,8 @@ def read_soil(
         )
 
     def matched(values: Sequence[float]) -> list[float]:
-        return lmatch(profile, values, depths)
+        # LMATCH stores each weighted sum in REAL before the input file rounds it.
+        return lmatch(profile, values, depths, real=crop_real())
 
     ll = matched(ll)
     dul = matched(dul)
@@ -381,53 +385,70 @@ def read_soil(
     # ------------------------------------------------------------------------------------------
     # The temporary file: every value is written with a fixed number of decimals (OPTEMPY2K)
     # and read back by SOILDYN.
-    def written(values: Sequence[float], decimals: int) -> list[float]:
-        return [as_written(value, decimals) for value in values]
+    def field(code: str, value: float, width: int, decimals: int) -> float:
+        if "*" in f_fmt(value, width, decimals):
+            # A missing bulk density (-99.00 in five columns), or a total P of 1000 ppm
+            raise ValueError(
+                f"soil {soil.id}: {code} = {value:g} does not fit in its field of the file that "
+                f"the input module writes for the soil module (F{width}.{decimals}): DSSAT-CSM "
+                "stops when it reads the asterisks"
+            )
+        return as_written(value, decimals)
+
+    def written(code: str, values: Sequence[float], width: int, decimals: int) -> list[float]:
+        return [field(code, value, width, decimals) for value in values]
 
     s = SoilProp()
     s.nlayr = nlayr
-    s.salb = as_written(salb, 2)
-    s.u = as_written(u, 1)
-    s.swcon = as_written(swcon, 2)
-    s.cn = as_written(cn2, 0)
-    s.dmod = as_written(slnf, 2)
-    s.slpf = as_written(slpf, 2)
-    s.ds = one_based(written(depths, 0))
-    s.ll = one_based(written(ll, 3))
-    s.dul = one_based(written(dul, 3))
-    s.sat = one_based(written(sat, 3))
-    s.wr = one_based(written(shf, 3))
-    s.swcn = one_based([as_written(value, _swcn_decimals(value)) for value in swcn])
-    s.bd = one_based(written(bd, 2))
-    s.oc = one_based([as_written(v, 3 if 0.0 < v < 9.99 else 1) for v in oc])
-    s.clay = one_based(written(clay, 1))
-    s.silt = one_based(written(silt, 1))
-    s.stones = one_based(written(stones, 1))
-    s.totn = one_based([as_written(v, 2 if v > 10.0 else 3 if v > 0.0 else 1) for v in totn])
-    s.ph = one_based(written(ph, 2))
-    s.phkcl = one_based(written(phkcl, 2))
-    s.cec = one_based(written(cec, 2))
-    s.adcoef = one_based(written(adcoef, 2))
+    s.salb = field("SALB", salb, 5, 2)
+    s.u = field("SLU1", u, 5, 1)
+    s.swcon = field("SLDR", swcon, 5, 2)
+    s.cn = field("SLRO", cn2, 5, 0)
+    s.dmod = field("SLNF", slnf, 5, 2)
+    s.slpf = field("SLPF", slpf, 5, 2)
+    s.ds = one_based(written("SLB", depths, 5, 0))
+    s.input_depths = list(depths)
+    s.ll = one_based(written("SLLL", ll, 5, 3))
+    s.dul = one_based(written("SDUL", dul, 5, 3))
+    s.sat = one_based(written("SSAT", sat, 5, 3))
+    s.wr = one_based(written("SRGF", shf, 5, 3))
+    s.swcn = one_based([field("SSKS", value, 5, _swcn_decimals(value)) for value in swcn])
+    s.bd = one_based(written("SBDM", bd, 5, 2))
+    s.oc = one_based([field("SLOC", v, 5, 3 if 0.0 < v < 9.99 else 1) for v in oc])
+    s.clay = one_based(written("SLCL", clay, 5, 1))
+    s.silt = one_based(written("SLSI", silt, 5, 1))
+    s.stones = one_based(written("SLCF", stones, 5, 1))
+    s.totn = one_based([field("SLNI", v, 6, 2 if v > 10.0 else 3 if v > 0.0 else 1) for v in totn])
+    s.ph = one_based(written("SLHW", ph, 6, 2))
+    s.phkcl = one_based(written("SLHB", phkcl, 6, 2))
+    s.cec = one_based(written("SCEC", cec, 6, 2))
+    s.adcoef = one_based(written("SADC", adcoef, 6, 2))
     # Written with one decimal when positive (OPTEMPY2K); SOILDYN gives 26.5 to the others.
     s.saea = one_based([as_written(v, 1) if v > 0 else 26.5 for v in saea], 26.5)
-    sw = one_based(written(swinit, 3))
+    sw = one_based(written("SH2O", swinit, 5, 3))
     # What SOILDYN reads of the second tier of the soil data, which only its messages use
     # (the phosphorus and potassium models will need them): the values of the soil file (or
     # of the soil analysis) on the model's layers, with the decimals of the temporary file.
     saea_file = one_based([as_written(v, 1) if v > 0 else -99.0 for v in saea], -99.0)
-    caco = one_based(written(matched(column("caco3")), 1), -99.0)
+    caco = one_based(written("CACO3", matched(column("caco3")), 5, 1), -99.0)
     tier2 = {
-        name: one_based(written(matched(column(code)), decimals), -99.0)
-        for name, code, decimals in (
-            ("extp", "slpx", 2),
-            ("totp", "slpt", 1),
-            ("orgp", "slpo", 1),
-            ("totbas", "slbs", 1),
-            ("exk", "slke", 2),
-            ("exna", "slna", 1),
-            ("exca", "slca", 1),
+        name: matched(column(code))
+        for name, code in (
+            ("extp", "slpx"),
+            ("totp", "slpt"),
+            ("orgp", "slpo"),
+            ("totbas", "slbs"),
+            ("exk", "slke"),
+            ("exna", "slna"),
+            ("exca", "slca"),
         )
     }
+    # The columns that the model does not use have their fields too.
+    for code, width in (("slal", 5), ("slfe", 5), ("slmn", 5), ("slpa", 5), ("slpb", 5),
+                        ("slmg", 6), ("slsu", 6), ("slec", 6)):  # fmt: skip
+        values = column(code)
+        if max(values) > 999.0 or min(values) < -99.0:
+            written(code.upper(), matched(values), width, 1)
     sasc = [-99.0] * (NL + 1)
     smpx = soil.smpx if soil.smpx else "-99"
     if iswnit == "Y" and analysis is not None and analysis.layers:
@@ -439,14 +460,29 @@ def read_soil(
             if given[0] > -1.0e-6:
                 values = lmatch(sabl, given, depths)
                 if name == "sasc":
-                    sasc = one_based([as_written(v, 3) if v > 0 else -99.0 for v in values], -99.0)
+                    sasc = one_based(
+                        [field("SASC", v, 6, 3) if v > 0 else -99.0 for v in values], -99.0
+                    )
                     continue
-                if name == "extp" and analysis.smpx:
-                    smpx = analysis.smpx
+                if name == "extp":
+                    # The method of the analysis replaces that of the soil file, also a missing one
+                    smpx = analysis.smpx or "  -99"
                 target = tier2[name]
                 for layer in range(nlayr):
                     if values[layer] > -1.0e-6:
-                        target[layer + 1] = as_written(values[layer], 2)
+                        target[layer] = values[layer]
+            elif name == "sasc":
+                # The soil file has no stable organic C. As with the electron acceptors, a
+                # first layer without it leaves the array of IPSLAN on the layers of the
+                # analysis, and the temporary file takes its values layer by layer.
+                values = (given + [MISSING] * nlayr)[:nlayr]
+                sasc = one_based(
+                    [field("SASC", v, 6, 3) if v > 0 else -99.0 for v in values], -99.0
+                )
+    for name, width, decimals in (("extp", 6, 2), ("totp", 5, 1), ("orgp", 5, 1),
+                                  ("totbas", 5, 1), ("exk", 6, 2), ("exna", 6, 1),
+                                  ("exca", 6, 1)):  # fmt: skip
+        tier2[name] = one_based(written(name.upper(), tier2[name], width, decimals), -99.0)
 
     # ------------------------------------------------------------------------------------------
     # SOILDYN, RUNINIT
@@ -462,8 +498,9 @@ def read_soil(
                     "Layer  Init SW       LL   AirDry  Init SW",
                 ]
             if layer == 1:
-                # The top layer can be as dry as air-dry soil.
-                swad = 0.30 * s.ll[layer]
+                # The top layer can be as dry as air-dry soil: SWAD = 0.30 * LL(L), a REAL
+                # product that is not always the nearest REAL to the decimal product.
+                swad = r32(r32(0.30) * r32(s.ll[layer]))
                 if sw[layer] < swad:
                     swnew = swad
                     msg.append(
@@ -617,18 +654,18 @@ def read_soil(
     f = single if real else float
     notexture = False
     for layer in range(1, nlayr + 1):
-        if s.clay[layer] + s.silt[layer] + s.sand[layer] > 100.001:
+        if f(f(f(s.clay[layer]) + f(s.silt[layer])) + f(s.sand[layer])) > f(100.001):
             s.clay[layer] = -99.0
             s.silt[layer] = -99.0
-        if s.clay[layer] <= -0.001 or s.clay[layer] > 100.001:
+        if f(s.clay[layer]) <= f(-0.001) or f(s.clay[layer]) > f(100.001):
             s.clay[layer] = 30.0
-            if s.clay[layer] + s.silt[layer] > 100.0:
-                s.clay[layer] = 100.0 - s.silt[layer]
+            if f(s.clay[layer] + f(s.silt[layer])) > 100.0:
+                s.clay[layer] = f(100.0 - f(s.silt[layer]))
             notexture = True
-        if s.silt[layer] <= -0.001 or s.silt[layer] > 100.001:
+        if f(s.silt[layer]) <= f(-0.001) or f(s.silt[layer]) > f(100.001):
             s.silt[layer] = 30.0
-            if s.clay[layer] + s.silt[layer] > 100.0:
-                s.silt[layer] = 100.0 - s.clay[layer]
+            if f(f(s.clay[layer]) + s.silt[layer]) > 100.0:
+                s.silt[layer] = f(100.0 - f(s.clay[layer]))
             notexture = True
         s.sand[layer] = f(f(100.0 - f(s.clay[layer])) - f(s.silt[layer]))
         s.sand[layer] = max(s.sand[layer], 0.0)
@@ -637,7 +674,7 @@ def read_soil(
         if caco[layer] < 1.0e-4:
             caco3 = [-99.0] * (NL + 1)
         else:
-            caco3 = [value / 10.0 for value in caco]
+            caco3 = [single(single(value) / 10.0) for value in caco]
         s.texture[layer], s.coarse[layer] = textureclass(
             s.clay[layer], s.sand[layer], s.silt[layer]
         )
@@ -659,9 +696,9 @@ def read_soil(
                     msg.append(
                         i_fmt(i, 5)
                         + i_fmt(nint(s.ds[i]), 6)
-                        + f_fmt(s.clay[i], 6, 1)
-                        + f_fmt(s.silt[i], 6, 1)
-                        + f_fmt(s.oc[i], 6, 2)
+                        + f_fmt(single(s.clay[i]), 6, 1)
+                        + f_fmt(single(s.silt[i]), 6, 1)
+                        + f_fmt(single(s.oc[i]), 6, 2)
                     )
             s.oc[layer] = (0.15 * (s.clay[layer] + s.silt[layer]) + 0.69) / 10.0
             texture = single(single(s.clay[layer]) + single(s.silt[layer]))
@@ -674,9 +711,9 @@ def read_soil(
             msg.append(
                 i_fmt(layer, 5)
                 + i_fmt(nint(s.ds[layer]), 6)
-                + f_fmt(s.clay[layer], 6, 1)
-                + f_fmt(s.silt[layer], 6, 1)
-                + f_fmt(s.oc[layer], 6, 2)
+                + f_fmt(single(s.clay[layer]), 6, 1)
+                + f_fmt(single(s.silt[layer]), 6, 1)
+                + f_fmt(single(s.oc[layer]), 6, 2)
                 + " (estimated)"
             )
             no_oc = True
@@ -684,9 +721,9 @@ def read_soil(
             msg.append(
                 i_fmt(layer, 5)
                 + i_fmt(nint(s.ds[layer]), 6)
-                + f_fmt(s.clay[layer], 6, 2)
-                + f_fmt(s.silt[layer], 6, 2)
-                + f_fmt(s.oc[layer], 6, 3)
+                + f_fmt(single(s.clay[layer]), 6, 2)
+                + f_fmt(single(s.silt[layer]), 6, 2)
+                + f_fmt(single(s.oc[layer]), 6, 3)
             )
     if no_oc:
         warning(ERRKEY, msg)
@@ -697,8 +734,8 @@ def read_soil(
         control.multi,
         s.ds,
         nlayr,
-        soil.description,
-        soil.family or "",
+        description_field(soil),
+        family_field(soil) or "-99",
         caco3,
         s.ph,
         s.cec,
@@ -738,10 +775,10 @@ def read_soil(
     # water table. The soil file may give them (its third tier of layer data); they reach
     # SOILDYN through the temporary file, with two decimals. If any of the three is missing in
     # any layer, all are fitted to the water limits of the layers (RETC_VG).
-    alphavg = one_based(written(matched(column("alfvg")), 2))
-    mvg = one_based(written(matched(column("mvg")), 2))
-    nvg = one_based(written(matched(column("nvg")), 2))
-    wcres = one_based(written(matched(column("wcres")), 2))
+    alphavg, mvg, nvg, wcres = (
+        one_based(written(code.upper(), matched(column(code)), 6, 2))
+        for code in ("alfvg", "mvg", "nvg", "wcres")
+    )
     vg_ok = True
     for layer in range(1, nlayr + 1):
         if alphavg[layer] < -1.0e-6:
@@ -777,12 +814,7 @@ def read_soil(
         " LYR DS  SWCN   WCR    Hb Lambd  Alpha     m     n Texture",
     ]
     for layer in range(1, nlayr + 1):
-        try:
-            _, hb, lambda_ = calbrokcrypara(
-                s.texture[layer], single(s.sat[layer]), single(s.ll[layer]), single(s.dul[layer])
-            )
-        except (ArithmeticError, ValueError, TypeError):
-            hb = lambda_ = nan
+        hb, lambda_ = brooks_corey(s.texture[layer], s.sat[layer], s.ll[layer], s.dul[layer])
         msg.append(
             i_fmt(layer, 3)
             + i_fmt(nint(s.ds[layer]), 4)
@@ -834,13 +866,14 @@ def soillayerclass(
     text of 17 characters, as in the Fortran.
     """
     errkey = "SOILLay"  # ERRKEY = 'SOILLayerClass' in a CHARACTER*7
+    ph, cec, clay = ([single(value) for value in values] for values in (ph, cec, clay))
     soillayertype = [" " * 17] * (NL + 1)
     # The name and the family of the soil, in capitals, each in its CHARACTER*50
     both = fit(sldesc, 50).upper() + fit(taxon, 50).upper()
     volcanic = any(word in both for word in ("ANDOSOL", "ANDISOL", "VOLCAN", "ANDEPT"))
     for layer in range(1, nlayr + 1):
         # First check for calcareous soil
-        if caco3[layer] > 0.15:
+        if caco3[layer] > single(0.15):
             soillayertype[layer] = "CALCAREOUS       "
             continue
         if caco3[layer] < 0.0 and ph[layer] > 7 and iswpho != "N" and multi < 2:
@@ -858,7 +891,7 @@ def soillayerclass(
             continue
         # Last classify by slightly or highly weathered (or unknown)
         if cec[layer] > 0.0 and clay[layer] > 0.0:
-            if cec[layer] / (clay[layer] / 100.0) > 16.0:
+            if single(cec[layer] / single(clay[layer] / 100.0)) > 16.0:
                 soillayertype[layer] = "SLIGHTLYWEATHERED"
             else:
                 soillayertype[layer] = "HIGHLYWEATHERED  "
@@ -910,10 +943,10 @@ def setpm(s: SoilProp, pmalb: float | None, pmwd: float | None, rowspc: float | 
     a fraction of the surface (``pmfraction``), which the runoff (`cropsimpy.soil.rnoff`) and
     the soil evaporation (`cropsimpy.spam.soilev`, `cropsimpy.spam.esr_soilevap`) see.
     """
-    pmalb_ = -99.0 if pmalb is None else as_written(pmalb, 2)
+    pmalb_ = -99.0 if pmalb is None else single(as_written(pmalb, 2))
     if pmalb_ == 0.0:
         pmalb_ = -99.0
-    pmwd_ = -99.0 if pmwd is None else as_written(pmwd, 1)
+    pmwd_ = -99.0 if pmwd is None else single(as_written(pmwd, 1))
     rowspc_cm = -99.0 if rowspc is None else as_written(rowspc, 0)
     pmcover = False
     if pmalb_ > 0:
@@ -948,8 +981,9 @@ def setpm(s: SoilProp, pmalb: float | None, pmwd: float | None, rowspc: float | 
     if pmcover:
         if pmwd_ >= rowspc_cm:
             s.salb = pmalb_
-        pmfraction = pmwd_ / rowspc_cm
-        msalb = pmalb_ * pmfraction + s.salb * (1.0 - pmfraction)
+        pmfraction = single(pmwd_ / rowspc_cm)
+        bare = single(single(s.salb) * single(1.0 - pmfraction))
+        msalb = single(single(pmalb_ * pmfraction) + bare)
         s.msalb = msalb
         s.cmsalb = msalb
     s.pmfraction = pmfraction
@@ -980,7 +1014,7 @@ def _print_soilprop(
         + f_fmt(s.dmod, 6, 2)
         + f_fmt(s.slpf, 6, 2)
         + " "
-        + smpx.strip(),
+        + smpx.rstrip(),
         f"Soil layer distribution method: {mesol}",
         "     DS DLAYR    LL   DUL   SAT  Root    BD    OC  CLAY  SILT  SAND",
         "LYR  cm    cm  frac  frac  frac  Grow g/cm3     %     %     %     %    pH",
@@ -1022,8 +1056,9 @@ def _print_soilprop(
     for layer in range(1, nlayr + 1):
         msg.append(
             i_fmt(layer, 3)
-            + f_fmt(s.cec[layer], 6, 1)
-            + f_fmt(s.adcoef[layer], 6, 1)
+            # REAL values: an exchange capacity read as 25.45 is written 25.5
+            + f_fmt(single(s.cec[layer]), 6, 1)
+            + f_fmt(single(s.adcoef[layer]), 6, 1)
             + f_fmt(s.kg2ppm[layer], 7, 2)
         )
     count = 0
@@ -1065,7 +1100,8 @@ def initial_nitrogen(
 ) -> tuple[list[float], list[float]]:
     """Return the initial ammonium and nitrate of the model's layers, mg N per kg of soil.
 
-    ``depths`` holds the depths of the bases of the model's layers. The values are those that
+    ``depths`` holds the depths of the bases of the model's layers, those of the input module
+    (`SoilProp.input_depths`), not rounded yet. The values are those that
     the modules read from the temporary file: the initial conditions of the experiment moved to
     the model's layers (``IPSLIN``), checked (``INSOIL``) and written with one to three
     decimals, depending on their size (``OPTEMPY2K``). The lists keep the Fortran indices.
@@ -1199,6 +1235,16 @@ class Soildyn:
         self.totaw = 0.0  # Available water capacity of the profile, mm
         # A layer settled after tillage: SoilDyn.OUT prints the day whatever its frequency
         self.print_today = False
+
+    def carry_over(self, old: "Soildyn") -> None:
+        """Take the cover of the soil that ``SOILDYN`` keeps from the run before.
+
+        It takes that of the mulch of the day only with an infiltration method that accounts
+        for the mulch (``INFIL`` = R, S or M). With another one the soil has, all through the
+        run, the cover of the last day of the last run that had it: ``SoilDyn.OUT`` prints it,
+        and it protects a tilled soil from the rain.
+        """
+        self.mulchcover, self.soilcov = old.mulchcover, old.soilcov
 
     def seasinit(self, ntil: int = 0, iswtil: str | None = None, carry: bool = False) -> None:
         """Start a season. ``ntil`` is the number of tillage operations of the experiment.
@@ -1430,7 +1476,8 @@ class Soildyn:
                 self.lcrain = self.crain
                 self.tilled = True
 
-                # Mixing of the sand, the clay and the silt
+                # Mixing of the sand, the clay and the silt. The season after this one starts
+                # with the texture that the tillage leaves: SOILDYN does not set it again.
                 mixpct = tillvals.tilmix
                 tdep = tillvals.tildep
 
@@ -1439,9 +1486,10 @@ class Soildyn:
                 silt_premix = [0.0] * (NL + 1)
                 for layer in range(1, nlayr + 1):
                     # Depths of the soil components, cm
-                    sand_premix[layer] = s.sand[layer] * s.dlayr[layer] / 100.0
-                    clay_premix[layer] = s.clay[layer] * s.dlayr[layer] / 100.0
-                    silt_premix[layer] = s.silt[layer] * s.dlayr[layer] / 100.0
+                    thickness = f(s.dlayr[layer])
+                    sand_premix[layer] = f(f(f(s.sand[layer]) * thickness) / 100.0)
+                    clay_premix[layer] = f(f(f(s.clay[layer]) * thickness) / 100.0)
+                    silt_premix[layer] = f(f(f(s.silt[layer]) * thickness) / 100.0)
 
                 sand_mix = soilmixing(s.dlayr, mixpct, nlayr, tdep, sand_premix, s.mixing)
                 clay_mix = soilmixing(s.dlayr, mixpct, nlayr, tdep, clay_premix, s.mixing)
@@ -1455,10 +1503,10 @@ class Soildyn:
                         s.dlayr[layer] = self.dlayr_som[layer]
 
                     # Depths to %
-                    total = sand_mix[layer] + clay_mix[layer] + silt_mix[layer]
-                    s.sand[layer] = sand_mix[layer] * 100.0 / total
-                    s.clay[layer] = clay_mix[layer] * 100.0 / total
-                    s.silt[layer] = silt_mix[layer] * 100.0 / total
+                    total = f(f(sand_mix[layer] + clay_mix[layer]) + silt_mix[layer])
+                    s.sand[layer] = f(f(sand_mix[layer] * 100.0) / total)
+                    s.clay[layer] = f(f(clay_mix[layer] * 100.0) / total)
+                    s.silt[layer] = f(f(silt_mix[layer] * 100.0) / total)
 
                     # Organic C, %
                     s.oc[layer] = layer_carbon(layer)
@@ -1547,7 +1595,7 @@ class Soildyn:
             water_cm = f(available * f(s.dlayr[layer]))
             self.totaw = f(self.totaw + f(water_cm * 10.0))
             if s.dul[layer] - s.sat[layer] > 0.0:
-                s.sat[layer] = s.dul[layer] + 0.01
+                s.sat[layer] = f(s.dul[layer] + f(0.01))
                 text = i_fmt(layer, 1)
                 warning(
                     ERRKEY,
@@ -1557,7 +1605,7 @@ class Soildyn:
                     ],
                 )
             if s.ll[layer] - s.dul[layer] > 0.0:
-                s.ll[layer] = s.dul[layer] - 0.01
+                s.ll[layer] = f(s.dul[layer] - f(0.01))
                 text = i_fmt(layer, 1)
                 warning(
                     ERRKEY,
@@ -1575,14 +1623,14 @@ class Soildyn:
         energy of the rain, the curve number, the available water capacity, and for the top
         four layers what is left of the effect of tillage, the thickness, the bulk density
         (with and without tillage), the conductivity, the water limits and the available
-        water.
+        water. A layer that the soil does not have keeps the -99 of the start of the run.
         """
         if not (das % frop == 0 or self.print_today):
             return None
         s = self.soilprop
         record: dict[str, float] = {
-            "YEAR": yrdoy // 1000,
-            "DOY": yrdoy % 1000,
+            "YEAR": yr_doy(yrdoy)[0],
+            "DOY": yr_doy(yrdoy)[1],
             "DAS": das,
             "CRAIN": self.crain,
             "SOLCOV": self.soilcov,
@@ -1590,8 +1638,9 @@ class Soildyn:
             "ROCN": s.cn,
             "TOTAW": self.totaw,
         }
+        for layer in range(1, 5):
+            record[f"KECHG{layer}"] = r32(self.kechge[layer])
         for code, values in (
-            ("KECHG", self.kechge),
             ("DLAYR", s.dlayr),
             ("BD", s.bd),
             ("BDS", self.bd_som),
@@ -1601,8 +1650,8 @@ class Soildyn:
             ("LL", s.ll),
         ):
             for layer in range(1, 5):
-                record[f"{code}{layer}"] = r32(values[layer])
+                record[f"{code}{layer}"] = r32(values[layer]) if layer <= s.nlayr else -99.0
         for layer in range(1, 5):
-            record[f"DML{layer}"] = r32(r32(s.dul[layer]) - r32(s.ll[layer]))
+            record[f"DML{layer}"] = r32(record[f"DUL{layer}"] - record[f"LL{layer}"])
         self.print_today = False
         return record

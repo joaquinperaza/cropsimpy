@@ -22,7 +22,7 @@ Fortran sources: ``Weather/IPWTH_alt.for`` (``IPWTH``, ``Check_Weather_Headers``
 from typing import TYPE_CHECKING
 
 from cropsimpy.core.dates import yr_doy
-from cropsimpy.core.fortran import nint, single
+from cropsimpy.core.fortran import f_fmt, i_fmt, nint, single
 from cropsimpy.core.messages import info, message_path, warning
 
 if TYPE_CHECKING:
@@ -181,7 +181,7 @@ def daily_weather_check(
                 "Warning: TMAX ~= TMIN",
                 message_path(fileww),
                 f"Line {recnum:8d}",
-                f"TMAX = {tmax_s:6.2f} TMIN = {tmin_s:6.2f}",
+                f"TMAX = {f_fmt(tmax_s, 6, 2)} TMIN = {f_fmt(tmin_s, 6, 2)}",
             ],
         )
 
@@ -202,11 +202,11 @@ def daily_weather_check(
             [
                 "Error in weather data:",
                 message_path(fileww),
-                f"Line {recnum:4d}",
-                f"SRAD = {srad_s:6.2f} MJ.m-2.d-1",
-                f"TMAX = {tmax_s:6.2f} oC",
-                f"TMIN = {tmin_s:6.2f} oC",
-                f"RAIN = {single(rain):6.2f} mm",
+                f"Line {i_fmt(recnum, 4)}",
+                f"SRAD = {f_fmt(srad_s, 6, 2)} MJ.m-2.d-1",
+                f"TMAX = {f_fmt(tmax_s, 6, 2)} oC",
+                f"TMIN = {f_fmt(tmin_s, 6, 2)} oC",
+                f"RAIN = {f_fmt(single(rain), 6, 2)} mm",
                 "This run will stop.",
             ],
         )
@@ -222,7 +222,7 @@ def daily_weather_check(
             "Warning: SRAD < 0.1 MJ.m-2.d-1.",
             message_path(fileww),
             f"Line {recnum:8d}",
-            f"SRAD = {srad_s:6.2f} MJ.m-2.d-1",
+            f"SRAD = {f_fmt(srad_s, 6, 2)} MJ.m-2.d-1",
             "SRAD will be set equal to 0.1 MJ.m-2.d-1.",
         ]
         srad = 0.1
@@ -234,7 +234,7 @@ def daily_weather_check(
                 "Warning: SRAD < 1 MJ.m-2.d-1.",
                 message_path(fileww),
                 f"Line {recnum:8d}",
-                f"SRAD = {srad_s:6.2f} MJ.m-2.d-1",
+                f"SRAD = {f_fmt(srad_s, 6, 2)} MJ.m-2.d-1",
             ],
         )
     return srad, -99
@@ -263,6 +263,12 @@ def weather_error(control: "Control", errcode: int, fileww: str, lnum: int, yrdo
     Writes the warning, sets the error code and the crop status (200) of the control variable
     and returns ``YREND``, the day being simulated. In a sequence or a yield forecast the error
     stops DSSAT-CSM: ``ValueError``.
+
+    ``control`` is the control variable that the caller got. IPWTH, and WGEN at the start of a
+    season, get a copy from WEATHR (``CONTROL2``): the error code then stays out of the control
+    variable of the main program, and the season ends as any other for ``Evaluate.OUT``, the
+    overview and the end of the run. WeatherError stores the variable it changed (``PUT``)
+    before it warns, so its warning is written even with ``VBOSE = 0``.
     """
     yry, doyy = yr_doy(yrdoyw)
     code = errcode - 80 if errcode > 80 else errcode - 70 if errcode > 70 else errcode
@@ -277,7 +283,7 @@ def weather_error(control: "Control", errcode: int, fileww: str, lnum: int, yrdo
     yrend = control.yrdoy
     control.errcode = errcode
     control.cropstatus = 200
-    warning(ERRKEY, msg)
+    warning(ERRKEY, msg, errcode=errcode)
     if control.rnmode in ("F", "Q", "Y"):
         # CALL ERROR(ERRKEY,ErrCode,FILEWW(J:I),LNUM): the run stops.
         raise ValueError(f"error {errcode} in the weather data: {msg[0]} ({fileww}, line {lnum})")

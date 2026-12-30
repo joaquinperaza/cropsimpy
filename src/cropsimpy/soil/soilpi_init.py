@@ -277,11 +277,13 @@ def soilpi_init(
     stops: a layer without measured P, or without an equation for its type and method.
     """
     nlayr = soilprop.nlayr
-    caco3 = soilprop.caco3
-    clay = soilprop.clay
-    exk = soilprop.exk
-    ph = soilprop.ph
-    totbas = soilprop.totbas
+    # The copies of SOILPROP that SoilPi_init makes are REAL arrays; ``soilprop`` holds the
+    # decimal numbers of the temporary file.
+    caco3 = [r32(value) for value in soilprop.caco3]
+    clay = [r32(value) for value in soilprop.clay]
+    exk = [r32(value) for value in soilprop.exk]
+    ph = [r32(value) for value in soilprop.ph]
+    totbas = [r32(value) for value in soilprop.totbas]
     soillayertype = soilprop.soillayertype
 
     piactive = [0.0] * (NL + 1)
@@ -305,7 +307,7 @@ def soilpi_init(
                 piactive[layer] = hedley_values[1][layer]
                 pistable[layer] = hedley_values[2][layer]
     if not usehedley:
-        pmeasured = soilprop.extp  # Extractable P
+        pmeasured = [r32(value) for value in soilprop.extp]  # Extractable P
         pmethod = soilprop.smpx  # Method of extraction
 
     p_availindex = [0.0] * (NL + 1)

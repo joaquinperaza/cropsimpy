@@ -66,11 +66,17 @@ COPY tests/data/soybean/CLMO8501/CLMO8501.SBX ./tests/data/soybean/CLMO8501/
 COPY tests/data/canola/NOTH1201/NOTH1201.CNX ./tests/data/canola/NOTH1201/
 # The catalog uses the exact genotype files distributed below.
 COPY tests/data/inputs/WHCER048.CUL tests/data/inputs/WHCER048.ECO \
+     tests/data/inputs/WHAPS048.CUL tests/data/inputs/WHAPS048.ECO \
+     tests/data/inputs/WHCRP048.CUL tests/data/inputs/WHCRP048.ECO \
      tests/data/inputs/BACER048.CUL tests/data/inputs/BACER048.ECO \
+     tests/data/inputs/BACRP048.CUL tests/data/inputs/BACRP048.ECO \
      tests/data/inputs/MZCER048.CUL tests/data/inputs/MZCER048.ECO \
+     tests/data/inputs/MZIXM048.CUL \
      tests/data/inputs/SBGRO048.CUL tests/data/inputs/SBGRO048.ECO \
      tests/data/inputs/CNGRO048.CUL tests/data/inputs/CNGRO048.ECO ./tests/data/inputs/
 COPY tests/data/inputs/ITHY8001.SGX tests/data/inputs/SGCER048.CUL tests/data/inputs/SGCER048.ECO ./tests/data/inputs/
+COPY tests/data/inputs/DTSP8502.RIX tests/data/inputs/RICER048.CUL ./tests/data/inputs/
+COPY tests/data/inputs/mzixm_corrected/MZIXM048.ECO ./tests/data/inputs/mzixm_corrected/
 COPY website/overrides ./website/overrides
 RUN mkdir -p /reference \
  && python website/build_reference.py /reference \
@@ -107,13 +113,17 @@ COPY tests/data/inputs/KSAS8101.WHX tests/data/inputs/KSAS8101.WTH tests/data/in
      tests/data/inputs/KSAS8101.WHA tests/data/inputs/KSAS8101.WHT \
      tests/data/inputs/SOIL.SOL \
      tests/data/inputs/WHCER048.CUL tests/data/inputs/WHCER048.ECO tests/data/inputs/WHCER048.SPE \
+     tests/data/inputs/WHAPS048.CUL tests/data/inputs/WHAPS048.ECO tests/data/inputs/WHAPS048.SPE \
+     tests/data/inputs/WHCRP048.CUL tests/data/inputs/WHCRP048.ECO tests/data/inputs/WHCRP048.SPE \
      tests/data/inputs/IEBR8201.BAX tests/data/inputs/IEBR8201.BAA \
      tests/data/inputs/IEBR8201.WTH tests/data/inputs/IEBR8301.WTH \
      tests/data/inputs/IB.SOL \
      tests/data/inputs/BACER048.CUL tests/data/inputs/BACER048.ECO tests/data/inputs/BACER048.SPE \
+     tests/data/inputs/BACRP048.CUL tests/data/inputs/BACRP048.ECO tests/data/inputs/BACRP048.SPE \
      tests/data/inputs/UFGA8201.MZX tests/data/inputs/UFGA8201.MZA tests/data/inputs/UFGA8201.MZT \
      tests/data/inputs/UFGA8201.WTH tests/data/inputs/MZ.SOL \
      tests/data/inputs/MZCER048.CUL tests/data/inputs/MZCER048.ECO tests/data/inputs/MZCER048.SPE \
+     tests/data/inputs/MZIXM048.CUL tests/data/inputs/mzixm_corrected/MZIXM048.ECO tests/data/inputs/MZIXM048.SPE \
      tests/data/soybean/CLMO8501/CLMO8501.SBX tests/data/soybean/CLMO8501/CLMO8501.SBA \
      tests/data/soybean/CLMO8501/CLMO8501.SBT tests/data/inputs/soybean/Weather/CLMO8501.WTH \
      tests/data/inputs/SBGRO048.CUL tests/data/inputs/SBGRO048.ECO tests/data/inputs/SBGRO048.SPE \
@@ -123,6 +133,7 @@ COPY tests/data/inputs/KSAS8101.WHX tests/data/inputs/KSAS8101.WTH tests/data/in
      ./files/
 COPY tests/data/inputs/soybean/Soil/SOIL.SOL ./files/SB.SOL
 COPY tests/data/inputs/ITHY8001.SGX tests/data/inputs/ITHY8001.SGA tests/data/inputs/ITHY8001.SGT tests/data/inputs/ITHY8001.WTH tests/data/inputs/CERES-SG.SOL tests/data/inputs/SGCER048.CUL tests/data/inputs/SGCER048.ECO tests/data/inputs/SGCER048.SPE ./files/
+COPY tests/data/inputs/DTSP8502.RIX tests/data/inputs/DTSP8502.RIA tests/data/inputs/DTSP8502.RIT tests/data/inputs/DTSP8501.WTH tests/data/inputs/CERES-RI.SOL tests/data/inputs/RICER048.CUL tests/data/inputs/RICER048.SPE ./files/
 COPY website/data/ ./files/
 COPY desktop/package.json /build/ide-package.json
 RUN node -e 'const fs = require("fs"); fs.writeFileSync("runtime.json", JSON.stringify({ \

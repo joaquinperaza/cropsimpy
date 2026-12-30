@@ -9,8 +9,22 @@ Fortran source: ``Plant/CERES-Maize/MZ_OPGROW.for`` and ``MZ_OPNIT.for``.
 
 from typing import Any
 
-from cropsimpy.core.dates import timdif
+from cropsimpy.core.dates import timdif, yr_doy
 from cropsimpy.core.fortran import single as f
+
+
+class OpGrow:
+    """What ``MZ_OPGROW`` keeps from one run of a session to the next (its ``SAVE``).
+
+    ``count`` is the number of days since its last line (``COUNT``). ``MZ_OPGROW`` never sets
+    it back to zero when a season starts: the days that a season leaves after its last line
+    reach the first line of the next season, on its planting day, and divide its stresses.
+    Those of CERES-Maize are zero on that day. IXIM never sets ``KSTRES``, which stays zero:
+    ``KSTD`` is one over those days, 0.200 after a season that ends four days after a line.
+    """
+
+    def __init__(self) -> None:
+        self.count = 0
 
 
 def opgrow(s: Any, prints: bool = True) -> dict[str, float] | None:
@@ -22,10 +36,10 @@ def opgrow(s: Any, prints: bool = True) -> dict[str, float] | None:
     are the stresses of the day.
 
     It adds today's senesced matter to ``cumsensurf`` and ``cumsensoil`` and counts the days
-    since its last line in ``count_opgrow``.
+    since its last line in ``s.opgrow``, the `OpGrow` of the session.
     """
     nlayr = s.nlayr
-    year, doy = divmod(s.yrdoy, 1000)
+    year, doy = yr_doy(s.yrdoy)
     podwtd = 0.0
     dap = max(0, timdif(s.yrplt, s.yrdoy))
     if dap > s.das:
@@ -36,11 +50,12 @@ def opgrow(s: Any, prints: bool = True) -> dict[str, float] | None:
     for layer in range(1, nlayr + 1):
         s.cumsensoil = f(s.cumsensoil + s.senesce_reswt[layer])
 
-    s.count_opgrow = s.count_opgrow + 1
+    memory = s.opgrow
+    memory.count = memory.count + 1
     if not prints:
         return None
-    count = s.count_opgrow
-    s.count_opgrow = 0
+    count = memory.count
+    memory.count = 0
 
     if s.seedno > 0.0:
         sdsize = f(f(s.sdwt / s.seedno) * 1000.0)
@@ -105,7 +120,7 @@ def opnit(s: Any, prints: bool = True) -> dict[str, float] | None:
 
     It adds the nitrogen senesced today to ``cumsensurfn`` and ``cumsensoiln``.
     """
-    year, doy = divmod(s.yrdoy, 1000)
+    year, doy = yr_doy(s.yrdoy)
 
     # Cumulative N senesced
     s.cumsensurfn = f(s.cumsensurfn + s.senesce_rese[0])

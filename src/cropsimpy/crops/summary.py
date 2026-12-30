@@ -21,7 +21,7 @@ the site: ``InputModule/ipexp.for`` (``IPFLD``), ``Weather/IPWTH_alt.for`` (``IP
 ``Weather/WGEN.for`` (``WGENIN``, ``SIMMIN``) and ``Weather/weathr.for`` (``WYEAR``).
 """
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from math import isnan
@@ -29,6 +29,7 @@ from typing import Any
 
 from cropsimpy.core.fortran import f_fmt, fit, i_fmt, nint, single
 from cropsimpy.core.overview import file_stamp
+from cropsimpy.crops.opstress import missing_env
 
 # The identifiers and the site of the run, the first columns of a line of Summary.OUT
 SITE_CODES = [
@@ -49,6 +50,43 @@ SITE_CODES = [
     "LONG",
     "ELEV",
 ]
+
+
+# The environment from planting to harvest, which OPSUM takes from what OPSTRESS sends it
+# (EnvSumDat), not from the values of the same names that the models send with SUMVALS
+ENVIRONMENT = (
+    "NDCH", "TMAXA", "TMINA", "SRADA", "DAYLA", "CO2A", "PRCP", "ETCP", "ESCP", "EPCP",
+)  # fmt: skip
+# The columns that the modules send to OPSUM at the end of a season (the labels of SUMVALS,
+# but the coordinates and the elevation, which are sent when the run starts)
+SUMVALS_AT_SEASEND = frozenset({
+    "EDAT", "ADAT", "MDAT", "DWAP", "CWAM", "HWAM", "HWAH", "BWAH", "HWUM", "H#AM", "H#UM", "NFXM",
+    "NUCM", "CNAM", "GNAM", "PWAM", "LAIX", "HIAM", "FCWAM", "FHWAM", "HWAHF", "FBWAH", "FPWAM",
+    "IR#M", "IRCM", "ETCM", "EPCM", "ESCM", "PRCM", "ROCM", "DRCM", "SWXM", "NI#M", "NICM", "NLCM",
+    "NIAM", "NMINC", "RECM", "OCTAM", "OCAM", "ONTAM", "ONAM", "OPTAM", "OPAM", "PI#M", "PICM",
+    "PUPC", "SPAM", "KI#M", "KICM", "KUPC", "SKAM", "DMPPM", "DMPEM", "DMPTM", "DMPIM", "DPNAM",
+    "DPNUM", "YPPM", "YPEM", "YPTM", "YPIM", "YPNAM", "YPNUM", "NDCH", "TMINA", "TMAXA", "SRADA",
+    "DAYLA", "CO2A", "PRCP", "ETCP", "ESCP", "EPCP", "N2OEM", "CO2EM", "CH4EM", "TCEQM", "CRST",
+    "EYLDH",
+})  # fmt: skip
+_SUMDAT = SUMVALS_AT_SEASEND.difference(ENVIRONMENT)
+
+
+def aborted(summary: "Summary") -> None:
+    """Leave as missing what a run that ended with an error code sent to OPSUM (``SUMVALS``).
+
+    "Simulation terminated abnormally, computed values are meaningless": every value that a
+    module sends at the end of such a season is stored as -99. The start of the simulation,
+    the planting date of the management and the last day of the season, which OPSUM has from
+    LAND, stay, and so do the days after planting that cropsimpy adds to the dates.
+    """
+    values = summary.values
+    for code in values:
+        if code in SUMVALS_AT_SEASEND:
+            values[code] = -99 if isinstance(values[code], int) else -99.0
+    for code in ("EDAP", "ADAP", "MDAP"):
+        if code in values:
+            values[code] = -99
 
 
 @dataclass
@@ -128,6 +166,108 @@ class Summary:
         return self.site | self.values
 
 
+class Opsum:
+    """What ``OPSUM`` keeps from one run of a session to the next.
+
+    The modules send ``OPSUM`` their results at the end of a season (``SUMVALS``, ``EnvSumDat``
+    and ``EvaluateDat``), and it writes ``Summary.OUT``, ``Evaluate.OUT`` and ``EnvSum.OUT``
+    from the last value it has of each. ``LAND`` starts the season of ``OPSUM`` (`seasinit`),
+    which sets those values to -99, only with the summary switch (``SUMRY``) Y or A. With
+    another one, a value that no module sends is that of the season before, or zero if there
+    was none. That shows in the harvest of ``MgmtEvent.OUT`` (`values`), and in the summary
+    files when the switch is D, which ``OPSUM`` writes but does not start.
+
+    With ``SUMRY = N`` it also leaves out the block that writes ``Summary.OUT``, in which it
+    notes the crop model of the run and whether it is a new one, and writes as text most of
+    the values of ``EnvSum.OUT`` (only in text format: with ``FMOPT = C`` it writes no text).
+    ``Evaluate.OUT`` and ``EnvSum.OUT`` come after it: they are written with the model and the
+    headers of the last run that had a summary, and the text of the last one that had it in
+    text format, or with blanks and no header if there was none; and by what model that was,
+    not by the one of the run, ``OPSUM`` knows that a model writes its own ``Evaluate.OUT``. So
+    it adds its line, after that of the crop model, to the ``Evaluate.OUT`` of a CSCER run
+    without summary.
+    """
+
+    def __init__(self) -> None:
+        # SUMDAT, by the codes of SUMVALS. The by-product harvested (BWAH) as it is sent, a
+        # tenth of what the files show.
+        self.values: dict[str, float] = dict.fromkeys(_SUMDAT, 0.0)
+        self.env = missing_env(0)  # ESDATA
+        self.wsta = ""  # Weather station (WSTAT)
+        self.model = ""  # Crop model (MODEL), its code and version
+        self.model_last = ""  # ... of the last run that was not a fallow (MODEL_LAST)
+        self.crop_last = ""  # Crop of that run (CROP_LAST)
+        self.new_model = False  # The run changes the crop model (NewModel)
+        self.new_crop = False  # ... or the crop (NewCrop)
+        # What the summary leaves written for EnvSum.OUT (N2OEC_TXT, CH4EM_TXT, DAYLA_TXT...)
+        self.texts: dict[str, str] = dict.fromkeys(_ENV_TEXTS, " " * 7)
+        self.olap: list[str] = [""]  # Headings of Evaluate.OUT, from index 1 (EVALUATEDATA)
+
+    @staticmethod
+    def summarizes(idets: str) -> bool:
+        """Whether ``OPSUM`` writes ``Summary.OUT`` with a summary switch."""
+        return idets in ("A", "D", "Y")
+
+    def seasinit(self, idets: str, wsta: str) -> None:
+        """Start the season (``SEASINIT``), which LAND does only with ``SUMRY`` Y or A."""
+        if idets not in ("A", "Y"):
+            return
+        self.values = dict.fromkeys(_SUMDAT, -99.0)
+        self.values["BWAH"] = -9.9
+        self.env = missing_env()
+        self.wsta = wsta
+
+    def sumvals(self, values: dict[str, float], bwah: float | None, errcode: int) -> None:
+        """Take what the modules send (``SUMVALS``): of ``values``, the codes that it knows.
+
+        ``bwah`` is the by-product harvested as the crop model sends it, or ``None`` if it
+        sends none. The values of a run that ended with an error code are stored as -99.
+        """
+        for code, value in values.items():
+            if code in _SUMDAT and code != "BWAH":
+                if errcode > 0:
+                    value = -99 if isinstance(value, int) else -99.0
+                self.values[code] = value
+        if bwah is not None:
+            self.values["BWAH"] = -99.0 if errcode > 0 else bwah
+
+    def summary(self, summary: Summary, model: str, crop: str, fmopt: str) -> None:
+        """Complete the values of ``Summary.OUT`` with those that no module sent this season.
+
+        This is the block of ``OPSUM`` that writes the file: it also notes the crop model and,
+        when it writes text (``fmopt`` is A), keeps the text of the values of ``EnvSum.OUT``.
+        """
+        summary.site["WSTA"] = self.wsta
+        values = summary.values
+        sent = "BWAH" in values
+        values.update((code, self.values[code]) for code in _SUMDAT if code != "BWAH")
+        if not sent:
+            bwah = self.values["BWAH"]
+            values["BWAH"] = single(single(bwah if bwah >= -1.0 else -9.9) * 10.0)
+        for code in ENVIRONMENT:
+            values[code] = self.env[code.lower()][0]
+        self.model = model
+        fallow = crop == "FA"
+        self.new_model = not fallow and model != self.model_last
+        self.new_crop = not fallow and crop != self.crop_last
+        if not fallow:
+            self.model_last, self.crop_last = model, crop
+        if fmopt == "A":
+            self.texts = _env_texts(values["N2OEM"], values["CH4EM"], self.env)
+
+    def env_summary_written(self) -> None:
+        """Note that ``OPSUM`` wrote the line of ``EnvSum.OUT``.
+
+        It writes the columns of each phase in the same variables as those of the season, which
+        keep the text of the last phase.
+        """
+        last = self.env["phasecount"]
+        if last > 0:
+            for _, name in _PHASE_COLUMNS:
+                if name.upper() in self.texts:
+                    self.texts[name.upper()] = print_text(self.env[name][last], 7, 1)
+
+
 class SiteData:
     """The site of a run as ``OPSUM`` finds it: the coordinates and the elevation.
 
@@ -156,6 +296,9 @@ class SiteData:
         self.elev = -99.0
         # The station header that IPWTH read last (its SAVEd XLAT, XLONG, XELEV, CYCRD...)
         self.station: tuple[float, float, float, str, str, str] | None = None
+        # What IPWTH sent OPSUM last (its SAVEd VALUE): it sends it again with what it does
+        # not find missing
+        self.sent: dict[str, float] = {}
         self.fldnam = ""  # Field identifier (FLDNAM)
         self.slno = ""  # Soil identifier (SLNO)
         self.wsta = ""  # Weather station: the weather file of the season (WSTA)
@@ -195,23 +338,23 @@ class SiteData:
         ``SEASINIT``, ``lastfilew`` the file it had read last before it. With weather read
         from a file, ``IPWTH`` reads the station header of a file it opens (all but the runs
         of a sequence after the first, in which it returns at once); with generated weather,
-        ``WGENIN`` (or ``SIMMIN``) reads the climate file every season. ``OPSUM`` takes the
+        ``WGENIN`` (or ``SIMMIN``) reads the climate file every season. A yield forecast reads
+        its observed weather first, whatever the method is (``FCAST_STORE`` calls ``IPWTH`` in
+        the first member), so the coordinates are those of that file. ``OPSUM`` takes the
         station of the season (``WSTA``): the name of the weather file, or of the climate
         file. For weather that was not read from a file, the name that the input module gives
         the file (``MAKEFILEW``), from the station of the field (``field_wsta``).
         """
         mewth = weathr.mewth
+        if control.rnmode == "Y" and control.endyrs == 1:
+            self.read_station(weathr.weather, weathr.observed)
+            self.ipwth()
         if mewth in ("M", "G"):
-            if control.rnmode not in ("F", "Q") or control.run == 1:
+            if (control.rnmode not in ("F", "Q") or control.run == 1) and not weathr.unread:
                 if weathr.lastfilew is not lastfilew:
                     self.read_station(weathr.weather, weathr.current)
                 self.ipwth()
         elif mewth in ("S", "W"):
-            if control.rnmode == "Y" and weathr.weather is not None:
-                # A yield forecast reads the observed weather first (FCAST_STORE): IPWTH puts
-                # the station of its file, and WGENIN only what is still missing.
-                self.read_station(weathr.weather, weathr.current)
-                self.ipwth()
             self.wgenin(weathr.climate)
         wsta = weathr.wsta
         if not wsta:
@@ -284,9 +427,19 @@ class SiteData:
         self.station = (xlat, xlong, xelev, cycrd, cxcrd, celev)
 
     def ipwth(self) -> None:
-        """Put the coordinates of the station header that the field did not give (``IPWTH``)."""
-        if self.station is not None:
-            self._from_weather(*self.station)
+        """Put the coordinates of the station header that the field did not give (``IPWTH``).
+
+        ``IPWTH`` sends its three values to ``OPSUM`` whether it set them or not. For a field
+        with an elevation those are the ones of the last field without it, in a run before:
+        if that station had none either, the elevation of the field is missing from the second
+        season on, which take that of their weather file.
+        """
+        if self.station is None:
+            return
+        self.sent.update(self._from_weather(*self.station))
+        self.ycrd = self.sent.get("ycrd", self.ycrd)
+        self.xcrd = self.sent.get("xcrd", self.xcrd)
+        self.elev = self.sent.get("elev", self.elev)
 
     def wgenin(self, climate: Any) -> None:
         """Put the coordinates of the climate file that the field did not give (``WGENIN``)."""
@@ -300,7 +453,9 @@ class SiteData:
 
     def _from_weather(
         self, xlat: float, xlong: float, xelev: float, cycrd: str, cxcrd: str, celev: str
-    ) -> None:
+    ) -> dict[str, float]:
+        """Put what the field did not give, and return the numbers sent to ``OPSUM`` for it."""
+        sent: dict[str, float] = {}
         # Check if LAT and LONG are correct in FileX
         if self.ycrd <= -99.0 or self.xcrd <= -999.0:
             if (
@@ -313,12 +468,15 @@ class SiteData:
                 self.cycrd, self.cxcrd, self.ycrd, self.xcrd = cycrd, cxcrd, xlat, xlong
             else:
                 self.cycrd, self.cxcrd, self.ycrd, self.xcrd = "-99", "-99", -99.0, -999.0
+            sent |= {"ycrd": self.ycrd, "xcrd": self.xcrd}
         # Check if ELEV are correct in FileX
         if self.elev <= -99.0:
             if xelev > -99.0 and celev:
                 self.celev, self.elev = celev, xelev
             else:
                 self.celev, self.elev = "-99", -99.0
+            sent["elev"] = self.elev
+        return sent
 
 
 @dataclass
@@ -557,6 +715,22 @@ def _number(text: str) -> float | int | str:
         return text
 
 
+# The columns of EnvSum.OUT that OPSUM writes as text with Summary.OUT
+_ENV_TEXTS = (
+    "N2OEM", "CH4EM", "DAYLA", "CO2A", "TMINA", "TMAXA", "SRADA", "PRCP", "ETCP", "ESCP", "EPCP",
+)  # fmt: skip
+
+
+def _env_texts(n2oem: float, ch4em: float, env: dict) -> dict[str, str]:
+    """Write those columns, from the emissions and the environment of the season."""
+    texts = {"N2OEM": print_flex(n2oem, 7), "CH4EM": print_flex(ch4em, 7)}
+    for code in ("TMINA", "TMAXA"):
+        texts[code] = print_txt_neg(env[code.lower()][0], 7, 1)
+    for code in ("DAYLA", "CO2A", "SRADA", "PRCP", "ETCP", "ESCP", "EPCP"):
+        texts[code] = print_text(env[code.lower()][0], 7, 1)
+    return texts
+
+
 def evaluate_record(
     run: int,
     excode: str,
@@ -574,8 +748,9 @@ def evaluate_record(
 
     ``olap``, ``simulated`` and ``measured`` hold, from index 1, the headings and the values
     (as text) that the crop model sent (``EvaluateDat``). The values are numbers, as the file
-    writes them; ``HEADER`` holds the header line of the file, or ``None`` when ``OPSUM``
-    writes none (a fallow, ``header`` false). ``TEXT`` is the line as ``OPSUM`` writes it.
+    writes them; ``HEADER`` holds the header line that ``OPSUM`` writes before the line, or
+    ``None`` when it writes none (``header`` false: a fallow, or a run of a session with the
+    crop model of the run before). ``TEXT`` is the line as ``OPSUM`` writes it.
 
     With ``csv``, the record also holds what ``evaluate.csv`` needs (``CsvOutEvOpsum``): the
     crop group (``CG``, the last two characters of the experiment code, which the text file
@@ -625,26 +800,31 @@ def env_summary_record(
     model: str,
     exname: str,
     hdat: int,
-    summary: Summary,
+    values: Mapping[str, float],
     env: dict,
     raw: bool = False,
+    texts: dict[str, str] | None = None,
+    header: bool = True,
 ) -> dict:
     """Return the line of ``EnvSum.OUT`` of a run, by its header codes (``OPSUM``).
 
-    ``summary`` holds the emissions of the season (``N2OEM``, ``CO2EM``, ``CH4EM``,
-    ``TCEQM``) and ``env`` the environment of each phase (`cropsimpy.crops.opstress.OpStress`).
+    ``values`` holds the emissions of the season (``N2OEM``, ``CO2EM``, ``CH4EM``, ``TCEQM``:
+    `Opsum.values`) and ``env`` the environment of each phase
+    (`cropsimpy.crops.opstress.OpStress`).
     Values are those the file writes: -99 where ``OPSUM`` writes a missing value. ``Phase0``
-    to ``Phase5`` hold the names of the phases (the columns of ``EnvSum.csv``), and ``TEXT``
-    the line as ``OPSUM`` writes it.
+    to ``Phase5`` hold the names of the phases (the columns of ``EnvSum.csv``), ``TEXT``
+    the line as ``OPSUM`` writes it, and ``HEADER`` the header lines before it, or ``None``
+    when ``OPSUM`` writes none (``header`` false: a run of a session with the crop and the
+    crop model of the run before).
+
+    ``texts`` holds the columns that ``OPSUM`` does not write anew in a run without summary
+    (`Opsum.texts`).
 
     With ``raw``, ``RAW`` also holds the values as ``EnvSum.csv`` writes them
     (``CsvOutEnvSum``): as the modules sent them, also those that the text file writes as -99
     (a value that is not positive), for the season and the five phases of ``ESData``.
     """
-    n2oem = summary.get("N2OEM", -99.0)
-    co2em = summary.get("CO2EM", -99.0)
-    ch4em = summary.get("CH4EM", -99.0)
-    tceqm = summary.get("TCEQM", -99.0)
+    n2oem, co2em, ch4em, tceqm = (values[code] for code in ("N2OEM", "CO2EM", "CH4EM", "TCEQM"))
     record: dict = {
         "RUNNO": run,
         "TRNO": trtnum,
@@ -674,17 +854,19 @@ def env_summary_record(
         "WSGA": env["wsga"][0],
         "NSTA": env["nsta"][0],
     }
+    written = _env_texts(n2oem, ch4em, env) if texts is None else texts
+    if texts is not None:
+        record.update((code, _number(text)) for code, text in texts.items())
     text = (
         f"{i_fmt(run, 9)} {i_fmt(trtnum, 6)}{i_fmt(rotno, 3)}{i_fmt(rotopt, 3)}{i_fmt(repno, 3)}"
         f" {fit(crop, 2)} {fit(model, 8)} {fit(exname, 8)}{i_fmt(hdat, 8)}"
-        f"{print_flex(n2oem, 7)}{print_txt_neg(co2em, 7, 0)}{print_flex(ch4em, 7)}"
+        f"{written['N2OEM']}{print_txt_neg(co2em, 7, 0)}{written['CH4EM']}"
         f"{print_txt_neg(tceqm, 7, 0)}{i_fmt(env['ndch'][0], 7)}"
-        f"{print_text(env['dayla'][0], 7, 1)}{print_text(env['co2a'][0], 7, 1)}"
-        f"{print_txt_neg(env['tmina'][0], 7, 1)}{print_txt_neg(env['tavga'][0], 7, 1)}"
-        f"{print_txt_neg(env['tmaxa'][0], 7, 1)}"
-        + "".join(print_text(env[name][0], 7, 1) for name in ("srada", "prcp", "petp"))
-        + "".join(print_text(env[name][0], 7, 1) for name in ("etcp", "escp", "epcp"))
-        + f"{f_fmt(env['wsga'][0], 7, 2)}{f_fmt(env['nsta'][0], 7, 2)}"
+        f"{written['DAYLA']}{written['CO2A']}"
+        f"{written['TMINA']}{print_txt_neg(env['tavga'][0], 7, 1)}{written['TMAXA']}"
+        f"{written['SRADA']}{written['PRCP']}{print_text(env['petp'][0], 7, 1)}"
+        f"{written['ETCP']}{written['ESCP']}{written['EPCP']}"
+        f"{f_fmt(env['wsga'][0], 7, 2)}{f_fmt(env['nsta'][0], 7, 2)}"
     )
     count = env["phasecount"]
     for i in range(1, count + 1):
@@ -699,18 +881,19 @@ def env_summary_record(
     for i in range(count + 1 if count > 0 else 0):
         record[f"Phase{i}"] = env["phasename"][i]
     record["TEXT"] = text
+    record["HEADER"] = _env_header(record) if header else None
     if raw:
         # ESData has MaxStag + 1 values of each, -99 (and blank names) where no phase is
         stages = MAXSTAG + 1
-        values: dict[str, Any] = {"N2OEM": n2oem, "CO2EM": co2em, "CH4EM": ch4em, "TCEQM": tceqm}
+        sent: dict[str, Any] = {"N2OEM": n2oem, "CO2EM": co2em, "CH4EM": ch4em, "TCEQM": tceqm}
         for name in ("ndch", "dayla", "co2a", "tmina", "tavga", "tmaxa", "srada", "prcp", "petp",
                      "etcp", "escp", "epcp", "wsga", "nsta"):  # fmt: skip
             series = list(env[name][:stages])
             missing = -99 if name == "ndch" else -99.0
-            values[name.upper()] = series + [missing] * (stages - len(series))
+            sent[name.upper()] = series + [missing] * (stages - len(series))
         names = list(env["phasename"][:stages])
-        values["PHASENAME"] = names + [""] * (stages - len(names))
-        record["RAW"] = values
+        sent["PHASENAME"] = names + [""] * (stages - len(names))
+        record["RAW"] = sent
     return record
 
 
@@ -730,10 +913,11 @@ _PHASE_COLUMNS = (
 )
 
 
-def env_summary_text(record: dict, now: datetime) -> str:
-    """Return ``EnvSum.OUT`` for one run (a new file), as ``OPSUM`` writes it.
+def _env_header(record: dict) -> str:
+    """Return the header lines of ``EnvSum.OUT`` for the phases of a run, after its title.
 
-    ``record`` is the line of the run (`env_summary_record`); ``now`` the date of the run.
+    ``OPSUM`` ends the last line with the names of the columns of the last phase: without
+    phases, the line of the run follows it in the same line of the file.
     """
     names = [record[f"Phase{i}"] for i in range(10) if f"Phase{i}" in record]
     count = len(names) - 1
@@ -757,15 +941,14 @@ def env_summary_text(record: dict, now: datetime) -> str:
                 "  ESCP", "  EPCP", "  WSGA", "  NSTA",
             )
         )  # fmt: skip
-    lines = [
-        f"*Environmental Summary: {file_stamp(now)}",
-        "",
-        f"!{'':84s}SEASONAL ENVIRONMENTAL DATA",
-    ]
-    lines.append(head)
-    if count > 0:
-        lines += [columns, record["TEXT"]]
-    else:
-        # Without phases the header line is not ended: the line of the run follows it.
-        lines.append(columns + record["TEXT"])
-    return "\n".join(lines) + "\n"
+    lines = ["", f"!{'':84s}SEASONAL ENVIRONMENTAL DATA", head, columns]
+    return "\n".join(lines) + ("\n" if count > 0 else "")
+
+
+def env_summary_text(record: dict, now: datetime) -> str:
+    """Return ``EnvSum.OUT`` for one run (a new file), as ``OPSUM`` writes it.
+
+    ``record`` is the line of the run (`env_summary_record`); ``now`` the date of the run.
+    """
+    title = f"*Environmental Summary: {file_stamp(now)}\n"
+    return f"{title}{record['HEADER'] or ''}{record['TEXT']}\n"

@@ -10,8 +10,8 @@ message or with a floating-point exception, cropsimpy must stop too.
 
 ``manifest.json`` records, for each cell, the runs, files and fields compared, how both
 programs stopped, and the differences that are known: the few values that fall on the other
-side of a rounding boundary of the decimals printed (`TIES`) and what cropsimpy does not
-reproduce yet (`OPEN`). See the section CERES-Sorghum of ``tests/data/README.md``.
+side of a rounding boundary of the decimals printed (`TIES`). See the section CERES-Sorghum
+of ``tests/data/README.md``.
 """
 
 import json
@@ -25,29 +25,9 @@ DATA = Path(__file__).parent / "data"
 FIXTURES = DATA / "sgcer_matrix"
 MANIFEST = json.loads((FIXTURES / "manifest.json").read_text())
 
-# Cells with REAL values of the soil and evapotranspiration modules that differ from DSSAT's
-# in their last bits: they show where a sum or a mean falls on a rounding boundary of the
-# decimals printed, and in the residuals of the balances (differences of large sums).
-TIES = {
-    "evapo_d", "evapo_m", "evapo_p", "evapo_s",
-    "environment_evapo_d", "environment_evapo_m", "environment_evapo_p",
-    "environment_evapo_s", "environment_evapo_t",
-    "metmp_e", "metmp_e_godwin", "metmp_e_meghg_1",
-    "seasonal_simmeteo", "forecast",
-}  # fmt: skip
-# What cropsimpy does not reproduce yet, each recorded with the files that differ.
-OPEN = {
-    # A season that WTHMOD ends with an error code: missing values in Summary.OUT, the
-    # notice of OVERVIEW.OUT, the ENDRUN warning.
-    "environment_abort",
-    # EnvSum.OUT without Summary.OUT (SUMRY = N): OPSUM leaves the texts of the summary blank.
-    "sumry_n",
-    # A blank forecast date is a date of zero for IPSIM, which stops the forecast.
-    "forecast_blank_date",
-    # The first run of a second replication with the CERES organic matter: the surface N
-    # that SoilNBalSum.OUT calls initial.
-    "sequence_godwin_replicated",
-}  # fmt: skip
+# Cells with REAL values that differ from the stored files in their last bits: they show where
+# a sum or a mean falls on a rounding boundary of the decimals printed.
+TIES = {"seasonal_simmeteo"}
 
 
 @pytest.fixture(scope="session")
@@ -67,7 +47,7 @@ def test_cell_matches_dssat(cell, tmp_path, more_inputs):
     found = {name: lines[:5] for name, (_, lines) in report.items() if lines}
     assert record == expected, found
     stop = record.get("stop")
-    if cell not in OPEN and stop is not None:
+    if stop is not None:
         # Both stop, and cropsimpy not before the last day that DSSAT-CSM wrote.
         assert stop["dssat"] and stop["error"]
         if stop["day"] and stop["last_day"]:
@@ -76,13 +56,7 @@ def test_cell_matches_dssat(cell, tmp_path, more_inputs):
 
 def test_the_known_differences_are_the_documented_ones():
     differing = {cell for cell, record in MANIFEST.items() if record["known"]}
-    one_sided = {
-        cell
-        for cell, record in MANIFEST.items()
-        if "stop" in record and not (record["stop"]["dssat"] and record["stop"]["error"])
-    }
-    assert differing | one_sided == TIES | OPEN
-    assert one_sided <= OPEN
+    assert differing == TIES
 
 
 def test_the_matrix_covers_what_it_says():

@@ -20,19 +20,15 @@ calls them. Only the branches that ``RETC_VG`` runs with the options it fixes ar
 DSSAT-CSM does not use, are left out.
 """
 
-from math import atan2, exp, log, log10, nan, sqrt
+from math import atan2, exp, log10, sqrt
 
 from cropsimpy.core.fortran import single
 from cropsimpy.soil.texture import residual_water
+from cropsimpy.spam._optics import logf
 
 STOPCR = single(0.00010)  # Relative change of the parameters at which the fit stops
 MIT = 50  # Maximum number of iterations
 NOB = 38  # Points of the retention curve
-
-
-def _alog(value: float) -> float:
-    """The natural logarithm of a single-precision number, in single precision (``ALOG``)."""
-    return single(log(value))
 
 
 def calbrokcrypara(
@@ -49,7 +45,7 @@ def calbrokcrypara(
     # ln(1500/10) for coarse soils, whose drained upper limit is at 10 kPa, ln(1500/33) for
     # the others.
     temp = single(5.0106) if coarse else single(3.8166)
-    lambda_ = single(_alog(single(single(wcfc - wcr) / single(wcpwp - wcr))) / temp)
+    lambda_ = single(logf(single(single(wcfc - wcr) / single(wcpwp - wcr))) / temp)
     hb = 1500.0 * single(single(wcpwp - wcr) / single(wcs - wcr)) ** (1.0 / lambda_)
     return wcr, hb, lambda_
 
@@ -69,8 +65,8 @@ def retention(
     # Tension at the drained upper limit, kPa
     hdul = 10.0 if coarse else 33.0
 
-    bparam = single(single(_alog(1500.0) - _alog(hdul)) / single(_alog(dul) - _alog(ll)))
-    aparam = exp(_alog(hdul) + (bparam * _alog(dul)))
+    bparam = single(single(logf(1500.0) - logf(hdul)) / single(logf(dul) - logf(ll)))
+    aparam = exp(logf(hdul) + (bparam * logf(dul)))
 
     # From the lower limit to the drained upper limit
     sw_rawls[1] = ll
@@ -314,8 +310,8 @@ def retc_vg(
                 arg = sum1 / sqrt(sum2 * sum3)
                 arg1 = 0.0
                 if np > 1:
-                    # Not a number, as in Fortran, when rounding takes ARG above one.
-                    arg1 = sqrt(1.0 - arg * arg) if arg * arg <= 1.0 else nan
+                    # An invalid operation, which stops DSSAT-CSM, if rounding takes ARG above 1
+                    arg1 = sqrt(1.0 - arg * arg)
                 angle = single(57.29578) * atan2(arg1, arg)
 
                 if not changed_sign and (sumb - ssq) / ssq < 1.0e-5:
@@ -353,17 +349,38 @@ def van_genuchten(
 
     The arguments are the texture class of the layer, its saturated hydraulic conductivity, its
     lower limit, drained upper limit and saturation, as read at the start of the run, and its
-    residual water content (that of the soil file, if it has one). When
-    the fit is not possible (it takes the logarithm of the limits and of their differences)
-    the three values are not a number, as in DSSAT-CSM; the water table routines refuse them.
+    residual water content (that of the soil file, if it has one). A layer whose limits do not
+    differ (``DUL = LL`` or ``SAT = DUL``), among others, has no fit: it divides by their
+    differences and takes their logarithms, and DSSAT-CSM, compiled to trap the invalid
+    operations, stops, whether or not the run needs the curve.
     """
     ll = single(ll)
     dul = single(dul)
     sat = single(sat)
     try:
         _, hb, _ = calbrokcrypara(texture, sat, ll, dul)
-        alphavg, mvg, nvg = retc_vg(texture, single(swcn), ll, dul, sat, single(wcr), hb)
-    except (ArithmeticError, ValueError, TypeError):
-        # Fortran goes on with a number that is not one (a complex power raises TypeError).
-        return nan, nan, nan
-    return alphavg, mvg, nvg
+        return retc_vg(texture, single(swcn), ll, dul, sat, single(wcr), hb)
+    except (ArithmeticError, ValueError, TypeError) as error:
+        raise _not_fitted(ll, dul, sat) from error
+
+
+def brooks_corey(texture: str, sat: float, ll: float, dul: float) -> tuple[float, float]:
+    """Return the bubbling pressure (kPa) and ``lambda`` of a layer, which ``SOILDYN`` reports.
+
+    It works them out also for a layer whose van Genuchten parameters are in the soil file, and
+    limits that do not allow it stop DSSAT-CSM too.
+    """
+    ll, dul, sat = single(ll), single(dul), single(sat)
+    try:
+        return calbrokcrypara(texture, sat, ll, dul)[1:]
+    except (ArithmeticError, ValueError, TypeError) as error:
+        raise _not_fitted(ll, dul, sat) from error
+
+
+def _not_fitted(ll: float, dul: float, sat: float) -> FloatingPointError:
+    """The stop of a layer whose limits give no curve (a complex power is a ``TypeError``)."""
+    return FloatingPointError(
+        "the water retention curve of a soil layer cannot be fitted to its lower limit "
+        f"({ll:.3f}), drained upper limit ({dul:.3f}) and saturation ({sat:.3f}): DSSAT-CSM "
+        "stops with a floating point exception (RETC_VG)"
+    )

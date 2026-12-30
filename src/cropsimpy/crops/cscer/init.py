@@ -9,11 +9,13 @@ in the order and under the conditions of the Fortran code. -99 means "not given"
 Fortran source: ``Plant/CERES-Wheat_Barley/CER_Init.for`` and ``CER_Init_VarInit.for``.
 """
 
+import re
 from dataclasses import dataclass, field
 
-from cropsimpy.core.dates import expand_year
-from cropsimpy.core.fortran import as_written
+from cropsimpy.core.dates import expand_year, yr_doy
+from cropsimpy.core.fortran import as_written, f_fmt
 from cropsimpy.core.fortran import single as f
+from cropsimpy.core.messages import warning
 from cropsimpy.crops.cscer.state import State
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
 from cropsimpy.io.genotype import MISSING, array, scalar
@@ -21,7 +23,9 @@ from cropsimpy.io.genotype import MISSING, array, scalar
 # DSSAT-CSM does not hand the cultivar file to the crop module. Its input module copies the
 # cultivar line into a temporary file with these numbers of decimals, and the module reads
 # that. The rounding is part of the model's behaviour: P1V = 48.45 reaches the model as 48.5.
-_CULTIVAR_DECIMALS = {"P1V": 1, "P1D": 1, "P5": 1, "G1": 1, "G2": 1, "G3": 2, "PHINT": 1}
+# The numbers are those of the first seven cells of the line, whatever the header calls them.
+_CULTIVAR_DECIMALS = (1, 1, 1, 1, 1, 2, 1)
+_NUMBER = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)")
 
 # Names of the growth stages (BASTGNAM and WHSTGNAM of CER_First_Trans_m), by stage number;
 # index 0 is not used. Stage 11 of wheat is "End crop", of barley "End Crop".
@@ -87,12 +91,53 @@ class Inputs:
     edate: int = -99  # Emergence date reported in the experiment (EDATE), YRDOY
 
 
+def cell_value(cell: str | None) -> float:
+    """Return the number of a cell as XREADR does: -99, with two warnings, if it is none."""
+    if cell is None:
+        return f(MISSING)
+    text = (cell[:-1] if cell[-1] in "Rr" else cell)[:10]
+    if _NUMBER.fullmatch(text):
+        return f(float(text))
+    for function in ("Tvrfromccde", "Tvrfromc"):
+        warning(
+            "CSUTS",
+            [
+                f"Problem in {function} (real<-character)!",
+                f"Trying to convert: {text}",
+                "Returned -99. This may affect results",
+            ],
+        )
+    return f(MISSING)
+
+
+def coefficient(genotype: Cultivar | Ecotype, code: str) -> float:
+    """Return a coefficient as CUREADR and ECREADR do: -99 if its cell is empty or no number.
+
+    A cell that is no number gives two warnings, each time that it is read.
+    """
+    if code in genotype.coefficients:
+        return f(scalar(genotype.coefficients, code))
+    return cell_value(getattr(genotype, "_text", {}).get(code))
+
+
+def temporary_cell(value: float, decimals: int) -> float:
+    """Return a number of the temporary file, written in five characters, as XREADR reads it.
+
+    A number that does not fit is written as asterisks, which XREADR returns as -99 with two
+    warnings: a coefficient of 1000 or more is then not given.
+    """
+    text = f_fmt(f(value), 5, decimals)
+    return cell_value(text) if "*" in text else as_written(value, decimals)
+
+
 def cultivar_as_read(cultivar: Cultivar) -> dict[str, float]:
-    """Return the cultivar coefficients as the crop module receives them in DSSAT-CSM."""
+    """Return the cultivar coefficients as the crop module receives them in DSSAT-CSM.
+
+    The first seven are those that IPVAR reads, in the order of the file.
+    """
     values = dict(cultivar.coefficients)
-    for code, decimals in _CULTIVAR_DECIMALS.items():
-        if code in values:
-            values[code] = as_written(values[code], decimals)
+    for code, decimals in zip(cultivar.coefficients, _CULTIVAR_DECIMALS):
+        values[code] = temporary_cell(values[code], decimals)
     return values
 
 
@@ -106,18 +151,32 @@ def _reset_coefficients(s: State) -> None:
         setattr(s, name, MISSING)
 
 
+def harvest_date(s: State) -> int:
+    """The harvest date of the file moved to the year of the planting (``YEARHARF``).
+
+    ``CER_Init`` adds to the planting year (``PLYEAR``) the years from the planting date as
+    read (``PLYEARREAD``) to the harvest date. It sets both years from the planting date of
+    the file, which it reads only for a planting on a given date: with an automatic planting
+    they are those that the crop before left (see `cropsimpy.crops.cscer.saved`), the year of
+    its planting (``CER_Output``) and the year it read, and zero in the first run of a
+    session.
+    """
+    hyear = int(s.yrharf / 1000)  # Truncates towards zero, so -99 gives year 0, day -99.
+    hday = s.yrharf - hyear * 1000
+    return (s.plyear + hyear - s.plyearread) * 1000 + hday
+
+
 def init(s: State, inputs: Inputs) -> None:
     """Fill a fresh `State` with the coefficients and the starting values of a run."""
     cul = cultivar_as_read(inputs.cultivar)
-    eco = inputs.ecotype.coefficients
     spe = inputs.species.coefficients
 
     # The FileX decimal formatting precedes conversion to REAL in the crop.
     def x(code: str) -> float:
-        return f(cul.get(code, MISSING))
+        return f(cul[code]) if code in cul else coefficient(inputs.cultivar, code)
 
     def ec(code: str) -> float:
-        return f(scalar(eco, code))
+        return coefficient(inputs.ecotype, code)
 
     def sp(code: str) -> float:
         return f(scalar(spe, code))
@@ -132,7 +191,7 @@ def init(s: State, inputs: Inputs) -> None:
     s.paradfac = 0.5  # PAR as a fraction of solar radiation
     s.yeardoy = inputs.yeardoy
     s.yearsim = inputs.yeardoy
-    year, doy = divmod(inputs.yeardoy, 1000)
+    year, doy = yr_doy(inputs.yeardoy)
 
     s.crop = inputs.crop.upper()
     s.iswwat = inputs.iswwat
@@ -166,7 +225,8 @@ def init(s: State, inputs: Inputs) -> None:
     # The run: the outputs of CER_Output name it. CER_Init reads the treatment from the
     # temporary file of the input module, which has the treatment number and its rotation
     # column; the replicate is 0 and the option and crop component 1.
-    s.emdatm = inputs.edate
+    # CER_Init reads EDATE with PDATE, for a planting on a given date (see `saved`).
+    s.emdatm = inputs.edate if s.iplti not in ("A", "F") else 0
     s.tn = inputs.tn
     s.rn = 0
     s.sn = inputs.sn
@@ -180,16 +240,15 @@ def init(s: State, inputs: Inputs) -> None:
     s.excode = inputs.excode.upper()[:10]  # UCASE
 
     # Planting details reach the module rounded, like the cultivar coefficients.
-    s.pltpopp = f(as_written(inputs.ppop, 1))
-    s.sdepth = f(as_written(inputs.pldp, 1))
-    sdrate = f(as_written(inputs.plwt, 0))
+    s.pltpopp = f(temporary_cell(inputs.ppop, 1))
+    s.sdepth = f(temporary_cell(inputs.pldp, 1))
+    sdrate = f(temporary_cell(inputs.plwt, 0))
     plmage = inputs.page if inputs.page > -99.0 else 0.0
 
     # Harvest
     s.yrharf = expand_year(inputs.hdate)
-    hyear = int(s.yrharf / 1000)  # Truncates towards zero, so -99 gives year 0, day -99.
-    hday = s.yrharf - hyear * 1000
-    s.yearharf = (plyear + hyear - plyearread) * 1000 + hday
+    s.plyear, s.plyearread = plyear, plyearread
+    s.yearharf = harvest_date(s)
     s.ihari = inputs.ihari
     s.hpc = inputs.hpc if inputs.hpc >= 0.0 else 100.0
     s.hbpc = max(inputs.hbpc, 0.0)
@@ -553,14 +612,15 @@ def init(s: State, inputs: Inputs) -> None:
         s.pth[stage] = f(s.pth[stage - 1] + max(0.0, s.pd[stage]))
 
     # Seed rate and seed reserves. The reserves are 80% of the seed.
-    per_plant = f(1.0 / f(s.pltpopp * 10.0))
     if sdrate <= 0.0:
         sdrate = f(f(sdsz * s.pltpopp) * 10.0)
     s.sdrate = sdrate  # Sent to Summary.OUT as DWAP
-    s.seedrsi = f(f(sdrate * per_plant) * f(0.8))
-    s.sdcoat = f(f(sdrate * per_plant) * f(0.2))  # Material that cannot be used
+    # Divided, not multiplied by a reciprocal: the last digit of the reserves is of the season
+    seed = f(sdrate / f(s.pltpopp * 10.0))  # g/plant
+    s.seedrsi = f(seed * f(0.8))
+    s.sdcoat = f(seed * f(0.2))  # Material that cannot be used
     s.sdnap = f(f(sdnpci / 100.0) * sdrate)  # Seed N at planting, kg/ha (Plantsum.OUT)
-    s.seedni = f(f(f(sdnpci / 100.0) * sdrate) * per_plant)
+    s.seedni = f(f(sdnpci / 100.0) * seed)
 
     # Dormancy
     s.pegd = f(s.pgerm - f(plmage * s.stday)) if plmage < 0.0 else s.pgerm
@@ -574,7 +634,7 @@ def init(s: State, inputs: Inputs) -> None:
         s.stname = list(WHSTGNAM)
     else:
         s.stname = [" " * 10] * 21
-    if s.slpf <= 0.0 or s.slpf > 1.0:
-        s.slpf = 1.0
+    # CER_Init takes an SLPF above one as one, but only in the argument of that call: the growth
+    # has that of the soil, which the interface gives it every day.
 
     s.cflinit = "Y"

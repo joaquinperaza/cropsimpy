@@ -241,7 +241,8 @@ def test_harvest_at_maturity_ends_the_season_on_the_day_the_crop_matures():
 
 def test_harvest_on_the_reported_date_ends_the_season_then_mature_or_not():
     authar = AutHar(harvest(date(1999, 10, 31), None, 40.0), None, "R", 1999115)
-    assert authar.harvfrac == (1.0, 0.4)  # The product harvested defaults to all of it.
+    # The product harvested defaults to all of it. HARVFRAC is a REAL.
+    assert authar.harvfrac == (1.0, single(0.4))
     assert authar.integr(1999302, 1999302, 1) == -99  # Mature, and waiting for the harvest
     assert authar.integr(1999304, 1999302, 1) == 1999304
     assert authar.cropstatus == 2
@@ -283,13 +284,17 @@ def ufga(**changes: str) -> dict:
 @pytest.mark.parametrize(
     ("option", "value"),
     [
-        ("smodel", "MZIXM048"),  # The other maize model of DSSAT
         ("evapo", "Z"),  # The hourly energy balance (ETPHOT), with leaf photosynthesis
     ],
 )
 def test_an_option_that_is_not_ported_is_refused(option, value):
     with pytest.raises(NotImplementedError):
         simulate(**ufga(**{option: value}))
+
+
+def test_the_ixim_model_requires_its_own_ecotype():
+    with pytest.raises(ValueError, match="MZIXM.*PSTM.*PEAR"):
+        simulate(**ufga(smodel="MZIXM048"))
 
 
 def test_missing_pest_observations_are_reported_even_without_nitrogen():

@@ -7,7 +7,7 @@ a formatted ``WRITE`` leaves of it. These helpers reproduce those cases.
 
 from array import array
 from functools import lru_cache
-from math import isinf, isnan
+from math import copysign, isinf, isnan
 
 from .acceleration import native
 
@@ -17,6 +17,19 @@ NL = 20  # Maximum number of soil layers (``NL`` of ``ModuleDefs.for``)
 def nint(value: float) -> int:
     """Round to the nearest integer, halves away from zero, as Fortran's ``NINT``."""
     return int(value + 0.5) if value >= 0 else -int(-value + 0.5)
+
+
+def nint4(value: float) -> int:
+    """Return ``NINT`` as an ``INTEGER*4`` keeps it, for a number that may not fit in one.
+
+    On a 64-bit Linux gfortran rounds to an integer of 64 bits and keeps its low 32 bits; what
+    does not fit in 64 bits becomes -2**63, whose low bits are zero.
+    """
+    if -2147483648.0 <= value < 2147483648.0:
+        return nint(value)
+    if not -9223372036854775808.0 <= value < 9223372036854775808.0:
+        return 0
+    return (nint(value) + 2**31) % 2**32 - 2**31
 
 
 def single_buffer() -> memoryview:
@@ -71,18 +84,24 @@ def anint(value: float) -> float:
 # and a value is reproduced only if it is written as gfortran writes it.
 
 
-# Daily balance tables repeat the same values and field widths across
-# layers. Bound the cache and retain only immutable formatted strings.
-@lru_cache(maxsize=2048)
 def f_fmt(value: float, width: int, decimals: int) -> str:
     """Write a number as ``Fw.d`` does: right-justified, ``*`` when it does not fit.
 
     Both gfortran and Python round to the nearest, ties to even, from the exact binary value.
     A value of magnitude below one is written with a leading zero only if the field has room
     for it (``F4.3`` writes 0.309 as ``.309``); with no decimals the number ends with a point
-    (``F5.0`` writes ``"  90."``); a value that rounds to zero keeps its sign. A value that is
-    not a number is written ``NaN``, an infinity ``Infinity`` or ``Inf``.
+    (``F5.0`` writes ``"  90."``); a value that rounds to zero keeps its sign, and so does a
+    negative zero (``F7.1`` writes ``"   -0.0"``). A value that is not a number is written
+    ``NaN``, an infinity ``Infinity`` or ``Inf``.
     """
+    # A negative zero equals zero: it is told apart here, for the cache to keep the two texts.
+    return _f_fmt(value, width, decimals, value == 0.0 and copysign(1.0, value) < 0.0)
+
+
+# Daily balance tables repeat the same values and field widths across
+# layers. Bound the cache and retain only immutable formatted strings.
+@lru_cache(maxsize=2048)
+def _f_fmt(value: float, width: int, decimals: int, negative_zero: bool) -> str:
     if isnan(value):
         return "NaN".rjust(width)
     if isinf(value):
@@ -91,7 +110,7 @@ def f_fmt(value: float, width: int, decimals: int) -> str:
     text = f"{abs(value):.{decimals}f}"
     if decimals == 0:
         text = text + "."
-    negative = value < 0.0  # gfortran keeps the sign of a value that rounds to zero
+    negative = value < 0.0 or negative_zero  # gfortran keeps the sign of what rounds to zero
     if text.startswith("0.") and len(text) + negative > width:
         text = text[1:]
     if negative:
@@ -112,6 +131,20 @@ def i_fmt(value: int, width: int, digits: int = 0) -> str:
     if len(text) > width:
         return "*" * width
     return text.rjust(width)
+
+
+def list_fmt(value: float) -> str:
+    """Write a REAL as a list-directed ``WRITE`` (format ``*``) of gfortran does after a text.
+
+    It has nine significant digits, right-justified in 13 columns; a number below 0.1 or from
+    1E9 on has an exponent, and 17 columns. DSSAT-CSM writes a few of its messages so.
+    """
+    text = f"{value:.8E}"
+    exponent = int(text[text.index("E") + 1 :])
+    if value != 0.0 and not -1 <= exponent <= 8:
+        return text.rjust(17)
+    text = f"{value:.{8 - exponent}f}"
+    return (text if "." in text else text + ".").rjust(13)
 
 
 def a_fmt(text: str, width: int) -> str:

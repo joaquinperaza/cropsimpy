@@ -95,7 +95,7 @@ def pack_outputs(source):
 
 def pack_weather(weather):
     with ZipFile(DEST / "seasons.zip", "w") as archive:
-        for station, start, stop in (("ITHY", 1975, 1997),):
+        for station, start, stop in (("ITHY", 1975, 1997), ("UAFD", 1974, 2003)):
             for year in range(start, stop + 1):
                 name = f"{station}{year % 100:02d}01.WTH"
                 archive.writestr(

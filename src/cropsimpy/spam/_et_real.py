@@ -6,8 +6,9 @@ The shared SPAM class still owns the seasonal state, output and the EPIC method.
 """
 
 from collections.abc import Sequence
-from math import sqrt
+from math import inf, sqrt
 
+from cropsimpy.core.dates import yr_doy
 from cropsimpy.core.fortran import NL
 from cropsimpy.core.fortran import single as f
 from cropsimpy.crops.crgro._power import exp_real, pow_real
@@ -20,8 +21,8 @@ from cropsimpy.spam._optics import logf
 from cropsimpy.spam._water_real import RootWu, Stemp
 from cropsimpy.spam.stemp_epic import StempEpic
 from cropsimpy.spam.trans import _C4_CROPS
-from cropsimpy.weather._real import vpsat_real, vpslop_real
-from cropsimpy.weather.weathr import WeatherVars
+from cropsimpy.weather._real import _acosf, cosf, sinf, tanf, vpsat_real, vpslop_real
+from cropsimpy.weather.weathr import TS, WeatherVars
 
 _SMALL = f(1.0e-6)
 _MIN_ET = f(1.0e-4)
@@ -65,33 +66,41 @@ def petpen(
     windsp: float,
     windht: float,
     xhlai: float,
+    canht: float | None = None,
 ) -> tuple[float, float]:
-    """FAO-56 Penman-Monteith (PETPEN), returning the caller's capped LAI too."""
+    """FAO-56 reference (PETPEN) or dynamic canopy Penman-Monteith (PETDYN)."""
     tavg, tmax, tmin = f(tavg), f(tmax), f(tmin)
     xhlai, vapr = f(xhlai), f(vapr)
     shair, patm = f(0.001005), 101300.0
     lhvap = f(f(2501.0 - f(f(2.373) * tavg)) * 1000.0)
     psycon = f(f(f(shair * patm) / f(f(0.622) * lhvap)) * 1.0e6)
     esat = f(f(vpsat_real(tmax) + vpsat_real(tmin)) / 2.0)
-    eair = f(vapr * 1000.0) if vapr > _SMALL else vpsat_real(tdew)
-    vpd = max(0.0, f(esat - eair))
+    eair = f(vapr * 1000.0) if vapr > _SMALL and canht is None else vpsat_real(tdew)
+    vpd = f(esat - eair)
+    if canht is None:
+        vpd = max(0.0, vpd)
     slope = f(f(vpslop_real(tmax) + vpslop_real(tmin)) / 2.0)
     rt = f(f(8.314) * f(tavg + 273.0))
     dair = f(f(f(0.028966) * f(patm - f(f(0.387) * eair))) / rt)
 
-    # Aerodynamic and surface resistance of the FAO-56 grass reference, d/m.
-    refht = f(0.12)
-    d = f(f(2.0 / 3.0) * refht)
-    zom = f(f(0.123) * refht)
-    zoh = f(f(0.1) * zom)
-    height = f(f(windht) - d)
-    windsp_m = f(f(windsp) * 1000.0)
-    roughness = f(logf(f(height / zom)) * logf(f(height / zoh)))
-    ra = f(roughness / f(_square(f(0.41)) * windsp_m))
-    rs = f(f(100.0 / _REF_LAI) / 86400.0)
+    if canht is None:
+        # Aerodynamic and surface resistance of the FAO-56 grass reference, d/m.
+        refht = f(0.12)
+        d = f(f(2.0 / 3.0) * refht)
+        zom = f(f(0.123) * refht)
+        zoh = f(f(0.1) * zom)
+        height = f(f(windht) - d)
+        windsp_m = f(f(windsp) * 1000.0)
+        roughness = f(logf(f(height / zom)) * logf(f(height / zoh)))
+        ra = f(roughness / f(_square(f(0.41)) * windsp_m))
+        rs = f(f(100.0 / _REF_LAI) / 86400.0)
+    else:
+        ra, rs = _dynamic_resistances(canht, xhlai, windsp)
 
     # The reference computes the fourth power by squaring twice.
     albedo = f(msalb) if xhlai <= 0.0 else f(0.23)
+    if canht is not None and xhlai > 0.0:
+        albedo = f(f(0.23) - f(f(f(0.23) - f(msalb)) * exp_real(f(-0.75 * xhlai))))
     high = _square(_square(f(tmax + 273.0)))
     low = _square(_square(f(tmin + 273.0)))
     tk4 = f(f(high + low) / 2.0)
@@ -104,9 +113,273 @@ def petpen(
     denominator = f(slope + f(psycon * f(1.0 + f(rs / ra))))
     et0 = f(f(f(slope * rnet) + aerodynamic) / denominator)
     et0 = f(et0 / f(lhvap / 1.0e6))
+    if canht is not None:
+        return max(et0, _MIN_ET), xhlai
     xhlai = min(xhlai, 6.0)
     kc = f(1.0 + f(f(f(f(eoratio) - 1.0) * xhlai) / 6.0))
     return max(f(et0 * kc), _MIN_ET), xhlai
+
+
+def _dynamic_resistances(canht: float, xhlai: float, windsp: float) -> tuple[float, float]:
+    """Aerodynamic and surface resistances in days/m (PETDYN, Steiner et al.)."""
+    wind = f(f(f(windsp) * 1000.0) / 86400.0)
+    k2 = _square(f(0.41))
+    height = max(f(canht), f(0.1))
+    zcrop = f(2.0 + height)
+    dcrop = f(0.75 * height)
+    zomc = f(0.25 * f(height - dcrop))
+    zovc = f(f(0.1) * zomc)
+    if dcrop >= 10.0:
+        raise ValueError(
+            f"EVAPO = D (dynamic Penman-Monteith): a canopy height of {canht:g} m is beyond "
+            "what the method can take; DSSAT-CSM stops here with a floating point exception "
+            "(the wheat and barley model gives its height in cm)"
+        )
+
+    # Extrapolate station wind to 10 m, then down to 2 m above the canopy.
+    wind10 = logf(f(f(10.0 - f(0.075)) / f(0.00625)))
+    wind2 = logf(f(f(2.0 - f(0.075)) / f(0.00625)))
+    rough = logf(f(f(zcrop - dcrop) / zomc))
+    wind2c = f(f(f(wind * wind10) * rough) / f(logf(f(f(10.0 - dcrop) / zomc)) * wind2))
+    ra = f(f(f(rough * logf(f(f(zcrop - dcrop) / zovc))) / f(k2 * wind2c)) / 86400.0)
+
+    # Bare soil and boundary layer resistances.
+    hts = f(0.13)
+    z = f(2.0 - f(f(2.0 * hts) / 3.0))
+    z1 = logf(f(z / f(f(0.123) * hts)))
+    z2 = logf(f(z / f(f(f(0.1) * f(0.123)) * hts)))
+    rasoil = f(f(f(z1 * z2) / f(k2 * wind)) / 86400.0)
+    rb1 = logf(f(2.0 / f(0.01)))
+    rb2 = logf(f(f(0.83) / f(0.01)))
+    rb = f(f(f(rb1 * rb2) / f(k2 * wind)) / 86400.0)
+
+    # Weight canopy and bare-soil contributions by effective leaf cover.
+    ac = f(1.0 - exp_real(f(-0.5 * xhlai)))
+    ground = f(1.0 - ac)
+    raero = f(f(ac * ra) + f(ground * rasoil))
+    sunlit = f(2.0 * ac) if xhlai >= f(0.1) else f(0.05)
+    rs = f(f(100.0 / sunlit) / 86400.0)
+    return raero, f(f(ac * rs) + f(ground * rb))
+
+
+def _asce_vapor(temp: float) -> float:
+    """Exponential term of the ASCE saturation vapor pressure."""
+    return exp_real(f(f(f(17.27) * temp) / f(temp + f(237.3))))
+
+
+def petasce(
+    weather: WeatherVars,
+    msalb: float,
+    canht: float,
+    xhlai: float,
+    meevp: str,
+    state: shared_pet.PetState,
+    yrdoy: int,
+) -> float:
+    """ASCE reference ET and dual FAO-56 crop coefficients (PETASCE, PET.for)."""
+    tmax, tmin, xlat, xelev = map(f, (weather.tmax, weather.tmin, weather.xlat, weather.xelev))
+    srad, canht, xhlai = f(weather.srad), f(canht), f(xhlai)
+    tavg = f(f(tmax + tmin) / 2.0)
+    height = f(f(293.0 - f(f(0.0065) * xelev)) / 293.0)
+    patm = f(f(101.3) * pow_real(height, f(5.26)))
+    psycon = f(f(0.000665) * patm)
+    delta = f(f(2503.0 * _asce_vapor(tavg)) / _square(f(tavg + f(237.3))))
+    emax = f(f(0.6108) * _asce_vapor(tmax))
+    emin = f(f(0.6108) * _asce_vapor(tmin))
+    es = f(f(emax + emin) / 2.0)
+    if f(weather.vapr) > _SMALL:
+        ea = f(weather.vapr)
+    elif not weather.notdew:
+        ea = f(f(0.6108) * _asce_vapor(f(weather.tdew)))
+    elif f(weather.rhum) > _SMALL:
+        ea = f(f(emin * f(weather.rhum)) / 100.0)
+    else:
+        ea = f(f(0.6108) * _asce_vapor(f(tmin - 2.0)))
+    rhmin = max(20.0, min(80.0, f(f(ea / emax) * 100.0)))
+
+    # Net shortwave and longwave radiation (MJ/m²/day).
+    albedo = f(msalb) if xhlai <= 0.0 else f(0.23)
+    rns = f(f(1.0 - albedo) * srad)
+    pie = f(3.14159265359)
+    angle = f(f(f(2.0 * pie) / 365.0) * yr_doy(yrdoy)[1])
+    dr = f(1.0 + f(f(0.033) * cosf(angle)))
+    ldelta = f(f(0.409) * sinf(f(angle - f(1.39))))
+    lat = f(f(xlat * pie) / 180.0)
+    ws = _acosf(f(-tanf(lat) * tanf(ldelta)))
+    ra1 = f(f(ws * sinf(lat)) * sinf(ldelta))
+    ra2 = f(f(cosf(lat) * cosf(ldelta)) * sinf(ws))
+    ra = f(f(f(f(24.0 / pie) * f(4.92)) * dr) * f(ra1 + ra2))
+    rso = f(f(0.75 + f(f(2e-5) * xelev)) * ra)
+    ratio = max(f(0.3), min(1.0, f(srad / rso)))
+    fcd = f(f(f(1.35) * ratio) - f(0.35))
+    # PETASCE specifies a REAL exponent (**4.0). PETPEN and PETDYN use
+    # the integer fourth power, which rounds each of the two squares.
+    high = pow_real(f(tmax + f(273.16)), 4.0)
+    low = pow_real(f(tmin + f(273.16)), 4.0)
+    tk4 = f(f(high + low) / 2.0)
+    emissivity = f(f(0.34) - f(f(0.14) * f(sqrt(ea))))
+    rnl = f(f(f(f(4.901e-9) * fcd) * emissivity) * tk4)
+    rn = f(rns - rnl)
+
+    # Aerodynamic term of Eq. 1, for short grass or tall alfalfa.
+    if weather.nowind:
+        wind = 2.0
+    else:
+        speed = f(f(f(f(f(weather.windrun) * 1000.0) / 24.0) / 60.0) / 60.0)
+        wind = f(speed * f(f(4.87) / logf(f(f(f(67.8) * f(weather.windht)) - f(5.42)))))
+    cn, cd = (900.0, f(0.34)) if meevp == "S" else (1600.0, f(0.38))
+    aero = f(f(f(psycon * f(cn / f(tavg + 273.0))) * wind) * f(es - ea))
+    numerator = f(f(f(f(0.408) * delta) * rn) + aero)
+    denominator = f(delta + f(psycon * f(1.0 + f(cd * wind))))
+    state.refet = max(_MIN_ET, f(numerator / denominator))
+
+    # Basal crop coefficient and evaporation from the exposed, wetted soil.
+    kcb = 0.0
+    if xhlai > 0.0:
+        cover = f(1.0 - exp_real(f(-f(state.skc) * xhlai)))
+        kcb = max(0.0, f(f(state.kcbmax) * cover))
+    kcmax = f(kcb + f(0.05))
+    if meevp == "S":
+        wnd = max(1.0, min(wind, 6.0))
+        cht = max(f(0.001), canht)
+        adj = f(f(f(0.04) * f(wnd - 2.0)) - f(f(0.004) * f(rhmin - 45.0)))
+        kcmax = max(kcmax, f(f(1.2) + f(adj * pow_real(f(cht / 3.0), f(0.3)))))
+    else:
+        kcmax = max(1.0, kcmax)
+    fc = pow_real(f(kcb / kcmax), f(1.0 + f(0.5 * canht))) if kcb > 0.0 else 0.0
+    few = min(1.0, f(1.0 - fc))
+    state.ke = max(0.0, min(f(kcmax - kcb), f(few * kcmax)))
+    state.kcb = kcb
+    state.kc = f(kcb + state.ke)
+    return max(_MIN_ET, f(state.kc * state.refet))
+
+
+def petpno(
+    clouds: float,
+    msalb: float,
+    srad: float,
+    tavg: float,
+    tdew: float,
+    tmax: float,
+    tmin: float,
+    windsp: float,
+    xhlai: float,
+) -> float:
+    """FAO-24 Penman potential evapotranspiration (mm/d), PETPNO in PET.for."""
+    tmax, tmin, xhlai = f(tmax), f(tmin), f(xhlai)
+    lhvap = f(f(2501.0 - f(f(2.373) * f(tavg))) * 1000.0)
+    psycon = f(f(1005.0 * 101300.0) / f(f(0.622) * lhvap))
+    esat = f(f(vpsat_real(tmax) + vpsat_real(tmin)) / 2.0)
+    eair = vpsat_real(tdew)
+    vpd = f(esat - eair)
+    slope = f(f(vpslop_real(tmax) + vpslop_real(tmin)) / 2.0)
+
+    albedo = _canopy_albedo(f(msalb), xhlai)
+    high = _square(_square(f(tmax + 273.0)))
+    low = _square(_square(f(tmin + 273.0)))
+    tk4 = f(f(high + low) / 2.0)
+    emissivity = f(f(0.4) - f(f(0.005) * f(sqrt(eair))))
+    cloud_factor = f(f(f(1.1) * f(1.0 - f(clouds))) - f(0.1))
+    radb = f(f(f(f(4.903e-9) * tk4) * emissivity) * cloud_factor)
+    rnet = f(f(f(1.0 - albedo) * f(srad)) - radb)
+
+    wfnfao = f(f(0.0027) * f(1.0 + f(f(0.01) * f(windsp))))
+    rnetmg = f(f(rnet / lhvap) * 1.0e6)
+    demand = f(f(slope * rnetmg) + f(f(psycon * wfnfao) * vpd))
+    return max(f(demand / f(slope + psycon)), _MIN_ET)
+
+
+def petmey(
+    yrdoy: int,
+    yrsim: int,
+    crop: str,
+    meantemp: float,
+    windrun: float,
+    srad: float,
+    dewpoint: float,
+    xhlai: float,
+    msalb: float,
+    state: shared_pet.PetState,
+) -> float:
+    """Potential evapotranspiration (mm/d) of Meyer (1993), PETMEY in PET.for."""
+    tav, srad, xhlai = f(meantemp), f(srad), f(xhlai)
+    # Mean temperature of three days: that of the day for the first days of the simulation.
+    if yrdoy <= yrsim + 3:
+        state.tavt = state.tavy2 = state.tavy1 = tav
+    else:
+        state.tavy2 = state.tavy1
+        state.tavy1 = state.tavt
+        state.tavt = tav
+    t3day = f(f(f(state.tavy2 + state.tavy1) + tav) / 3.0)
+
+    # Unlike the other methods it applies the equation of the albedo to a bare soil too.
+    soil = f(0.05) if crop == "RI" else f(msalb)
+    albedo = f(f(0.23) - f(f(f(0.23) - soil) * exp_real(f(-0.75 * xhlai))))
+    latheatvap = f(f(2.50025) - f(f(0.002365) * tav))
+
+    # Slope of the saturation curve (kPa/deg C) and proportioning term.
+    kelvin = f(tav + f(273.1))
+    rise = exp_real(f(f(21.255) - f(5304.0 / kelvin)))
+    delta = f(f(f(0.1) * rise) * f(5304.0 / _square(kelvin)))
+    dodpg = f(delta / f(delta + f(0.066)))
+
+    # Solar irradiance of a clear day (MJ/m2/d), fitted to data of south-eastern Australia.
+    radj = f(f(f(yr_doy(yrdoy)[1] / 365.25) * f(shared_pet.PI)) * 2.0)
+    clear = f(f(22.357) + f(f(11.0947) * cosf(radj)))
+    clear = f(clear - f(f(2.3594) * sinf(radj)))
+
+    vpsat = _meyer_vapor(tav)
+    vpdew = min(_meyer_vapor(f(dewpoint)), vpsat)
+    vpd = f(vpsat - vpdew)
+    emissivity = f(f(0.34) + f(f(-0.139) * f(sqrt(vpdew))))
+    fac1 = f(f(f(0.92) * f(srad / clear)) + f(0.08))
+    # The exponent is a REAL (**4.), as in PETASCE
+    radlon = f(f(f(fac1 * emissivity) * f(4.896e-9)) * pow_real(f(tav + 273.0), 4.0))
+    netrad = f(f(f(1.0 - albedo) * srad) - radlon)
+    gflux = f(f(tav - t3day) * f(0.12))
+    windfunc = f(f(17.8636) + f(f(0.0440) * f(windrun)))
+    radiative = f(dodpg * f(netrad - gflux))
+    aerodynamic = f(f(f(1.0 - dodpg) * windfunc) * vpd)
+    return max(f(f(radiative + aerodynamic) / latheatvap), 0.0)
+
+
+def _meyer_vapor(temp: float) -> float:
+    """Vapor pressure of PETMEY, kPa."""
+    return f(f(0.611) * exp_real(f(f(f(17.27) * temp) / f(temp + f(237.3)))))
+
+
+def petpth(
+    msalb: float,
+    tmax: float,
+    xhlai: float,
+    radhr: Sequence[float],
+    tairhr: Sequence[float],
+    et0: list[float],
+) -> float:
+    """Hourly Priestley-Taylor potential evapotranspiration (mm/d), PETPTH in PET.for."""
+    tmax = f(tmax)
+    albedo = _canopy_albedo(f(msalb), f(xhlai))
+    coefficient = f(f(2.04e-4) - f(f(1.83e-4) * albedo))
+    hot = f(f(f(tmax - 35.0) * f(0.05)) + f(1.1))
+    eo = 0.0
+    for hour in range(1, TS + 1):
+        slang = f(f(f(f(radhr[hour]) * f(3.6)) / 1000.0) * f(23.923))
+        eeq = f(f(slang * coefficient) * f(f(tairhr[hour]) + 29.0))
+        if tmax > 35.0:
+            et0[hour] = f(eeq * hot)
+        elif tmax < 5.0:
+            et0[hour] = f(f(eeq * f(0.01)) * exp_real(f(f(0.18) * f(tmax + 20.0))))
+        else:
+            et0[hour] = f(eeq * f(1.1))
+        eo = f(eo + et0[hour])
+    return max(eo, _MIN_ET)
+
+
+def _canopy_albedo(msalb: float, xhlai: float) -> float:
+    """Albedo of the soil under a canopy that closes on 0.23 (PETPT, PETPNO, PETPTH)."""
+    if xhlai <= 0.0:
+        return msalb
+    return f(f(0.23) - f(f(f(0.23) - msalb) * exp_real(f(-0.75 * xhlai))))
 
 
 def pet(
@@ -119,16 +392,40 @@ def pet(
     state: shared_pet.PetState,
     crop: str = "",
     yrsim: int = 0,
+    yrdoy: int | None = None,
 ) -> tuple[float, float]:
-    """Use REAL for the Priestley-Taylor and FAO-56 options of PET.for."""
+    """Potential evapotranspiration (mm/d) with the method of the experiment, PET in PET.for.
+
+    The arguments and the result are those of `cropsimpy.spam.pet.pet`.
+    """
+    if yrdoy is None:
+        yrdoy = weather.yrdoy
     if meevp == "R":
         return petpt(et_alb, weather.srad, weather.tmax, weather.tmin, xhlai), xhlai
-    if meevp == "F":
+    if meevp in ("F", "D"):
         return petpen(
             weather.clouds, eoratio, et_alb, weather.srad, weather.tavg, weather.tdew,
             weather.tmax, weather.tmin, weather.vapr, weather.windsp, weather.windht, xhlai,
+            canht=canht if meevp == "D" else None,
         )  # fmt: skip
-    return shared_pet.pet(meevp, et_alb, xhlai, weather, eoratio, canht, state, crop, yrsim)
+    if meevp in ("S", "T"):
+        return petasce(weather, et_alb, canht, xhlai, meevp, state, yrdoy), xhlai
+    if meevp == "P":
+        return petpno(
+            weather.clouds, et_alb, weather.srad, weather.tavg, weather.tdew, weather.tmax,
+            weather.tmin, weather.windsp, xhlai,
+        ), xhlai  # fmt: skip
+    if meevp == "M":
+        return petmey(
+            yrdoy, yrsim, crop, weather.tavg, weather.windsp, weather.srad,
+            weather.tdew, xhlai, et_alb, state,
+        ), xhlai  # fmt: skip
+    if meevp == "H":
+        return (
+            petpth(et_alb, weather.tmax, xhlai, weather.radhr, weather.tairhr, state.et0),
+            xhlai,
+        )
+    return shared_pet.pet(meevp, et_alb, xhlai, weather, eoratio, canht, state, crop, yrsim, yrdoy)
 
 
 def pse(eo: float, ksevap: float, xlai: float, ke: float = -99.0, refet: float = -99.0) -> float:
@@ -170,6 +467,9 @@ def tratio(crop: str, co2: float, tavg: float, windsp: float, xhlai: float) -> f
     c4 = crop in _C4_CROPS
     rl, rlc = _resistance(330.0, c4), _resistance(f(co2), c4)
     ra = f(208.0 / f(f(windsp) / f(86.4)))
+    if ra == inf:
+        # An overflow, at which DSSAT-CSM stops (its floating point exceptions are trapped)
+        raise FloatingPointError(f"TRATIO: no aerodynamic resistance for a wind of {windsp} km/d")
     delta = f(vpslop_real(tavg) / 100.0)
     lhv = f(f(2500.9) - f(f(2.345) * tavg))
     gamma = f(f(1013.0 * f(1.005)) / f(lhv * f(0.622)))
@@ -418,7 +718,7 @@ class Spam(spam.Spam):
 
     def rate(
         self,
-        doy: int,
+        yrdoy: int,
         ksevap: float,
         ktrans: float,
         mulch: Mulch,
@@ -444,7 +744,9 @@ class Spam(spam.Spam):
         """Compute daily water fluxes and update SWDELTU in place for MESEV = S."""
         xhlai, xlai, flood = f(xhlai), f(xlai), f(flood)
         s = self.soilprop
+        doy = yr_doy(yrdoy)[1]
         nlayr = s.nlayr
+        self.xhlai = xhlai
         self.swdeltx = [0.0] * (NL + 1)
 
         stemp = self.stemp
@@ -480,11 +782,13 @@ class Spam(spam.Spam):
         et_alb = f(0.05) if flood > 0.0 else f(s.msalb)
         # The FAO-56 method limits the leaf area index to 6, and in DSSAT-CSM it does so in
         # the variable of its callers: the rest of this routine goes on with the limited
-        # value. (So would the other modules, but the crop sets it again before they read it.)
+        # value, and so does the photosynthesis of CROPGRO, before the crop sets it again.
         petstate = self.petstate
         self.eo, xhlai = pet(
-            self.meevp, et_alb, xhlai, weather, eoratio, canht, petstate, self.crop, self.yrsim
-        )
+            self.meevp, et_alb, xhlai, weather, eoratio, canht, petstate, self.crop, self.yrsim,
+            yrdoy,
+        )  # fmt: skip
+        self.xhlai = xhlai
         self.eos = pse(self.eo, ksevap, xlai, petstate.ke, petstate.refet)
 
         self.es = 0.0

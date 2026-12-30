@@ -10,7 +10,10 @@ The model selected for each crop follows DSSAT-CSM.
 | Model   | Crops         | Fortran interface                                    |
 | ------- | ------------- | ---------------------------------------------------- |
 | `CSCER` | wheat, barley | ``CSCERES_Interface`` and ``CSCER``                    |
+| `WHAPS` | wheat         | ``WH_APSIM``                                          |
 | `MZCER` | maize         | ``MZ_CERES``                                           |
+| `MZIXM` | maize         | ``MZ_CERES`` with the IXIM routines                    |
+| `RICER` | rice          | ``RICE``                                               |
 | `SGCER` | sorghum       | ``SG_CERES``                                           |
 | `CRGRO` | 25 crops        | ``CROPGRO``                                           |
 
@@ -20,7 +23,7 @@ its harvest residues as carbon. CERES-Maize computes everything in ``INTEGR``; i
 ends when the management module says so, from the maturity date it reports; only its roots
 senesce into the soil during the season, and in a single season it leaves no harvest residues
 to the soil. CROPGRO computes daily canopy photosynthesis or uses hourly leaf fluxes from SPAM. It returns
-the canopy, roots and senesced matter after integration. All models leave water uptake to SPAM
+the canopy, roots and senesced matter after integration. NWheat supplies its own uptake profile to SPAM on the next day. The other models leave water uptake to SPAM
 and give it their extinction coefficients and canopy height. ``PLANT`` passes the height on in
 the units of each model, centimetres for CSCER and metres for the other models.
 
@@ -31,36 +34,43 @@ DSSAT-CSM's whole table of models and crops, and the part of it that is ported, 
 
 Fortran source: ``Plant/plant.for`` (``PLANT``, ``READ_ASCE_KT``),
 ``Plant/CERES-Wheat_Barley/CSCERES_Interface.for``, ``Plant/CERES-Maize/MZ_CERES.for``,
-``Plant/CERES-Sorghum/SG_CERES.for``,
-``Plant/CROPGRO/CROPGRO.for``, and for the choice of the model ``InputModule/IPSIM.for``
+``Plant/CERES-Rice/RICE.for``, ``Plant/CERES-Sorghum/SG_CERES.for``,
+``Plant/NWHEAT/WH_APSIM.for``, ``Plant/CROPGRO/CROPGRO.for``, and for the choice of the model ``InputModule/IPSIM.for``
 and ``InputModule/PATH.for`` (``MODEL_NAME``, ``ValidModel``).
 """
 
+from contextlib import nullcontext
 from dataclasses import dataclass, field
+from datetime import date
 from functools import partial
 from pathlib import Path
 
 from cropsimpy.core.control import Control
-from cropsimpy.core.dates import to_yrdoy
-from cropsimpy.core.fortran import NL, as_written, single
-from cropsimpy.core.messages import warning
-from cropsimpy.crops import cscer, mzcer
+from cropsimpy.core.dates import to_yrdoy, weather_century, y4k_doy
+from cropsimpy.core.fortran import NL, as_written, one_based, single
+from cropsimpy.core.messages import HeldMessages, collect, warning
+from cropsimpy.crops import cscer, cscrp, mzcer
 from cropsimpy.crops.ceres.environment import Environment, SoilLayers
 from cropsimpy.crops.ceres.inputs import Inputs
 from cropsimpy.crops.ceres.lignin import SenLig
+from cropsimpy.crops.ceres.output import OpGrow
 from cropsimpy.crops.codes import DSSAT_DEFAULT_MODELS, DSSAT_MODEL_CROPS, PORTED_MODEL_CROPS
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
 from cropsimpy.crops.plantp import OpPlantP, RootSoilVol
 from cropsimpy.crops.summary import Summary
+from cropsimpy.crops.whaps.model import Whaps
 from cropsimpy.management.experiment import (
     AutomaticHarvest,
     AutomaticPlanting,
     Fertilizer,
-    Harvest,
+    HarvestEvent,
     InitialConditions,
     Planting,
     SimulationManagement,
 )
+from cropsimpy.management.harvest import harvest_percentages
+from cropsimpy.management.planting import check_planting
+from cropsimpy.soil.floodn import FloodN
 from cropsimpy.soil.soildyn import SoilProp
 from cropsimpy.weather.weathr import WeatherVars
 
@@ -163,14 +173,13 @@ class PlantSetup:
     species: Species | None
     planting: Planting | None  # A fallow needs no planting level
     management: SimulationManagement
-    harvest: Harvest | None
+    harvests: list[tuple[int, HarvestEvent]]  # Those that IPHAR keeps, with their dates
     fertilizer: Fertilizer | None
     soilprop: SoilProp
     yrsim: int  # First day of the simulation
     yrplt: int  # Planting date
     iswwat: str  # Water balance simulated
     iswnit: str  # Nitrogen balance simulated
-    nitro: str  # The nitrogen option of the experiment, even without a water balance
     iswpho: str = "N"  # Phosphorus simulated
     iswpot: str = "N"  # Potassium simulated
     iswdis: str = "N"  # Pests and diseases simulated
@@ -178,6 +187,10 @@ class PlantSetup:
     automatic_planting: AutomaticPlanting | None = None  # Window and limits, with PLANT = A or F
     automatic_harvest: AutomaticHarvest | None = None  # Window of the automatic harvest
     meevp: str = "R"  # Method of evapotranspiration (simulation option EVAPO)
+    mesom: str = "G"  # Method of the soil organic matter (P is CENTURY)
+    runinit: bool = True  # The run starts here: not so in a later season of a seasonal run
+    # The first date of the weather file when its dates have seven digits (FirstWeatherDate)
+    first_weather_date: int = -99
     mepho: str = "C"  # Canopy or leaf-level photosynthesis
     isimi: str = "S"  # Start of the simulation
     iswsym: str = "N"  # Symbiotic nitrogen fixation
@@ -185,8 +198,17 @@ class PlantSetup:
     latitude: float = 0.0
     path_t: Path | None = None  # FileT pest observations
     treatment_number: int = 1
+    # The pest codes that the session has from the pest file read before (PID of IPPARM)
+    pest_pid: list[str] | None = None
     frop: int = 1  # CROPGRO output interval and averaging period for stress factors
     idetl: str = "Y"  # Switch of the detailed outputs (FreshWt.OUT of CROPGRO)
+    # The growth output is on (GROUT = Y, VBOSE other than 0): RICER starts its variables
+    growth_report: bool = True
+    # The switch itself (IDETG: GROUT, or N with VBOSE = 0), which CSCRP asks for more than its
+    # reports and without which MZ_OPGROW and WH_OPGROW do not count the days
+    idetg: str = "Y"
+    # The growth and the nitrogen outputs are both on: NWheat computes its PlantN.OUT line
+    nitrogen_report: bool = True
     # The run, which the outputs of CSCER name
     excode: str = ""  # Experiment code and crop, e.g. "KSAS8101WH"
     ename: str = ""  # Experiment description
@@ -202,6 +224,9 @@ class PlantSetup:
     # The outputs of the plant P model (cropsimpy.crops.plantp.OpPlantP), if asked for
     plantp_outputs: OpPlantP | None = None
     runinit_yrdoy: int | None = None  # CSCER reads YEARDOY at RUNINIT
+    # CSCER keeps the crop of the run before, never planted (CFLINIT = Y): CER_Init returns
+    # before it reads the inputs of this one, so that it gives no warning about them
+    cscer_kept: bool = False
     # The run, for the dates of the pest observations of FileT (IPPROG)
     multi: int = 1  # Season of a seasonal run, from 1 (MULTI)
     rnmode: str = "B"  # Run mode (RNMODE)
@@ -210,6 +235,9 @@ class PlantSetup:
     # What SenLig_Ceres keeps between the runs of a session (the CERES models); a new one if
     # not given
     senlig: SenLig | None = None
+    # What MZ_OPGROW keeps between the runs of a session (CERES-Maize and IXIM); a new one if
+    # not given
+    opgrow: OpGrow | None = None
 
 
 @dataclass
@@ -241,7 +269,14 @@ class PlantDay:
     pcinpd: float = 0.0  # Percentage of PAR intercepted
     tgro: list[float] = field(default_factory=lambda: [0.0] * 25)  # Hourly growth temperatures
     tgroav: float = 0.0  # Mean growth temperature, deg C
+    # Depth of the water table that WaterTable keeps, cm: GET('WATER','WTDEP'). It is 1000 cm
+    # without a managed water table, whatever saturates at the bottom of the profile.
+    wtdep: float = 1000.0
+    es: float = 0.0  # Evaporation directly from the soil (mm/d)
     harvf: int = 0  # A reported harvest date was reached (AUTHAR, MHARVEST % HARVF)
+    flood: float = 0.0  # Depth of standing water, mm
+    bunded: bool = False
+    floodn: FloodN | None = None  # Shared with FLOOD_CHEM for rice uptake
 
 
 def _or_missing(value: float | None) -> float:
@@ -304,8 +339,9 @@ class Plant:
         # 6: neither model gives it, so it stays at the default of PLANT.
         self.eoratio = 1.0
         # The dynamic Penman-Monteith method needs the canopy height, which PLANT takes as
-        # not computed by these crop models: it sets a default when the crop gets leaves.
-        self.fixcanht = setup.meevp == "D" and setup.crop_code in "RIWHMLMZSGPTBA"
+        # not computed by these crop models: it sets a default when the crop gets leaves. It
+        # does so once for a run (``RUNINIT``): see `carry_canopy_height`.
+        self.fixcanht = setup.runinit and setup.meevp == "D" and setup.crop_code in "RIWHMLMZSGPTBA"
         if self.fixcanht:
             warning(
                 "PLANTS",
@@ -314,6 +350,21 @@ class Plant:
                     "transpiration method, which requires canopy height.",
                     f"The {setup.crop_code[:2]:2s} crop routine does not calculate this ",
                     "value.  A default value will be used.",
+                ],
+            )
+        if (
+            setup.model == "CSCRP"
+            and setup.mesom == "P"
+            and setup.runinit
+            and setup.crop_code != "FA"
+        ):
+            # CSCRP_Interface:119-125, each time a run starts
+            warning(
+                "WHCER ",
+                [
+                    "You have selected the Century soil nutrient model. ",
+                    "The CSCER (wheat/barley) routines have not been ",
+                    "calibrated for use with this model.",
                 ],
             )
         # Crop coefficient parameters of the ASCE methods, for SPAM (PET).
@@ -346,7 +397,8 @@ class Plant:
         self.mdate = -99  # Maturity date
         self.cropstatus = -99  # How the crop ended, when the crop model says so
         self.harvested = False  # True when the crop model itself has ended the season
-        self.bwah_sent = -9.9  # By-product harvested as the crop model sends it to OPSUM
+        # By-product harvested as the crop model sends it to OPSUM (None: it sends nothing)
+        self.bwah_sent: float | None = None
         self.yrsim = setup.yrsim
         # What the crop model compares with the measurements at the end of the season: the
         # rows of the FileA ("observed"), the treatment ("trtnum"), the planting option
@@ -354,17 +406,25 @@ class Plant:
         # (an Evaluation of cropsimpy.crops.mzcer.opharv), for OVERVIEW.OUT and Evaluate.OUT.
         self.evaluate_inputs: dict = {}
         self.evaluation = None
+        # The end of the season reads the FileA (IDETO, IDETS and the run mode decide)
+        self.compares_measured = True
 
-        self.cscer: cscer.Cscer | None = None
-        self.ceres = None
+        self.cscer: cscer.Cscer | cscrp.Cscrp | None = None
+        self._ceres = None
         self.crgro = None
+        self.whaps = None
         self.fallow = setup.crop_code == "FA"  # No crop: the crop model is never called
+        if planting is not None:
+            check_planting(planting, setup.crop_code)
         if self.fallow:
             return
         if planting is None or setup.cultivar is None:
             raise ValueError("a crop needs a planting level and a cultivar")
-        if self.model == "CSCER":
-            harvest = setup.harvest
+        # OPTEMPY2K has a format of its own for more than 9999 kg/ha of planting material, which
+        # does not match what it writes with it: DSSAT-CSM stops, whatever the crop
+        if (planting.plwt or 0.0) > 9999.0 >= (planting.ppop or 0.0):
+            raise ValueError("the planting material must be at most 9999 kg/ha")
+        if self.model in ("CSCER", "CSCRP"):
             fertilizer = setup.fertilizer
             automatic = setup.automatic_planting
             window = setup.automatic_harvest
@@ -373,85 +433,145 @@ class Plant:
                 given = getattr(automatic, name) if automatic is not None else None
                 return as_written(-99.0 if given is None else given, 0)
 
-            # CER_Init reads the date and the percentages of the first harvest of the level.
+            # CRP_SeasInit reads the dates of the automatic management in FileX itself, all of
+            # them and only for an automatic planting, and gives them the century of the
+            # weather file. CER_Init has them from the input module, which reads them as dates
+            # of the weather file only for an automatic planting or harvest (IPSIM).
+            automatic_planting = (management.plant or "").upper() in ("A", "F")
+            automatic_harvest = (management.harvs or "").upper() in ("A", "F")
+            own_reading = self.model == "CSCRP" and automatic_planting
+            read_as_dates = {
+                "planting": automatic_planting,
+                "harvest": automatic_planting if self.model == "CSCRP" else automatic_harvest,
+            }
+
+            # HFRST, a number of days that CRP_SeasInit reads as a date, also of five digits
+            hfrst = -99 if window is None or window.hfrst is None else window.hfrst
+            if own_reading and hfrst > 0:
+                hfrst = y4k_doy(hfrst, setup.first_weather_date)
+
+            def yrdoy(day: date | None) -> int:
+                # The input module and the model give the dates their century (Y4K_DOY)
+                return weather_century(to_yrdoy(day), setup.first_weather_date) if day else -99
+
+            def century(day: date | None, operation: str) -> int:
+                if day and not read_as_dates[operation]:
+                    return to_yrdoy(day)
+                return yrdoy(day)
+
+            # CER_Init reads the date and the percentages of the first harvest of the level, as
+            # the input module writes them.
+            hdate = -99
             hpc = hbpc = -99.0
-            if harvest and harvest.events:
-                first = harvest.events[0]
-                if first.hdate is not None:
-                    hdate = to_yrdoy(first.hdate)
-                else:
-                    hdate = -99 if first.hday is None else first.hday
-                hpc = _or_missing(first.hpc)
-                hbpc = _or_missing(first.hbpc)
-            else:
-                hdate = -99
-            self.cscer = cscer.Cscer(
-                cscer.Inputs(
-                    crop=setup.crop_code,
-                    cultivar=setup.cultivar,
-                    ecotype=setup.ecotype,
-                    species=setup.species,
-                    yeardoy=setup.runinit_yrdoy or setup.yrsim,
-                    ppop=planting.ppop,
-                    pldp=planting.pldp,
-                    # CER_Init reads the original PDATE and HDATE together.
-                    # It shifts the harvest by the change in planting year,
-                    # which can differ from the date advanced by AUTHAR.
-                    pdate=(
-                        to_yrdoy(planting.pdate)
-                        if management.harvs == "R" and planting.pdate is not None
-                        else setup.yrplt
+            if setup.harvests:
+                hdate = y4k_doy(setup.harvests[0][0], setup.first_weather_date)
+                hpc, hbpc = harvest_percentages(setup.harvests[0][1])
+            factory = cscer.Cscer
+            extra = {}
+            if self.model == "CSCRP":
+                factory = cscrp.Cscrp
+                extra = {
+                    "ppoe": _or_missing(planting.ppoe),
+                    "plme": planting.plme,
+                    "plph": _or_missing(planting.plph),
+                    "sprl": _or_missing(planting.sprl),
+                    "photo": setup.mepho,
+                    "albedo": soilprop.msalb,
+                    "idetg": setup.idetg,
+                    "frop": setup.frop,
+                    "hdates": [date for date, _ in setup.harvests],
+                }
+            unread = collect(HeldMessages()) if setup.cscer_kept else nullcontext()
+            with unread:
+                self.cscer = factory(
+                    cscer.Inputs(
+                        crop=setup.crop_code,
+                        cultivar=setup.cultivar,
+                        ecotype=setup.ecotype,
+                        species=setup.species,
+                        yeardoy=setup.runinit_yrdoy or setup.yrsim,
+                        ppop=_or_missing(planting.ppop),
+                        pldp=planting.pldp,
+                        # CER_Init and CRP_SeasInit read the original PDATE and HDATE together, in
+                        # each season. They shift the harvest by the change in planting year,
+                        # which can differ from the date advanced by AUTHAR, and keep the date as
+                        # read for a crop with automatic planting after this one.
+                        pdate=yrdoy(planting.pdate) if planting.pdate is not None else setup.yrplt,
+                        plrs=_or_missing(planting.plrs),
+                        plwt=_or_missing(planting.plwt),
+                        page=_or_missing(planting.page),
+                        iplti=management.plant,
+                        ihari=management.harvs,
+                        hdate=hdate,
+                        hpc=hpc,
+                        hbpc=hbpc,
+                        harvfrac=setup.harvfrac,
+                        # The window and the limits of the automatic planting and harvest
+                        # CER_Init and CRP_SeasInit: with the century of Y4K_DOY
+                        pfrst=century(automatic.pfrst if automatic else None, "planting"),
+                        plast=century(automatic.plast if automatic else None, "planting"),
+                        ph2ol=limit("ph2ol"),
+                        ph2ou=limit("ph2ou"),
+                        ph2od=limit("ph2od"),
+                        pstmx=limit("pstmx"),
+                        pstmn=limit("pstmn"),
+                        hfrst=hfrst,
+                        hlast=century(window.hlast if window else None, "harvest"),
+                        iferi=management.ferti,
+                        # The amounts reach the crop without decimals, as the input module writes
+                        # them.
+                        fertilizer=[
+                            (yrdoy(application.fdate), as_written(_or_missing(application.famn), 0))
+                            for application in (fertilizer.applications if fertilizer else [])
+                            if application.fdate is not None
+                        ],
+                        iswwat=setup.iswwat,
+                        iswnit=setup.iswnit,
+                        slpf=soilprop.slpf,
+                        excode=setup.excode,
+                        ename=setup.ename,
+                        tn=setup.trtno,
+                        sn=setup.rotation,
+                        tname=setup.tname,
+                        runname=setup.sname,
+                        varno=setup.ingeno,
+                        vrname=setup.cname,
+                        edate=yrdoy(planting.edate),
                     ),
-                    plrs=_or_missing(planting.plrs),
-                    plwt=_or_missing(planting.plwt),
-                    page=_or_missing(planting.page),
-                    iplti=management.plant,
-                    ihari=management.harvs,
-                    hdate=hdate,
-                    hpc=hpc,
-                    hbpc=hbpc,
-                    harvfrac=setup.harvfrac,
-                    # The window and the limits of the automatic planting and harvest
-                    pfrst=to_yrdoy(automatic.pfrst) if automatic and automatic.pfrst else -99,
-                    plast=to_yrdoy(automatic.plast) if automatic and automatic.plast else -99,
-                    ph2ol=limit("ph2ol"),
-                    ph2ou=limit("ph2ou"),
-                    ph2od=limit("ph2od"),
-                    pstmx=limit("pstmx"),
-                    pstmn=limit("pstmn"),
-                    hfrst=-99 if window is None or window.hfrst is None else window.hfrst,
-                    hlast=to_yrdoy(window.hlast) if window and window.hlast else -99,
-                    iferi=management.ferti,
-                    # The amounts reach the crop without decimals, as the input module writes
-                    # them.
-                    fertilizer=[
-                        (to_yrdoy(application.fdate), as_written(_or_missing(application.famn), 0))
-                        for application in (fertilizer.applications if fertilizer else [])
-                        if application.fdate is not None
-                    ],
+                    self._cscer_layers(),
+                    **extra,
+                )
+        elif self.model == "RICER":
+            from cropsimpy.crops.ricer import Inputs as RiceInputs
+            from cropsimpy.crops.ricer import Ricer
+
+            self._ceres = Ricer(
+                RiceInputs(
+                    cultivar=setup.cultivar,
+                    species=setup.species,
+                    senlig=setup.senlig,
+                    planting=planting,
+                    yrsim=setup.yrsim,
+                    yrplt=setup.yrplt,
                     iswwat=setup.iswwat,
-                    iswnit=setup.nitro,
+                    iswnit=setup.iswnit,
+                    iswdis=setup.iswdis,
                     slpf=soilprop.slpf,
-                    excode=setup.excode,
-                    ename=setup.ename,
-                    tn=setup.trtno,
-                    sn=setup.rotation,
-                    tname=setup.tname,
-                    runname=setup.sname,
-                    varno=setup.ingeno,
-                    vrname=setup.cname,
-                    edate=to_yrdoy(planting.edate) if planting.edate else -99,
+                    harvfrac=setup.harvfrac,
+                    growth_report=setup.growth_report,
+                    iswpho=setup.iswpho,
                 ),
-                self._cscer_layers(),
+                self._ceres_layers(),
+                defer_seasinit=True,
             )
-        elif self.model in ("MZCER", "SGCER"):
+        elif self.model in ("MZCER", "MZIXM", "SGCER"):
             if self.model == "SGCER":
                 from cropsimpy.crops.sgcer import Sgcer
 
                 model_class = partial(Sgcer, defer_seasinit=True)
             else:
                 model_class = mzcer.Mzcer
-            self.ceres = model_class(
+            self._ceres = model_class(
                 Inputs(
                     crop=setup.crop_code,
                     cultivar=setup.cultivar,
@@ -465,7 +585,7 @@ class Plant:
                     pldp=_or_missing(planting.pldp),
                     plme=planting.plme or "",
                     plwt=_or_missing(planting.plwt),
-                    plrd=0.0 if planting.plrd is None else planting.plrd,
+                    plrd=_or_missing(planting.plrd),
                     iswwat=setup.iswwat,
                     iswnit=setup.iswnit,
                     iswpho=setup.iswpho,
@@ -481,11 +601,18 @@ class Plant:
                     multi=setup.multi,
                     rnmode=setup.rnmode,
                     yrdif=setup.yrdif,
+                    first_weather_date=setup.first_weather_date,
+                    pest_pid=setup.pest_pid,
                     model=self.model,
                     senlig=setup.senlig,
+                    # MZ_OPGROW returns at once without the growth outputs (GROUT = N, or
+                    # VBOSE = 0): the count of the session does not see those days
+                    opgrow=setup.opgrow if setup.idetg != "N" else None,
                 ),
                 self._ceres_layers(),
             )
+        elif self.model == "WHAPS":
+            self.whaps = Whaps(setup)
         elif self.model == "CRGRO":
             from cropsimpy.crops.crgro.model import Crgro
 
@@ -495,6 +622,17 @@ class Plant:
                 self.fracrts = self.rootsoilvol.fracrts
         else:
             raise NotImplementedError(f"crop model {self.model!r} is not ported yet")
+
+    @property
+    def ceres(self):
+        """The CERES model of the run, or ``None`` if the crop runs on another model.
+
+        The CERES models that DSSAT-CSM drives like CERES-Maize (``MZ_CERES``, ``SG_CERES``,
+        ``ML_CERES``, ``RICE``) show the driver the same things: ``state``, ``pest``,
+        ``opstress``, ``opview``, ``evaluation`` and the methods ``report``, ``overview_day``,
+        ``output`` and ``summary``. NWheat shares the same reporting protocol.
+        """
+        return self._ceres or self.whaps
 
     def _cscer_layers(self) -> cscer.SoilLayers:
         """Return the properties of the soil layers that CSCER needs, as they are today."""
@@ -510,9 +648,23 @@ class Plant:
         )
 
     @property
+    def pplant(self):
+        """The generic plant phosphorus model of the crop model (``P_Plant``), if it runs one.
+
+        CERES-Maize, IXIM and CERES-Sorghum have it whether phosphorus is simulated or not
+        (``P_Ceres`` initializes it every season), CROPGRO when it is simulated.
+        """
+        if self.crgro is not None:
+            phosphorus = self.crgro.phosphorus
+            return phosphorus.pp if phosphorus is not None else None
+        if self.model in ("MZCER", "MZIXM", "SGCER") and self._ceres is not None:
+            return self._ceres.state.pceres.pp
+        return None
+
+    @property
     def mzcer(self) -> mzcer.Mzcer | None:
         """The maize model, when this is a maize season."""
-        return self.ceres if self.model == "MZCER" else None
+        return self.ceres if self.model in ("MZCER", "MZIXM") else None
 
     def _ceres_layers(self) -> SoilLayers:
         """Return today's properties of the soil layers for CERES."""
@@ -530,7 +682,23 @@ class Plant:
     def _ceres_environment(self, day: PlantDay) -> Environment:
         nlayr = self.soilprop.nlayr
         weather = day.weather
-        return Environment(
+        # Only RICE receives the live FLOODN object. Its uptake is applied in
+        # the next RATE phase of FLOOD_CHEM, separately from the soil uptake.
+        if self.model == "RICER":
+            from cropsimpy.crops.ricer import Environment as RiceEnvironment
+
+            environment = RiceEnvironment
+            extra = {
+                "st": day.st[1 : nlayr + 1],
+                "flood": day.flood,
+                "bunded": day.bunded,
+                "floodn": day.floodn,
+            }
+        else:
+            environment = Environment
+            extra = {}
+        return environment(
+            **extra,
             yrdoy=day.yrdoy,
             das=day.das,
             srad=weather.srad,
@@ -539,6 +707,7 @@ class Plant:
             rain=weather.rain,
             co2=weather.co2,
             ozon7=weather.ozon7,
+            hourly=weather if self.model == "MZIXM" else None,
             dayl=weather.dayl,
             twilen=weather.twilen,
             snow=day.snow,
@@ -566,6 +735,9 @@ class Plant:
             self.ceres.state.yrplt = yrplt
         if self.crgro is not None:
             self.crgro.state.yrplt = yrplt
+            # RSTAGES and VSTAGES take YRPLT in every call: the planting stage, and the
+            # transplanting, are those of the day on which the crop is planted
+            self.crgro.phenology.stages.yrplt = yrplt
 
     def set_mdate(self, mdate: int) -> None:
         """Set the maturity date, as the planting module does when the crop is not planted.
@@ -589,10 +761,26 @@ class Plant:
             return self.crgro.state.stgdoy
         return [9999999] * 21
 
+    def carry_canopy_height(self, old: "Plant") -> None:
+        """Keep the pending default of the canopy height (``FixCanht``) of the run before.
+
+        PLANT keeps the flag (``SAVE``) and clears it only when it sets the height, on the
+        first day with leaves: a crop that never had any leaves it to the next one, whatever
+        its model and its method of evapotranspiration. The later seasons of a seasonal run
+        have no ``RUNINIT`` that sets it again: only the first crop gets the default height.
+        """
+        self.fixcanht = self.fixcanht or old.fixcanht
+
     def seasinit(self) -> None:
         """Give the other modules what they need before the first day (``SEASINIT``)."""
         self.canht = 0.0
-        if self.cscer is not None:
+        if self.whaps is not None:
+            self.ktrans = self.ksevap = self.whaps.kep
+            self.pormin = self.whaps.pormin
+            self.rwumx = self.whaps.rwumx
+        elif self.cscer is not None:
+            if isinstance(self.cscer, cscrp.Cscrp):
+                self.cscer.start_season()
             # The extinction coefficient of the crop partitions the potential
             # evapotranspiration.
             state = self.cscer.state
@@ -602,16 +790,22 @@ class Plant:
             self.rwumx = state.rwumx
             self.xlai = state.lai
             self.xhlai = self.xlai
-        elif self.ceres is not None:
-            if self.model == "SGCER":
+        elif self._ceres is not None:
+            # SOILDYN sets the layers again at the start of every season, and PLANT comes after
+            # it: the roots start with them, not with those that the season before left.
+            self._ceres.update_soil(self._ceres_layers())
+            self._ceres.start_roots()
+            if self.model in ("SGCER", "RICER"):
                 self.ceres.seasinit()
             state = self.ceres.state
-            self.ktrans = state.kep
-            self.ksevap = state.kep
+            # RICER keeps the defaults from PLANT. SG_CERES and MZ_CERES set KEP.
+            if self.model != "RICER":
+                self.ktrans = state.kep
+                self.ksevap = state.kep
             self.pormin = state.pormin
             self.rwumx = state.rwumx
             self.xlai = state.xlai
-            self.xhlai = state.xhlai if self.model == "MZCER" else state.xlai
+            self.xhlai = state.xhlai if self.model in ("MZCER", "MZIXM") else state.xlai
             self.rlv = state.rlv
         elif self.crgro is not None:
             if self.crgro.phosphorus is not None:
@@ -630,6 +824,19 @@ class Plant:
         self.xhlai = state.xhlai
         self.canht = state.canht
         self.rlv = state.rlv
+
+    def limit_leaf_area(self, xhlai: float) -> None:
+        """Take the healthy leaf area index as the evapotranspiration leaves it.
+
+        The FAO-56 method (``PETPEN``) limits ``XHLAI`` to 6 in the variable that `LAND` shares
+        with the crop, and the canopy photosynthesis of CROPGRO reads it before ``GROW`` sets it
+        again.
+        """
+        self.xhlai = xhlai
+        if self.crgro is not None:
+            self.crgro.state.xhlai = xhlai
+        elif self.whaps is not None:
+            self.whaps.growth.xhlai = xhlai
 
     def rate(self, day: PlantDay) -> None:
         """Compute today's rates (the ``RATE`` phase). Called every day."""
@@ -651,6 +858,15 @@ class Plant:
             weather = day.weather
             if self.iswwat == "Y":
                 self.cscer.update_soil(self._cscer_layers())
+            if self.model == "CSCRP":
+                s = self.cscer.state
+                s.clouds, s.tdew, s.windsp = map(
+                    single, (weather.clouds, weather.tdew, weather.windsp)
+                )
+                # plant.for gives CSCRP the evaporation from the soil alone (ES), without that
+                # of the mulch and of the flood water
+                s.es = single(day.es)
+                s.albedos = single(self.soilprop.msalb)
             self.cscer.rate(
                 cscer.Environment(
                     yeardoy=day.yrdoy,
@@ -675,11 +891,24 @@ class Plant:
             if self.iswnit == "Y":
                 self.unh4 = list(self.cscer.state.unh4alg)
                 self.uno3 = list(self.cscer.state.uno3alg)
-        elif self.ceres is not None:
+        elif self._ceres is not None:
             # The CERES models compute growth during INTEGR.
+            self._pest_layers(self.ceres.pest)
             self.ceres.rate()
         elif self.crgro is not None:
             self.crgro.rate(day)
+        elif self.whaps is not None:
+            self._pest_layers(self.whaps.pest)
+            self.whaps.rate(day)
+
+    def _whaps_canopy(self) -> None:
+        """Transfer the leaf area of NWheat, which ``WH_GROSUB`` sets where it ends."""
+        self.xlai, self.xhlai = self.whaps.growth.lai, self.whaps.growth.xhlai
+
+    def _pest_layers(self, pest) -> None:
+        """Give ``PEST`` the soil layers of the RATE phase (`cropsimpy.crops.pest.Pest`)."""
+        if pest is not None:
+            pest.rate_layers(one_based(map(single, self.soilprop.layers("dlayr"))))
 
     def integr(self, day: PlantDay) -> None:
         """Update the crop with today's rates (the ``INTEGR`` phase). From planting on.
@@ -691,11 +920,13 @@ class Plant:
         if self.cscer is not None:
             if self.iswwat == "Y":
                 self.cscer.update_soil(self._cscer_layers())
+                if isinstance(self.cscer, cscrp.Cscrp):
+                    self.cscer.state.albedos = single(self.soilprop.msalb)
                 self.cscer.integrate(sw=day.sw[1 : nlayr + 1], et=day.et)
             else:
                 self.cscer.integrate()
             state = self.cscer.state
-            self.xlai = state.lai
+            self.xlai = state.caid if isinstance(self.cscer, cscrp.Cscrp) else state.lai
             self.xhlai = self.xlai
             self.rlv = state.rlv
             # CSCERES_Interface.for converts carbon to dry matter with a
@@ -707,22 +938,24 @@ class Plant:
                 self.senesce[layer] = f(f(state.sencalg[layer] + state.rescalg[layer]) / cfrac)
                 self.senesce_n[layer] = f(state.sennalg[layer] + state.resnalg[layer])
                 self.senesce_lig[layer] = f(state.senlgalg[layer] + state.reslgalg[layer])
-            if self.cscer.harvested:
-                # On the harvest day what the crop leaves is its harvest residue: it is not
-                # added to the soil of this season.
+            if self.cscer.harvested or day.yrend == day.yrdoy:
+                # CSCERES_Interface and CSCRP_Interface, with YREND = YRDOY: on the last day
+                # of the season what the crop leaves is its harvest residue, which is not
+                # added to the soil of this season. The last day is the harvest of the crop
+                # model, or the day on which the weather or the management ended the season.
                 self.harvres = self.senesce
                 self.harvres_n = self.senesce_n
                 self.harvres_lig = self.senesce_lig
                 self.senesce = [0.0] * (NL + 1)
                 self.senesce_n = [0.0] * (NL + 1)
                 self.senesce_lig = [0.0] * (NL + 1)
-                self.harvested = True
-        elif self.ceres is not None:
+                self.harvested = self.cscer.harvested
+        elif self._ceres is not None:
             self.ceres.update_soil(self._ceres_layers())
             self.ceres.integrate(self._ceres_environment(day))
             state = self.ceres.state
             self.xlai = state.xlai
-            self.xhlai = state.xhlai if self.model == "MZCER" else state.xlai
+            self.xhlai = state.xhlai if self.model in ("MZCER", "MZIXM") else state.xlai
             self.rlv = state.rlv
             self.unh4 = list(state.unh4)
             self.uno3 = list(state.uno3)
@@ -734,7 +967,7 @@ class Plant:
             self.senesce_lig = list(state.senesce_reslig)
             self.senesce_p = list(state.senesce_resp)
             self.mdate = state.mdate
-            self.cropstatus = state.cropstatus
+            self.cropstatus = state.crop_status if self.model == "RICER" else state.cropstatus
         elif self.crgro is not None:
             self.crgro.integr(day)
             self._crgro_canopy()
@@ -749,6 +982,20 @@ class Plant:
             self.senesce_lig = list(state.senesce_reslig)
             self.mdate = state.mdate
             self.cropstatus = state.cropstatus
+
+        elif self.whaps is not None:
+            state = self.whaps
+            state.integr(day)
+            growth = state.growth
+            if 1 <= state.phen.istage <= 6:  # WH_GROSUB is not called in the other stages
+                self._whaps_canopy()
+            end = state.n + 1
+            self.rlv[1:end] = growth.roots.rlv
+            self.uh2o[1:end] = growth.roots.uptake
+            self.unh4[1:end] = growth.nitrogen.unh4
+            self.uno3[1:end] = growth.nitrogen.uno3
+            self.mdate = state.phen.mdate
+            self.cropstatus = state.phen.status
 
         # The canopy height is a variable that PLANT and the crop model share. With the
         # dynamic Penman-Monteith method PLANT sets it to 0.5 on the first day with leaves,
@@ -768,13 +1015,37 @@ class Plant:
         from its season setup, CSCER and CERES-Maize from ``frop``.
         """
         if self.cscer is not None:
-            if frop > 1 and not self.cscer.prints_today(frop):
+            if not self.cscer.prints_today(frop):
                 return None, None
             return self.cscer.daily_output(), self.cscer.daily_output_n()
         if self.crgro is not None:
             return self.crgro.output(day)
+        if self.whaps is not None:
+            records = self.whaps.output(day, frop)
+            # WH_APSIM calls WH_GROSUB here in every stage. On the planting day it gives back
+            # the leaf area of the end of the crop before, if it ended with leaves, which
+            # INTEGR did not see: SPAM has it the next day.
+            self._whaps_canopy()
+            return records
         assert self.ceres is not None
         return self.ceres.output(self._ceres_environment(day), frop)
+
+    def output_before_planting(self, day: PlantDay) -> None:
+        """Let the crop model see a day before its planting day (``OUTPUT`` phase).
+
+        LAND calls the crop model for its outputs every day; CERES-Sorghum sums the
+        environment of those days in the phase that its last season left
+        (`cropsimpy.crops.sgcer.model.Sgcer.before_planting`).
+        """
+        if self.model == "SGCER" and self.ceres is not None:
+            self.ceres.before_planting(self._ceres_environment(day))
+        elif self.crgro is not None:
+            self.crgro.before_planting(day)
+
+    @property
+    def sees_days_before_planting(self) -> bool:
+        """Whether the outputs of the crop model use the days before its planting day."""
+        return self.model == "SGCER" or (self.crgro is not None and self.crgro.state.crop == "CB")
 
     def seasend(
         self, yrdoy: int, totir_crop: float, totir: float, cep: float, cumnit: float
@@ -787,23 +1058,44 @@ class Plant:
         """
         # The by-product harvested as the crop model sends it to OPSUM, in tenths of what
         # Summary.OUT prints, before OPSUM replaces a value below -1 with its default
-        # (``SumDat % BWAH``, which MgmtEvent.OUT prints times 10).
-        self.bwah_sent = -9.9
+        # (``SumDat % BWAH``, which MgmtEvent.OUT prints times 10). None if nothing is sent.
+        self.bwah_sent = None
+        evaluate_inputs = self.evaluate_inputs
+        if not self.compares_measured:
+            # READA is not called: no note about a FileA without the treatment
+            evaluate_inputs = {**evaluate_inputs, "observed": ()}
         if self.fallow:
             self.bwah_sent = 0.0
             self.evaluation = _fallow_evaluation(
-                self.evaluate_inputs.get("observed", ()),
-                self.evaluate_inputs.get("trtnum", 1),
-                self.evaluate_inputs.get("iplti", "R"),
+                evaluate_inputs.get("observed", ()),
+                evaluate_inputs.get("trtnum", 1),
+                evaluate_inputs.get("iplti", "R"),
                 self.yrsim,
+                evaluate_inputs.get("first_weather_date", -99),
             )
             return _fallow_summary(yrdoy)
         if self.cscer is not None:
-            if not self.cscer.planted:
-                # A crop that was never planted: CSCER sends nothing to Summary.OUT.
-                return _unplanted_summary()
+            if not self.cscer.planted and self.model != "CSCRP":
+                # A crop that was never planted: CSCER sends nothing to Summary.OUT. CSCRP
+                # does, as for any season that ends before its harvest (CRP_Output:582).
+                return Summary()
+            if self.model == "CSCRP" and not self.cscer.reported:
+                # ... but for the seasons of a seasonal run after the first, in which CSCRP
+                # does not call CRP_Output at the end of a season (`writes_season_end`).
+                return Summary()
             summary = self.cscer.summary(totir_crop, self.harvested)
             self.bwah_sent = self.cscer.bwah_sent
+            return summary
+        if self.whaps is not None:
+            summary = self.whaps.summary(yrdoy, totir, cep, cumnit, **evaluate_inputs)
+            self.evaluation = self.whaps.evaluation
+            if self.whaps.setup.rnmode in ("Q", "F"):
+                state = self.whaps.residues()
+                self.harvres = list(state.harvres_reswt)
+                self.harvres_n = list(state.harvres_rese)
+                self.harvres_lig = list(state.harvres_reslig)
+                self.harvres_p = list(state.harvres_resp)
+            self.bwah_sent = summary["BWAH"]
             return summary
         if self.crgro is not None:
             from cropsimpy.crops.crgro.evaluate import evaluate
@@ -826,7 +1118,7 @@ class Plant:
                 self.harvres_p = list(state.harvres_resp)
             return summary
         assert self.ceres is not None
-        summary = self.ceres.summary(yrdoy, totir, cep, cumnit, **self.evaluate_inputs)
+        summary = self.ceres.summary(yrdoy, totir, cep, cumnit, **evaluate_inputs)
         self.evaluation = self.ceres.evaluation
         self.bwah_sent = summary["BWAH"] / 10.0
         state = self.ceres.state
@@ -861,6 +1153,7 @@ def _fallow_summary(yrdoy: int) -> Summary:
         "H#UM": 0.0,
         "HIAM": 0.0,
         "LAIX": 0.0,
+        "EYLDH": -99.0,
         "NFXM": 0.0,
         "NUCM": 0.0,
         "CNAM": 0.0,
@@ -868,29 +1161,7 @@ def _fallow_summary(yrdoy: int) -> Summary:
     }
     for code in ("DMPPM", "DMPEM", "DMPTM", "DMPIM", "YPPM", "YPEM", "YPTM", "YPIM"):
         values[code] = -99.0
-    for code in ("DPNAM", "DPNUM", "YPNAM", "YPNUM", "NDCH", "TMAXA", "TMINA", "SRADA"):
-        values[code] = -99.0
-    for code in ("DAYLA", "CO2A", "PRCP", "ETCP", "ESCP", "EPCP"):
-        values[code] = -99.0
-    return Summary(values)
-
-
-def _unplanted_summary() -> Summary:
-    """Return the end-of-season results of a wheat or barley crop that was never planted.
-
-    CSCER sends nothing to ``Summary.OUT``: what ``OPSUM`` writes for the crop is missing.
-    """
-    values: dict[str, float] = dict.fromkeys(
-        ("PDAT", "EDAT", "ADAT", "MDAT", "DWAP", "CWAM", "HWAM", "HWAH", "PWAM", "HWUM"), -99.0
-    )
-    values |= dict.fromkeys(("H#AM", "H#UM", "HIAM", "LAIX", "NUCM", "CNAM", "GNAM"), -99.0)
-    # OPSUM's default of the by-product harvested, -9.9, which it prints times 10.
-    values["BWAH"] = -99.0
-    for code in ("DMPPM", "DMPEM", "DMPTM", "DMPIM", "YPPM", "YPEM", "YPTM", "YPIM"):
-        values[code] = -99.0
-    for code in ("DPNAM", "DPNUM", "YPNAM", "YPNUM", "NDCH", "TMAXA", "TMINA", "SRADA"):
-        values[code] = -99.0
-    for code in ("DAYLA", "CO2A", "PRCP", "ETCP", "ESCP", "EPCP"):
+    for code in ("DPNAM", "DPNUM", "YPNAM", "YPNUM"):
         values[code] = -99.0
     return Summary(values)
 
@@ -903,7 +1174,9 @@ _CROPGRO_OLAB = (
 )  # fmt: skip
 
 
-def _fallow_evaluation(observed, trtnum: int, iplti: str, yrsim: int):
+def _fallow_evaluation(
+    observed, trtnum: int, iplti: str, yrsim: int, first_weather_date: int = -99
+):
     """Return the simulated and measured values of a fallow (``OPHARV`` of CROPGRO).
 
     A fallow goes with CROPGRO, which sends ``OPSUM`` the values of a crop that is not there:
@@ -919,15 +1192,15 @@ def _fallow_evaluation(observed, trtnum: int, iplti: str, yrsim: int):
     olap = list(_CROPGRO_OLAB)
     measured = [""] * len(olap)
     for index, code in ((2, "ADAP"), (3, "PD1P"), (4, "PDFP"), (5, "MDAP"), (6, "R8AP")):
-        idat = reada_dates(x[index], yrsim)
+        idat = reada_dates(x[index], yrsim, first_weather_date)
         olap[index] = code
         days = timdif(yrplt, idat) if idat > 0 and iplti == "R" else -99
         measured[index] = i_fmt(days, 8)
-    idat = reada_dates(x[1], yrsim)
+    idat = reada_dates(x[1], yrsim, first_weather_date)
     olap[1] = "EDAP"
     measured[1] = i_fmt(timdif(yrplt, idat) if idat > 0 and iplti == "R" else -99, 8)
     for index in range(7, len(olap)):
-        measured[index] = a_fmt(x[index].strip(), 8)
+        measured[index] = a_fmt(x[index].rstrip(), 8)
     simulated = [""] + [i_fmt(-99, 8)] * 6
     simulated += [i_fmt(0, 8), f_fmt(-99.0, 8, 3), i_fmt(-99, 8)]  # HWAM, EYLDH, LINTP
     simulated += [i_fmt(0, 8)] * 5  # PWAM, CWAA, CWAM, BWAM, H#AM

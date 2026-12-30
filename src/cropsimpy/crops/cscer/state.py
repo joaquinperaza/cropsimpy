@@ -38,7 +38,7 @@ _REALS = """
     rtnh4 rtno3 rtresp rtsw rtwt rtwtg rtwtgrs rtwtgs rtwts rwad rwumx rwupm said sanc saws scnc
     scnf sdafr sdcoat sdepth sdnad sdnap sdnc sdwad seedn seedni seednr seednt seedrs seedrsav seedrsi
     sencas sencs senla senlalitter senlaretained senlfg senlfgrs senlgas senlgs sennas sennlfg
-    sennlfgrs senns sennstg sennstgrs senrs senrsc senstg senwas senws shrtd sla sligp slpf smnc
+    sennlfgrs senns sennstg sennstgrs senrs senrsc senstg senwas senws shrtd sla slaout sligp slpf smnc
     snad snh4profile snh4profilei snh4rootzone snh4rootzonei sno3profile sno3profilei
     sno3rootzone sno3rootzonei snow srad srad20 sradc sradsum sradsum0 ssen ssenf ssstg sstage
     stday stemn stfrstg stlsrwad stress20 stress20a stwad stwt swpltd swplth swpltl tday tfgem
@@ -53,7 +53,7 @@ _REALS = """
 _INTEGERS = """
     adat10 ccountv ch2olim dae dap dapm das gedsum gfdsum gmdsum hfirst icsdur icsdur0 istagep
     l1 lcnum llife nfert nlayr nlimit pwdinf pwdinl tlimit tnumout ttnum yeardoy yearharf
-    yearpltcsm yearsim yrharf
+    yearpltcsm yearsim yrharf plyear plyearread
 """.split()
 
 # Values that are neither zero nor blank when the season starts.

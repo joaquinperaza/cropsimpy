@@ -24,6 +24,7 @@ Fortran source: ``SPAM/PET.for`` (``PET``, ``PETPT``, ``PETPEN``, ``PETASCE``, `
 from dataclasses import dataclass, field
 from math import acos, cos, exp, log, sin, sqrt, tan
 
+from cropsimpy.core.dates import yr_doy
 from cropsimpy.weather.weathr import TS, WeatherVars, vpsat, vpslop
 
 # The methods of PET. DSSAT-CSM stops with any other value of EVAPO.
@@ -65,18 +66,23 @@ def pet(
     state: PetState,
     crop: str = "",
     yrsim: int = 0,
+    yrdoy: int | None = None,
 ) -> tuple[float, float]:
     """Return the potential evapotranspiration (mm/d) with the method of the experiment.
 
     ``meevp`` is the evapotranspiration option (``EVAPO``), ``et_alb`` the albedo of the soil
     with the effects of mulch and soil water, ``xhlai`` the leaf area index, ``eoratio`` the
     increase of the potential evapotranspiration of the crop with its leaf area and ``canht``
-    its height, as the crop model gives them. ``yrsim`` is the first day of the simulation.
+    its height, as the crop model gives them. ``yrsim`` is the first day of the simulation and
+    ``yrdoy`` the day, that of ``CONTROL``: it is not the date of the weather on a day without a
+    weather record, which ends the season with the weather of the day before.
 
     The leaf area index is returned too: the FAO-56 method limits it to 6, and the limited
     value is the one the caller goes on with, as in DSSAT-CSM.
     """
-    doy = weather.yrdoy % 1000
+    if yrdoy is None:
+        yrdoy = weather.yrdoy
+    doy = yr_doy(yrdoy)[1]
     if meevp == "R":
         eo = petpt(et_alb, weather.srad, weather.tmax, weather.tmin, xhlai)
     elif meevp == "F":
@@ -102,7 +108,7 @@ def pet(
         )  # fmt: skip
     elif meevp == "M":
         eo = petmey(
-            weather.yrdoy, yrsim, crop, weather.tavg, weather.windsp, weather.srad,
+            yrdoy, yrsim, crop, weather.tavg, weather.windsp, weather.srad,
             weather.tdew, xhlai, et_alb, state,
         )  # fmt: skip
     elif meevp == "H":
@@ -565,9 +571,12 @@ def petmey(
 
     "Standard reference evaporation calculation for inland south eastern Australia": a Penman
     combination equation with coefficients fitted there. The soil heat flux comes from the
-    mean temperature of today and of the two days before, which ``state`` keeps.
+    mean temperature of today and of the two days before, which ``state`` keeps. The first
+    three days after ``yrsim`` start it again; the day that a season without a date of start
+    runs is years after its ``yrsim`` (`cropsimpy.core.dates.Undated`), and takes the
+    temperatures that the run before it left.
     """
-    jday = yrdoy % 1000
+    jday = yr_doy(yrdoy)[1]
 
     # Mean temperature of three days: today's, for the first days of the simulation.
     tav = meantemp

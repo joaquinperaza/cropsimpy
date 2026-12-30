@@ -1,0 +1,8 @@
+$PLANT SUMMARY
+  
+*PLANTSUM
+
+@  RUN EXCODE    TRNO RN TNAME.................... REP  RUNI S O C    CR PYEAR  PDOY  TSAP  ADAP  MDAP   FLN FLDAP HYEAR  HDAY SDWAP CWAHC  CWAM PARUE  HWAM  HWAH  BWAH  HWUM  H#AM  H#UM SDNAP  CNAM  HNAM  RNAM  TNAM  NUAM   HN%M  VN%M D1INI D2INI D3INI 
+     1 KSAS8101WH   1  0 NEWTON, DAY 289             1     1 1 1 1    WH  1981   289   185   217   250  14.1   205  1982   174    46     0  5498   1.2  2010  2010  3488 0.019 10669    15   0.9    47    38     6    54    54   1.90  0.26   -99   -99   -99
+     2 KSAS8101WH   2  0 TAMU112, DAY 280            1     1 1 1 1    WH  1981   280   177   216   248  40.1   202  1982   163    46     0  1976   1.1   969   969  1007 0.030  3229     5   0.9    27    22     3    30    33   2.26  0.55   -99   -99   -99
+     3 KSAS8101WH   3  0 TAMU112, DAY 289            1     1 1 1 1    WH  1981   289   169   208   239  36.4   195  1982   163    46     0  1877   1.2   910   910   967 0.030  3041     5   0.9    25    20     3    28    29   2.20  0.55   -99   -99   -99

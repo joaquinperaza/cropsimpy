@@ -15,14 +15,18 @@ Arrays keep their Fortran indices: index 0 is the soil surface and layer 1 is th
 
 Fortran source: ``Management/OM_Place.for`` (``OM_Place``) and, for what the input module does
 with the residue level of the experiment, ``IPRES`` in ``InputModule/IPMAN.for`` and the
-formats of ``InputModule/optempy2k.for``. The call that ``MgmtOps`` makes at the end of the
-season, which only repeats the day for the report of the operations, is not translated.
+formats of ``InputModule/optempy2k.for``.
+
+``MgmtOps`` calls ``OM_Place`` once more at the end of the season, after the soil modules: it
+repeats the last day, and the amounts of that day, which the routine keeps, start the sums of
+the next season or run (`OmPlace.keep`). A residue dated on the last day of a season is so
+counted in the reports of the one that follows it, which never got it.
 """
 
 from collections.abc import Sequence
 
 from cropsimpy.core.control import Control
-from cropsimpy.core.dates import add_years, timdif, to_yrdoy
+from cropsimpy.core.dates import add_years, timdif, to_yrdoy, weather_century
 from cropsimpy.core.fortran import NL, as_written, single
 from cropsimpy.core.messages import warning
 from cropsimpy.management.experiment import AutomaticResidues, Residue
@@ -61,6 +65,8 @@ class OmPlace:
         n_msg: bool = False,
         iswpho: str = "N",
         p_msg: bool = False,
+        *,
+        first_weather_date: int = -99,
     ) -> None:
         """Read the residue applications of the experiment (the ``SEASINIT`` phase).
 
@@ -70,7 +76,8 @@ class OmPlace:
         nitrogen switch, decides the note on default N concentrations, and ``n_msg`` tells
         that a run before it in the session has written it: ``OM_Place`` writes it once a
         session (``N_msg``, set by a ``DATA`` statement and kept). ``iswpho`` and ``p_msg`` do
-        the same for the note on default P concentrations.
+        the same for the note on default P concentrations. ``first_weather_date`` gives the
+        century of the reported dates (`cropsimpy.core.dates.weather_century`).
         """
         self.iresi = iresi
         self.iswnit = iswnit
@@ -90,6 +97,8 @@ class OmPlace:
         self.resdepth = 0.0
         self.restype = "     "
         self.resmixperc = 0.0
+        # What the last call adds to the sums of the season: matter, nitrogen and phosphorus
+        self.added = (0.0, 0.0, 0.0)
 
         # Automatic management, as the input module writes it (FORMAT 950 of OPTEMPY2K): the
         # days after planting and the depth of the automatic applications.
@@ -108,9 +117,14 @@ class OmPlace:
             if irescd < 1 or irescd >= 999:
                 raise ValueError(f"residue code {rescod!r} is not valid")
             if iresi == "R":
-                if application.rdate is None:
+                if application.rdate is not None:
+                    resday = to_yrdoy(application.rdate)
+                elif application.rday is not None and application.rday % 1000 <= 366:
+                    # Even a short RDATE denotes a date: 21 is the day 21 of 2000 (Y4K_DOY)
+                    resday = application.rday
+                else:
                     raise ValueError(f"residue application {number} has no date")
-                resday = to_yrdoy(application.rdate)
+                resday = weather_century(resday, first_weather_date)
                 if resday < yrsim:
                     raise ValueError(
                         f"residue application {number} is dated before the start of simulation"
@@ -179,7 +193,9 @@ class OmPlace:
 
         Its ``SEASINIT`` does not set again the date, the incorporation depth, the material and
         the mixing of the last application: a season without applications goes on with those
-        of the last one, and reports it on its date (``MgmtEvent.OUT``, with no matter).
+        of the last one, and reports it on its date (``MgmtEvent.OUT``, with no matter). It
+        zeroes the sums of the season, but then adds to them the amounts of its last call, that
+        of the end of the season before.
         """
         self.resdepth = prior.resdepth
         self.restype = prior.restype
@@ -189,6 +205,8 @@ class OmPlace:
         omadata.resdepth = prior.omadata.resdepth
         omadata.restype = prior.omadata.restype
         omadata.resmixperc = prior.omadata.resmixperc
+        self.added = prior.added
+        omadata.cumreswt, omadata.cumresn, omadata.cumresp = prior.added
 
     def move_dates(self, control: Control) -> None:
         """Move the application dates to a run of a sequence or to the season of a seasonal run.
@@ -208,16 +226,19 @@ class OmPlace:
                 self.resday[i] = add_years(self.resday[i], control.multi - 1)
 
     def _properties(self) -> None:
-        """Fill in the properties that the residue applications do not give."""
+        """Fill in the properties that the residue applications do not give.
+
+        Each one is looked for by itself, which is seen in the warnings on a material that
+        ``RESCH048.SDA`` does not have.
+        """
         n_msg = self.n_msg
         for i in range(self.nresap):
-            properties = ipsoil_restype(self.restyp[i])
             # Default values if the lignin content is not specified, which it never is.
             if self.reslignin[i] < 1.0e-4:
-                self.reslignin[i] = properties.pslig
+                self.reslignin[i] = ipsoil_restype(self.restyp[i]).pslig
             # Default values if N is not specified.
             if self.resn[i] < 1.0e-3:
-                self.resn[i] = properties.scn  # %
+                self.resn[i] = ipsoil_restype(self.restyp[i]).scn  # %
                 if not n_msg and self.iswnit == "Y":
                     # Once a session
                     warning(
@@ -227,7 +248,7 @@ class OmPlace:
                     n_msg = True
             # ... and if P is not specified.
             if self.resp[i] < 1.0e-3:
-                self.resp[i] = properties.scp  # %
+                self.resp[i] = ipsoil_restype(self.restyp[i]).scp  # %
                 if not self.p_msg and self.iswpho != "N":
                     warning(
                         "RPLACE",
@@ -354,6 +375,7 @@ class OmPlace:
             self.resdepth = 0.0
             self.resmixperc = 0.0
 
+        self.added = (f(ressol + ressrf), f(ressoln + ressrfn), f(ressolp + ressrfp))
         omadata.cumreswt = f(f(omadata.cumreswt + ressol) + ressrf)
         omadata.cumresn = f(f(omadata.cumresn + ressoln) + ressrfn)
         omadata.cumresp = f(f(omadata.cumresp + ressolp) + ressrfp)

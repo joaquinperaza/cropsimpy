@@ -58,7 +58,7 @@ from cropsimpy.core.control import Control
 from cropsimpy.core.dates import timdif, to_yrdoy
 from cropsimpy.core.messages import warning
 from cropsimpy.core.phases import Phase
-from cropsimpy.weather.weather import WeatherDay
+from cropsimpy.weather.weather import Weather, WeatherDay
 
 if TYPE_CHECKING:
     from cropsimpy.weather.weathr import WeatherVars, Weathr
@@ -102,7 +102,7 @@ def incdat(adate: int, delta: int) -> int:
     """Return the ``YRDOY`` that lies ``delta`` days after ``adate`` (``INCDAT``).
 
     A literal translation: a date of five digits stays one (its year is taken as it is, the
-    year 20 for ``20229``), unlike `cropsimpy.core.dates.incyd`, which expands it first.
+    year 20 for ``20229``), unlike `cropsimpy.core.dates.incyd_run`, which expands it first.
     """
     ayr = int(adate / 1000)  # YR_DOY: Fortran's division
     adoy = adate - ayr * 1000
@@ -134,6 +134,32 @@ def _record(yrdoy: int, v: "WeatherVars") -> DailyWeather:
         dco2=v.dco2,
         ozon7=v.ozon7,
     )
+
+
+def last_date(records: list[WeatherDay]) -> int:
+    """Return the date of the last record of a file as ``FCAST_ScanWeathData`` reads it.
+
+    DSSAT-CSM reads the date of each record from seven columns, whatever its digits are. After a
+    date of two-digit year they have the first digit of a radiation that begins in the seventh
+    column: ``92115 15.85`` is the date 921151, which is before any start, so that the forecast
+    is a pre-season one and the observed weather is not used. Columns that are not an integer
+    (``92115-99.0``) stop DSSAT-CSM: ``ValueError``.
+    """
+    last = 0
+    for record in records:
+        source, number = Weather.source_of(record)
+        if source is None:
+            last = to_yrdoy(record.date)
+            continue
+        text = source.text[number - 1][:7]
+        try:
+            last = int(text.replace(" ", ""))  # READ (LINE,'(I7)')
+        except ValueError:
+            raise ValueError(
+                f"{source.path}, line {number}: DSSAT-CSM reads a date of seven columns, "
+                f"{text!r}, and stops"
+            ) from None
+    return last
 
 
 class Forecast:
@@ -298,25 +324,18 @@ class Forecast:
     # ------------------------------------------------------------------------------------------
     # FCAST_ScanWeathData
 
-    def scan_weath_data(self, control: Control, records: list[WeatherDay], y4k: bool) -> None:
+    def scan_weath_data(self, control: Control, weath_rec_last: int) -> None:
         """Set the forecast date from the weather file (``FCAST_ScanWeathData``).
 
-        ``records`` are the daily records of the weather file of the forecast, in the order
-        of the file, and ``y4k`` tells whether its dates have seven digits. A missing forecast
-        date (-99) is the day after the last record; one before the start of the simulation
-        makes a pre-season forecast, which starts on the start of the simulation, with a
-        warning.
+        ``weath_rec_last`` is the date of the last record of the weather file of the forecast,
+        as `last_date` reads it. A missing forecast date (-99) is the day after that one; one
+        before the start of the simulation makes a pre-season forecast, which starts on the
+        start of the simulation, with a warning.
 
         The routine also scans the file to give IPWTH the century of its first record, which
         matters for dates of two digits: cropsimpy's reader has given every record its century
         (see the module), so that part is not translated.
         """
-        if records:
-            weath_rec_last = to_yrdoy(records[-1].date)
-            if not y4k:
-                weath_rec_last = weath_rec_last % 100000  # READ (LINE,'(I7)') of "YYDDD"
-        else:
-            weath_rec_last = 0
         # Check for missing FODAT. Set it equal to last weather record.
         if self.fodat == -99:
             self.fodat = incdat(weath_rec_last, 1)

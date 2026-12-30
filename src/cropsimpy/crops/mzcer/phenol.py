@@ -17,6 +17,7 @@ from cropsimpy.core.fortran import single as f
 from cropsimpy.core.messages import warning
 from cropsimpy.crops.crgro._power import pow_real
 from cropsimpy.crops.mzcer.state import NOT_REACHED, State
+from cropsimpy.crops.utils import layer_water
 from cropsimpy.weather._real import sinf as sin
 
 
@@ -140,12 +141,10 @@ def phenol(s: State) -> None:
     if s.istage == 8:
         # Germination
         if s.iswwat != "N":
-            l0 = s.l0
-            if s.sw[l0] <= s.ll[l0]:
-                s.swsd = f(
-                    f(f(s.sw[l0] - s.ll[l0]) * f(0.65))
-                    + f(f(s.sw[l0 + 1] - s.ll[l0 + 1]) * f(0.35))
-                )
+            sw0, ll0 = layer_water(s.sw, s.ll, s.l0, s.nlayr)
+            if sw0 <= ll0:
+                sw1, ll1 = layer_water(s.sw, s.ll, s.l0 + 1, s.nlayr)
+                s.swsd = f(f(f(sw0 - ll0) * f(0.65)) + f(f(sw1 - ll1) * f(0.35)))
                 s.ndas = s.ndas + 1
 
                 if s.ndas >= s.dsgt:
@@ -158,7 +157,9 @@ def phenol(s: State) -> None:
                         f"{f_fmt(s.dsgt, 7, 3)} days of sowing."
                     )
                     warning("MZPHEN", [message])
-                    overview.write(message)
+                    # WRITE (NOUTDO,3500) gives no value to the F7.3 of the format, and the
+                    # line of OVERVIEW.OUT ends where the number of days would start.
+                    overview.write("Crop failure because of lack of germination within")
                     s.mdate = yrdoy
                     s.cropstatus = 12
                     return
@@ -188,7 +189,7 @@ def phenol(s: State) -> None:
             s.istage = 6
             s.pltpop = 0.00
             s.gpp = 1.0
-            message = f(" " * 10 + "No emergence. Seed ran out of metabolite.")
+            message = " " * 10 + "No emergence. Seed ran out of metabolite."
             warning("MZPHEN", [message])
             overview.write(message)
             s.mdate = yrdoy

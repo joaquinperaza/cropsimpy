@@ -1,0 +1,265 @@
+*WARNING DETAIL FILE
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 22, 2026 23:38:54
+
+*RUN   1        : DRYLAND  - 0 KG N/HA      CSCRP048 KSAS8101    1
+ MODEL          : CSCRP048 - Wheat
+ EXPERIMENT     : KSAS8101 WH N RESPONSE,KANSAS STATE  3FE(N)*2IR  (DSSAT3)
+ DATA PATH      :
+ TREATMENT  1   : DRYLAND  - 0 KG N/HA      CSCRP048
+  
+
+ IPSOIL
+ Saturated hydraulic conductivity equal to zero for one or more soil layers.   
+ Data will be treated as missing.                                              
+
+ CSCRP  YEAR DOY = 1981 279
+ Photosynthesis method C not an option  Changed to R (RUE)                     
+
+ IPWTH   YEAR DOY = 1981 334
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ KSAS8101.WTH                                                                  
+ Line       66                                                                 
+ SRAD =   0.70 MJ.m-2.d-1                                                      
+
+ IPWTH   YEAR DOY = 1981 350
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ KSAS8101.WTH                                                                  
+ Line       82                                                                 
+ SRAD =   0.70 MJ.m-2.d-1                                                      
+
+ IPWTH   YEAR DOY = 1982  62
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ KSAS8201.WTH                                                                  
+ Line       67                                                                 
+ SRAD =   0.80 MJ.m-2.d-1                                                      
+
+ IPWTH   YEAR DOY = 1982 213
+ Weather record not found for YR DOY: 1982 213                                 
+   KSAS8201.WTH                                                                
+ Simulation will end.                                                          
+
+ CSCRP  YEAR DOY = 1982 213
+ Measured emergence over 200DAP Maybe reported before planting.Check files     
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 22, 2026 23:38:55
+
+*RUN   2        : DRYLAND  - 60 KG N/HA     CSCRP048 KSAS8101    2
+ MODEL          : CSCRP048 - Wheat
+ EXPERIMENT     : KSAS8101 WH N RESPONSE,KANSAS STATE  3FE(N)*2IR  (DSSAT3)
+ DATA PATH      :
+ TREATMENT  2   : DRYLAND  - 60 KG N/HA     CSCRP048
+  
+
+ IPSOIL
+ Saturated hydraulic conductivity equal to zero for one or more soil layers.   
+ Data will be treated as missing.                                              
+
+ CSCRP  YEAR DOY = 1981 279
+ Photosynthesis method C not an option  Changed to R (RUE)                     
+
+ IPWTH   YEAR DOY = 1981 334
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ KSAS8101.WTH                                                                  
+ Line       66                                                                 
+ SRAD =   0.70 MJ.m-2.d-1                                                      
+
+ IPWTH   YEAR DOY = 1981 350
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ KSAS8101.WTH                                                                  
+ Line       82                                                                 
+ SRAD =   0.70 MJ.m-2.d-1                                                      
+
+ IPWTH   YEAR DOY = 1982  62
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ KSAS8201.WTH                                                                  
+ Line       67                                                                 
+ SRAD =   0.80 MJ.m-2.d-1                                                      
+
+ IPWTH   YEAR DOY = 1982 213
+ Weather record not found for YR DOY: 1982 213                                 
+   KSAS8201.WTH                                                                
+ Simulation will end.                                                          
+
+ CSCRP  YEAR DOY = 1982 213
+ Measured emergence over 200DAP Maybe reported before planting.Check files     
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 22, 2026 23:38:56
+
+*RUN   3        : DRYLAND  - 180 KG N/HA SP CSCRP048 KSAS8101    3
+ MODEL          : CSCRP048 - Wheat
+ EXPERIMENT     : KSAS8101 WH N RESPONSE,KANSAS STATE  3FE(N)*2IR  (DSSAT3)
+ DATA PATH      :
+ TREATMENT  3   : DRYLAND  - 180 KG N/HA SP CSCRP048
+  
+
+ IPSOIL
+ Saturated hydraulic conductivity equal to zero for one or more soil layers.   
+ Data will be treated as missing.                                              
+
+ CSCRP  YEAR DOY = 1981 279
+ Photosynthesis method C not an option  Changed to R (RUE)                     
+
+ IPWTH   YEAR DOY = 1981 334
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ KSAS8101.WTH                                                                  
+ Line       66                                                                 
+ SRAD =   0.70 MJ.m-2.d-1                                                      
+
+ IPWTH   YEAR DOY = 1981 350
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ KSAS8101.WTH                                                                  
+ Line       82                                                                 
+ SRAD =   0.70 MJ.m-2.d-1                                                      
+
+ IPWTH   YEAR DOY = 1982  62
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ KSAS8201.WTH                                                                  
+ Line       67                                                                 
+ SRAD =   0.80 MJ.m-2.d-1                                                      
+
+ IPWTH   YEAR DOY = 1982 213
+ Weather record not found for YR DOY: 1982 213                                 
+   KSAS8201.WTH                                                                
+ Simulation will end.                                                          
+
+ CSCRP  YEAR DOY = 1982 213
+ Measured emergence over 200DAP Maybe reported before planting.Check files     
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 22, 2026 23:38:56
+
+*RUN   4        : IRRIGATED - 0 KG N/HA     CSCRP048 KSAS8101    4
+ MODEL          : CSCRP048 - Wheat
+ EXPERIMENT     : KSAS8101 WH N RESPONSE,KANSAS STATE  3FE(N)*2IR  (DSSAT3)
+ DATA PATH      :
+ TREATMENT  4   : IRRIGATED - 0 KG N/HA     CSCRP048
+  
+
+ IPSOIL
+ Saturated hydraulic conductivity equal to zero for one or more soil layers.   
+ Data will be treated as missing.                                              
+
+ CSCRP  YEAR DOY = 1981 279
+ Photosynthesis method C not an option  Changed to R (RUE)                     
+
+ IPWTH   YEAR DOY = 1981 334
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ KSAS8101.WTH                                                                  
+ Line       66                                                                 
+ SRAD =   0.70 MJ.m-2.d-1                                                      
+
+ IPWTH   YEAR DOY = 1981 350
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ KSAS8101.WTH                                                                  
+ Line       82                                                                 
+ SRAD =   0.70 MJ.m-2.d-1                                                      
+
+ IPWTH   YEAR DOY = 1982  62
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ KSAS8201.WTH                                                                  
+ Line       67                                                                 
+ SRAD =   0.80 MJ.m-2.d-1                                                      
+
+ IPWTH   YEAR DOY = 1982 213
+ Weather record not found for YR DOY: 1982 213                                 
+   KSAS8201.WTH                                                                
+ Simulation will end.                                                          
+
+ CSCRP  YEAR DOY = 1982 213
+ Measured emergence over 200DAP Maybe reported before planting.Check files     
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 22, 2026 23:38:57
+
+*RUN   5        : IRRIGATED - 60 KG N/HA    CSCRP048 KSAS8101    5
+ MODEL          : CSCRP048 - Wheat
+ EXPERIMENT     : KSAS8101 WH N RESPONSE,KANSAS STATE  3FE(N)*2IR  (DSSAT3)
+ DATA PATH      :
+ TREATMENT  5   : IRRIGATED - 60 KG N/HA    CSCRP048
+  
+
+ IPSOIL
+ Saturated hydraulic conductivity equal to zero for one or more soil layers.   
+ Data will be treated as missing.                                              
+
+ CSCRP  YEAR DOY = 1981 279
+ Photosynthesis method C not an option  Changed to R (RUE)                     
+
+ IPWTH   YEAR DOY = 1981 334
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ KSAS8101.WTH                                                                  
+ Line       66                                                                 
+ SRAD =   0.70 MJ.m-2.d-1                                                      
+
+ IPWTH   YEAR DOY = 1981 350
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ KSAS8101.WTH                                                                  
+ Line       82                                                                 
+ SRAD =   0.70 MJ.m-2.d-1                                                      
+
+ IPWTH   YEAR DOY = 1982  62
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ KSAS8201.WTH                                                                  
+ Line       67                                                                 
+ SRAD =   0.80 MJ.m-2.d-1                                                      
+
+ IPWTH   YEAR DOY = 1982 213
+ Weather record not found for YR DOY: 1982 213                                 
+   KSAS8201.WTH                                                                
+ Simulation will end.                                                          
+
+ CSCRP  YEAR DOY = 1982 213
+ Measured emergence over 200DAP Maybe reported before planting.Check files     
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 22, 2026 23:38:58
+
+*RUN   6        : IRRIGATED 180 KG N/HA SPL CSCRP048 KSAS8101    6
+ MODEL          : CSCRP048 - Wheat
+ EXPERIMENT     : KSAS8101 WH N RESPONSE,KANSAS STATE  3FE(N)*2IR  (DSSAT3)
+ DATA PATH      :
+ TREATMENT  6   : IRRIGATED 180 KG N/HA SPL CSCRP048
+  
+
+ IPSOIL
+ Saturated hydraulic conductivity equal to zero for one or more soil layers.   
+ Data will be treated as missing.                                              
+
+ CSCRP  YEAR DOY = 1981 279
+ Photosynthesis method C not an option  Changed to R (RUE)                     
+
+ IPWTH   YEAR DOY = 1981 334
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ KSAS8101.WTH                                                                  
+ Line       66                                                                 
+ SRAD =   0.70 MJ.m-2.d-1                                                      
+
+ IPWTH   YEAR DOY = 1981 350
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ KSAS8101.WTH                                                                  
+ Line       82                                                                 
+ SRAD =   0.70 MJ.m-2.d-1                                                      
+
+ IPWTH   YEAR DOY = 1982  62
+ Warning: SRAD < 1 MJ.m-2.d-1.                                                 
+ KSAS8201.WTH                                                                  
+ Line       67                                                                 
+ SRAD =   0.80 MJ.m-2.d-1                                                      
+
+ IPWTH   YEAR DOY = 1982 213
+ Weather record not found for YR DOY: 1982 213                                 
+   KSAS8201.WTH                                                                
+ Simulation will end.                                                          
+
+ CSCRP  YEAR DOY = 1982 213
+ Measured emergence over 200DAP Maybe reported before planting.Check files     

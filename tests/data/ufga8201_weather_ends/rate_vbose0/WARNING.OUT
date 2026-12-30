@@ -1,0 +1,17 @@
+*WARNING DETAIL FILE
+
+******************************************************************************
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 22, 2026 17:09:31
+
+*RUN   1        : RAINFED LOW NITROGEN      MZCER048 UFGA8201    1
+ MODEL          : MZCER048 - Maize
+ EXPERIMENT     : UFGA8201 MZ NIT X IRR, GAINESVILLE 2N*3I
+ DATA PATH      :
+ TREATMENT  1   : RAINFED LOW NITROGEN      MZCER048
+  
+
+ IPWTH   YEAR DOY = 1982 161
+ Weather record not found for YR DOY: 1982 161                                 
+   UFGA8201.WTH                                                                
+ Simulation will end.                                                          

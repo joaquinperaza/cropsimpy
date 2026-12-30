@@ -19,7 +19,7 @@ from importlib import resources
 from typing import TYPE_CHECKING
 
 from cropsimpy.core import precision
-from cropsimpy.core.dates import incyd
+from cropsimpy.core.dates import incyd_run
 from cropsimpy.core.fortran import NL, f_fmt, fit, i_fmt, nint, single
 from cropsimpy.core.messages import info, message_path, warning
 from cropsimpy.core.precision import rounded as r32
@@ -136,7 +136,7 @@ def soilcnpinit_c(c: "Century", mulch) -> None:
                 c.struce[layer] = 0.0
             if r32(n_elems) > 1:
                 c.metabe_p[layer] = c.struce_p[layer] = 0.0
-                c.som1e_p[layer] = c.som23e_p[layer] = c.accmnr_p[layer] = 0.0
+                c.som1e_p[layer] = c.accmnr_p[layer] = 0.0
         c.tlite = 0.0
 
         if r32(icres) > r32(0.001):
@@ -226,7 +226,7 @@ def soilcnpinit_c(c: "Century", mulch) -> None:
             resdepth = r32(max(r32(icrid), r32(ds[1])))
             # A disturbance of the soil that the next lines of CENTURY's SEASINIT forget again
             c.disturbnum = r32(r32(c.disturbnum) + 1)
-            _set_disturbance(c, c.disturbnum, incyd(yrsim, 30), resdepth)
+            _set_disturbance(c, c.disturbnum, incyd_run(yrsim, 30), resdepth)
 
             depth = 0.0
             for layer in range(1, nlayr + 1):

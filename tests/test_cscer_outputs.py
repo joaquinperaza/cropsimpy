@@ -17,6 +17,7 @@ from functools import cache
 import pytest
 from conftest import DATA, INPUTS, arguments, differences, printed_tolerance
 
+from cropsimpy.core.fortran import nint, nint4
 from cropsimpy.core.messages import Message
 from cropsimpy.core.outputs import (
     OUTPUT_FILES,
@@ -25,7 +26,7 @@ from cropsimpy.core.outputs import (
     cscer_overview_written,
 )
 from cropsimpy.core.session import Session
-from cropsimpy.crops.cscer.output import csopline, dapcalc
+from cropsimpy.crops.cscer.output import GRO_TEXT, beyond_csopline, csopline, dapcalc
 from cropsimpy.io.observed import read_observed
 from cropsimpy.io.out import read_messages, read_out_text, read_run_table
 from cropsimpy.management.experiment import Experiment
@@ -511,6 +512,18 @@ EXPERIMENTS = [
         "BACER048",
         9,
     ),
+    # Two cultivars and two planting days, 289, 280 and 289: Plantres.OUT and Plantrem.OUT print
+    # 289, 645 and 654. A crop planted on an earlier day of the year than the run before has 365
+    # days more, and the third one is compared with the 645 of the second.
+    WholeExperiment(
+        "ksas8101_planting_days",
+        "KSAS8101.WHX",
+        KSAS_WEATHER,
+        "SOIL.SOL",
+        "WHCER048",
+        3,
+        blank_lines=[0, 0, 0],
+    ),
 ]
 
 
@@ -652,6 +665,63 @@ def test_blank_lines_of_the_filet(name):
     assert lines[-6].split()[0] == str(max(row["TRNO"] for row in read_observed(INPUTS / name)))
 
 
+def test_percentages_that_do_not_fit_an_integer():
+    # The errors of Plantera.OUT are percentages of the simulated value, written with NINT. This
+    # crop is left with a weight near zero: the error of CWAM, -3732328677376 %, is what remains
+    # of it in the 32 bits of an INTEGER*4, -2097152, and those of S#AM and VWAM do not fit their
+    # fields either way.
+    whole = WholeExperiment(
+        "ksas8101_nint", "KSAS8101.WHX", KSAS_WEATHER, "SOIL.SOL", "WHCER048", 1
+    )
+    folder = FOLDER / whole.folder
+    observed, observed_daily = observations(folder, whole.filex)
+    values = arguments(folder / whole.filex, 3, whole.weather, whole.soil_file, whole.genotype)
+    session = Session("A", ["Plantera.OUT"])
+    (result,) = session.run(
+        **values, model="CSCER048", observed=observed, observed_daily=observed_daily
+    )
+    (printed,) = read_run_table(folder / "Plantera.OUT")
+    overflowed = {code for code, text in printed.items() if text == "*" * 8}
+    assert overflowed == {"S#AME", "VWAME"}
+    assert printed["CWAME"] == "-2097152"
+    assert (
+        compare_values(
+            {code: text for code, text in printed.items() if code not in overflowed},
+            result.plant_errors_a,
+            "Plantera.OUT",
+        )
+        == []
+    )
+    assert all(len(str(nint(result.plant_errors_a[code]))) > 8 for code in overflowed)
+
+
+def test_nint4_keeps_the_low_32_bits():
+    assert [nint4(x) for x in (-0.5, 2.5, -99.0)] == [-1, 3, -99]
+    assert [nint4(x) for x in (2147483647.0, 2147483648.0)] == [2147483647, -2147483648]
+    assert nint4(-3732328677376.0) == -2097152
+    assert [nint4(x) for x in (1e19, float("-inf"))] == [0, 0]
+
+
+def test_measured_numbers_of_grains_below_zero():
+    # A FileA with values of zero, -9 and -99.9 for the missing ones, and days of the year: the
+    # numbers of grains below zero are -99.
+    folder = DATA / "cscer_odd_measurements"
+    observed = read_observed(folder / "RORO7401.WHA")
+    daily = read_observed(folder / "RORO7401.WHT")
+    tables = ("Plantrem.OUT", "Plantera.OUT", "Evaluate.OUT")
+    session = Session("A", tables)
+    printed = {name: read_run_table(folder / name) for name in tables}
+    found = []
+    for run, treatment in enumerate((2, 3, 5)):
+        weather = ("RORO7401.WTH", "RORO7501.WTH")
+        values = arguments(folder / "RORO7401.WHX", treatment, weather, "SOIL.SOL", "WHCER048")
+        (result,) = session.run(**values, model="CSCER048", observed=observed, observed_daily=daily)
+        for name in tables:
+            row = getattr(result, RUN_TABLES[name])
+            found += compare_values(printed[name][run], row, f"run {run + 1} {name}")
+    assert found == []
+
+
 # --- The utilities of CSUTS -------------------------------------------------------------------
 
 
@@ -665,6 +735,16 @@ def test_csopline_writes_as_many_decimals_as_fit():
     assert csopline(0.995) == "     1"  # Between the ranges of 3 decimals
     assert csopline(21449.0) == " 21449"
     assert csopline(123456.0) == "   -99"
+
+
+def test_a_daily_value_that_csopline_cannot_write_is_missing():
+    row = {"SNWLD": 99999.0, "SNWSD": 100000.0, "HWUD": 40.0, "CWAD": 123456.0}
+    assert beyond_csopline(row, GRO_TEXT) == {
+        "SNWLD": 99999.0,
+        "SNWSD": -99.0,
+        "HWUD": 40.0,
+        "CWAD": 123456.0,
+    }
 
 
 def test_dapcalc_changes_a_date_that_is_not_after_planting():

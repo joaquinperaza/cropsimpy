@@ -20,9 +20,9 @@ Fortran source: ``Soil/SoilWater/WaterTable.f90`` (``WaterTable``) and
 """
 
 from collections.abc import Sequence
-from math import isnan
 
 from cropsimpy.core.fortran import NL, single
+from cropsimpy.core.precision import powf
 from cropsimpy.soil.soildyn import SoilProp
 
 TOL = 0.5  # Tolerance for the target water table depth, cm
@@ -215,13 +215,6 @@ def capfringe(actwtd: float, soilprop: SoilProp) -> list[float]:
     # No water table
     if actwtd < 1.0e-6 or actwtd > 9999.0:
         return thetacap
-    for layer in range(1, nlayr + 1):
-        if isnan(alphavg[layer]) or isnan(mvg[layer]) or isnan(nvg[layer]):
-            raise ArithmeticError(
-                f"the water retention curve of soil layer {layer} could not be fitted: its "
-                "lower limit, drained upper limit and saturation give no van Genuchten "
-                "parameters, which a water table needs"
-            )
     actwtd = single(actwtd)
     se_boundary = -99.0
     h_equiv = 0.0
@@ -278,8 +271,11 @@ def capfringe(actwtd: float, soilprop: SoilProp) -> list[float]:
 
 
 def _pow(base: float, exponent: float) -> float:
-    """A single-precision number to the power of another, in single precision."""
-    return single(base**exponent)
+    """A single-precision number to the power of another: ``powf``, which CapFringe calls.
+
+    Its result is not always the power rounded to single precision.
+    """
+    return single(powf(base, exponent))
 
 
 def _se(alphavg: float, mvg: float, nvg: float, h: float) -> float:

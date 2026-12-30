@@ -17,6 +17,7 @@ from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
+from typing import TypeVar
 
 from cropsimpy.core.control import Control
 from cropsimpy.io.serialization import JsonMixin
@@ -55,31 +56,126 @@ class MessageLog:
         # Called before the first warning of a run: WARNING then updates the header of the run
         # in a seasonal run (MULTIRUN), which the overview of the run may show.
         self.first_warning_hook: Callable[[], None] | None = None
+        # The messages of the SEASINIT of the crop, while the plant is made (`crop_season`)
+        self.crop_season: HeldMessages | None = None
 
-    def add(self, kind: str, errkey: str, lines: Sequence[str]) -> None:
+    def add(self, kind: str, errkey: str, lines: Sequence[str], errcode: int = 0) -> None:
         if kind == "INFO" and self.idetl in ("0", "N"):
             return
-        if kind == "WARNING" and self.idetl == "0" and self.control.errcode <= 0:
+        if (
+            kind == "WARNING"
+            and self.idetl == "0"
+            and self.control.run not in self.warned
+            and self.control.errcode <= 0
+            and errcode <= 0
+        ):
+            # WARNING opens the file for a run at its first message (FIRST); with VBOSE = 0 it
+            # does so only when the control variable in store (GET) has an error code. From
+            # then on it writes every warning of the run.
             return
         if kind == "WARNING" and self.control.run not in self.warned:
             self.warned.add(self.control.run)
             if self.first_warning_hook is not None:
                 self.first_warning_hook()
         control = self.control
-        self.messages.append(Message(kind, errkey.strip(), control.yrdoy, control.run, list(lines)))
-
-
-_LOG: ContextVar[MessageLog | None] = ContextVar("cropsimpy_message_log", default=None)
+        # WARNING writes no date of the year 0 or before (see `cropsimpy.core.dates.Undated`)
+        yrdoy = 0 if kind == "WARNING" and control.yrdoy < 1000 else control.yrdoy
+        self.messages.append(Message(kind, errkey.strip(), yrdoy, control.run, list(lines)))
 
 
 @contextmanager
-def collect(log: MessageLog) -> Iterator[MessageLog]:
+def switches_of(idetl: str) -> Iterator[None]:
+    """Write the messages of the block with the verbosity ``idetl``, not with that of the run.
+
+    ``INFO`` and ``WARNING`` read it from the stored switches (``GET(ISWITCH)``). Until
+    ``IPSIM`` stores those of a run, the input module writes its messages (those of
+    ``MAKEFILEW`` and ``IPPLNT``) with the switches of the run before.
+    """
+    log = _LOG.get()
+    if not isinstance(log, MessageLog):
+        yield
+        return
+    own, log.idetl = log.idetl, idetl
+    try:
+        yield
+    finally:
+        log.idetl = own
+
+
+class HeldMessages:
+    """Messages kept to be written later, when DSSAT writes them.
+
+    A module that reads its inputs before its Fortran routine does (when the plant is made,
+    not when the season starts) sends its messages here (`collect`) and gives them to the log
+    of the simulation at the moment of the Fortran call (`release`), which dates them.
+    """
+
+    def __init__(self) -> None:
+        outer = _LOG.get()
+        self.control = outer.control if outer is not None else Control()
+        self.calls: list[tuple[str, str, list[str], int]] = []
+
+    def add(self, kind: str, errkey: str, lines: Sequence[str], errcode: int = 0) -> None:
+        self.calls.append((kind, errkey, list(lines), errcode))
+
+    def release(self) -> None:
+        """Give the messages to the log of the simulation that is running."""
+        calls, self.calls = self.calls, []
+        log = _LOG.get()
+        if log is not None:
+            for call in calls:
+                log.add(*call)
+
+
+_LOG: ContextVar["MessageLog | HeldMessages | None"] = ContextVar(
+    "cropsimpy_message_log", default=None
+)
+
+
+_Log = TypeVar("_Log", MessageLog, HeldMessages)
+
+
+@contextmanager
+def collect(log: _Log) -> Iterator[_Log]:
     """Send the messages of the modules to ``log`` while the block runs."""
     token = _LOG.set(log)
     try:
         yield log
     finally:
         _LOG.reset(token)
+
+
+@contextmanager
+def crop_season() -> Iterator[None]:
+    """Keep the messages of the block until PLANT starts the season (``SEASINIT``).
+
+    LAND calls PLANT after the weather and the soil, but the plant is made before them, with
+    the parts that a crop model starts then: the pests (IPPROG) and the root zone of the P
+    model (RTSOLV). `hold_crop_season` opens the log for them and `start_crop_season` writes
+    them. Otherwise, the messages go to the log at once.
+    """
+    log = _LOG.get()
+    held = log.crop_season if isinstance(log, MessageLog) else None
+    if held is None:
+        yield
+        return
+    with collect(held):
+        yield
+
+
+def hold_crop_season() -> None:
+    """Keep the messages of `crop_season` from now until `start_crop_season`."""
+    log = _LOG.get()
+    if isinstance(log, MessageLog):
+        log.crop_season = HeldMessages()
+
+
+def start_crop_season() -> None:
+    """Write the messages kept since `hold_crop_season`: PLANT starts the season."""
+    log = _LOG.get()
+    if isinstance(log, MessageLog) and log.crop_season is not None:
+        held, log.crop_season = log.crop_season, None
+        held.release()
 
 
 def message_path(path: str, width: int = 78) -> str:
@@ -96,11 +192,15 @@ def message_path(path: str, width: int = 78) -> str:
     return os.path.basename(path)[:width]
 
 
-def warning(errkey: str, lines: Sequence[str]) -> None:
-    """Record a warning, as ``CALL WARNING(ICOUNT, ERRKEY, MESSAGE)`` writes it."""
+def warning(errkey: str, lines: Sequence[str], errcode: int = 0) -> None:
+    """Record a warning, as ``CALL WARNING(ICOUNT, ERRKEY, MESSAGE)`` writes it.
+
+    ``errcode`` is the error code of a control variable that the caller has just stored
+    (``PUT``) and that is not the one of the main program: WARNING reads the stored one.
+    """
     log = _LOG.get()
     if log is not None:
-        log.add("WARNING", errkey, lines)
+        log.add("WARNING", errkey, lines, errcode)
 
 
 def info(errkey: str, lines: Sequence[str]) -> None:
@@ -108,6 +208,24 @@ def info(errkey: str, lines: Sequence[str]) -> None:
     log = _LOG.get()
     if log is not None:
         log.add("INFO", errkey, lines)
+
+
+def error_code(errcode: int, errkey: str) -> None:
+    """End the run on this day with an error code (``ErrorCode`` of ``Utilities/ERROR.for``).
+
+    The control variable of the run takes the code, which the reports of the end of the season
+    read, and WARNING.OUT tells that the run is terminated. The caller sets the last day of the
+    season. DSSAT-CSM stops instead in a sequence (run modes ``F`` and ``Q``).
+    """
+    control = current_control()
+    if control is None:
+        return
+    control.errcode = errcode
+    if control.rnmode in ("F", "Q"):
+        raise RuntimeError(
+            f"{errkey.strip()}: error {errcode} in a run of a sequence, in which DSSAT-CSM stops"
+        )
+    warning(errkey, [f"Run{control.run:8d} will be terminated."])
 
 
 def current_control() -> Control | None:
@@ -118,4 +236,5 @@ def current_control() -> Control | None:
 
 def current_log() -> MessageLog | None:
     """Return the log of the simulation that is running, if one is."""
-    return _LOG.get()
+    log = _LOG.get()
+    return log if isinstance(log, MessageLog) else None

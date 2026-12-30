@@ -1,0 +1,12 @@
+*SOILS: from UA.SOL of DSSAT
+
+*UAFDLY0001  SSOP        SIL      190  SANDY CLAY LOAM (Experimental site 3)
+@SITE        COUNTRY          LAT     LONG SCS FAMILY
+ Faisalabad  Pakistan       31.42    73.07 Coarse-silty,mixed,hyperthermic,Typic Calciargids
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE
+    BN   .13     9   .23    61     1     1 IB001 IB001 IB001
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC
+    15    AP  .146  .294  .422     1   .68   1.5   .89    26    56     0   .07   7.8   -99   9.6   -99
+    92    B2  .152  .293  .414  .343   .15  1.51   .69    28    53     0   .03   7.9   -99  10.4   -99
+   127  B3Ca  .158  .293  .409  .112   .23  1.51   .46    30    50     0   .04   8.8   -99  14.4   -99
+   152     C  .165  .313  .423  .061   .15  1.53   .42    32    54     0   .04   8.2   -99  15.2   -99

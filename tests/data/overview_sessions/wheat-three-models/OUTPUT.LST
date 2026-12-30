@@ -1,0 +1,28 @@
+*Output file list
+
+@FILENAME          DESCRIPTION
+ET.OUT             Daily soil-plant-atmosphere output file           
+PlantGro.OUT       Daily plant growth output file                    
+PlantN.OUT         Daily plant nitrogen output file                  
+SoilNi.OUT         Daily inorganic soil N output file                
+SoilTemp.OUT       Daily soil temperature output file                
+SoilWat.OUT        Daily soil water output file                      
+Weather.OUT        Daily weather output file                         
+Mulch.OUT          Daily surface mulch output file                   
+GHG.OUT            Greenhouse gas emissions report                   
+N2O.OUT            Soil N2O and N2 daily emissions output            
+PlantGr2.OUT       Wheat and barley specific output file             
+PlantGrf.OUT       Wheat and barley specific output file             
+SoilWater.OUT      Daily soil water output file by layer             
+Evaluate.OUT       Evaluation output file (simulated vs. measured)   
+OVERVIEW.OUT       Seasonal overview output file                     
+Plantsum.OUT       Not currently operational                         
+SoilNBalSum.OUT    Soil N balance summary                            
+SoilNiBal.OUT      Seasonal inorganic soil N balance                 
+SoilNoBal.OUT      Seasonal organic soil N balance                   
+SoilWatBal.OUT     Seasonal & daily soil water balance               
+SWBalSum.OUT       Seasonal summary soil water balance               
+Summary.OUT        Seasonal summary output file                      
+EnvSum.OUT         Environmental seasonal summary                    
+INFO.OUT           Information output file                           
+WARNING.OUT        Warning messages                                  

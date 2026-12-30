@@ -14,11 +14,11 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from cropsimpy.core.dates import expand_year, timdif, to_yrdoy
-from cropsimpy.core.fortran import a_fmt, f_fmt, i_fmt, nint
+from cropsimpy.core.dates import timdif, to_yrdoy, y4k_doy, yr_doy
+from cropsimpy.core.fortran import a_fmt, f_fmt, i_fmt, nint, single
 from cropsimpy.crops.mzcer.state import State
 from cropsimpy.crops.opstress import PlantStres
-from cropsimpy.io.observed import reada
+from cropsimpy.io.observed import reada, real_of
 
 # The headings of the FileA that CERES-Maize reads (OLAB), from index 1
 OLAB = (
@@ -122,17 +122,22 @@ class Evaluation:
     measured: list[str] = field(default_factory=list)
 
 
-def reada_dates(xdat: str, yrsim: int) -> int:
-    """Return a date of the FileA as YRDOY, a day of the year taken from the start (``READA_Dates``)."""
+def reada_dates(xdat: str, yrsim: int, first_weather_date: int = -99) -> int:
+    """Return a date of the FileA as YRDOY (``READA_Dates``).
+
+    A day of the year is that of the start of the simulation or, if it is not after the start,
+    of the next year; a year of two digits has the century of the weather file
+    (`cropsimpy.core.dates.y4k_doy`).
+    """
     try:
-        idat = int(float(xdat.strip() or "0"))
+        idat = int(single(real_of(xdat)))
     except ValueError:
         raise ValueError(f"FileA: {xdat!r} is not a date") from None
-    yr, isim = divmod(yrsim, 1000)
+    yr, isim = yr_doy(yrsim)
     if 0 < idat < 1000:
         idat = yr * 1000 + idat if idat > isim else (yr + 1) * 1000 + idat
     elif idat >= 1000:
-        idat = expand_year(idat)  # Y4K_DOY: a date with a year of two digits
+        idat = y4k_doy(idat, first_weather_date)
     return idat
 
 
@@ -144,6 +149,7 @@ def evaluate(
     pbioms: float,
     bwam: float,
     isens: int = 0,
+    first_weather_date: int = -99,
 ) -> Evaluation:
     """Return the simulated and measured values of the season (``MZ_OPHARV``, ``SEASEND``).
 
@@ -160,7 +166,7 @@ def evaluate(
     yrplt = s.yrplt
 
     def measured_day(index: int, code: str) -> int:
-        idat = reada_dates(x[index], yrsim)
+        idat = reada_dates(x[index], yrsim, first_weather_date)
         olap[index] = code
         descrip[index] = DESCRIPTIONS[code]
         if idat > 0 and iplti == "R" and isens == 0:
@@ -184,7 +190,7 @@ def evaluate(
         dnr0 = -99
 
     def text(index: int) -> str:
-        return a_fmt(x[index].strip(), 8)
+        return a_fmt(x[index].rstrip(), 8)
 
     simulated = [""] * (acount + 1)
     measured = [""] * (acount + 1)
@@ -203,11 +209,13 @@ def evaluate(
     simulated[13], measured[13] = f_fmt(s.hi, 8, 3), text(13)
     simulated[14], measured[14] = i_fmt(-99, 8), i_fmt(-99, 8)
     simulated[15], measured[15] = i_fmt(nint(s.gnup), 8), text(15)
-    simulated[16], measured[16] = i_fmt(nint(s.wtncan * 10.0), 8), text(16)
+    # NINT(WTNCAN*10.), NINT(CANWAA*10) and NINT(CANNAA*10): the product is a REAL, which
+    # may be the half that NINT rounds up when the exact product is just below it.
+    simulated[16], measured[16] = i_fmt(nint(single(s.wtncan * 10.0)), 8), text(16)
     simulated[17], measured[17] = i_fmt(nint(s.aptnup), 8), text(17)
     simulated[18], measured[18] = f_fmt(s.xgnp, 8, 1), text(18)
-    simulated[19], measured[19] = i_fmt(nint(s.canwaa * 10), 8), text(19)
-    simulated[20], measured[20] = i_fmt(nint(s.cannaa * 10), 8), text(20)
+    simulated[19], measured[19] = i_fmt(nint(single(s.canwaa * 10.0)), 8), text(19)
+    simulated[20], measured[20] = i_fmt(nint(single(s.cannaa * 10.0)), 8), text(20)
     simulated[21], measured[21] = f_fmt(s.xn, 8, 2), text(21)
     simulated[22], measured[22] = i_fmt(dnr0, 8), i_fmt(demrg, 8)
     return Evaluation(olap=olap, descrip=descrip, simulated=simulated, measured=measured)

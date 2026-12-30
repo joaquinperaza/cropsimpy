@@ -124,13 +124,13 @@ def multirun(header: list[str], run: int, yrsim: int, yrplt: int, wstat: str) ->
     for i, line in enumerate(header[1:], 1):
         if line[:6] == " START":
             idys, rms = nailuj(yrsim)
-            header[i] = f" STARTING DATE  : {rms} {i_fmt(idys, 2)} {i_fmt(yrsim // 1000, 4)}"
+            header[i] = f" STARTING DATE  : {rms} {i_fmt(idys, 2)} {i_fmt(yr_doy(yrsim)[0], 4)}"
             break
     if yrplt > 0:
         for i, line in enumerate(header[1:], 1):
             if line[:6] == " PLANT":
                 idys, rms = nailuj(yrplt)
-                text = f"{rms} {i_fmt(idys, 2)} {i_fmt(yrplt // 1000, 4)}"
+                text = f"{rms} {i_fmt(idys, 2)} {i_fmt(yr_doy(yrplt)[0], 4)}"
                 header[i] = f"{line:36s}"[:18] + text + " " * 7 + line[36:]
                 break
     for i, line in enumerate(header[1:], 1):
@@ -142,6 +142,12 @@ def multirun(header: list[str], run: int, yrsim: int, yrplt: int, wstat: str) ->
 
 def nailuj(yrdoy: int) -> tuple[int, str]:
     """Return the day of the month and the month (``JAN``...) of a date (``NAILUJ``)."""
+    if yrdoy <= 99366:  # none of the calendar (`Undated`): the day of a month as it comes
+        doy = yrdoy - int(yrdoy / 1000) * 1000
+        for month, days in zip(MONTHS, (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)):
+            if doy <= days:
+                return doy, month
+            doy -= days
     day = from_yrdoy(yrdoy)
     return day.day, MONTHS[day.month - 1]
 
@@ -231,9 +237,9 @@ def input_soil(soil, mesol: str, iswwat: str, iswnit: str, initial, analysis, sl
     if iswwat != "N":
         for j in range(len(profile)):
             if abs(sat[j] - dul[j]) <= 0.0:
-                sat[j] = dul[j] + 0.01
+                sat[j] = single(single(dul[j]) + single(0.01))
             if abs(dul[j] - ll[j]) <= 0.0:
-                ll[j] = dul[j] - 0.01
+                ll[j] = single(single(dul[j]) - single(0.01))
     depths = model_depths(profile, mesol)
     nlayr = len(depths)
 
@@ -392,7 +398,10 @@ def environment_text(modification) -> str:
         decimals = 1 if k == 5 else 2  # format 80 of WEATHR_Inp: the CO2 with one decimal
         if k >= 6:
             name = name[:5]  # Format 80 uses A5 for dew point and wind speed.
-        text = text + f"{name}{fit(code or ' ', 1)}{f_fmt(amount or 0.0, 6, decimals)}  "
+        text = (
+            text
+            + f"{name}{fit(code or ' ', 1)}{f_fmt(0.0 if amount is None else amount, 6, decimals)}  "
+        )
     return text
 
 
@@ -444,10 +453,13 @@ class HeaderInputs:
     resamt: float = 0.0  # Residue applications reported, kg/ha
     nares: int = 0
     wthstr: str = ""  # Environmental modifications
-    co2: float = 0.0  # CO2 concentration at the start of the season (CO2Header), vpm
+    co2: float | None = None  # CO2 at the start of the season (CO2Header), vpm, if it had one
     rnmode: str = "C"
     rotnum: int = 0  # Component of a sequence, which names the treatment in its header
     coefficients: dict[str, float] = field(default_factory=dict)  # Of the cultivar
+    # Of a cultivar file of CERES wheat or CROPSIM: the codes in the order of its cells, the line
+    # of its header and what follows the cells that IPVAR reads
+    cultivar_row: tuple[tuple[str, ...], str, str] | None = None
 
 
 def short_header(inputs: HeaderInputs, now: datetime) -> list[str]:
@@ -487,7 +499,7 @@ def header_lines(inputs: HeaderInputs, now: datetime) -> list[str]:
         f" CROP           : {fit(CROPD.get(inputs.crop, ''), 16)} CULTIVAR :"
         f"{fit(inputs.vrname, 16).rjust(17)} ECOTYPE :{fit(inputs.econo, 6)}"
     )
-    ipyrs = inputs.yrsim // 1000
+    ipyrs = yr_doy(inputs.yrsim)[0]
     idys, rms = nailuj(inputs.yrsim)
     lines.append(f" STARTING DATE  : {rms} {i_fmt(idys, 2)} {i_fmt(ipyrs, 4)}")
     ipyrp, iplt = yr_doy(inputs.yrplt) if inputs.yrplt > 0 else (0, -99)
@@ -505,7 +517,7 @@ def header_lines(inputs: HeaderInputs, now: datetime) -> list[str]:
             f"{f_fmt(single(inputs.rowspc), 5, 0)}cm "
         )
     if s["ihari"] == "R" and inputs.rnmode not in "FQNY":
-        hyr = inputs.hdate // 1000
+        hyr = yr_doy(inputs.hdate)[0]
         hday, hmon = nailuj(inputs.hdate) if inputs.hdate > 0 else (0, "   ")
         lines.append(f" HARVEST DATE   : {hmon} {i_fmt(hday, 2)} {i_fmt(hyr, 4)}")
     lines.append(f" WEATHER        : {fit(inputs.wsta, 4)}   {i_fmt(ipyrs, 4)}")
@@ -538,7 +550,7 @@ def header_lines(inputs: HeaderInputs, now: datetime) -> list[str]:
             else:
                 lines.append(" WATER BALANCE  : AUTOMATIC IRRIGATION - FIXED AMOUNT")
             lines.append(
-                f" IRRIGATION     : AUTOMATIC [SOIL DEPTH:{f_fmt(inputs.dsoil / 100.0, 5, 2)} m "
+                f" IRRIGATION     : AUTOMATIC [SOIL DEPTH:{f_fmt(single(inputs.dsoil / 100.0), 5, 2)} m "
                 f"{f_fmt(inputs.thetac, 3, 0)}%]"
             )
         elif iirri in ("E", "T"):
@@ -601,8 +613,9 @@ def header_lines(inputs: HeaderInputs, now: datetime) -> list[str]:
         f"{'':18s}CO2     :{s['ico2']}  NSWIT   :{i_fmt(inputs.nswitch, 1)}  EVAP :"
         f"{s['mesev']}  SOIL   :{s['mesol']}  STEMP  :{s['metmp']}"
     )
-    # CO2VAL calls CO2Header only after reading the monthly concentrations.
-    if s["ico2"] == "M":
+    # CO2VAL calls CO2Header only after reading the monthly concentrations, and WEATHR does not
+    # call CO2VAL in a season that has no weather to start with.
+    if s["ico2"] == "M" and inputs.co2 is not None:
         co2_line = f"{co2_line[:21]}{i_fmt(nint(inputs.co2), 4)}ppm{fit(co2_line, 80)[28:80]}"
     lines.append(co2_line)
     lines.append(
@@ -660,14 +673,28 @@ def _opsoil(inputs: HeaderInputs) -> list[str]:
     )
     c = {code: single(value) for code, value in inputs.coefficients.items()}
     model = inputs.model[:5]
-    if model == "MZCER":
+
+    def by_place(names: str) -> None:
+        """Give the names of IPVAR to the cells, whose codes the header may have in another order."""
+        if inputs.cultivar_row is not None:
+            places = [c.get(code, -99.0) for code in inputs.cultivar_row[0]]
+            c.update(zip(names.split(), places))
+
+    if model in ("MZCER", "MZIXM"):
+        extra1 = extra2 = ""
+        if model == "MZIXM":
+            from cropsimpy.crops.mzixm import leaf_parameters
+
+            _, ax, lx = leaf_parameters(c)
+            extra1 = f"  AX     :{f_fmt(ax, 6, 1)}"
+            extra2 = f"  LX     :{f_fmt(lx, 6, 1)}"
         lines.append(
             f" P1     :{f_fmt(c['P1'], 7, 2)}  P2     :{f_fmt(c['P2'], 7, 4)}"
-            f"  P5     :{f_fmt(c['P5'], 7, 2)}"
+            f"  P5     :{f_fmt(c['P5'], 7, 2)}{extra1}"
         )
         lines.append(
             f" G2     :{f_fmt(c['G2'], 7, 2)}  G3     :{f_fmt(c['G3'], 7, 3)}"
-            f"  PHINT  :{f_fmt(c['PHINT'], 7, 3)}"
+            f"  PHINT  :{f_fmt(c['PHINT'], 7, 3)}{extra2}"
         )
     elif model == "SGCER":
         # OPHEAD formats 902, 1002 and 1010 use the original cultivar, before
@@ -683,6 +710,17 @@ def _opsoil(inputs: HeaderInputs) -> list[str]:
         )
         if c.get("PBASE", 0.0) > single(0.01) and c.get("PSAT", 0.0) > single(0.01):
             lines.append(f" PBASE  :{f_fmt(c['PBASE'], 6, 2)}  PSAT   :{f_fmt(c['PSAT'], 6, 2)}")
+    elif model == "RICER":
+        # OPHEAD formats 906 and 1006
+        lines.append(
+            f" P1     :{f_fmt(c['P1'], 6, 1)}  P2R    :{f_fmt(c['P2R'], 6, 1)}"
+            f"  P5     :{f_fmt(c['P5'], 6, 1)}  P2O    :{f_fmt(c['P2O'], 6, 1)}"
+        )
+        lines.append(
+            f" G1     :{f_fmt(c['G1'], 6, 1)}  G2     :{f_fmt(c['G2'], 6, 4)}"
+            f"  G3     :{f_fmt(c['G3'], 6, 2)}  THOT   :{f_fmt(c['THOT'], 6, 1)}"
+            f"  TCLDP  :{f_fmt(c['TCLDP'], 6, 1)}  TCLDF  :{f_fmt(c['TCLDF'], 6, 1)}"
+        )
     elif model == "CRGRO" and inputs.crop != "FA":
         # OPHEAD: format 851 (SDPDVR with two decimals) for the grain legumes, 852 (one
         # decimal) for the other crops of CROPGRO; a crop in neither list has only the last
@@ -709,12 +747,53 @@ def _opsoil(inputs: HeaderInputs) -> list[str]:
             f" THRESH :{f_fmt(c['THRSH'], 5, 1)}  SDPRO  :{f_fmt(c['SDPRO'], 5, 3)}"
             f"  SDLIP   :{f_fmt(c['SDLIP'], 5, 3)}"
         )
+    elif model == "CSCRP" and inputs.crop in ("WH", "BA"):
+        # OPHEAD.for:669-687, with GNOWT read from the G#WTS column of the cultivar.
+        by_place(
+            "P1 P2 P3 P4 P5 P6 P7 P8 VREQ VBASE VEFF PPS1 PPS2 PHINT LA1S LAFV LAFR SHWTS G#WTS GWTS"
+        )
+        for heading, precisions in [
+            (
+                "  VREQ VBASE  VEFF  PPS1  PPS2    P1    P2    P3    P4    P5    P6    P7    P8",
+                (1, 1, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1),
+            ),
+            (" GNOWT  GWTS SHWTS PHINT  LA1S  LAFV  LAFR", (1, 1, 2, 1, 2, 2, 2)),
+        ]:
+            lines.append(heading)
+            codes = heading.replace("GNOWT", "G#WTS").split()
+            lines.append(
+                "".join(
+                    f_fmt(c.get(code, -99.0), 6, digits)
+                    for code, digits in zip(codes, precisions, strict=True)
+                )
+            )
     elif model == "CSCER":
+        by_place("P1V P1D P5 G1 G2 G3 PHINT")
         lines.append("   P1V   P1D    P5    G1    G2    G3 PHINT")
         text = "".join(" " + f_fmt(c[code], 5, 1) for code in ("P1V", "P1D", "P5", "G1", "G2"))
         lines.append(f"{text} {f_fmt(c['G3'], 5, 2)} {f_fmt(c['PHINT'], 5, 1)}")
-        # The optional text after the coefficients of the cultivar (PLAINTXT) is not kept by
-        # the reader of the cultivar file: those lines are not written.
+    if inputs.cultivar_row is not None and model in ("CSCER", "CSCRP"):
+        start, pairs = (29, 5) if model == "CSCER" else (149, 3)
+        lines += rest_of_the_cultivar(inputs.cultivar_row, start, pairs)
+    return lines
+
+
+def rest_of_the_cultivar(row: tuple, start: int, pairs: int) -> list[str]:
+    """What follows the cells of a cultivar of CERES wheat or CROPSIM, below its header.
+
+    OPHEAD takes the header from the column of the first cell in CERES (``start``), not from that
+    of the text, whose codes are then others.
+    """
+    _, heading, text = row
+    heading = heading[:23].ljust(23) + heading[30:]  # Without the column of the experiment
+    length = max((n for n, x in enumerate(text, 1) if "!" <= x <= "~"), default=0)  # LenString
+    lines = []
+    if length:
+        for k in range(0, 78 * pairs, 78):
+            lines.append(heading[k + start : k + start + 78].rstrip(" "))
+            lines.append(text[k : k + 78].rstrip(" "))
+            if k + 78 > length:
+                break
     return lines
 
 

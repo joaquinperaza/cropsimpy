@@ -1,0 +1,15 @@
+*SOILS: from SOIL.SOL of DSSAT
+
+*GAPN930001  SCS         SL      178 Faceville
+@SITE        COUNTRY          LAT     LONG SCS FAMILY
+ Plains,GA   USA           32.000  -84.330 CLAYEY, KAOLINITIC THERMIC, TYPIC PALEUDULTS
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE
+    BN  0.13   9.3  0.60  76.0  1.00  1.00 IB001 IB001 IB001
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC
+    18    AP 0.092 0.189 0.327 1.000   -99  1.45  0.97  16.1  12.8  22.0   -99   6.5   -99   2.8   -99 
+    28    B1 0.129 0.238 0.335 0.750   -99  1.61  0.54  22.0  11.6   6.0   -99   5.7   -99   3.1   -99 
+    61    B2 0.180 0.293 0.347 0.750   -99  1.52  0.24  33.1  14.9   3.0   -99   5.9   -99   3.9   -99 
+    76    B2 0.192 0.307 0.351 0.750   -99  1.48  0.27  35.6  17.7   2.0   -99   5.7   -99   4.4   -99 
+   114    B2 0.245 0.364 0.379 0.350   -99  1.39  0.15  47.6  24.9   2.0   -99   5.1   -99   6.4   -99 
+   152    B2 0.283 0.400 0.415 0.200   -99  1.38  0.19  55.6  18.9   0.0   -99   4.6   -99  15.0   -99 
+   178    B3 0.336 0.455 0.470 0.150   -99  1.26  0.11  67.6  21.2   0.0   -99   4.6   -99  36.8   -99

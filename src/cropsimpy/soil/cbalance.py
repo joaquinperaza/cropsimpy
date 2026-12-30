@@ -24,7 +24,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from cropsimpy.core.control import Control
-from cropsimpy.core.dates import incyd, yr_doy
+from cropsimpy.core.dates import incdat, yr_doy
 from cropsimpy.core.fortran import NL, f_fmt, i_fmt, single, tab
 from cropsimpy.soil.formats import filex_name, report_text
 from cropsimpy.soil.methane import Methane
@@ -76,9 +76,17 @@ class SoilCBal:
 
     ``daily`` is true when DSSAT-CSM writes the daily table of ``SoilCBal.OUT`` (``VBOSE``,
     ``IDETL``, is ``D``) and ``frop`` is the frequency of the daily outputs, days.
+    ``totalc`` is the C of the last day simulated before the season, which SOILCBAL reports as
+    the final one if the season ends before its first day.
     """
 
-    def __init__(self, daily: bool, frop: int = 1, methane_first: bool = False) -> None:
+    def __init__(
+        self,
+        daily: bool,
+        frop: int = 1,
+        methane_first: bool = False,
+        totalc: float = 0.0,
+    ) -> None:
         self.daily_table = daily
         self.frop = frop
         # The methane module writes its variables before SOILCBAL (CENTURY), not after
@@ -96,7 +104,7 @@ class SoilCBal:
         self.totalc_init = 0.0
         self.somc0t_y = self.somct_y = self.lc0d_y = self.lctd_y = 0.0
         self.totalcy = 0.0
-        self.totalc = 0.0  # Organic C of the soil and the surface, kg/ha
+        self.totalc = totalc  # Organic C of the soil and the surface, kg/ha
         self.cumbal = 0.0  # Sum of the daily balances, kg C/ha
         self.outputs = 0  # Days written by the methane module since the season started
 
@@ -127,7 +135,9 @@ class SoilCBal:
         """Start a season (``SEASINIT``), with the organic matter as it is initialized.
 
         In a run of a sequence after its first the soil holds the harvest residues of the
-        previous crop (``harvres``, kg/ha, index 0 the surface) and the methane stored.
+        previous crop (``harvres``, kg/ha, index 0 the surface) and the methane stored. CENTURY
+        calls the methane module before SOILCBAL here too, and it sets the methane to zero;
+        SoilOrg calls it after, and the balance has that of the end of the season before.
         """
         control = control if control is not None else Control()
         self.sncldy = 0.0
@@ -139,8 +149,9 @@ class SoilCBal:
             self.ch4stored_init = 0.0
             self.ch4stored_y = 0.0
         else:
-            self.ch4stored_init = methane.ch4stored
-            self.ch4stored_y = methane.ch4stored
+            stored = methane.ch4stored if self.methane_first else methane.ch4stored_before
+            self.ch4stored_init = stored
+            self.ch4stored_y = stored
         # The harvest residue of the previous crop is already in the soil: it is reported
         # apart from the initial values.
         self.harvctot = _residue_carbon(harvres)
@@ -162,7 +173,7 @@ class SoilCBal:
         self.lctd_y = self.lctd_init
         self.totalcy = self.totalc_init
         self.cumbal = 0.0
-        self.yr, self.doy = yr_doy(incyd(yrdoy, -1))
+        self.yr, self.doy = yr_doy(incdat(yrdoy, -1))
         self.initialyr = self.yr
         self.initialdoy = self.doy
         self.daily = []

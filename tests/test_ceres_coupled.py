@@ -1,4 +1,4 @@
-"""Exercise real CERES-Sorghum experiments against DSSAT-CSM 4.8.6.4."""
+"""Exercise real CERES-Rice and Sorghum experiments against DSSAT-CSM 4.8.6.4."""
 
 import gzip
 import json
@@ -26,8 +26,15 @@ EXPERIMENTS = {
     "CSKU8201": ("SG", 3, ["CSKU8201"]),
     "ITHY8001": ("SG", 3, ["ITHY8001"]),
     "ITSA1415": ("SG", 16, ["SMKO1401", "SMKO1501"]),
+    "DTSP8502": ("RI", 6, ["DTSP8501"]),
+    "IRMZ8601": ("RI", 10, ["IRMZ8601"]),
+    "IRPI8001": ("RI", 9, ["IRPI8001"]),
+    "IRPL8501": ("RI", 10, ["IRPI8501"]),
+    "PULU0001": ("RI", 4, ["PULU0001"]),
+    "UAFD0011": ("RI", 15, ["UAFD0001"]),
+    "UAFD0012": ("RI", 15, ["UAFD0001"]),
 }
-SERIES = {"ITHY7501": ("SG", 3, 1975, 1997)}
+SERIES = {"ITHY7501": ("SG", 3, 1975, 1997), "UAFD7465": ("RI", 52, 1974, 2003)}
 REPORTS = {
     "PlantGro": "daily",
     "PlantN": "plant_n",
@@ -178,3 +185,44 @@ def test_seasonal_treatment(name, trt, seasonal_weather):
         assert result.trtnum == trt
         assert len(ref) == 84
         _compare(result.summary, ((k, v) for k, v in ref.items() if k != "TRNO"), ref["SDAT"])
+
+
+def test_sorghum_keeps_the_plants_that_pests_destroy_in_the_seasons_that_follow(
+    seasonal_weather, tmp_path
+):
+    # `dscsm048 SGCER048 N BATCH.v48`: treatment 1 of ITHY7501.SNX for three seasons
+    # (NYERS = 3) with DISES = Y, the daily reports and a FileT (ITHY7501.SNT) whose pests
+    # destroy 5 % of the plants a day from day 200 to day 210, which IPPROG moves by a year
+    # each season. SG_CERES reads the population when the run starts and not in its
+    # seasons (the reading of its SEASINIT is commented out): of the 18 plants per m2, 10.2
+    # reach the end of the first season, 5.8 that of the second and 3.3 that of the third.
+    from conftest import differences
+
+    from cropsimpy.io.out import read_out_text, read_summary_text
+
+    folder = DATA / "sgcer_seasons_pests"
+    experiment = Experiment.from_filex(folder / "ITHY7501.SNX")
+    args = _inputs(experiment, experiment.treatment(1), "SG", seasonal_weather["ITHY7501"])
+    files = {"PlantGro.OUT": "daily", "PlantN.OUT": "plant_n", "Pest.OUT": "pest"}
+    results = Session("N", outputs=list(files)).run(experiment, 1, **args)
+    references = read_summary_text(folder / "Summary.OUT")
+    assert [ref["H#UM"] for ref in references] == ["2421.1", "4065.6", "7221.2"]
+    assert len(results) == 3
+    for result, ref in zip(results, references, strict=True):
+        fields = list(ref)
+        fields = fields[fields.index("SDAT") :]
+        assert len(fields) == 83
+        _compare(result.summary, ((key, ref[key]) for key in fields), ref["SDAT"])
+    compared = 0
+    for file, attribute in files.items():
+        path = tmp_path / file
+        path.write_bytes(gzip.decompress((folder / f"{file}.gz").read_bytes()))
+        reports = read_out_text(path)
+        assert [run for run, *_ in reports] == [1, 2, 3], file
+        for run, _, codes, expected in reports:
+            rows = getattr(results[run - 1], attribute)
+            assert len(rows) == len(expected), (file, run)
+            found = differences(expected, rows, codes)
+            assert not found, f"{file}, season {run}: {len(found)} differences: {found[:5]}"
+            compared += len(expected) * len(codes)
+    assert compared > 30000

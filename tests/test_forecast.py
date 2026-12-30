@@ -12,6 +12,7 @@ the section "Yield forecast runs" of ``tests/data/README.md``.
 """
 
 import gzip
+import re
 import tempfile
 from collections import defaultdict
 from datetime import date
@@ -109,9 +110,8 @@ def cape_summary(folder: str) -> list[SimulationResult]:
     return forecast(folder, {"weather": cape_weather(), **wheat()}, ["Summary.OUT"])
 
 
-@cache
-def ufga(folder: str) -> list[SimulationResult]:
-    """A forecast of the maize of UFGA8201.MZX, with every output file."""
+def ufga_inputs(folder: str) -> dict:
+    """The soil, the genotype and the weather of a forecast of UFGA8201.MZX."""
     path = DATA / folder
     inputs = maize()
     if folder.endswith("_m"):
@@ -123,7 +123,13 @@ def ufga(folder: str) -> list[SimulationResult]:
     else:
         inputs["weather"] = Weather.from_wth(SEASONS / "UFGA8701.WTH")
         inputs["climate"] = Climate.from_cli(INPUTS / "UFGA.CLI")
-    return forecast(folder, inputs, list(OUTPUT_FILES))
+    return inputs
+
+
+@cache
+def ufga(folder: str) -> list[SimulationResult]:
+    """A forecast of the maize of UFGA8201.MZX, with every output file."""
+    return forecast(folder, ufga_inputs(folder), list(OUTPUT_FILES))
 
 
 def output(folder: str, name: str) -> Path:
@@ -450,6 +456,42 @@ def test_a_forecast_of_maize_with_the_weather_generator_matches_dssat():
 # DSSAT's example as it is, with the CENTURY organic matter
 
 
+@pytest.mark.parametrize("method", ["m", "g", "ws"])
+def test_a_forecast_does_not_start_on_earlier_initial_conditions(method, tmp_path):
+    # START = I, with the initial conditions ten days before SDATE: the input module writes the
+    # year into the name of the weather file as **, FCAST_ScanWeathData looks for that file with
+    # every weather method, and DSSAT-CSM aborts
+    folder = f"ufga8201_forecast_{method}"
+    text = (DATA / folder / "UFGA8201.MZX").read_text(encoding="latin-1")
+    text, starts = re.subn(r"(?m)^( ?\d+ GE +\d+ +\d+ +)S", r"\1I", text)
+    text, dates = re.subn(
+        r"(?m)^( \d +MZ \d\d)(\d{3})", lambda m: f"{m[1]}{int(m[2]) - 10:03d}", text
+    )
+    assert starts and dates
+    (tmp_path / "UFGA8201.MZX").write_text(text, encoding="latin-1")
+    experiment = Experiment.from_filex(tmp_path / "UFGA8201.MZX")
+    with pytest.raises(ValueError, match=r"error 30 in the weather data"):
+        Session("Y").run(experiment, 1, **ufga_inputs(folder))
+
+
+@pytest.mark.parametrize("title", ["$WEATHER", "*WEATHER"])
+def test_a_forecast_with_the_weather_generator_reads_dates_of_five_digits(title, tmp_path):
+    # The input module looks for the number of digits of the dates in the file that WTHER names,
+    # here that of the climate, which has no dates: IPWTH reads the observed weather with five
+    # digits, whatever it has. A file with dates of seven digits stops DSSAT-CSM on the first day
+    # ("Weather record not found for YR DOY: 1987  56" in WARNING.OUT, and exit code 99).
+    folder = "ufga8201_forecast_ws"
+    text = (SEASONS / "UFGA8701.WTH").read_text(encoding="latin-1")
+    text = text.replace("*WEATHER", title, 1).replace("@DATE", "@  DATE", 1)
+    text, records = re.subn(r"(?m)^(87\d{3} )", r"19\1", text)
+    assert records == 365
+    (tmp_path / "UFGA8701.WTH").write_text(text, encoding="latin-1")
+    inputs = ufga_inputs(folder) | {"weather": Weather.from_wth(tmp_path / "UFGA8701.WTH")}
+    experiment = Experiment.from_filex(DATA / folder / "UFGA8201.MZX")
+    with pytest.raises(ValueError, match=r"Weather record not found for YR DOY: 1987 +56"):
+        Session("Y").run(experiment, 1, **inputs)
+
+
 def test_dssat_example_as_it_is_matches_dssat():
     # CAPE2002.FCX as DSSAT runs it, with the CENTURY organic matter: the 108 members of the
     # three forecasts, every value of Summary.OUT.
@@ -491,6 +533,22 @@ def test_the_forecast_date_is_read_from_the_simulation_controls():
     branches = Experiment.from_filex(DATA / "cape2002_forecast_g_branches" / "CAPE2002.FCX")
     session.run(branches, 2, weather=cape_weather(), **wheat())
     assert session.control.fodat == -99  # missing: IPSIM's -99
+
+
+def test_a_blank_forecast_date_is_a_date_of_zero(tmp_path):
+    text = (CAPE / "CAPE2002.FCX").read_text(encoding="latin-1")
+    line = next(line for line in text.splitlines() if line.startswith(" 1 SI"))
+    path = tmp_path / "CAPE2002.FCX"
+    path.write_text(text.replace(line, line.replace("2020153", " " * 7)), encoding="latin-1")
+    simdates = Experiment.from_filex(path).simulation_control(1).simdates
+    assert (simdates.fodat, simdates.foday) == (None, 0)
+    copy = tmp_path / "COPY2002.FCX"
+    Experiment.from_filex(path).to_filex(copy)
+    simdates = Experiment.from_filex(copy).simulation_control(1).simdates
+    assert (simdates.fodat, simdates.foday) == (None, 0)
+    # FORCST stops: the date is before the start of the simulation
+    with pytest.raises(ValueError, match="before the start of the simulation"):
+        Session("Y").run(Experiment.from_filex(path), 1, weather=cape_weather(), **wheat())
 
 
 def test_incdat_keeps_dates_of_five_digits():

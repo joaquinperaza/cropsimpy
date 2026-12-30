@@ -12,6 +12,7 @@ from cropsimpy.crops.ceres.inputs import Inputs
 from cropsimpy.crops.ceres.lignin import SenLig, senlig_ceres
 from cropsimpy.crops.genotype import Cultivar
 from cropsimpy.crops.sgcer.state import State
+from cropsimpy.management.planting import check_planting
 
 # OPTEMPY2K, FORMAT 1900. The intermediate file drops digits before SG_CERES
 # reads the cultivar. The original Cultivar must retain them for OPHEAD.
@@ -51,31 +52,19 @@ def cultivar_as_read(cultivar: Cultivar) -> dict[str, float]:
 
 
 def _planting(s: State, inputs: Inputs) -> None:
+    check_planting(inputs, s.crop)
     # IPPLNT_Inp uses the unrounded population for the square arrangement.
     plants, pltpop = single(inputs.ppop), single(inputs.ppoe)
     if pltpop <= 0.0:
         pltpop = plants
-    if pltpop <= 0.0:
-        raise ValueError("the plant population of the planting details is missing")
     rowspc = single(inputs.plrs)
     if rowspc <= 0.0:
         rowspc = single(single(1.0 / single(sqrt(pltpop))) * 100.0)
-    azir = single(inputs.plrd)
-    if -90.0 < azir < 0.0 or azir > 99999.0:
-        raise ValueError("invalid row direction (PLRD)")
-    sdepth = single(inputs.pldp)
-    if not 0.0 < sdepth <= 100.0:
-        raise ValueError("the planting depth must be positive and at most 100 cm")
-    method = (inputs.plme or "").upper()
-    if len(method) != 1 or method not in "TSPNRCBHIV":
-        raise ValueError(f"invalid planting method {method!r} (PLME)")
-    if method == "T" and single(inputs.plwt) < 0.0:
-        raise ValueError("transplant weight (PLWT) must be nonnegative")
 
     # OPTEMPY2K formats 70-73, read back as REAL by SG_CERES format 60.
     s.pltpop = single(nint(pltpop) if plants > 9999.0 else as_written(pltpop, 1))
     s.rowspc = single(as_written(rowspc, 0))
-    s.sdepth = single(as_written(sdepth, 1))
+    s.sdepth = single(as_written(single(inputs.pldp), 1))
 
 
 def _species(s: State, inputs: Inputs) -> None:

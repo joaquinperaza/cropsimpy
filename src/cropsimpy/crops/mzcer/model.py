@@ -22,7 +22,7 @@ from cropsimpy.core.dates import timdif
 from cropsimpy.core.fortran import NL, one_based
 from cropsimpy.core.fortran import single as f
 from cropsimpy.crops.ceres.environment import Environment, SoilLayers
-from cropsimpy.crops.ceres.output import opgrow, opnit
+from cropsimpy.crops.ceres.output import OpGrow, opgrow, opnit
 from cropsimpy.crops.ceres.residues import hres_ceres
 from cropsimpy.crops.mzcer.grosub import grosub, grosub_output, grosub_seasend, grosub_seasinit
 from cropsimpy.crops.mzcer.init import Inputs, init
@@ -65,6 +65,25 @@ class Mzcer:
         """Read the inputs and start the season (the ``RUNINIT`` and ``SEASINIT`` phases)."""
         self.state = s = State()
         init(s, inputs)
+        if inputs.model == "MZIXM":
+            from cropsimpy.crops.mzixm import grosub as ix_growth
+            from cropsimpy.crops.mzixm import init_ixim
+            from cropsimpy.crops.mzixm import phenol as ix_stages
+
+            init_ixim(s, inputs)
+            self._phenol = ix_stages.phenol
+            self._grosub = ix_growth.grosub
+            self._growth_output = ix_growth.grosub_output
+            self._growth_seasend = ix_growth.grosub_seasend
+            init_stages = ix_stages.phenol_seasinit
+            init_growth = ix_growth.grosub_seasinit
+        else:
+            self._phenol = phenol
+            self._grosub = grosub
+            self._growth_output = grosub_output
+            self._growth_seasend = grosub_seasend
+            init_stages = phenol_seasinit
+            init_growth = grosub_seasinit
         s.nlayr = len(soil.dlayr)
         self.update_soil(soil)
         self.pest = None
@@ -77,7 +96,9 @@ class Mzcer:
                 multi=inputs.multi,
                 rnmode=inputs.rnmode,
                 yrdif=inputs.yrdif,
+                first_weather_date=inputs.first_weather_date,
                 model=inputs.model,
+                pid=inputs.pest_pid,
             )
         # The plant phosphorus model (P_Ceres), with the root zone that it shares with the soil
         rootsoilvol = inputs.rootsoilvol if inputs.rootsoilvol is not None else RootSoilVol()
@@ -91,8 +112,8 @@ class Mzcer:
 
         s.stgdoy[14] = s.yrsim
         s.mdate = -99
-        phenol_seasinit(s)
-        grosub_seasinit(s)
+        init_stages(s)
+        init_growth(s)
         rootgr_seasinit(s)
         # MZ_OPGROW, MZ_OPNIT
         s.cumsensurf = 0.0
@@ -101,8 +122,9 @@ class Mzcer:
         s.cumsensoiln = 0.0
         # MZ_OPGROW's count of the days since its last line (COUNT). DSSAT never sets it back
         # to zero when a season starts: what a season leaves reaches the first line of the
-        # next, on its planting day, where it divides stresses that are zero then.
-        s.count_opgrow = 0
+        # next, on its planting day, where it divides the stresses of that day. The session
+        # gives the count; a model on its own starts from zero, as the first run of DSSAT.
+        s.opgrow = inputs.opgrow if inputs.opgrow is not None else OpGrow()
         # MZ_OPHARV: it sets the date of silking back to "not reached".
         s.maxlai_opharv = 0.0
         s.yremrg = -99
@@ -150,6 +172,13 @@ class Mzcer:
         s.shf = one_based(map(f, soil.shf))
         s.kg2ppm = one_based(map(f, soil.kg2ppm))
 
+    def start_roots(self) -> None:
+        """Start the roots in the layers of the soil as they are now (``MZ_ROOTGR``).
+
+        It keeps the water that a layer can hold for the roots (``ESW``) for the season.
+        """
+        rootgr_seasinit(self.state)
+
     def _take(self, env: Environment) -> None:
         s = self.state
         s.yrdoy = env.yrdoy
@@ -159,6 +188,16 @@ class Mzcer:
         s.tmin = f(env.tmin)
         s.co2 = f(env.co2)
         s.ozon7 = f(env.ozon7)
+        if env.hourly is not None:
+            weather = env.hourly
+            s.amtrh = weather.amtrh
+            s.azzon = weather.azzon
+            s.beta = weather.beta
+            s.frdifp = weather.frdifp
+            s.parhr = weather.parhr
+            s.sndn = weather.sndn
+            s.snup = weather.snup
+            s.tairhr = weather.tairhr
         s.dayl = f(env.dayl)
         s.twilen = f(env.twilen)
         s.snow = f(env.snow)
@@ -200,10 +239,10 @@ class Mzcer:
             self.pest.damage(s)
 
         if s.yrdoy == s.yrplt or s.istage != 7:
-            phenol(s)
+            self._phenol(s)
 
         if s.istage > 0 and s.istage <= 6:
-            grosub(s)
+            self._grosub(s)
         else:
             s.uno3 = [0.0] * (NL + 1)
             s.unh4 = [0.0] * (NL + 1)
@@ -242,7 +281,7 @@ class Mzcer:
             s.stgdoy[16] = s.yrend
 
         if s.yrdoy >= s.yrplt:
-            grosub_output(s)
+            self._growth_output(s)
             s.pceres.output(s, frop)  # P_Ceres, at the end of MZ_GROSUB's OUTPUT
 
         prints = s.das % frop == 0 or s.yrdoy == s.yrplt or s.yrdoy == s.mdate
@@ -268,6 +307,7 @@ class Mzcer:
         trtnum: int = 1,
         iplti: str = "R",
         errcode: int = 0,
+        first_weather_date: int = -99,
     ) -> Summary:
         """Return the end-of-season results (the ``SEASEND`` phase).
 
@@ -277,7 +317,7 @@ class Mzcer:
         planting option: the simulated and measured values are left in `evaluation`.
         """
         s = self.state
-        grosub_seasend(s)
+        self._growth_seasend(s)
 
         # MZ_OPHARV
         stovsenes = s.senesce_reswt[0]
@@ -312,10 +352,12 @@ class Mzcer:
             "EDAP": days_after_planting(s.yremrg),
             "ADAP": days_after_planting(yrnr1),
             "MDAP": days_after_planting(s.mdate),
+            "DWAP": -99.0,
             "CWAM": f(s.topwt * 10.0),
             "HWAM": f(sdwtam * 10.0),
             "HWAH": f(s.sdwtah * 10.0),
-            "BWAH": s.bwah,
+            # MZ_OPHARV sends a tenth of the by-product and OPSUM writes ten times that
+            "BWAH": f(f(s.bwah / 10.0) * 10.0),
             "HWUM": s.skerwt,
             "H#AM": s.seedno,
             "H#UM": s.gpp,
@@ -332,7 +374,9 @@ class Mzcer:
         # Evaluate.OUT.
         # BWAM is a single-precision sum: the by-product of a run can fall on a half kg/ha.
         bwam = f(s.stover + stovsenes)
-        self.evaluation = evaluate(s, observed, trtnum, iplti, pbioms, bwam)
+        self.evaluation = evaluate(
+            s, observed, trtnum, iplti, pbioms, bwam, first_weather_date=first_weather_date
+        )
         values.update(
             self.opstress.seasend(
                 s.yield_, pbioms, totir, cep, cumnit, values["NUCM"], s.iswnit, s.iswwat,

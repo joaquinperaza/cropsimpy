@@ -48,7 +48,8 @@ def two_models(experiment: Experiment, second: str) -> Experiment:
 def wheat(family: str) -> tuple[Cultivar, Ecotype, Species]:
     cultivar = Cultivar.from_cul(INPUTS / f"{family}048.CUL", "IB0488")
     ecotype = Ecotype.from_eco(INPUTS / f"{family}048.ECO", cultivar.eco)
-    return cultivar, ecotype, Species.from_spe(INPUTS / "WHCER048.SPE")
+    species = "WHAPS048.SPE" if family == "WHAPS" else "WHCER048.SPE"
+    return cultivar, ecotype, Species.from_spe(INPUTS / species)
 
 
 def test_two_treatments_of_one_cultivar_take_the_genotype_of_their_own_model(monkeypatch):
@@ -64,8 +65,7 @@ def test_two_treatments_of_one_cultivar_take_the_genotype_of_their_own_model(mon
     first, second = experiment.treatment(1), experiment.treatment(2)
     assert first.cu == second.cu and experiment.cultivar(first.cu).ingeno == "IB0488"
 
-    # The lookup itself, with NWheat and CROPSIM taken as ported (they are not yet).
-    monkeypatch.setitem(PORTED_MODEL_CROPS, "WHAPS", ("WH",))
+    # Enable the third family for the lookup test.
     monkeypatch.setitem(PORTED_MODEL_CROPS, "CSCRP", ("WH", "BA"))
     entry = experiment.cultivar(first.cu)
     assert run_model(experiment, first) == "CSCER"
@@ -87,10 +87,10 @@ def test_two_treatments_of_one_cultivar_take_the_genotype_of_their_own_model(mon
     assert _genotype(genotypes, None, "WHAPS") == (None, None, None)
 
 
-def test_a_session_asks_for_the_genotype_of_the_model_before_it_runs():
+def test_a_session_asks_for_the_genotype_of_the_model_before_it_runs(monkeypatch):
     # The same two treatments in a session. CERES runs treatment 1; treatment 2 names NWheat,
-    # a model of DSSAT-CSM for wheat that is not ported: the session stops there, and never
-    # runs it on CERES with the CERES cultivar.
+    # remove it temporarily to exercise the unported-model failure path.
+    monkeypatch.delitem(PORTED_MODEL_CROPS, "WHAPS")
     experiment = two_models(Experiment.from_filex(INPUTS / "KSAS8101.WHX"), "WHAPS048")
     values = load(INPUTS, Case("inputs", "KSAS8101.WHX", 1, ("KSAS8101.WTH", "KSAS8201.WTH"),
                                "SOIL.SOL", "WHCER048", 0, 0, 0))  # fmt: skip
@@ -195,11 +195,10 @@ def test_the_pest_file_is_that_of_the_crop_and_the_model_of_the_run(tmp_path):
     }
     assert first == {"MZCER": "CERD ", "MZIXM": "IXMD "}
     assert MaizePest(file_t, 1, state, experiment_dir=tmp_path).pid[1] == "CERD "
-    # Without a table of its own beside the experiment, a model takes DSSAT's: there is none
-    # for IXIM in the package yet.
+    # Removing the local IXIM table selects the packaged IXIM coefficients.
     (tmp_path / "MZIXM048.PST").unlink()
-    with pytest.raises(NotImplementedError, match="MZIXM048.PST"):
-        MaizePest(file_t, 1, state, experiment_dir=tmp_path, model="MZIXM")
+    assert pest_file("MZ", "MZIXM", experiment_dir=tmp_path).name == "MZIXM048.PST"
+    assert MaizePest(file_t, 1, state, experiment_dir=tmp_path, model="MZIXM").pid[1] == "ALMD "
 
 
 # ----------------------------------------------------------------------------------------------
@@ -213,12 +212,12 @@ def phase(land, calculate=crop_real):
 
 def test_every_ported_crop_and_no_other_runs_the_soil_in_real():
     # The crops that the hand-kept list named before the registry decided
-    ported = {crop for crop in ("MZ", "WH", "BA", "SG", *CRGRO_CROPS)}
+    ported = {crop for crop in ("MZ", "WH", "BA", "SG", "RI", *CRGRO_CROPS)}
     assert {crop for crops in PORTED_MODEL_CROPS.values() for crop in crops} == ported
     for crop in sorted(ported | {"FA"}):
         assert phase(SimpleNamespace(crop_code=crop)), crop
         assert not crop_real()
-    for crop in ("RI", "ML", "RY", "", "ZZ"):
+    for crop in ("ML", "RY", "", "ZZ"):
         assert not crop_is_ported(crop)
         assert not phase(SimpleNamespace(crop_code=crop)), crop
 

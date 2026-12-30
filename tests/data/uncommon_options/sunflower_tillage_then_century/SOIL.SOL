@@ -1,0 +1,16 @@
+*SOILS: from SOIL.SOL of DSSAT
+
+*INRAE00001  INRAE       SL       150  INRAE - MEDIUM SANDY LOAM
+@SITE        COUNTRY          LAT     LONG SCS FAMILY
+ Generic     Generic         43.53     1.5 Generic
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE
+   -99   .13     6    .5    70     1     1 IB001 IB001 IB001
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC
+     5   -99   .08   .23  .359     1   -99   1.5   2.5    10    30     0   .07   6.5   -99   -99   -99
+    15   -99   .08   .23  .359     1   -99   1.5   2.5    10    30     0   .07   6.5   -99   -99   -99
+    30   -99   .08   .23  .359     1   -99   1.5     2    10    30     0   .07   6.5   -99   -99   -99
+    45   -99   .08   .23   .36    .1   -99   1.5   1.5    10    30     0   .06   6.5   -99   -99   -99
+    60   -99   .08   .23   .36    .1   -99   1.5   1.5    10    30     0   .06   6.5   -99   -99   -99
+    90   -99   .08   .23  .361    .1   -99   1.5   1.2    10    30     0   .04   6.5   -99   -99   -99
+   120   -99   .08   .23  .359    .1   -99   1.5    .7    10    30     0   .03   6.5   -99   -99   -99
+   150   -99   .08   .23   .36    .1   -99   1.5    .5    10    30     0   .01   6.5   -99   -99   -99

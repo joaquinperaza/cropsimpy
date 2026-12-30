@@ -26,13 +26,67 @@ from collections.abc import Sequence
 
 from cropsimpy.core import overview
 from cropsimpy.core.control import Control
-from cropsimpy.core.dates import add_years, timdif, to_yrdoy
-from cropsimpy.core.fortran import as_written
+from cropsimpy.core.dates import add_years, timdif, to_yrdoy, weather_century, y4k_doy
+from cropsimpy.core.fortran import as_written, single
 from cropsimpy.core.messages import warning
-from cropsimpy.management.experiment import AutomaticHarvest, AutomaticPlanting, Harvest
+from cropsimpy.management.experiment import (
+    AutomaticHarvest,
+    AutomaticPlanting,
+    Harvest,
+    HarvestEvent,
+)
 
 # Harvest options that end the season on the reported date.
 _REPORTED = ("R", "W", "X", "Y", "Z")
+
+
+def input_harvests(
+    level: Harvest | None, ihari: str, yrsim: int, first_weather_date: int = -99
+) -> list[tuple[int, HarvestEvent]]:
+    """Return the harvests of a level that ``IPHAR`` keeps, each with its date.
+
+    A reported date is a ``YRDOY``. With any other option it is the number of the file: the
+    days after planting with ``HARVS`` = D, five digits that no one gives a century with M.
+    ``IPHAR`` leaves out the reported dates before the start of the simulation, and stops
+    DSSAT-CSM at a missing date (-99) whatever the option is: only a blank one is zero.
+    """
+    harvests = []
+    for event in level.events if level is not None else []:
+        date = event.hday if event.hdate is None else to_yrdoy(event.hdate)
+        if date is None or date < 0 or (ihari in _REPORTED and date % 1000 > 366):
+            raise ValueError("a harvest has no valid date")
+        if ihari in _REPORTED:
+            if event.hdate is None:
+                date = y4k_doy(date, first_weather_date)
+            else:
+                date = weather_century(date, first_weather_date)
+            if date < yrsim:
+                continue
+        else:
+            # Also a number of days that the reader of the file took for a date (00200)
+            date %= 100000
+        harvests.append((date, event))
+    return harvests
+
+
+def harvest_percentages(event: HarvestEvent) -> tuple[float, float]:
+    """Return the percentages of the product and of the by-product that a harvest takes.
+
+    ``IPHAR``: all the product and no by-product by default. The input module writes them for
+    the crop model and for ``IPAHAR`` without decimals.
+    """
+    hpc = -99.0 if event.hpc is None else event.hpc
+    hbpc = -99.0 if event.hbpc is None else event.hbpc
+    return as_written(100.0 if hpc < -1.0e-4 else hpc, 0), as_written(max(hbpc, 0.0), 0)
+
+
+def _stage(hstg: str | None) -> int:
+    """Return the number of a growth stage: ``IPAHAR`` reads the last two of five characters."""
+    digits = ("-99" if hstg is None else hstg).rjust(5)[3:5].replace(" ", "")
+    try:
+        return int(digits or 0)
+    except ValueError:
+        raise ValueError(f"the growth stage of a harvest (HSTG) has no number: {hstg!r}") from None
 
 
 class AutHar:
@@ -45,6 +99,8 @@ class AutHar:
         ihari: str,
         yrsim: int,
         planting: AutomaticPlanting | None = None,
+        first_weather_date: int = -99,
+        ideto: str = "Y",
     ) -> None:
         """Read the harvest of the experiment (the ``SEASINIT`` phase).
 
@@ -52,8 +108,12 @@ class AutHar:
         harvest line of the automatic management, ``ihari`` the harvest option of the
         simulation controls and ``yrsim`` the start of the simulation. ``planting`` is the
         planting line of the automatic management: the automatic harvest uses its limits of
-        soil water.
+        soil water. ``first_weather_date`` is the first date of the weather file when its dates
+        have seven digits: the input module takes the century of the reported dates and of the
+        latest date of the automatic harvest from it (``Y4K_DOY``). With any overview switch
+        (``ideto``) but ``Y`` the overview does not say that the window was missed.
         """
+        self.ideto = ideto
         if ihari not in ("M", "D", "G", "A", *_REPORTED):
             # DSSAT-CSM stops on the first day: invalid harvest code.
             raise ValueError(f"harvest option HARVS = {ihari!r} is not one of DSSAT-CSM")
@@ -76,44 +136,16 @@ class AutHar:
 
         if level is None and ihari not in ("M", "A"):
             raise ValueError(f"harvest option HARVS = {ihari} needs a harvest level")
-        # Input module (IPHAR): the harvests before the start of the simulation are dropped,
-        # the product harvested defaults to 100% and the by-product to none.
-        for event in level.events if level is not None else []:
-            if ihari == "D":
-                # The reported value is a number of days after planting.
-                if event.hday is None:
-                    raise ValueError(
-                        "harvest on days after planting (HARVS = D) needs a number of days"
-                    )
-                date = event.hday
-            elif event.hdate is None:
-                if ihari in _REPORTED:
-                    raise ValueError("a harvest has no date")
-                date = -99 if event.hday is None else event.hday
-            else:
-                date = to_yrdoy(event.hdate)
-            if ihari in _REPORTED and date < yrsim:
-                continue
-            percent = -99.0 if event.hpc is None else event.hpc
-            if percent < -1.0e-4:
-                percent = 100.0
-            by_product = -99.0 if event.hbpc is None else event.hbpc
-            if by_product < 1.0e-4:
-                by_product = 0.0
+        for date, event in input_harvests(level, ihari, yrsim, first_weather_date):
             self.hdate.append(date)
-            # IPAHAR reads the last two characters of the stage code as a number.
-            code = (event.hstg or "").strip()
-            try:
-                self.hstg.append(int(code[3:5]))
-            except ValueError:
-                self.hstg.append(-99)
-            # The percentages reach the module without decimals.
-            hpc.append(as_written(percent, 0))
-            hbpc.append(as_written(by_product, 0))
+            self.hstg.append(_stage(event.hstg))
+            product, by_product = harvest_percentages(event)
+            hpc.append(product)
+            hbpc.append(by_product)
         if ihari in _REPORTED and not self.hdate:
             raise ValueError(f"harvest on the reported date (HARVS = {ihari}) needs a harvest date")
-        if ihari == "G" and not (level.events[0].hstg or "").strip():
-            raise ValueError("harvest at a growth stage (HARVS = G) needs the stage (HSTG)")
+        if ihari == "D" and self.hdate and self.hdate[0] == 0:
+            raise ValueError("harvest some days after planting (HARVS = D) needs the days")
 
         # Input module (IPSIM): the automatic harvest, with its defaults. The earliest day
         # is a number of days after maturity and the latest a date, which is only read when
@@ -129,7 +161,7 @@ class AutHar:
         if ihari == "A":
             if automatic is None or automatic.hlast is None:
                 raise ValueError("automatic harvest (HARVS = A) needs its latest date (HLAST)")
-            self.hlate = to_yrdoy(automatic.hlast)
+            self.hlate = weather_century(to_yrdoy(automatic.hlast), first_weather_date)
 
         def limit(name: str) -> float:
             given = getattr(planting, name) if planting is not None else None
@@ -147,7 +179,7 @@ class AutHar:
             hpc[0] = 100.0
         hbpc[0] = max(hbpc[0], 0.0)
         # Fractions of the product and of the by-product harvested
-        self.harvfrac = (hpc[0] / 100.0, hbpc[0] / 100.0)
+        self.harvfrac = (single(hpc[0] / 100.0), single(hbpc[0] / 100.0))
 
     def move_dates(self, control: Control) -> None:
         """Move the harvest dates to the season of a seasonal run or to a run of a sequence.
@@ -248,24 +280,29 @@ class AutHar:
                         f"between DAY {yrearly:4d} {dearly:3d} and DAY {yr:4d} {idate:3d}",
                     ]
                     warning("AUTHAR", message)
-                    # Format 120 to OVERVIEW.OUT
-                    overview.write("", f"     {message[0]:78s}", f"     {message[1]:78s}", "")
+                    if self.ideto == "Y":
+                        # Format 120 to OVERVIEW.OUT
+                        overview.write("", f"     {message[0]:78s}", f"     {message[1]:78s}", "")
                     self.yrend = yrdoy
                     self.cropstatus = 11
                     return self.yrend
                 # Today is within the harvest window.
                 if iswwat == "Y":
-                    # Average soil moisture as a percentage
+                    # Average soil moisture as a percentage, with REAL variables
+                    f = single
                     i = 1
                     xdep = 0.0
                     cumsw = 0.0
                     while xdep < self.swpltd:
                         xdepl = xdep
-                        xdep = xdep + dlayr[i]
-                        dtry = min(dlayr[i], self.swpltd - xdepl)
-                        cumsw = cumsw + dtry * max(sw[i] - ll[i], 0.0) / (dul[i] - ll[i])
+                        thickness = f(dlayr[i])
+                        xdep = f(xdep + thickness)
+                        dtry = min(thickness, f(self.swpltd - xdepl))
+                        available = max(f(f(sw[i]) - f(ll[i])), 0.0)
+                        capacity = f(f(dul[i]) - f(ll[i]))
+                        cumsw = f(cumsw + f(f(dtry * available) / capacity))
                         i = i + 1
-                    avgsw = (cumsw / self.swpltd) * 100.0
+                    avgsw = f(f(cumsw / self.swpltd) * 100.0)
                     if avgsw >= self.swpltl and avgsw <= self.swplth:
                         self.yrend = yrdoy
                         self.cropstatus = 6

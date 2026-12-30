@@ -22,7 +22,7 @@ python -m pip install cropsimpy
 
 ## Status
 
-**Early development.** The package supports wheat, barley, maize, sorghum and the crops of CROPGRO:
+**Early development.** The package supports wheat, barley, maize, sorghum, rice and the crops of CROPGRO:
 soybean, canola and 25 more (peanut, dry bean, chickpea, lentil, sunflower, cotton, tomato...).
 
 CROPGRO runs all [189 soybean treatments](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#soybean-seasons),
@@ -33,9 +33,20 @@ CROPGRO runs all [189 soybean treatments](https://github.com/joaquinperaza/crops
   (`.CLI`), soils (`.SOL`), genotypes (`.CUL`, `.ECO`, `.SPE`) and daily outputs (`PlantGro.OUT`
   and the like); writing experiment files that DSSAT-CSM reads and simulates as the originals
   (`Experiment.to_filex()`).
+- **CROPSIM wheat and barley** (DSSAT module `CSCRP`) as an explicit alternative to
+  CERES. Use `model="CSCRP048"` and the matching `WHCRP048` or `BACRP048` files.
+  The 41 distributed treatments are checked against daily crop and soil tables,
+  seasonal summaries, the full `OVERVIEW.OUT`, soil balances, greenhouse gas emissions
+  and all eight CSV files produced by those experiments. Any disease option
+  (`DISES`) but `N` stops the stock model before the first crop day, in
+  `CSDISEASE.for` or, if it is blank, in `CRP_SeasInit.for`. With 20 soil layers, the reference
+  can stop when root N concentration exceeds its maximum and CROPSIM reads
+  layer 21. Python reports both errors at the same point as DSSAT.
 - **Sorghum** (`SGCER`) simulates growth, water, nitrogen, phosphorus and pest damage.
   The IDE compares the timing of two urea applications at Patancheru.
-- **Wheat, barley and maize** (the CERES models, DSSAT modules `CSCER` and `MZCER`), with the
+- **Rice** (`RICER`) includes direct seeding, transplanting, floodwater and nitrogen uptake.
+  Pass the cultivar and species without an ecotype. The IDE compares six rates of nitrogen.
+- **Wheat, barley and maize** (the CERES models, DSSAT modules `CSCER`, `MZCER` and `MZIXM`), with the
   soil water balance and the nitrogen balance:
   - water: runoff, infiltration, drainage, soil evaporation, transpiration, root water uptake,
     reported irrigation, surface mulch and soil temperature;
@@ -112,6 +123,15 @@ CROPGRO runs all [189 soybean treatments](https://github.com/joaquinperaza/crops
   overflows): cropsimpy raises the same error on that day.
   Both undamaged controls reproduce the daily root N concentration (`RN%D`) of
   IUAF9901 treatment 4 at the printed precision.
+- **IXIM maize** models the growth and senescence of individual leaves, hourly radiation
+  absorption and photosynthesis, kernel set and respiration. Pass `model="MZIXM"` to
+  `simulate` or `Session.run` with the three MZIXM048 genotype files. The IDE provides
+  [the corrected ecotype file](tests/data/inputs/mzixm_corrected/MZIXM048.ECO).
+  DSSAT 4.8.6.4 reads columns 86–90 twice. The integer field `   15` gives an ear
+  partition of 0.15 and 15 cold days. The original decimal fails the integer read
+  in both implementations. The 67 treatments supported by DSSAT run in their original
+  order, with plant and soil outputs compared daily. The nine phosphorus treatments
+  at Wa, Ghana, are incompatible with IXIM in this DSSAT release.
 - **Phosphorus in maize** couples root uptake, plant demand and partitioning, fertilizer,
   mineral pools, and the exchange with organic matter in CENTURY or Godwin. `PHOSP = H`
   reads Hedley fractions from the experiment's companion file. Daily results include
@@ -138,7 +158,7 @@ CROPGRO runs all [189 soybean treatments](https://github.com/joaquinperaza/crops
 - **Pests and diseases** (`DISES = Y`): DSSAT's generic pest module (`cropsimpy.crops.pest`),
   in CROPGRO, CERES-Maize and CERES-Sorghum. The levels of the pests are the columns of the experiment's
   FileT, and what each pest damages comes from the pest coefficient file of the crop model
-  (`SBGRO048.PST`, `PNGRO048.PST`, `MZCER048.PST`...: cropsimpy ships the file of every
+  (`SBGRO048.PST`, `PNGRO048.PST`, `MZCER048.PST`, `MZIXM048.PST`...: cropsimpy ships the file of every
   CROPGRO crop for which DSSAT-CSM has one). The model looks beside FileX first, then beside
   FileT, then in the package. All four
   damage types (absolute and percentage daily rates, observed cumulative damage, and rates
@@ -183,7 +203,12 @@ that DSSAT-CSM would run and cropsimpy has not ported is `NotImplementedError`, 
 model. In a session, the genotype of each run is looked up by crop and model
 (`("WH", "WHAPS")`), then by crop.
 
-CERES-Rice, CROPSIM-CSCRP, IXIM, sweet corn, NWheat, the FORAGE model (bahia, alfalfa and
+For APSIM-NWheat select `model="WHAPS"` and load `WHAPS048.CUL`, `.ECO` and `.SPE`.
+The Kansas, Rothamsted and Swift Current experiments are checked in three configurations
+against DSSAT-CSM 4.8.6.4. The default wheat model stays CERES. Six additional treatments in each of five Kansas
+variants cover pests, ozone, frost, snow and five-day reports.
+
+Sweet corn, the FORAGE model (bahia, alfalfa and
 the brachiaria experiments that name it), the phosphorus of crops that DSSAT-CSM has not
 linked, potassium and the hourly energy balance (`EVAPO = Z`) are still unsupported. A pest
 file that DSSAT-CSM distributes for a model cropsimpy has not ported raises
@@ -296,10 +321,13 @@ weather.to_wth("UFGA8201.WTH")  # legacy format
 | FileA, FileT (observed)  | list of dictionaries             | yes  | no   | no           |
 
 The `.SPE` reader handles the layouts of the CROPSIM family of models (`CSCER`, `CSCRP`),
-CERES-Maize, CERES-Sorghum, and CROPGRO. The `.CUL` and `.ECO` readers take the cells of
-CROPGRO by column position, as DSSAT-CSM does, and so the tables of other models (CERES-Sorghum, CERES-Rice, NWheat and IXIM: `cropsimpy.io.genotype_table`), whose
-optional cells may be blank; the Cultivar Editor of the IDE opens and saves them with the
-same code.
+CERES-Maize, IXIM, CERES-Sorghum, CERES-Rice, APSIM-NWheat and CROPGRO. It reads the file of
+CERES-Maize as the model does: each coefficient from the place of its line in a section and
+from fixed columns, whatever the name of the line says; the cultivar and ecotype files of
+CERES-Maize are read by the columns of each cell too. The `.CUL` and `.ECO` readers take the
+cells of CROPGRO, IXIM, CERES-Sorghum, CERES-Rice and NWheat by column position, as DSSAT-CSM
+does. Optional cells may be blank. The Cultivar Editor of the IDE opens and saves these tables
+with the same code (`cropsimpy.io.genotype_table`).
 
 ## Package layout
 
@@ -321,10 +349,15 @@ The coupled CERES tests run each treatment separately and in batches.
 
 | Crop    | DSSAT-CSM model           | State                                         |
 | ------- | ------------------------- | --------------------------------------------- |
+| Wheat   | APSIM-NWheat (`WHAPS`)    | 84 baseline runs and 30 Kansas variants       |
+| Wheat   | CROPSIM (`CSCRP`)         | 28 distributed treatments, daily and summary |
+| Barley  | CROPSIM (`CSCRP`)         | 13 distributed treatments, daily and summary |
 | Wheat   | CERES-Wheat (`CSCER`)     | Validated: potential, water and nitrogen      |
 | Barley  | CERES-Barley (`CSCER`)    | Validated: potential, water and nitrogen      |
 | Maize   | CERES-Maize (`MZCER`)     | Validated: potential, water and nitrogen      |
 | Sorghum | CERES-Sorghum (`SGCER`) | 22 treatments, 69 seasonal runs and 281 option runs |
+| Rice | CERES-Rice (`RICER`) | 69 treatments and 1,560 seasonal runs |
+| Maize   | CERES-IXIM (`MZIXM`)      | Corrected ECO, 67 runs and 11 variants       |
 | Soybean | CROPGRO-Soybean (`CRGRO`) | Coupled validation on 189 treatments         |
 | Canola  | CROPGRO-Canola (`CRGRO`)  | Coupled validation on 14 treatments          |
 

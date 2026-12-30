@@ -1,0 +1,13 @@
+*SOILS: from TR.SOL of DSSAT
+
+*TRKON20150  -99         C        200  Konya-Turkey !decr LL by 0.04, kjb,4/14/22, LL&DUL decr .02
+@SITE        COUNTRY          LAT     LONG SCS FAMILY
+ Konya       Turkey         37.804   32.51 Clay
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE
+    BN   .13     6    .4    61     1  0.88 IB001 IB001 IB001
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC
+    30   -99  .177   .38  .479     1    .8  1.42   .44  59.3  21.1   -99   -99   7.6   -99   -99   -99
+    60   -99  .189  .398  .498   .75    .8  1.47    .3  61.7  21.1   -99   -99   7.9   -99   -99   -99
+    90   -99  .204  .414  .526    .4    .8  1.54   .19  63.8  21.1   -99   -99   7.9   -99   -99   -99
+   120   -99  .212  .414  .516    .3    .8  1.46   .12    64    21   -99   -99   7.9   -99   -99   -99
+   200   -99  .212  .414  .516   .11    .8  1.46   .09    64    21   -99   -99   7.9   -99   -99   -99

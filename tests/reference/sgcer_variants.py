@@ -17,7 +17,7 @@ cropsimpy with every output file of such a folder.
 
 import re
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 INPUTS = Path(__file__).resolve().parents[1] / "data" / "inputs"
@@ -1290,6 +1290,35 @@ CELLS["session_pests_early"] = Cell(
 )
 
 
+def by_treatment(code, letters):
+    """Give each treatment a level of simulation controls of its own, with one of ``letters``."""
+
+    def change(text):
+        start = text.index("@N GENERAL")
+        block = text[start:].rstrip("\n").split("\n")
+        levels = [
+            "\n".join(f"{n:2d}{line[2:]}" if line[:2] == " 1" else line for line in block)
+            for n in range(1, len(letters) + 1)
+        ]
+        text = text[:start] + "\n\n".join(levels) + "\n"
+        for n, letter in enumerate(letters, 1):
+            text = put(text, "*TREATMENTS", "SM", n, level=n)
+            text = put(text, CONTROLS, code, letter, level=n)
+        return text
+
+    return (("call", change),)
+
+
+# A switch that is off in some runs of a session: what the run before left stays
+for _name, _switch, _letters in (
+    ("session_nitro_nyn", "NITRO", "NYN"),
+    ("session_water_nyn", "WATER", "NYN"),
+    ("session_pests_yny", "DISES", "YNY"),
+):
+    _base = CELLS["session_pests_early" if _switch == "DISES" else "session_mature_early_mature"]
+    CELLS[_name] = replace(_base, edits=_base.edits + by_treatment(_switch, _letters))
+
+
 # --- Sequences (mode Q) ---------------------------------------------------------------------------
 _SEQUENCE = """\
 *EXP.DETAILS: ITHY7501SQ MAIZE-SORGHUM-SOYBEAN-SORGHUM ROTATION AT PATANCHERU
@@ -1403,10 +1432,10 @@ def sequence(mesom, nyers=3, nreps=1, vbose="Y", caout="N"):
     return text
 
 
-def _sequence_cell(mesom, **more):
+def _sequence_cell(mesom, edits=(), **more):
     return Cell(
         "ITHY8001.SGX",
-        (("call", lambda _text: sequence(mesom, **more)),),
+        (("call", lambda _text: sequence(mesom, **more)), *edits),
         mode="Q",
         batch=((1, 1), (1, 2), (1, 3), (1, 4)),
         name="ITHY7501.SQX",
@@ -1418,6 +1447,38 @@ CELLS["sequence_century"] = _sequence_cell("P", vbose="D", caout="Y")
 CELLS["sequence_godwin"] = _sequence_cell("G", vbose="D", caout="Y")
 CELLS["sequence_century_replicated"] = _sequence_cell("P", nyers=2, nreps=2)
 CELLS["sequence_godwin_replicated"] = _sequence_cell("G", nyers=2, nreps=2)
+# Phosphorus without nitrogen or water: which switches the header of a run shows
+CELLS["sequence_nitro_n_phosp_y"] = _sequence_cell(
+    "P", controls(nitro="N", phosp="Y"), vbose="D", caout="Y"
+)
+CELLS["sequence_nitro_n_first"] = _sequence_cell(
+    "P", ((CONTROLS, "NITRO", "N", 1), (CONTROLS, "PHOSP", "Y", 1)), vbose="D", caout="Y"
+)
+CELLS["sequence_water_n_first"] = _sequence_cell(
+    "P", ((CONTROLS, "WATER", "N", 1), (CONTROLS, "PHOSP", "Y", 1)), vbose="D", caout="Y"
+)
+
+# The water table of the initial conditions, which the first run alone has: the second has none
+# until an irrigation operation brings one, and neither has the third.
+_WATER_TABLE = """\
+*IRRIGATION AND WATER MANAGEMENT
+@I  EFIR  IDEP  ITHR  IEPT  IOFF  IAME  IAMT IRNAME
+ 1     1   -99   -99   -99   -99   -99   -99 -99
+@I IDATE  IROP IRVAL
+ 1 75320 IR007   110
+ 1 75340 IR007   150"""
+_SECOND_IRRIGATED = "MAIZE        2  1  0  0  2  1"  # MI of the second component
+CELLS["sequence_water_table"] = _sequence_cell(
+    "G",
+    (
+        ("*INITIAL", "ICWD", 90),
+        ("section", "*IRRIGATION", _WATER_TABLE),
+        ("call", lambda text: text.replace("MAIZE        2  1  0  0  2  0", _SECOND_IRRIGATED)),
+        (CONTROLS, "IRRIG", "R", 2),
+    ),
+    nyers=1,
+    vbose="D",
+)
 
 
 # --- Phosphorus methods -------------------------------------------------------------------------
@@ -1479,6 +1540,10 @@ CELLS["metmp_e_meghg_1"] = Cell(edits=FULL + methods("E", "1"))
 CELLS["metmp_e_godwin"] = Cell(edits=FULL + controls(mesom="G") + methods(metmp="E"))
 CELLS["meghg_1_csku"] = Cell(CSKU, FULL + methods(meghg="1"), treatment=3)
 CELLS["metmp_e_potential"] = Cell(edits=OPS + controls(water="N", nitro="N") + methods(metmp="E"))
+CELLS["seasonal_metmp_e"] = replace(
+    CELLS["seasonal_daily"], edits=CELLS["seasonal_daily"].edits + methods(metmp="E")
+)
+CELLS["sequence_godwin_metmp_e"] = _sequence_cell("G", methods(metmp="E"), vbose="D", caout="Y")
 CELLS["plastic_mulch"] = Cell(edits=FULL + plastic(".5", 30))
 # Under the mulch the seed never germinates: the run lasts as long as the weather (one year).
 CELLS["plastic_mulch_mesev_s"] = Cell(

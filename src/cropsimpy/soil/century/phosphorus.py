@@ -4,11 +4,11 @@ Unlike N, phosphorus is shared between SOM2 and SOM3 in a single stable pool.
 Concentrations in the soil profile are mg/kg and the pools and fluxes are kg/ha.
 """
 
-from math import exp
 from typing import TYPE_CHECKING
 
 from cropsimpy.core.fortran import f_fmt, i_fmt, single
 from cropsimpy.core.messages import info, warning
+from cropsimpy.crops.crgro._power import exp_real
 from cropsimpy.soil.layers import lmatch
 
 if TYPE_CHECKING:
@@ -102,6 +102,7 @@ def sominit_p(c: "Century", kg2ppm: list[float]) -> None:
             # IPHedley_C never reads Po_HCl. Its positive-value test in SOMINIT_C
             # therefore always selects the soil-class regression for the stable pool.
             microbial_ppm = f(microbial * kg2ppm[layer])
+            organic: float | None
             if kind == "CALCAREOUS":
                 organic = f(f(53.5 * oc) - f(3.3))
             elif kind == "SLIGHTLYWEATHERED":
@@ -110,8 +111,15 @@ def sominit_p(c: "Century", kg2ppm: list[float]) -> None:
             elif kind == "HIGHLYWEATHERED":
                 organic = f(f(f(62.1) * oc) + f(63.4))
             else:
-                organic = microbial_ppm
-            stable = f(f(organic - microbial_ppm) * ppm2kg)
+                organic = None
+            if organic is None:
+                # Volcanic layers, and those of an unknown class: SOMINIT_C has no regression for
+                # them and does not set the stable pool (SOM23E). It stays as the last run of the
+                # session with phosphorus and CENTURY left it, or zero.
+                stable = c.som23e_p[layer]
+            else:
+                stable = f(f(organic - microbial_ppm) * ppm2kg)
+            organic = f(f(microbial + stable) * kg2ppm[layer])
             msg.extend(
                 [
                     "Organic P from Hedley fractionation data.",
@@ -125,8 +133,8 @@ def sominit_p(c: "Century", kg2ppm: list[float]) -> None:
                 msg.append("Organic P read from soil file: " + f_fmt(organic, 6, 2) + " ppm")
             else:
                 a, b, x, width, rate = _ESTIMATE.get(kind, (520.0, 1.5, 7.0, 8.0, 0.135))
-                ph_factor = f(exp(f(-f(b) * f(f(f(ph - x) / width) ** 2))))
-                c_factor = f(1.0 - f(exp(f(-f(rate) * oc))))
+                ph_factor = exp_real(f(-f(b) * f(f(f(ph - x) / width) ** 2)))
+                c_factor = f(1.0 - exp_real(f(-f(rate) * oc)))
                 organic = f(f(a * ph_factor) * c_factor)
                 msg.extend(
                     [
@@ -320,13 +328,16 @@ class PFlows:
         )
 
     @property
+    def structural_net(self) -> float:
+        """Net immobilization of the two flows of the structural litter, term by term."""
+        total = single(self.struct.net + self.lignin.imm)
+        return single(total - self.lignin.mnr)
+
+    @property
     def demand(self) -> float:
-        return (
-            max(self.met.net, 0.0)
-            + max(self.struct.net + self.lignin.net, 0.0)
-            + max(self.to_stable.net, 0.0)
-            + max(self.to_microbes.net, 0.0)
-        )
+        total = single(max(self.met.net, 0.0) + max(self.structural_net, 0.0))
+        total = single(total + max(self.to_stable.net, 0.0))
+        return single(total + max(self.to_microbes.net, 0.0))
 
     def reduce_structural(self, factor: float, layer: int) -> None:
         self.struct.reduce(factor)

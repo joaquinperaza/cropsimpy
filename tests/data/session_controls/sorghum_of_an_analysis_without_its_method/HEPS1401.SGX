@@ -1,0 +1,143 @@
+*EXP.DETAILS: HEPS1401SG SORGHUM PHOSPHORUS TRIALS IN MALI
+
+*GENERAL
+@PEOPLE
+On-station experiment in 2014-2015
+@ADDRESS
+ICRISAT, Samanko, Mali
+@SITE
+ICRISAT, Samanko
+@ PAREA  PRNO  PLEN  PLDR  PLSP  PLAY HAREA  HRNO  HLEN  HARM.........
+      0   -99   -99   -99   -99   -99     4     3     2 anual
+@NOTES
+ -99
+
+
+*TREATMENTS                        -------------FACTOR LEVELS------------
+@N R O C TNAME.................... CU FL SA IC MP MI MF MR MC MT ME MH SM
+ 4 1 0 0 IS15401 2014 HP            4  1  1  1  1  0  1  0  0  1  0  0  1
+
+*CULTIVARS
+@C CR INGENO CNAME
+ 1 SG IB0056 CSM335
+ 2 SG IB0057 CSM63E
+ 3 SG IB0058 Fadda
+ 4 SG IB0059 IS15401
+
+*FIELDS
+@L ID_FIELD WSTA....  FLSA  FLOB  FLDT  FLDD  FLDS  FLST SLTX  SLDP  ID_SOIL    FLNAME
+ 1 ITSA2014 SMKO       -99     0 DR000     0     0 00000 LS     172  WI_FLCM018 high P
+ 2 ITSP2014 SMKO1401   -99     0 DR000     0     0 00000 LS     172  WI_FLCM018 low P
+@L ...........XCRD ...........YCRD .....ELEV .............AREA .SLEN .FLWR .SLAS FLHST FHDUR
+ 1               0               0       368                 0     0     0     0 FH201   -99
+ 2               0               0       368                 0     0     0     0 FH201   -99
+
+
+*SOIL ANALYSIS
+@A SADAT  SMHB  SMPX  SMKE  SANAME
+ 1 14169 SA011   -99 SA015  P
+@A  SABL  SADM  SAOC  SANI SAPHW SAPHB  SAPX  SAKE  SASC
+ 1    20   -99   -99   -99   6.3   -99  25.0    .3   -99
+ 1   210  1.27  0.95   -99   6.4   -99  15.6   -99   -99
+
+*INITIAL CONDITIONS
+@C   PCR ICDAT  ICRT  ICND  ICRN  ICRE  ICWD ICRES ICREN ICREP ICRIP ICRID ICNAME
+ 1    SG 14121   500     0     1     1   -99  1000    .5     0   100    10 -99
+@C  ICBL  SH2O  SNH4  SNO3
+ 1     0  .092    .6   5.3
+ 1    20  .092    .6   5.3
+ 1    70  .175    .6   5.3
+ 1   120  .206    .6   5.3
+
+*PLANTING DETAILS
+@P PDATE EDATE  PPOP  PPOE  PLME  PLDS  PLRS  PLRD  PLDP  PLWT  PAGE  PENV  PLPH  SPRL                        PLNAME
+ 1 14174   -99   6.7   6.7     S     R    75     0     3   -99   -99   -99   -99     0                        Sowing 2014
+ 2 15181   -99   6.7   6.7     S     R    75     0     3   -99   -99   -99   -99     0                        Sowing 2015
+
+*IRRIGATION AND WATER MANAGEMENT
+@I  EFIR  IDEP  ITHR  IEPT  IOFF  IAME  IAMT IRNAME
+ 1     1    30    50   100 GS000 IR001    10 -99
+@I IDATE  IROP IRVAL
+ 1 14177 IR002  27.9
+@I  EFIR  IDEP  ITHR  IEPT  IOFF  IAME  IAMT IRNAME
+ 2     1    30    50   100 GS000 IR001    10 -99
+@I IDATE  IROP IRVAL
+ 2 14212 IR002    20
+
+*FERTILIZERS (INORGANIC)
+@F FDATE  FMCD  FACD  FDEP  FAMN  FAMP  FAMK  FAMC  FAMO  FOCD FERNAME
+ 1 14161 FE006 AP002     2    18     0   -99   -99   -99   -99 HP14
+ 1 14212 FE005 AP002     2    23    25   -99   -99   -99   -99 HP14
+ 2 14161 FE005 AP002     2    18     0   -99   -99   -99   -99 LP14
+ 2 14212 FE005 AP002     2    23    10   -99   -99   -99   -99 LP14
+ 3 15181 FE006 AP002     2    18    25   -99   -99   -99   -99 HP15
+ 3 15227 FE005 AP002     2    23    25   -99   -99   -99   -99 HP15
+ 4 15181 FE005 AP002     5    18    60   -99   -99   -99   -99 LP15
+ 4 15227 FE005 AP002     5    23    10   -99   -99   -99   -99 LP15
+ 5 15181 FE006 AP002     5    18    60   -99   -99   -99   -99 MP15
+ 5 15227 FE005 AP002     5    23    25   -99   -99   -99   -99 MP15
+ 6 15181 FE006 AP002     5    18    10   -99   -99   -99   -99 MP15_2
+ 6 15227 FE005 AP002     5    23    10   -99   -99   -99   -99 MP15_2
+
+*RESIDUES AND ORGANIC FERTILIZER
+@R RDATE  RCOD  RAMT  RESN  RESP  RESK  RINP  RDEP  RMET RENAME
+ 1 10164 RE001   -99   -99     0   -99   -99   -99   -99 -99
+
+*CHEMICAL APPLICATIONS
+@C CDATE CHCOD CHAMT  CHME CHDEP   CHT..CHNAME
+ 1 05164 CH001   -99   -99   -99   -99  -99
+
+*TILLAGE AND ROTATIONS
+@T TDATE TIMPL  TDEP TNAME
+ 1 14157 TI041    25 tillage2014
+ 2 15157 TI041    25 tillage2015
+
+*ENVIRONMENT MODIFICATIONS
+@E ODATE EDAY  ERAD  EMAX  EMIN  ERAIN ECO2  EDEW  EWIND ENVNAME  
+ 1 05152 A   0 A   0 A   0 A   0 A   0 A   0 A   0 A   0 
+
+*HARVEST DETAILS
+@H HDATE  HSTG  HCOM HSIZE   HPC  HBPC HNAME
+ 1 05164 GS000   -99   -99   -99   -99 
+
+*SIMULATION CONTROLS
+@N GENERAL     NYERS NREPS START SDATE RSEED SNAME.................... SMODEL
+ 1 GE              1     1     S 14121  2150 IS15401                   SGCER
+@N OPTIONS     WATER NITRO SYMBI PHOSP POTAS DISES  CHEM  TILL   CO2
+ 1 OP              Y     Y     N     N     N     N     N     N     M
+@N METHODS     WTHER INCON LIGHT EVAPO INFIL PHOTO HYDRO NSWIT MESOM MESEV MESOL
+ 1 ME              M     M     E     T     S     R     R     1     G     S     2
+@N MANAGEMENT  PLANT IRRIG FERTI RESID HARVS
+ 1 MA              R     F     R     N     M
+@N OUTPUTS     FNAME OVVEW SUMRY FROPT GROUT CAOUT WAOUT NIOUT MIOUT DIOUT VBOSE CHOUT OPOUT FMOPT
+ 1 OU              N     Y     Y     1     Y     Y     Y     Y     Y     Y     A     Y     Y     A
+@N PLANTING    PFRST PLAST PH2OL PH2OU PH2OD PSTMX PSTMN
+ 1 PL          06161 06175    40   100    30    40    10
+@N IRRIGATION  IMDEP ITHRL ITHRU IROFF IMETH IRAMT IREFF
+ 1 IR             30    50   100 GS000 IR001    10     1
+@N NITROGEN    NMDEP NMTHR NAMNT NCODE NAOFF
+ 1 NI             30    50    25 FE001 GS000
+@N RESIDUES    RIPCN RTIME RIDEP
+ 1 RE            100     1    20
+@N HARVEST     HFRST HLAST HPCNP HPCNR
+ 1 HA              0 06168   100     0
+@N GENERAL     NYERS NREPS START SDATE RSEED SNAME.................... SMODEL
+ 2 GE              1     1     S 15121  2150 Fadda_2015                SGCER
+@N OPTIONS     WATER NITRO SYMBI PHOSP POTAS DISES  CHEM  TILL   CO2
+ 2 OP              Y     Y     N     Y     N     N     N     N     M
+@N METHODS     WTHER INCON LIGHT EVAPO INFIL PHOTO HYDRO NSWIT MESOM MESEV MESOL
+ 2 ME              M     M     E     P     M     R     R     1     P     R     2
+@N MANAGEMENT  PLANT IRRIG FERTI RESID HARVS
+ 2 MA              R     N     R     A     M
+@N OUTPUTS     FNAME OVVEW SUMRY FROPT GROUT CAOUT WAOUT NIOUT MIOUT DIOUT VBOSE CHOUT OPOUT FMOPT
+ 2 OU              N     Y     Y     1     Y     Y     Y     Y     Y     Y     A     Y     Y     A
+@N PLANTING    PFRST PLAST PH2OL PH2OU PH2OD PSTMX PSTMN
+ 2 PL          06161 06175    40   100    30    40    10
+@N IRRIGATION  IMDEP ITHRL ITHRU IROFF IMETH IRAMT IREFF
+ 2 IR             30    50   100 GS000 IR001    10     1
+@N NITROGEN    NMDEP NMTHR NAMNT NCODE NAOFF
+ 2 NI             30    50    25 FE001 GS000
+@N RESIDUES    RIPCN RTIME RIDEP
+ 2 RE            100     1    20
+@N HARVEST     HFRST HLAST HPCNP HPCNR
+ 2 HA              0 06168   100     0

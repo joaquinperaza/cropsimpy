@@ -23,6 +23,17 @@ def test_short_fdate_depends_on_the_fertilizer_option(option, day, expected):
     assert FertPlace(level, option, 1993001).fday[0] == expected
 
 
+@pytest.mark.parametrize("code,text", [("FE002", "Ammonium sulfate"), ("IB002", ""), ("FE901", "")])
+def test_the_name_of_a_fertilizer_is_that_of_its_whole_code(code, text):
+    # READ_DETAIL compares the five characters: a code of an old file has no name in DETAIL.CDE.
+    filex = DATA / "crgro" / "SU" / "UCCO9301" / "UCCO9301.SUX"
+    level = Experiment.from_filex(filex).fertilizer(1)
+    level.applications[0].fmcd = code
+    fertilizer = FertPlace(level, "R", 1993001)
+    assert fertilizer._described(fertilizer.fertyp[0], fertilizer.fertype_cde[0]) == text
+    assert fertilizer.cde_at_end == (not text)  # And the next search in the file stops the run
+
+
 @pytest.mark.parametrize("option,day", [("R", 367), ("R", 999), ("R", -1), ("D", -1)])
 def test_invalid_fdate_is_rejected_before_year_expansion(option, day):
     # IPFERT in IPMAN.for checks the raw FDATE before calling Y4K_DOY.

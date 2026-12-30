@@ -29,7 +29,7 @@ async function loadIndex(runtime) {
 // "sowing siembra planting" doesn't triple the score of a single hit.
 const cropWords = [
   "crop crops cultivo cultivos", "wheat trigo", "soybean soybeans soy soja soya",
-  "maize corn maiz", "barley cebada", "canola rapeseed colza", "fallow barbecho",
+  "maize corn maiz", "ixim mzixm mzixm048", "barley cebada", "canola rapeseed colza", "fallow barbecho",
 ];
 const cropTerms = new Set(cropWords.map(row => row.split(" ")[0]));
 const concepts = new Map();

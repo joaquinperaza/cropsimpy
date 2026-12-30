@@ -29,9 +29,10 @@ module does with the initial conditions is in `cropsimpy.soil.soildyn.initial_ni
 """
 
 from collections.abc import Sequence
+from dataclasses import dataclass, field
 
 from cropsimpy.core import precision
-from cropsimpy.core.dates import incyd, yr_doy
+from cropsimpy.core.dates import incdat, incyd_run, yr_doy
 from cropsimpy.core.fortran import NL, nint, single
 from cropsimpy.core.precision import rounded as r32
 from cropsimpy.core.precision import soil_kernel
@@ -58,6 +59,43 @@ PI = single(3.14159265)  # ``PI`` of ``ModuleDefs.for``, a single-precision numb
 PN2ONITRIF = 0.001  # Proportion of the nitrified N that becomes N2O
 
 
+def _layers() -> list[float]:
+    return [0.0] * (NL + 1)
+
+
+@dataclass
+class MineralN:
+    """The nitrate and the ammonium that DSSAT-CSM keeps from one run of a session to the next.
+
+    ``SOIL`` keeps those of the soil (``NO3`` and ``NH4``, with ``SAVE``) and ``LAND`` those that
+    it gives to the crop (``NO3_plant`` and ``NH4_plant``), whatever the switch of the nitrogen
+    balance of the run. Without it (``ISWNIT = N``) ``SoilNi`` gives the soil 0.1 mg N/kg in every
+    layer when the run starts, and returns before it sets what the crop finds: a crop model that
+    looks at it (NWheat: its roots grow where they find N) has what the last run with the
+    balance left on its last day, and zero when none ran before.
+
+    With the balance a run sets the layers of its own soil. ``SoilNi.OUT`` prints four layers at
+    least: the fourth of a soil of three is that of the run before.
+    """
+
+    no3: list[float] = field(default_factory=_layers)  # Of the soil, mg N/kg
+    nh4: list[float] = field(default_factory=_layers)
+    no3_plant: list[float] = field(default_factory=_layers)  # What the crop finds, mg N/kg
+    nh4_plant: list[float] = field(default_factory=_layers)
+
+    def carry_over(self, old: "MineralN", soilni: "SoilNi | None") -> None:
+        """Take what the run before left: ``soilni`` is its nitrogen module, if it had one."""
+        last = old if soilni is None else soilni
+        self.no3, self.nh4 = list(last.no3), list(last.nh4)
+        self.no3_plant, self.nh4_plant = list(last.no3_plant), list(last.nh4_plant)
+
+    def without_balance(self, run: int, rnmode: str) -> None:
+        """Start a run without the nitrogen balance (``SoilNi_init``)."""
+        if run == 1 or rnmode not in ("Q", "F"):
+            self.no3 = [single(0.1)] * (NL + 1)
+            self.nh4 = [single(0.1)] * (NL + 1)
+
+
 class SoilNi:
     """The inorganic nitrogen module: one method per phase."""
 
@@ -81,9 +119,7 @@ class SoilNi:
         self.nswitch = nswitch
         self.yrsim = yrsim
         # Initial concentrations, as read from the temporary file of the input module.
-        self.nh4_init, self.no3_init = initial_nitrogen(
-            initial, soilprop.ds[1 : soilprop.nlayr + 1], iswwat, "Y"
-        )
+        self.nh4_init, self.no3_init = initial_nitrogen(initial, soilprop.input_depths, iswwat, "Y")
 
         self.nh4: list[float] = [0.0] * (NL + 1)  # Ammonium, mg N per kg of soil
         self.no3: list[float] = [0.0] * (NL + 1)  # Nitrate, mg N per kg of soil
@@ -146,6 +182,12 @@ class SoilNi:
         # started to nitrify), for the lag of the nitrification of a field with bunds
         self.tfnity: list[float] = [0.0] * (NL + 1)
 
+    def keep_deeper_layers(self, kept: MineralN) -> None:
+        """Leave in the layers below the profile what the runs before left there."""
+        first = self.soilprop.nlayr + 1
+        self.no3[first:] = kept.no3[first:]
+        self.nh4[first:] = kept.nh4[first:]
+
     def seasinit(
         self,
         sw: Sequence[float],
@@ -204,11 +246,11 @@ class SoilNi:
         # SoilNi_init: yesterday's temperature factor of the nitrification, and the initial
         # ammonium and nitrate of each layer.
         for layer in range(1, nlayr + 1):
-            temperature = st[layer] if r32(layer) < len(st) and (not carry) else 0.0
+            temperature = r32(st[layer]) if layer < len(st) and not carry else 0.0
+            # SoilNi_init.for multiplies left to right. Rounding the first product
+            # affects the lag of nitrification on the next day in fields with bunds.
             self.tfnity[layer] = (
-                0.0
-                if r32(temperature) < 5.0
-                else r32(r32(0.0009766) * precision.power(temperature, 2))
+                0.0 if temperature < 5.0 else r32(r32(r32(0.0009766) * temperature) * temperature)
             )
         for layer in range(1, nlayr + 1):
             if carry:
@@ -250,7 +292,7 @@ class SoilNi:
         self._integrate()
 
         # The initial conditions are dated the day before the season starts.
-        year, doy = yr_doy(incyd(yrdoy, -1))
+        year, doy = yr_doy(incdat(yrdoy, -1))
         record = self._record(0, 0)
         for code in ("NMNC", "NITC", "NDNC", "NIMC", "AMLC", "NNMNC", "NUCM", "NLCC", "TDNC"):
             record[code] = 0.0
@@ -339,7 +381,7 @@ class SoilNi:
                 if r32(fertdata.addurea[layer]) > r32(0.0001):
                     # All the urea is taken to have hydrolysed 21 days from now.
                     self.iuon = True
-                    self.iuof = yr_doy(incyd(yrdoy, 21))[1]
+                    self.iuof = yr_doy(incyd_run(yrdoy, 21))[1]
                 sumfert = r32(
                     r32(
                         r32(r32(sumfert) + r32(fertdata.addsno3[layer]))
@@ -356,10 +398,10 @@ class SoilNi:
                 floodn.dltfurea = r32(r32(floodn.dltfurea) + r32(fertdata.addfurea))
                 if r32(fertdata.addfurea) > r32(0.0001):
                     self.iuon = True
-                    self.iuof = yr_doy(incyd(yrdoy, 21))[1]
+                    self.iuof = yr_doy(incyd_run(yrdoy, 21))[1]
 
             self.oxlayr.dailycalc = False
-            self.lfd10 = incyd(yrdoy, 10)
+            self.lfd10 = incyd_run(yrdoy, 10)
 
         # Tillage today: the inorganic N of the layers, with what was added to it today, is
         # mixed down to the tillage depth.
@@ -903,5 +945,4 @@ class SoilNi:
             "NLCM": self.cleach,
             "NIAM": self.tnh4no3,
             "NMINC": self.cnetminrn,
-            "N2OEM": self.n2o.cn2o_emitted,
         }

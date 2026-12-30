@@ -126,7 +126,7 @@ class OpView:
             self.simtext = (
                 f" {i_fmt(ipx, 2)} {rmm} {i_fmt(dap, 4)} {fit(self.stname[i], 10)}"
                 f"{i_fmt(nint(biomas), 8)} {f_fmt(xlai, 6, 2)} {f_fmt(lfnum, 5, 1)}"
-                f" {i_fmt(nint(wtncan * 10.0), 4)} {f_fmt(wtn, 4, 1)} {f_fmt(avdstr, 5, 2)}"
+                f" {i_fmt(nint(single(wtncan * 10.0)), 4)} {f_fmt(wtn, 4, 1)} {f_fmt(avdstr, 5, 2)}"
                 f" {f_fmt(avnstr, 5, 2)} {f_fmt(avpstr1, 5, 2)} {f_fmt(avpstr2, 5, 2)}"
                 f"{i_fmt(rstage, 6)}"
             )
@@ -141,7 +141,18 @@ class OpView:
         The three lists hold, from index 1, the descriptions and the values as ``OPVIEW``
         prints them (``CHARACTER*8``).
         """
-        if self.crop == "FA" or errcode != 0:
+        if self.crop == "FA":
+            return []
+        if errcode > 0:
+            # FORMAT 90: the run ended with an error code, and the table is not written
+            return [
+                "",
+                "",
+                f"*** SIMULATION ABORTED, ERROR CODE {i_fmt(errcode, 3)} ***",
+                "See Warning.OUT file for additional information.",
+                "",
+            ]
+        if errcode != 0:
             return []
         lines = [
             "",

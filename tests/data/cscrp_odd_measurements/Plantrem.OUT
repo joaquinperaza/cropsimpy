@@ -1,0 +1,7 @@
+$PLANT_RESPONSES(MEASURED)
+  
+*RESPONSES(M):RORO7401WH  CSCRP048                                                                                                                                                  
+@  RUN EXCODE    TRNO RN    CR  PDAT  EDAP  TSAP  ADAP  MDAP  HWAM  HWUM  H#AM  H#GM  LAIX  L#SM  T#AM  CWAM  VWAM  HIAM  RWAM  HN%M  TNAM  CNAM  HNAM  HINM PLPOP  NICM WFPAV NFPAV SRADA TMEAN TMAXA TMINA  PRCP
+     1 RORO7401WH   2  0    WH   310  15.0   -99 36022 36089     0   -99   -99   -99   -99 -99.0   -99  8800  4000   -99   -99   -99   -99   -99   -99   -99 277.0    30   0.0   0.3   4.5   6.2   9.3   3.2   552
+     2 RORO7401WH   3  0    WH   310 -99.0   -99   230   296  5040 .0465 10850    31   -99 -99.0   350 10800  5760 0.467   -99   -99   -99   -99   -99   -99 277.0    60   0.0   0.3   4.5   6.2   9.3   3.2   552
+     3 RORO7401WH   5  0    WH   310 -99.0   -99   225    40  6300   -99   -99    33 3.400 -99.0   -99 12300  6000 0.512   -99 1.500   -99   -99   -99   -99 277.0   120   0.0   0.2   4.5   6.2   9.3   3.2   552

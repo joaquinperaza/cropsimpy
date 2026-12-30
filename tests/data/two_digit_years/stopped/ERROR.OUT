@@ -1,0 +1,18 @@
+*RUN-TIME ERRORS OUTPUT FILE
+
+
+
+*DSSAT Cropping System Model Ver. 4.8.6.004 -HEAD  DEC 22, 2026 22:22:41
+
+*RUN   5        : 2018 PI-2_R0N                      LQBR1905    5
+
+ EXPERIMENT     : LQBR1905 SB N FERTILIZER AND AVAILABLE WATER ON SOYBEAN IN BRA
+ DATA PATH      :
+ TREATMENT  5   : 2018 PI-2_R0N
+  
+LQBR1905.SBX, Trt    4
+
+ Automatic planting date is defined prior to the start of simulation.            
+File: LQBR1905.SBX   Line:   388   Error key: IPSIM 
+
+Additional information may be available in WARNING.OUT file.

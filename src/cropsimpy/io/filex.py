@@ -7,7 +7,7 @@ The reader follows the input routines of DSSAT-CSM v4.8.6.4: ``IPEXP``, ``IPPLNT
 ``InputModule/IPSLIN.for``, and ``FIND`` and ``IGNORE`` in ``Utilities/READS.for``:
 
 * A section starts at a line with ``*`` in column 1 and is known by the five characters that
-  follow it. Blank lines and lines that start with ``!`` are skipped, and a line that starts
+  follow it. If a file has a section twice, only the first is read. Blank lines and lines that start with ``!`` are skipped, and a line that starts
   with the character 26 (Ctrl-Z) ends the file.
 * A data line starts with its level number, in the first three characters. The treatments are
   the exception: their number takes two characters, as it does when DSSAT runs a sequence
@@ -37,7 +37,9 @@ It departs from the Fortran code in these places:
   code in DSSAT's files: they are read under the headers ``AVWAT`` and ``IFREQ``, the names
   that ``IPSIM`` gives them.
 * The century of a two-digit year is the one that `cropsimpy.core.dates.from_yrdoy` gives.
-  ``Y4K_DOY`` prefers the century that puts the date after the first day of the weather file.
+  ``Y4K_DOY`` prefers the century that puts the date after the first day of a weather file
+  with dates of seven digits: the simulation gives it to all of them when it reads them
+  (`cropsimpy.core.dates.weather_century`).
 * The date of an irrigation, a fertilizer or residue application or a harvest is a number of
   days after planting when written with fewer than four digits or entirely with zeros.
   DSSAT reads the latter as day 0 at planting under management option ``D``. Parsing
@@ -73,7 +75,8 @@ the ``FORMAT`` of each input routine reads every value:
   end of a line. Text is UTF-8, and its columns are counted in bytes, as Fortran counts them.
 * A date is written as ``YYDDD``, because the input routines read dates with ``I5``: DSSAT
   takes the century from the weather file (``Y4K_DOY``), the reader from
-  `cropsimpy.core.dates.from_yrdoy`, which give back the same date from 1936 to 2035. The
+  `cropsimpy.core.dates.from_yrdoy`, which give back the same date from 1936 to 2035 (a
+  later window of the automatic management is written with the two digits of its year). The
   dates of the line ``SIMDATES`` are the exception: ``IPSIM`` reads them with ``I8`` and DSSAT's
   files write them as ``YYYYDDD``. Where a date is missing and the number of days after planting
   is given (``iday``, ``fday``, ``rday``, ``hday``), the days are written in its place.
@@ -87,8 +90,10 @@ the ``FORMAT`` of each input routine reads every value:
   automatic mowing of forages (``HMFRQ`` to ``HMVS``), ``SAEA``, the third line of the fields
   (``PMALB``, ``PMWD``), the line ``SIMDATES`` and ``IIRV``, in the fixed columns 25 and 26
   of an irrigation event, under no header.
-* What the data classes do not hold cannot be written: a ``-99`` and a blank cell are both
-  ``None`` (DSSAT reads 0 from a blank number), a date on day 0, which DSSAT accepts and never
+* A blank number is zero, as DSSAT reads it: a residue without ``RINP`` stays on the surface, and
+  one of ``-99`` is buried as much as its depth says. The numbers of the columns that DSSAT's
+  files do not all have are missing when they are blank, and so is a blank text.
+* What the data classes do not hold cannot be written: a date on day 0, which DSSAT accepts and never
   reaches, is ``None`` too, and a number loses the form it had (``1850.00`` becomes ``1850``,
   which matters for ``XCRD``, ``YCRD`` and ``ELEV``, whose text DSSAT copies to
   ``Summary.OUT``). And a value that a file has out of the columns of its ``FORMAT`` field,
@@ -170,7 +175,10 @@ _LEFT = {"tname", "wsta", "sltx", "id_soil", "sname", "smodel", "cname", "flname
 _LEFT |= {"plname", "irname", "fername", "rename", "hname", "saname", "fwfile", "foname"}
 _ALIASES = {"model": "smodel", "long": "vbose", "amvs": "hmvs"}  # headers of old files
 # Date columns that may hold days after planting instead, and the fields for those
-_DAYS = {"idate": "iday", "fdate": "fday", "rdate": "rday", "hdate": "hday"}
+_DAYS = {"idate": "iday", "fdate": "fday", "rdate": "rday", "hdate": "hday", "fodat": "foday"}
+# The numbers that DSSAT's files leave blank, or have no column for, where a value is missing
+_OPTIONAL = {"iirv", "saea", "pmalb", "pmwd", "avwat", "ifreq", "sdur", "fstryr", "fendyr"}
+_OPTIONAL |= {"hmfrq", "hmgdd", "hmcut", "hmmow", "hrspl", "hmvs"}
 # The headers of the text of the section *GENERAL
 _GENERAL_TEXTS = ("people", "address", "site", "notes")
 # The columns that DSSAT reads as one character (5X,A1 or I1): the simulation options of IPSIM
@@ -188,6 +196,7 @@ def read_filex(path: str | PathLike[str]) -> Experiment:
     """Read a DSSAT experiment file. Raises ``ValueError`` if a line cannot be read."""
     experiment = Experiment(name="")
     section = ""
+    found: set[str] = set()
     columns: list[tuple[str, int | None]] = []
     # A line is decoded as Latin-1, one character per byte, so that columns count bytes.
     for number, raw in enumerate(Path(path).read_bytes().splitlines(), 1):
@@ -198,6 +207,9 @@ def read_filex(path: str | PathLike[str]) -> Experiment:
             continue
         if line[0] in "*$":
             section, columns = line[1:6].upper(), []
+            if section in found:
+                section = ""  # FIND looks for a section from the start of the file
+            found.add(section)
             if section == "EXP.D":
                 name, _, description = line.partition(":")[2].strip().partition(" ")
                 experiment.name, experiment.description = name, _text(description.strip())
@@ -413,6 +425,12 @@ def _fill(record: Any, cells: dict[str, str]) -> Any:
     for name, text in cells.items():
         if name in _DAYS and text.isdigit() and (len(text) < 4 or int(text) == 0):
             name = _DAYS[name]
+        elif name == "hdate" and (not text or text.isdigit() and not 0 < int(text) % 1000 < 367):
+            # IPHAR reads any number, zero from a blank, and most harvest options do not use it
+            name, text = _DAYS[name], text or "0"
+        elif name == "fodat" and not text:
+            # IPSIM reads zero from a blank, not a missing date (-99): FORCST stops with it
+            name, text = _DAYS[name], "0"
         kind = kinds.get(name)
         if dataclasses.is_dataclass(kind):
             if getattr(record, name) is None:
@@ -420,6 +438,8 @@ def _fill(record: Any, cells: dict[str, str]) -> Any:
             elif name == "irrigation":
                 # More lines of automatic irrigation: one per growth stage (IPSIM).
                 record.irrigation_stages.append(_fill(kind(), cells))
+        elif not text and kind in (int, float) and name not in _OPTIONAL:
+            setattr(record, name, kind(0))  # DSSAT reads zero from a blank number
         elif kind is not None and (value := _value(text, kind, name)) is not None:
             setattr(record, name, value)
     return record
@@ -857,7 +877,7 @@ def _cell(record: Any, column: _Column, kind: Any) -> str | None:
     if value is None and name in _DAYS:
         days = getattr(record, _DAYS[name])
         if days is not None:
-            if days >= 1000:
+            if days >= 1000 and (name != "hdate" or 0 < days % 1000 < 367):
                 raise ValueError(f"{_DAYS[name].upper()} = {days}: days must have three digits")
             return _integer(days, name, width)
     if value is None:

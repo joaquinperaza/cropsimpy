@@ -407,6 +407,18 @@ def test_any_cropgro_crop_takes_the_pest_file_beside_its_experiment(tmp_path):
     assert (pid[1], pctid[1], pcpid[1][1:3], pdcf1[1][1]) == ("PLAI ", 3, ["LAD  ", "xxxxx"], 1.0)
 
 
+def test_a_pest_file_leaves_the_codes_that_it_does_not_have():
+    # IPPARM starts every array but PID. After the file of peanut, that of maize gives the codes
+    # of its 13 pests, and the numbers after them keep those of peanut, without coupling points.
+    peanut = ipparm(pest_file("PN", "CRGRO"))[0]
+    alone, *_ = ipparm(pest_file("MZ", "MZCER"))
+    pid, pctid, pcpid, _ = ipparm(pest_file("MZ", "MZCER"), peanut)
+    assert pid[1:14] == alone[1:14]
+    assert pid[14:] == peanut[14:] != alone[14:]
+    assert not any(pctid[14:])
+    assert {code for codes in pcpid[14:] for code in codes} == {"xxxxx"}
+
+
 def test_headers_that_are_part_of_a_pest_code_and_a_second_table():
     # IPPROG as DSSAT-CSM reads the FileT of the variant `layout` (the daily outputs of its
     # treatments say so): LAI and FA are the pests PLAI and FAW, the wide column is cut to
@@ -495,6 +507,23 @@ def test_a_fallow_with_pests_needs_the_file_t_and_finds_no_pest_in_it(tmp_path):
         assert result.summary[code] == pytest.approx(
             float(reference[code]), abs=printed_tolerance(reference[code])
         ), code
+
+
+def test_a_fallow_reads_the_pest_file_of_the_crop_before_it(tmp_path):
+    # IPEXP names the pest file (FILEP) only for a crop, and a fallow keeps the name of the one
+    # before it, whether that crop had pests or not. After a canola DSSAT-CSM stops: "File:
+    # CNGRO048.PST   Line:     0   Error key: IPPARM".
+    from cropsimpy.core.session import Session
+
+    filex = tmp_path / "EBPL8501.MZX"
+    filex.write_bytes((DATA / "ebpl8501_fallow_g_trt4" / filex.name).read_bytes())
+    filex.with_suffix(".MZT").write_text("@TRNO   DATE  PLMD\n     4  85010   1.0\n")
+    fallow = _fallow() | {"experiment": Experiment.from_filex(filex)}
+    fallow["experiment"].simulation_control(2).options.dises = "Y"
+    session = Session("A", outputs=["Summary.OUT"])
+    session.run(**_canola("N"))
+    with pytest.raises(ValueError, match="no pest coefficient file CNGRO048.PST"):
+        session.run(**fallow)
 
 
 def _compare_runs(folder: Path, results, files=("Pest.OUT", "PlantGro.OUT", "PlantN.OUT")) -> int:

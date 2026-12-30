@@ -43,7 +43,7 @@ def inputs_from_experiment(
         pldp=value(planting.pldp),
         plme=planting.plme or "",
         plwt=value(planting.plwt),
-        plrd=0.0 if planting.plrd is None else planting.plrd,
+        plrd=value(planting.plrd),
         iswwat=options.water,
         iswnit=options.nitro,
         iswpho=options.phosp,

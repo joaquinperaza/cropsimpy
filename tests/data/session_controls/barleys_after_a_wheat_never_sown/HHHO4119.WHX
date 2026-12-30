@@ -1,0 +1,84 @@
+*EXP.DETAILS: HHHO4119WH N RESPONSE,ROTHAMSTED  8FE(N)  (DSSAT3)
+
+*GENERAL
+@PEOPLE
+ GODWIN,D
+@ADDRESS
+ ROTHAMSTED,ENGLAND,UK
+@SITE
+ ROTHAMSTED,ENGLAND,UK 52.50;-0.50;100;ENG
+@ PAREA  PRNO  PLEN  PLDR  PLSP  PLAY HAREA  HRNO  HLEN  HARM.........
+    -99   -99   -99   -99   -99   -99   -99   -99   -99   -99
+
+*TREATMENTS                        -------------FACTOR LEVELS------------
+@N R O C TNAME.................... CU FL SA IC MP MI MF MR MC MT ME MH SM
+ 1 1 0 0 0 KG N/HA                  1  1  0  1  1  0  1  0  0  0  1  0  1
+ 5 1 0 0 120 KG N/HA                1  1  0  1  1  0  5  0  0  0  1  0  1
+
+*CULTIVARS
+@C CR INGENO CNAME
+ 1 WH 999992 MARIS FUNDEN
+
+*FIELDS
+@L ID_FIELD WSTA....  FLSA  FLOB  FLDT  FLDD  FLDS  FLST SLTX  SLDP  ID_SOIL    FLNAME
+ 1 RORO0001 RORO       -99     0 DR000     0     0 00000 -99    155  IBSB910049 -99
+@L ...........XCRD ...........YCRD .....ELEV .............AREA .SLEN .FLWR .SLAS FLHST FHDUR
+ 1               0               0         0                 0     0     0     0   -99   -99
+
+*INITIAL CONDITIONS
+@C   PCR ICDAT  ICRT  ICND  ICRN  ICRE  ICWD ICRES ICREN ICREP ICRIP ICRID ICNAME
+ 1    WH 74305  2000     0     1     1   -99   500   .57     0   100    10 -99
+@C  ICBL  SH2O  SNH4  SNO3
+ 1    10 0.233     3     6
+ 1    25 0.233     3     5
+ 1    45 0.233     3     4
+ 1    65 0.233     2     3
+ 1    95 0.233     2     2
+ 1   125 0.233     1    .5
+ 1   155 0.233    .5    .5
+
+*PLANTING DETAILS
+@P PDATE EDATE  PPOP  PPOE  PLME  PLDS  PLRS  PLRD  PLDP  PLWT  PAGE  PENV  PLPH  SPRL                        PLNAME
+ 1 74310   -99 178.2 178.2     P     R    60     0   2.8   -99   -99   -99   -99     0                        -99
+
+*FERTILIZERS (INORGANIC)
+@F FDATE  FMCD  FACD  FDEP  FAMN  FAMP  FAMK  FAMC  FAMO  FOCD FERNAME
+ 1 75108 FE001 AP002    10     0     0     0     0     0   -99 0 N
+ 2 75108 FE001 AP002    10    30     0     0     0     0   -99 30 N
+ 3 75108 FE001 AP002    10    60     0     0     0     0   -99 60 N
+ 4 75108 FE001 AP002    10    90     0     0     0     0   -99 90 N
+ 5 75108 FE001 AP002    10   120     0     0     0     0   -99 120 N
+ 6 75108 FE001 AP002    10   150     0     0     0     0   -99 150 N
+ 7 75108 FE001 AP002    10   180     0     0     0     0   -99 180 N
+ 8 75108 FE001 AP002    10   210     0     0     0     0   -99 210 N
+
+*ENVIRONMENT MODIFICATIONS
+@E ODATE EDAY  ERAD  EMAX  EMIN  ERAIN ECO2  EDEW  EWIND ENVNAME
+ 1 75001 A   0 M0.69 A-1.2 A-4.8 A   0 A   0 A   0 M0.55 
+
+*SIMULATION CONTROLS
+@N GENERAL     NYERS NREPS START SDATE RSEED SNAME.................... SMODEL
+ 1 GE              2     1     I 74305  2150 N RESPONSE,ROTHAMSTED
+@N OPTIONS     WATER NITRO SYMBI PHOSP POTAS DISES  CHEM  TILL   CO2
+ 1 OP              Y     Y     N     N     N     N     N     N     M
+@N METHODS     WTHER INCON LIGHT EVAPO INFIL PHOTO HYDRO NSWIT MESOM MESEV MESOL
+ 1 ME              M     M     E     R     S     C     R     1     P     R     2
+@N MANAGEMENT  PLANT IRRIG FERTI RESID HARVS
+ 1 MA              A     R     R     R     M
+@N OUTPUTS     FNAME OVVEW SUMRY FROPT GROUT CAOUT WAOUT NIOUT MIOUT DIOUT VBOSE CHOUT OPOUT FMOPT
+ 1 OU              N     Y     N     1     Y     N     Y     Y     N     N     Y     N     N     A
+
+@  AUTOMATIC MANAGEMENT
+@N PLANTING    PFRST PLAST PH2OL PH2OU PH2OD PSTMX PSTMN
+ 1 PL          74323 74359    35   120    15    40     4
+@N IRRIGATION  IMDEP ITHRL ITHRU IROFF IMETH IRAMT IREFF
+ 1 IR             30    55   100 GS000 IR002    10     1
+@N NITROGEN    NMDEP NMTHR NAMNT NCODE NAOFF
+ 1 NI             35    50    25 FE026 GS000
+@N RESIDUES    RIPCN RTIME RIDEP
+ 1 RE            100     1    15
+@N HARVEST     HFRST HLAST HPCNP HPCNR
+ 1 HA              0 75310   100     0
+
+
+

@@ -7,6 +7,7 @@ calculates daily canopy assimilation after phenology and pest damage.
 
 from typing import TYPE_CHECKING
 
+from cropsimpy.core.dates import yr_doy
 from cropsimpy.core.fortran import NL, single
 from cropsimpy.core.messages import message_path, warning
 from cropsimpy.core.phases import Phase
@@ -47,20 +48,17 @@ class Crgro:
         # IPSIM accepts any other letter, and the crop then assimilates nothing.
         # Phosphorus and potassium: IPSIM stops the runs that ask for the phosphorus of a
         # crop other than soybean, peanut, tomato and green bean, and every run that asks for
-        # potassium (`cropsimpy.core.simulation._check_phosphorus_potassium`).
+        # potassium (`cropsimpy.core.simulation._check_phosphorus_potassium`). A rotation
+        # whose first crop simulates phosphorus goes on with it in any crop whose species file
+        # has its coefficients (`cropsimpy.crops.plantp.RootSoilVol` stops the others).
         if setup.iswpot != "N":
             raise ValueError("the potassium model is not enabled for CROPGRO: DSSAT-CSM stops")
-        if setup.iswpho != "N" and setup.crop_code not in ("SB", "PN", "TM", "GB"):
-            raise ValueError(
-                f"the phosphorus model has not been tested for CROPGRO {setup.crop_code}: "
-                "DSSAT-CSM stops"
-            )
         plant = setup.planting
         if not plant or plant.pldp is None:
             raise ValueError("CROPGRO requires planting depth")
         genotype = setup.cultivar, setup.ecotype, setup.species
         fallback = getattr(setup.ecotype, "_fallback", None)
-        if fallback is not None:
+        if fallback is not None and setup.runinit:  # IPPLNT reads the genotype once a run
             requested, path = fallback
             warning(
                 "IPPLNT",
@@ -134,7 +132,9 @@ class Crgro:
         grow(s, Phase.RUNINIT)
 
         s.rproav = s.rfixn
-        s.swfac = s.turfac = s.kstres = s.pstres1 = s.pstres2 = s.agefac = 1.0
+        s.swfac = s.turfac = s.kstres = s.pstres1 = s.pstres2 = 1.0
+        if setup.mepho in ("C", "L"):  # Nothing sets AGEFAC with another method
+            s.agefac = 1.0
         if s.iswdis == "Y":
             from .pest import Pest
 
@@ -148,7 +148,9 @@ class Crgro:
                 multi=setup.multi,
                 rnmode=setup.rnmode,
                 yrdif=setup.yrdif,
+                first_weather_date=setup.first_weather_date,
                 stages=self.phenology.stages,
+                pid=setup.pest_pid,
             )
             s.pest.seasinit(s)
         demand(s, Phase.SEASINIT)
@@ -232,13 +234,20 @@ class Crgro:
             "potlip",
         ):
             setattr(self.state, name, getattr(old.state, name))
+        if self.setup.mepho not in ("C", "L"):
+            # Neither PHOTO nor ETPHOT gives the photosynthesis and the effect of the leaf N:
+            # CROPGRO keeps those of the last day of the run before, or zero in the first run.
+            self.state.pg, self.state.agefac = old.state.pg, old.state.agefac
         if self.state.poddet is not None and old.state.poddet is not None:
             # PODDET never sets the leaf mass of its last ten days to zero.
             self.state.poddet.tdlm = list(old.state.poddet.tdlm)
-        if self.state.pods.iswfwt == "Y" and self.state.idetl in ("N", "0"):
-            # FRESHWT leaves the season initialization before its assignments when the
-            # detailed outputs are off: its totals, the last in-season harvest and the
-            # weights harvested (HPODWT, HSDWT, HSHELWT) keep the values of the run before.
+        if self.state.pods.iswfwt != "Y" or self.state.idetl in ("N", "0"):
+            # FRESHWT leaves the season initialization before its assignments for a crop
+            # without fresh weights, and when the detailed outputs are off: its totals, the
+            # last in-season harvest and the weights harvested (HPODWT, HSDWT, HSHELWT) keep
+            # the values of the run before. A crop without fresh weights never sets them, and
+            # GROW takes the seeds and the shells that a tomato gave on its last day from the
+            # peanut after it, every day.
             self.state.fresh = old.state.fresh
             for name in ("hpodwt", "hsdwt", "hshelwt"):
                 setattr(self.state, name, getattr(old.state, name))
@@ -331,10 +340,10 @@ class Crgro:
         if s.pest is not None:
             s.pest.rate(s)
         if s.das > s.nveg0:
-            if self.photo is None:
-                s.pg, s.agefac = single(day.pg), single(day.agefac)
-            else:
+            if self.photo is not None:
                 self.photo.rate(s, self.setup.soilprop.slpf)
+            elif self.setup.mepho == "L":
+                s.pg, s.agefac = single(day.pg), single(day.agefac)
 
     def integr(self, day: "PlantDay") -> None:
         """Integrate phenology, initialize emerging plants and allocate carbon and nitrogen."""
@@ -360,37 +369,33 @@ class Crgro:
         self.phenology.stages.mdate = s.mdate
         self.phenology.stages.cropstatus = s.cropstatus
 
-    def output(self, day: "PlantDay") -> tuple[dict[str, float] | None, dict[str, float] | None]:
-        """Accumulate daily stresses and emit OPGROW records on its reporting dates."""
-        from cropsimpy.core.dates import timdif
-        from cropsimpy.core.fortran import nint
+    def before_planting(self, day: "PlantDay") -> None:
+        """A day before the planting day (``OUTPUT`` phase), on which LAND calls CROPGRO too.
 
+        OPHARV gives OPSTRESS the phases of the day. That of cabbage starts after the planting
+        stage, whose date is -9999999 until an automatic planting happens (AUTPLT): every day
+        before it belongs to that phase, which has no name in ``OVERVIEW.OUT``. No other crop
+        has a phase before its planting day.
+        """
+        if self.state.crop == "CB":
+            self._opharv(day, day.yrdoy)
+
+    def _opharv(self, day: "PlantDay", yrdoy: int) -> None:
+        """Give OPSTRESS today's environment and the phases it belongs to (OPHARV, OUTPUT)."""
         s, w = self.state, day.weather
-        s.yrend = day.yrend
-        if s.yrdoy == s.yrend:
-            s.stgdoy[16] = s.yrend
-        if self.phosphorus is not None:
-            self.phosphorus.output(s, self.setup.frop)
-        interval = s.das % self.setup.frop == 0
-        # PODS, OUTPUT phase: FRESHWT writes its record once the first seed has been reached.
-        self.fresh_output = None
-        if s.yrdoy >= s.yrnr2 > 0:
-            self.fresh_output = freshwt(s, Phase.OUTPUT, idetl=s.idetl, frop=s.frop)
-        # OPPEST only writes on the regular interval. OPGROW also writes
-        # on planting and maturity, even if they fall between intervals.
-        self.pest_output = s.pest.output(s) if s.pest is not None and interval else {}
-        active = s.yrplt <= s.yrdoy <= s.stgdoy[16]
+        planted = s.stgdoy[15]  # The planting date, which RSTAGES sets on the planting day
+        active = planted <= yrdoy <= s.stgdoy[16] and planted > -99
         ps = self.plantstres
         if ps is not None:
             ps.active = [False] * len(ps.active)
             ps.active[0] = active
             if s.crop in _FLOWERING_CROPS:
                 for i, (first, last) in enumerate(((1, 5), (5, 8), (8, 10), (1, 10)), 1):
-                    ps.active[i] = s.stgdoy[first] < s.yrdoy <= s.stgdoy[last]
+                    ps.active[i] = s.stgdoy[first] < yrdoy <= s.stgdoy[last]
             elif s.crop == "CB":
-                ps.active[1] = s.stgdoy[15] < s.yrdoy <= s.stgdoy[16]
+                ps.active[1] = planted < yrdoy <= s.stgdoy[16]
             elif s.crop in ("BM", "BH", "BR", "NP", "CV"):
-                ps.active[1] = s.stgdoy[1] < s.yrdoy <= s.stgdoy[16]
+                ps.active[1] = s.stgdoy[1] < yrdoy <= s.stgdoy[16]
             ps.w_grow, ps.w_phot = s.turfac, s.swfac
             ps.n_grow, ps.n_phot = s.nstres, s.agefac
             ps.p_grow, ps.p_phot = s.pstres2, s.pstres1
@@ -407,7 +412,28 @@ class Crgro:
             day.eo,
             day.evap,
         )
-        year, doy = divmod(s.yrdoy, 1000)
+
+    def output(self, day: "PlantDay") -> tuple[dict[str, float] | None, dict[str, float] | None]:
+        """Accumulate daily stresses and emit OPGROW records on its reporting dates."""
+        from cropsimpy.core.dates import timdif
+        from cropsimpy.core.fortran import nint
+
+        s = self.state
+        s.yrend = day.yrend
+        if s.yrdoy == s.yrend:
+            s.stgdoy[16] = s.yrend
+        if self.phosphorus is not None:
+            self.phosphorus.output(s, self.setup.frop)
+        interval = s.das % self.setup.frop == 0
+        # PODS, OUTPUT phase: FRESHWT writes its record once the first seed has been reached.
+        self.fresh_output = None
+        if s.yrdoy >= s.yrnr2 > 0:
+            self.fresh_output = freshwt(s, Phase.OUTPUT, idetl=s.idetl, frop=s.frop)
+        # OPPEST only writes on the regular interval. OPGROW also writes
+        # on planting and maturity, even if they fall between intervals.
+        self.pest_output = s.pest.output(s) if s.pest is not None and interval else {}
+        self._opharv(day, s.yrdoy)
+        year, doy = yr_doy(s.yrdoy)
         dap = max(0, timdif(s.yrplt, s.yrdoy))
         date = {"YEAR": year, "DOY": doy, "DAS": s.das, "DAP": dap if dap <= s.das else 0}
         self.cumulative[0] = single(self.cumulative[0] + s.senesce_reswt[0])

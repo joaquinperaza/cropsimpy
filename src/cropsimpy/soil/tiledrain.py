@@ -13,26 +13,51 @@ Fortran source: ``Soil/SoilWater/TILEDRAIN.for`` (``TILEDRAIN``).
 
 from collections.abc import Sequence
 
-from cropsimpy.core.fortran import NL, single
+from cropsimpy.core.fortran import NL, f_fmt, single
 
 
 class TileDrain:
     """The tile drains of a field: one method per phase."""
 
-    def __init__(self, fldd: float, nlayr: int, dlayr: Sequence[float]) -> None:
-        """Find the layer of the drains (the ``RUNINIT`` phase). ``fldd`` is their depth, cm."""
+    def __init__(
+        self,
+        fldd: float,
+        nlayr: int,
+        dlayr: Sequence[float],
+        flds: float = -99.0,
+        before: "TileDrain | None" = None,
+    ) -> None:
+        """Find the layer of the drains (the ``RUNINIT`` phase).
+
+        ``fldd`` is their depth (cm) and ``flds`` their spacing (m). Both reach the module
+        through the temporary file of the input module (``OPTEMPY2K``), and DSSAT-CSM stops
+        when one does not fit in its field, with or without a water balance.
+
+        ``before`` are the drains of the run before of the session, whose variables DSSAT-CSM
+        does not set again: a field without drains reports as its flow of every day that of the
+        last day of the last field that had them (``TDFD``), a loss of water that its balance
+        does not have.
+        """
+        for name, value, decimals in (("FLDD", fldd, 0), ("FLDS", flds, 1)):
+            if "*" in f_fmt(value, 5, decimals):
+                raise ValueError(
+                    f"tile drains: {name} = {value:g} does not fit in its field of the file that "
+                    f"the input module writes for the model (F5.{decimals}): DSSAT-CSM stops when "
+                    "it reads the asterisks"
+                )
         self.fldd = fldd = single(fldd)
         self.tdfc = 0.0  # Cumulative flow through the drains, cm
-        self.tdfd = 0.0  # Today's flow through the drains, cm/d
+        # Today's flow through the drains, cm/d
+        self.tdfd = before.tdfd if before is not None else 0.0
         self.swdeltt: list[float] = [0.0] * (NL + 1)  # Change of water content with it
         if fldd <= 0.0:
             # No drains
             self.tdlno = -99
         else:
             # DSSAT-CSM does not look for the drains in the top layer, and leaves the layer
-            # number unset (zero) when it does not find them in the profile: drains in the
-            # top layer or below the profile do nothing.
-            self.tdlno = 0
+            # number unset (zero, or that of the run before) when it does not find them in the
+            # profile: drains in the top layer or below the profile do nothing in the first run.
+            self.tdlno = before.tdlno if before is not None else 0
             cumdep = single(dlayr[1])
             for layer in range(2, nlayr + 1):
                 cumdep = single(cumdep + single(dlayr[layer]))

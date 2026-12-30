@@ -11,7 +11,7 @@ run by DSSAT-CSM v4.8.6.4 with the water and nitrogen balances. Every day and ev
 from dataclasses import dataclass, field
 
 import pytest
-from conftest import DATA, INPUTS, Case, check, load, printed_tolerance, read_summary
+from conftest import DATA, INPUTS, Case, as_written, check, load, printed_tolerance, read_summary
 
 from cropsimpy.core.fortran import single
 from cropsimpy.core.phases import Phase
@@ -218,6 +218,26 @@ def test_the_other_files_kept_match_dssat_at_the_printed_precision(case_and_resu
     case, result = case_and_result
     for file, (attribute, days, columns) in case.others.items():
         check(case, file, getattr(result, attribute), days, columns)
+
+
+def test_the_evapotranspiration_is_written_with_the_digits_of_dssat(case_and_result):
+    """Every method computes in single precision, as DSSAT-CSM does.
+
+    `printed_tolerance` allows one part in ten thousand more than the digits printed. The
+    FAO-24 Penman method (``EVAPO = P``) and that of Meyer (``M``) computed in double precision
+    were within it, with one to four values a season that ended in another digit.
+    """
+    case, result = case_and_result
+    files = {"ET.OUT": "et"} | {file: other[0] for file, other in case.others.items()}
+    for file, attribute in files.items():
+        ((_, _, _, expected),) = read_out_text(DATA / case.folder / file)
+        different = [
+            (line["DOY"], code, line[code], value)
+            for line, row in zip(expected, getattr(result, attribute), strict=True)
+            for code, value in row.items()
+            if not as_written(line[code], value)
+        ]
+        assert different == [], (file, len(different), different[:5])
 
 
 def test_the_asce_methods_give_the_reference_and_the_crop_coefficients(case_and_result):

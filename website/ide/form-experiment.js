@@ -2,7 +2,7 @@
 // using it. "Make a copy" assigns a new level only to the selected treatment.
 import { button, check, choice, date, el, frac, more, nav, note, num, pct, row, section, text } from "./form-controls.js";
 
-const cropCodes = [["WH", "Wheat"], ["BA", "Barley"], ["MZ", "Maize"], ["SB", "Soybean"], ["CN", "Canola"], ["SG", "Sorghum"]];
+const cropCodes = [["WH", "Wheat"], ["BA", "Barley"], ["MZ", "Maize"], ["SB", "Soybean"], ["CN", "Canola"], ["RI", "Rice"], ["SG", "Sorghum"]];
 const operations = [
   ["IR001", "Irrigation"], ["IR002", "Irrigation"], ["IR003", "Irrigation"], ["IR004", "Irrigation"],
   ["IR005", "Drip"], ["IR006", "Flood depth"], ["IR007", "Water table depth"], ["IR009", "Bund height"],
@@ -267,6 +267,10 @@ export function experimentForm(root, data, ui, onChange, files) {
     return simulation.map(([key, title, fields], index) => {
       if (!level[key]) {
         return row(button("+ " + title, () => { level[key] = {}; draw(); onChange(); }));
+      }
+      if (key === "general" && ["WH", "BA"].includes(get("cu")?.cr)) {
+        const suggestions = [["CSCER048", "CERES (default)"], ["CSCRP048", "CROPSIM"]];
+        fields = fields.map(f => f.key === "smodel" ? { ...f, suggestions } : f);
       }
       const grid = ui.grid(level[key], fields);
       return index < 2 ? el("div", "if-group", el("h4", "", title), grid) : more(title, grid);

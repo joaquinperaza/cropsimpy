@@ -16,7 +16,8 @@ lines that begin with "!" are skipped. The date is at the start of the line, as 
 YYYYDDD. A field of the station line whose first ten characters are blank is not read, and a
 latitude given as NaN is zero, as in IPWTH.
 
-The reader also keeps what DSSAT-CSM's messages about the weather name (`WeatherSource`): the
+The reader also keeps the station header of each file, which DSSAT-CSM reads again in every file
+that starts a season, and what its messages about the weather name (`WeatherSource`): the
 path of each file, the line of each record, the headers of the daily section and their
 columns, whether ``MAKEFILEW`` finds dates of seven digits, a latitude given as NaN
 and the first record dated before the record above it.
@@ -29,6 +30,7 @@ Fortran sources: ``Weather/IPWTH_alt.for`` (``IPWTH``, ``IpWRec``), ``Utilities/
 import math
 import os
 import re
+from dataclasses import replace
 from operator import attrgetter
 from os import PathLike
 from pathlib import Path
@@ -109,9 +111,14 @@ def _read_file(path: str | PathLike[str]) -> Weather:
     title, columns, station, daily, days = "", None, None, None, []
     headers: list[tuple[str, int, int]] = []
     lines = _text(path).replace("\x00", " ").splitlines()
-    source = WeatherSource(os.fspath(path), headers, _y4k(lines))
+    first_date = _first_date(lines)
+    source = WeatherSource(
+        os.fspath(path), headers, first_date > 0, first_date=first_date, text=lines
+    )
     previous = 0
+    overrun = False
     for number, line in enumerate(lines, start=1):
+        source.lines = number
         if line.startswith("\x1a"):  # Ctrl-Z, the end-of-file mark of DOS
             break
         if not line.strip() or line[0] == "!":
@@ -141,9 +148,12 @@ def _read_file(path: str | PathLike[str]) -> Weather:
                 # IpWRec: a record dated before the one above it stops the reading.
                 source.nonsequential = (len(days), previous, len(days) + 1, yrdoy)
             previous = yrdoy
+            overrun = int(line[: _digits(line)]) % 1000 != yrdoy % 1000
             days.append(day)
         elif columns is not None and station is None:
             station, source.lat_error = _station(line, columns)
+            # The header of this file: the series takes that of its first file.
+            source.__dict__["_station"] = dict(station)
             # The text of the latitude, longitude and elevation columns, which OPSUM copies
             # to Summary.OUT (cropsimpy.crops.summary.SiteData). Not a field of the source.
             source.__dict__["_station_text"] = {
@@ -151,16 +161,23 @@ def _read_file(path: str | PathLike[str]) -> Weather:
             }
     if station is None or daily is None:
         raise ValueError(f"{path}: the station section or the daily header is missing")
+    if overrun and len(days) > 1:
+        # The last record is of the day 366 of a year of 365 (UAFD0901.WTH and TXCH2101.WTH of
+        # the DSSAT-CSM data). IPWTH compares the numbers: the first day of the next year is
+        # after it, and has to come from another file. (In the middle of a file the record is
+        # taken for that day, and the one that has its date is a repeated one.) IPWTH takes it
+        # only as the last record, to initialize a season that starts on a day of another file.
+        source.__dict__["_overrun"] = days.pop()
     weather = Weather(**station, title=title, days=days)
     weather._sources = [source]
     return weather
 
 
-def _y4k(lines: list[str]) -> bool:
-    """Return whether ``MAKEFILEW`` finds a first date of seven digits in the file.
+def _first_date(lines: list[str]) -> int:
+    """Return the first date of seven digits that ``MAKEFILEW`` finds in the file, or -99.
 
-    It does when a "$WEATHER" title comes before the header of the dates, and the line after
-    that header begins with seven characters without a blank.
+    It finds one when a "$WEATHER" title comes before the header of the dates, and the line
+    after that header begins with seven characters without a blank.
     """
     found = False  # ICASAF
     for number, line in enumerate(lines):
@@ -168,12 +185,14 @@ def _y4k(lines: list[str]) -> bool:
             found = True
         elif found and line[:1] == "@" and "DATE" in line:
             first = lines[number + 1][:7].ljust(7) if number + 1 < len(lines) else " " * 7
-            return " " not in first and first.isdigit() and int(first) > 0
+            return int(first) if " " not in first and first.isdigit() and int(first) > 0 else -99
         elif found and line[:1] == "@" and "YEAR" in line:
             following = lines[number + 1] if number + 1 < len(lines) else ""
             year, doy = following[:4].strip(), following[5:8].strip()
-            return year.isdigit() and doy.isdigit() and int(year) * 1000 + int(doy) > 0
-    return False
+            if year.isdigit() and doy.isdigit() and int(year) * 1000 + int(doy) > 0:
+                return int(year) * 1000 + int(doy)
+            return -99
+    return -99
 
 
 def _text(path: str | PathLike[str]) -> str:
@@ -224,10 +243,40 @@ def _station(line: str, columns: list[_Column]) -> tuple[dict[str, str | float |
     return station, lat_error
 
 
+def _digits(line: str) -> int:
+    """The digits of the date of a record: YYYYDDD or YYDDD."""
+    return 7 if line[:7].isdigit() else 5
+
+
 def _day(line: str, columns: list[_Column]) -> WeatherDay:
-    digits = 7 if line[:7].isdigit() else 5
-    date = from_yrdoy(int(line[:digits]))
+    date = from_yrdoy(int(line[: _digits(line)]))
     return WeatherDay(date, **{field: _number(line[start:end]) for field, start, end in columns})
+
+
+def reread(day: WeatherDay, headers: list[tuple[str, int, int]]) -> WeatherDay:
+    """Return a record with the values that its line has in the columns of another file.
+
+    IPWTH does not read the header of the file of the next year when a season goes on in it: it
+    looks for the values where the header of the file that started the season has them. A value
+    that is no longer the one of the file, because the record was changed, stays.
+    """
+    source, number = Weather.source_of(day)
+    assert source is not None
+    line = source.text[number - 1]
+    own, other = (_day(line, _daily_columns(columns)) for columns in (source.headers, headers))
+    values = {
+        name: getattr(other, name)
+        for name in _DAILY_FIELDS
+        if name != "evap" and getattr(day, name) == getattr(own, name)
+    }
+    again = replace(day, **values)
+    again.__dict__["_source"], again.__dict__["_line"] = source, number
+    return again
+
+
+def _daily_columns(headers: list[tuple[str, int, int]]) -> list[_Column]:
+    """The columns of the daily values, from the headers that a file keeps (`WeatherSource`)."""
+    return [(_DAILY[code], start - 1, end) for code, start, end in headers[1:] if code in _DAILY]
 
 
 def _number(text: str) -> float | None:

@@ -1,0 +1,14 @@
+*SOILS: the profiles of the treatments of this experiment
+
+*IB00830002  SCS         SIL     150 Unknown (Kula Ag Park)
+@SITE        COUNTRY          LAT     LONG SCS FAMILY
+ KULA AGPARK US            20.780  156.376 TORROXIC HAPLUSTOLL, FINE, KAOLINITIC, ISOHYPERTHE
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE
+    BN  0.13  10.0  0.60  91.0  1.00  1.00 IB001 IB001 IB001
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC
+    10    AP 0.150 0.283 0.400 0.750   -99  1.29  1.96  25.6  50.8   0.0   -99   7.0   6.3  26.4   -99 
+    29    BW 0.132 0.267 0.400 1.000   -99  1.08  1.29  21.7  52.4   0.0   -99   7.1   6.4  24.5   -99 
+    48    BW 0.137 0.263 0.393 0.750   -99  1.12  0.95  24.2  48.0   8.0   -99   7.2   6.4  20.0   -99 
+    82    BW 0.146 0.277 0.392 1.000   -99  1.17  0.78  24.7  47.3   0.0   -99   7.3   6.7  16.9   -99 
+   122    BW 0.144 0.286 0.395 0.500   -99  1.14  0.53  24.3  67.7   0.0   -99   7.3   6.7  15.7   -99 
+   150    BW 0.184 0.321 0.398 0.200   -99  1.30  0.42  33.4  56.6   0.0   -99   7.4   6.6  13.4   -99

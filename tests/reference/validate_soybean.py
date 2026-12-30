@@ -32,6 +32,7 @@ from contextlib import ExitStack
 from dataclasses import asdict, dataclass
 from decimal import Decimal
 from functools import cache
+from itertools import pairwise
 from pathlib import Path
 
 from cropsimpy.core.outputs import OUTPUT_FILES
@@ -131,6 +132,18 @@ def _dates(path):
     return days[0], days[-1]
 
 
+def soil_file(code, paths):
+    """Return the file that DSSAT reads a soil profile from, among those that have it.
+
+    ipexp.for takes SOIL.SOL when the soil folder has one, and IPSOIL_Inp.for goes on to the
+    file named by the first two characters of the identifier when the profile is not there:
+    a profile that both files describe is that of SOIL.SOL. One that only another file has is
+    still given, from the last of them.
+    """
+    by_name = {path.name.upper(): path for path in paths}
+    return by_name.get("SOIL.SOL") or by_name.get(f"{code[:2].upper()}.SOL") or paths[-1]
+
+
 class Inputs:
     """Resolve FileX fields using the DSSAT data distribution."""
 
@@ -142,11 +155,12 @@ class Inputs:
         self.soil = cache(self.soil)
         self.weather = cache(self.weather)
         self.genotype = cache(self.genotype)
-        self.profiles = {}
+        found = {}
         for path in sorted((data / "Soil").glob("*.SOL")):
             for line in path.read_text(encoding="latin-1").splitlines():
                 if line.startswith("*"):
-                    self.profiles[line[1:11].strip()] = path
+                    found.setdefault(line[1:11].strip(), []).append(path)
+        self.profiles = {code: soil_file(code, paths) for code, paths in found.items()}
         if not self.profiles:
             raise FileNotFoundError(f"no soil profiles under {data / 'Soil'}")
 
@@ -252,11 +266,23 @@ def read_reference(folder, reports=None):
                     fields = [
                         line[start:end].strip() for start, end in zip((0, *SITE_ENDS), SITE_ENDS)
                     ] + line[150:].split()
+                    if len(fields) != len(columns):
+                        # A field as wide as its column (CH4EM) touches the one before. The
+                        # "@" of the headings is a word of its own.
+                        fields[len(SITE_ENDS) :] = [
+                            line[start:end].strip()
+                            for start, end in pairwise((150, *ends[len(SITE_ENDS) + 1 :]))
+                        ]
                 else:
                     fields = line.split()
                     if len(fields) != len(columns):
                         # Adjacent full-width fields in PlantC.OUT may touch.
-                        fields = [line[a:b].strip() for a, b in zip([0, *ends], ends)]
+                        # (The "@" of EnvSum.OUT is a word of its own.)
+                        last = ends[-len(columns) :]
+                        if "FILEX" in columns:  # Left-aligned: the name goes on after its heading
+                            at = columns.index("FILEX")
+                            last[at] = line.index(" ", last[at])
+                        fields = [line[a:b].strip() for a, b in zip([0, *last], last)]
                 row = dict(zip(columns, fields, strict=True))
                 if name in DAILY:
                     tables[run].setdefault(name, []).append(row)

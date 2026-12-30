@@ -815,7 +815,7 @@ def compare(folder, results):
         out["no other csv"] = (len(KEPT_CSV), found)
     other = [
         p.name
-        for p in sorted(folder.iterdir())
+        for p in sorted(folder.iterdir(), key=lambda p: p.name)
         if p.suffix in (".OUT", ".csv", ".LST") and p.name not in out
     ]
     return out, notes, other

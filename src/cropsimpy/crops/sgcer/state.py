@@ -48,7 +48,7 @@ class State:
         self.istage = self.icsdur = self.idur1 = self.iprint = self.leafno = 0
         self.mdate = self.isdate = self.cropstatus = -99
         self.nlayr = self.l0 = 0
-        self.rstage = self.das = self.count_opgrow = 0
+        self.rstage = self.das = 0
         self.yremrg = self.yrend = -99
         self.stgdoy = [-99] * 21
         self.harvfrac = [0.0, 1.0, 0.0]

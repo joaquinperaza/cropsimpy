@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from cropsimpy.core.control import Control
-from cropsimpy.core.dates import incyd
+from cropsimpy.core.dates import incyd_run
 from cropsimpy.core.fortran import NL, f_fmt, i_fmt, single, single_buffer
 from cropsimpy.core.messages import warning
 from cropsimpy.core.precision import crop_real, soil_kernel
@@ -73,11 +73,12 @@ class CenturyMemory:
     use_default_n: bool = False  # SOMINIT_C: never set back to false once true
     firsttime: bool = True  # SOMLITPRINT_C: the initialization block of SOMLIT1.OUT
     torgn: float = 0.0  # SoilNoBal_C: the organic N of its last line or report, kg/ha
-    # CENTURY: the N of the humus by layer (SSOME) and of the organic matter with its litter
-    # (SomLitE) of the last run that simulated nitrogen. A run without nitrogen never sets
-    # them, so SoilOrg.OUT shows those of the run before (SNDD, SOND, SN0D).
+    # CENTURY: the N of the humus by layer (SSOME) of the last run that simulated nitrogen. A
+    # run without nitrogen never sets it, so SoilOrg.OUT shows that of the run before (SNDD).
     ssome: list[float] | None = None
-    somlite: list[float] | None = None
+    # CENTURY: the P of the stable organic matter by layer (SOM23E), which only a run with
+    # phosphorus sets. SOMINIT_C leaves it as it was in some layers (see `sominit_p`).
+    som23e_p: list[float] | None = None
 
 
 def _zeros() -> list[float]:
@@ -89,7 +90,9 @@ class Century:
 
     Creating it is the ``RUNINIT`` phase. ``field_history`` is the field history of the
     fields of the experiment (``FLHST``, as text, and ``FHDUR``); ``memory`` what the session
-    keeps from the runs before.
+    keeps from the runs before, and ``somlite`` the N of the organic matter with its litter by
+    layer (``SomLitE``) that the run before left, with CENTURY or without it: it is an argument
+    of both modules, that ``LAND`` keeps, and CENTURY without nitrogen never sets it.
     """
 
     def __init__(
@@ -102,6 +105,7 @@ class Century:
         control: Control | None = None,
         field_history: tuple[str, float] = ("ERROR", -99.0),
         memory: CenturyMemory | None = None,
+        somlite: Sequence[float] | None = None,
         nh4i: Sequence[float] = (),
         no3i: Sequence[float] = (),
         iswpho: str = "N",
@@ -170,9 +174,14 @@ class Century:
         self.somlite = _zeros()  # Their N, kg/ha
         saved = self.memory
         if self.n_elems >= 1:
-            saved.ssome, saved.somlite = self.ssome, self.somlite
-        elif saved.ssome is not None and saved.somlite is not None:
-            self.ssome, self.somlite = saved.ssome, saved.somlite
+            saved.ssome = self.ssome
+        elif saved.ssome is not None:
+            self.ssome = saved.ssome
+        if saved.som23e_p is None:
+            saved.som23e_p = self.som23e_p
+        self.som23e_p = saved.som23e_p
+        if self.n_elems < 1 and iswwat != "N" and somlite is not None:
+            self.somlite = list(somlite)
         self.tlitc = self.tlite = 0.0
         self.tmetabc = self.tmetabe = 0.0
         self.tstrucc = self.tstruce = 0.0
@@ -447,7 +456,7 @@ class Century:
             while len(self.disturbend) <= r32(self.disturbnum):
                 self.disturbend.append(0)
                 self.disturbdepth.append(0.0)
-            self.disturbend[self.disturbnum] = incyd(yrdoy, 30)
+            self.disturbend[self.disturbnum] = incyd_run(yrdoy, 30)
             self.disturbdepth[self.disturbnum] = mixdep
 
             incorpor_c(self, mixdep, mixpct)

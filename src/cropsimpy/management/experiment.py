@@ -10,7 +10,8 @@ not have.
 Dates are `datetime.date`. The dates of the irrigations, fertilizer applications, residue
 applications and harvests may be given in the file as days after planting instead (management
 options ``D`` of the simulation controls): such a value is kept in the field next to the date
-(``iday``, ``fday``, ``rday``, ``hday``) and the date is ``None``.
+(``iday``, ``fday``, ``rday``, ``hday``) and the date is ``None``. A blank forecast date is
+the number zero (``foday``), as DSSAT-CSM reads it, and not a missing date.
 
 The file format is handled by `cropsimpy.io.filex`.
 """
@@ -500,6 +501,7 @@ class SimulationDates(JsonMixin):
     endat: date | None = None  # end of the simulation
     sdur: int | None = None  # longest duration of a season, days
     fodat: date | None = None  # forecast date: the day after the last weather record
+    foday: int | None = None  # a number that is not a date in its place: zero from a blank
     fstryr: int | None = None  # first year of the ensemble
     fendyr: int | None = None  # last year of the ensemble
     fwfile: str | None = None  # weather file of a short-term forecast

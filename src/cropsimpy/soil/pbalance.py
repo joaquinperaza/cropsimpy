@@ -23,7 +23,7 @@ Fortran source: ``Soil/Inorganic_P/SoilPiBal.for`` and ``Soil/SoilUtilities/Soil
 from collections.abc import Sequence
 from typing import Any
 
-from cropsimpy.core.dates import incyd, yr_doy
+from cropsimpy.core.dates import incdat, yr_doy
 from cropsimpy.core.fortran import f_fmt, i_fmt, tab
 from cropsimpy.core.precision import add as real_sum
 from cropsimpy.core.precision import rounded as r32
@@ -190,7 +190,7 @@ class SoilPiBal:
             self.cumbal = 0.0
             self.daybal = 0.0
             # The initial conditions are dated the day before the season starts.
-            year, doy = yr_doy(incyd(yrdoy, -1))
+            year, doy = yr_doy(incdat(yrdoy, -1))
             self.daily.append(
                 {
                     "YEAR": year,

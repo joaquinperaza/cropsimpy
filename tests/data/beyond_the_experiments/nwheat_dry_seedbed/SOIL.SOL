@@ -1,0 +1,15 @@
+*SOILS: the profiles of the treatments of this experiment
+
+*IBWH980020  IBSNAT      -99     155 Rothamsted
+@SITE        COUNTRY          LAT     LONG SCS FAMILY
+ Rothamsted  England          -99      -99 Rothamsted
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE
+   -99  0.14   6.0  0.50  60.0  1.00  1.00 IB001 IB001 IB001
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC
+    10   -99 0.110 0.280 0.330 1.000   -99  1.10  1.16   -99   -99   -99   -99   -99   -99   -99   -99 
+    25   -99 0.150 0.320 0.420 0.900   -99  1.20  1.00   -99   -99   -99   -99   -99   -99   -99   -99 
+    45   -99 0.220 0.370 0.420 0.700   -99  1.25  0.68   -99   -99   -99   -99   -99   -99   -99   -99 
+    65   -99 0.220 0.370 0.420 0.500   -99  1.25  0.26   -99   -99   -99   -99   -99   -99   -99   -99 
+    95   -99 0.220 0.370 0.420 0.200   -99  1.25  0.25   -99   -99   -99   -99   -99   -99   -99   -99 
+   125   -99 0.220 0.370 0.420 0.100   -99  1.25  0.20   -99   -99   -99   -99   -99   -99   -99   -99 
+   155   -99 0.220 0.370 0.420 0.050   -99  1.25  0.20   -99   -99   -99   -99   -99   -99   -99   -99

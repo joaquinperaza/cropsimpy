@@ -683,7 +683,7 @@ def grosub(s: State) -> None:
             # The crop experienced CDAY days below TSEN.
             message = f"Crop experienced {int(s.cday):3d} days below{s.tsen:6.1f}C"
             warning("MZ_GRO", [message, "Growth program terminated."])
-            overview.write(message)
+            overview.write(f"{message:78s}")  # MESSAGE(1), of 78 characters
             s.istage = 6
             s.mdate = yrdoy
             s.cropstatus = 32

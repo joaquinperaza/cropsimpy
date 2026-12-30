@@ -18,6 +18,7 @@ from cropsimpy.core.simulation import _check_phosphorus_potassium, simulation_st
 from cropsimpy.crops.genotype import Cultivar, Species
 from cropsimpy.crops.plant import crop_model
 from cropsimpy.management import Experiment, Planting, SimulationOptions
+from cropsimpy.management.planting import check_planting
 
 
 def reported_treatment(
@@ -39,22 +40,16 @@ def reported_treatment(
     ):
         raise ValueError(f"treatment {treatment} needs simulation controls and planting details")
     automatic = (controls.management.plant or "").upper() in ("A", "F")
-    # IPPLNT_Inp validates the FileX values before any rounding in DSSAT48.INP.
-    method = (planting.plme or "").upper()
-    if len(method) != 1 or method not in "TSPNRCBHIV":
-        raise ValueError(f"invalid planting method {method!r} (PLME)")
-    if crop != "RI" and method == "T" and (planting.plwt is None or planting.plwt < 0):
-        raise ValueError("transplant weight (PLWT) must be nonnegative")
-    if planting.plrd is not None and (-90 < planting.plrd < 0 or planting.plrd > 99999):
-        raise ValueError("invalid row direction (PLRD)")
+    check_planting(planting, crop)
     yrsim = simulation_start(experiment, trt)
     if automatic:
-        # IPSIM: the window must lie in the simulated period. AUTPLT sets the date.
+        # IPSIM: the window must not start before SDATE, whatever START is. AUTPLT sets the date.
         window = controls.planting
         if window is None or window.pfrst is None or window.plast is None:
             raise ValueError("automatic planting (PLANT = A or F) needs a planting window")
         first, last = to_yrdoy(window.pfrst), to_yrdoy(window.plast)
-        if first < yrsim or last < yrsim:
+        sdate = to_yrdoy(controls.general.sdate)
+        if first < sdate or last < sdate:
             raise ValueError("the planting window starts before the simulation")
         if first > last:
             raise ValueError("the planting window ends before it starts")

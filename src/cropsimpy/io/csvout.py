@@ -10,7 +10,8 @@ inorganic nitrogen, the weather, the soil organic matter, the mulch and the N2O
 ``soilorg.csv``, ``mulch.csv``, ``n2o.csv``), the pools of the CENTURY model (``somlitc.csv``
 and ``somlitn.csv``, written with its N file), and the files of the season (``summary.csv``,
 ``evaluate.csv``, ``EnvSum.csv``). The text files they replace are not written (CSCER, the
-wheat and barley model, writes its text files too); ``Summary.OUT`` is replaced by
+CERES wheat and barley model, writes its text files too). CROPSIM wheat and barley (CSCRP)
+keep the plant and evaluation tables in text only. ``Summary.OUT`` is replaced by
 ``Version.OUT``, which holds the version and the date of the run.
 
 `write_csv` writes a file as DSSAT writes it from the results of a run, or of the runs of a
@@ -27,8 +28,12 @@ DSSAT keeps the lines of every run of a session in memory and writes the files w
 session ends. Their headers name the columns of the soil layers by the largest number of
 layers among the runs, and the files of the crop (``plantgro.csv``, ``plantn.csv``,
 ``evaluate.csv``) are those of the crop model of the last run: a session that ends with a
-fallow (a model, CROPGRO, that writes no ``plantgro.csv``) writes no ``plantgro.csv``. Files
-with no line are not written.
+fallow (a model, CROPGRO, that writes no ``plantgro.csv``) writes no ``plantgro.csv``. Their
+lines are those of the runs whose routines share the list of that model
+(`cropsimpy.core.outputs.CSV_LIST_OF_MODEL`): IXIM runs in the routines of CERES-Maize, so a
+session of IXIM and then CERES-Maize has the lines of both in its ``plantgro.csv``, and one
+that ends with IXIM, for which DSSAT has no list, no file of the crop. Files with no line are
+not written.
 
 Fortran source: ``Utilities/CsvOuts/csvoutput.f90`` (the lines), ``Utilities/CsvOuts/
 csvlinklist.f90`` (the headers and the files, ``CsvOutputs`` of ``csvoutput.f90``), and the
@@ -49,6 +54,11 @@ from pathlib import Path
 from typing import Any
 
 from cropsimpy.core.fortran import f_fmt, nint, single
+from cropsimpy.core.outputs import (
+    CSV_CROP_FILES,
+    CSV_CROP_LISTS,
+    CSV_LIST_OF_MODEL,
+)
 from cropsimpy.crops.cscer.output import csopline
 
 # The comma-separated files that DSSAT-CSM writes for the modules that cropsimpy has
@@ -184,6 +194,10 @@ def write_csv(results: Any, name: str, path: str | PathLike[str] | None = None) 
                 f"the result holds no values of the comma-separated files: simulate it with "
                 f"outputs that include {name!r}"
             )
+    # CsvOutputs writes the files of the crop from the lists of the crop model of the last
+    # run: none for IXIM, CSCRP and NWheat, and only the plantgro.csv of CERES-Rice
+    if results and name in CSV_CROP_FILES and _list_written(results, name) is None:
+        return None
     header, lines = _WRITERS[name](results)
     if not lines:
         return None
@@ -227,6 +241,18 @@ def _layer_codes(prefix: str, count: int) -> str:
 
 def _model(result: Any) -> str:
     return result.summary.site.get("MODEL", "")[:5]
+
+
+def _list_written(results: list, name: str) -> str | None:
+    """The list of a file of the crop that CsvOutputs writes for the last run, if any."""
+    return CSV_CROP_LISTS.get(_model(results[-1]), {}).get(name)
+
+
+def _in_list(results: list, name: str) -> list:
+    """The runs whose routines add their lines of a file of the crop to the list that
+    CsvOutputs writes: those of IXIM and CERES-Sorghum too, when it is CERES-Maize's."""
+    written = _list_written(results, name)
+    return [r for r in results if CSV_LIST_OF_MODEL[name].get(_model(r)) == written]
 
 
 # ----------------------------------------------------------------------------------------------
@@ -376,6 +402,45 @@ def _etphot(results: list) -> tuple[str, list[str]]:
     return _ETPHOT, lines
 
 
+# CsvOut_RICER prints the five root lengths twice. Its header appends the
+# standard layer labels even when their number differs from the five values.
+_RICER_GROWTH = (
+    "L#SD,GSTD,LAID,LWAD,SWAD,GWAD,RWAD,EWAD,CWAD,G#AD,GWGD,HIAD,T#AD,WSPD,WSGD,EWSD,"
+    "NSTD,KSTD,LN%D,SH%D,SLAD,CHTD,CWID,RDPD,RL1D,RL2D,RL3D,RL4D,RL5D,SNW0C,SNW1C,DTTC"
+)
+_RICER_INTEGER = {
+    "GSTD",
+    "LWAD",
+    "SWAD",
+    "GWAD",
+    "RWAD",
+    "EWAD",
+    "CWAD",
+    "G#AD",
+    "T#AD",
+    "SNW0C",
+    "SNW1C",
+    "DTTC",
+}
+
+
+def _rice_growth(results: list) -> tuple[str, list[str]]:
+    """Write RI_OPGROW as Utilities/CsvOuts/csvoutput.f90 does."""
+    header = "RUN,EXP,TRTNUM,ROTNUM,REPNO,YEAR,DOY,DAS,DAP," + _RICER_GROWTH
+    header += "," + _layer_codes("RL", min(10, max(4, _max_layers(results))))
+    fields = [(code, _n if code in _RICER_INTEGER else g0) for code in _RICER_GROWTH.split(",")]
+    lines = []
+    for result in results:
+        if _model(result) != "RICER":
+            continue
+        for record in result.daily:
+            row = _ids(result) + _date(record) + [_i(record["DAP"])]
+            row.extend(fmt(record[code]) for code, fmt in fields)
+            row.extend(g0(record[f"RL{layer}D"]) for layer in range(1, 6))
+            lines.append(",".join(row))
+    return header, lines
+
+
 def _plantgro(results: list) -> tuple[str, list[str]]:
     model = _model(results[-1])
     lines = []
@@ -393,9 +458,7 @@ def _plantgro(results: list) -> tuple[str, list[str]]:
     if model in ("MZCER", "SGCER"):
         nl = min(10, max(4, _max_layers(results)))
         header = _MZCER_PLANTGRO + _layer_codes("RL", nl)
-        for result in results:
-            if _model(result) not in ("MZCER", "SGCER"):
-                continue
+        for result in _in_list(results, "plantgro.csv"):  # MZ_OPGROW: IXIM too
             n_lyr = min(10, max(4, _run(result)["NLAYR"]))
             for record in result.daily:
                 fields = _ids(result) + _date(record) + [_i(record["DAP"])]
@@ -405,6 +468,8 @@ def _plantgro(results: list) -> tuple[str, list[str]]:
         return header, lines
     if model == "CRGRO":
         return _crgro_plantgro(results)  # no line for a fallow
+    if model == "RICER":
+        return _rice_growth(results)
     return "", []
 
 
@@ -441,9 +506,7 @@ def _plantn(results: list) -> tuple[str, list[str]]:
     if model in ("MZCER", "SGCER"):
         header = _MZCER_PLANTN
         codes = header.split(",")[9:]
-        for result in results:
-            if _model(result) not in ("MZCER", "SGCER"):
-                continue
+        for result in _in_list(results, "plantn.csv"):  # MZ_OPNIT: IXIM too
             for record in result.plant_n:
                 fields = _ids(result) + _date(record) + [_i(record["DAP"])]
                 fields += [g0(record[code]) for code in codes]
@@ -544,8 +607,9 @@ def _evaluate(results: list) -> tuple[str, list[str]]:
     # of the last run that sent some (csvOLAP), padded to 700 characters.
     olap: list[str] = []
     for result in results:
-        record = result.evaluate
-        if _model(result) == "CSCER" or not record:
+        own = _model(result) in ("CSCER", "CSCRP")
+        record = result.evaluate_opsum if own else result.evaluate
+        if not record:
             continue
         if "OLAP" not in record:
             raise ValueError("simulate with outputs that include 'evaluate.csv'")
@@ -556,7 +620,8 @@ def _evaluate(results: list) -> tuple[str, list[str]]:
         values = [text[27 + 8 * i : 35 + 8 * i].ljust(8) for i in range(2 * len(codes))]
         fields = [str(record["RUN"]), record["EXCODE"][:8].ljust(8), record["CG"],
                   str(record["TN"]), str(record["RN"]), record["CR"]]  # fmt: skip
-        lines.append(",".join(fields) + "," + ",".join(values).lstrip())
+        # Csvline = TRIM(tmp): a blank measurement at the end of the line has no characters
+        lines.append((",".join(fields) + "," + ",".join(values).lstrip()).rstrip(" "))
     names = olap or [""]
     header = "RUN,EXCODE,CG,TN,RN,CR," + ",".join(f"{code}S,{code}M" for code in names)
     return header.ljust(700), lines
@@ -581,13 +646,17 @@ def _soilwat(results: list) -> tuple[str, list[str]]:
         for record in result.soil_water:
             # CsvOutSW_crgro writes the real values: the extractable water in cm (PESW), and
             # on the line of the initial conditions a mean depth of the water table of zero
-            # (OPWBAL writes it before it computes one).
-            dtwt = 0.0 if record["DAS"] == 0 else record["DTWT"]
+            # (OPWBAL writes it before it computes one) and the flow of the tile drains and the
+            # runoff that WATBAL has then.
+            dtwt, drains, runoff = record["DTWT"], record["TDFD"], record["ROFD"]
+            if record["DAS"] == 0:
+                dtwt = 0.0
+                drains, runoff = result.csv_values.get("soilwat.csv", (drains, runoff))
             fields = _ids(result) + _date(record) + [
                 g0(record["SWTD"]), g0(record["SWXD"] / 10.0), g0(record["ROFC"]),
                 g0(record["DRNC"]), g0(record["PREC"]), _i(record["IR#C"]), g0(record["IRRC"]),
-                g0(dtwt), g0(record["MWTD"]), g0(record["TDFD"]), g0(record["TDFC"]),
-                g0(record["ROFD"]),
+                g0(dtwt), g0(record["MWTD"]), g0(drains), g0(record["TDFC"]),
+                g0(runoff),
             ]  # fmt: skip
             fields += [g0(record.get(f"SW{layer}D", 0.0)) for layer in range(1, n_lyr + 1)]
             lines.append(",".join(fields))
@@ -627,6 +696,8 @@ def _et(results: list) -> tuple[str, list[str]]:
     for result in results:
         daily = result.csv_values.get("et.csv")
         if daily is None:
+            if not result.et:
+                continue  # OPSPAM has no line of a run without the water balance
             raise ValueError("simulate with outputs that include 'et.csv'")
         by_das = {}
         for values in daily:
@@ -914,11 +985,12 @@ def _summary(results: list) -> tuple[str, list[str]]:
             site["XLAT"].rjust(15)[:15], site["LONG"].rjust(15)[:15], site["ELEV"].rjust(9)[:9],
         ]  # fmt: skip
         for code in _SUMMARY.split(",")[16:]:
-            value = values.get(code, -9.9 if code == "BWAH" else -99.0)
+            value = values.get(code, -99.0)
             if code == "BWAH":
-                if value < -1.0:
-                    value = -9.9
-                fields.append(_n(value * 10.0))
+                # The crops keep the by-product harvested as Summary.OUT prints it: ten times
+                # what OPSUM holds, which it replaces with -9.9 when it is below -1.
+                # CsvOutSumOpsum writes NINT of ten times that too, the same number.
+                fields.append(_n(-99.0 if value < -10.0 else value))
             elif code in _SUMMARY_REALS:
                 fields.append(g0(value))
             elif code == "CRST":

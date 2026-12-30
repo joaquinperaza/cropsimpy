@@ -4,6 +4,8 @@ Fortran source: ``Soil/SoilUtilities/TextureClass.for`` (``TEXTURECLASS``) and t
 water content of ``calBrokCryPara`` in ``Soil/SoilWater/RETC_VG.for``.
 """
 
+from cropsimpy.core.fortran import single
+
 # Ratio of the residual water content to the lower limit, by texture class.
 _WCR_WCPWP = {
     "Sand": 0.606,
@@ -22,13 +24,16 @@ _WCR_WCPWP = {
 
 def textureclass(clay: float, sand: float, silt: float) -> tuple[str, bool]:
     """Return the USDA texture class of a soil and whether it counts as coarse."""
-    if sand >= 85.0 and silt + 1.5 * clay <= 15.0:
+    # In REAL: a soil on the border of two classes takes the one DSSAT-CSM gives it
+    clay15 = single(silt + single(1.5 * clay))
+    clay20 = single(silt + single(2.0 * clay))
+    if sand >= 85.0 and clay15 <= 15.0:
         return "Sand", True
-    if (sand >= 85.0 and sand < 90.0 and silt + 1.5 * clay >= 15.0) or (
-        sand >= 70.0 and sand < 85.0 and silt + 2.0 * clay <= 30.0
+    if (sand >= 85.0 and sand < 90.0 and clay15 >= 15.0) or (
+        sand >= 70.0 and sand < 85.0 and clay20 <= 30.0
     ):
         return "LoamySand", True
-    if (clay <= 20.0 and sand >= 52.0 and silt + 2.0 * clay > 30.0) or (
+    if (clay <= 20.0 and sand >= 52.0 and clay20 > 30.0) or (
         clay < 7.0 and silt < 50.0 and sand > 43.0 and sand < 52.0
     ):
         return "SandyLoam", True

@@ -1,0 +1,171 @@
+*EXP.DETAILS: KGMG0501CN TREATMENTS OF SEVERAL EXPERIMENTS
+
+*TREATMENTS                        -------------FACTOR LEVELS------------
+@N R O C TNAME.................... CU FL SA IC MP MI MF MR MC MT ME MH SM
+ 1 1 1 0 Ottana 2008                1  1  0  1  1  0  1  0  0  0  0  0  1
+ 2 1 1 0 Ottava 2008                2  2  0  2  2  0  2  0  0  0  0  0  2
+ 3 1 1 0 Sim-0N                     3  3  1  3  3  0  3  0  0  0  0  0  3
+ 4 1 1 0 Sim-150N                   4  4  2  4  4  0  4  0  0  0  0  0  4
+
+*CULTIVARS
+@C CR INGENO CNAME
+ 1 CN OT0001 KABEL (11)
+ 2 CN OT0001 KABEL (11)
+ 3 CN CA0001 Invigor5440
+ 4 CN CA0001 Invigor5440
+
+*FIELDS
+@L ID_FIELD WSTA....  FLSA  FLOB  FLDT  FLDD  FLDS  FLST SLTX  SLDP  ID_SOIL    FLNAME
+ 1 USON0001 USON       -99   -99   -99   -99   -99   -99 -99    -99  USOT070001 -99
+ 2 USOT0001 USOT       -99   -99   -99   -99   -99   -99 CL      80  USOT070003 -99
+ 3 VERNER1  NOTH       -99   -99 DR000   -99   -99   -99 LO     100  NOTH030001 -99
+ 4 VERNER1  NOTH       -99   -99 DR000   -99   -99   -99 LO     100  NOTH030003 -99
+@L ...........XCRD ...........YCRD .....ELEV .............AREA .SLEN .FLWR .SLAS FLHST FHDUR
+ 1             -99             -99       -99               -99   -99   -99   -99   -99   -99
+ 2             -99             -99       -99               -99   -99   -99   -99   -99   -99
+ 3             -99             -99       -99               -99   -99   -99   -99   -99   -99
+ 4             -99             -99       -99               -99   -99   -99   -99   -99   -99
+
+*SOIL ANALYSIS
+@A SADAT  SMHB  SMPX  SMKE  SANAME
+ 1 58300   -99   -99   -99  Initial
+@A  SABL  SADM  SAOC  SANI SAPHW SAPHB  SAPX  SAKE  SASC
+ 1    15   1.4   -99   -99   -99   -99   -99   -99   -99
+@A SADAT  SMHB  SMPX  SMKE  SANAME
+ 2 58300   -99   -99   -99  Initial
+@A  SABL  SADM  SAOC  SANI SAPHW SAPHB  SAPX  SAKE  SASC
+ 2    15   1.4   -99   -99   -99   -99   -99   -99   -99
+
+*INITIAL CONDITIONS
+@C   PCR ICDAT  ICRT  ICND  ICRN  ICRE  ICWD ICRES ICREN ICREP ICRIP ICRID ICNAME
+ 1    GW 07313   -99   -99     1     1   -99   -99   -99   -99   -99   -99 -99
+@C  ICBL  SH2O  SNH4  SNO3
+ 1     5  .184    .3   2.8
+ 1    15  .184    .3   2.8
+ 1    30  .184    .3   2.8
+ 1    45  .184    .3   2.8
+ 1    60  .184    .3   2.8
+ 1    90  .178    .3   2.8
+@C   PCR ICDAT  ICRT  ICND  ICRN  ICRE  ICWD ICRES ICREN ICREP ICRIP ICRID ICNAME
+ 2    WH 07317   -99   -99     1     1   -99   -99   -99   -99   -99   -99 -99
+@C  ICBL  SH2O  SNH4  SNO3
+ 2    15  .246    .6   5.2
+ 2    30  .222    .6   5.2
+ 2    60  .222    .6   5.2
+ 2    90  .222    .6   5.2
+ 2   120  .222    .6   5.2
+@C   PCR ICDAT  ICRT  ICND  ICRN  ICRE  ICWD ICRES ICREN ICREP ICRIP ICRID ICNAME
+ 3    SB 14125  2000   -99     1     1   -99   -99     1   -99   -99   -99 -99
+@C  ICBL  SH2O  SNH4  SNO3
+ 3    25  .378    .3   7.4
+ 3    40  .322    .3   7.4
+ 3   100   .31    .3   7.4
+@C   PCR ICDAT  ICRT  ICND  ICRN  ICRE  ICWD ICRES ICREN ICREP ICRIP ICRID ICNAME
+ 4    SB 12101  2000   -99     1     1   -99   -99     1   -99   -99   -99 -99
+@C  ICBL  SH2O  SNH4  SNO3
+ 4    25  .363     1   8.1
+ 4    40  .322     1   8.1
+ 4   100   .31     1   8.1
+
+*PLANTING DETAILS
+@P PDATE EDATE  PPOP  PPOE  PLME  PLDS  PLRS  PLRD  PLDP  PLWT  PAGE  PENV  PLPH  SPRL                        PLNAME
+ 1 07313 07334    80    80     S     R    17   -99     2   -99   -99   -99   -99   -99                        -99
+ 2 07317 07333    80    80     S     R    17   -99     2   -99   -99   -99   -99   -99                        -99
+ 3 14150   -99    62    62     S     R    20   -99   1.5   -99   -99   -99   -99   -99                        -99
+ 4 12126 12134    53    53     S     R    20   -99   1.5   -99   -99   -99   -99   -99                        -99
+
+*FERTILIZERS (INORGANIC)
+@F FDATE  FMCD  FACD  FDEP  FAMN  FAMP  FAMK  FAMC  FAMO  FOCD FERNAME
+ 1 07313 FE006 AP002    25    36    92   -99   -99   -99   -99 -99
+ 1 08021 FE019 AP002     5    92   -99   -99   -99   -99   -99 -99
+ 2 07317 FE006 AP002    25    36    92   -99   -99   -99   -99 -99
+ 2 08020 FE019 AP002     7    92   -99   -99   -99   -99   -99 -99
+ 3 14150 FE011 AP002     8     4   -99   -99   -99   -99   -99 -99
+ 4 12126 FE011 AP002     8   154   -99   -99   -99   -99   -99 -99
+
+*SIMULATION CONTROLS
+@N GENERAL     NYERS NREPS START SDATE RSEED SNAME.................... SMODEL
+ 1 GE              1     1     S 07313  2150 DEFAULT SIMULATION CONTR  CRGRO
+@N OPTIONS     WATER NITRO SYMBI PHOSP POTAS DISES  CHEM  TILL   CO2
+ 1 OP              N     N     N     N     N     N     N     Y     M
+@N METHODS     WTHER INCON LIGHT EVAPO INFIL PHOTO HYDRO NSWIT MESOM MESEV MESOL
+ 1 ME              M     M     E     S     S     V     R     1     G     R     3
+@N MANAGEMENT  PLANT IRRIG FERTI RESID HARVS
+ 1 MA              R     R     N     N     M
+@N OUTPUTS     FNAME OVVEW SUMRY FROPT GROUT CAOUT WAOUT NIOUT MIOUT DIOUT VBOSE CHOUT OPOUT FMOPT
+ 1 OU              N     Y     Y     1     Y     Y     Y     Y     Y     Y     A     Y     Y     A
+@  AUTOMATIC MANAGEMENT
+@N PLANTING    PFRST PLAST PH2OL PH2OU PH2OD PSTMX PSTMN
+ 1 PL          07001 07001    40   100    30    40    10
+@N IRRIGATION  IMDEP ITHRL ITHRU IROFF IMETH IRAMT IREFF
+ 1 IR             30    50   100 GS000 IR001    10     1
+@N NITROGEN    NMDEP NMTHR NAMNT NCODE NAOFF
+ 1 NI             30    50    25 FE001 GS000
+@N RESIDUES    RIPCN RTIME RIDEP
+ 1 RE            100     1    20
+@N HARVEST     HFRST HLAST HPCNP HPCNR
+ 1 HA              0 00001   100     0
+@N GENERAL     NYERS NREPS START SDATE RSEED SNAME.................... SMODEL
+ 2 GE              1     1     S 07317  2150 DEFAULT SIMULATION CONTR  CRGRO
+@N OPTIONS     WATER NITRO SYMBI PHOSP POTAS DISES  CHEM  TILL   CO2
+ 2 OP              N     N     N     N     N     N     N     Y     D
+@N METHODS     WTHER INCON LIGHT EVAPO INFIL PHOTO HYDRO NSWIT MESOM MESEV MESOL
+ 2 ME              M     M     E     R     M     L     R     1     G     R     3
+@N MANAGEMENT  PLANT IRRIG FERTI RESID HARVS
+ 2 MA              R     P     R     N     M
+@N OUTPUTS     FNAME OVVEW SUMRY FROPT GROUT CAOUT WAOUT NIOUT MIOUT DIOUT VBOSE CHOUT OPOUT FMOPT
+ 2 OU              N     Y     Y     1     Y     Y     Y     Y     Y     Y     Y     Y     Y     A
+@  AUTOMATIC MANAGEMENT
+@N PLANTING    PFRST PLAST PH2OL PH2OU PH2OD PSTMX PSTMN
+ 2 PL          07001 07001    40   100    30    40    10
+@N IRRIGATION  IMDEP ITHRL ITHRU IROFF IMETH IRAMT IREFF
+ 2 IR             30    50   100 GS000 IR001    10     1
+@N NITROGEN    NMDEP NMTHR NAMNT NCODE NAOFF
+ 2 NI             30    50    25 FE001 GS000
+@N RESIDUES    RIPCN RTIME RIDEP
+ 2 RE            100     1    20
+@N HARVEST     HFRST HLAST HPCNP HPCNR
+ 2 HA              0 00001   100     0
+@N GENERAL     NYERS NREPS START SDATE RSEED SNAME.................... SMODEL
+ 3 GE              1     0     S 14125  3517 Rapeseed                  CRGRO
+@N OPTIONS     WATER NITRO SYMBI PHOSP POTAS DISES  CHEM  TILL   CO2
+ 3 OP              Y     N     Y     N     N     N     N     Y     D
+@N METHODS     WTHER INCON LIGHT EVAPO INFIL PHOTO HYDRO NSWIT MESOM MESEV MESOL
+ 3 ME              M     M     E     M     R     L     R     1     G     R     2
+@N MANAGEMENT  PLANT IRRIG FERTI RESID HARVS
+ 3 MA              R     N     R     A     M
+@N OUTPUTS     FNAME OVVEW SUMRY FROPT GROUT CAOUT WAOUT NIOUT MIOUT DIOUT VBOSE CHOUT OPOUT FMOPT
+ 3 OU              N     Y     Y     1     Y     Y     Y     Y     Y     Y     A     Y     Y     A
+@  AUTOMATIC MANAGEMENT
+@N PLANTING    PFRST PLAST PH2OL PH2OU PH2OD PSTMX PSTMN
+ 3 PL          14001 14001    40   100    30    40    10
+@N IRRIGATION  IMDEP ITHRL ITHRU IROFF IMETH IRAMT IREFF
+ 3 IR             30    50   100 GS000 IR001    10     1
+@N NITROGEN    NMDEP NMTHR NAMNT NCODE NAOFF
+ 3 NI             30    50    25 FE001 GS000
+@N RESIDUES    RIPCN RTIME RIDEP
+ 3 RE            100     1    20
+@N HARVEST     HFRST HLAST HPCNP HPCNR
+ 3 HA              0 14001   100     0
+@N GENERAL     NYERS NREPS START SDATE RSEED SNAME.................... SMODEL
+ 4 GE              1     0     S 12101  3517 Rapeseed                  CRGRO
+@N OPTIONS     WATER NITRO SYMBI PHOSP POTAS DISES  CHEM  TILL   CO2
+ 4 OP              Y     Y     Y     N     N     N     N     Y     D
+@N METHODS     WTHER INCON LIGHT EVAPO INFIL PHOTO HYDRO NSWIT MESOM MESEV MESOL
+ 4 ME              M     M     E     R     N     V     R     1     P     R     1
+@N MANAGEMENT  PLANT IRRIG FERTI RESID HARVS
+ 4 MA              R     T     A     A     M
+@N OUTPUTS     FNAME OVVEW SUMRY FROPT GROUT CAOUT WAOUT NIOUT MIOUT DIOUT VBOSE CHOUT OPOUT FMOPT
+ 4 OU              N     D     Y     1     Y     N     Y     Y     N     N     N     D     Y     A
+@  AUTOMATIC MANAGEMENT
+@N PLANTING    PFRST PLAST PH2OL PH2OU PH2OD PSTMX PSTMN
+ 4 PL          12001 12001    40   100    30    40    10
+@N IRRIGATION  IMDEP ITHRL ITHRU IROFF IMETH IRAMT IREFF
+ 4 IR             30    50   100 GS000 IR001    10     1
+@N NITROGEN    NMDEP NMTHR NAMNT NCODE NAOFF
+ 4 NI             30    50    25 FE001 GS000
+@N RESIDUES    RIPCN RTIME RIDEP
+ 4 RE            100     1    20
+@N HARVEST     HFRST HLAST HPCNP HPCNR
+ 4 HA              0 12001   100     0
+

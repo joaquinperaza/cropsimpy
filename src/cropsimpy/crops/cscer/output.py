@@ -61,10 +61,11 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
-from cropsimpy.core.dates import expand_year, to_yrdoy
-from cropsimpy.core.fortran import f_fmt, fit, i_fmt, nint, single, tab
+from cropsimpy.core.dates import to_yrdoy, y4k_doy, yr_doy
+from cropsimpy.core.fortran import f_fmt, fit, i_fmt, nint, nint4, single, tab
 from cropsimpy.core.messages import info
 from cropsimpy.crops.cscer.state import State
+from cropsimpy.io.observed import file_lines, filea_table, real_of
 
 NOT_REACHED = 9999999  # Placeholder date of a stage that has not been reached.
 
@@ -102,11 +103,12 @@ class CerOutputMemory:
     evalout: int = 0  # Lines written to Evaluate.OUT for the experiment
     evheadnm: int = 0  # Headings written to Evaluate.OUT
     pldayp: int = 0  # Planting day of the run before (Plantres.OUT)
-    varnop: str = " "  # Cultivar of the run before
     adapm: int = 0  # Measured anthesis, days after planting: kept when there is no FileA
     hnumgm: float = 0.0  # Grains per shoot: kept when there are no shoots
-    dapwrite: tuple[str, str] = ("", "")  # The days after planting and sowing last written
+    dapwrite: str = ""  # The days after planting or sowing last written (Measured.OUT)
     cflhead: str = "N"  # Plantert.OUT still has to get its heading
+    # DMP_Rain, GrP_Rain, DMP_ET... GrP_NUpt: the productivity of the resources last worked out
+    productivity: tuple[float, ...] = (0.0,) * 12
 
 
 @dataclass
@@ -172,6 +174,24 @@ def csopline(opreal: float) -> str:
     if x > 99999:
         return " " + _iw(-99, 5)
     return " " + _iw(nint(x), 5)
+
+
+# The columns of the daily files that ``Csopline`` writes
+GRO_TEXT = ("SNWLD", "SNWSD", "HWUD")
+GR2_TEXT = ("GSTD", "LAIPD", "LAID", "CHTD", *GRO_TEXT)
+N_TEXT = ("SNN0D", "SNN1D")
+
+
+def beyond_csopline(row: dict[str, float], codes: tuple[str, ...]) -> dict[str, float]:
+    """Return a line of a daily file with -99 for the values that ``Csopline`` cannot write.
+
+    Its five characters do not hold a number over 99999: the kg/ha of dead leaves that a crop
+    with the coefficients of no real cultivar leaves on the soil in two years.
+    """
+    for code in codes:
+        if row[code] > 99999.0:
+            row[code] = -99.0
+    return row
 
 
 def calendar(iyr: int, doy: int) -> tuple[int, str]:
@@ -287,9 +307,9 @@ def daily_gr2(s: State) -> dict[str, float]:
     """Return today's values of ``PlantGr2.OUT``, keyed by its codes.
 
     ``Csopline`` writes some of them with as many decimals as fit in six characters: the
-    values are given unrounded.
+    values are given unrounded, but for one that does not fit in them (`beyond_csopline`).
     """
-    year, doy = divmod(s.yeardoy, 1000)
+    year, doy = yr_doy(s.yeardoy)
     laiprod = single(single(s.pla * s.pltpop) * single(0.0001))
     row = {
         "YEAR": year,
@@ -314,12 +334,12 @@ def daily_gr2(s: State) -> dict[str, float]:
     }
     for layer in range(1, 11):
         row[f"RL{layer}D"] = s.rlv[layer]
-    return row
+    return beyond_csopline(row, GR2_TEXT)
 
 
 def daily_grf(s: State) -> dict[str, float]:
     """Return today's values of ``PlantGrf.OUT``, the growth factors, keyed by its codes."""
-    year, doy = divmod(s.yeardoy, 1000)
+    year, doy = yr_doy(s.yeardoy)
     return {
         "YEAR": year,
         "DOY": doy,
@@ -370,6 +390,11 @@ def _number(value: Any) -> float | None:
         return None
 
 
+def _filea_number(text: str) -> float | None:
+    """The number of the text of a value of the FileA, as `_number` of one of its rows."""
+    return None if text == "   -99" else real_of(text)
+
+
 def reada_y4k(
     observed: Sequence[Mapping[str, Any]], trtnum: int
 ) -> tuple[list[float | None], bool]:
@@ -379,9 +404,18 @@ def reada_y4k(
     of the row whose name, in capitals and after the renaming of ``READA_Y4K`` (``HWAH`` is
     read as ``HWAM``, ``BWAH`` as ``BWAM``, ``CWAH`` as ``CWAM``...), is the heading; None
     when it is missing. The second value is false when the treatment is not in the file
-    (``READA_Y4K`` then notes "Error in FILEA-Measured data not used").
+    (``READA_Y4K`` then notes "Error in FILEA-Measured data not used"). The lines of a file are
+    read as it does (`cropsimpy.io.observed.filea_table`): only a value written as ``   -99``,
+    at the fourth column of its field, is missing to ``CER_Output``.
     """
     x: list[float | None] = [None] * len(OLAB)
+    lines = file_lines(observed)
+    if lines is not None:
+        observed = [
+            {k: v if k == "TRNO" else _filea_number(v) for k, v in item.items()}
+            for item in filea_table(lines)
+            if item["TRNO"] == trtnum
+        ]
     row = next((r for r in observed if _number(r.get("TRNO")) == trtnum), None)
     if row is None:
         return x, False
@@ -396,23 +430,24 @@ def reada_y4k(
     return x, True
 
 
-def reada_dates(xdat: float | None, yrsim: int) -> int:
+def reada_dates(xdat: float | None, yrsim: int, first_weather_date: int = -99) -> int:
     """Return a measured date as ``READA_Dates`` turns it into ``YYYYDDD`` (-99 if missing).
 
     A day of the year alone is taken in the year of the start of the simulation, or in the next
-    one if it is not after the start day; a year of two digits is expanded (``Y4K_DOY``).
+    one if it is not after the start day; a year of two digits has the century of the weather
+    file (`cropsimpy.core.dates.y4k_doy`).
     """
     rdat = -99.0 if xdat is None else xdat
     isim = yrsim - _ftrunc(yrsim, 1000) * 1000
     yr = _ftrunc(yrsim, 1000)
-    idat = int(rdat)
+    idat = int(single(rdat))
     if 0 < idat < 1000:
         if idat > isim:
             idat = yr * 1000 + idat
         else:
             idat = (yr + 1) * 1000 + idat
     elif idat > 0:
-        idat = expand_year(idat)
+        idat = y4k_doy(idat, first_weather_date)
     return idat
 
 
@@ -442,11 +477,13 @@ def _filet_date(row: Mapping[str, Any]) -> int | None:
     return year * 1000 + doy
 
 
-def _dapwrite(number: int, previous: str) -> str:
+def dapwrite_text(number: int, previous: str) -> str:
     """The text of a day after planting or sowing in ``Measured.OUT`` (``DAPWRITE``).
 
-    Only numbers of one to three digits are written: a larger one leaves the text of the line
-    before.
+    Only numbers of one to three digits are written: a larger one leaves the text of the last
+    number written, whatever it counted, for the two columns share the variable. A date before
+    the planting of another year gives such a number (``CSTIMDIF`` takes it for one of the next
+    century): its days after planting are the days after sowing of the line before.
     """
     text = str(number)
     if len(text) <= 3:
@@ -458,9 +495,9 @@ def _dapwrite(number: int, previous: str) -> str:
 
 
 def _xval(x: list[float | None], i: int) -> float:
-    """``READ (X(i), '(F12.0)')`` when ``X(i) .NE. '   -99'``, else -99."""
+    """``READ (X(i), '(F12.0)')`` into a REAL when ``X(i) .NE. '   -99'``, else -99."""
     value = x[i]
-    return -99.0 if value is None else value
+    return -99.0 if value is None else single(value)
 
 
 def harvest_outputs(
@@ -470,12 +507,12 @@ def harvest_outputs(
     totir: float,
     run: int,
     rnmode: str,
-    rotnum: int,
     idetg: str,
     idetl: str,
     ideto: str,
     observed: Sequence[Mapping[str, Any]] | None,
     observed_daily: Sequence[Mapping[str, Any]] | None,
+    first_weather_date: int = -99,
     memory: CerOutputMemory,
     wants: Callable[[str], bool],
 ) -> CerHarvest:
@@ -508,18 +545,18 @@ def harvest_outputs(
     hiam = s.hiad
     lnumsm = s.lnumsd
     tnumam = s.tnumad
-    senwatc = s.senwal[0] + s.senwas
+    senwatc = single(s.senwal[0] + s.senwas)
     cwam = s.cwad
     vwam = s.vwad
     cnam = s.cnad
     vnam = s.vnad
-    sennatc = s.sennal[0] + s.sennas
+    sennatc = single(s.sennal[0] + s.sennas)
     gnam = s.gnad
     rwam = s.rwad
     rnam = s.rnad
     rswam = s.rswad
     hinm = s.hind
-    gnpcm = s.grainanc * 100.0
+    gnpcm = single(s.grainanc * 100.0)
     vnpcm = single(s.vanc * 100.0)
     vnaa = s.cnaa
     laix = s.laix
@@ -529,8 +566,8 @@ def harvest_outputs(
 
     hnumgm = m.hnumgm
     if tnumam > 0.0:
-        hnumgm = hnumam / tnumam
-    gwgm = gwum * 1000.0  # mg
+        hnumgm = single(hnumam / tnumam)
+    gwgm = single(gwum * 1000.0)  # mg
 
     # Check that -99 not multiplied or divided. (The measured values checked here are those of
     # the run before; they are set again below.)
@@ -558,12 +595,13 @@ def harvest_outputs(
         s.laix = s.carboac = s.cwaa = s.lnpca = s.stress20a = -99.0
 
     plyear, plday = _yr_doy(s.stgdoy[7])
+    s.plyear = plyear  # PLYEAR, which CER_Init uses again if the next planting is automatic
     hayear, haday = _yr_doy(s.stgdoy[11])
 
-    # PLANT SUMMARY
-    tsdap = _dapcalc(s.tsdat, plyear, plday) if s.tsdat > 0 else -99
-    lldap = _dapcalc(s.lldat, plyear, plday) if s.lldat > 0 else -99
-    adap = _dapcalc(s.adat, plyear, plday) if s.adat < NOT_REACHED else -99
+    # PLANT SUMMARY. Dapcalc changes the dates that it is given (`dapcalc`)
+    tsdap, s.tsdat = dapcalc(s.tsdat, plyear, plday) if s.tsdat > 0 else (-99, s.tsdat)
+    lldap, s.lldat = dapcalc(s.lldat, plyear, plday) if s.lldat > 0 else (-99, s.lldat)
+    adap, s.adat = dapcalc(s.adat, plyear, plday) if s.adat < NOT_REACHED else (-99, s.adat)
     if s.stgdoy[5] < NOT_REACHED:
         mdap, s.stgdoy[5] = dapcalc(s.stgdoy[5], plyear, plday)
     else:
@@ -596,16 +634,16 @@ def harvest_outputs(
             "CWAM": cwam,
             "PARUE": s.pariuem,
             "HWAM": gwam,
-            "HWAH": gwam * s.hpc / 100.0,
-            "BWAH": cwam - gwam,
-            "HWUM": gwgm / 1000.0,
+            "HWAH": single(single(gwam * s.hpc) / 100.0),
+            "BWAH": single(cwam - gwam),
+            "HWUM": single(gwgm / 1000.0),
             "H#AM": hnumam,
             "H#UM": hnumgm,
             "SDNAP": s.sdnap,
             "CNAM": cnam,
             "HNAM": gnam,
             "RNAM": rnam,
-            "TNAM": max(-99.0, cnam + rnam),
+            "TNAM": max(-99.0, single(cnam + rnam)),
             "NUAM": s.nuad,
             "HN%M": gnpcm,
             "VN%M": vnpcm,
@@ -627,11 +665,11 @@ def harvest_outputs(
                         "AREAT": s.lap[i],
                         "AREAS": s.laps[i],
                         "T#PL": s.tnuml[i],
-                        "T#AL": s.tnuml[i] * s.pltpop,
-                        "WFLF": 1.0 - s.wflf[i],
-                        "NFLF": 1.0 - s.nflf[i],
-                        "AFLF": 1.0 - s.aflf[i],
-                        "TFLF": 1.0 - s.tflf[i],
+                        "T#AL": single(s.tnuml[i] * s.pltpop),
+                        "WFLF": single(1.0 - s.wflf[i]),
+                        "NFLF": single(1.0 - s.nflf[i]),
+                        "AFLF": single(1.0 - s.aflf[i]),
+                        "TFLF": single(1.0 - s.tflf[i]),
                         "DAYSG": s.wflfnum[i],
                     }
                 )
@@ -681,16 +719,18 @@ def harvest_outputs(
     adapm = m.adapm
 
     if observed:
-        trt_rot = rotnum if rnmode in ("F", "Q") else tn
+        # In a sequence and in a farm CER_Output looks for the rotation number of a CONTROL of its
+        # own, which nothing fills: it is zero (SAVE), and no FileA has a treatment 0.
+        trt_rot = 0 if rnmode in ("F", "Q") else tn
         x, found = reada_y4k(observed, trt_rot)
         if not found:
             info("READA ", [" Error in FILEA-Measured data not used"])
         yearsim = s.yearsim
         measured_date = iplti == "R" and isens == 0
 
-        iflr = reada_dates(x[1], yearsim)
+        iflr = reada_dates(x[1], yearsim, first_weather_date)
         adapm = cstimdif(s.yearplt, iflr) if iflr > 0 and measured_date else -99
-        imat = reada_dates(x[2], yearsim)
+        imat = reada_dates(x[2], yearsim, first_weather_date)
         mdatm = cstimdif(s.yearplt, imat) if imat > 0 and measured_date else -99
         gwamm = _xval(x, 3)
         hnumamm = _xval(x, 4)
@@ -706,7 +746,7 @@ def harvest_outputs(
         if x[14] is not None and adapm <= 0.0:
             cnamm = _xval(x, 14)  # The canopy N at anthesis, as that at maturity
         lnumsmm = _xval(x, 15)
-        iedt = reada_dates(x[16], yearsim)
+        iedt = reada_dates(x[16], yearsim, first_weather_date)
         edatm = cstimdif(s.yearplt, iedt) if iedt > 0 and measured_date else -99
         hwahm = _xval(x, 17)
         if x[18] is not None and gwumm <= 0.0:
@@ -720,65 +760,71 @@ def harvest_outputs(
         vnpcmm = _xval(x, 25)
         vnpcmm = _xval(x, 26)
         lnumsmm = _xval(x, 27)
-        iddat = reada_dates(x[28], yearsim)
+        iddat = reada_dates(x[28], yearsim, first_weather_date)
         drdatm = cstimdif(s.yearplt, iddat) if iddat > 0 and measured_date else -99
-        itdat = reada_dates(x[29], yearsim)
+        itdat = reada_dates(x[29], yearsim, first_weather_date)
         tsdatm = cstimdif(s.yearplt, itdat) if itdat > 0 and measured_date else -99
         # A1DAT, LLDAT, SPDAT and JDAT are read into variables that no output uses.
-        igs059 = reada_dates(x[34], yearsim)
+        igs059 = reada_dates(x[34], yearsim, first_weather_date)
         if igs059 > 0 and measured_date and adapm <= 0.0:
             adatm = cstimdif(s.yearplt, igs059 + 2)  # 2 days after GS59
         else:
             adatm = -99
         if hiamm >= 1.0:
-            hiamm = hiamm / 100.0
+            hiamm = single(hiamm / 100.0)
 
     # If nothing in A-file,use X-file
     if edatm <= 0 and s.emdatm > 0:
         edatm = cstimdif(s.yearplt, s.emdatm)
 
     # CHECK DATA AND USE EQUIVALENTS IF NECESSARY
+    # The measurements are REAL variables in CER_Output and so are their equivalents: a kernel
+    # weight of 19.5 mg is 0.0195000004 g, which Evaluate.OUT shows as 0.020 (SWSW7501).
     hpc = s.hpc
     if hwahm > 0 and gwamm <= 0:
-        gwamm = hwahm / (hpc / 100.0)  # Product wt at maturity
+        gwamm = single(hwahm / single(hpc / 100.0))  # Product wt at maturity
     if gwamm > 0 and hwahm <= 0:
-        hwahm = gwamm * (hpc / 100.0)  # Product wt at harvest
+        hwahm = single(gwamm * single(hpc / 100.0))  # Product wt at harvest
     if vwamm > 0 and gwamm > 0:
-        cwamm = vwamm + gwamm  # Canopy wt at maturity
+        cwamm = single(vwamm + gwamm)  # Canopy wt at maturity
     if gwamm > 0 and cwamm > 0:
-        vwamm = cwamm - gwamm  # Vegetative wt at maturity
+        vwamm = single(cwamm - gwamm)  # Vegetative wt at maturity
     # Harvest index at maturity (a reported one is only checked against the yield and the
     # canopy weight, in a message that is commented out)
     if hiamm <= 0.0 and cwamm > 0 and gwamm > 0:
-        hiamm = gwamm / cwamm
+        hiamm = single(gwamm / cwamm)
     if gwumm > 1.0:
-        gwumm = gwumm / 1000.0  # mg->g
+        gwumm = single(gwumm / 1000.0)  # mg->g
     if gwumm <= 0 and hnumamm > 0 and gwamm > 0.0:
-        gwumm = gwamm * 0.1 / hnumamm  # kg->g
+        gwumm = single(single(gwamm * single(0.1)) / hnumamm)  # kg->g
     if hnumamm <= 0.0 and hnumgmm > 0.0 and tnumamm > 0.0:
-        hnumamm = hnumgmm * tnumamm
+        hnumamm = single(hnumgmm * tnumamm)
     if hnumgmm <= 0.0 and tnumamm > 0 and hnumamm > 0:
-        hnumgmm = hnumamm / tnumamm
+        hnumgmm = single(hnumamm / tnumamm)
     if tnumamm <= 0 and hnumamm > 0.0 and hnumgmm > 0:
-        tnumamm = hnumamm / hnumgmm
+        tnumamm = single(hnumamm / hnumgmm)
+    if hnumgmm < 0.0:
+        hnumgmm = -99.0
+    if hnumamm < 0.0:
+        hnumamm = -99.0
     if vnamm > 0 and gnamm > 0 and cnamm <= 0:
-        cnamm = vnamm + gnamm
+        cnamm = single(vnamm + gnamm)
     if vnamm <= 0 and gnamm >= 0 and cnamm > 0:
-        vnamm = cnamm - gnamm
+        vnamm = single(cnamm - gnamm)
     if cnamm > 0 and gnamm > 0:
-        hinmm = gnamm / cnamm
+        hinmm = single(gnamm / cnamm)
     if vnpcmm <= 0 and vwamm > 0 and vnamm > 0:
-        vnpcmm = (vnamm / vwamm) * 100
+        vnpcmm = single(single(vnamm / vwamm) * 100)
     if gnpcmm <= 0 and gwamm > 0 and gnamm > 0:
-        gnpcmm = (gnamm / gwamm) * 100
+        gnpcmm = single(single(gnamm / gwamm) * 100)
     if lnpcam <= 0 and lnaam > 0 and lwaam > 0.0:
-        lnpcam = lnaam / lwaam
+        lnpcam = single(lnaam / lwaam)
 
     # T-FILE READS AND MEASURED.OUT WRITES
     reads_t = (idetg != "N" and idetl != "0") or idetl in ("D", "A")
     if reads_t or wants("Measured.OUT"):
         cfltfile = "N"
-        dapwrite, daswrite = m.dapwrite
+        dapwrite = m.dapwrite
         if observed_daily:
             cfltfile = "Y"  # The FileT has a table
             for row in observed_daily:
@@ -791,13 +837,13 @@ def harvest_outputs(
                 if when is not None:
                     dap = max(0, cstimdif(s.yearplt, when))
                     das = max(0, cstimdif(s.yearsim, when))
-                    dapwrite = _dapwrite(dap, dapwrite)
-                    daswrite = _dapwrite(das, daswrite)
+                    dapwrite = dapwrite_text(dap, dapwrite)
                     record["DAP"] = int(dapwrite) if dapwrite.strip() else None
-                    record["DAS"] = int(daswrite) if daswrite.strip() else None
+                    dapwrite = dapwrite_text(das, dapwrite)
+                    record["DAS"] = int(dapwrite) if dapwrite.strip() else None
                 out.measured.append(record)
         if reads_t:
-            m.dapwrite = (dapwrite, daswrite)
+            m.dapwrite = dapwrite
             out.measured_t = cfltfile == "Y"
         if not wants("Measured.OUT"):
             out.measured = []
@@ -821,9 +867,9 @@ def harvest_outputs(
         edap = -99
         s.stgdoy[9] = -99
     edapm = edatm if edatm > 0 else -99
-    drdap = _dapcalc(s.drdat, plyear, plday) if s.drdat > 0 else -99
+    drdap, s.drdat = dapcalc(s.drdat, plyear, plday) if s.drdat > 0 else (-99, s.drdat)
     drdapm = drdatm if drdatm > 0 else -99
-    tsdap = _dapcalc(s.tsdat, plyear, plday) if s.tsdat > 0 else -99
+    tsdap = _dapcalc(s.tsdat, plyear, plday) if s.tsdat > 0 else -99  # Changed already
     tsdapm = tsdatm if tsdatm > 0 else -99
     # The jointing dates (JDAP, JDAPM) are computed here too, and written nowhere.
     adap = _dapcalc(s.adat, plyear, plday) if s.adat < NOT_REACHED else -99
@@ -963,16 +1009,11 @@ def harvest_outputs(
     if writes_responses or wants("Plantres.OUT") or wants("Plantrem.OUT"):
         if excode != m.excodep or s.tname[:1] == "*":
             pldayp = 0
-        if plday < pldayp:
-            if s.varno == m.varnop:
-                pldayp = plday + 365
-            else:
-                pldayp = plday
-        else:
-            pldayp = plday
+        # CER_Output asks for the cultivar of the run before too (VARNO.EQ.VARNOP), which is always
+        # that of the run: CER_Init has set VARNOP to it.
+        pldayp = plday + 365 if plday < pldayp else plday
         if writes_responses:
             m.pldayp = pldayp
-            m.varnop = s.varno
     if wants("Plantres.OUT"):
         out.plant_res = {
             "RUN": run,
@@ -997,7 +1038,7 @@ def harvest_outputs(
             "HIAM": hiamc,
             "RWAM": rwam,
             "HN%M": gnpcmc,
-            "TNAM": max(-99.0, cnam + rnam),
+            "TNAM": max(-99.0, single(cnam + rnam)),
             "CNAM": cnam,
             "HNAM": gnam,
             "HINM": hinmc,
@@ -1012,7 +1053,7 @@ def harvest_outputs(
     # PLANT RESPONSES (MEASURED)
     if wants("Plantrem.OUT"):
         if cnamm > 0.0 and rnamm > 0.0:
-            tnamm = cnamm + rnamm
+            tnamm = single(cnamm + rnamm)
         else:
             tnamm = -99.0
         out.plant_rem = {
@@ -1151,17 +1192,30 @@ def _errors_a(
     gwam = v["gwam"]
     hpc = s.hpc
     if v["hwahm"] > 0 and gwam > 0 and hpc > 0:
-        hwaherr = 100.0 * (gwam * hpc / 100.0 - v["hwahm"]) / (gwam * hpc / 100.0)
+        hwah = single(single(gwam * hpc) / 100.0)
+        hwaherr = single(single(100.0 * single(hwah - v["hwahm"])) / hwah)
         hwaherr = min(hwaherr, 99999.0)
         hwaherr = max(hwaherr, -9999.0)
     else:
         hwaherr = -99.0
 
+    def stored(percent: float) -> float:
+        # A crop left with next to nothing has errors that NINT does not keep whole
+        return percent if abs(percent) < 2147483648.0 else float(nint4(percent))
+
     def error(simulated: str, measured: str) -> float:
         sim = v[simulated]
         meas = v[measured]
         if meas > 0 and sim > 0:
-            return 100.0 * (sim - meas) / sim
+            return stored(single(single(100.0 * single(sim - meas)) / sim))
+        return -99.0
+
+    def ratio_error(simulated: str, measured: str) -> float:
+        """The error that ``CER_Output`` divides before it takes the percentage."""
+        sim = v[simulated]
+        meas = v[measured]
+        if meas > 0 and sim > 0:
+            return stored(single(100.0 * single(single(sim - meas) / sim)))
         return -99.0
 
     return {
@@ -1183,13 +1237,13 @@ def _errors_a(
         "H#AM": v["hnumam"],
         "H#AME": error("hnumam", "hnumamm"),
         "H#GM": v["hnumgm"],
-        "H#GME": error("hnumgm", "hnumgmm"),
+        "H#GME": ratio_error("hnumgm", "hnumgmm"),
         "LAIX": v["laix"],
-        "LAIXE": error("laix", "laixm"),
+        "LAIXE": ratio_error("laix", "laixm"),
         "L#SM": v["lnumsm"],
-        "L#SME": error("lnumsm", "lnumsmm"),
+        "L#SME": ratio_error("lnumsm", "lnumsmm"),
         "S#AM": v["tnumam"],
-        "S#AME": error("tnumam", "tnumamm"),
+        "S#AME": ratio_error("tnumam", "tnumamm"),
         "CWAM": v["cwam"],
         "CWAME": error("cwam", "cwamm"),
         "VWAM": v["vwam"],
@@ -1300,7 +1354,7 @@ def _stage_line(s: State, stage: int, plyear: int, plday: int, written: bool) ->
     dom, month = calendar(year, doy)
     cnctmp = 0.0
     if s.cwadstg[stage] > 0.0:
-        cnctmp = s.cnadstg[stage] / s.cwadstg[stage] * 100
+        cnctmp = single(single(s.cnadstg[stage] / s.cwadstg[stage]) * 100.0)
     yrdoy = s.stgdoy[stage]
     dap, changed = dapcalc(s.stgdoy[stage], plyear, plday)
     if written:
@@ -1356,7 +1410,7 @@ def _productivity_line(label: str, value: float, unit: str) -> str:
 
 def _per_unit_line(label: str, value: float, unit1: str, unit2: str) -> str:
     """``label, T42, F7.2, unit1, T75, '=', F7.1, unit2`` for a value per mm."""
-    line = _tab(label, 42) + _fw(value * 0.1, 7, 2) + unit1
+    line = _tab(label, 42) + _fw(single(value * single(0.1)), 7, 2) + unit1
     return _tab(line, 75) + "=" + _fw(value, 7, 1) + unit2
 
 
@@ -1434,24 +1488,24 @@ def _overview(
     dmp_rain = grp_rain = dmp_et = grp_et = dmp_ep = grp_ep = dmp_irr = grp_irr = -99.0
     dmp_napp = grp_napp = dmp_nupt = grp_nupt = -99.0
     if s.raincp[0] > 1.0e-3:
-        dmp_rain = cwam / s.raincp[0]
-        grp_rain = gwam / s.raincp[0]
+        dmp_rain = single(cwam / s.raincp[0])
+        grp_rain = single(gwam / s.raincp[0])
     if s.etc[0] > 1.0e-3:
-        dmp_et = cwam / s.etc[0]
-        grp_et = gwam / s.etc[0]
+        dmp_et = single(cwam / s.etc[0])
+        grp_et = single(gwam / s.etc[0])
     if s.epc[0] > 1.0e-3:
-        dmp_ep = cwam / s.epc[0]
-        grp_ep = gwam / s.epc[0]
+        dmp_ep = single(cwam / s.epc[0])
+        grp_ep = single(gwam / s.epc[0])
     if totir > 1.0e-3:
-        dmp_irr = cwam / totir
-        grp_irr = gwam / totir
+        dmp_irr = single(cwam / totir)
+        grp_irr = single(gwam / totir)
     if s.iswnit != "N":
         if s.amtnit > 1.0e-3:
-            dmp_napp = cwam / s.amtnit
-            grp_napp = gwam / s.amtnit
+            dmp_napp = single(cwam / s.amtnit)
+            grp_napp = single(gwam / s.amtnit)
         if s.nuad > 1.0e-3:
-            dmp_nupt = cwam / s.nuad
-            grp_nupt = gwam / s.nuad
+            dmp_nupt = single(cwam / s.nuad)
+            grp_nupt = single(gwam / s.nuad)
 
     # Productivity outputs not written if run aborted
     if not seasend:

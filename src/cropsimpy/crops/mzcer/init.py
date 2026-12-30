@@ -14,7 +14,7 @@ Fortran source: the ``RUNINIT`` sections of ``Plant/CERES-Maize/MZ_PHENOL.for`` 
 from functools import partial
 from math import sqrt
 
-from cropsimpy.core.fortran import as_written, single
+from cropsimpy.core.fortran import as_written, nint, single
 from cropsimpy.crops.ceres.inputs import Inputs
 from cropsimpy.crops.ceres.lignin import SenLig, senlig_ceres
 from cropsimpy.crops.genotype import Cultivar
@@ -58,7 +58,8 @@ def init(s: State, inputs: Inputs) -> None:
         rowspc = single(single(1.0 / single(sqrt(single(pltpop)))) * 100.0)
     if inputs.pldp <= 0.0 or inputs.pldp > 100.0:
         raise ValueError("the planting depth of the planting details is missing")
-    s.pltpop = as_written(pltpop, 1)
+    # OPTEMPY2K writes whole populations with the format of more than 9999 seeds per m2
+    s.pltpop = float(nint(pltpop)) if inputs.ppop > 9999.0 else as_written(pltpop, 1)
     s.rowspc = as_written(rowspc, 0)
     s.sdepth = as_written(inputs.pldp, 1)
 
@@ -103,7 +104,9 @@ def init(s: State, inputs: Inputs) -> None:
     s.sfoz1 = eco.get("SFOZ1", 0.0)
     s.obase = eco.get("OBASE", 0.0)
 
-    # Species. DSSAT-CSM reads these by their position in each section of the file.
+    # Species. DSSAT-CSM reads these by their position in each section of the file, and so
+    # does the reader of the file (`cropsimpy.io.genotype.read_spe`), which gives them these
+    # codes: a coefficient that DSSAT-CSM cannot read is not there.
     spe = inputs.species.coefficients
 
     def sp(code: str, size: int = 1) -> list[float]:
@@ -155,9 +158,13 @@ def init(s: State, inputs: Inputs) -> None:
     # part at the end of a season of a sequence, through `s.senlig`.
     memory = inputs.senlig if inputs.senlig is not None else SenLig()
     s.senlig = partial(senlig_ceres, memory, s.crop, spe)
-    lignin = s.senlig("PLIGLF", "PLIGRT")
-    s.pliglf = lignin["PLIGLF"]
-    s.pligrt = lignin["PLIGRT"]
+    # MZ_IX_GROSUB does not call SenLig_Ceres here. MZ_IX_PHOTSYNT
+    # supplies the in-season values, and only a sequence requests SenLig
+    # for the harvested residues at season end.
+    if inputs.model != "MZIXM":
+        lignin = s.senlig("PLIGLF", "PLIGRT")
+        s.pliglf = lignin["PLIGLF"]
+        s.pligrt = lignin["PLIGRT"]
 
     # OPEN and READ in MZ_CERES store the decimal values as REAL. Convert
     # once here, including the tabulated response curves.

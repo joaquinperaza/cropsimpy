@@ -41,6 +41,7 @@ Fortran source: the calls of the output routines in ``Soil/SoilWater/WATBAL.for`
 
 from typing import Any
 
+from cropsimpy.core.dates import incdat
 from cropsimpy.soil.cbalance import SoilCBal
 from cropsimpy.soil.century.outputs import (
     somlitc_line,
@@ -89,7 +90,12 @@ class SoilReports:
         self.carbon_summary = wants("SoilCBalSum.OUT") and not century_off
         self.soilcbal = (
             # CENTURY calls the methane module before SOILCBAL in its OUTPUT phase
-            SoilCBal(idetl == "D" and self.carbon_report, self.frop, century is not None)
+            SoilCBal(
+                idetl == "D" and self.carbon_report,
+                self.frop,
+                century is not None,
+                land.soilcbal_totalc,
+            )
             if self.carbon_report or self.carbon_summary
             else None
         )
@@ -157,7 +163,7 @@ class SoilReports:
                 soilorg.daily_output(
                     land.omplace.omadata.cumreswt,
                     land.omplace.omadata.cumresn,
-                    land.yrdoy,
+                    incdat(yrsim, -1),
                     0,
                     land.omplace.omadata.cumresp,
                 )
@@ -175,11 +181,17 @@ class SoilReports:
             harvres_p = soilorg.harvres_p if control.carries_over else land.plant.harvres_p
             self.soilpobal.seasinit(soilorg, mulch, yrsim, 0, control.carries_over, harvres_p)
             result.organic_p_balance = {"daily": self.soilpobal.daily, "season": ""}
-        if self.soilpibal is not None and land.opsoilpi is not None:
+        if self.soilpibal is not None and land.soilpi_started:
             # SoilPiBal, which SoilPi calls at the end of its SEASINIT
             self.soilpibal.seasinit(land.soilpi, yrsim, control)
+            land.soilpibal_memory = self.soilpibal
             if self.soilpibal_wanted:
                 result.inorganic_p_balance = {"daily": self.soilpibal.daily, "season": ""}
+        elif self.soilpibal is not None and land.soilpibal_memory is not None:
+            # The season ended before SoilPi started: SoilPiBal still has the sums of the last
+            # season that started it.
+            self.soilpibal = land.soilpibal_memory
+            self.soilpibal.summary = self.p_summary
         # OPSOMLIT_C: the initial conditions, dated the day before the season starts. The
         # routine sets DOPRINT to leave them out of the runs of a sequence after the first,
         # but does not look at it in that phase: they are in every run.
@@ -227,7 +239,7 @@ class SoilReports:
                 mulch.mulchevap,
                 mulch.newmulchwat,
                 land.irramt,
-                land.wvars.rain,
+                land.weathr.rain_written,
                 watbal.netlatflow,
                 watbal.drain,
                 watbal.runoff,
@@ -296,6 +308,7 @@ class SoilReports:
                 result.organic_p_balance["season"] = text
         if self.soilcbal is not None:
             text, summary = self.soilcbal.seasend(soilorg, land.methane, omadata.cumreswt, control)
+            land.soilcbal_totalc = self.soilcbal.totalc
             if self.carbon_report:
                 result.carbon_balance["season"] = text
             if self.carbon_summary:
@@ -330,7 +343,9 @@ class SoilReports:
             text = self.soilpibal.seasend(
                 land.soilpi, land.fertdata.amtfer_p, yrsim, yrdoy, control
             )
-            if self.soilpibal_wanted:
+            if self.soilpibal_wanted and land.soilpi_started:
+                # Without its SEASINIT the routine writes to a unit that it has closed: the
+                # report does not reach SoilPiBal.OUT.
                 result.inorganic_p_balance["season"] = text
         if self.p_summary is not None:
             result.p_balance_summary = self.p_summary.lines[self.p_summary_start :]

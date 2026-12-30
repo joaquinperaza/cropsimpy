@@ -13,7 +13,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from cropsimpy.core.dates import cstimdif
+from cropsimpy.core.dates import yr_doy
 from cropsimpy.core.fortran import one_based, single
 from cropsimpy.crops.cscer import output
 from cropsimpy.crops.cscer.growth import growth
@@ -77,6 +77,10 @@ class Cscer:
         s.nlayr = len(soil.dlayr)
         self.update_soil(soil)
         self.bwah_sent = -9.9  # By-product harvested sent to OPSUM, kg/ha
+        # Whether CER_Output works out the productivity of the resources: for OVVEW = Y, E or
+        # N, or VBOSE = A. DSSAT-CSM takes other codes too, D among them, and then sends to
+        # Summary.OUT the values that the module holds (`output.CerOutputMemory`).
+        self.productivity = True
         # The end-of-season files, once CER_Output has written them
         self.harvest_files: output.CerHarvest | None = None
         self.use_memory(memory if memory is not None else output.CerOutputMemory())
@@ -161,14 +165,16 @@ class Cscer:
         The keys are DSSAT's output codes. Call it after `integrate`.
         """
         s = self.state
-        year, doy = divmod(s.yeardoy, 1000)
-        slaout = -99.0
-        if s.lfwt > 1.0e-6 and s.sla > 0.0:
+        year, doy = yr_doy(s.yeardoy)
+        # SLAOUT keeps the value of the last line for a crop with some leaves, but not 1e-6 g
+        if s.lfwt > 1.0e-6:
             leaf = single(single(s.lfwt * single(1.0 - s.lshfr)) + s.llrswt)
-            slaout = single(single(s.pla - s.senla) / leaf)
+            s.slaout = single(single(s.pla - s.senla) / leaf)
+        if s.sla <= 0.0:
+            s.slaout = -99.0
         saidout = single(s.said + s.lshai)
         stem = single(single(single(s.stwad + s.strswad) + s.lshwad) + s.lshrswad)
-        return {
+        row = {
             "YEAR": year,
             "DOY": doy,
             "DAS": s.das,
@@ -201,7 +207,7 @@ class Cscer:
             "H#AD": s.grnumad,
             "HWUD": s.gwud,
             "T#AD": s.tnumad,
-            "SLAD": slaout,
+            "SLAD": s.slaout,
             "RDPD": single(s.rtdep / 100.0),
             "PTFD": s.ptf,
             "SWXD": s.h2oa,
@@ -219,6 +225,7 @@ class Cscer:
             "VRNFD": single(1.0 - s.vf),
             "DYLFD": single(1.0 - s.df),
         }
+        return output.beyond_csopline(row, output.GRO_TEXT)
 
     def daily_output_n(self) -> dict[str, float]:
         """Return today's values of the variables DSSAT writes to ``PlantN.OUT``.
@@ -226,8 +233,8 @@ class Cscer:
         The keys are DSSAT's output codes. Call it after `integrate`.
         """
         s = self.state
-        year, doy = divmod(s.yeardoy, 1000)
-        return {
+        year, doy = yr_doy(s.yeardoy)
+        row = {
             "YEAR": year,
             "DOY": doy,
             "DAS": s.das,
@@ -261,6 +268,7 @@ class Cscer:
             "NUPRD": min(2.0, s.nupr),
             "NDEMD": s.andem,
         }
+        return output.beyond_csopline(row, output.N_TEXT)
 
     def daily_output_gr2(self) -> dict[str, float]:
         """Return today's values of ``PlantGr2.OUT`` (see `output.daily_gr2`)."""
@@ -284,10 +292,10 @@ class Cscer:
         totir: float,
         run: int,
         rnmode: str,
-        rotnum: int,
         switches: Any,
         observed: Sequence[Mapping[str, Any]] | None = None,
         observed_daily: Sequence[Mapping[str, Any]] | None = None,
+        first_weather_date: int = -99,
         wants: Callable[[str], bool] = lambda name: True,
     ) -> output.CerHarvest:
         """Compute the end-of-season files of ``CER_Output`` (`output.harvest_outputs`).
@@ -295,8 +303,9 @@ class Cscer:
         Call it on the day the crop is harvested, after `integrate` and `daily_output`, or at
         the end of a season that the management module ended (``seasend``). ``switches`` are
         the output switches of the run (`cropsimpy.core.outputs.OutputSwitches`), ``observed``
-        and ``observed_daily`` the rows of the FileA and the FileT, and ``wants`` tells which
-        files are asked for. The files are kept in ``harvest_files``.
+        and ``observed_daily`` the rows of the FileA and the FileT, ``first_weather_date`` gives
+        the century of the dates of the FileA (`cropsimpy.core.dates.y4k_doy`) and ``wants``
+        tells which files are asked for. The files are kept in ``harvest_files``.
         """
         self.harvest_files = output.harvest_outputs(
             self.state,
@@ -304,12 +313,12 @@ class Cscer:
             totir=totir,
             run=run,
             rnmode=rnmode,
-            rotnum=rotnum,
             idetg=switches.idetg,
             idetl=switches.idetl,
             ideto=switches.ideto,
             observed=observed,
             observed_daily=observed_daily,
+            first_weather_date=first_weather_date,
             memory=self.memory,
             wants=wants,
         )
@@ -326,12 +335,22 @@ class Cscer:
         ``*SIMULATION OVERVIEW FILE`` in the first run of a session and a line with two blanks
         (`overview_preamble`). Empty until `harvest_output` has run, and for a crop that was
         never sown.
+
+        In a run after the first ``CER_Output`` opens the file only if it exists. Without it
+        (no run before wrote to it: a fallow, or runs with ``OVVEW = N``) the unit stays
+        closed and these lines go to the file that the compiler gives a unit without one
+        (``fort.505`` with gfortran): ``OVERVIEW.OUT`` does not have them, nor is it made
+        (`cropsimpy.core.outputs.cscer_overview_written`).
         """
         return list(self.harvest_files.overview) if self.harvest_files else []
 
     @staticmethod
-    def overview_preamble(run: int) -> list[str]:
-        """Return the lines that CSCER writes to ``OVERVIEW.OUT`` before the header of a run."""
+    def overview_preamble(run: int, exists: bool = True) -> list[str]:
+        """Return the lines that CSCER writes to ``OVERVIEW.OUT`` before the header of a run.
+
+        ``exists`` is whether a run before of the session wrote to the file: ``CER_Output``
+        writes the title in the first run only, whether the file exists or not.
+        """
         return ["*SIMULATION OVERVIEW FILE", "  "] if run == 1 else ["  "]
 
     def summary(self, totir: float = 0.0, harvested: bool = True) -> Summary:
@@ -348,17 +367,22 @@ class Cscer:
         def date(yeardoy: int) -> int:
             return yeardoy if 0 < yeardoy < NOT_REACHED else -99
 
-        def days_after_planting(yeardoy: int) -> int:
+        def dapcalc(yeardoy: int) -> tuple[int, int]:
+            """The days after planting of a date, and the date as CER_Output leaves it.
+
+            A stage that comes on the day of planting is a day of the year (289 and not
+            1981289), which DSSAT takes for one of the next year: 365 days.
+            """
             if date(yeardoy) < 0:
-                return -99
-            return cstimdif(s.yearplt, yeardoy)
+                return -99, -99
+            return output.dapcalc(yeardoy, yr_doy(s.yearplt)[0], yr_doy(s.yearplt)[1])
 
         vwam = s.vwad
         cwam = s.cwad
         gwam = s.gwad
         gwum = s.gwud
         hnumam = s.grnumad
-        hnumgm = s.grnumad / s.tnumad if s.tnumad > 0.0 else -99.0
+        hnumgm = single(s.grnumad / s.tnumad) if s.tnumad > 0.0 else -99.0
         hiam = s.hiad
         tnumam = s.tnumad
         laix = s.laix
@@ -383,16 +407,22 @@ class Cscer:
         # evapotranspiration, transpiration, irrigation, N applied and N taken up.
         def per(resource: float) -> tuple[float, float]:
             if resource > 1.0e-3:
-                return cwam / resource, gwam / resource
+                return single(cwam / resource), single(gwam / resource)
             return -99.0, -99.0
 
-        dmp_rain, grp_rain = per(s.raincp[0])
-        dmp_et, grp_et = per(s.etc[0])
-        dmp_ep, grp_ep = per(s.epc[0])
-        dmp_irr, grp_irr = per(totir)
-        dmp_napp, grp_napp = per(s.amtnit) if s.iswnit != "N" else (-99.0, -99.0)
-        dmp_nupt, grp_nupt = per(s.nuad) if s.iswnit != "N" else (-99.0, -99.0)
-        bwah = vwam * s.hbpc / 100.0
+        if self.productivity:
+            nitrogen = s.iswnit != "N"
+            self.memory.productivity = (
+                *per(s.raincp[0]),
+                *per(s.etc[0]),
+                *per(s.epc[0]),
+                *per(totir),
+                *per(s.amtnit if nitrogen else 0.0),
+                *per(s.nuad if nitrogen else 0.0),
+            )
+        dmp_rain, grp_rain, dmp_et, grp_et, dmp_ep, grp_ep = self.memory.productivity[:6]
+        dmp_irr, grp_irr, dmp_napp, grp_napp, dmp_nupt, grp_nupt = self.memory.productivity[6:]
+        bwah = single(single(vwam * s.hbpc) / 100.0)
         self.bwah_sent = bwah  # What CSCER sends to OPSUM, which keeps it for MgmtEvent.OUT
         return Summary(
             {
@@ -410,19 +440,19 @@ class Cscer:
                 "YPNUM": grp_nupt,
                 "DWAP": s.sdrate,
                 "PDAT": date(s.yearplt),
-                "EDAT": date(s.stgdoy[9]),
-                "ADAT": date(s.adat),
-                "MDAT": date(s.stgdoy[5]),
-                "EDAP": days_after_planting(s.stgdoy[9]),
-                "ADAP": days_after_planting(s.adat),
-                "MDAP": days_after_planting(s.stgdoy[5]),
+                "EDAT": dapcalc(s.stgdoy[9])[1],
+                "ADAT": dapcalc(s.adat)[1],
+                "MDAT": dapcalc(s.stgdoy[5])[1],
+                "EDAP": dapcalc(s.stgdoy[9])[0],
+                "ADAP": dapcalc(s.adat)[0],
+                "MDAP": dapcalc(s.stgdoy[5])[0],
                 "CWAM": cwam,
                 "HWAM": gwam,
                 "HWAH": gwam * s.hpc / 100.0,
                 # OPSUM prints the by-product harvested times 10, as if it were in g/m2,
                 # which CSCER gives in kg/ha.
                 "BWAH": (bwah if bwah >= -1.0 else -9.9) * 10.0,
-                "PWAM": s.gwad + s.chwad,
+                "PWAM": single(s.gwad + s.chwad),
                 "HWUM": gwum,
                 "H#AM": hnumam,
                 "H#UM": hnumgm,
@@ -435,8 +465,6 @@ class Cscer:
                 "CNAM": cnam,
                 "GNAM": gnam,
                 # CSCER sends no N fixation and none of the environment from planting to
-                # harvest: OPSUM's defaults.
-                **dict.fromkeys(("NFXM", "NDCH", "TMAXA", "TMINA", "SRADA", "DAYLA"), -99.0),
-                **dict.fromkeys(("CO2A", "PRCP", "ETCP", "ESCP", "EPCP"), -99.0),
+                # harvest, which are left to OPSUM (`cropsimpy.crops.summary.Opsum`).
             }
         )

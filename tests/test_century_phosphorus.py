@@ -2,13 +2,14 @@
 
 import pytest
 
-from cropsimpy.core.fortran import NL
+from cropsimpy.core.fortran import NL, single
+from cropsimpy.core.messages import MessageLog, collect
 from cropsimpy.management.experiment import InitialConditions
 from cropsimpy.soil.century.century import Century
 from cropsimpy.soil.century.decomposition import immoblimit_c
 from cropsimpy.soil.century.init import kg2ppm_single, soilcnpinit_c
 from cropsimpy.soil.century.outputs import SoilPoBalC, somlitp_line
-from cropsimpy.soil.century.phosphorus import PFlows, sominit_p
+from cropsimpy.soil.century.phosphorus import PFlows, _Flow, sominit_p
 from cropsimpy.soil.century.residues import incorpor_c
 from cropsimpy.soil.mulch import Mulch
 from cropsimpy.soil.pbalance import SoilPBalSum
@@ -28,6 +29,35 @@ def century(layers=1, *, pcr="MZ", iswpho="Y", hedley=None):
         soil.soillayertype[layer] = "HIGHLYWEATHERED  "
     initial = InitialConditions(level=1, pcr=pcr)
     return Century(soil, "MZ", initial, iswnit="Y", iswpho=iswpho, hedley=hedley)
+
+
+@pytest.mark.parametrize(
+    ("met", "struct", "lignin", "microbes", "demand"),
+    [
+        # IMM and MNR of the flows of a layer, and IMMSUMNET(L,P), as DSSAT-CSM had them on three
+        # days of a peanut season
+        (
+            (1.60489835e-05, 3.56857709e-06), (2.36957135e-06, 1.16869739e-06),
+            (2.37401935e-07, 4.06974891e-07), (5.06376475e-03, 3.15659232e-02), 1.35117070e-05,
+        ),
+        (
+            (1.31304969e-05, 2.91036849e-06), (1.95882353e-06, 9.62478794e-07),
+            (1.95510040e-07, 3.35160394e-07), (5.68336248e-03, 3.48542035e-02), 1.10768233e-05,
+        ),
+        (
+            (6.86579915e-06, 1.44348542e-06), (1.91918662e-06, 8.85972725e-07),
+            (1.79964161e-07, 3.08509470e-07), (1.42965429e-02, 6.12974688e-02), 6.32698266e-06,
+        ),
+    ],
+)  # fmt: skip
+def test_the_flows_of_the_structural_litter_are_added_term_by_term(
+    met, struct, lignin, microbes, demand
+):
+    flows = PFlows.__new__(PFlows)
+    for name, values in (("met", met), ("struct", struct), ("lignin", lignin),
+                         ("to_stable", (0.0, 0.0)), ("to_microbes", microbes)):  # fmt: skip
+        setattr(flows, name, _Flow((0.0, *map(single, values))))
+    assert flows.demand == single(demand)
 
 
 def test_measured_organic_p_split_and_cp_bounds():
@@ -70,6 +100,16 @@ def test_hedley_fumigation_and_missing_layer_fallback():
     c.soilprop.orgp[1:3] = [100.0, 110.0]
     sominit_p(c, kg2ppm_single(c.soilprop))
     assert c.som1e_p[1:3] == pytest.approx([3.0, 3.3])
+
+
+def test_the_file_of_hedley_data_has_the_name_of_the_experiment():
+    # IPHEDL: "Error in Hedley fractionation data file, HESP5106.SGH."
+    c = century(iswpho="H")
+    c.control.filex = "HESP5106SG"
+    with collect(MessageLog(c.control)) as log:
+        sominit_p(c, kg2ppm_single(c.soilprop))
+    assert log.messages[0].errkey == "IPHEDL"
+    assert log.messages[0].lines[0].endswith("data file, HESP5106.SGH.")
 
 
 def test_labile_p_limits_carbon_and_nitrogen_together():

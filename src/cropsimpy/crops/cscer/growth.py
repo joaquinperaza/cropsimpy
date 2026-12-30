@@ -12,6 +12,7 @@ Fortran source: ``Plant/CERES-Wheat_Barley/CER_Growth.for``, and the ``RATE`` br
 from math import sqrt
 
 from cropsimpy.core.dates import csincdat, cstimdif
+from cropsimpy.core.fortran import NL
 from cropsimpy.core.fortran import single as f
 from cropsimpy.crops.crgro._power import exp_real as exp
 from cropsimpy.crops.cscer.state import State
@@ -362,7 +363,8 @@ def growth(s: State) -> None:
     # Reserves go to the roots if their concentration is too great (overflow).
     # Chaff is part of the stem, hence not separate here.
     s.rtwtgrs = 0.0
-    living = f(f(f(f(s.lfwt + s.grolf) - s.senlfg) - s.senlfgrs) + f(s.stwt + s.grost))
+    leaf = f(f(f(s.lfwt + s.grolf) - s.senlfg) - s.senlfgrs)
+    living = f(leaf + f(s.stwt + s.grost))
     if f(living + f(s.rswt + s.grors)) > 0.0:
         tvr1 = f(f(f(s.rswt + s.grors) - s.senrs) / f(living + f(s.rswt + s.grors)))
     else:
@@ -371,7 +373,10 @@ def growth(s: State) -> None:
         tvr1 = 0.0
     if tvr1 > f(s.rspcx / 100.0):
         could_be = f(f(s.rswt + s.grors) - s.senrs)
-        should_be = f(f(f(s.rspcx / 100.0) * living) / f(1.0 - f(s.rspcx / 100.0)))
+        # CER_Growth.for 737–755 groups (STWT + GROST) in TVR1. TVR3 adds
+        # them separately. The difference goes to roots and then to CENTURY.
+        shoot = f(f(leaf + s.stwt) + s.grost)
+        should_be = f(f(f(s.rspcx / 100.0) * shoot) / f(1.0 - f(s.rspcx / 100.0)))
         s.rtwtgrs = f(could_be - should_be)
 
     s.grorspm = s.carboapm
@@ -970,6 +975,12 @@ def _nitrogen_uptake(s: State) -> None:
     s.ndemsoil = f(tndemsoil + rndemsoil)
     s.andem = f(f(s.ndemsoil * s.pltpop) * 10.0)
     s.trnu = 0.0
+    if nlayr >= NL:
+        # CER_Growth:1298 sets RNO3U(L) to zero with the L that the loop over the layers left.
+        raise ValueError(
+            f"a soil of {nlayr} layers: DSSAT-CSM stops (RNO3U({nlayr + 1}) exceeds the upper "
+            f"bound {NL} in CER_Growth.for:1298)"
+        )
     # Potential N uptake in the soil layers with roots
     for layer in range(1, nlayr + 1):
         if s.rlv[layer] > f(1e-06):

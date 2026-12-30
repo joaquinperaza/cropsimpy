@@ -50,6 +50,7 @@ ATTRIBUTES = {
     "MgmtOps.OUT": "management",
     "SoilTemp.OUT": "soil_temperature",
     "N2O.OUT": "n2o",
+    "Pest.OUT": "pest",
 }
 # The value of Summary.OUT that is not compared: the treatment number, which identifies the
 # line.
@@ -133,6 +134,11 @@ RUNS = [
     # Experiments of DSSAT: maize after a green manure (residues), fallow with the CERES
     # organic matter module, and growth chambers (environmental modifications).
     Run("ebpl8501_trt2", "EBPL8501.MZX", 2),
+    # The same maize with a pest that takes 2 % of its roots a day: the green manure is
+    # tilled in, and the rain settles the tilled layers from day to day. ROOTDM shares the
+    # root length that the pest takes among the layers with their thickness of the day
+    # before (its RATE phase), and takes it from each one with that of the day (INTEGR).
+    Run("ebpl8501_root_pests_trt2", "EBPL8501.MZX", 2),
     Run("ebpl8501_fallow_g_trt4", "EBPL8501.MZX", 4),
     Run("gagr0201_trt2", "GAGR0201.MZX", 2),
     # Environmental modifications with every operator on every variable.

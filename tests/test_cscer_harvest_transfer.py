@@ -10,17 +10,20 @@ from cropsimpy.crops.plant import Plant
 
 
 @pytest.mark.parametrize(
-    "harvested, carbon, residue_c, lignin, residue_lig, dry_matter, total_lig",
+    "harvested, last_day, carbon, residue_c, lignin, residue_lig, dry_matter, total_lig",
     [
         # Day 182 in 2000, daily senescence. Rounding after division by
         # a double-precision 0.40 would change the surface mulch on day 184.
-        (False, 1.04584861, 0.0, 0.261462152, 0.0, 2.61462140, 0.261462152),
+        (False, False, 1.04584861, 0.0, 0.261462152, 0.0, 2.61462140, 0.261462152),
         # Day 336, harvest. Include root senescence and harvest residues together.
-        (True, 0.0570109002, 59.4430008, 0.0142527251, 14.8607492, 148.750031, 14.8750019),
+        (True, True, 0.0570109002, 59.4430008, 0.0142527251, 14.8607492, 148.750031, 14.8750019),
+        # The same senescence on a last day that is not a harvest of the crop model (the
+        # weather ends, or the management ends the season): YREND = YRDOY in the interface.
+        (False, True, 1.04584861, 0.0, 0.261462152, 0.0, 2.61462140, 0.261462152),
     ],
 )
 def test_cscer_transfer_matches_real(
-    harvested, carbon, residue_c, lignin, residue_lig, dry_matter, total_lig
+    harvested, last_day, carbon, residue_c, lignin, residue_lig, dry_matter, total_lig
 ):
     """DSSAT-CSM 4.8.6.4, UYLETM12 rainfed Yw, first wheat in mode Q.
 
@@ -41,8 +44,10 @@ def test_cscer_transfer_matches_real(
         senesce_n=[0.0, 0.0],
         senesce_lig=[0.0, 0.0],
     )
-    Plant.integr(plant, None)
-    if harvested:
+    day = SimpleNamespace(yrdoy=2000336, yrend=2000336 if last_day else -99)
+    Plant.integr(plant, day)
+    if last_day:
+        assert plant.harvested is harvested
         assert not any(plant.senesce) and not any(plant.senesce_lig)
         assert plant.harvres[layer] == single(dry_matter)
         assert plant.harvres_lig[layer] == single(total_lig)

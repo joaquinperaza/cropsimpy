@@ -164,6 +164,11 @@ def wtdept(
         lower = r32(dul[layer])
         water = r32(r32(sw[layer]) - lower)
         span = r32(r32(sat[layer]) - lower)
+        if span == 0.0:
+            raise ZeroDivisionError(
+                f"the saturation of soil layer {layer} is its drained upper limit ({lower:.3f}): "
+                "DSSAT-CSM stops with a floating point exception (WTDEPT)"
+            )
         fraction = min(max(0.0, r32(water / span)), 1.0)
         if fraction > tol:
             # Only the next saturated layer is needed for interpolation.

@@ -285,6 +285,12 @@ before using Gemini.
 
 ## Examples
 
+The **Examples** page includes **CROPSIM and CERES wheat** for a comparison of Newton
+wheat in Kansas and **CROPSIM barley in Syria** for water and nitrogen stress. Use the
+`WHCRP048` or `BACRP048` genotype files with `model="CSCRP048"`. Check the treatment's
+model field before comparing models. A valid FileX selection takes precedence over the
+model argument.
+
 The **Examples** page has scripts for wheat, barley, maize, soybean and canola. Explore a first
 simulation, treatments, sowing dates, nitrogen and irrigation, weather scenarios, 26 seasons at La
 Estanzuela (Uruguay), the calibration of a cultivar, the validation against observed data and

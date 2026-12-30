@@ -2,6 +2,7 @@
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal, InvalidOperation
 from math import isfinite
 from pathlib import Path
 from types import SimpleNamespace
@@ -171,6 +172,25 @@ def check(case: Case, file: str, simulated: list[dict[str, float]], days: int, c
     return codes
 
 
+def as_written(text: str, value) -> bool:
+    """Whether a number is written with the digits of ``text`` (Fortran: an exact half to even).
+
+    A field without decimals may be an integer that the model rounded, half away from zero.
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return True
+    try:
+        expected = Decimal(text)
+        digits = len(text.partition(".")[2])
+        unit = Decimal(1).scaleb(-digits)
+        exact = Decimal(value)
+        if exact.quantize(unit, rounding=ROUND_HALF_EVEN) == expected:
+            return True
+        return not digits and exact.quantize(unit, rounding=ROUND_HALF_UP) == expected
+    except (InvalidOperation, ValueError):
+        return True  # Text, or asterisks: the comparison of the values has classified it
+
+
 def read_summary(path: Path, run: int = -1) -> dict[str, str]:
     """Return the values of a run of a ``Summary.OUT`` file, as text, by column code.
 
@@ -197,6 +217,18 @@ def read_inp(path: Path) -> dict[str, list[str]]:
         elif name:
             sections[name].append(line)
     return sections
+
+
+@pytest.fixture(scope="module", autouse=True)
+def release_the_runs_of_a_file(request):
+    """Empty the caches of a test file after its last test: they hold whole runs.
+
+    Kept until the end, as ``functools.cache`` does, those of the suite are gigabytes in a process.
+    """
+    yield
+    for value in vars(request.module).values():
+        if hasattr(value, "cache_clear") and value.__module__ == request.module.__name__:
+            value.cache_clear()
 
 
 @pytest.fixture(scope="session")

@@ -1,0 +1,12 @@
+*SOILS: from CF.SOL of DSSAT
+
+*CF_MONT001  CAL LTAR    SIL      150  Calculated from CAF plot data
+@SITE        COUNTRY          LAT     LONG SCS FAMILY
+ ost, MONT   USA             45.68 -111.15 -99
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE
+    BK   .17     6    .5    61     1     1 SA001 SA001 SA001
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC
+    10   -99  .147  .378  .476     1   .68  1.27   2.6    10    65     0   .16   7.7   -99   -99   -99
+    20   -99  .147  .378  .476     1   .68  1.27   2.6    10    65     0   .13   7.7   -99   -99   -99
+    30   -99  .147  .378  .476  .607   .68  1.27   2.6    10    65     0   .09   7.7   -99   -99   -99
+   150   -99  .147  .378  .402  .165   .68  1.47   2.6    10    65     0   .05   7.7   -99   -99   -99

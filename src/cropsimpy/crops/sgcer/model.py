@@ -14,7 +14,7 @@ from cropsimpy.core.fortran import single as f
 from cropsimpy.crops.ceres.environment import Environment, SoilLayers
 from cropsimpy.crops.ceres.inputs import Inputs
 from cropsimpy.crops.ceres.model import CeresModel
-from cropsimpy.crops.ceres.output import opgrow, opnit
+from cropsimpy.crops.ceres.output import OpGrow, opgrow, opnit
 from cropsimpy.crops.ceres.pest import CeresPest
 from cropsimpy.crops.ceres.residues import hres_ceres
 from cropsimpy.crops.opstress import OpStress
@@ -65,7 +65,18 @@ class Sgcer(CeresModel):
         s.nlayr = len(soil.dlayr)
         self.update_soil(soil)
         self.pest = None
-        self._inputs = inputs
+        if inputs.iswdis == "Y":
+            self.pest = CeresPest(
+                inputs.path_t,
+                inputs.treatment_number,
+                s,
+                experiment_dir=inputs.experiment_dir,
+                multi=inputs.multi,
+                rnmode=inputs.rnmode,
+                yrdif=inputs.yrdif,
+                first_weather_date=inputs.first_weather_date,
+                pid=inputs.pest_pid,
+            )
         # The plant phosphorus model (P_Ceres), with the root zone that it shares with the soil
         rootsoilvol = inputs.rootsoilvol if inputs.rootsoilvol is not None else RootSoilVol()
         s.pceres = PCeres(rootsoilvol, inputs.species, inputs.plantp_outputs)
@@ -75,11 +86,16 @@ class Sgcer(CeresModel):
         self.opstress = OpStress(phases=False)
         self.opview: OpView | None = None
         self.evaluation: Evaluation | None = None  # Simulated and measured, at the end
+        # SG_OPHARV reads the measurements (IDETO, IDETS and the run mode decide)
+        self.compares_measured = True
 
         s.stgdoy[14] = s.yrsim
         s.mdate = -99
         phenol_seasinit(s)
         rootgr_seasinit(s)
+        # SG_CERES calls MZ_OPGROW itself: its count of the days since its last line (COUNT)
+        # is the one of CERES-Maize and IXIM, which the session keeps through its runs.
+        s.opgrow = inputs.opgrow if inputs.opgrow is not None else OpGrow()
         self.opstress.seasinit(self.plantstres)
 
         self._p_masses = None
@@ -89,52 +105,56 @@ class Sgcer(CeresModel):
     def seasinit(self) -> None:
         """SG_GROSUB calls P_Ceres after the weather and soil seasonal initialization."""
         s = self.state
-        inputs = self._inputs
-        if inputs.iswdis == "Y":
-            # SG_CERES calls PEST first in its SEASINIT, after the soil modules have started
-            # their season: IPPROG reads the FileT, and warns of a file without pests, there.
-            self.pest = CeresPest(
-                inputs.path_t,
-                inputs.treatment_number,
-                s,
-                experiment_dir=inputs.experiment_dir,
-                multi=inputs.multi,
-                rnmode=inputs.rnmode,
-                yrdif=inputs.yrdif,
-            )
         grosub_seasinit(s)
         if self._p_masses is not None:
             pp = s.pceres.pp
             pp.root_kg, pp.shel_kg, pp.seed_kg = self._p_masses
 
+    def start_roots(self) -> None:
+        """Keep for the season the extractable water of the layers as they are now."""
+        rootgr_seasinit(self.state)
+
     def carry_over(self, old: "Sgcer", season: bool = False) -> None:
         """Carry the values left in SAVE storage across runs and seasonal repetitions."""
         s, prev = self.state, old.state
-        # SG_GROSUB counts consecutive saturated days. MZ_OPGROW keeps the
-        # days since the last output, even if a season ended before that output.
+        # SG_GROSUB counts consecutive saturated days. (MZ_OPGROW keeps the days since its
+        # last output too: `cropsimpy.crops.ceres.output.OpGrow`, which the session carries.)
         s.tss[:] = prev.tss
-        s.count_opgrow = prev.count_opgrow
-        # No initialization of SG_CERES, SG_PHENOL or SG_GROSUB sets the stage, the thermal
-        # time since germination or the grain N of the last maturity; SG_PHASEI sets the
-        # first two when a crop matures (stage 7, zero), so they differ only after a crop
-        # that was harvested before maturity. Until the next sowing, SG_OPHARV counts the
-        # days in the stress phase of that stage; SG_ROOTGR deepens the roots of the sowing
-        # day at the rate of a crop past 275 degree days; and a crop that does not mature
-        # reports the grain N of the last one that did (GNAM).
-        s.istage = prev.istage
+        # SG_PHASEI sets CUMDTT to zero at germination and at maturity, and no SEASINIT does:
+        # a season that ends before maturity leaves its thermal time to the next run, where
+        # SG_ROOTGR reads it from the planting day to germination.
         s.cumdtt = prev.cumdtt
+        # No SEASINIT sets ISTAGE either (MZ_PHENOL and RI_PHENOL set theirs to 7): it is 7
+        # after a maturity, and the phase in which the season ended when it ended before
+        # (the weather file ended, a harvest date). SG_CERES sets it to 7 on the planting
+        # day; until then SG_OPHARV reads the one of the season before (`before_planting`).
+        s.istage = prev.istage
+        # SG_PHENOL works out the N of the grain (GNUP) on the day of maturity and nothing
+        # sets it before: a crop that does not mature reports that of the crop before.
         s.gnup = prev.gnup
         # The root depth and the thermal time of the last day stay until the next sowing
         # sets them: a crop that is never planted prints them on its last day.
         s.rtdep = prev.rtdep
         s.dtt = prev.dtt
-        if season:
-            # SG_CERES reads the population in RUNINIT only, and no RUNINIT precedes a season
-            # after the first: the plants that pests destroyed (SG_GROSUB) or that a seed
-            # sown too deep never gave (SG_PHENOL) are missing in the seasons that follow.
-            s.pltpop = prev.pltpop
-        # SG_CERES keeps RTWTO, PODWT and SDWT between runs. P_Ceres reads
-        # these on SEASINIT before the new crop replaces them at emergence.
+        # SG_NFACT sets the N concentrations of the plant and their limits, and only with the
+        # nitrogen balance. A crop without it still gets N in the panicle when its grain starts
+        # to fill (SG_PHASEI: GRAINN = PANWT * TCNP), with the critical concentration of the
+        # last crop that had the balance, and moves some of it back at maturity (SG_PHENOL).
+        for name in ("tanc", "tcnp", "tmnc", "ranc", "rcnp"):
+            setattr(s, name, getattr(prev, name))
+        # Only the pests set the assimilates that they take (ASMDOT), and SG_GROSUB subtracts
+        # them with or without pests: a crop without them loses those of the last day of the
+        # last crop that had them, every day. (PEST sets it to zero for a crop with pests.)
+        if self.pest is None:
+            s.asmdot = prev.asmdot
+        # SG_CERES computes the weights per area in its OUTPUT phase alone, and no
+        # initialization clears them. SG_OPHARV reports the panicles and the number of grains
+        # (PWAM and H#AM) of the crop before for a season that ends before its first day.
+        s.rtwto = prev.rtwto
+        s.podwt = prev.podwt
+        s.gpsm = prev.gpsm
+        s.seedno = prev.seedno
+        # P_Ceres reads RTWTO, PODWT and SDWT on SEASINIT, before the new crop replaces them.
         self._p_masses = (
             f(prev.rtwto * 10.0),
             f(f(prev.podwt - prev.sdwt) * 10.0),
@@ -142,6 +162,13 @@ class Sgcer(CeresModel):
         )
         pp = s.pceres.pp
         pp.root_kg, pp.shel_kg, pp.seed_kg = self._p_masses
+        if season:
+            # SG_CERES reads the planting details when the run starts (RUNINIT) and not
+            # again in the seasons of the run: the reading of its SEASINIT is commented
+            # out. Of what it reads there only the population changes afterwards: the
+            # plants that the pests destroy (SG_GROSUB) and a seed that runs out of
+            # reserves (SG_PHENOL sets it to zero) are missing in every season that follows.
+            s.pltpop = prev.pltpop
 
     def report(self, ideto: str, titlet: str, run: int = 1) -> None:
         """Report the season to ``OVERVIEW.OUT`` and ``EnvSum.OUT`` (``OPVIEW``, ``OPSTRESS``).
@@ -173,16 +200,22 @@ class Sgcer(CeresModel):
         )  # fmt: skip
 
     def before_planting(self, env: Environment) -> None:
-        """Count a day before planting in the stress phase of the stage left by the last crop.
+        """Sum today's environment in the phase that the season before left (``OUTPUT``).
 
-        SG_CERES calls SG_OPHARV every day of the simulation (the ``OUTPUT`` phase). The
-        stage is the one the crop before left (see `carry_over`): after a crop harvested in
-        stages 1 to 5, ``OPSTRESS`` counts the days until sowing in the phase of that stage.
+        LAND calls the crop model for its outputs every day, also before the planting day,
+        and SG_OPHARV marks the phase of ``ISTAGE`` as active for OPSTRESS. In a run after
+        one that ended in a phase from 1 to 5 the days from the start of the simulation to
+        the planting day count for that phase in ``EnvSum.OUT`` and in the table of phases of
+        ``OVERVIEW.OUT``. Those outputs also replace the weights per area of the crop before
+        with those of a crop that has none yet.
         """
         s = self.state
+        s.yrdoy = env.yrdoy
+        if s.yrdoy == env.yrend:
+            s.stgdoy[20] = env.yrend  # The season ends without a crop
+        _area_masses(s)
         if not 0 < s.istage < 6:
             return
-        s.yrdoy = env.yrdoy
         self.opstress.output(
             plant_stres(s, self.plantstres), env.tmax, env.tmin, env.rain, env.dayl, env.srad,
             env.co2, env.et, env.ep, env.eo, env.evap,
@@ -255,6 +288,7 @@ class Sgcer(CeresModel):
         trtnum: int = 1,
         iplti: str = "R",
         errcode: int = 0,
+        first_weather_date: int = -99,
     ) -> Summary:
         """Return the end-of-season results (the ``SEASEND`` phase).
 
@@ -266,7 +300,8 @@ class Sgcer(CeresModel):
         s = self.state
         s.pceres.seasend(s)
         s.topwt = s.biomas
-        s.yremrg = s.stgdoy[9]
+        # SG_OPHARV sets the emergence date where it reads the measurements
+        s.yremrg = s.stgdoy[9] if self.compares_measured else -99
 
         # SG_OPHARV
         stovsenes = s.senesce_reswt[0]
@@ -298,10 +333,12 @@ class Sgcer(CeresModel):
             "IDAP": days_after_planting(s.stgdoy[2]),
             "ADAP": days_after_planting(yrnr1),
             "MDAP": days_after_planting(s.mdate),
+            "DWAP": -99.0,
             "CWAM": f(s.topwt * 10.0),
             "HWAM": f(sdwtam * 10.0),
             "HWAH": f(s.sdwtah * 10.0),
-            "BWAH": s.bwah,  # kg/ha as printed by OPSUM after its conversion from g/m².
+            # SG_OPHARV sends a tenth of the by-product and OPSUM writes ten times that
+            "BWAH": f(f(s.bwah / 10.0) * 10.0),
             "HWUM": s.skerwt,
             "H#AM": s.seedno,
             "H#UM": s.gpp,
@@ -318,7 +355,9 @@ class Sgcer(CeresModel):
         # Evaluate.OUT.
         # BWAM is a single-precision sum: the by-product of a run can fall on a half kg/ha.
         bwam = f(s.stover + stovsenes)
-        self.evaluation = evaluate(s, observed, trtnum, iplti, pbioms, bwam)
+        self.evaluation = evaluate(
+            s, observed, trtnum, iplti, pbioms, bwam, first_weather_date=first_weather_date
+        )
         values.update(
             self.opstress.seasend(
                 s.yield_, pbioms, totir, cep, cumnit, values["NUCM"], s.iswnit, s.iswwat,
@@ -335,6 +374,15 @@ class Sgcer(CeresModel):
         return Summary(values)
 
 
+def _area_masses(s: State) -> None:
+    """Translate the weights of the roots, the panicle and the grain to the area basis."""
+    s.rtwto = f(s.rtwt * s.pltpop)
+    s.podwt = f(s.panwt * s.pltpop)
+    s.sdwt = f(s.podwt * f(0.8))
+    s.gpsm = f(s.gpp * s.pltpop)
+    s.seedno = s.gpsm
+
+
 def _daily_state(s: State) -> None:
     """Translate organ masses and N to the area basis of MZ_OPGROW and MZ_OPNIT."""
     s.dm = f(s.biomas * 10.0)
@@ -344,11 +392,7 @@ def _daily_state(s: State) -> None:
     s.rstage = s.istage if s.leafno > 0 else 0
     s.wtlf = f(s.lfwt * s.pltpop)
     s.stmwto = f(s.stmwt * s.pltpop)
-    s.rtwto = f(s.rtwt * s.pltpop)
-    s.podwt = f(s.panwt * s.pltpop)
-    s.sdwt = f(s.podwt * f(0.8))
-    s.gpsm = f(s.gpp * s.pltpop)
-    s.seedno = s.gpsm
+    _area_masses(s)
     s.podno = f(s.seedno / s.gpp) if s.gpp > 0.0 else 0.0
     s.sla = f(f(s.lai * 10000.0) / s.wtlf) if s.wtlf > 0.0 else 0.0
     s.topwt = s.biomas

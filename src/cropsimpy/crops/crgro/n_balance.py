@@ -4,20 +4,23 @@ Fortran sources: `Plant/CROPGRO/CROPGRO.for` (SEASEND) and `Plant/CROPGRO/PlantN
 """
 
 from cropsimpy.core.fortran import single
-from cropsimpy.management import SimulationOutputs
+from cropsimpy.core.outputs import OutputSwitches
 
 from .state import State
 
 
-def plant_n_balance(s: State, *, outputs: SimulationOutputs | None = None) -> dict[str, float]:
+def plant_n_balance(s: State, *, switches: OutputSwitches | None = None) -> dict[str, float]:
     """Return the 27 numbers of `PlantNBal.OUT`, or an empty record if output is disabled.
+
+    ``switches`` are the output switches of the run as the input module sets them: ``VBOSE``
+    A or D asks for the nitrogen outputs whatever ``NIOUT`` says.
 
     The first seven triples are the harvest, loss and cumulative nitrogen of each
     component and then of the whole plant. Keys use the Fortran variable names.
     The two lines labelled TOTAL N are `N_OUTPUT` (including leakage) and `N_INPUT`
     (seed, fixation and uptake). Their small difference is retained.
     """
-    if s.iswnit != "Y" or (outputs and (outputs.vbose in ("N", "0") or outputs.niout == "N")):
+    if s.iswnit != "Y" or (switches and (switches.idetl in ("N", "0") or switches.idetn == "N")):
         return {}
 
     # Keep the order of the REAL additions. The root precedes shell and seed in

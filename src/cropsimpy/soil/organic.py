@@ -40,6 +40,7 @@ from importlib import resources
 from typing import TYPE_CHECKING
 
 from cropsimpy.core import precision
+from cropsimpy.core.dates import yr_doy
 from cropsimpy.core.fortran import NL, as_written, nint, single
 from cropsimpy.core.messages import current_control, warning
 from cropsimpy.core.precision import rounded as r32
@@ -135,7 +136,8 @@ def ipsoil(crop: str) -> ResidueParameters:
 def ipsoil_restype(restype: str) -> ResidueParameters:
     """Return the characteristics of a residue material, by its code (``RE001``...).
 
-    A code that ``RESCH048.SDA`` does not have gets those of the first kind, as in DSSAT-CSM.
+    A code that ``RESCH048.SDA`` does not have gets those of the first kind, with a warning
+    each time that it is looked for, as in DSSAT-CSM.
     """
     types = residue_types()
     chosen = types[0]
@@ -144,6 +146,14 @@ def ipsoil_restype(restype: str) -> ResidueParameters:
             if candidate.restype == restype:
                 chosen = candidate
                 break
+        else:
+            warning(
+                "IPSOIL",
+                [
+                    f"Residue type: {restype[:5]:5s} not valid.",
+                    "Default residue characteristics will be used.",
+                ],
+            )
     return _parameters(chosen)
 
 
@@ -263,7 +273,8 @@ class SoilOrg:
         self.tlite_p = 0.0  # P of the fresh organic matter of the profile, kg/ha
         self.tsome_p = 0.0  # P of the humus of the profile, kg/ha
         # The change of the P of the fresh organic matter of a layer (DLTPI1): it is not set
-        # in a layer without fresh organic matter, which takes that of the layer before.
+        # in a layer without fresh organic matter, which takes that of the layer before. The
+        # first ones of a run take that of the last run with phosphorus (SAVE).
         self.dltpi1 = 0.0
         self.spi_labile: Sequence[float] = [0.0] * (NL + 1)  # Labile P of the soil, kg/ha
         self.harvres_p: list[float] = [0.0] * (NL + 1)  # P of the harvest residues (HARVRES)
@@ -1328,8 +1339,8 @@ def soilorg_line(
     socd = r32(r32(som.somlitc[0] + som.tsomc) + som.tlitc)
     sond = r32(r32(som.somlite[0] + som.tsome) + som.tlite)
     record = {
-        "YEAR": yrdoy // 1000,
-        "DOY": yrdoy % 1000,
+        "YEAR": yr_doy(yrdoy)[0],
+        "DOY": yr_doy(yrdoy)[1],
         "DAS": das,
         "OMAC": nint(cumres),
         "SCDD": nint(scdd),

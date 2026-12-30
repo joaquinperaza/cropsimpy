@@ -213,7 +213,8 @@ def simulate(folder, mode, file, treatment=None, outputs=None, model="SGCER048",
         exp = experiment(name)
         from cropsimpy.core.simulation import treatment_entry
 
-        entry = treatment_entry(exp, trtno, rotation)
+        # The farm model does not look for the rotation number in the experiment.
+        entry = treatment_entry(exp, trtno, 0 if mode == "F" else rotation)
         field = exp.field(entry.fl)
         cultivar, ecotype, species = inputs.genotype(
             exp.cultivar(entry.cu), run_model(exp, entry, model)
@@ -269,16 +270,17 @@ def simulate(folder, mode, file, treatment=None, outputs=None, model="SGCER048",
     try:
         if sequence:
             # CSM: the lines of the batch are the components; the rotation repeats until the
-            # years are over, and the sequence is replicated NREPS times.
+            # years are over, and the sequence is replicated NREPS times. The farm model runs
+            # each line once.
             while True:
                 k = 0
                 while True:
                     name, trtno, _, sq = lines[k % len(lines)]
                     results.extend(run(name, trtno, sq))
                     k += 1
-                    if session.sequence_done:
+                    if session.sequence_done or (mode == "F" and k == len(lines)):
                         break
-                if not session.next_replication():
+                if mode == "F" or not session.next_replication():
                     break
         else:
             for name, trtno, _, sq in lines:
@@ -407,12 +409,13 @@ def _no_blank(text):
 
 
 def compare_data_lines(path, attribute, results):
-    """Evaluate.OUT and EnvSum.OUT: the data line of each run, as text."""
-    lines = [
-        line.rstrip()
-        for line in path.read_text(encoding="latin-1").splitlines()
-        if line.strip()[:1].isdigit()
-    ]
+    """Evaluate.OUT and EnvSum.OUT: the data line of each run, as text.
+
+    OPSUM writes the line of a season without phases after the header of EnvSum.OUT, in the
+    same line of the file.
+    """
+    text = re.sub(r"(?m)^(@.*NSTA)(?= +\d+ +\d)", r"\1\n", path.read_text(encoding="latin-1"))
+    lines = [line.rstrip() for line in text.splitlines() if line.strip()[:1].isdigit()]
     mine = [getattr(r, attribute).get("TEXT", "").rstrip() for r in results]
     mine = [line for line in mine if line]
     fields, found = 0, []
@@ -518,8 +521,9 @@ def compare_run_table(path, attribute, results):
             mine.append(
                 {
                     "Run": result.run,
-                    # SoilNBalSum and SoilCBal number a run of a sequence by its component.
-                    "TN": result.rotnum or result.trtnum,
+                    # SoilNBalSum and SoilCBal number a run of a sequence by its component (but
+                    # not one of the farm model, whose treatment SoilCBal gives).
+                    "TN": result.carbon_balance_summary.get("TN", result.rotnum or result.trtnum),
                     "FILEX": f"{summary['EXNAME']}.{summary['CR']}X",
                     "CR": summary["CR"],
                     **item,
@@ -720,8 +724,8 @@ def check(folder, extra=()):
         record["stop"] = {
             "dssat": _stop_text(stopped),
             "error": type(error).__name__ if error is not None else None,
-            # Without the folders of the machine in the paths of the message
-            "message": re.sub(r"/\S*/", "", str(error))[:60] if error is not None else None,
+            # Without the folders of the machine in the paths of the message (of Windows too)
+            "message": re.sub(r"[^\s'\"]*[\\/]", "", str(error))[:60] if error else None,
             "day": stop_day(error) if error is not None else None,
             "last_day": last_day(folder),
         }

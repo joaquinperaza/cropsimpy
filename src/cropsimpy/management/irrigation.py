@@ -39,12 +39,12 @@ seasonal and sequence runs are not translated.
 from collections.abc import Sequence
 
 from cropsimpy.core.control import Control
-from cropsimpy.core.dates import add_years, timdif, to_yrdoy
+from cropsimpy.core.dates import add_years, timdif, to_yrdoy, weather_century
 from cropsimpy.core.fortran import as_written
 from cropsimpy.core.messages import warning
 from cropsimpy.core.precision import rounded as r32
 from cropsimpy.management.experiment import AutomaticIrrigation, Irrigation
-from cropsimpy.management.flood import FloodIrrig, FloodWat
+from cropsimpy.management.flood import FloodDates, FloodIrrig, FloodWat
 
 VERYLARGENUMBER = 99999999.0
 # Irrigation options with which the module is called every day (MgmtOps).
@@ -94,6 +94,9 @@ class Irrig:
         yrsim: int,
         automatic: Sequence[AutomaticIrrigation] = (),
         dlayr: Sequence[float] = (),
+        before: "Irrig | None" = None,
+        first_weather_date: int = -99,
+        yrsim_checked: int | None = None,
     ) -> None:
         """Read the irrigations of the experiment (the ``SEASINIT`` phase).
 
@@ -101,7 +104,12 @@ class Irrig:
         irrigation option of the simulation controls and ``yrsim`` the start of the simulation.
         ``automatic`` holds the lines of the automatic irrigation of the simulation controls,
         the first one and those of the later growth stages, and ``dlayr`` the thickness of the
-        soil layers.
+        soil layers. ``before`` is the irrigation of the season before, or of the run before in
+        the session, which left the dates of the operations of its flooded field.
+        ``first_weather_date`` gives the century of the dates
+        (`cropsimpy.core.dates.weather_century`). The input module checks the dates against
+        ``yrsim_checked``: ``SDATE``, when the simulation starts on the earlier date of the
+        initial conditions; ``yrsim`` by default.
         """
         self.iirri = iirri
         self.iswwat = iswwat
@@ -113,8 +121,7 @@ class Irrig:
         self.wtabl: list[float] = []  # Its depths, cm
         self.nbund = 0  # Number of bund heights: a flooded field
         # The operations of a flooded field: the irrigations (dates, operations and amounts
-        # or flood depths), the percolation rates (cm/d), the bund heights (mm) and the days
-        # of puddling.
+        # or flood depths), the percolation rates (cm/d) and the bund heights (mm).
         self.condat: list[int] = []
         self.iirrcv: list[int] = []
         self.cond: list[float] = []
@@ -122,10 +129,10 @@ class Irrig:
         self.iperc: list[float] = []
         self.ibdat: list[int] = []
         self.bund: list[float] = []
-        self.puddat: list[int] = []
         self.puddled = False  # The irrigation level has a puddling operation
         self.ndays_dry = 0  # Days without flood water after planting
         self.flood_irrig: FloodIrrig | None = None
+        self.flood_dates = before.flood_dates.copy() if before is not None else FloodDates()
         self.effirr = 0.0  # Irrigation efficiency, fraction
         self.depir = 0.0  # Water applied today, mm
         self.irramt = 0.0  # Water that reaches the soil today, mm
@@ -144,6 +151,8 @@ class Irrig:
         self.airrcod = 0  # Method of the automatic irrigations, number of its code
         self.irinc = 1  # Line of the automatic management in use
 
+        checked = yrsim if yrsim_checked is None else yrsim_checked
+        records = _read_events(level, iirri, checked, first_weather_date)
         if iswwat != "Y":
             return
 
@@ -185,33 +194,6 @@ class Irrig:
                 dsoilx = 30.0
             if thetcx <= 0.0:
                 thetcx = 75.0
-            records: list[list] = []  # Date, operation and amount of every event
-            for event in level.events:
-                code = (event.irop or "").strip()
-                try:
-                    irrcod = int(code[2:5])
-                except ValueError:
-                    raise ValueError(f"irrigation operation {code!r} is not valid") from None
-                if irrcod < 1 or irrcod > 11:
-                    raise ValueError(f"irrigation operation {code!r} is not valid")
-                if iirri == "D":
-                    # The reported value is a number of days after planting.
-                    if event.iday is None and event.idate is None:
-                        raise ValueError("an irrigation has no day")
-                    idlapl = (
-                        event.iday if event.iday is not None else to_yrdoy(event.idate) % 100000
-                    )
-                else:
-                    if event.idate is None:
-                        if event.iday is None and event.irval == 0.0 and irrcod <= 6:
-                            continue
-                        raise ValueError("an irrigation has no date")
-                    idlapl = to_yrdoy(event.idate)
-                if iirri == "R" and idlapl < yrsim:
-                    raise ValueError("an irrigation is dated before the start of simulation")
-                amt = as_written(_or_missing(event.irval), 1)
-                records.append([idlapl, irrcod, amt])
-                _old_rice_codes(records, event.iirv)
             msg = ["Irrigation data issues:"]
             for idlapl, irrcod, amt in records:
                 self.irrcod.append(irrcod)
@@ -252,9 +234,8 @@ class Irrig:
                     self.ibdat.append(idlapl)
                     self.bund.append(amt)
                 elif irrcod == 10:
-                    # Puddling. The field is puddled from the start, and again on the day of
-                    # the record (which matters after a dry spell has undone the puddling).
-                    self.puddat.append(idlapl)
+                    # Puddling. The field is puddled from the start. FLOOD_IRRIG was to puddle
+                    # it again on the day of the record, but it does not receive the dates.
                     self.puddled = True
                 else:
                     if amt < -1.0e-6:
@@ -337,10 +318,10 @@ class Irrig:
             self.bund,
             self.ipdat,
             self.iperc,
-            self.puddat,
             self.condat,
             self.iirrcv,
             self.cond,
+            self.flood_dates,
         )
 
     def move_dates(self, control: Control) -> None:
@@ -350,13 +331,12 @@ class Irrig:
         dates of each kind of operation move by a year a season if the first of them is before
         the start of the season; in a sequence run, by the years of the sequence
         (``CONTROL % YRDIF``) if the first is before the start of the run. Days after planting
-        (option ``D``) do not move. A quirk of DSSAT-CSM is kept: in a sequence, the puddling
-        dates that move are as many as the bund heights.
+        (option ``D``) do not move.
         """
         if self.iswwat != "Y":
             return
         yrsim = control.yrsim
-        kinds = (self.julapl, self.julwtb, self.ipdat, self.ibdat, self.puddat, self.condat)
+        kinds = (self.julapl, self.julwtb, self.ipdat, self.ibdat, self.condat)
         if control.multi > 1 and self.irrcod and self.iirri != "D":
             for dates in kinds:
                 if dates and dates[0] < yrsim:
@@ -364,20 +344,17 @@ class Irrig:
         if control.rnmode == "Q" and self.iirri != "D":
             for dates in kinds:
                 if dates and dates[0] < yrsim:
-                    count = len(dates)
-                    if dates is self.puddat:
-                        count = min(self.nbund, count)  # DO I = 1, NBUND
-                    dates[:count] = [add_years(day, control.yrdif) for day in dates[:count]]
+                    dates[:] = [add_years(day, control.yrdif) for day in dates]
         self.flood_irrig = FloodIrrig(
             self.iirri,
             self.ibdat,
             self.bund,
             self.ipdat,
             self.iperc,
-            self.puddat,
             self.condat,
             self.iirrcv,
             self.cond,
+            self.flood_dates,
         )
 
     def rate(
@@ -623,6 +600,67 @@ def _or_missing(value: float | None) -> float:
 def _dap(yrplt: int, yrdoy: int) -> int:
     """Return the days after planting as ``MAX(0, TIMDIF(YRPLT, YRDOY))`` gives them."""
     return max(0, timdif(yrplt, yrdoy))
+
+
+def check_level_order(levels: Sequence[Irrigation], level: int) -> None:
+    """Stop, as ``IPIRR`` does, if the level that follows the one of the run has a lower number.
+
+    ``IPIRR`` reads the irrigations of its level until a line of a higher one (``LN > LNIR``).
+    It takes the lines of a lower level for irrigations of its own, starting with the line of
+    the efficiency, whose third column is not the code of an operation: DSSAT-CSM stops ("Error
+    in irrigation code"). The input routines of the other operations skip every other level.
+    """
+    numbers = [other.level for other in levels]
+    if level in numbers:
+        after = numbers[numbers.index(level) + 1 :]
+        if after and after[0] < level:
+            raise ValueError(
+                f"the irrigation level {after[0]} comes after the level {level}, which the run "
+                "uses: DSSAT-CSM reads its first line as an irrigation without a valid operation"
+            )
+
+
+def _read_events(
+    level: Irrigation | None, iirri: str, yrsim: int, first_weather_date: int = -99
+) -> list[list]:
+    """Return the date, the operation and the amount of every event of the level (``IPIRR``).
+
+    The input module reads and checks them whether the water balance is simulated or not: a
+    wrong code or date, or a reported irrigation before the start of the simulation, stops
+    DSSAT-CSM with ``WATER = N`` too. ``first_weather_date`` gives the century of the dates
+    (`cropsimpy.core.dates.weather_century`).
+    """
+    records: list[list] = []
+    for event in level.events if level is not None else []:
+        code = (event.irop or "").strip()
+        try:
+            irrcod = int(code[2:5])
+        except ValueError:
+            raise ValueError(f"irrigation operation {code!r} is not valid") from None
+        if irrcod < 1 or irrcod > 11:
+            raise ValueError(f"irrigation operation {code!r} is not valid")
+        if iirri == "D":
+            # The reported value is a number of days after planting.
+            if event.iday is None and event.idate is None:
+                raise ValueError("an irrigation has no day")
+            idlapl = event.iday if event.iday is not None else to_yrdoy(event.idate) % 100000
+        elif event.idate is not None:
+            idlapl = weather_century(to_yrdoy(event.idate), first_weather_date)
+        elif event.iday is not None:
+            # Even a short IDATE denotes a date: 21 is the day 21 of 2000 (Y4K_DOY)
+            if iirri == "R" and event.iday % 1000 > 366:
+                raise ValueError(f"invalid irrigation date (IDATE = {event.iday})")
+            idlapl = weather_century(event.iday, first_weather_date)
+        elif event.irval == 0.0 and irrcod <= 6:
+            continue
+        else:
+            raise ValueError("an irrigation has no date")
+        if iirri == "R" and idlapl < yrsim:
+            raise ValueError("an irrigation is dated before the start of simulation")
+        amt = as_written(_or_missing(event.irval), 1)
+        records.append([idlapl, irrcod, amt])
+        _old_rice_codes(records, event.iirv)
+    return records
 
 
 def _old_rice_codes(records: list[list], iirv: int | None) -> None:

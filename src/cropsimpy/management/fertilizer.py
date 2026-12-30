@@ -8,6 +8,10 @@ reported dates; ``D``, on the reported days after planting; ``N``, never. With `
 fertilization is commented out in its source, and neither does this module. Any other value
 is taken as ``N``.
 
+A material that is not in ``FERCH048.SDA`` is reported as ignored, but DSSAT-CSM v4.8.6.4 leaves
+its application in its place and counts one application less: it is the last of the applications of
+the level that is not done, and the one of the unknown material is, with nothing in it.
+
 A material may carry a urease inhibitor or a nitrification inhibitor, which slow the
 hydrolysis of urea or the nitrification in the layers down to the application depth for a
 number of days, and it may release its nitrogen slowly, along a sigmoid curve of time (see
@@ -36,10 +40,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cache
 from importlib import resources
-from math import exp
 
+from cropsimpy.core import precision
 from cropsimpy.core.control import Control
-from cropsimpy.core.dates import add_years, expand_year, incyd, timdif, to_yrdoy
+from cropsimpy.core.dates import add_years, incyd_run, timdif, to_yrdoy, weather_century
 from cropsimpy.core.fortran import NL, as_written, f_fmt, nint
 from cropsimpy.core.fortran import single as f
 from cropsimpy.core.messages import warning
@@ -48,6 +52,23 @@ from cropsimpy.management.experiment import Fertilizer
 # Fraction of the fertilizer that is mixed into the soil with the application methods AP011 to
 # AP020 (Buresh et al.); the rest stays on the surface.
 FME = (0.0, 0.15, 0.30, 0.45, 0.60, 0.75, 0.90, 0.92, 0.95, 1.0)
+
+# The materials that ``DETAIL.CDE`` describes in other words than ``FERCH048.SDA`` (or not at
+# all): the warnings on a material without the element to apply have the text of that file.
+_DETAIL = {
+    16: "Potassium chloride (muriate of potash, MOP)",
+    17: "Potassium nitrate (nitrate of potash)",
+    36: "32% UAN (35% urea + 45% A.N.)",
+    37: "30% UAN (33% urea + 42% A.N.)",
+    38: "28% UAN (30% urea + 40% A.N.)",
+    57: "Ammonium thiosulfate** (60% solution)",
+    300: "Mono potassium phosphate (MKP)",
+    305: "Magnesium ammonium phosphate (struvite)",
+    308: "Basic Lime phosphate",
+    403: "Potassium magnesium sulfate**",
+    406: "Carnallite (hydrated potassium magnesium chloride)",
+    **dict.fromkeys(range(901, 910), ""),
+}
 
 
 @dataclass
@@ -97,6 +118,10 @@ def fertilizer_types() -> dict[int, FertilizerType]:
             line[116:122],
         )
     return types
+
+
+# What DSSAT-CSM has in place of a material that is not in ``FERCH048.SDA``: nothing
+_UNKNOWN = FertilizerType("", "", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, "", 0.0, "", "", "")
 
 
 def _real(text: str) -> float:
@@ -198,6 +223,8 @@ class FertPlace:
         iswnit: str = "N",
         iswpho: str = "N",
         iswpot: str = "N",
+        *,
+        first_weather_date: int = -99,
     ) -> None:
         """Read the fertilizer applications of the experiment (the ``SEASINIT`` phase).
 
@@ -205,7 +232,8 @@ class FertPlace:
         fertilizer option of the simulation controls and ``yrsim`` the start of the simulation.
         ``iswnit``, ``iswpho`` and ``iswpot``, the switches of nitrogen, phosphorus and
         potassium, decide the warnings on a material without the element and how a missing
-        amount of P or K is read.
+        amount of P or K is read. ``first_weather_date`` gives the century of the reported
+        dates (`cropsimpy.core.dates.weather_century`).
         """
         self.iswnit = iswnit
         self.iswpho = iswpho
@@ -223,12 +251,19 @@ class FertPlace:
         self.iferi = iferi
         self.fday: list[int] = []  # Dates of the applications, YRDOY, or days after planting
         self.fertyp: list[int] = []  # Fertilizer materials, numbers of their codes
+        self.fertype_cde: list[str] = []  # Their codes
         self.metfer: list[int] = []  # Application methods, numbers of their codes
         self.ferdep: list[float] = []  # Depths, cm
         self.anfer: list[float] = []  # N applied, kg/ha
         self.apfer: list[float] = []  # P applied, kg/ha
         self.akfer: list[float] = []  # K applied, kg/ha
+        # Number of applications whose material is known: the first ones of the level are done.
+        self.nfert = 0
         self.fertdata = FertData()
+        # A material that is not in DETAIL.CDE leaves the file open at its end, and the program
+        # stops if it looks up the name of a material or of a crop (READ_DETAIL) before it
+        # opens another file as the same unit.
+        self.cde_at_end = False
         # Distribution over the layers of the last application: they keep their values.
         self.fmixeff = 0.0
         self.kmax = 1
@@ -253,15 +288,21 @@ class FertPlace:
                 raise ValueError(f"invalid fertilizer application date (FDATE = {fday})")
             if iferi == "R":
                 # Even a short FDATE denotes a date: 1 in UCCO9301.SUX is 2000001.
-                fday = expand_year(fday)
+                fday = weather_century(fday, first_weather_date)
                 if fday < yrsim:
                     raise ValueError(
                         "a fertilizer application is dated before the simulation starts"
                     )
-            # The input module writes the depth and the amounts without decimals.
-            # A missing depth or amount of N is -99, which IPFERT refuses (errors 11 and 12).
-            dfert = as_written(-99.0 if application.fdep is None else application.fdep, 0)
-            anfer = as_written(-99.0 if application.famn is None else application.famn, 0)
+            # A missing depth or amount of N is -99, which IPFERT refuses (errors 11 and 12), as
+            # it refuses any negative value of the file, before the input module writes the
+            # depth and the amounts without decimals.
+            dfert = -99.0 if application.fdep is None else f(application.fdep)
+            anfer = -99.0 if application.famn is None else f(application.famn)
+            if not 0.0 <= dfert <= 99999.0:
+                raise ValueError("the depth of a fertilizer application is negative or missing")
+            if not 0.0 <= anfer <= 99999.0:
+                raise ValueError("the N of a fertilizer application is negative or missing")
+            dfert, anfer = as_written(dfert, 0), as_written(anfer, 0)
             # IPFERT: a missing or invalid amount of P or K becomes zero only when its element
             # is simulated; otherwise it reaches Fert_Place as it is (-99).
             apfer = as_written(-99.0 if application.famp is None else application.famp, 0)
@@ -270,24 +311,33 @@ class FertPlace:
                 apfer = 0.0
             if iswpot == "Y" and (akfer < 0.0 or akfer > 99999.0):
                 akfer = 0.0
-            if dfert < 0:
-                raise ValueError("the depth of a fertilizer application is negative or missing")
-            if anfer < 0:
-                raise ValueError("the N of a fertilizer application is negative or missing")
             fmcd = (application.fmcd or "").strip()
             try:
                 fertyp = int(fmcd.rjust(5)[2:5])
             except ValueError:
                 raise ValueError(f"fertilizer code {fmcd!r} is not valid") from None
-            if fertyp not in types:
-                # A material that is not in FERCH048.SDA: the application is ignored.
-                rest = f" {fmcd[:5]:5s} {(application.facd or '-99')[:5]:5s}" + "".join(
+            if not 1 <= fertyp < 999:
+                raise ValueError(f"fertilizer code {fmcd!r} is not valid")
+            facd = (application.facd or "").strip()[:5].rjust(5)
+            try:
+                metfer = int(facd[2:5])
+            except ValueError:
+                metfer = 0
+            if metfer < 1 or metfer > 20:
+                metfer = 1  # An application method that is not valid is taken as AP001.
+                facd = f"{facd[:2]}001"
+            if fertyp in types:
+                self.nfert = self.nfert + 1
+            else:
+                # A material that is not in FERCH048.SDA: DSSAT-CSM says that the application
+                # is ignored, but it is the last one that it leaves out (see `rate`).
+                rest = f" {fmcd[:5]:>5s} {facd}" + "".join(
                     " " + f_fmt(-99.0 if value is None else value, 5, 0)
                     for value in (
                         application.fdep, application.famn, application.famp,
                         application.famk, application.famc, application.famo,
                     )
-                ) + f" {(application.focd or '-99')[:5]:5s}"  # fmt: skip
+                ) + f" {(application.focd or '-99')[:5]:>5s}"  # fmt: skip
                 warning(
                     "FPLACE",
                     [
@@ -296,21 +346,46 @@ class FertPlace:
                         "This fertilizer application will be ignored.",
                     ],
                 )
-                continue
-            facd = (application.facd or "").strip()
-            try:
-                metfer = int(facd.rjust(5)[2:5])
-            except ValueError:
-                metfer = 1
-            if metfer < 1 or metfer > 20:
-                metfer = 1  # An application method that is not valid is taken as AP001.
             self.fday.append(fday)
             self.fertyp.append(fertyp)
+            self.fertype_cde.append(fmcd[:5].rjust(5))
             self.metfer.append(metfer)
             self.ferdep.append(dfert)
             self.anfer.append(anfer)
             self.apfer.append(apfer)
             self.akfer.append(akfer)
+
+    def keep(self, prior: "FertPlace") -> None:
+        """Take what the module keeps of the season or of the run before.
+
+        The deepest layer of an inhibitor (``UILYR``, ``NILYR``) stays that of the last one when
+        no layer ends below the depth of an application.
+        """
+        self.fertdata.uilyr = prior.fertdata.uilyr
+        self.fertdata.nilyr = prior.fertdata.nilyr
+        self.cde_at_end = prior.cde_at_end
+
+    def check_detail(self) -> None:
+        """Stop where DSSAT-CSM does: ``DETAIL.CDE`` cannot be read beyond its end."""
+        if self.cde_at_end:
+            raise ValueError(
+                "DETAIL.CDE was read to its end for a fertilizer material that it does not have, "
+                "and DSSAT-CSM stops when it reads the file again"
+            )
+
+    def _described(self, fertype: int, code: str) -> str:
+        """Return the first 35 characters of the text of a material (``READ_DETAIL``).
+
+        The search is for the whole code: an old one (``IB002`` for ``FE002``), whose number
+        gives the material, has no text.
+        """
+        self.check_detail()
+        material = fertilizer_types().get(fertype)
+        text = _DETAIL.get(fertype, material.name if material is not None else "")
+        if code != f"FE{fertype:03d}":
+            text = ""
+        self.cde_at_end = not text
+        return text[:35]
 
     def move_dates(self, control: Control) -> None:
         """Move the application dates to the season of a seasonal run or to a run of a sequence.
@@ -320,7 +395,7 @@ class FertPlace:
         sequence run if the first date is before the start of the run. Days after planting
         (option ``D``) do not move.
         """
-        nfert = len(self.fday)
+        nfert = self.nfert
         if control.multi > 1 and nfert > 0 and self.iferi != "D":
             self.fday = [add_years(fday, control.multi - 1) for fday in self.fday]
         early = nfert > 0 and self.fday[0] < control.yrsim
@@ -369,7 +444,7 @@ class FertPlace:
             fertdata.nieff = 0.0
             fertdata.niend = yrdoy
 
-        for i in range(len(self.fday)):
+        for i in range(self.nfert):
             fertilize_today = False
             if self.iferi == "R":
                 # Fertilize on the reported dates.
@@ -393,7 +468,8 @@ class FertPlace:
             ferdepth = self.ferdep[i]
             metfer = self.metfer[i]
             fertype = self.fertyp[i]
-            properties = types[fertype]
+            code = self.fertype_cde[i]
+            properties = types.get(fertype, _UNKNOWN)
             fertdata.fertype = fertype
 
             # FERTILIZERTYPE: what the fertilizer contains.
@@ -406,7 +482,7 @@ class FertPlace:
                     "FPLACE",
                     [
                         "Invalid fertilizer data in experiment file.",
-                        f"Fertilizer type: {properties.code:5s} {properties.name[:35]:35s}",
+                        f"Fertilizer type: {code} {self._described(fertype, code):35s}",
                         f"Amount N specified: {f_fmt(self.anfer[i], 8, 1)} kg/ha",
                         "Check DETAIL.CDE file for valid fertilizer types.",
                         "No N applied on this date.",
@@ -421,7 +497,7 @@ class FertPlace:
                         "FPLACE",
                         [
                             "Invalid fertilizer data in experiment file.",
-                            f"Fertilizer type: {properties.code:5s} {properties.name[:35]:35s}",
+                            f"Fertilizer type: {code} {self._described(fertype, code):35s}",
                             f"Amount {element} specified: {f_fmt(amount, 8, 1)} kg/ha",
                             "Check DETAIL.CDE file for valid fertilizer types.",
                             f"No {element} applied on this date.",
@@ -473,19 +549,19 @@ class FertPlace:
                     raise ValueError(
                         f"more than {NSLOWRELN} applications of slow-release fertilizer"
                     )
-                kn = self.nsigk[fertype]
+                kn = f(self.nsigk[fertype])
                 self.slowreln.append(
                     SlowRelease(
                         startyrdoy=yrdoy,
                         n0=self.anfer[i],
                         # How the fertilizer is distributed between its N components
-                        no3_frac=properties.no3_n_pct / 100.0,
-                        nh4_frac=properties.nh4_n_pct / 100.0,
-                        urea_frac=properties.urea_n_pct / 100.0,
+                        no3_frac=f(properties.no3_n_pct / 100.0),
+                        nh4_frac=f(properties.nh4_n_pct / 100.0),
+                        urea_frac=f(properties.urea_n_pct / 100.0),
                         # The release curve
-                        nrl50=properties.nrl50,
+                        nrl50=f(properties.nrl50),
                         kn=kn,
-                        an=properties.nrl50 * kn,
+                        an=f(f(properties.nrl50) * kn),
                     )
                 )
 
@@ -505,26 +581,26 @@ class FertPlace:
             # day so far, as in DSSAT-CSM.
             for layer in range(1, nlayr + 1):
                 if fertype == 2:
-                    fertdata.addbuffer[layer] = (
-                        fertdata.addbuffer[layer] + fertdata.addsnh4[layer] * 12.0 / 14.0
+                    fertdata.addbuffer[layer] = f(
+                        fertdata.addbuffer[layer] + f(f(fertdata.addsnh4[layer] * 12.0) / 14.0)
                     )
                 elif fertype == 18:
-                    fertdata.addbuffer[layer] = (
-                        fertdata.addbuffer[layer] + fertdata.addski[layer] * 12.0 / 39.0
+                    fertdata.addbuffer[layer] = f(
+                        fertdata.addbuffer[layer] + f(f(fertdata.addski[layer] * 12.0) / 39.0)
                     )
 
             # Inhibitors: only the last application of each kind is kept, down to the
             # layer that holds the application depth.
             if properties.uieff > 1.0e-6:
                 fertdata.uieff = properties.uieff
-                fertdata.uiend = incyd(yrdoy, nint(properties.uidur))
+                fertdata.uiend = incyd_run(yrdoy, nint(properties.uidur))
                 for layer in range(1, nlayr + 1):
                     if ds[layer] > ferdepth:
                         fertdata.uilyr = layer
                         break
             if properties.nieff > 1.0e-6:
                 fertdata.nieff = properties.nieff
-                fertdata.niend = incyd(yrdoy, nint(properties.nidur))
+                fertdata.niend = incyd_run(yrdoy, nint(properties.nidur))
                 for layer in range(1, nlayr + 1):
                     if ds[layer] > ferdepth:
                         fertdata.nilyr = layer
@@ -538,31 +614,32 @@ class FertPlace:
             kn = slow.kn
             an = slow.an
             cumrelyesterday = slow.cumrelyesterday
-            if n0 - cumrelyesterday < 0.001:
+            if f(n0 - cumrelyesterday) < f(0.001):
                 slow.active = False
                 continue
 
             time = float(timdif(slow.startyrdoy, yrdoy))
-            cumreltoday = n0 / (1.0 + exp(an - kn * time))
+            cumreltoday = f(n0 / f(1.0 + precision.exp(f(an - f(kn * time)))))
 
             # With a low K and a (relatively) long duration the sigmoid curve starts before
             # time zero: it is replaced with a line for the first days.
-            if kn < 0.3:
-                tlinear = slow.nrl50 / 4.0  # Duration of the linear phase
+            if kn < f(0.3):
+                tlinear = f(slow.nrl50 / 4.0)  # Duration of the linear phase
                 if time == 0.0:
                     cumreltoday = 0.0
                 elif time <= tlinear:
-                    y = time / tlinear * n0 / (1.0 + exp(an - kn * tlinear))
+                    curve = f(1.0 + precision.exp(f(an - f(kn * tlinear))))
+                    y = f(f(f(time / tlinear) * n0) / curve)
                     cumreltoday = min(y, cumreltoday)
 
             # If the N is almost gone, release it all.
-            if cumreltoday > 0.999 * n0:
+            if cumreltoday > f(f(0.999) * n0):
                 cumreltoday = n0
 
-            amtreltoday = cumreltoday - cumrelyesterday
-            ferno3 = amtreltoday * slow.no3_frac
-            fernh4 = amtreltoday * slow.nh4_frac
-            ferurea = amtreltoday * slow.urea_frac
+            amtreltoday = f(cumreltoday - cumrelyesterday)
+            ferno3 = f(amtreltoday * slow.no3_frac)
+            fernh4 = f(amtreltoday * slow.nh4_frac)
+            ferurea = f(amtreltoday * slow.urea_frac)
             slow.cumreltoday = cumreltoday
             slow.cumrelyesterday = cumreltoday  # Saved for tomorrow
 
@@ -575,7 +652,8 @@ class FertPlace:
         for slow in self.slowreln:
             if slow.active:
                 fertdata.nactivesr = fertdata.nactivesr + 1
-                fertdata.unreleasedn = fertdata.unreleasedn + slow.n0 - slow.cumreltoday
+                # SoilNiBal
+                fertdata.unreleasedn = f(f(fertdata.unreleasedn + slow.n0) - slow.cumreltoday)
         return fertdata
 
     def _fertlayers(self, dlayr: Sequence[float], ferdepth: float, metfer: int, nlayr: int) -> None:

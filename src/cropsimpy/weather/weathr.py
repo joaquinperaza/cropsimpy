@@ -39,21 +39,20 @@ their branches of the forecast mode).
 """
 
 import os
-import re
 from dataclasses import dataclass, field, replace
-from datetime import date, timedelta
+from datetime import date
 from functools import lru_cache
 from math import asin, cos, exp, log, sin, sqrt, tan
 
 from cropsimpy.core.control import Control
-from cropsimpy.core.dates import from_yrdoy, incyd, to_yrdoy, yr_doy
+from cropsimpy.core.dates import from_yrdoy, incyd_run, start_date, to_yrdoy, yr_doy
 from cropsimpy.core.fortran import single
 from cropsimpy.core.messages import warning
 from cropsimpy.core.phases import Phase
 from cropsimpy.crops.codes import CRGRO_CROPS
 from cropsimpy.weather.climate import Climate
 from cropsimpy.weather.co2 import Co2Val
-from cropsimpy.weather.forecast import Forecast, incdat
+from cropsimpy.weather.forecast import Forecast, incdat, last_date
 from cropsimpy.weather.ipwth import (
     ERRKEY,
     check_weather_headers,
@@ -100,8 +99,10 @@ class WeatherVars:
     co2: float = 0.0  # vpm
     dco2: float = -99.0  # CO2 of the day in the weather file, vpm
     ozon7: float = -99.0  # Mean ozone concentration from 9:00 to 16:00, ppb
-    vpdf: float = 0.0  # Vapor pressure deficit factor (set by crop models not ported)
-    vpd_transp: float = 0.0  # Vapor pressure deficit of transpiration, kPa (likewise)
+    # What NWheat reports (WH_GROSUB): they keep the values of its last day of growth through
+    # the runs that follow, of any crop model, until an NWheat crop grows again.
+    vpdf: float = 0.0  # Vapor pressure deficit factor
+    vpd_transp: float = 0.0  # Vapor pressure deficit of transpiration, kPa
     dayl: float = 0.0  # Day length from sunrise to sunset, h
     twilen: float = 0.0  # Day length including civil twilight, h
     dec: float = 0.0  # Solar declination, degrees
@@ -128,6 +129,7 @@ class WeatherVars:
     # Hourly values. Index 0 is not used: hour 1 ends at 1 h and hour 24 at midnight.
     azzon: list[float] = field(default_factory=lambda: [0.0] * (TS + 1))  # Solar azimuth, deg
     beta: list[float] = field(default_factory=lambda: [0.0] * (TS + 1))  # Solar elevation, deg
+    amtrh: list[float] = field(default_factory=lambda: [0.0] * (TS + 1))  # Transmissivity
     parhr: list[float] = field(default_factory=lambda: [0.0] * (TS + 1))  # PAR, umol m-2 s-1
     frdifp: list[float] = field(default_factory=lambda: [0.0] * (TS + 1))  # Diffuse fraction of PAR
     frdifr: list[float] = field(default_factory=lambda: [0.0] * (TS + 1))  # Diffuse solar fraction
@@ -346,7 +348,73 @@ def _or_missing(value: float | None) -> float:
     return -99.0 if value is None else value
 
 
+def _station_values(weather: Weather, source: WeatherSource | None) -> dict[str, float | None]:
+    """Return the station header of one of the files of a series.
+
+    The series has the header of its first file (`Weather.from_wth`). A file read after it has
+    its own, except for the values that were changed in the series after it was read, which hold
+    for all the files.
+    """
+    names = ("lat", "long", "elev", "tav", "amp", "refht", "wndht", "cco2")
+    values = {name: getattr(weather, name) for name in names}
+    own = source.__dict__.get("_station") if source is not None else None
+    first = weather.sources[0].__dict__.get("_station") if weather.sources else None
+    if own is not None and first is not None and own is not first:
+        for name, value in values.items():
+            if value == first.get(name):
+                values[name] = own.get(name)
+    return values
+
+
+class _File:
+    """A weather file of a series, as ``IpWRec`` reads it: its records in the order of its lines.
+
+    ``source`` is ``None`` for records that were not read from a file: a series built in Python,
+    or the records added to one (one file up to each date of ``Weather.ends``).
+    """
+
+    __slots__ = ("dates", "records", "source")
+
+    def __init__(self, source: WeatherSource | None) -> None:
+        self.source = source
+        self.records: list[WeatherDay] = []
+        self.dates: list[int] = []  # YRDOY of each record
+
+    @property
+    def name(self) -> str:
+        """The name of the file as IPWTH compares it (``WFile``), or nothing."""
+        return os.path.basename(self.source.path).upper() if self.source is not None else ""
+
+
 METHODS = ("M", "G", "S", "W")  # WTHER: daily weather read (M, G) or generated (S, W)
+
+
+def check_method(mewth: str) -> None:
+    """Stop with a method that the input module does not know, in capitals (``MAKEFILEW``)."""
+    if mewth not in METHODS:  # CALL ERROR (ERRKEY,16,FILEX,LINEXP)
+        raise ValueError(
+            f"simulation option WTHER must be M, G, S or W, not {mewth!r}: DSSAT-CSM stops"
+        )
+
+
+def unnamed_file(weather: Weather | None, station: str, mewth: str) -> str | None:
+    """Return the weather file that a run without a date of start looks for in vain, if it does.
+
+    The input module names the file after the year of the start (``IPEXP``). That of -99 is zero,
+    from which it takes 1900: the number does not fit in the two columns, and the name gets two
+    asterisks (``TXBD**01.WTH``). A station of eight characters names its file alone, and one of
+    four may have a file of several years (``TXBD.WTH``). A series that was not read from files
+    is taken for files of a year. None for a climate.
+    """
+    sources = [x for x in (weather.sources if weather is not None else ()) if x is not None]
+    station = station.strip().upper()
+    if mewth not in ("M", "G") or len(station) > 4:
+        return None
+    if f"{station}.WTH" in {os.path.basename(x.path).upper() for x in sources}:
+        return None
+    suffix = ".WTG" if mewth == "G" else ".WTH"
+    folder = os.path.dirname(sources[0].path) if sources else ""
+    return os.path.join(folder, f"{station:4}**01{suffix}")
 
 
 def makefilew(
@@ -365,8 +433,41 @@ def makefilew(
     series that was not read from a file is taken as one with dates of five digits.
     Return the file name that MAKEFILEW saves between runs, independently of IPWTH.
     """
+    filew, y4k, _ = _input_file(weather, climate, mewth, start, station)
+    if (mewth or " ").upper() in METHODS and filew != lastfilew:
+        _makefilew_note(y4k)
+    return filew
+
+
+def first_weather_date(
+    weather: Weather | None,
+    climate: Climate | None,
+    mewth: str | None,
+    start: date,
+    station: str | None = None,
+) -> int:
+    """Return the first date that the input module finds in the weather file of the run.
+
+    ``MAKEFILEW`` reads it (``FirstWeatherDate``) from the file that `makefilew` looks at, when
+    that file has a ``$WEATHER`` title and dates of seven digits; otherwise, and with a climate
+    file or a series that was not read from a file, there is none (-99). ``Y4K_DOY`` takes the
+    century of the dates of the experiment from it (`cropsimpy.core.dates.y4k_doy`).
+    """
+    return _input_file(weather, climate, mewth, start, station)[2]
+
+
+def _input_file(
+    weather: Weather | None,
+    climate: Climate | None,
+    mewth: str | None,
+    start: date,
+    station: str | None,
+) -> tuple[str, bool, int]:
+    """Return the weather file that MAKEFILEW names, whether its dates have seven digits and
+    the first of them (-99 if they have five)."""
     mewth = (mewth or " ").upper()
     y4k = False
+    first_date = -99
     filew = ""
     if mewth in ("M", "G") and weather is not None:
         filew = weather.insi + (".WTH" if mewth == "M" else ".WTG")
@@ -388,11 +489,10 @@ def makefilew(
             if source is not None:
                 filew = os.path.basename(source.path)
                 y4k = source.y4k
+                first_date = source.first_date if y4k else -99
     elif mewth in ("S", "W") and climate is not None:
         filew = os.path.basename(getattr(climate, "_path", "")) or climate.insi + ".CLI"
-    if mewth in METHODS and filew != lastfilew:
-        _makefilew_note(y4k)
-    return filew
+    return filew, y4k, first_date
 
 
 class Weathr:
@@ -480,23 +580,38 @@ class Weathr:
         self.rseed = [0, 0, 0, 0, 0]  # RSEED(4): the seeds of the generator (index 0 unused)
         self.wgen = Wgen()
         self.yrend = -99  # A day whose weather has errors or no record: it ends the season
-        # An error that IPWTH found while it read the weather of the season: WEATHR calls it
-        # with a copy of the control variable (CONTROL2), so the error code never reaches
-        # CSM's own, which it puts back before the next phase (see `Land`).
-        self.copied_error = False
         self.lastfilew: object = None  # The file read last (LastFileW)
         self.current: WeatherSource | None = None  # The file of the records being read
         self.fileww = ""  # Its path, as the messages give it (FILEWW)
-        self.initial_station = ""  # An explicit eight-character WSTA overrides the start year
+        self.initial_station = ""  # The station of the field, which names the file (WSTA)
+        # The year of SDATE, in a run that starts on an earlier date of the initial conditions
+        self.renamed: int | None = None
+        # The run starts on a date that the experiment does not give, and the file that the input
+        # module then looks for in vain (`unnamed_file`)
+        self.undated = False
+        self.unnamed: str | None = None
+        self.unread = False  # IPWTH returned without a file for the season
+        # Whether WEATHR set the weather of the start of the season, or it returned before
+        # (`seasinit`). A season that has not begun is one that will, for its list of files.
+        self.started = True
+        self.co2_header: float | None = None  # The CO2 that CO2VAL writes in the header of the run
+        self._first_file: _File | None = None  # The file of the first season (FILEW)
+        self.nyear = 1  # The years of the file of the season (NYEAR)
         self.wsta = ""  # The name of the weather file read last, without its extension (WSTA)
         self.recnum = 0  # Line of the last record looked at (RecNum)
-        self.lastrec = -1  # Position in the series of the last record used (LastRec)
+        self.lastrec = -1  # Position of the last record used (LastRec): -1 if none
         self.yrdoywy = 0  # The day before (YRDOYWY)
         self._printed: dict[str, float] | None = None  # WEATHR's own values, when they differ
         self.cco2 = 0.0  # CO2 of the station header, vpm
         self.xlat_wgen = 0.0  # The latitude of the climate, as WGEN's REAL
         self._saved = (v.srad, v.tmax, v.tmin, v.rain, v.tdew, v.windsp, v.par, v.rhum, v.vapr,
                        v.dco2, v.ozon7)  # fmt: skip
+        # The weather that OPSTRESS keeps, of the last day before this season, and whether a day
+        # of this one has given it another (`last_weather`)
+        self._stress = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        self._rated = False
+        # WEATHR's own mean growth temperature (TGROAV), when a crop gives another (`output`)
+        self._tgroav = 0.0
         self.mewth = "M"
         self.rseed1 = 2150
         self.weather: Weather | None = None
@@ -508,9 +623,28 @@ class Weathr:
         self.fyrdoy = 0  # The day of the ensemble year whose weather the day takes (FYRDOY)
         self.fyrsim = 0  # The start of the simulation in the ensemble year (FYRSIM)
         self.wyear = 0  # The year of the weather of the season (WYEAR)
-        self._span = (0, 0)  # The first and last dates that IPWTH read last (Y mode)
+        # The first and last dates that IPWTH read last (FirstWeatherDay, LastWeatherDay)
+        self._span = (0, 0)
         self._filew = ""  # The name of the observed weather file of the forecast (FILEW)
+        self.observed: WeatherSource | None = None  # That file
+        # Whether the input module found a first date of seven digits (FirstWeatherDate): IpWRec
+        # reads the dates of every weather file with seven digits then, and with five otherwise.
+        # None: as many as each file has.
+        self.y4k: bool | None = None
+        # The headers of the daily records of the file whose header IPWTH read last (COL)
+        self._headers: list[tuple[str, int, int]] | None = None
+        self._wfpass = 0  # The batches read since the scan of the forecast (WFPASS)
+        self._century = -99  # The century of the first record of the forecast (CenturyWRecord)
         self._long = False  # The file has more than MaxRecords records (LongFile)
+        # What IpWRec has read of the file that IPWTH opened last: up to MaxRecords records with
+        # their dates (YRDOY_A), and the positions in the file of the first of them and of the
+        # record that follows them.
+        self._file: _File | None = None
+        self._records: list[WeatherDay] = []
+        self._dates: list[int] = []
+        self._start = self._next = 0
+        # The lines read from that file (LINWTH), and those read before it was rewound.
+        self._linwth = self._rewound = 0
         self.runinit(weather, climate, mewth, rseed1, wthmod, co2val, generated)
 
     def runinit(
@@ -534,19 +668,17 @@ class Weathr:
         of the ensemble (``generated``).
         """
         control = self.control
+        self.co2_header = None
         if control.rnmode not in ("F", "Q") or control.run == 1:
-            self.mewth = (mewth or " ").upper()  # IPSIM: UPCASE
+            # MAKEFILEW reads WTHER before IPSIM changes it to capitals, and stops with any other
+            self.mewth = mewth or " "
             self.rseed1 = rseed1
             self.weather = weather
             self.climate = climate
             self.generated = generated
         self.series = self.weather
         mewth = self.mewth
-        if mewth not in METHODS:
-            # WEATHR: CALL ERROR(ERRKEY,1,' ',0), when it looks for the weather of a day.
-            raise ValueError(
-                f"simulation option WTHER must be M, G, S or W, not {mewth!r}: DSSAT-CSM stops"
-            )
+        check_method(mewth)
         if control.rnmode == "Y":
             if self.forecast is None:
                 self.forecast = Forecast()
@@ -601,19 +733,24 @@ class Weathr:
         """
         control = self.control
         v = self.vars
+        self._stress, self._rated = self.last_weather(), False
         v.cpred = 0.0
         self.yrend = -99
+        self.started = False
         self._printed = None
         yrsim = to_yrdoy(start)
         yrdoy = control.yrdoy if control.yrdoy > 0 else yrsim
-        self.wyear = yrsim // 1000
+        self.wyear = yr_doy(yrsim)[0]
         mewth = self.mewth
         forecast = self.forecast if control.rnmode == "Y" else None
         if forecast is not None:
+            if self.renamed is not None and (misnamed := self._misnamed_file(control)):
+                # FCAST_ScanWeathData looks for the file with every weather method: it aborts.
+                weather_error(control, 30, misnamed[0], 0, self.yrdoywy)
             # Forecast mode - read in-season weather and store in memory; the weather of the
             # member is that of the year of the ensemble (CONTROL2).
             self.fyrdoy, self.fyrsim = forecast.store(self, control)
-            self.wyear = self.fyrsim // 1000
+            self.wyear = yr_doy(self.fyrsim)[0]
         if mewth in ("M", "G"):
             if forecast is not None:
                 control2 = replace(control, yrdoy=self.fyrdoy, yrsim=self.fyrsim)
@@ -622,9 +759,12 @@ class Weathr:
                     return v
             else:
                 self._ipwth_seasinit(start)
-                self.copied_error = control.errcode > 0
                 if self.yrend == yrdoy:
                     return v  # WEATHR returns before it computes the weather of the day.
+        # CONTROL2 = CONTROL: at the start of a season WEATHR gives IPWTH and WGEN a copy of the
+        # control variable. A weather error sets its error code in that copy (WeatherError), not
+        # in the control variable of the main program, which the reports of the end read.
+        control2 = replace(control)
         if mewth in ("S", "W"):
             # Set default values for REFHT and WINDHT
             v.refht = 1.5
@@ -640,13 +780,13 @@ class Weathr:
             filew = self._climate_name()
             self.wsta = filew[:8]  # WGEN: WSTAT = FILEW(1:8)
             v.tamp, v.tav, self.xlat_wgen, _xlong = self.wgen.seasinit(
-                control, climate, filew, mewth, control.multi, control.run, control.repno,
+                control2, climate, filew, mewth, control.multi, control.run, control.repno,
                 control.rnmode, self.rseed1, self.rseed,
             )  # fmt: skip
             # The latitude as the other routines use it; WGEN computes with its REAL value.
             v.xlat = climate.lat
             v.xlong = climate.long
-            self._generate(yrdoy, yrsim, filew)
+            self._generate(control2, yrdoy, yrsim, filew)
 
         if control.rnmode not in ("Q", "F", "N", "Y") or (control.run == 1 and control.repno == 1):
             # Substitute default values if TAV or TAMP are missing (LE, as STEMP did).
@@ -656,14 +796,15 @@ class Weathr:
             # For forecast mode, retrieve initial weather data
             self.fyrdoy = forecast.retrieve(incdat(yrsim, -1), control, v)
 
-        doy = yrsim % 1000
+        doy = yr_doy(yrsim)[1]
         v.yrdoy = yrsim
         v.dayl, v.dec, v.sndn, v.snup = self._daylen(doy, v.xlat)
-        v.co2 = self.co2val.seasinit(yrsim, self.cco2)
+        v.co2 = self.co2_header = self.co2val.seasinit(yrsim, self.cco2)
         if self.wthmod is not None:
             # Read again, with the dates of a seasonal run moved to the season; no change today.
             self.wthmod.seasinit(control)
         self._derive(doy)
+        self.started = True
         return v
 
     def _climate_name(self) -> str:
@@ -672,71 +813,85 @@ class Weathr:
         return os.path.basename(path)
 
     def _ipwth_seasinit(self, start: date) -> None:
-        """Read the weather that initializes the season from the series (``IPWTH``).
+        """Read the weather that initializes the season from the series (``IPWTH``, SEASINIT).
 
-        The records are those of the weather file of the start date (`_batch`). When the file
-        is not the one read at the start of the last season, its station header is read again:
-        the defaults of the annual temperature, its amplitude and the heights of the
-        measurements, with their warnings, and the headers of the daily records (``INFO``).
-        The record is that of the day before the start, unless the series begins on the start
-        date. If the series lacks the day before, IPWTH takes the last record it has read: the
-        series plays the part of the records that DSSAT-CSM reads from the weather file of the
-        year of the start, which it reads in batches of up to 10 000 (``IpWRec``). A record
-        with errors is replaced with the record that follows it in the series; if that one has
-        errors too, or there is none, the season ends before its first day (`yrend`).
+        The records are those of the weather file of the season (`_season_file`). If a season
+        after the first needs a file of its own that the series lacks, it ends before its first
+        day (``WeatherError`` 29), and what the module had read stays as it was. IPWTH keeps
+        the records it has read (`_ipwrec`) from a season to the next, and from a run to the
+        next. When the file of the season is not the one it opened last, it reads its station
+        header (the defaults of the annual temperature, its amplitude and the heights of the
+        measurements, with their warnings, and the headers of the daily records, ``INFO``) and
+        its records; it goes back or forward in a file of ``MaxRecords`` records or more. The
+        records of any other file stay in memory as they were read, with the dates that they
+        got then.
+
+        The weather is that of the day before the start, unless the records begin on the start
+        date. When there is no such day IPWTH takes the last record it has read. A record with
+        errors is replaced with the one that follows it; if that one has errors too, or there
+        is none, the season ends before its first day (`yrend`).
         """
-        control = self.control
-        v = self.vars
+        # CONTROL2 = CONTROL: IPWTH works on a copy of the control variable (see `seasinit`).
+        control = replace(self.control)
         # Don't re-initialize for sequence runs.
         if control.rnmode in ("F", "Q") and control.run > 1:
             return
-        weather = self.weather
         yrsim = to_yrdoy(start)
         yrdoy = control.yrdoy if control.yrdoy > 0 else yrsim
-        # MAKEFILEW preserves a full station filename. IPWTH opens that file
-        # before looking for the day preceding SDAT. If the day is absent, it
-        # initializes from the last record in that file. RATE then advances
-        # into the next annual file for the simulation itself.
-        station = self.initial_station.upper()
-        if (
-            len(station) == 8
-            and station[4:].isdigit()
-            and control.multi > 1
-            and station[6:] == "01"
-        ):
-            year = (int(station[4:6]) + control.multi - 1) % 100
-            station = f"{station[:4]}{year:02d}01"
-        records = self._batch(start, station=station)
-        source = Weather.source_of(records[0])[0] if records else None
-        filew = source if source is not None else weather
-        # WSTAT = WFile(1:8): the name of the file of the season
-        self.wsta = _station(source)
-        # The same yearly file can belong to two independently loaded series.
-        # IPWTH compares file names, including the file opened during RATE.
-        if source is not None and os.path.basename(source.path) == os.path.basename(self.fileww):
-            self.current = self.lastfilew = source
-            self.fileww = source.path
-        elif filew is not self.lastfilew and self._station_header(weather, source, filew, control):
+        self.unread = False
+        misnamed = self._misnamed_file(control) if self.renamed is not None else None
+        if self.unnamed is not None:
+            misnamed = self.unnamed, 29 if control.multi > 1 else 30
+        if misnamed is not None:
+            self.unread = True
+            path, errcode = misnamed
+            if errcode == 30:
+                self.wsta = os.path.basename(path)[:8]
+                self._span, self._long = (self._span[0], 0), False
+            self.yrend = weather_error(control, errcode, path, 0, self.yrdoywy)
             return
+        file, missing = self._season_file(start, control)
+        if file is None:
+            self.unread = True
+            self.yrend = weather_error(control, 29, missing, 0, self.yrdoywy)
+            return
+        if control.multi <= 1:
+            self._first_file = file
+        # WSTAT = WFile(1:8): the name of the file of the season
+        self.wsta = _station(file.source)
+        self._open_season_file(file, control, yrdoy)
+        self._initial_weather(control, yrdoy, yrsim)
 
-        self.yrdoywy = incyd(yrsim, -1)
+    def _initial_weather(self, control: Control, yrdoy: int, yrsim: int) -> None:
+        """Take the record that initializes a season (the end of ``IPWTH``, ``SEASINIT``)."""
+        v = self.vars
+        start = start_date(yrdoy)
+        # YRDOY_WY: zero, or the day before in the seasons after the first of a seasonal run
+        yrdoy_wy = incyd_run(yrsim, -1) if control.multi > 1 else 0
+        self.yrdoywy = incyd_run(yrsim, -1)
+        if not self._records and not self._ipwrec(control, yrdoy, yrdoy_wy):
+            return
+        records, dates = self._records, self._dates
         if not records:
-            raise ValueError("the weather series has no records")
+            # IPWTH takes the weather of the record 0 (SRAD_A(I) with I = NRecords)
+            raise ValueError(
+                f"{self.fileww or 'the weather series'}: no records are left to read at the start "
+                "of the season: DSSAT-CSM stops"
+            )
         # Set weather values for initialization to the day before start of simulation unless
         # first weather day == start of simulation day
-        before = start - timedelta(days=1)
-        if records[0].date == start:
+        last: WeatherDay | None = None
+        if dates[0] == yrdoy:
             i = 0
-            self.lastrec = self._position(records[0]) - 1
+            self.lastrec = -1
+        elif self.yrdoywy in dates:
+            i = self.lastrec = dates.index(self.yrdoywy)
         else:
-            i = next((k for k, record in enumerate(records) if record.date == before), None)
-            if i is None:
-                # The loop of IPWTH leaves its index past the last record, which it then takes.
-                i = len(records) - 1
-                self.lastrec = -1
-            else:
-                self.lastrec = self._position(records[i])
-        self._take(records[i])
+            # The loop of IPWTH leaves its index past the last record, which it then takes, and
+            # LastRec as it was.
+            i = len(records) - 1
+            last = self._overrun(len(records))
+        self._take(last or records[i])
         # Error checking
         v.srad, error = daily_weather_check(
             control, "WTHINIT", self.fileww, v.rain, self.recnum, v.srad, v.tmax, v.tmin, yrdoy
@@ -755,26 +910,219 @@ class Weathr:
                 control, ERRKEY, self.fileww, v.rain, self.recnum, v.srad, v.tmax, v.tmin, yrdoy
             )
 
+    def _overrun(self, number: int) -> WeatherDay | None:
+        """The record of the day 366 of a year of 365 that ends the file, if it has been read."""
+        file = self._file
+        if file is None or file.source is None or self._start + number < len(file.records):
+            return None
+        return file.source.__dict__.get("_overrun")
+
+    def _open_season_file(self, file: _File, control: Control, yrdoy: int) -> None:
+        """Open the weather file of a season, unless it is the one opened last (``IPWTH``).
+
+        IPWTH compares the names of the files (``WFile /= LastFileW``): the same yearly file can
+        belong to two series that were read independently. The records still to be read are then
+        left without reading (``NRecords = 0``).
+        """
+        source, previous = file.source, self._file
+        if source is not None:
+            same = previous is not None and previous.name == file.name
+            if same:
+                self.current = self.lastfilew = source
+                self.fileww = source.path
+                if file is not previous:
+                    # The records of this series take the place of the same ones of the other.
+                    if file.dates == previous.dates:
+                        self._records = self._read(file, self._start, len(self._dates))
+                    else:
+                        self._records, self._dates, self._next = [], [], 0
+        else:
+            # Records that were not read from a file have the station header of the series.
+            same = self.lastfilew is self.series
+            if same and file is not previous:
+                self._records, self._dates, self._next = [], [], 0
+                self._span, self._long = (0, 0), False
+        self._file = file
+        if not same:
+            self._station_header(self.series, source, source or self.series)
+            self._records, self._dates, self._next = [], [], 0
+            self._span, self._long = (0, 0), False
+            self._rewound = 0
+        elif self._long and yrdoy < self._span[0]:
+            # Start date prior to the records in memory: a long file is read from its start.
+            # REWIND leaves the count of the lines (LINWTH) as it was.
+            self._records, self._dates, self._next = [], [], 0
+            self._rewound = self._linwth
+        elif self._long and yrdoy > self._span[1]:
+            # After them: IPWTH goes on with the file, from its start in the first season (MULTI
+            # is zero in the members of a forecast).
+            self._records, self._dates = [], []
+            if control.multi <= 1 and control.rnmode != "Y":
+                self._next = 0
+                self._rewound = self._linwth
+
+    def _ipwrec(self, control: Control, yrdoy: int, yrdoywy: int = 0) -> bool:
+        """Read records of the weather file, ``MaxRecords`` at most (``IpWRec``).
+
+        It goes on from the last record read. Records that end before the day are dropped, and
+        the ones after them read. When the reading starts with a record after the start of the
+        simulation, on its first day, and the dates of the file have five digits, IpWRec takes
+        them for those of the century before: no day of the simulation finds its record. False
+        if the season ends: a record is dated before the one above it (``WeatherError`` 8),
+        which also leaves the last date of the file (``LastWeatherDay``) as it was, or a file of
+        ``MaxRecords`` records or more ends before the day (``WeatherError`` 10; not in the
+        forecast mode). ``yrdoywy`` is the date before the first record, for a file whose dates
+        are read with the digits of another (`_misread`).
+        """
+        file = self._file
+        assert file is not None
+        source = file.source
+        yrsim = control.yrsim if control.yrsim > 0 else yrdoy
+        while True:
+            start = self._start = self._next
+            records = self._read(file, start, MAXRECORDS)
+            dates = file.dates[start : start + MAXRECORDS]
+            self._next = start + len(records)
+            self._records, self._dates = records, dates
+            line = Weather.source_of(records[-1])[1] if records else 0
+            if source is not None and len(records) < MAXRECORDS:
+                line = max(line, source.lines)  # It has read the file to its end.
+            self._linwth = self._rewound + line
+            self._wfpass += 1
+            y4k = source is not None and bool(records) and _seven_digits(records[0])
+            misread = source is not None and self.y4k is not None and self.y4k != y4k
+            # A run that starts on -99 gives no century to the dates of five digits
+            misread = misread or (source is not None and not y4k and self.undated)
+            if dates:
+                if misread:
+                    dates = self._misread(control, records, yrdoy, yrsim, yrdoywy)
+                    if len(dates) < len(records):
+                        # Columns that are not a date
+                        self._records, self._dates = records[: len(dates)], dates
+                        self.yrend = weather_error(control, 59, self.fileww, line, yrdoywy)
+                        return False
+                    self._dates = dates
+                elif source is not None and not y4k and yrdoy == yrsim and dates[0] > yrsim:
+                    # & century set by program: CENTURY = CENTURY - 1
+                    dates = self._dates = [yrdoyw - 100000 for yrdoyw in dates]
+                if misread or (source is not None and source.nonsequential is not None):
+                    n = next((n for n in range(1, len(dates)) if dates[n] < dates[n - 1]), 0)
+                    if n > 0:
+                        self._records, self._dates = records[: n + 1], dates[: n + 1]
+                        self._span = (dates[0], self._span[1])
+                        warning(
+                            ERRKEY,
+                            [
+                                f"Record{n:7d}{dates[n - 1]:8d}",
+                                f"Record{n + 1:7d}{dates[n]:8d}",
+                            ],
+                        )
+                        self.yrend = weather_error(control, 8, self.fileww, 0, dates[n])
+                        return False
+                self._span = (dates[0], dates[-1])
+                if len(dates) == MAXRECORDS:
+                    self._long = True
+                    self._century = dates[-1] // 100000 + (dates[-1] % 100000 == 99365)
+                    if dates[-1] < yrdoy:
+                        continue
+                    return True
+            if self._long and yrdoy > self._span[1] and control.rnmode != "Y":
+                self.yrend = weather_error(control, 10, self.fileww, 0, self._span[1])
+                return False
+            return True
+
+    def _read(self, file: _File, start: int, number: int) -> list[WeatherDay]:
+        """Return records of a file, read in the columns of the last header that IPWTH read.
+
+        IPWTH reads the header of the daily records (``PARSE_HEADERS``) of the file that starts
+        a season, and not that of the file of the next year, in which the season goes on. If
+        their columns are not the same, the values are not those of their headers, and a column
+        that only the second file has is not read. These records stay in memory for a season
+        that starts in that file.
+        """
+        records = file.records[start : start + number]
+        source = file.source
+        if source is None or self._headers is None or self._headers == source.headers:
+            return records
+        from cropsimpy.io.wth import reread  # not at the top: that module imports this package
+
+        return [reread(record, self._headers) for record in records]
+
+    def _misread(
+        self, control: Control, records: list[WeatherDay], yrdoy: int, yrsim: int, yrdoywy: int
+    ) -> list[int]:
+        """Return the dates that IpWRec reads from a file with other digits than it expects.
+
+        ``FirstWeatherDate`` says how many digits the dates have, for every file. The input
+        module takes it from one file (``MAKEFILEW``): that of the start of the simulation, the
+        generated weather with ``WTHER = G``, and the climate file with ``S`` and ``W``, which
+        has no dates, so that the dates have five digits. In a forecast the observed weather is
+        another file, and the files of a station may not be alike. If the dates have seven
+        digits, IpWRec reads the first five, ``20022`` in ``2002274``, which `Y2K_DOYW` takes for
+        the day 22 of a year of two digits; and it reads seven columns of a date of five, with a
+        digit of the radiation if it begins there. The dates end before a record whose columns
+        are not an integer (``92115-99.0``).
+        """
+        dates: list[int] = []
+        century = int(yrsim / 100000)
+        for record in records:
+            source, number = Weather.source_of(record)
+            assert source is not None
+            try:  # READ (LINE,'(I7)'), or '(I5)'
+                raw = int(source.text[number - 1][: 7 if self.y4k else 5].replace(" ", ""))
+            except ValueError:
+                break
+            if self.y4k:
+                dates.append(raw)
+                continue
+            # Y2K_DOYW
+            yr, doy = divmod(raw, 1000)
+            yeary = yr_doy(yrdoywy)[0]
+            if raw <= 99365:
+                year = century * 100 + yr
+            else:
+                year, century = yr, yr // 100
+            if yeary // 100 > century:
+                century = yeary // 100
+                year = century * 100 + yr
+            elif yeary // 100 == century and year < yeary and yeary % 100 == 99:
+                century += 1
+                year = century * 100 + yr
+            if not dates:
+                if yrdoy == yrsim and year * 1000 + doy > yrsim and raw < 99366:
+                    century -= 1
+                    year -= 100
+                if control.rnmode == "Y" and self._wfpass == 1 and year * 1000 + doy > yrsim:
+                    if self._century <= 0:
+                        self._century = century
+                    century = self._century
+                    year = century * 100 + year % 100
+            yrdoywy = year * 1000 + doy
+            dates.append(yrdoywy)
+        return dates
+
     def _station_header(
-        self, weather: Weather, source: WeatherSource | None, filew: object, control: Control
-    ) -> bool:
+        self, weather: Weather, source: WeatherSource | None, filew: object
+    ) -> None:
         """Read the station header of a new weather file (``IPWTH``), with IPWTH's defaults.
 
-        Writes the warnings of the defaults of the annual temperature and its amplitude, and
-        the headers of the daily records (``INFO``). Returns True if the file stops the season:
-        a record dated before the one above it (``IpWRec``).
+        The header is that of the file itself (`_station_values`): the annual temperature of a
+        station, for one, changes from a yearly file to the next. Writes the warnings of the
+        defaults of the annual temperature and its amplitude, and the headers of the daily
+        records (``INFO``).
         """
         v = self.vars
         self.current = source
         self.fileww = source.path if source is not None else ""
-        v.xlat = weather.lat
-        v.xlong = weather.long
-        v.xelev = _or_missing(weather.elev)
-        tav = _or_missing(weather.tav)
-        tamp = _or_missing(weather.amp)
-        v.refht = _or_missing(weather.refht)
-        v.windht = _or_missing(weather.wndht)
-        self.cco2 = _or_missing(weather.cco2)
+        header = _station_values(weather, source)
+        v.xlat = header["lat"]
+        v.xlong = header["long"]
+        v.xelev = _or_missing(header["elev"])
+        tav = _or_missing(header["tav"])
+        tamp = _or_missing(header["amp"])
+        v.refht = _or_missing(header["refht"])
+        v.windht = _or_missing(header["wndht"])
+        self.cco2 = _or_missing(header["cco2"])
         # Substitute default values if REFHT or WINDHT are missing.
         if v.refht <= 0.0:
             v.refht = 1.5
@@ -785,78 +1133,145 @@ class Weathr:
         v.tav, v.tamp = station_defaults(tav, tamp, lat_error)
         if source is not None:
             check_weather_headers(source.headers, self.fileww)
-            if source.nonsequential is not None:
-                # IpWRec: a record dated before the one above it.
-                n1, d1, n2, d2 = source.nonsequential
-                warning(ERRKEY, [f"Record{n1:7d}{d1:8d}", f"Record{n2:7d}{d2:8d}"])
-                self.yrend = weather_error(control, 8, self.fileww, 0, d2)
-                return True
-        return False
+            self._headers = source.headers
 
-    def _file_days(self, start: date, year: int, series: Weather) -> list[WeatherDay]:
-        """Return the records of the weather file named after a year (``MAKEFILEW``, ``IPEXP``).
+    def _misnamed_file(self, control: Control) -> tuple[str, int] | None:
+        """Return the file that DSSAT-CSM looks for in vain, and the error, if it does.
 
-        The input module names the file after the year of the start (in the seasons of a
-        seasonal run, the year of the first file plus the season, MULTI - 1): it is the file of
-        the series whose records span that year, even if they end before ``start``, the start
-        of the season. Without one, the first file that does not end before the start, or the
-        last file. A series without ``Weather.ends`` is one file.
+        When the simulation starts on the date of the initial conditions, before ``SDATE``
+        (``START = I``), the input module writes the year of that date into the name of the
+        weather file: ``WRITE (FILEW(5:6),'(I2)') YEAR`` (``INPUT_SUB``). The year has four
+        digits since DSSAT-CSM 4.8, so the name gets two asterisks (``UFGA**01.WTH``), there is
+        no such file (``WeatherError`` 30), and the season ends on its first day. IPWTH moves on
+        the year in the name for the seasons that follow, which end the same way (29): from the
+        asterisks it gets a negative year, which does not fit either. None for a series that was
+        not read from files.
         """
-        days = series.days
-        ends = sorted(series.ends)
-        if ends:
-            end = None
-            after = None
-            previous = None
-            for file_end in ends:
-                first = next(
-                    (day.date for day in days if previous is None or day.date > previous), None
-                )
-                if first is not None and first.year <= year <= file_end.year:
-                    end, after = file_end, previous
-                    break
-                previous = file_end
-            if end is None:
-                end = next((day for day in ends if day >= start), ends[-1])
-                before = [day for day in ends if day < end]
-                after = before[-1] if before else None
-            days = [day for day in days if day.date <= end and (after is None or day.date > after)]
-        return days
-
-    def _batch(
-        self,
-        start: date,
-        year: int | None = None,
-        series: Weather | None = None,
-        *,
-        station: str = "",
-    ) -> list[WeatherDay]:
-        """Return the records that IPWTH has read when the season starts (``IpWRec``).
-
-        They are those of the weather file of the start date (`_file_days`; the file of
-        ``year`` if it is given, and of the series ``series``, the weather by default). IPWTH
-        reads the file in batches of ``MaxRecords`` records and keeps the first batch whose last
-        record is not before the start, or the last batch.
-        """
-        series = series if series is not None else self.weather
-        named = None
-        if len(station) == 8:
-            named = next((src for src in series.sources if _station(src).upper() == station), None)
-        if named is not None:
-            days = [day for day in series.days if Weather.source_of(day)[0] is named]
+        named = {f.name: f for f in self._weather_files()[::-1] if f.source is not None}
+        if not named:
+            return None
+        station = self.initial_station.upper()
+        suffix = ".WTG" if self.mewth == "G" and control.rnmode != "Y" else ".WTH"
+        name = f"{station:4}{self.renamed % 100:02d}01" if len(station) <= 4 else station[:8]
+        if name + suffix not in named and station[:4] + ".WTH" in named:
+            name = f"{station[:4]}.WTH".ljust(12)
         else:
-            days = self._file_days(start, start.year if year is None else year, series)
-        first = 0
-        while len(days) - first > MAXRECORDS and days[first + MAXRECORDS - 1].date < start:
-            first = first + MAXRECORDS
-        return days[first : first + MAXRECORDS]
+            name += suffix
+        file = named.get(name.rstrip()) or next(iter(named.values()))
+        folder = os.path.dirname(file.source.path)
+        name = name[:4] + "**" + name[6:]
+        errcode = 29 if control.multi > 1 and self._nyear(name) == 1 else 30
+        return os.path.join(folder, name.rstrip()), errcode
 
-    def _position(self, record: WeatherDay, series: Weather | None = None) -> int:
-        """The position of a record in the series (the index of the IPWTH arrays)."""
-        for k, day in enumerate((series if series is not None else self.weather).days):
-            if day is record:  # the record itself, not a record equal to it
-                return k
-        return -1
+    def _season_file(
+        self, start: date, control: Control, suffix: str = ""
+    ) -> tuple[_File | None, str]:
+        """Return the weather file of a season (``WFile``), or its path if the series lacks it.
+
+        The input module names the file of the first season after the station of the field and,
+        with a station of four characters, the year of the start (``MAKEFILEW``); without it,
+        the file is the one named after the station alone. In the seasons after the first of a
+        seasonal run IPWTH moves on the year in that name, when the file is of one year
+        (`_nyear`), and the season ends if there is no such file; it goes on with the file of
+        several years.
+
+        The dates decide (`_file_of_date`) in the first season of a series without a file of
+        those names, and with records that were not read from a file. ``suffix`` is that of the
+        file, if it is not the one of the weather method.
+        """
+        files = self._weather_files()
+        named = {file.name: file for file in files[::-1] if file.source is not None}
+        if control.multi > 1:
+            first = self._first_file
+            if first is None or first.source is None:
+                return self._file_of_date(files, start), ""
+            self.nyear = self._nyear(os.path.basename(first.source.path))
+            if self.nyear != 1:
+                return named.get(first.name, first), ""
+            path = _next_file(first.source.path, _file_year(first.name) + control.multi - 1)
+            return named.get(os.path.basename(path).upper()), path
+        station = self.initial_station.upper()
+        suffix = suffix or (".WTG" if self.mewth == "G" else ".WTH")
+        if len(station) <= 4:
+            file = None
+            if not self.undated:
+                file = named.get(f"{station}{start.year % 100:02d}01{suffix}")
+        else:
+            file = named.get(station[:8] + suffix)
+        file = file or named.get(station[:4] + ".WTH") or self._file_of_date(files, start)
+        # RUNINIT forgets the last date of a file with another name (FILEW /= LastFileW), not the
+        # first, which is negative after a run without a date of start (`_nyear`).
+        if file.name != os.path.basename(self.fileww).upper():
+            self._span = (self._span[0], 0)
+        self.nyear = self._nyear(file.name)
+        return file, ""
+
+    def _weather_files(self) -> list[_File]:
+        """Return the weather files of the series, in the order of their first dates.
+
+        A record that was not read from a file belongs to the file of the record before it, or
+        to a file of its own after the last date of that one (``Weather.ends``).
+        """
+        series = self.series
+        assert series is not None
+        # (a forecast reads two series in turn, with the generated weather)
+        caches = self.__dict__.setdefault("_weather_files_cache", {})
+        cached = caches.get(series is self.generated)
+        if (
+            cached is not None
+            and cached[0] is series
+            and cached[1] == (len(series.days), series.ends)
+        ):
+            return cached[2]
+        files: list[_File] = []
+        by_source: dict[int, _File] = {}
+        ends = sorted(series.ends)
+        k = 0
+        file: _File | None = None
+        previous: date | None = None
+        for record in series.days:
+            source = record.__dict__.get("_source")
+            if source is None:
+                apart = file is None
+                while k < len(ends) and ends[k] < record.date:
+                    apart = apart or ends[k] >= previous
+                    k += 1
+                if apart:
+                    file = _File(None)
+                    files.append(file)
+            elif file is None or file.source is not source:
+                file = by_source.get(id(source))
+                if file is None:
+                    file = by_source[id(source)] = _File(source)
+                    files.append(file)
+            file.records.append(record)
+            previous = record.date
+        if by_source:
+            # A file without daily records
+            files += [_File(source) for source in series.sources if id(source) not in by_source]
+        for file in files:
+            if file.source is not None and file.source.nonsequential is not None:
+                # The series is in date order; the file, in the order of its lines.
+                file.records.sort(key=lambda record: Weather.source_of(record)[1])
+            file.dates = [to_yrdoy(record.date) for record in file.records]
+        caches[series is self.generated] = (series, (len(series.days), list(series.ends)), files)
+        return files
+
+    def _file_of_date(self, files: list[_File], start: date) -> _File:
+        """Return the file whose records span the year of the start of a season.
+
+        They may end before the start. Without one, the first file that does not end before the
+        start, or the last file.
+        """
+        yrsim, year = to_yrdoy(start), start.year
+        dated = [file for file in files if file.dates]
+        for file in dated:
+            if file.dates[0] // 1000 <= year <= file.dates[-1] // 1000:
+                return file
+        for file in dated:
+            if file.dates[-1] >= yrsim:
+                return file
+        return dated[-1] if dated else _File(None)
 
     def _take(self, record: WeatherDay) -> None:
         """Take the values of a record (missing values are -99, as IpWRec reads them)."""
@@ -907,10 +1322,10 @@ class Weathr:
                     v.rain = -99.0
                     v.par = -99.0
                     # WGEN names the observed weather file (FILEW) in its messages.
-                    self._generate(yrdoy, yrsim, self._filew)
+                    self._generate(control, yrdoy, yrsim, self._filew)
         elif self.mewth in ("M", "G"):
-            self._ipwth_rate(day)
-            self.copied_error = control.errcode > 0
+            # IPWTH works on a copy of the control variable (CONTROL2 = CONTROL).
+            self._ipwth_rate(replace(control, yrdoy=yrdoy, yrsim=yrsim))
             if self.yrend == yrdoy:
                 return v
         else:
@@ -919,9 +1334,11 @@ class Weathr:
             v.tmin = -99.0
             v.rain = -99.0
             v.par = -99.0
-            self._generate(yrdoy, yrsim, self._climate_name())
+            # CALL WGEN (CONTROL, ...): on a day of the season WGEN gets the control variable
+            # itself, and an error in the generated weather leaves its code in it.
+            self._generate(control, yrdoy, yrsim, self._climate_name())
         v.yrdoy = yrdoy
-        doy = v.yrdoy % 1000
+        doy = yr_doy(v.yrdoy)[1]
         v.dayl, v.dec, v.sndn, v.snup = self._daylen(doy, v.xlat)
         if self._real:
             from cropsimpy.weather._real import twilight_real
@@ -935,52 +1352,78 @@ class Weathr:
             yrend = self.wthmod.rate(v.yrdoy, v, self.fileww, control, real=self._real)
             if yrend > 0:
                 self.yrend = yrend
-        # WEATHER % CPRED = WEATHER % CPRED + RAIN, a REAL sum (weather.csv shows its digits)
-        v.cpred = single(v.cpred + single(v.rain)) if self._real else v.cpred + v.rain
+        if self._real:
+            # RAIN is a REAL from the moment IPWTH reads it: 41.15 mm is 41.1500015 and OPWEATH
+            # writes 41.2. WEATHER % CPRED = WEATHER % CPRED + RAIN is a REAL sum (weather.csv
+            # shows its digits).
+            v.rain = single(v.rain)
+            v.cpred = single(v.cpred + v.rain)
+        else:
+            v.cpred += v.rain
         self._derive(doy)
+        self._rated = True
         return v
 
-    def _generate(self, yrdoy: int, yrsim: int, filew: str) -> None:
-        """Generate the weather of a day (``WGEN``)."""
+    def last_weather(self) -> tuple[float, float, float, float, float, float]:
+        """Return the weather that WEATHR gave last to OPSTRESS (TMAX, TMIN, RAIN, DAYL, SRAD, CO2).
+
+        It gives it at the end of the ``RATE`` phase of a day. A season that ends for its weather
+        on its first day has not given any: OPSTRESS, which takes that day into the means of a
+        crop sown on it, has the weather of the last day of the season or the run before.
+        """
+        v = self.vars
+        return (v.tmax, v.tmin, v.rain, v.dayl, v.srad, v.co2) if self._rated else self._stress
+
+    def _generate(self, control: Control, yrdoy: int, yrsim: int, filew: str) -> None:
+        """Generate the weather of a day (``WGEN``).
+
+        ``control`` is the control variable that WEATHR gives WGEN: a copy at the start of a
+        season (``CONTROL2``) and its own on the days of the season.
+        """
         v = self.vars
         v.par, v.rain, v.srad, v.tmax, v.tmin, yrend = self.wgen.generate(
-            self.control, filew, self.rseed, yrdoy, yrsim, self.xlat_wgen,
+            control, filew, self.rseed, yrdoy, yrsim, self.xlat_wgen,
             v.par, v.rain, v.srad, v.tmax, v.tmin,
         )  # fmt: skip
         if yrend > 0:
             self.yrend = yrend
 
-    def _ipwth_rate(self, day: date) -> None:
+    def _ipwth_rate(self, control: Control) -> None:
         """Read the record of a day (the ``RATE`` phase of ``IPWTH``).
 
-        The records are looked at in the order of the series from the one after the last one
-        used: a record before the start of the simulation is skipped, one of a date already
-        used is skipped with a warning (a repeated record), and one after the day means that the
-        day has no record, which ends the season (``WeatherError`` 10). When the series has no
-        record left, the season ends too: the weather file of the next year is missing (error
-        30), or the file has no more records (error 10). A record of another file of the series
-        is where IPWTH opens the weather file of the next year: if that file has a record dated
-        before the one above it, the season ends (error 8). The record found is checked
-        (`daily_weather_check`).
+        After the last date read, IPWTH looks for more records first (`_more_records`). The
+        records in memory are looked at from the one after the last one used: a record before
+        the start of the simulation is skipped, one of a date already used is skipped with a
+        warning (a repeated record), and one after the day means that the day has no record,
+        which ends the season (``WeatherError`` 10). When none is left the day keeps the weather
+        of the day before. The weather of the day is checked (`daily_weather_check`).
+
+        In the forecast mode IPWTH skips every record until it finds the date of the day, without
+        checking those in between: a day without a record keeps the weather of the day before.
+        It looks from the record after the last one used, which a season that does not find the
+        day before its start leaves as it was, in a file read before: past the last record of a
+        shorter file, no day of the season finds its record.
+
+        IPWTH works on a copy of the control variable (``CONTROL2 = CONTROL`` in WEATHR): the
+        error code of a weather error (``WeatherError``) stays in the copy. The control
+        variable of the main program keeps its own, so the season ends as any other for the
+        reports of its end (``Evaluate.OUT``, the overview, the end of the run).
         """
-        control = self.control
         v = self.vars
-        yrdoy = to_yrdoy(day)
-        yrsim = control.yrsim if control.yrsim > 0 else yrdoy
-        days = self.weather.days
-        yrdoywy = incyd(yrdoy, -1)
-        if self.lastrec >= 0 and yrdoywy < to_yrdoy(days[self.lastrec].date):
+        yrdoy, yrsim = control.yrdoy, control.yrsim
+        if yrdoy > self._span[1] and not self._more_records(control, yrdoy, yrsim):
+            return
+        records, dates = self._records, self._dates
+        self.yrdoywy = yrdoywy = incyd_run(yrdoy, -1)
+        if 0 <= self.lastrec < len(dates) and yrdoywy < dates[self.lastrec]:
             self.lastrec = -1
-        # Retrieve daily weather data from the series
-        found = None
-        i = self.lastrec + 1
-        while i < len(days):
-            record = days[i]
-            source, self.recnum = Weather.source_of(record)
-            yrdoyw = to_yrdoy(record.date)
+        # Retrieve daily weather data from stored arrays
+        for i in range(self.lastrec + 1, len(dates)):
+            yrdoyw = dates[i]
+            # Line number in weather file
+            self.recnum = self._rewound + Weather.source_of(records[i])[1]
             if yrdoyw != yrdoy:
-                if yrdoyw < yrsim:
-                    i += 1
+                if yrdoyw < yrsim or control.rnmode == "Y":
                     continue
                 if yrdoyw <= yrdoywy:
                     # Repeated date - ignore with warning
@@ -995,34 +1438,14 @@ class Weathr:
                         ],
                     )
                     self.lastrec = i
-                    i += 1
                     continue
-                if yrdoyw > incyd(yrdoywy, 1):
-                    self.yrend = weather_error(
-                        control, 10, self.fileww, self.recnum, incyd(yrdoywy, 1)
-                    )
-                    return
-            found = record
-            break
-        if found is None:
-            self._end_of_records(yrdoy)
-            return
-        if source is not None and source is not self.current:
-            # IPWTH opens the weather file of the next year and reads its records (IpWRec),
-            # without its station header; it is now the file read last (LastFileW), which the
-            # next season does not read again if it is the file of its start.
-            self.current = source
-            self.fileww = source.path
-            self.lastfilew = source
-            self.wsta = _station(source)
-            if source.nonsequential is not None:
-                n1, d1, n2, d2 = source.nonsequential
-                warning(ERRKEY, [f"Record{n1:7d}{d1:8d}", f"Record{n2:7d}{d2:8d}"])
-                self.yrend = weather_error(control, 8, self.fileww, 0, d2)
+                # A record after the day (of today, the date is the day itself)
+                self.yrend = weather_error(control, 10, self.fileww, self.recnum, yrdoy)
                 return
-        self.yrdoywy = yrdoy
-        self._take(found)
-        self.lastrec = i
+            self.yrdoywy = yrdoy
+            self._take(records[i])
+            self.lastrec = i
+            break
         # Error checking
         srad, yrend = daily_weather_check(
             control, ERRKEY, self.fileww, v.rain, self.recnum, v.srad, v.tmax, v.tmin, yrdoy
@@ -1039,26 +1462,64 @@ class Weathr:
             return
         v.srad = srad
 
+    def _more_records(self, control: Control, yrdoy: int, yrsim: int) -> bool:
+        """Look for the records of a day after the last date read (``IPWTH``, ``RATE``).
+
+        After a file of one year IPWTH opens the file of the year of the day, without its
+        station header; it is now the file opened last (``LastFileW``), which the next season
+        does not read again if it is the file of its start. A file of ``MaxRecords`` records or
+        more is read on. False if the season ends: the file is missing (``WeatherError`` 30), it
+        is the one opened last, or the file is of several years, and has no more records
+        (``WeatherError`` 10).
+        """
+        if self._long:
+            self.yrdoywy = self._span[1]
+        else:
+            files = self._weather_files()
+            if self.unnamed is not None:
+                # No file yet: IPWTH writes the year of the day in the name it looked for
+                path = _next_file(self.unnamed, yr_doy(yrdoy)[0])
+                self.yrend = weather_error(control, 30, path, 0, self.yrdoywy)
+                return False
+            opened = self._file
+            assert opened is not None
+            # The records of the series that follow and were not read from a file
+            file = next((f for f in files if f.source is None and yrdoy <= f.dates[-1]), None)
+            if file is None and opened.source is None:
+                if yr_doy(yrdoy)[0] != self._span[1] // 1000:
+                    self.yrend = weather_error(control, 30, "", 0, self.yrdoywy)
+                else:
+                    self.yrend = weather_error(control, 10, "", 0, yrdoy)
+                return False
+            if file is None:
+                if self.nyear > 1:
+                    self.yrend = weather_error(control, 10, self.fileww, self.recnum, yrdoy)
+                    return False
+                path = _next_file(self.fileww, yrdoy // 1000)
+                name = os.path.basename(path).upper()
+                file = next((f for f in files if f.source is not None and f.name == name), None)
+                if file is None:
+                    self.yrend = weather_error(control, 30, path, 0, self.yrdoywy)
+                    return False
+                self.fileww = file.source.path
+                self.wsta = _station(file.source)
+                if name == opened.name and self._dates and yrdoy > self._dates[-1]:
+                    self.yrend = weather_error(control, 10, self.fileww, self.recnum, yrdoy)
+                    return False
+                self.current = self.lastfilew = file.source
+            self._file = file
+            self._next = self._rewound = 0
+        self.lastrec = -1
+        if yrdoy == yrsim:
+            self.yrdoywy = incyd_run(yrsim, -1)
+        return self._ipwrec(control, yrdoy, self.yrdoywy)
+
     def _restore(self) -> None:
         """Give the modules back the weather of the day before (WEATHR returns early)."""
         v = self.vars
         saved = self._saved
         v.srad, v.tmax, v.tmin, v.rain, v.tdew, v.windsp, v.par = saved[:7]
         v.rhum, v.vapr, v.dco2, v.ozon7 = saved[7:]
-
-    def _end_of_records(self, yrdoy: int) -> None:
-        """The series has no record left for the day: IPWTH looks for another file.
-
-        The file of the year of the day is missing (``WeatherError`` 30) when the last record
-        was of another year, or the file has no more records (``WeatherError`` 10).
-        """
-        control = self.control
-        last = to_yrdoy(self.weather.days[-1].date) if self.weather.days else yrdoy
-        if yrdoy // 1000 != last // 1000 and not _long_file(self.fileww):
-            name = _next_file(self.fileww, yrdoy // 1000)
-            self.yrend = weather_error(control, 30, name, 0, self.yrdoywy)
-        else:
-            self.yrend = weather_error(control, 10, self.fileww, self.recnum, yrdoy)
 
     # ------------------------------------------------------------------------------------------
     # IPWTH in the yield forecast mode
@@ -1072,21 +1533,25 @@ class Weathr:
         with the day and the start of the simulation of that weather (``CONTROL2``): the day
         before the start and the days up to the forecast date, or their dates in the year of
         the member. The phase is `Phase.SEASINIT` (`_ipwth_seasinit_y`) or `Phase.RATE`
-        (`_ipwth_rate_y`). The values go to the variables of the module (`vars`).
+        (`_ipwth_rate`). The values go to the variables of the module (`vars`).
         """
         if phase == Phase.SEASINIT:
             self._ipwth_seasinit_y(control2, source)
         else:
-            self._ipwth_rate_y(control2)
+            self._ipwth_rate(control2)
 
-    def _nyear(self) -> int:
-        """The years of the weather file as IPWTH counts them when a member starts (``NYEAR``).
+    def _nyear(self, name: str = "") -> int:
+        """The years of the weather file as IPWTH counts them when a season starts (``NYEAR``).
 
         From the dates of the records it read last (``FirstWeatherDay``, ``LastWeatherDay``):
-        at least 2 for a file of more than ``MaxRecords`` records (``LongFile``).
+        at least 2 for a file of more than ``MaxRecords`` records (``LongFile``). Without them,
+        the seventh and eighth characters of the name of the file, whatever they are.
         """
         first, last = self._span
-        nyear = last // 1000 - first // 1000 + 1
+        if last <= first and name:
+            tens, units = (ord(char) - 48 for char in name.ljust(8)[6:8])
+            return tens * 10 + units
+        nyear = yr_doy(last)[0] - yr_doy(first)[0] + 1
         if self._long:
             return max(2, nyear)
         return max(1, nyear)
@@ -1100,195 +1565,69 @@ class Weathr:
         one season is the file of the year of the member (IPWTH writes its year in the name),
         whose absence stops DSSAT-CSM. When it opens the observed weather of the first member
         it scans it for the forecast date (`Forecast.scan_weath_data`). The first member reads
-        the station header again, with its warnings and notes, so that WEATHR has it. The
+        the file again, with its station header, warnings and notes, so that WEATHR has it. The
         record is that of the day before ``control2.yrsim``, unless the records begin on
         ``control2.yrdoy`` (the day before the start, for the observed weather), or the last
-        record read when the day before is missing; one with errors is replaced with the
-        next.
+        record read when the day before is missing (`_initial_weather`).
         """
         control = self.control
-        v = self.vars
-        yrsim = control2.yrsim
-        yrdoy = control2.yrdoy
+        yrsim, yrdoy = control2.yrsim, control2.yrdoy
         forcst = source == "FORCST"
-        series = self.weather if forcst or self.mewth == "M" else self.generated
-        assert series is not None
-        self.series = series
+        self.series = self.weather if forcst or self.mewth == "M" else self.generated
+        first = control.endyrs == 1
         # The input module names the file after the year of the start (FILEW, FILEWG).
-        year = control.yrsim // 1000
-        if not forcst and self._nyear() == 1:
-            # Single-season weather file: the file of the year of the member.
-            year = yrdoy // 1000
-            if not any(
-                first.year <= year <= last.year for _, first, last, *_ in self._files(series)
-            ):
-                name = self.fileww
-                if series.sources:
-                    name = _next_file(series.sources[0].path, year)
-                self.yrend = weather_error(control2, 29, name, 0, self.yrdoywy)
-                return
-        start = from_yrdoy(yrdoy)
-        if forcst and control.endyrs == 1:
-            # Forecast mode - check bounds of weather file (FCAST_ScanWeathData)
-            whole = self._file_days(start, year, series)
-            scanned = Weather.source_of(whole[0])[0] if whole else None
-            assert self.forecast is not None
-            self.forecast.scan_weath_data(control, whole, scanned.y4k if scanned else False)
-        records = self._batch(start, year, series)
-        if not records:
-            raise ValueError("the weather series has no records")
-        file_source = Weather.source_of(records[0])[0]
-        filew = file_source if file_source is not None else series
+        suffix = ".WTH" if forcst or self.mewth == "M" else ".WTG"
+        start = from_yrdoy(control.yrsim)
         if forcst:
-            self._filew = os.path.basename(file_source.path) if file_source is not None else ""
-        self.wsta = _station(file_source)
-        # The first member re-reads the file so that the metadata are available in WEATHR.
-        if control.endyrs == 1:
-            self.lastfilew = None
-        if filew is not self.lastfilew:
-            if self._station_header(series, file_source, filew, control2):
-                return
-            self._long = len(self._file_days(start, year, series)) >= MAXRECORDS
-        self._span = (to_yrdoy(records[0].date), to_yrdoy(records[-1].date))
-
-        self.yrdoywy = incyd(yrsim, -1)
-        if to_yrdoy(records[0].date) == yrdoy:
-            i = 0
-            self.lastrec = self._position(records[0], series) - 1
+            file, _ = self._season_file(start, replace(control, multi=0), suffix)
+            assert file is not None
+            self.observed = file.source
+            self._filew = os.path.basename(file.source.path) if file.source is not None else ""
+            # Forecast mode - check bounds of weather file (FCAST_ScanWeathData)
+            assert self.forecast is not None
+            self.forecast.scan_weath_data(control, last_date(file.records))
+            self._wfpass = 0
+            self._century = file.dates[0] // 100000 if file.dates else -99
         else:
-            i = next(
-                (k for k, record in enumerate(records) if to_yrdoy(record.date) == self.yrdoywy),
-                None,
-            )
-            if i is None:
-                # The index of the loop is past the last record, which IPWTH then takes. (It
-                # leaves LastRec as it was; in this mode the day is looked for in all of them.)
-                i = len(records) - 1
-                self.lastrec = -1
-            else:
-                self.lastrec = self._position(records[i], series)
-        self._take(records[i])
-        # Error checking
-        v.srad, error = daily_weather_check(
-            control2, "WTHINIT", self.fileww, v.rain, self.recnum, v.srad, v.tmax, v.tmin, yrdoy
-        )
-        if error > 0:
-            # Try again with next weather day (only for initialization)
-            if i + 1 < len(records):
-                self._take(records[i + 1])
-            else:
-                zeros = dict.fromkeys(("srad", "tmax", "tmin", "rain", "dewp", "wind"), 0.0)
-                zeros |= dict.fromkeys(("par", "rhum", "vapr", "dco2", "ozon7"), 0.0)
-                self._take(WeatherDay(start, **zeros))
-            v.srad, self.yrend = daily_weather_check(
-                control2, ERRKEY, self.fileww, v.rain, self.recnum, v.srad, v.tmax, v.tmin, yrdoy
-            )
+            file, missing = self._member_file(yrdoy, start, suffix)
+            if file is None:
+                self.yrend = weather_error(control2, 29, missing, 0, self.yrdoywy)
+                return
+        self.wsta = _station(file.source)
+        if first:
+            # The first of the simulations re-reads the weather data (LastFileW = '').
+            self._file = self.lastfilew = None
+        self._open_season_file(file, control2, yrdoy)
+        self._initial_weather(control2, yrdoy, yrsim)
 
-    def _ipwth_rate_y(self, control2: Control) -> None:
-        """Read the record of a day of the forecast (``IPWTH``, ``RATE``, mode ``Y``).
+    def _member_file(self, yrdoy: int, start: date, suffix: str) -> tuple[_File | None, str]:
+        """Return the weather file of a member of the forecast, or its path if there is none.
 
-        In this mode IPWTH skips the records until it finds the date of the day, without
-        checking the dates in between. When the file has no record of the day, the weather
-        keeps the values it had (those of the day before): a gap in the records, or the days
-        after the last record of a file of more than ``MaxRecords`` records. Past the last
-        record of a smaller file, IPWTH opens the file of the next year, or the season ends:
-        both stop DSSAT-CSM in this mode (`cropsimpy.weather.ipwth.weather_error`). The
-        values found, or kept, are checked (`daily_weather_check`).
+        IPWTH writes the year of the member in the name of the file (``FILEW``, ``FILEWG``) if
+        the records it read last are of one year (`_nyear`), and otherwise reads the file of
+        that name, of several years, again. The dates decide with records that were not read
+        from a file, and in a series without a file of the name.
         """
-        v = self.vars
-        yrdoy = control2.yrdoy
-        series = self.series
-        assert series is not None
-        days = series.days
-        yrdoywy = incyd(yrdoy, -1)
-        if self.lastrec >= 0 and yrdoywy < to_yrdoy(days[self.lastrec].date):
-            self.lastrec = -1
-        # Retrieve daily weather data from stored arrays: in forecast mode, skip over the
-        # dates until the current date is reached.
-        found = None
-        i = self.lastrec + 1
-        while i < len(days):
-            record = days[i]
-            yrdoyw = to_yrdoy(record.date)
-            if yrdoyw == yrdoy:
-                found = record
-                break
-            if yrdoyw > yrdoy:
-                break  # The records are in date order: the day has none.
-            i += 1
-        if found is None:
-            if i < len(days):
-                # A gap: the loop goes through the batch without the date, and RecNum is the
-                # line of its last record.
-                self.recnum = self._batch_last_line(series, i)
-            elif not self._long:
-                # Past the last record of the file: IPWTH opens the file of the next year (a
-                # file of one season, missing: error 30), or the file has no more records.
-                last = to_yrdoy(days[-1].date) if days else yrdoy
-                if self._nyear() <= 1 and yrdoy // 1000 != last // 1000:
-                    name = _next_file(self.fileww, yrdoy // 1000)
-                    self.yrend = weather_error(control2, 30, name, 0, self.yrdoywy)
-                else:
-                    self.yrend = weather_error(control2, 10, self.fileww, self.recnum, yrdoy)
-                return
-            # (A long file at its end: IpWRec reads no record, and the day keeps the weather.)
+        files = self._weather_files()
+        named = {file.name: file for file in files[::-1] if file.source is not None}
+        self.nyear = self._nyear(self._filew)
+        year = yrdoy // 1000
+        station = self.initial_station.upper()
+        if len(station) <= 4:
+            name = f"{station}{start.year % 100:02d}01{suffix}"
         else:
-            source, self.recnum = Weather.source_of(found)
-            if source is not None and source is not self.current:
-                # IPWTH opens the weather file of the next year, without its station header.
-                self.current = source
-                self.fileww = source.path
-                self.lastfilew = source
-                self.wsta = _station(source)
-                for file_source, first, last, i0, i1 in self._files(series):
-                    if file_source is source:
-                        self._span = (to_yrdoy(first), to_yrdoy(last))
-                        self._long = i1 - i0 >= MAXRECORDS
-                if source.nonsequential is not None:
-                    n1, d1, n2, d2 = source.nonsequential
-                    warning(ERRKEY, [f"Record{n1:7d}{d1:8d}", f"Record{n2:7d}{d2:8d}"])
-                    self.yrend = weather_error(control2, 8, self.fileww, 0, d2)
-                    return
-            self.yrdoywy = yrdoy
-            self._take(found)
-            self.lastrec = i
-        # Error checking
-        srad, yrend = daily_weather_check(
-            control2, ERRKEY, self.fileww, v.rain, self.recnum, v.srad, v.tmax, v.tmin, yrdoy
-        )
-        v.srad = srad
-        if yrend > 0:
-            self.yrend = yrend
-
-    def _files(self, series: Weather) -> list[tuple[WeatherSource | None, date, date, int, int]]:
-        """The weather files of a series: each file, its first and last dates, and the
-        positions of its records in the series (from, to the next file)."""
-        cached = self.__dict__.get("_files_cache")
-        if cached is not None and cached[0] is series and cached[1] == len(series.days):
-            return cached[2]
-        runs: list[tuple[WeatherSource | None, date, date, int, int]] = []
-        days = series.days
-        i0 = 0
-        for k in range(1, len(days) + 1):
-            if (
-                k == len(days)
-                or Weather.source_of(days[k])[0] is not Weather.source_of(days[i0])[0]
-            ):
-                runs.append((Weather.source_of(days[i0])[0], days[i0].date, days[k - 1].date,
-                             i0, k))  # fmt: skip
-                i0 = k
-        self._files_cache = (series, len(days), runs)
-        return runs
-
-    def _batch_last_line(self, series: Weather, index: int) -> int:
-        """The line of the last record of the batch of ``MaxRecords`` records that holds the
-        record before position ``index`` of the series (``RecNum`` after a loop over it)."""
-        position = max(index - 1, 0)
-        for _source, _first, _last, i0, i1 in self._files(series):
-            if i0 <= position < i1:
-                end = min(i1, i0 + ((position - i0) // MAXRECORDS + 1) * MAXRECORDS)
-                return Weather.source_of(series.days[end - 1])[1]
-        return self.recnum
+            name = station[:8] + suffix
+        if name not in named and station[:4] + ".WTH" in named:
+            name = station[:4] + ".WTH"
+        spanned = any(f.dates and f.dates[0] // 1000 <= year <= f.dates[-1] // 1000 for f in files)
+        if self.nyear == 1:
+            path = next((_next_file(f.source.path, year) for f in named.values()), "")
+            member = os.path.basename(_next_file(name, year)).upper()
+            if member in named or name in named or not spanned:
+                return named.get(member), path and os.path.join(os.path.dirname(path), member)
+        elif name in named:
+            return named[name], ""
+        return self._file_of_date(files, from_yrdoy(yrdoy)), ""
 
     # ------------------------------------------------------------------------------------------
     # The variables derived from the daily values
@@ -1317,6 +1656,7 @@ class Weathr:
             v.srad = single(v.srad)
         sign = 1.0 if v.xlat >= 0.0 else -1.0
         v.ta = v.tav - sign * (v.tamp / 2) * cos((doy - 20.0) * RAD_WEATHR)
+        self._tgroav = v.tgroav
         # What the modules see if a later day has no weather (WEATHR returns before it sets
         # WEATHER).
         self._saved = (v.srad, v.tmax, v.tmin, v.rain, v.tdew, v.windsp, v.par, v.rhum, v.vapr,
@@ -1350,6 +1690,7 @@ class Weathr:
             v.frdifp[:],
             v.radhr[:],
             v.frdifr[:],
+            v.amtrh[:],
             v.clouds,
             v.isinb,
         ) = radiation_real(v.dayl, v.dec, v.xlat, v.srad, v.par, v.sndn, v.snup)
@@ -1360,6 +1701,7 @@ class Weathr:
         v.windht = single(v.windht)
         v.vapr = single(v.vapr)
         v.rhum = single(v.rhum)
+        v.ozon7 = single(v.ozon7)
 
     def _derive_standard(self) -> None:
         """Daily variables and hourly light in the default arithmetic."""
@@ -1388,15 +1730,48 @@ class Weathr:
         v.radhr[1:] = radhr[1:]
         # Standalone weather runs also use hourly light quality. Keep these
         # independent of the cached temperatures and total solar radiation.
-        if self.control.crop == "" or self.control.crop in CRGRO_CROPS:
+        if (
+            self.control.crop == ""
+            or self.control.crop in CRGRO_CROPS
+            or self.control.model.startswith("MZIXM")
+        ):
             for h, hs, _ in _HOURS:
                 v.azzon[h], v.beta[h] = hang(v.dec, hs, v.xlat)
+                if v.snup < hs < v.sndn:
+                    v.amtrh[h] = radhr[h] / (v.s0n * sin(RAD * v.beta[h]))
+                else:
+                    v.amtrh[h] = 0.0
                 v.frdifp[h], v.frdifr[h] = fracd(
                     v.beta[h], v.clouds, hs, radhr[h], v.s0n, v.sndn, v.snup
                 )
                 v.parhr[h] = hpar(hs, v.par, radhr[h], v.sndn, v.snup, v.srad)
         v.tgrody = v.tday
         v.tgroav = v.tavg
+
+    def output(self, printed: bool) -> None:
+        """Settle the mean growth temperature of the day (the end of the ``OUTPUT`` phase).
+
+        WEATHR has a copy of its own (``TGROAV``) of the one that the modules share, where
+        NWheat leaves the temperature of the canopy. OPWEATH takes the shared one into it when it
+        prints the day (``printed``); then WEATHR puts its own back in the shared one. So a day
+        that is not printed loses the temperature of the canopy, and the line that the end of
+        the season writes for the last day has that of the air. A day without a record, which
+        has no temperature of its own, has the one that the last day left.
+        """
+        if printed:
+            self._tgroav = self.vars.tgroav
+        else:
+            self.vars.tgroav = self._tgroav
+
+    @property
+    def rain_written(self) -> float:
+        """The rain that the modules see in the ``OUTPUT`` phase of the day, mm.
+
+        WEATHR gives its variables to them in every phase but the one that finds errors in the
+        record of the day: the soil works that last day out with the rain of the day before, and
+        FloodW.OUT and the balance of SoilWatBal.OUT have the rain of the record.
+        """
+        return self.vars.rain if self._printed is None else self._printed["PRED"]
 
     def daily_output(self, yrdoy: int, das: int) -> dict[str, float]:
         """Return the values of the variables DSSAT writes to ``Weather.OUT`` for a day.
@@ -1407,7 +1782,7 @@ class Weathr:
         them) and the others are those of the day before.
         """
         v = self.vars
-        year, doy = divmod(yrdoy, 1000)
+        year, doy = yr_doy(yrdoy)
         values = {
             "YEAR": year,
             "DOY": doy,
@@ -1441,20 +1816,26 @@ class Weathr:
         return values
 
 
+def _seven_digits(record: WeatherDay) -> bool:
+    """Whether the date of a record of a file has seven digits."""
+    source, number = Weather.source_of(record)
+    return source is not None and source.text[number - 1][:7].isdigit()
+
+
 def _station(source: WeatherSource | None) -> str:
     """The first eight characters of the name of a weather file (``WSTAT``), or nothing."""
     return os.path.basename(source.path)[:8] if source is not None else ""
 
 
-def _long_file(path: str) -> bool:
-    """Whether a weather file holds several years: its name ends in their number (``NYEAR``)."""
-    name = os.path.basename(path)
-    return len(name) >= 8 and name[6:8].isdigit() and int(name[6:8]) > 1
+def _file_year(name: str) -> int:
+    """The year in the name of a weather file: its fifth and sixth characters (``WYEAR``)."""
+    tens, units = (ord(char) - 48 for char in name.ljust(8)[4:6])
+    return tens * 10 + units
 
 
 def _next_file(path: str, year: int) -> str:
     """The file that IPWTH opens for a year: the name with the two digits of the year."""
     folder, name = os.path.split(path)
-    if re.fullmatch(r".{4}\d\d01\.\w+", name):
-        name = f"{name[:4]}{year % 100:02d}{name[6:]}"
-    return os.path.join(folder, name)
+    if not name:
+        return path
+    return os.path.join(folder, f"{name[:4]:4}{year % 100:02d}{name[6:]}")

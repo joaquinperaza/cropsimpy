@@ -211,11 +211,11 @@ def test_reada_reads_aliases_and_writes_a_note_for_a_missing_treatment():
     rows = read_observed_text(INPUTS / "UFGA8201.MZA")
     olab = ("", "HWAM", "BWAM", "THAM")
     # BWAH is read as BWAM; a heading the file lacks is missing.
-    assert reada(rows, olab, 4) == ["-99", "11881", "10120", "-99"]
+    assert reada(rows, olab, 4) == ["   -99", " 11881", " 10120", "   -99"]
     log = MessageLog(Control(yrdoy=1982185), idetl="Y")
     with collect(log):
-        assert reada(rows, olab, 7) == ["-99"] * 4
-        assert reada([], olab, 7) == ["-99"] * 4  # no FileA: no note
+        assert reada(rows, olab, 7) == ["   -99"] * 4
+        assert reada([], olab, 7) == ["   -99"] * 4  # no FileA: no note
     assert [(m.errkey, m.lines) for m in log.messages] == [
         ("READA", [" Error in FILEA-Measured data not used"])
     ]

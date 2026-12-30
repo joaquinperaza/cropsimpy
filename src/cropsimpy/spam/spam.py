@@ -32,6 +32,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from cropsimpy.core.control import Control
+from cropsimpy.core.dates import yr_doy
 from cropsimpy.core.fortran import NL
 from cropsimpy.core.precision import rounded
 from cropsimpy.soil.mulch import Mulch, mulch_evap
@@ -183,7 +184,9 @@ class Spam:
         self.es_lyr = [0.0] * (NL + 1)
         self.upflow = [0.0] * (NL + 1)
         self.petstate.et0 = [0.0] * len(self.petstate.et0)
-        self.yrsim = weather.yrdoy
+        # CONTROL % YRSIM: the weather of a season without a date of start is that of a day of
+        # the run before
+        self.yrsim = self.control.yrsim if self.control.yrsim > 0 else weather.yrdoy
         if self.et_means is not None:
             self.et_means.reset()  # OPSPAM, SEASINIT
 
@@ -204,7 +207,7 @@ class Spam:
 
     def rate(
         self,
-        doy: int,
+        yrdoy: int,
         ksevap: float,
         ktrans: float,
         mulch: Mulch,
@@ -243,7 +246,9 @@ class Spam:
         `cropsimpy.spam.stemp_epic`).
         """
         s = self.soilprop
+        doy = yr_doy(yrdoy)[1]
         nlayr = s.nlayr
+        self.xhlai = xhlai
         self.swdeltx = [0.0] * (NL + 1)
 
         stemp = self.stemp
@@ -279,11 +284,13 @@ class Spam:
         et_alb = 0.05 if flood > 0.0 else s.msalb
         # The FAO-56 method limits the leaf area index to 6, and in DSSAT-CSM it does so in
         # the variable of its callers: the rest of this routine goes on with the limited
-        # value. (So would the other modules, but the crop sets it again before they read it.)
+        # value, and so does the photosynthesis of CROPGRO, before the crop sets it again.
         petstate = self.petstate
         self.eo, xhlai = pet(
-            self.meevp, et_alb, xhlai, weather, eoratio, canht, petstate, self.crop, self.yrsim
-        )
+            self.meevp, et_alb, xhlai, weather, eoratio, canht, petstate, self.crop, self.yrsim,
+            yrdoy,
+        )  # fmt: skip
+        self.xhlai = xhlai
         self.eos = pse(self.eo, ksevap, xlai, petstate.ke, petstate.refet)
 
         self.es = 0.0
@@ -401,7 +408,7 @@ class Spam:
         ``cef``, is that of the flood module (which keeps the flood water from evaporating more
         than there was); without it, that of this module.
         """
-        year, doy = divmod(yrdoy, 1000)
+        year, doy = yr_doy(yrdoy)
         # With the ASCE methods, the reference evapotranspiration and the crop coefficients
         # that the day ended with: evapotranspiration, transpiration and evaporation over the
         # reference.
@@ -410,16 +417,20 @@ class Spam:
             refa = kcaa = kbsa = keaa = -99.0
         else:
             refa = refet
-            kcaa = self.et / refet
-            kbsa = self.ep / refet
-            keaa = (self.es + self.em + self.ef) / refet
+            # In REAL (OPSPAM): 0.6245 falls on either side of its last printed digit
+            r = rounded
+            kcaa = r(r(self.et) / r(refet))
+            kbsa = r(r(self.ep) / r(refet))
+            keaa = r(r(r(r(self.es) + r(self.em)) + r(self.ef)) / r(refet))
         record = {
             "YEAR": year,
             "DOY": doy,
             "DAS": das,
             "SRAA": srad,
-            "TMAXA": tmax,
-            "TMINA": tmin,
+            # OPSPAM adds the temperatures of the day to a sum that starts at zero: a -0.0 of the
+            # weather file is written 0.0
+            "TMAXA": 0.0 + tmax,
+            "TMINA": 0.0 + tmin,
             "REFA": refa,
             "EOAA": self.eo,
             "EOPA": self.eop,
@@ -453,7 +464,7 @@ class Spam:
                     record[f"ES{layer}D"] = self.es_lyr[layer]
                 es10 = 0.0
                 for layer in range(10, nlayr + 1):
-                    es10 = es10 + self.es_lyr[layer]
+                    es10 = rounded(es10 + self.es_lyr[layer])
                 record["ES10D"] = es10
             record["TRWUD"] = self.trwu
             record["TWUPD"] = self.trwup
@@ -481,11 +492,11 @@ class Spam:
             es = [self.es_lyr[layer] for layer in range(1, 10)]
             es10 = 0.0
             for layer in range(10, nlayr + 1):
-                es10 = es10 + self.es_lyr[layer]
+                es10 = rounded(es10 + self.es_lyr[layer])
             es.append(es10)
         return {
-            "YEAR": yrdoy // 1000,
-            "DOY": yrdoy % 1000,
+            "YEAR": yr_doy(yrdoy)[0],
+            "DOY": yr_doy(yrdoy)[1],
             "DAS": das,
             "KCAA": _ieee_ratio(self.et, refet),
             "KBSA": _ieee_ratio(self.ep, refet),

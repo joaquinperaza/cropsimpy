@@ -12,8 +12,11 @@ Which model writes what:
 - CERES-Maize and CROPGRO-Soybean write their part of ``OVERVIEW.OUT`` through ``OPVIEW`` and
   ``OPSTRESS`` (`cropsimpy.crops.opview`, `cropsimpy.crops.opstress`) and send their simulated and
   measured values to ``OPSUM``, which writes ``Evaluate.OUT`` and ``EnvSum.OUT``.
-- CSCER (wheat and barley) writes ``OVERVIEW.OUT`` and ``Evaluate.OUT`` itself, and has no
-  ``EnvSum.OUT``: ``OPSUM`` leaves out the models that do not use ``OPSTRESS``.
+- CSCER and CSCRP (wheat and barley) write their own ``OVERVIEW.OUT`` and ``Evaluate.OUT`` and have no
+  ``EnvSum.OUT``: ``OPSUM`` leaves out the models that do not use ``OPSTRESS``. In a run without
+  summary (``SUMRY = N``) ``OPSUM`` does not know which model it is: it adds a line of its own
+  to ``Evaluate.OUT`` (``evaluate_opsum``) and writes ``EnvSum.OUT``
+  (`cropsimpy.crops.summary.Opsum`).
 - A fallow has no ``OVERVIEW.OUT`` and no ``EnvSum.OUT``; CROPGRO, which DSSAT-CSM calls for
   it, sends ``OPSUM`` the values of an absent crop for ``Evaluate.OUT``, which has then no
   header line.
@@ -23,17 +26,27 @@ Fortran source: ``Utilities/OPSUM.for`` (``Evaluate.OUT``, ``EnvSum.OUT``),
 (``OPNAMES``).
 """
 
+import os
 from datetime import datetime
 from typing import Any
 
 from cropsimpy.core import overview
-from cropsimpy.core.dates import to_yrdoy
+from cropsimpy.core.dates import to_yrdoy, weather_century
 from cropsimpy.core.fortran import nint, single
 from cropsimpy.core.messages import current_log
-from cropsimpy.core.outputs import dssat_outputs
+from cropsimpy.core.outputs import (
+    CSV_CROP_FILES,
+    OUTPUT_FILES,
+    csv_crop_files,
+    dssat_deletes,
+    opsum_env_summary,
+    opsum_evaluates,
+    session_files,
+)
 from cropsimpy.core.overview import CROPD, HeaderInputs, environment_text, input_soil
 from cropsimpy.crops.opview import OpView
 from cropsimpy.io.sol import description_field
+from cropsimpy.management.harvest import input_harvests
 
 # The text that stands for the part of OVERVIEW.OUT that CSCER writes, until the model gives it
 CSCER_PLACEHOLDER = "*** The part of OVERVIEW.OUT that CSCER writes is not produced yet ***"
@@ -43,14 +56,17 @@ def _upper(value: str | None, default: str = " ") -> str:
     return (value or default)[:1].upper()
 
 
-def _planting_date(planting, controls) -> int:
-    """The planting date of the experiment: the emergence date when the run starts on it."""
+def _planting_date(planting, controls, first_weather_date: int) -> int:
+    """The planting date of the experiment: the emergence date when the run starts on it.
+
+    With the century that the input module gives it (``Y4K_DOY``).
+    """
     if planting is None:
         return -99
     day = planting.pdate
     if (controls.general.start or "").upper() == "E" and planting.edate is not None:
         day = planting.edate
-    return to_yrdoy(day) if day else -99
+    return weather_century(to_yrdoy(day), first_weather_date) if day else -99
 
 
 class Reports:
@@ -68,22 +84,28 @@ class Reports:
         plant = land.plant
         control = land.control
         # MZ_OPHARV and OPHARV: what the crop compares with the measurements at the end
-        rotnum = trt.r if control.rnmode in ("F", "Q") else trt.n
+        rotnum = control.rotnum if control.rnmode in ("F", "Q") else trt.n
         plant.evaluate_inputs = {
             "observed": land.observed,
             "trtnum": rotnum,
             "iplti": land.autplt.iplti,
+            "first_weather_date": land.first_weather_date,
         }
         ceres, crgro = plant.ceres, plant.crgro
+        # OPHARV: the block that reads the measurements, which also drops the dates of the stages
+        # that were not reached after planting. RI_OPHARV and SG_OPHARV set the emergence date
+        # there, and MZ_OPHARV and WH_OPHARV nothing that the reports have.
+        s = land.switches
+        compares_measured = (
+            s.ideto in ("Y", "E")
+            or control.rnmode in "IAEBCGDT"
+            or (s.idets in ("A", "Y") and control.crop != "FA")
+        )
+        land.plant.compares_measured = compares_measured
         if crgro is not None:
-            # OPHARV: the block that reads the measurements, which also drops the dates of the
-            # stages that were not reached after planting
-            s = land.switches
-            crgro.compares_measured = (
-                s.ideto in ("Y", "E")
-                or control.rnmode in "IAEBCGDT"
-                or (s.idets in ("A", "Y") and control.crop != "FA")
-            )
+            crgro.compares_measured = compares_measured
+        elif land.model in ("RICER", "SGCER") and land.plant.ceres is not None:
+            land.plant.ceres.compares_measured = compares_measured
         self.opview: OpView | None = None
         if self.wants_overview or (ceres is not None and land.wants("EnvSum.OUT")):
             # OPVIEW reads the name of the treatment from the temporary file one column to
@@ -108,18 +130,26 @@ class Reports:
             self._token = overview.open_file(self.file)
             if self.opview is not None:
                 self.file.open = True
-                if control.run == 1 and control.repno <= 1:
-                    # The title of the file, which the first run of a session opens (the
-                    # runs of a sequence are numbered again in each replication)
+                if not land.overview_exists:
+                    # The title of the file, which OPVIEW writes when it makes it: in the first
+                    # run of the session that writes to it, which is not the first run after a
+                    # fallow or after a run without the file (OVVEW = N)
                     self.file.lines.append("*SIMULATION OVERVIEW FILE")
+            elif land.overview_open:
+                # CRP_Output left the file open in a run before (`_overview`): what the
+                # management module writes to it in this run is not lost.
+                self.file.open = True
         self.inputs = self._header_inputs(land.soil_input, cultivar)
         # CO2Header: the concentration of the start of the season
-        self.inputs.co2 = land.wvars.co2
+        self.inputs.co2 = land.weathr.co2_header
         self.header = overview.header_lines(self.inputs, self.now) if self.wants_overview else []
         if self.header and (control.multi > 1 or (control.rnmode == "Y" and control.endyrs > 1)):
             # CSM calls MULTIRUN before each season after the first (each member of a forecast),
-            # with the weather station of the file read last in the season before.
-            overview.multirun(self.header, control.run, control.yrsim, 0, land.wsta_before)
+            # with the weather station of the file read last in the season before, and before it
+            # gives the modules the start of the new season: the date is that of the season
+            # before. It stays in the overview of CSCER and CSCRP if nothing calls it again.
+            yrsim = control.yrsim - 1000 if control.multi > 1 else control.yrsim
+            overview.multirun(self.header, control.run, yrsim, 0, land.wsta_before)
         log = current_log()
         if log is not None:
             # WARNING calls it too, before the first warning of each season: now, if the season
@@ -147,58 +177,57 @@ class Reports:
         management = controls.management
         control = land.control
         planting = experiment.planting(trt.mp)
-        field_ = experiment.field(trt.fl)
-        harvest = experiment.harvest(trt.mh)
-        hdate = -99
-        if harvest is not None and harvest.events and harvest.events[0].hdate is not None:
-            hdate = to_yrdoy(harvest.events[0].hdate)
+        # The field, the soil and its initial conditions, which a run of a sequence after the
+        # first does not read again (INPUT_SUB)
+        field_, initial, analysis = land.soil_inputs
+        harvests = input_harvests(
+            experiment.harvest(trt.mh),
+            land.authar.ihari,
+            land.yrsim_checked,
+            land.first_weather_date,
+        )
+        hdate = harvests[0][0] if harvests else -99
         iswnit = land.iswnit
         iswwat = land.iswwat
-        mesol = methods.mesol if methods.mesol in ("1", "2", "3") else "2"
+        # ISWITCH, which in the runs of a sequence keeps most switches of the first one, as
+        # IPIBS left them: without the N balance no phosphorus and no N calculations.
+        kept = land.iswitch
         mepho = _upper(methods.photo)
         crgro = land.plant.crgro
-        if mepho == "L" and crgro is None:
+        if mepho == "L" and land.model != "CRGRO":
             mepho = "C"  # IPSIM, for any model but CROPGRO
-        ico2 = _upper(options.co2)
-        if ico2 not in ("W", "M", "D"):
-            ico2 = "D" if control.rnmode in "FNQS" else "M"
-        nswitch = methods.nswit or 0
-        if nswitch <= 0 and iswnit == "Y":
-            nswitch = 1
+        nswitch = kept["nswit"] or 0
+        if iswnit == "Y":
+            nswitch = max(nswitch, 1)
+        elif control.carries_over:
+            nswitch = 0
+        iswpho = kept["iswpho"]
+        if not control.carries_over and iswwat == "Y":
+            iswpho = _upper(options.phosp, "N")
         switches = {
             "iswwat": iswwat,
             "iswnit": iswnit,
             "iswsym": crgro.state.iswsym if crgro is not None else "N",
-            "iswpho": _upper(options.phosp, "N") if iswwat == "Y" else "N",
+            "iswpho": iswpho,
             "iswdis": _upper(options.dises, "N"),
             "mepho": mepho,
-            "meevp": _upper(methods.evapo),
-            "meinf": _upper(methods.infil),
-            "mehyd": _upper(methods.hydro, "R"),
-            "mesom": methods.mesom if methods.mesom in ("P", "G") else "G",
-            "ico2": ico2,
-            "mesev": "S" if _upper(methods.mesev, "R") == "S" else "R",
-            "mesol": mesol,
-            "metmp": methods.metmp if methods.metmp in ("E", "D", "R") else "D",
+            "meevp": kept["meevp"],
+            "meinf": kept["meinf"],
+            "mehyd": kept["mehyd"],
+            # The only method that OPHEAD does not take from ISWITCH
+            "mesom": "P" if _upper(methods.mesom) == "P" else "G",
+            "ico2": kept["ico2"],
+            "mesev": kept["mesev"],
+            "mesol": kept["mesol"],
+            "metmp": kept["metmp"],
             "iplti": land.autplt.iplti,
             "iirri": land.irrig.iirri,
             "iferi": _upper(management.ferti),
             "iresi": _upper(management.resid),
             "ihari": _upper(management.harvs, "M"),
-            "mewth": _upper(methods.wther),
+            "mewth": _upper(kept["mewth"]),
             "iswtil": _upper(options.till, "N"),
         }
-        if control.rnmode in ("F", "Q"):
-            # FILL_ISWITCH keeps these switches of the first run of a sequence, and OPHEAD
-            # prints them in the header of every run: the infiltration without the effects
-            # of the mulch (N) that IPSIM sets with the Godwin organic matter, too.
-            kept = land.iswitch
-            switches["iswpho"] = kept["iswpho"] if iswwat == "Y" else "N"
-            for code in ("ico2", "mewth", "meevp", "meinf", "mehyd", "mesev", "mesol", "metmp"):
-                switches[code] = _upper(kept[code])
-            nswitch = kept["nswit"] or 0
-            if nswitch <= 0 and iswnit == "Y":
-                nswitch = 1
         # IPMAN: the irrigations, fertilizer and residue applications reported
         totapw, napw = 0.0, 0
         irrigation = experiment.irrigation(trt.mi)
@@ -224,16 +253,9 @@ class Reports:
         for application in residue.applications if residue is not None else []:
             resamt = resamt + (application.ramt if application.ramt is not None else -99.0)
             nares = nares + 1
-        initial = experiment.initial_condition(trt.ic)
         icres = 0.0
         if initial is not None and initial.icres is not None:
             icres = max(initial.icres, 0.0) if iswnit == "Y" else initial.icres
-        if control.rnmode in ("F", "Q") and control.run > 1:
-            # The input module reads the initial conditions (IPSLIN) only in the first run
-            # of a sequence: the header of the runs that follow has its initial residue.
-            icres = land.icres_first
-        else:
-            land.icres_first = icres
         automatic = controls.irrigation
         if automatic is not None:
             dsoil = automatic.imdep if automatic.imdep is not None else -99.0
@@ -257,8 +279,9 @@ class Reports:
             vrname=cultivar.name if cultivar is not None else "",
             varty=cultivar.id if cultivar is not None else "",
             econo=(cultivar.eco or "") if cultivar is not None else "",
-            yrsim=land.yrsim,
-            yrplt=_planting_date(planting, controls),
+            # SDATE, with START = I too; MULTIRUN changes it, if the model calls it
+            yrsim=land.yrsim_checked,
+            yrplt=_planting_date(planting, controls, land.first_weather_date),
             pltpop=_population(planting),
             rowspc=_row_spacing(planting),
             hdate=hdate,
@@ -267,11 +290,11 @@ class Reports:
             sldesc=description_field(soil),
             soil=input_soil(
                 soil,
-                mesol,
+                kept["mesol"],
                 iswwat,
                 iswnit,
                 initial,
-                experiment.soil_analysis(trt.sa),
+                analysis,
                 field_.sltx if field_ is not None else None,
             ),
             salb=soil.salb if soil.salb is not None else -99.0,
@@ -297,6 +320,7 @@ class Reports:
             wthstr=environment_text(modifications[0] if modifications else None),
             rnmode=control.rnmode,
             coefficients=dict(cultivar.coefficients) if cultivar is not None else {},
+            cultivar_row=getattr(cultivar, "_row", None),
         )
 
     def daily(self) -> None:
@@ -317,8 +341,17 @@ class Reports:
                 # OPHARV passes vegetative stage as leaf number, and TOPWT in kg/ha.
                 crgro = land.plant.crgro
                 s = crgro.state
+                stgdoy, yrplt = s.stgdoy, s.yrplt
+                if land.yrdoy == land.yrend and not land.planted:
+                    # CROPGRO, OUTPUT: the harvest stage is the last day of the season, also
+                    # of a crop that was never planted, whose outputs are not called here.
+                    # OPVIEW writes its line once the planting date is -99, that is, when the
+                    # window of the automatic planting closed (YRDOY >= YRPLT).
+                    stgdoy = list(stgdoy)
+                    stgdoy[16] = land.yrend
+                    yrplt = land.yrplt
                 self.opview.output(
-                    land.yrdoy, s.yrplt, s.yrsim, crgro.plantstres, s.stgdoy, single(s.topwt * 10.0),
+                    land.yrdoy, yrplt, s.yrsim, crgro.plantstres, stgdoy, single(s.topwt * 10.0),
                     s.xlai, s.vstage, s.wtncan, s.rstage, self.header,
                 )  # fmt: skip
 
@@ -332,6 +365,7 @@ class Reports:
         )
 
         land = self.land
+        land.plant_tables = frozenset(x for x in ("daily", "plant_n") if getattr(result, x))
         control = land.control
         plant = land.plant
         trt = self.trt
@@ -344,28 +378,44 @@ class Reports:
         short = [line.rstrip() for line in overview.short_header(self.inputs, self.now)[:7]]
         result.header = "\n".join(["", *short, "  "]) + "\n"
         evaluation = plant.evaluation
-        ceres = plant.ceres
-        record = None
-        if land.model != "CSCER" and evaluation is not None:
+        crop_model = plant.ceres or plant.crgro
+        opsum = land.opsum
+        # OPSUM writes the evaluation and the environment by what it notes with the summary: a
+        # run without it (SUMRY = N) has those of the runs before
+        stale = not opsum.summarizes(land.switches.idets)
+        adds_evaluation = opsum_evaluates(land)
+        if evaluation is not None:
+            simulated, measured = evaluation.simulated, evaluation.measured
+            # OPHARV of CROPGRO, which a fallow calls too, sends them in some runs only
+            if land.model != "CRGRO" or self._crgro_evaluates():
+                opsum.olap = evaluation.olap
+        else:
+            # The crop model writes its own, and sends OPSUM none (EvaluateDat): the headings
+            # that it has are those of the last model that did, without values
+            simulated = measured = ["     -99"] * len(opsum.olap)
+        if evaluation is not None or adds_evaluation:
             record = evaluate_record(
                 control.run,
                 self.experiment.name[:10],
                 trt.n,
                 trt.r,
                 crop,
-                evaluation.olap,
-                evaluation.simulated,
-                evaluation.measured,
+                opsum.olap if evaluation is None else evaluation.olap,
+                simulated,
+                measured,
                 errcode,
-                header=crop != "FA",
+                header=opsum.new_model if adds_evaluation else crop != "FA",
                 csv=land.wants("evaluate.csv"),  # the crop group, a column of evaluate.csv
             )
             if land.wants("Evaluate.OUT"):
-                result.evaluate = record
+                if evaluation is not None:
+                    result.evaluate = record
+                else:
+                    result.evaluate_opsum = record
                 self.evaluate_file = evaluate_text(record, self.experiment.description, self.now)
-        crop_model = ceres or plant.crgro
-        if crop_model is not None and land.wants("EnvSum.OUT"):
-            env = crop_model.opstress.env
+        writes_env = opsum_env_summary(land)
+        if (crop_model is not None or writes_env) and land.wants("EnvSum.OUT"):
+            old = stale and writes_env
             result.env_summary = env_summary_record(
                 control.run,
                 trt.n,
@@ -373,21 +423,36 @@ class Reports:
                 trt.o,
                 control.repno,
                 crop,
-                self.inputs.model,
+                opsum.model if old else self.inputs.model,
                 self.experiment.name[:8],
                 land.yrdoy,
-                result.summary,
-                env,
+                opsum.values,
+                opsum.env,
                 raw=land.wants("EnvSum.csv"),  # the values as EnvSum.csv writes them
+                texts=opsum.texts if old else None,
+                header=opsum.new_crop or opsum.new_model if writes_env else True,
             )
             self.env_summary_file = env_summary_text(result.env_summary, self.now)
+        if writes_env and land.switches.fmopt == "A":
+            opsum.env_summary_written()
         if self.wants_overview:
             result.overview = self._overview(evaluation, errcode, result.summary)
+        # Whether OVERVIEW.OUT exists for the runs of the session after this one
+        written = OUTPUT_FILES["OVERVIEW.OUT"].written
+        if written is not None and written(land):
+            land.overview_exists = True
+        elif "OVERVIEW.OUT" in dssat_deletes(land):
+            land.overview_exists = land.overview_open = False
         if land.wants("OUTPUT.LST"):
             result.output_list = overview.output_list(
                 self._written(result),
                 self.experiment.name[:8] if land.switches.fname == "Y" else "OVERVIEW",
             )
+
+    def _crgro_evaluates(self) -> bool:
+        """Whether CROPGRO sends OPSUM its evaluation (``OPHARV``, ``EvaluateDat``)."""
+        land = self.land
+        return land.switches.ideto in ("Y", "E") or land.control.rnmode in "IAEBCGD"
 
     def _overview(self, evaluation: Any, errcode: int, summary: Any) -> str:
         """Return the text of ``OVERVIEW.OUT``."""
@@ -400,41 +465,59 @@ class Reports:
             simulated = evaluation.simulated
             if errcode > 0:
                 simulated = [""] + ["     -99"] * (len(simulated) - 1)
-            lines.extend(self.opview.variables(evaluation.descrip, simulated, evaluation.measured))
+            lines.extend(
+                self.opview.variables(evaluation.descrip, simulated, evaluation.measured, errcode)
+            )
             lines.extend((ceres or plant.crgro).opstress.lines)
             yield_ = ceres.state.yield_ if ceres is not None else summary["HWAH"]
             lines.extend(self.opview.yield_lines(CROPD.get(crop, ""), nint(yield_), errcode))
+            land.overview_open = False  # OPVIEW closes the file at the end of the season
             return "\n".join(lines) + "\n"
-        if plant.cscer is not None:
-            # CER_Output: CSCER writes the header of the run (HEADER) and its own part.
-            # The title of the file only in the first run of a session, and nothing in a run
-            # whose crop wrote nothing.
+        if plant.cscer is not None and land.model in ("CSCER", "CSCRP"):
+            # CER_Output and CRP_Output write the header of the run (HEADER) and their own parts.
+            # The title of the file in the first run of a session (CRP_Output also in the run
+            # that finds no file), and nothing in a run whose crop wrote nothing.
+            # CRP_Output closes the file only after the lines of a crop that reached maturity
+            # or its harvest day (`cropsimpy.crops.cscrp.overview`). OVERVIEW.OUT and the
+            # alias of AUTPLT and AUTHAR (OUTO) are one unit (GETLUN), so that what these
+            # write in the runs after a crop that left it open is in the file, before the
+            # lines of the crop of that run.
+            written = list(self.file.lines) if self.file is not None else []
             own = plant.cscer.overview_lines()
-            if not own:
-                return ""
-            lines = [*plant.cscer.overview_preamble(land.control.run), "", *self.header, *own]
-            return "\n".join(lines) + "\n"
+            if own:
+                preamble = plant.cscer.overview_preamble(land.control.run, land.overview_exists)
+                written += [*preamble, "", *self.header]
+                written += own
+                if land.model == "CSCRP":  # (CER_Output closes its own unit)
+                    land.overview_open = getattr(plant.cscer.state, "overview_open", False)
+            return "\n".join(written) + "\n" if written else ""
+        if self.file is not None and self.file.lines:
+            return "\n".join(self.file.lines) + "\n"
         return ""
 
     def _written(self, result: Any) -> set[str]:
         """Return the files that DSSAT-CSM writes in the run, for ``OUTPUT.LST``."""
-        written = set(dssat_outputs(self.land))
+        # OPNAMES lists the files that exist: those of the runs before of the session too.
+        before = self.land.files_written
+        written = set(session_files(self.land, before))
         # WARNING and INFO open their files on the first message. VBOSE alone
         # cannot tell whether a file was actually written.
         kinds = {message.kind for message in result.messages}
         for name, kind in (("WARNING.OUT", "WARNING"), ("INFO.OUT", "INFO")):
-            if kind in kinds:
+            if kind in kinds or name in before:
                 written.add(name)
             else:
                 written.discard(name)
-        # OPNAMES lists the files that exist: those of the runs before of the session too.
-        own = "plantc.csv" in written
-        written |= self.land.files_written
+        # CsvOutputs writes the comma-separated files of the crop when the session ends, from
+        # the lists of the crop model of its last run: those of this run, were it the last.
+        written -= set(CSV_CROP_FILES)
+        written |= csv_crop_files(self.land, self.land.csv_crop_lists)
         self.land.files_written = set(written)
-        if not own:
-            # CsvOutputs writes the comma-separated files of the crop model of the last run:
-            # no plantc.csv (CsvOutPlCCrGro) in a session that ends with another model.
-            written.discard("plantc.csv")
+        if self.land.switches.fmopt != "C":
+            # LAND calls CsvOutputs, which writes every comma-separated file, when the session
+            # ends with FMOPT = C: after a run of text files there is none, and the lines of
+            # the runs before wait in their lists for a later run that has it.
+            written = {name for name in written if not name.endswith(".csv")}
         return written
 
 
@@ -451,6 +534,17 @@ def _population(planting: Any) -> float:
     return ppop if ppoe <= 0.0 and ppop > 0.0 else ppoe
 
 
+# IPSIM's warning when a sequence leaves out the effects of the mulch (CERES organic matter)
+MULCH_WARNING = (
+    "Long-term simulation of surface residues may not be accurate",
+    "when using Godwin soil organic matter module.  The effects of",
+    "a surface mulch layer on runoff and evaporation will not be modeled.",
+    "Simulation Options/Methods/Infiltration = 'No mulch effects'",
+    "You may want to consider using the Parton (CENTURY) method of",
+    "modeling soil organic matter.",
+)
+
+
 def input_messages(land: Any) -> None:
     """Write the warnings of the input module about the experiment of a run.
 
@@ -461,11 +555,14 @@ def input_messages(land: Any) -> None:
     module (``IPSOIL``, ``IPSLIN``) write theirs from `cropsimpy.soil.soildyn.read_soil`, and
     the weather ones from the weather module.
 
+    ``IPSIM`` stores the switches of the run before it checks anything. The warning of
+    ``IPPLNT`` comes before: whether it is written depends on the verbosity of the run before.
+
     Fortran source: ``InputModule/ipexp.for`` (``IPPLNT``), ``InputModule/IPSIM.for``,
     ``InputModule/PATH.for`` (``MODEL_NAME``) and ``InputModule/IPMAN.for`` (``IPRES``).
     """
     from cropsimpy.core.fortran import f_fmt
-    from cropsimpy.core.messages import warning
+    from cropsimpy.core.messages import switches_of, warning
     from cropsimpy.crops.plant import crop_model
 
     experiment, trt, controls, *_ = land._inputs
@@ -473,23 +570,24 @@ def input_messages(land: Any) -> None:
     saved = control.yrdoy
     control.yrdoy = 0  # The input module writes before the run is dated.
     try:
-        planting = experiment.planting(trt.mp)
-        model = land.model
-        if planting is not None and _or_missing(planting.plrs) <= 0.0 and model != "SCCAN":
-            pltpop = _population(planting)
-            rowspc = 1.0 / pltpop**0.5 * 100.0 if pltpop > 0.0 else float("inf")
-            warning(
-                "IPPLNT",
-                [
-                    "Missing row spacing in experiment file.",
-                    f"Value set to {f_fmt(rowspc, 8, 1)} cm",
-                ],
-            )
-        # MODEL_NAME, which IPSIM calls for the model of the experiment and for the one asked
-        # for: a model that does not simulate the crop is discarded with a warning (MODELN).
+        with switches_of(land.idetl_before):
+            planting = experiment.planting(trt.mp)
+            model = land.model
+            if planting is not None and _or_missing(planting.plrs) <= 0.0 and model != "SCCAN":
+                pltpop = _population(planting)
+                rowspc = 1.0 / pltpop**0.5 * 100.0 if pltpop > 0.0 else float("inf")
+                warning(
+                    "IPPLNT",
+                    [
+                        "Missing row spacing in experiment file.",
+                        f"Value set to {f_fmt(rowspc, 8, 1)} cm",
+                    ],
+                )
+        # MODEL_NAME, which IPSIM calls for the model of the experiment and for the one
+        # asked for: a model that does not simulate the crop is discarded with a warning
+        # (MODELN).
         crop_model(land.crop_code, controls.general.smodel, land.model_argument, warn=True)
-        methods = controls.methods
-        if _upper(methods.photo) == "L" and model not in ("CRGRO", "PRFRM"):
+        if _upper(controls.methods.photo) == "L" and model not in ("CRGRO", "PRFRM"):
             warning(
                 "IPEXP ",
                 [
@@ -497,18 +595,18 @@ def input_messages(land: Any) -> None:
                     f'from "L" to "C" for compatibility with crop model, {model[:5]}.',
                 ],
             )
-        mesom = methods.mesom if methods.mesom in ("P", "G") else "G"
-        mulch = mesom == "G" and control.rnmode in ("F", "Q") and _upper(methods.infil) != "N"
-        if mulch and getattr(land, "mulch_warning", False):  # MulchWarn: once a session
+        if land.mulch_warning:
+            warning("IPSIM ", MULCH_WARNING)
+        if land.unnamed is not None:
+            filew = os.path.basename(land.unnamed)
+            control.errcode = 29  # The run is an aborted one, whatever IPWTH finds later
             warning(
-                "IPSIM ",
+                "IPEXP ",
                 [
-                    "Long-term simulation of surface residues may not be accurate",
-                    "when using Godwin soil organic matter module.  The effects of",
-                    "a surface mulch layer on runoff and evaporation will not be modeled.",
-                    "Simulation Options/Methods/Infiltration = 'No mulch effects'",
-                    "You may want to consider using the Parton (CENTURY) method of",
-                    "modeling soil organic matter.",
+                    "Weather file not found.",
+                    f"  Neither {filew:12s} nor {filew[:4]}.WTH",
+                    "  were found in weather or experiment directories.",
+                    "Simulation will end.",
                 ],
             )
         residue = experiment.residue(trt.mr)

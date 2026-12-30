@@ -28,6 +28,7 @@ The water table is in `cropsimpy.soil.watertable`, the tile drains in
 from collections.abc import Sequence
 from datetime import date
 
+from cropsimpy.core.dates import to_yrdoy, yr_doy
 from cropsimpy.core.fortran import NL, anint, as_written, single
 from cropsimpy.core.precision import crop_real, soil_kernel
 from cropsimpy.core.precision import rounded as r32
@@ -58,11 +59,14 @@ class Watbal:
         meevp: str = "R",
         fldd: float = 0.0,
         icwd: float = -99.0,
+        flds: float = -99.0,
+        drains: TileDrain | None = None,
     ) -> None:
         """Set up the module (the ``RUNINIT`` phase).
 
         ``sw`` is the initial water content of the layers, ``fldd`` the depth of the tile drains
-        of the field (cm) and ``icwd`` the initial depth of the water table (cm).
+        of the field (cm), ``flds`` their spacing (m) and ``icwd`` the initial depth of the water
+        table (cm). ``drains`` are the tile drains of the run before of the session.
 
         The water table stays at its initial depth unless the management changes it: the
         driver hands the managed depth of the day to the module through `mgmtwtd`.
@@ -73,7 +77,8 @@ class Watbal:
         self.mesev = mesev
         self.meevp = meevp
         # The depths reach the module through the temporary file of the input module, with the
-        # decimals of its formats (OPTEMPY2K): F5.1 and F5.0.
+        # decimals of its formats (OPTEMPY2K): F5.1 and F5.0. IRRIG reads the initial one with
+        # the water balance alone.
         self.icwd = as_written(icwd, 1) if iswwat == "Y" else -99.0
         if self.icwd >= 999.95:
             raise ValueError(
@@ -88,7 +93,7 @@ class Watbal:
         self.mgmtwtd = self.icwd
         self.watertable = WaterTable(soilprop)
         self.tiledrain = TileDrain(
-            as_written(fldd, 0) if iswwat == "Y" else 0.0, soilprop.nlayr, soilprop.dlayr
+            as_written(fldd, 0), soilprop.nlayr, soilprop.dlayr, flds, drains
         )
         self.sw: list[float] = list(sw)  # Water content of the layers, cm3/cm3
         self.sw_init: list[float] = list(sw)
@@ -140,9 +145,10 @@ class Watbal:
     def runinit_sequence(self, iswwat: str, meinf: str, mesev: str, meevp: str) -> None:
         """Start a run of a sequence after the first (``RUNINIT``, run mode ``Q`` or ``F``).
 
-        The input module reads no initial conditions (``IPWBAL``): the soil water is the one
-        that the run before left, and so is the depth of the managed water table. ``RUNINIT``
-        melts the snow, and the switches are those of the new run.
+        The input module reads neither the initial conditions (``IPWBAL``) nor the field
+        (``IPEXP``): the soil water is the one that the run before left, there is no managed
+        water table, and the tile drains are those of the first run, whatever the field of the
+        component. ``RUNINIT`` melts the snow, and the switches are those of the new run.
         """
         self.iswwat = iswwat
         self.meinf = meinf
@@ -150,6 +156,7 @@ class Watbal:
         self.meevp = meevp
         self.mulchwater.meinf = meinf
         self.sw_init = list(self.sw)
+        self.sw_read = list(self.sw)
         self.snow = 0.0
         self.carry = True
 
@@ -167,10 +174,12 @@ class Watbal:
         self.adjwtd = 1000.0
         self.netlatflow = 0.0
         if self.iswwat == "Y":
-            # The management module starts the season with the initial water table (IRRIG).
-            if not self.carry:
-                # IRRIG: not in a run of a sequence after the first, which keeps the depth.
-                self.mgmtwtd = self.icwd
+            # The management module starts the season with the initial water table. IRRIG reads
+            # it in the first run of a sequence alone: the runs after it have no water table
+            # until an irrigation operation brings one.
+            if self.carry:
+                self.icwd = -99.0
+            self.mgmtwtd = self.icwd
             # The initial water table and its capillary rise set the initial water content.
             # WaterTable takes the initial depth that the irrigation module put (ICWD of the
             # initial conditions). In the seasons after the first of a seasonal run (`reread`)
@@ -188,7 +197,10 @@ class Watbal:
                     self.sw[layer] = single(single(self.sw[layer]) + self.swdeltw[layer])
 
         self.wtdep = 9999.0
-        if self.iswwat == "Y" and self.actwtd > s.ds[nlayr]:
+        if self.actwtd > s.ds[nlayr]:
+            # Without the water balance too, for which IRRIG gives no water table: WTDEPT divides
+            # by the difference of the saturation and the drained upper limit, and SOILDYN keeps
+            # it above zero with the water balance alone.
             self.wtdep = wtdept(nlayr, s.dlayr, s.ds, s.dul, s.sat, self.sw, self.wtdep)
 
         # WBSUM
@@ -207,13 +219,16 @@ class Watbal:
             self.nap = 0
             self.totir = 0.0
             self.irramt = 0.0
-            self.runoff = 0.0
             self.excs = 0.0
             self.cumnetlatflow = 0.0
-            self.tiledrain.tdfd = 0.0
-            record = self._record(mulch)
-            # The water that the initial water table added is the first lateral flow (OPWBAL).
-            self.cumnetlatflow = self.cumnetlatflow + self.netlatflow
+            # The runoff (RUNOFF) goes on from the last day of the season or of the run before,
+            # and a puddled field, whose runoff is not computed, has it every day; so does the
+            # flow of the tile drains (TDFD) in a field without them. OPWBAL writes zero on the
+            # line of the initial conditions.
+            record = self._record(mulch) | {"ROFD": 0.0, "TDFD": 0.0}
+            # The water that the initial water table added is the first lateral flow (OPWBAL),
+            # a sum that it keeps in single precision.
+            self.cumnetlatflow = r32(self.cumnetlatflow + r32(self.netlatflow))
             # OPWBAL starts the sums of the depth of the water table at the end of SEASINIT.
             self.navwb = 0
             self.avwtd = 0.0
@@ -515,7 +530,7 @@ class Watbal:
         if r32(self.irramt) > r32(1.0e-4):
             self.totir = r32(self.totir + r32(self.irramt))
             self.nap = self.nap + 1
-        self.cumnetlatflow = self.cumnetlatflow + self.netlatflow
+        self.cumnetlatflow = r32(self.cumnetlatflow + r32(self.netlatflow))
         if self.means:
             watertable = min(self.actwtd, self.wtdep)
             if watertable > 1.0e-6:
@@ -547,7 +562,7 @@ class Watbal:
             self.navwb = 0
             self.avwtd = 0.0
             self.avmwtd = 0.0
-        year, doy = day.year, day.timetuple().tm_yday
+        year, doy = yr_doy(to_yrdoy(day))
         return {"YEAR": year, "DOY": doy, "DAS": das, **record}
 
     def layer_output(self, yrdoy: int, das: int) -> dict[str, float]:
@@ -558,7 +573,8 @@ class Watbal:
         """
         s = self.soilprop
         nlayr = s.nlayr
-        record: dict[str, float] = {"YEAR": yrdoy // 1000, "DOY": yrdoy % 1000, "DAS": das % 100000}
+        year, doy = yr_doy(yrdoy)
+        record: dict[str, float] = {"YEAR": year, "DOY": doy, "DAS": das % 100000}
         for code, values in (("LL", s.ll), ("DUL", s.dul), ("SAT", s.sat), ("BD", s.bd)):
             for layer in range(1, nlayr + 1):
                 record[f"{code}{layer}D"] = values[layer]

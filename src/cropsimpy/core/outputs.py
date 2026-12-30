@@ -216,22 +216,30 @@ def _nitrogen(land: Any) -> bool:
 
 
 def _plantgro_written(land: Any) -> bool:
-    # CER_Output (IDETG not N, VBOSE not 0) and MZ_OPGROW (IDETG not N); none in a fallow.
+    # CER_Output (IDETG not N, VBOSE not 0), MZ_OPGROW and those like it (IDETG not N) and
+    # RI_OPGROW (IDETG Y); none in a fallow.
     s = land.switches
     if land.fallow:
         return False
+    if land.model == "CSCRP":
+        # CRP_Output opens its files on the sowing day
+        return land.plant.cscer.planted and ((s.idetg != "N" and s.idetl != "0") or s.idetl == "A")
     if land.model == "CSCER":
-        return s.idetg != "N" and s.idetl != "0"
+        # CER_Output opens its files on the sowing day
+        return _cscer_sown(land) and s.idetg != "N" and s.idetl != "0"
+    if land.model == "RICER":
+        return s.idetg == "Y"
     return s.idetg != "N"
 
 
 def _plantn_written(land: Any) -> bool:
-    # CER_Output with the N balance; MZ_OPNIT (IDETG and IDETN not N), with or without it.
+    # CER_Output with the N balance; MZ_OPNIT (IDETG and IDETN not N), with or without it;
+    # RI_OPGROW with the N balance, whatever the switch of the N outputs.
     s = land.switches
     if land.fallow:
         return False
-    if land.model == "CSCER":
-        return s.idetg != "N" and s.idetl != "0" and land.iswnit == "Y"
+    if land.model in ("CSCRP", "CSCER", "RICER"):
+        return _plantgro_written(land) and land.iswnit == "Y"
     if land.crop_code in CRGRO_CROPS:
         return s.idetg != "N"  # OPGROW writes PlantGro, PlantC and PlantN together.
     return s.idetg != "N" and s.idetn != "N"
@@ -239,10 +247,10 @@ def _plantn_written(land: Any) -> bool:
 
 def _freshwt_written(land: Any) -> bool:
     # FRESHWT opens the file when the season starts, for a species with the fresh weight switch.
-    crgro = getattr(land.plant, "crgro", None)
+    # A fallow has the switch of the last crop of CROPGRO in the session: its table is empty.
+    crgro = land._last_crgro if land.fallow else getattr(land.plant, "crgro", None)
     return (
-        not land.fallow
-        and crgro is not None
+        crgro is not None
         and crgro.state.pods.iswfwt == "Y"
         and land.switches.idetl not in ("N", "0")
     )
@@ -263,8 +271,17 @@ def _soiltemp_written(land: Any) -> bool:  # OpStemp
 
 
 def _weather_written(land: Any) -> bool:  # OPWEATH
+    # WEATHR calls it to open the file, unless the season ended for want of weather to start with
     s = land.switches
-    return s.idetg == "Y" and s.idetl != "0"
+    return s.idetg == "Y" and s.idetl != "0" and land.weathr.started
+
+
+def _weather_csv_written(land: Any) -> bool:
+    # OPWEATH opens no unit for weather.csv: a season without a date of start that runs a day
+    # (`cropsimpy.core.dates.Undated`) is in it, though its lines of Weather.OUT are not (they go
+    # to a file that gfortran names after the unit, fort.52).
+    s = land.switches
+    return s.idetg == "Y" and s.idetl != "0" and (land.weathr.started or land.das > 0)
 
 
 def _soilni_written(land: Any) -> bool:  # OPSOILNI, OpN2O and OpGHG
@@ -337,7 +354,7 @@ for _name, _attribute, _rule in (
         "Pest.OUT",
         "pest",
         lambda land: (
-            land.model in ("CRGRO", "MZCER", "SGCER")
+            land.model in ("CRGRO", "MZCER", "MZIXM", "SGCER", "WHAPS")
             and land.iswdis == "Y"
             and land.switches.idetd == "Y"
         ),
@@ -376,29 +393,58 @@ _OWN_EVALUATE = ("CSCER", "CSCRP", "CSCAS", "CSYCA")
 def _overview_written(land: Any) -> bool:
     """OVERVIEW.OUT: OPVIEW opens it for IDETO = Y (not for a fallow); CER_Output also for
     VBOSE = A."""
+    if land.model == "CSCRP":
+        # CRP_Output, with its line of Evaluate.OUT but for IDETO = E, for a crop that was
+        # never planted too
+        return land.switches.ideto != "E" and _cscrp_evaluates(land)
     if land.model == "CSCER":
         return cscer_overview_written(land)  # of the CSCER block below
     return land.switches.ideto == "Y" and not land.fallow
 
 
+def _opsum_model(land: Any) -> str:
+    """The crop model by which OPSUM knows whether it writes the evaluation of a run.
+
+    That of the run if it writes Summary.OUT (SUMRY = Y, A or D). OPSUM notes the model there:
+    without it (SUMRY = N), that of the last run of the session with a summary, or none
+    (`cropsimpy.crops.summary.Opsum`).
+    """
+    if land.switches.idets in ("A", "D", "Y"):
+        return land.model
+    return land.opsum.model[:5]
+
+
+def opsum_evaluates(land: Any) -> bool:
+    """Whether OPSUM writes the evaluation of a run, in the format of its outputs."""
+    return land.switches.ideto in ("Y", "E") and _opsum_model(land) not in _OWN_EVALUATE
+
+
+def opsum_env_summary(land: Any) -> bool:
+    """Whether OPSUM writes the environmental summary of a run, in the format of its outputs:
+    not for the models that do not use OPSTRESS (CSCER among them) nor for a fallow."""
+    return opsum_evaluates(land) and _opsum_model(land) != "PRFRM" and not land.fallow
+
+
+def _cscrp_evaluates(land: Any) -> bool:
+    # CRP_Output:590 reads the measurements and writes them, with the overview, for any IDETO
+    # but N; and for VBOSE = 0, which in a seasonal run leaves IDETO = N.
+    return land.switches.ideto != "N" or land.switches.idetl == "0"
+
+
 def _evaluate_written(land: Any) -> bool:
     """Evaluate.OUT: OPSUM writes it for IDETO = Y or E in text format; CER_Output for any
-    IDETO but N, or VBOSE = A, in both formats."""
-    switches = land.switches
+    IDETO but N, or VBOSE = A, and CRP_Output for any IDETO but N, or VBOSE = 0, in both
+    formats."""
+    if opsum_evaluates(land) and land.switches.fmopt == "A":
+        return True
     if land.model == "CSCER":
         return cscer_evaluate_written(land)  # of the CSCER block below
-    if land.model in _OWN_EVALUATE:
-        return switches.ideto != "N" or switches.idetl == "A"
-    return switches.ideto in ("Y", "E") and switches.fmopt == "A"
+    return land.model == "CSCRP" and _cscrp_evaluates(land)
 
 
 def _env_summary_written(land: Any) -> bool:
-    """EnvSum.OUT: OPSUM writes it for IDETO = Y or E in text format, but for the models that
-    do not use OPSTRESS (CSCER among them) and for a fallow."""
-    switches = land.switches
-    if land.model in (*_OWN_EVALUATE, "PRFRM") or land.fallow:
-        return False
-    return switches.ideto in ("Y", "E") and switches.fmopt == "A"
+    """EnvSum.OUT: OPSUM writes it for IDETO = Y or E in text format."""
+    return opsum_env_summary(land) and land.switches.fmopt == "A"
 
 
 def _output_list_written(land: Any) -> bool:
@@ -414,7 +460,8 @@ register("OUTPUT.LST", "output_list", True, _output_list_written)
 
 
 # The list of the runs of a session (Utilities/RunList.for): one line per run, written when the
-# run starts. DSSAT deletes the file at the end of the session with VBOSE = 0 or N.
+# run starts, whatever its switches. DSSAT deletes the file at the end of a session whose last
+# run has VBOSE = 0 or N, and INFO.OUT with it.
 def _run_list_written(land: Any) -> bool:
     return land.switches.idetl not in ("0", "N")
 
@@ -496,16 +543,25 @@ def _cscer_sown(land: Any) -> bool:
 
 def _cscer_daily_written(land: Any) -> bool:
     # PlantGr2.OUT and PlantGrf.OUT, opened on the sowing day with PlantGro.OUT
-    s = land.switches
-    return _cscer_sown(land) and s.idetg != "N" and s.idetl != "0"
+    if land.model == "CSCRP":
+        return land.plant.cscer.planted and _plantgro_written(land)
+    return land.model == "CSCER" and _plantgro_written(land)
 
 
 def _cscer_plantsum_written(land: Any) -> bool:
     s = land.switches
-    return _cscer_sown(land) and ((s.idets != "N" and s.idetl != "0") or s.idetl == "A")
+    # CRP_Output writes its end-of-season files for a crop that was never planted too.
+    sown = land.model == "CSCRP" or _cscer_sown(land)
+    return sown and ((s.idets != "N" and s.idetl != "0") or s.idetl == "A")
+
+
+def _cscrp_phases_written(land: Any) -> bool:
+    return land.model == "CSCRP" and land.switches.idetl in ("Y", "D", "A")
 
 
 def _cscer_leaves_written(land: Any) -> bool:
+    if land.model == "CSCRP":
+        return _cscrp_phases_written(land)
     return _cscer_sown(land) and land.switches.idetl in ("Y", "A")
 
 
@@ -513,15 +569,31 @@ def _cscer_measured_written(land: Any) -> bool:
     # Its title is written in the first run of a session, its lines when there is a FileT.
     s = land.switches
     switched = (s.idetg != "N" and s.idetl != "0") or s.idetl in ("D", "A")
+    if land.model == "CSCRP":
+        switched = (s.idetg != "N" or s.idetl == "A") and _cscrp_evaluates(land)
+        return switched and (land.control.run == 1 or land.has_observed_daily)
     return _cscer_sown(land) and switched and (land.control.run == 1 or bool(land.observed_daily))
 
 
 def _cscer_responses_written(land: Any) -> bool:
     # Plantres.OUT and Plantrem.OUT
+    if land.model == "CSCRP":
+        s = land.switches
+        return s.idetl == "A" or (s.idetl == "D" and s.ideto != "N")
     return _cscer_sown(land) and land.switches.idetl in ("D", "A")
 
 
+def _measured_responses_written(land: Any) -> bool:
+    if land.model == "CSCRP" and not (
+        land.observed or (land.switches.idetl == "A" and land.observed_daily)
+    ):
+        return False
+    return _cscer_responses_written(land)
+
+
 def _cscer_errors_a_written(land: Any) -> bool:
+    if land.model == "CSCRP":
+        return _measured_responses_written(land) and land.switches.idetl == "A"
     return _cscer_sown(land) and land.switches.idetl == "A"
 
 
@@ -531,10 +603,91 @@ def _cscer_errors_t_written(land: Any) -> bool:
     return _cscer_errors_a_written(land) and bool(land.observed_daily) and land.control.run == 1
 
 
-def cscer_overview_written(land: Any) -> bool:
-    """Whether CSCER writes its part of ``OVERVIEW.OUT`` (``OVVEW = Y``, or ``VBOSE = A``)."""
+def dssat_deletes(land: Any) -> frozenset[str]:
+    """Return the files of the runs before of a session that the run of ``land`` deletes.
+
+    CSCER and CSCRP delete the files that their switches do not ask for, which in a session are
+    those that the runs before wrote, also those of other crop models: ``CER_Output`` the daily
+    files of the plant on the sowing day (``PlantN.OUT`` also without the nitrogen balance) and
+    ``Leaves.OUT`` at the end of the season; ``CRP_Output`` its daily files on its first output
+    day, and any other of its files at the end of the season.
+
+    These are the files of a system whose file names tell capitals from small letters, as that
+    of the official image. ``CER_Output`` also asks for ``EVALUATE.OUT``, ``MEASURED.OUT``,
+    ``Plantsum.out``, ``Plantres.out``, ``Plantrem.out``, ``Plantera.out`` and ``Plantert.out``
+    to be deleted, which are other files there (on Windows they are the files that DSSAT-CSM
+    writes as ``Evaluate.OUT``, ``Measured.OUT``, ``Plantsum.OUT``...); and for
+    ``OVERVIEW,OUT``, with a comma, which is no file of DSSAT-CSM.
+    """
+    cscer = getattr(land.plant, "cscer", None)
+    if cscer is None:
+        return frozenset()
     s = land.switches
-    return _cscer_sown(land) and (s.ideto == "Y" or s.idetl == "A")
+    deleted: list[str] = []
+    if cscer.planted and not _plantgro_written(land):
+        deleted += ["PlantGro.OUT", "PlantN.OUT", "PlantGr2.OUT", "PlantGrf.OUT"]
+    if land.model == "CSCER":
+        if cscer.planted and land.iswnit != "Y":
+            deleted.append("PlantN.OUT")
+        if cscer.planted and s.idetl not in ("Y", "A"):
+            deleted.append("Leaves.OUT")
+    elif cscer.reported:
+        if not _cscrp_evaluates(land):
+            deleted += ["Measured.OUT", "Evaluate.OUT", "OVERVIEW.OUT"]
+        elif s.ideto == "E":
+            deleted.append("OVERVIEW.OUT")
+        if s.idetg == "N" and s.idetl != "A":
+            deleted.append("Measured.OUT")
+        if not _cscer_plantsum_written(land):
+            deleted.append("Plantsum.OUT")
+        if not _cscrp_phases_written(land):
+            deleted += ["Leaves.OUT", "Phases.OUT"]
+        if not _cscer_responses_written(land):
+            deleted += ["Phenols.OUT", "Plantres.OUT"]
+        if not _measured_responses_written(land):
+            deleted += ["Phenolm.OUT", "Plantrem.OUT"]
+        if not _cscer_errors_a_written(land):
+            deleted.append("Plantera.OUT")
+        if not (s.idetl == "A" and land.has_observed_daily and cscer.state.fropadj <= 1):
+            deleted.append("Plantert.OUT")
+    return frozenset(deleted)
+
+
+def session_files(land: Any, before: Collection[str]) -> frozenset[str]:
+    """Return the files that exist in a session of DSSAT-CSM when the run of ``land`` ends.
+
+    ``before`` are those that existed when it started: the run adds the files that it writes
+    (`dssat_outputs`) and may delete others (`dssat_deletes`).
+    """
+    files = (set(before) - dssat_deletes(land)) | dssat_outputs(land)
+    if land.model == "CSCRP" and land.control.run == 1 and not land.plant.cscer.planted:
+        # CRP_RunInit makes the files of the session with their titles, and CRP_Output deletes
+        # those of the plant that are not asked for only on its first output day.
+        files |= {"PlantGro.OUT", "PlantGr2.OUT", "PlantGrf.OUT"}
+        if land.iswnit != "N":
+            files.add("PlantN.OUT")
+    if _soilpobal_written(land) and not _century(land):
+        # SoilNoPoBal calls SoilNBalSum for the phosphorus alone too (NIOUT = N), which makes its
+        # file with the title before it sees that there is no line to write.
+        files.add("SoilNBalSum.OUT")
+    return frozenset(files)
+
+
+def cscer_overview_written(land: Any) -> bool:
+    """Whether CSCER writes its part of ``OVERVIEW.OUT`` (``OVVEW = Y``, or ``VBOSE = A``).
+
+    ``CER_Output`` makes the file in the first run of a session. In a run after it opens the
+    file if it exists, and without it writes to a unit that no file is open on: its lines are
+    not in ``OVERVIEW.OUT``, which that run does not make. The same happens if the file is open,
+    as CSCRP leaves it after a crop without maturity nor harvest: ``CER_Output`` then takes its
+    own unit for that of the file.
+    """
+    s = land.switches
+    if not (_cscer_sown(land) and (s.ideto == "Y" or s.idetl == "A")):
+        return False
+    if land.control.run == 1:
+        return True
+    return getattr(land, "overview_exists", False) and not getattr(land, "overview_open", False)
 
 
 def cscer_evaluate_written(land: Any) -> bool:
@@ -597,10 +750,17 @@ def _plantp_written(land: Any) -> bool:
     return _phosphorus(land) and not land.fallow and s.idetp != "N" and s.idetl not in "N0"
 
 
+def _plantp_csv_written(land: Any) -> bool:
+    # CsvOutPlantP adds its lines from the planting day on, and ListtofilePlantP writes no file
+    # without lines: none for a crop that was never sown, whose PlantP.OUT has the heading
+    return _plantp_written(land) and land.planted
+
+
 def _soilpi_written(land: Any) -> bool:
-    # OpSoilPi: MIOUT = Y and a verbosity other than 0
+    # OpSoilPi: MIOUT = Y and a verbosity other than 0. SoilPi does not call it to open the file
+    # in a season without weather to start with (`Land._soilpi_seasinit`).
     s = land.switches
-    return _phosphorus(land) and s.idetp == "Y" and s.idetl != "0"
+    return _phosphorus(land) and s.idetp == "Y" and s.idetl != "0" and land.soilpi_started
 
 
 def _soilpibal_written(land: Any) -> bool:
@@ -630,7 +790,12 @@ def _somlitp_written(land: Any) -> bool:
 register("PlantP.OUT", "plant_p", True, lambda land: _plantp_written(land) and not _csv(land))
 register("PlantPBal.OUT", "plant_p_balance", False, _plantp_written)
 register("SoilPi.OUT", "soil_p", True, lambda land: _soilpi_written(land) and not _csv(land))
-register("SoilPiBal.OUT", "inorganic_p_balance", False, _soilpibal_written)
+register(
+    "SoilPiBal.OUT",
+    "inorganic_p_balance",
+    False,
+    lambda land: _soilpibal_written(land) and land.soilpi_started,
+)
 register("SoilPBalSum.OUT", "p_balance_summary", True, _soilpibal_written)
 register("SoilPoBal.OUT", "organic_p_balance", False, _soilpobal_written)
 register("SOMLITP.OUT", "som_phosphorus", False, _somlitp_written)
@@ -639,9 +804,22 @@ register("PlantGr2.OUT", "plant_gr2", False, _cscer_daily_written)
 register("PlantGrf.OUT", "plant_grf", False, _cscer_daily_written)
 register("Plantsum.OUT", "plant_sum", True, _cscer_plantsum_written)
 register("Leaves.OUT", "leaves", True, _cscer_leaves_written)
+register("Phases.OUT", "phases", True, _cscrp_phases_written)
 register("Measured.OUT", "measured", True, _cscer_measured_written)
 register("Plantres.OUT", "plant_res", True, _cscer_responses_written)
-register("Plantrem.OUT", "plant_rem", True, _cscer_responses_written)
+register("Plantrem.OUT", "plant_rem", True, _measured_responses_written)
+register(
+    "Phenols.OUT",
+    "phenology_simulated",
+    True,
+    lambda land: land.model == "CSCRP" and _cscer_responses_written(land),
+)
+register(
+    "Phenolm.OUT",
+    "phenology_measured",
+    True,
+    lambda land: land.model == "CSCRP" and _measured_responses_written(land),
+)
 register("Plantera.OUT", "plant_errors_a", True, _cscer_errors_a_written)
 register("Plantert.OUT", "plant_errors_t", True, _cscer_errors_t_written)
 
@@ -661,26 +839,111 @@ def _csv(land: Any) -> bool:
     return land.switches.fmopt == "C"
 
 
-def _csv_plantgro_written(land: Any) -> bool:
-    # CER_Output (CsvOut) and MZ_OPGROW (CsvOut_mzcer); CROPGRO writes none for a fallow.
-    if land.model == "CSCER":
-        return _csv(land) and _cscer_daily_written(land)
-    return _csv(land) and not land.fallow and land.switches.idetg != "N"
+# The comma-separated files of the crop. The routine that writes a text file of the crop adds
+# the lines of its run to a list of its own (csvoutput.f90), and CsvOutputs writes, when the
+# session ends, the lists of the crop model of its last run: those that have a line. IXIM runs
+# in MZ_CERES, so its lines go with those of CERES-Maize (MZ_OPGROW, MZ_OPNIT), as those of
+# CERES-Sorghum do, and OPSUM keeps the evaluation of every model that does not write its
+# own. CsvOutputs has no lists for IXIM, CSCRP and NWheat, and of CERES-Rice only its
+# plantgro.csv (the calls for its plantn.csv and its evaluate.csv are commented out). So a run
+# of IXIM writes no file of the crop, and a session of IXIM and then CERES-Maize has the
+# lines of both in its plantgro.csv, and the evaluation of both in its evaluate.csv.
+CSV_CROP_FILES = (
+    "plantgro.csv",
+    "plantn.csv",
+    "plantc.csv",
+    "plantgr2.csv",
+    "plantgrf.csv",
+    "evaluate.csv",
+)
+# The list that the routines of a crop model add their lines to: file -> crop model -> list
+# (evaluate.csv: `csv_crop_list`)
+CSV_LIST_OF_MODEL: dict[str, dict[str, str]] = {
+    "plantgro.csv": {
+        "CRGRO": "CRGRO",
+        "CSCER": "CSCER",
+        "MZCER": "MZCER",
+        "SGCER": "MZCER",
+        "MZIXM": "MZCER",
+        "RICER": "RICER",
+    },
+    "plantn.csv": {
+        "CRGRO": "CRGRO",
+        "CSCER": "CSCER",
+        "MZCER": "MZCER",
+        "SGCER": "MZCER",
+        "MZIXM": "MZCER",
+    },
+    "plantc.csv": {"CRGRO": "CRGRO"},
+    "plantgr2.csv": {"CSCER": "CSCER"},
+    "plantgrf.csv": {"CSCER": "CSCER"},
+}
+# The lists that CsvOutputs writes for the crop model of the last run of the session:
+# crop model -> file -> list
+CSV_CROP_LISTS: dict[str, dict[str, str]] = {
+    "CRGRO": {
+        "plantgro.csv": "CRGRO",
+        "plantn.csv": "CRGRO",
+        "plantc.csv": "CRGRO",
+        "evaluate.csv": "OPSUM",
+    },
+    "CSCER": {
+        "plantgro.csv": "CSCER",
+        "plantn.csv": "CSCER",
+        "plantgr2.csv": "CSCER",
+        "plantgrf.csv": "CSCER",
+        "evaluate.csv": "CSCER",
+    },
+    "MZCER": {"plantgro.csv": "MZCER", "plantn.csv": "MZCER", "evaluate.csv": "OPSUM"},
+    "SGCER": {"plantgro.csv": "MZCER", "plantn.csv": "MZCER", "evaluate.csv": "OPSUM"},
+    "RICER": {"plantgro.csv": "RICER"},
+}
 
 
-def _csv_plantn_written(land: Any) -> bool:
-    # CER_Output (CsvOutPlNCsCer) with the N balance; MZ_OPNIT (CsvOutPlNMzCer); OPGROW of
-    # CROPGRO (CsvOutPlNCrGro), with its plantgro.csv.
-    s = land.switches
-    if land.model == "CSCER":
-        return _csv(land) and _cscer_daily_written(land) and land.iswnit == "Y"
-    if land.crop_code in CRGRO_CROPS:
-        return _csv(land) and not land.fallow and s.idetg != "N"
-    return _csv(land) and not land.fallow and s.idetg != "N" and s.idetn != "N"
+def csv_crop_list(land: Any, name: str) -> frozenset[str]:
+    """Return the lists that the run of ``land`` adds its lines of a file of the crop to.
+
+    ``name`` is one of `CSV_CROP_FILES`. None: the run adds no line (its output switches, or a
+    crop model whose routines have no such file). Two: a run of CSCER without summary, whose
+    evaluation CSCER and OPSUM both write (`cropsimpy.crops.summary.Opsum`).
+    """
+    if not _csv(land):
+        return frozenset()
+    model, s = land.model, land.switches
+    if name == "evaluate.csv":
+        # CER_Output (CsvOutEvalCsCer), and OPSUM (CsvOutEvOpsum) for the models whose
+        # Evaluate.OUT it writes; the other models that write theirs (CSCRP) have no list
+        own = model == "CSCER" and cscer_evaluate_written(land)
+        lists = {"CSCER": own, "OPSUM": opsum_evaluates(land)}
+        return frozenset(fed for fed, written in lists.items() if written)
+    fed = CSV_LIST_OF_MODEL[name].get(model)
+    if fed is None:
+        return frozenset()
+    if model == "CSCER":
+        # CER_Output: CsvOut, CsvOutPlGr2, CsvOutPlGrf, and CsvOutPlNCsCer with the N balance
+        written = _cscer_daily_written(land) and (name != "plantn.csv" or land.iswnit == "Y")
+    elif not land.plant_tables:
+        # A crop that was never sown: its text files have a heading, and the lists no line
+        written = False
+    elif name == "plantc.csv":  # OPGROW of CROPGRO (CsvOutPlCCrGro)
+        written = land.crop_code in CRGRO_CROPS and _plantgro_written(land)
+    elif name == "plantn.csv" and land.crop_code not in CRGRO_CROPS:  # MZ_OPNIT (CsvOutPlNMzCer)
+        written = "plant_n" in land.plant_tables and s.idetg != "N" and s.idetn != "N"
+    else:
+        # MZ_OPGROW (CsvOut_mzcer), RI_OPGROW (CsvOut_RICER), and OPGROW of CROPGRO (CsvOut and,
+        # with its plantgro.csv, CsvOutPlNCrGro), which writes none for a fallow
+        written = _plantgro_written(land)
+    return frozenset({fed}) if written else frozenset()
 
 
-def _csv_plantc_written(land: Any) -> bool:  # OPGROW of CROPGRO (CsvOutPlCCrGro)
-    return _csv(land) and land.crop_code in CRGRO_CROPS and _plantgro_written(land)
+def _csv_crop_rule(name: str) -> Callable[[Any], bool]:
+    """The rule of a file of the crop: the run adds lines to a list that CsvOutputs writes for
+    its crop model (the file of a session that ends with this run: `csv_crop_files`)."""
+
+    def written(land: Any) -> bool:
+        return CSV_CROP_LISTS.get(land.model, {}).get(name) in csv_crop_list(land, name)
+
+    return written
 
 
 def _etphot_written(land: Any) -> bool:
@@ -692,22 +955,8 @@ def _etphot_written(land: Any) -> bool:
     )
 
 
-def _csv_cscer_daily_written(land: Any) -> bool:  # CsvOutPlGr2, CsvOutPlGrf
-    return _csv(land) and _cscer_daily_written(land)
-
-
-def _csv_evaluate_written(land: Any) -> bool:
-    # CER_Output (CsvOutEvalCsCer); OPSUM (CsvOutEvOpsum) for the other models.
-    if land.model == "CSCER":
-        return _csv(land) and cscer_evaluate_written(land)
-    return _csv(land) and land.switches.ideto in ("Y", "E")
-
-
 def _csv_env_summary_written(land: Any) -> bool:  # OPSUM (CsvOutEnvSum)
-    s = land.switches
-    if land.model in (*_OWN_EVALUATE, "PRFRM") or land.fallow:
-        return False
-    return _csv(land) and s.ideto in ("Y", "E")
+    return _csv(land) and opsum_env_summary(land)
 
 
 def _csv_rule(rule: Callable[[Any], bool]) -> Callable[[Any], bool]:
@@ -719,29 +968,36 @@ def _csv_rule(rule: Callable[[Any], bool]) -> Callable[[Any], bool]:
     return written
 
 
-def _text_rule(rule: Callable[[Any], bool], cscer: bool = False) -> Callable[[Any], bool]:
+def _text_rule(
+    rule: Callable[[Any], bool], cscer: bool = False, rice: bool = False
+) -> Callable[[Any], bool]:
     """The rule of a text file that its routine writes only in text format (``FMOPT = A``).
 
-    ``cscer``: CSCER writes it in both formats.
+    ``cscer``: CSCER, CSCRP and WHAPS keep the text reports in CSV mode. ``rice``: CERES-Rice
+    keeps this one (``RI_OPGROW`` writes ``PlantN.OUT`` whatever the format).
     """
 
     def written(land: Any) -> bool:
-        return rule(land) and (not _csv(land) or (cscer and land.model == "CSCER"))
+        return rule(land) and (
+            not _csv(land)
+            or (cscer and land.model in ("CSCER", "WHAPS", "CSCRP"))
+            or (rice and land.model == "RICER")
+        )
 
     return written
 
 
 for _name, _attribute, _rule in (
-    ("plantgro.csv", "daily", _csv_plantgro_written),
-    ("plantn.csv", "plant_n", _csv_plantn_written),
-    ("plantgr2.csv", "plant_gr2", _csv_cscer_daily_written),
-    ("plantgrf.csv", "plant_grf", _csv_cscer_daily_written),
-    ("evaluate.csv", "evaluate", _csv_evaluate_written),
+    ("plantgro.csv", "daily", _csv_crop_rule("plantgro.csv")),
+    ("plantn.csv", "plant_n", _csv_crop_rule("plantn.csv")),
+    ("plantgr2.csv", "plant_gr2", _csv_crop_rule("plantgr2.csv")),
+    ("plantgrf.csv", "plant_grf", _csv_crop_rule("plantgrf.csv")),
+    ("evaluate.csv", "evaluate", _csv_crop_rule("evaluate.csv")),
     ("soilwat.csv", "soil_water", _csv_rule(_soilwat_written)),
     ("soiltemp.csv", "soil_temperature", _csv_rule(_soiltemp_written)),
     ("et.csv", "et", _csv_rule(_et_written)),
     ("soilni.csv", "soil_n", _csv_rule(_soilni_written)),
-    ("weather.csv", "weather", _csv_rule(_weather_written)),
+    ("weather.csv", "weather", _csv_rule(_weather_csv_written)),
     ("summary.csv", "summary", _csv_rule(_summary_written)),
     ("EnvSum.csv", "env_summary", _csv_env_summary_written),
     ("soilorg.csv", "soil_organic", _csv_rule(_soil_organic_csv_written)),
@@ -751,11 +1007,16 @@ for _name, _attribute, _rule in (
     ("somlitc.csv", "som_carbon", _csv_rule(_somlit_csv_written)),
     ("somlitn.csv", "som_nitrogen", _csv_rule(_somlit_csv_written)),
     # OpPlantP and OpSoilPi (CsvOutPlantP, CsvOutSoilPi)
-    ("plantp.csv", "plant_p", _csv_rule(_plantp_written)),
+    ("plantp.csv", "plant_p", _csv_rule(_plantp_csv_written)),
     ("soilpi.csv", "soil_p", _csv_rule(_soilpi_written)),
     # OPGROW of CROPGRO (CsvOutPlCCrGro) and OPETPHOT (CsvOutETPhot)
-    ("plantc.csv", "plant_c", _csv_plantc_written),
-    ("etphot.csv", "etphot", lambda land: _csv(land) and _etphot_written(land)),
+    ("plantc.csv", "plant_c", _csv_crop_rule("plantc.csv")),
+    # (which a fallow with leaf photosynthesis also calls, on its last day)
+    (
+        "etphot.csv",
+        "etphot",
+        lambda land: _csv(land) and (_etphot_written(land) or land.leaf_fallow_line),
+    ),
     # OPSUM writes the version and the date of the run there instead of Summary.OUT's header.
     ("Version.OUT", "summary", _csv_rule(_summary_written)),
 ):
@@ -775,7 +1036,9 @@ for _name in ("PlantC.OUT", "ETPhot.OUT"):  # OPGROW of CROPGRO and OPETPHOT
 for _name in ("PlantGro.OUT", "PlantN.OUT"):  # MZ_OPGROW and MZ_OPNIT; CER_Output writes both
     _file = OUTPUT_FILES[_name]
     if _file.written is not None:
-        register(_name, _file.attribute, _file.default, _text_rule(_file.written, cscer=True))
+        _rice = _name == "PlantN.OUT"
+        _kept = _text_rule(_file.written, cscer=True, rice=_rice)
+        register(_name, _file.attribute, _file.default, _kept)
 
 # The text file whose records a comma-separated file is made of
 CSV_SOURCES = {
@@ -845,4 +1108,27 @@ def dssat_outputs(land: Any) -> frozenset[str]:
         name
         for name, file in OUTPUT_FILES.items()
         if file.written is not None and file.written(land)
+    )
+
+
+def csv_crop_files(land: Any, lists: set[tuple[str, str]]) -> frozenset[str]:
+    """Return the comma-separated files of the crop of a session that ends with a run.
+
+    ``land`` is the `cropsimpy.core.simulation.Land` of that run and ``lists`` the lists that
+    got a line in the runs of the session before it (file, list: `csv_crop_list`), to which
+    those of this run are added. DSSAT-CSM writes these files when the session ends, from the
+    lists of the crop model of the last run (`CSV_CROP_LISTS`): a session of maize that ends
+    with a fallow (CROPGRO) has an ``evaluate.csv``, with the lines of the maize, and no
+    ``plantgro.csv``; one of wheat and then soybean has the ``plantgro.csv`` of the soybean
+    and no ``plantgr2.csv``; one of IXIM and then CERES-Maize has the lines of both in its
+    ``plantgro.csv``, and ends with IXIM it has no file of the crop. ``LAND`` calls
+    ``CsvOutputs`` only when the last run has ``FMOPT = C``: a session that ends with a run
+    of text files has none, and the lists keep their lines for a later run that has it.
+    """
+    for name in CSV_CROP_FILES:
+        lists.update((name, fed) for fed in csv_crop_list(land, name))
+    if not _csv(land):
+        return frozenset()
+    return frozenset(
+        name for name, fed in CSV_CROP_LISTS.get(land.model, {}).items() if (name, fed) in lists
     )

@@ -183,93 +183,16 @@
  },
  "environment_abort": {
   "command": "SGCER048 C ITHY8001.SGX 1",
-  "fields": 34867,
+  "fields": 34894,
   "files": 35,
-  "known": {
-   "EnvSum.OUT": [
-    "0 lines in DSSAT, 1 in cropsimpy"
-   ],
-   "MgmtEvent.OUT": [
-    "run 1 event 8 (AUG  3, 1980, End simulation) AMOUNT 1",
-    "run 1 event 8 (AUG  3, 1980, End simulation) AMOUNT 2"
-   ],
-   "OVERVIEW.OUT": [
-    "76 lines in DSSAT, 115 in cropsimpy",
-    "line 73",
-    "line 74",
-    "line 75",
-    "line 76"
-   ],
-   "Summary.OUT": [
-    "run 1 EDAT",
-    "run 1 CWAM",
-    "run 1 HWAM",
-    "run 1 HWAH",
-    "run 1 BWAH",
-    "run 1 PWAM",
-    "run 1 HWUM",
-    "run 1 H#AM",
-    "run 1 H#UM",
-    "run 1 HIAM",
-    "run 1 LAIX",
-    "run 1 IR#M",
-    "run 1 IRCM",
-    "run 1 PRCM",
-    "run 1 ETCM",
-    "run 1 EPCM",
-    "run 1 ESCM",
-    "run 1 ROCM",
-    "run 1 DRCM",
-    "run 1 SWXM",
-    "run 1 NI#M",
-    "run 1 NICM",
-    "run 1 NFXM",
-    "run 1 NUCM",
-    "run 1 NLCM",
-    "run 1 NIAM",
-    "run 1 NMINC",
-    "run 1 CNAM",
-    "run 1 GNAM",
-    "run 1 N2OEM",
-    "run 1 RECM",
-    "run 1 ONTAM",
-    "run 1 ONAM",
-    "run 1 OCTAM",
-    "run 1 OCAM",
-    "run 1 CO2EM",
-    "run 1 CH4EM",
-    "run 1 DMPPM",
-    "run 1 DMPEM",
-    "run 1 DMPTM",
-    "run 1 DPNUM",
-    "run 1 NDCH",
-    "run 1 TMAXA",
-    "run 1 TMINA",
-    "run 1 SRADA",
-    "run 1 DAYLA",
-    "run 1 CO2A",
-    "run 1 PRCP",
-    "run 1 ETCP",
-    "run 1 ESCP",
-    "run 1 EPCP",
-    "run 1 CRST"
-   ],
-   "WARNING.OUT": [
-    "6 messages in DSSAT, 5 in cropsimpy",
-    "first unmatched"
-   ]
-  },
+  "known": {},
   "runs": 1
  },
  "environment_evapo_d": {
   "command": "SGCER048 C ITHY8001.SGX 1",
   "fields": 45510,
   "files": 26,
-  "known": {
-   "SWBalSum.OUT": [
-    "run 1 CUMWBAL"
-   ]
-  },
+  "known": {},
   "runs": 1
  },
  "environment_evapo_f": {
@@ -283,75 +206,35 @@
   "command": "SGCER048 C ITHY8001.SGX 1",
   "fields": 45509,
   "files": 26,
-  "known": {
-   "ET.OUT": [
-    "run 1 1980-225 ETAC",
-    "run 1 1980-261 EPAC",
-    "run 1 1980-272 ETAC",
-    "run 1 1980-275 ETAA"
-   ],
-   "SWBalSum.OUT": [
-    "run 1 CUMWBAL"
-   ],
-   "SoilWater.OUT": [
-    "run 1 1980-271 SW3D"
-   ]
-  },
+  "known": {},
   "runs": 1
  },
  "environment_evapo_p": {
   "command": "SGCER048 C ITHY8001.SGX 1",
   "fields": 45509,
   "files": 26,
-  "known": {
-   "ET.OUT": [
-    "run 1 1980-223 EPAA"
-   ]
-  },
+  "known": {},
   "runs": 1
  },
  "environment_evapo_s": {
   "command": "SGCER048 C ITHY8001.SGX 1",
   "fields": 45509,
   "files": 26,
-  "known": {
-   "ET.OUT": [
-    "run 1 1980-218 ETAC",
-    "run 1 1980-270 EOAC"
-   ],
-   "SoilWatBal.OUT": [
-    "run 1"
-   ]
-  },
+  "known": {},
   "runs": 1
  },
  "environment_evapo_t": {
   "command": "SGCER048 C ITHY8001.SGX 1",
   "fields": 45509,
   "files": 26,
-  "known": {
-   "ET.OUT": [
-    "run 1 1980-225 EOAC",
-    "run 1 1980-256 EPAA"
-   ],
-   "SWBalSum.OUT": [
-    "run 1 CUMWBAL"
-   ],
-   "SoilWatBal.OUT": [
-    "run 1"
-   ]
-  },
+  "known": {},
   "runs": 1
  },
  "evapo_d": {
   "command": "SGCER048 C ITHY8001.SGX 1",
   "fields": 46728,
   "files": 26,
-  "known": {
-   "ET.OUT": [
-    "run 1 1980-229 EPAA"
-   ]
-  },
+  "known": {},
   "runs": 1
  },
  "evapo_f": {
@@ -379,37 +262,21 @@
   "command": "SGCER048 C ITHY8001.SGX 1",
   "fields": 46727,
   "files": 26,
-  "known": {
-   "SWBalSum.OUT": [
-    "run 1 CUMWBAL"
-   ]
-  },
+  "known": {},
   "runs": 1
  },
  "evapo_p": {
   "command": "SGCER048 C ITHY8001.SGX 1",
   "fields": 46727,
   "files": 26,
-  "known": {
-   "ET.OUT": [
-    "run 1 1980-214 EOAC",
-    "run 1 1980-227 EPAC"
-   ]
-  },
+  "known": {},
   "runs": 1
  },
  "evapo_s": {
   "command": "SGCER048 C ITHY8001.SGX 1",
   "fields": 46727,
   "files": 26,
-  "known": {
-   "ET.OUT": [
-    "run 1 1980-257 EOPA"
-   ],
-   "SoilNi.OUT": [
-    "run 1 1980-242 NITC"
-   ]
-  },
+  "known": {},
   "runs": 1
  },
  "evapo_t": {
@@ -584,114 +451,7 @@
   "command": "SGCER048 Y BATCH.v48",
   "fields": 386590,
   "files": 28,
-  "known": {
-   "ET.OUT": [
-    "run 2 1985-244 ETAA",
-    "run 2 1985-244 EPAA",
-    "run 2 1985-244 ETAC",
-    "run 2 1985-245 ETAA",
-    "run 2 1985-247 EPAC",
-    "run 2 1985-249 EPAC",
-    "run 2 1985-253 EPAC",
-    "run 2 1985-255 ETAC",
-    "run 2 1985-256 EPAC",
-    "run 2 1985-259 EPAC",
-    "run 2 1985-260 ETAC",
-    "run 2 1985-263 EPAC",
-    "run 2 1985-264 ETAC",
-    "run 2 1985-265 ETAC",
-    "run 2 1985-267 ETAC",
-    "run 2 1985-267 ESAC",
-    "run 2 1985-268 ETAC",
-    "run 2 1985-271 EPAC",
-    "run 2 1985-274 EPAC"
-   ],
-   "GHG.OUT": [
-    "run 2 1985-219 CO2GED",
-    "run 2 1985-263 CO2END",
-    "run 2 1985-264 CO2END",
-    "run 3 1985-278 CO2END",
-    "run 3 1985-279 CO2END"
-   ],
-   "N2O.OUT": [
-    "run 3 1985-234 NDN5D",
-    "run 3 1985-245 N2FLD",
-    "run 3 1985-247 N2FLD",
-    "run 3 1985-261 N2FLD",
-    "run 3 1985-267 N2O8D",
-    "run 3 1985-278 N2FLC"
-   ],
-   "PlantGro.OUT": [
-    "run 2 1985-244 CWAD",
-    "run 2 1985-247 CWAD",
-    "run 2 1985-248 CWAD",
-    "run 2 1985-250 WSGD",
-    "run 2 1985-251 VWAD",
-    "run 2 1985-253 SWAD",
-    "run 2 1985-254 PWAD",
-    "run 2 1985-254 PWTD",
-    "run 2 1985-255 PWAD",
-    "run 2 1985-255 PWTD",
-    "run 2 1985-256 CWAD",
-    "run 2 1985-260 CWAD",
-    "run 2 1985-261 GWAD",
-    "run 2 1985-263 GWAD",
-    "run 2 1985-265 CWAD",
-    "run 2 1985-266 GWAD",
-    "run 2 1985-269 GWAD",
-    "run 2 1985-271 CWAD",
-    "run 2 1985-271 PWAD",
-    "run 2 1985-271 PWTD",
-    "run 2 1985-273 GWAD",
-    "run 3 1985-216 RL4D",
-    "run 3 1985-217 RL5D",
-    "run 3 1985-233 RL8D",
-    "run 3 1985-263 RL5D",
-    "run 3 1985-269 HIPD"
-   ],
-   "PlantN.OUT": [
-    "run 3 1985-264 CNAD"
-   ],
-   "SOMLITN.OUT": [
-    "run 2 1985-260 LN4D",
-    "run 3 1985-247 MEN5+D"
-   ],
-   "SWBalSum.OUT": [
-    "run 2 CUMWBAL",
-    "run 3 DRCM",
-    "run 3 CUMWBAL"
-   ],
-   "SoilNi.OUT": [
-    "run 2 1985-214 NI7D",
-    "run 2 1985-224 NT6D",
-    "run 2 1985-248 NI6D",
-    "run 2 1985-269 NUCM",
-    "run 3 1985-208 NT7D",
-    "run 3 1985-213 NUCM",
-    "run 3 1985-214 NUCM",
-    "run 3 1985-214 NI7D",
-    "run 3 1985-221 NT6D",
-    "run 3 1985-254 NLCC",
-    "run 3 1985-257 NT8D",
-    "run 3 1985-260 NUCM"
-   ],
-   "SoilWat.OUT": [
-    "run 2 1985-236 SW2D"
-   ],
-   "SoilWatBal.OUT": [
-    "run 2",
-    "run 3"
-   ],
-   "SoilWater.OUT": [
-    "run 2 1985-229 SW6D",
-    "run 2 1985-234 SW5D",
-    "run 2 1985-236 SW4D",
-    "run 3 1985-234 SW4D",
-    "run 3 1985-234 SW10D",
-    "run 3 1985-266 SW7D",
-    "run 3 1985-274 SW4D"
-   ]
-  },
+  "known": {},
   "runs": 8
  },
  "forecast_at_start": {
@@ -703,25 +463,16 @@
  },
  "forecast_blank_date": {
   "command": "SGCER048 Y BATCH.v48",
-  "fields": 19,
-  "files": 4,
-  "known": {
-   "INFO.OUT": [
-    "9 messages in DSSAT, 22 in cropsimpy",
-    "first unmatched"
-   ],
-   "WARNING.OUT": [
-    "5 messages in DSSAT, 7 in cropsimpy",
-    "message 4"
-   ]
-  },
-  "runs": 4,
+  "fields": 0,
+  "files": 0,
+  "known": {},
+  "runs": 0,
   "stop": {
-   "day": null,
+   "day": 1985164,
    "dssat": "Forecast date is before start of simulation date. | Error key: FORCST",
-   "error": null,
+   "error": "ValueError",
    "last_day": null,
-   "message": null
+   "message": "forecast date 0 is before the start of the simulation (19851"
   }
  },
  "forecast_century_full": {
@@ -1134,105 +885,21 @@
   "command": "SGCER048 C ITHY8001.SGX 1",
   "fields": 75904,
   "files": 35,
-  "known": {
-   "SoilCBal.OUT": [
-    "run 1 1980-185 CUMBAL",
-    "run 1 1980-187 CUMBAL",
-    "run 1 1980-239 CUMBAL",
-    "run 1 1980-260 CUMBAL",
-    "run 1 1980-261 CUMBAL",
-    "run 1 1980-264 CUMBAL",
-    "run 1 1980-272 CUMBAL"
-   ],
-   "SoilNiBal.OUT": [
-    "run 1 1980-233 CBAL",
-    "run 1 1980-258 CBAL"
-   ]
-  },
+  "known": {},
   "runs": 1
  },
  "metmp_e_godwin": {
   "command": "SGCER048 C ITHY8001.SGX 1",
   "fields": 60231,
   "files": 32,
-  "known": {
-   "ET.OUT": [
-    "run 1 1980-248 EPAC"
-   ],
-   "Methane.OUT": [
-    "run 1 1980-249 CH4BLC",
-    "run 1 1980-250 CH4BLC"
-   ],
-   "SWBalSum.OUT": [
-    "run 1 CUMWBAL"
-   ],
-   "SoilCBal.OUT": [
-    "run 1 1980-168 CUMBAL",
-    "run 1 1980-169 CUMBAL",
-    "run 1 1980-179 CUMBAL",
-    "run 1 1980-180 CUMBAL",
-    "run 1 1980-190 CUMBAL",
-    "run 1 1980-202 CUMBAL",
-    "run 1 1980-206 CUMBAL",
-    "run 1 1980-210 CUMBAL",
-    "run 1 1980-214 DAYBAL",
-    "run 1 1980-214 CUMBAL",
-    "run 1 1980-220 CUMBAL",
-    "run 1 1980-228 CUMBAL",
-    "run 1 1980-232 CUMBAL",
-    "run 1 1980-252 CUMBAL",
-    "run 1 1980-255 CUMBAL",
-    "run 1 1980-260 CUMBAL",
-    "run 1 1980-266 CUMBAL",
-    "run 1 1980-269 CUMBAL",
-    "run 1 1980-270 CUMBAL",
-    "run 1 1980-272 CUMBAL",
-    "run 1 1980-276 CUMBAL",
-    "run 1 1980-277 CUMBAL"
-   ],
-   "SoilNiBal.OUT": [
-    "run 1 1980-238 CBAL",
-    "run 1 1980-244 CBAL",
-    "run 1 1980-256 CBAL",
-    "run 1 1980-257 CBAL",
-    "run 1 1980-264 CBAL",
-    "run 1 1980-266 CBAL",
-    "run 1 1980-267 CBAL",
-    "run 1 1980-271 CBAL"
-   ]
-  },
+  "known": {},
   "runs": 1
  },
  "metmp_e_meghg_1": {
   "command": "SGCER048 C ITHY8001.SGX 1",
   "fields": 75904,
   "files": 35,
-  "known": {
-   "ET.OUT": [
-    "run 1 1980-238 EPAA"
-   ],
-   "Methane.OUT": [
-    "run 1 1980-277 CO2EC"
-   ],
-   "SoilCBal.OUT": [
-    "run 1 1980-185 CUMBAL",
-    "run 1 1980-187 CUMBAL",
-    "run 1 1980-191 CUMBAL",
-    "run 1 1980-215 CUMBAL",
-    "run 1 1980-222 CUMBAL",
-    "run 1 1980-231 CUMBAL",
-    "run 1 1980-241 CUMBAL",
-    "run 1 1980-249 CUMBAL"
-   ],
-   "SoilNiBal.OUT": [
-    "run 1 1980-265 CBAL",
-    "run 1 1980-268 CBAL",
-    "run 1 1980-269 CBAL",
-    "run 1 1980-270 CBAL",
-    "run 1 1980-271 CBAL",
-    "run 1 1980-272 CBAL"
-   ]
-  },
+  "known": {},
   "runs": 1
  },
  "metmp_e_potential": {
@@ -2138,6 +1805,13 @@
   "known": {},
   "runs": 3
  },
+ "seasonal_metmp_e": {
+  "command": "SGCER048 N BATCH.v48",
+  "fields": 335219,
+  "files": 27,
+  "known": {},
+  "runs": 8
+ },
  "seasonal_mode_c": {
   "command": "SGCER048 C ITHY7501.SNX 2",
   "fields": 124492,
@@ -2185,9 +1859,6 @@
    "N2O.OUT": [
     "run 1 1975-277 N2FLC"
    ],
-   "SWBalSum.OUT": [
-    "run 1 CUMWBAL"
-   ],
    "SoilNoBal.OUT": [
     "run 2"
    ]
@@ -2222,17 +1893,47 @@
   "known": {},
   "runs": 7
  },
+ "sequence_godwin_metmp_e": {
+  "command": "SGCER048 Q BATCH.v48",
+  "fields": 633547,
+  "files": 33,
+  "known": {},
+  "runs": 7
+ },
  "sequence_godwin_replicated": {
   "command": "SGCER048 Q BATCH.v48",
   "fields": 590753,
   "files": 27,
-  "known": {
-   "SoilNBalSum.OUT": [
-    "run 1 SN0Di",
-    "run 1 OrgNBal"
-   ]
-  },
+  "known": {},
   "runs": 10
+ },
+ "sequence_nitro_n_first": {
+  "command": "SGCER048 Q BATCH.v48",
+  "fields": 481281,
+  "files": 29,
+  "known": {},
+  "runs": 7
+ },
+ "sequence_nitro_n_phosp_y": {
+  "command": "SGCER048 Q BATCH.v48",
+  "fields": 481281,
+  "files": 29,
+  "known": {},
+  "runs": 7
+ },
+ "sequence_water_n_first": {
+  "command": "SGCER048 Q BATCH.v48",
+  "fields": 112056,
+  "files": 16,
+  "known": {},
+  "runs": 7
+ },
+ "sequence_water_table": {
+  "command": "SGCER048 Q BATCH.v48",
+  "fields": 262035,
+  "files": 33,
+  "known": {},
+  "runs": 3
  },
  "session_deep_sowing_then_normal": {
   "command": "SGCER048 A ITHY8001.SGX",
@@ -2311,10 +2012,31 @@
   "known": {},
   "runs": 3
  },
+ "session_nitro_nyn": {
+  "command": "SGCER048 A ITHY8001.SGX",
+  "fields": 158500,
+  "files": 35,
+  "known": {},
+  "runs": 3
+ },
  "session_pests_early": {
   "command": "SGCER048 A ITHY8001.SGX",
   "fields": 137281,
   "files": 29,
+  "known": {},
+  "runs": 3
+ },
+ "session_pests_yny": {
+  "command": "SGCER048 A ITHY8001.SGX",
+  "fields": 134442,
+  "files": 29,
+  "known": {},
+  "runs": 3
+ },
+ "session_water_nyn": {
+  "command": "SGCER048 A ITHY8001.SGX",
+  "fields": 72121,
+  "files": 35,
   "known": {},
   "runs": 3
  },
@@ -2336,11 +2058,7 @@
   "command": "SGCER048 C ITHY8001.SGX 1",
   "fields": 46614,
   "files": 25,
-  "known": {
-   "EnvSum.OUT": [
-    "line 1"
-   ]
-  },
+  "known": {},
   "runs": 1
  },
  "symbi_y": {

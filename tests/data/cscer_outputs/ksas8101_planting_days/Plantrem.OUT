@@ -1,0 +1,7 @@
+$PLANT RESPONSES (MEASURED)
+  
+*RESPONSES(M):KSAS8101WH  CSCER048                                                                                                                                                  
+@  RUN EXCODE    TRNO RN    CR  PDOY  EDAP TSDAP  ADAP  MDAP  HWAM  HWUM  H#AM  H#GM  LAIX  L#SM  T#AM  CWAM  VWAM  HIAM  RWAM  HN%M  TNAM  CNAM  HNAM  HINM PLPOP  NICM SRADA TMAXA TMINA  PRCP
+     1 KSAS8101WH   1  0    WH   289   -99   -99   -99   326  2317 0.029  8017    18   1.0 -99.0 445.4  5994  3677 0.387   -99 1.912   -99    59    44 0.748 162.0     0  12.4  13.1   1.2   580
+     2 KSAS8101WH   2  0    WH   645   -99   -99   -99   344  3330 0.024 13760    22   1.8 -99.0 625.5 10178  6848 0.327   -99 1.913   -99   103    64 0.617 162.0    60  11.9  12.7   0.9   553
+     3 KSAS8101WH   3  0    WH   654   -99   -99   -99   326  4521 0.023 19321    24   3.0 -99.0 805.0 12649  8128 0.357   -99 2.210   -99   167   100 0.600 162.0    60  12.0  12.5   0.6   538

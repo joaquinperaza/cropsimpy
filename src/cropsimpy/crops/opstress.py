@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 
 from cropsimpy.core.fortran import f_fmt, fit, i_fmt, nint
 from cropsimpy.core.fortran import single as sgl
+from cropsimpy.core.messages import current_control
 
 MAXSTAG = 5  # Most development phases reported (MaxStag of ModuleDefs)
 
@@ -56,6 +57,10 @@ class OpStress:
         self.phases = phases
         self.lines: list[str] = []  # What OPSTRESS writes to OVERVIEW.OUT at the end
         self.env: dict = {}  # The values that OPSUM writes to EnvSum.OUT (ESData)
+        self.env_sent = False  # Whether OPSTRESS sent them (EnvSumDat)
+        # The weather of a day that ended in WEATHR, which did not give it to OPSTRESS: that of
+        # the last day it gave, maybe of an earlier season (`Weathr.last_weather`)
+        self.weather: tuple[float, float, float, float, float, float] | None = None
         self.seasinit()
 
     def seasinit(self, plantstres: PlantStres | None = None, ideto: str = "N") -> None:
@@ -94,7 +99,8 @@ class OpStress:
         self.lines = []
         # EnvSumDat is not called when the season has no day in the field: ESData keeps the
         # values of OPSUM's SEASINIT.
-        self.env = _missing_env()
+        self.env = missing_env()
+        self.env_sent = False
 
     def output(
         self,
@@ -117,6 +123,8 @@ class OpStress:
         """
         if not plantstres.active[0] and not (self.phases and any(plantstres.active)):
             return
+        if self.weather is not None:
+            tmax, tmin, rain, dayl, srad, co2 = self.weather
         tmax, tmin, rain, dayl, srad = sgl(tmax), sgl(tmin), sgl(rain), sgl(dayl), sgl(srad)
         co2, et, ep, eo, evap = sgl(co2), sgl(et), sgl(ep), sgl(eo), sgl(evap)
         w_grow = plantstres.w_grow
@@ -183,6 +191,10 @@ class OpStress:
         crop (kg/ha), as OPSUM keeps it. The lines that OPSTRESS writes to ``OVERVIEW.OUT``
         are left in `lines`, and the values of ``EnvSum.OUT`` in `env`.
         """
+        if errcode == 0:
+            # CONTROL % ErrCode: a run that a module ended with an error code (ErrorCode)
+            control = current_control()
+            errcode = control.errcode if control is not None else 0
         missing = -99.0
         dmp_rain = grp_rain = dmp_et = grp_et = dmp_ep = grp_ep = missing
         dmp_irr = grp_irr = dmp_napp = grp_napp = dmp_nupt = grp_nupt = missing
@@ -335,6 +347,7 @@ class OpStress:
                 "wsga": list(self.w_growr),
                 "nsta": list(self.n_growr),
             }
+            self.env_sent = True
 
         if errcode > 0:
             # SUMVALS: the values of a run that ended abnormally are meaningless.
@@ -412,13 +425,17 @@ class OpStress:
         return text
 
 
-def _missing_env() -> dict:
-    """Return the values of ``EnvSum.OUT`` that OPSUM's SEASINIT gives (``ESData``)."""
-    missing = [-99.0] * (MAXSTAG + 1)
+def missing_env(value: int = -99) -> dict:
+    """Return the values of ``EnvSum.OUT`` that OPSUM's SEASINIT gives (``ESData``).
+
+    With ``value`` 0, those that ``ESData`` has before any SEASINIT: zero bytes, also in the
+    names of the phases (which only ``EnvSum.csv`` shows for a run without phases).
+    """
+    missing = [float(value)] * (MAXSTAG + 1)
     return {
-        "phasecount": -99,
-        "phasename": [""] * (MAXSTAG + 1),
-        "ndch": [-99] * (MAXSTAG + 1),
+        "phasecount": value,
+        "phasename": ["" if value else "\0" * 23] * (MAXSTAG + 1),
+        "ndch": [value] * (MAXSTAG + 1),
         **{
             name: list(missing)
             for name in (

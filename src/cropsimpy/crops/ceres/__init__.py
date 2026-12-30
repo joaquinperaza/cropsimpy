@@ -30,8 +30,17 @@ Fortran source: ``Plant/CERES-SharedFiles/HResCeres.for`` and ``SLigCeres.for``,
 
 from cropsimpy.crops.ceres.lignin import SenLig, senlig_ceres
 from cropsimpy.crops.ceres.nitrogen import nuptak
-from cropsimpy.crops.ceres.output import opgrow, opnit
+from cropsimpy.crops.ceres.output import OpGrow, opgrow, opnit
 from cropsimpy.crops.ceres.potassium import kuptak
 from cropsimpy.crops.ceres.residues import hres_ceres
 
-__all__ = ["SenLig", "hres_ceres", "kuptak", "nuptak", "opgrow", "opnit", "senlig_ceres"]
+__all__ = [
+    "OpGrow",
+    "SenLig",
+    "hres_ceres",
+    "kuptak",
+    "nuptak",
+    "opgrow",
+    "opnit",
+    "senlig_ceres",
+]

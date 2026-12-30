@@ -9,6 +9,7 @@ from cropsimpy.core.fortran import nint, single
 from cropsimpy.core.session import Session
 from cropsimpy.crops.cscer.integrate import _distribute_reserves, _per_area
 from cropsimpy.crops.cscer.model import Cscer
+from cropsimpy.crops.cscer.saved import carry_over
 from cropsimpy.crops.cscer.state import State
 from cropsimpy.crops.csuts import yvalxy
 from cropsimpy.crops.plant import Plant
@@ -67,6 +68,28 @@ def test_intervening_maize_preserves_the_wheat_module_only_within_its_session():
 
     assert initial(first) == initial(independent) == (-6.0, 0.0)
     assert initial(after_maize) == (-9.7, 0.98)
+
+
+def test_specific_leaf_area_of_a_crop_with_almost_no_leaves():
+    # CER_Output computes SLAOUT with more than 1e-6 g of leaves only, and clears it only with
+    # an SLA of zero or less: the lines between have that of the last one, of any run.
+    state = State()
+    state.lshfr = state.senla = state.llrswt = 0.0
+    state.lfwt, state.pla, state.sla = single(0.5), 100.0, 200.0
+    crop = SimpleNamespace(state=state)
+    assert Cscer.daily_output(crop)["SLAD"] == 200.0
+    state.lfwt, state.pla, state.sla = single(5.0e-7), single(1.0e-4), 200.0
+    assert Cscer.daily_output(crop)["SLAD"] == 200.0
+    assert carry_over(state, State()).slaout == 200.0
+    state.sla = -99.0
+    assert Cscer.daily_output(crop)["SLAD"] == -99.0
+
+
+def test_the_first_leaf_area_change_of_a_session_is_that_of_all_its_wheats():
+    # CER_Init reads SLACF only when LAWCF is not above zero, and nothing clears it.
+    old, new = State(), State()
+    old.lawcf, new.lawcf = single(0.01), single(0.02)
+    assert carry_over(old, new).lawcf == single(0.01)
 
 
 @pytest.mark.parametrize(

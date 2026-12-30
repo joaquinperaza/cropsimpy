@@ -10,7 +10,7 @@ shells removed leave the plant in GROW (``HPODWT``, ``HSDWT``, ``HSHELWT``).
 The routine keeps its totals between calls (``SAVE``): `FreshWtState` holds them.
 """
 
-from cropsimpy.core.dates import timdif
+from cropsimpy.core.dates import timdif, yr_doy
 from cropsimpy.core.fortran import nint, single
 from cropsimpy.core.messages import warning
 from cropsimpy.core.phases import Phase
@@ -23,18 +23,28 @@ from .state import FreshWtState, State
 _CROPS = ("CU", "GB", "PR", "SR", "TM")
 
 
-def freshwt(s: State, phase: Phase, *, idetl: str = "Y", harvf: int = 0, frop: int = 1):
+def freshwt(
+    s: State,
+    phase: Phase,
+    *,
+    idetl: str = "Y",
+    harvf: int = 0,
+    frop: int = 1,
+    crop: str | None = None,
+):
     """FRESHWT: one phase of the fresh weight routine.
 
     ``idetl`` is the switch of the detailed outputs, ``harvf`` the harvest flag that AUTHAR set
     the day before (PLANT runs before the management module) and ``frop`` the output interval.
-    The output phase returns the record of ``FreshWt.OUT`` for the day, or None.
+    ``crop`` is the crop of the run, when it is not that of ``s``: a fallow (FA), which starts
+    the season of the routine with what the last crop left. The output phase returns the record
+    of ``FreshWt.OUT`` for the day, or None.
     """
     f = single
     c = s.pods
     w: FreshWtState = s.fresh
     iswfwt = c.iswfwt
-    crop = s.crop
+    crop = crop or s.crop
     if phase == Phase.SEASINIT:
         # Switch for fresh weight calculations
         if iswfwt != "Y" or idetl in ("N", "0"):
@@ -223,7 +233,7 @@ def freshwt(s: State, phase: Phase, *, idetl: str = "Y", harvf: int = 0, frop: i
         # Daily output every FROP days
         if s.das % frop != 0:
             return None
-        year, doy = divmod(s.yrdoy, 1000)
+        year, doy = yr_doy(s.yrdoy)
         dap = max(0, timdif(s.yrplt, s.yrdoy))
         if dap > s.das:
             dap = 0

@@ -4,6 +4,7 @@ Fortran sources: Plant/CROPGRO/VEGGR.for, Plant/CROPGRO/CANOPY.for.
 """
 
 from collections.abc import Callable
+from math import inf
 
 from cropsimpy.core.fortran import single
 from cropsimpy.core.phases import Phase
@@ -262,6 +263,12 @@ def canopy(s: State, phase: Phase | int) -> None:
             c.hwtem = single(c.hwtem + tabex(c.yhwtem, c.xhwtem, s.tgro[i], 5))
         c.hwtem = single(c.hwtem / 24)
         c.parnod = single(s.par * exp(-s.kcan * single(single(0.3) * s.xlai)))
+        if c.parnod == inf:
+            # The pests of a FileT can take more leaves than there are, day after day.
+            raise FloatingPointError(
+                f"CANOPY: the light at the growing point overflows with a leaf area index of "
+                f"{s.xlai:g}, and DSSAT-CSM stops with a floating point exception, on day {s.yrdoy}"
+            )
         c.hpar = tabex(c.yhwpar, c.xhwpar, c.parnod, 8)
         c.wpar = tabex(c.yhwpar, c.xhwpar, s.par, 8)
         c.nhgt = min(c.nhgt, single(1.4))

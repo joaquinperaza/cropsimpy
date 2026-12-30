@@ -5,6 +5,7 @@ Fortran sources include Plant/plant.for, MZ_CERES.for, SG_CERES.for and RICE.for
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Any
 
 
 @dataclass
@@ -36,6 +37,7 @@ class Environment:
     ozon7: float = -99.0  # Mean ozone concentration from 9:00 to 16:00, ppb
     yrend: int = -99  # Date on which the season ends, once the management module knows it
     spi_avail: Sequence[float] = ()  # Soil P available for uptake, kg/ha
+    hourly: Any = None  # Hourly weather for IXIM photosynthesis
     ski_avail: Sequence[float] = ()  # Soil K available for uptake, kg/ha
 
 

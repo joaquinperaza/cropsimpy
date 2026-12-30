@@ -26,7 +26,7 @@ from functools import cache
 from importlib import resources
 
 from cropsimpy.core.control import Control
-from cropsimpy.core.dates import add_years, to_yrdoy
+from cropsimpy.core.dates import add_years, to_yrdoy, weather_century
 from cropsimpy.core.fortran import NL, as_written, f_fmt, one_based, single
 from cropsimpy.core.messages import info, warning
 from cropsimpy.core.precision import rounded
@@ -159,11 +159,23 @@ class TillVals:
 class Till:
     """The tillage module: one method per phase."""
 
-    def __init__(self, level: Tillage | None, iswtil: str, yrsim: int) -> None:
+    def __init__(
+        self,
+        level: Tillage | None,
+        iswtil: str,
+        yrsim: int,
+        control: Control | None = None,
+        first_weather_date: int = -99,
+        before: TillVals | None = None,
+    ) -> None:
         """Read the tillage operations of the experiment (the ``INIT`` phase).
 
         ``level`` is the tillage level of the treatment, if it has one, ``iswtil`` the tillage
-        option of the simulation controls and ``yrsim`` the start of the simulation.
+        option of the simulation controls and ``yrsim`` the start of the simulation. With
+        ``control`` the dates are those of its run or season (`move_dates`), and so are those
+        that the warnings about the depths name. ``first_weather_date`` gives the century of the
+        dates (`cropsimpy.core.dates.weather_century`). ``before`` is what the module told the
+        soil modules last, in the season or the run before.
         """
         self.iswtil = iswtil
         self.tilldate: list[int] = [0]  # Dates of the operations, YRDOY
@@ -189,7 +201,7 @@ class Till:
                     raise ValueError(f"tillage implement {timpl.strip()!r} is not valid")
                 if event.tdate is None:
                     raise ValueError("a tillage operation has no date")
-                tdate = to_yrdoy(event.tdate)
+                tdate = weather_century(to_yrdoy(event.tdate), first_weather_date)
                 if tdate < yrsim:
                     raise ValueError("a tillage operation is dated before the simulation starts")
                 if event.tdep is None or event.tdep < 0:
@@ -202,6 +214,9 @@ class Till:
         # TILLAGE, INIT
         if iswtil not in ("Y", "R"):
             ntil = 0
+        self.ntil = ntil
+        if control is not None:
+            self.move_dates(control)
         for i in range(1, ntil + 1):
             found = tillage_operation(self.tilop[i])
             if found is None:
@@ -254,9 +269,17 @@ class Till:
                 )
                 self.tdep[i] = dep[nlyrs]
 
-        self.ntil = ntil
+        # LAND has one TILLVALS for the whole session, which TILLAGE sets only when the option is
+        # on, but for the irrigation that settles the soil: the management module sets it on the
+        # days that it calls IRRIG. A run without irrigation after an irrigated one keeps that of
+        # the last day of the run before, and its tilled soil settles with it every day.
+        if before is not None and iswtil not in ("Y", "R"):
+            self.tillvals = before
+            return
         self.tillvals = TillVals(ntil)
         self.tillvals.ntil = ntil
+        if before is not None:
+            self.tillvals.til_irr = before.til_irr
 
     def move_dates(self, control: Control) -> None:
         """Move the dates to a run of a sequence or to the season of a seasonal run.

@@ -19,9 +19,14 @@ of those seasons goes on from the state of the generator.
 
 Everything is computed as DSSAT-CSM computes it, in single precision, operation by operation:
 the random numbers decide which days are wet and which values are drawn, and a difference in
-the last bit of one of them would change the weather of every day after it. The routines are
-translated literally; variable names are the Fortran names in lowercase and the arrays keep
-their Fortran indices (index 0 is not used).
+the last bit of one of them would change the weather of every day after it. The logarithms,
+the exponentials, the powers and the trigonometric functions are those of the mathematical
+library of the reference executable for a ``REAL`` argument (`cropsimpy.weather._real`,
+`cropsimpy.spam._optics`, `cropsimpy.crops.crgro._power`): the function of Python rounded to
+single precision is another number for about one argument in a hundred, a difference in the
+last bit of the weather of that day. The routines are translated literally; variable names
+are the Fortran names in lowercase and the arrays keep their Fortran indices (index 0 is not
+used).
 
 Fortran sources: ``Weather/WGEN.for`` (``WGEN``, ``WGENIN``, ``SIMMIN``, ``WGENPM``,
 ``WGENGN``, ``RANDN``, ``LININT``, ``CFACT``, ``CIRC``, ``AVG``, ``FOURCF``, ``FOURIN``,
@@ -29,10 +34,14 @@ Fortran sources: ``Weather/WGEN.for`` (``WGEN``, ``WGENIN``, ``SIMMIN``, ``WGENP
 ``ENDYR``, ``LEAP``).
 """
 
-from math import asin, atan2, cos, exp, log, sin, sqrt
+from math import sqrt
 from typing import TYPE_CHECKING
 
+from cropsimpy.core.dates import yr_doy
 from cropsimpy.core.fortran import single
+from cropsimpy.crops.crgro._power import exp_real, pow_real
+from cropsimpy.spam._optics import logf
+from cropsimpy.weather._real import asinf, atan2f, cosf, sinf
 from cropsimpy.weather.ipwth import daily_weather_check
 
 if TYPE_CHECKING:
@@ -239,38 +248,38 @@ def fourcf(ydata: list[float]) -> list[float]:
     for m in range(1, 13):
         x = single(RAD_FOUR * single(m - 0.5))
         sum0 = single(sum0 + ydata[m])
-        sum1 = single(sum1 + single(ydata[m] * single(cos(x))))
-        sum2 = single(sum2 + single(ydata[m] * single(sin(x))))
+        sum1 = single(sum1 + single(ydata[m] * cosf(x)))
+        sum2 = single(sum2 + single(ydata[m] * sinf(x)))
     a1 = single(sum1 / 6.0)
     a2 = single(sum2 / 6.0)
-    t = single(atan2(a2, a1))
+    t = atan2f(a2, a1)
     if t < 0.0:
         t = single(t + TWOPI)
-    return [0.0, single(sum0 / 12.0), single(a1 / single(cos(t))), t]
+    return [0.0, single(sum0 / 12.0), single(a1 / cosf(t)), t]
 
 
 def fourin(coeff: list[float], m: int) -> float:
     """Return the value of a month from a first-order Fourier series (``FOURIN``)."""
     x = single(RAD_FOUR * single(m - 0.5))
-    return single(coeff[1] + single(coeff[2] * single(cos(single(x - coeff[3])))))
+    return single(coeff[1] + single(coeff[2] * cosf(single(x - coeff[3]))))
 
 
 def rada(doy: int, xlat: float) -> float:
     """Return the extraterrestrial radiation of a day, MJ m-2 d-1 (``RADA``, Spitters, 1986)."""
     t = single(single(TWOPI * single(doy + 10.0)) / 365.0)
-    c1 = single(cos(t))
+    c1 = cosf(t)
     # Declination of the sun (Eqn. 16) and sun angles; SOC limited for the polar circles.
     dec = -single(F2345 * c1)
-    ssin = single(single(sin(single(RAD_RADA * dec))) * single(sin(single(RAD_RADA * xlat))))
-    ccos = single(single(cos(single(RAD_RADA * dec))) * single(cos(single(RAD_RADA * xlat))))
+    ssin = single(sinf(single(RAD_RADA * dec)) * sinf(single(RAD_RADA * xlat)))
+    ccos = single(cosf(single(RAD_RADA * dec)) * cosf(single(RAD_RADA * xlat)))
     soc = single(ssin / ccos)
     soc = min(max(soc, -1.0), 1.0)
     # Day length (Eqn. 17), integral of SINB (s) (Eqn. 18), solar constant (Eqn. 1).
-    dayl = single(12.0 + single(single(24.0 * single(asin(soc))) / PI))
+    dayl = single(12.0 + single(single(24.0 * asinf(soc)) / PI))
     root = single(sqrt(single(1.0 - single(soc * soc))))
     dsinb = single(3600.0 * single(single(dayl * ssin) + single(single(C24PI * ccos) * root)))
     sc = single(TWOPI * doy)
-    sc = single(1368.0 * single(1.0 + single(F0033 * single(cos(single(sc / 365.0))))))
+    sc = single(1368.0 * single(1.0 + single(F0033 * cosf(single(sc / 365.0)))))
     # Extraterrestrial radiation
     s0d = single(sc * dsinb)
     return single(s0d / 1.0e6)
@@ -574,7 +583,7 @@ class Wgen:
         the day if the generated weather has an error, which ends the season, and -99
         otherwise.
         """
-        yr, doy = divmod(yrdoy, 1000)
+        yr, doy = yr_doy(yrdoy)
         yy = yr
 
         # Reset month if mid-month boundary is crossed.
@@ -648,8 +657,8 @@ class Wgen:
                 # Rainfall amount for wet days, from a gamma distribution
                 aa = single(1.0 / alpha)
                 ab = single(1.0 / single(1.0 - alpha))
-                tr1 = single(exp(-single(F1842 / aa)))
-                tr2 = single(exp(-single(F1842 / ab)))
+                tr1 = exp_real(-single(F1842 / aa))
+                tr2 = exp_real(-single(F1842 / ab))
                 s1 = 1.0
                 s2 = 1.0
                 while single(s1 + s2) > 1.0:
@@ -658,14 +667,14 @@ class Wgen:
                     if rn1 <= tr1:
                         s1 = 0.0
                     else:
-                        s1 = single(rn1**aa)
+                        s1 = pow_real(rn1, aa)
                     if rn2 <= tr2:
                         s2 = 0.0
                     else:
-                        s2 = single(rn2**ab)
+                        s2 = pow_real(rn2, ab)
                 z = single(s1 / single(s1 + s2))
                 rn3 = randn(rseed)
-                rain = max(-single(single(z * single(log(rn3))) * beta), F01T)
+                rain = max(-single(single(z * logf(rn3)) * beta), F01T)
             else:
                 rain = 0.0
 
@@ -691,8 +700,8 @@ class Wgen:
             while k <= 3:
                 rn1 = randn(rseed)
                 rn2 = randn(rseed)
-                v = single(sqrt(-single(2.0 * single(log(rn1)))))
-                v = single(v * single(cos(single(TWOPI * rn2))))
+                v = single(sqrt(-single(2.0 * logf(rn1))))
+                v = single(v * cosf(single(TWOPI * rn2)))
                 if abs(v) <= 2.5:
                     e[k] = v
                     k = k + 1

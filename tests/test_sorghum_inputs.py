@@ -81,15 +81,16 @@ def test_empty_cell_and_isolated_psat(tmp_path):
     assert sgcer.cultivar_as_read(cultivar)["PSAT"] == -99
 
 
-def test_modeln_fallback_preserves_an_unported_maize_model():
+def test_modeln_fallback_preserves_explicit_alternative_models():
     assert model_name("SG", None) == "SGCER048"
     log = MessageLog(Control())
     with collect(log):
         assert crop_model("SG", "MZCER048", warn=True) == "SGCER"
         assert model_name("SG", "MZCER048") == "SGCER048"
     assert [message.errkey for message in log.messages] == ["MODELN"]
-    with pytest.raises(NotImplementedError, match="MZIXM"):
-        crop_model("MZ", "MZIXM048")
+    assert crop_model("MZ", "MZIXM048") == "MZIXM"
+    with pytest.raises(NotImplementedError, match="MLCER"):
+        crop_model("ML", "MLCER048")
 
 
 def test_growth_requires_the_sorghum_ecotype():
@@ -182,6 +183,11 @@ def test_automatic_planting_has_no_date_before_the_simulation_finds_it():
     with pytest.raises(ValueError, match="window starts before the simulation"):
         sgcer.inputs_from_experiment(exp, 1, genotype_dir=INPUTS)
     controls.planting.pfrst = date(1980, 6, 14)
+    # The window is compared with SDATE, not with a start on the initial conditions (START = I)
+    controls.general.start = "I"
+    exp.initial_condition(exp.treatment(1).ic).icdat = date(1980, 6, 20)
+    assert sgcer.inputs_from_experiment(exp, 1, genotype_dir=INPUTS).yrplt == -99
+    controls.general.start = "S"
     inputs = sgcer.inputs_from_experiment(exp, 1, genotype_dir=INPUTS)
     assert inputs.yrplt == -99
     inputs.iswwat = inputs.iswnit = "N"

@@ -10,13 +10,24 @@ export async function sdkContext({ question, agent, history = [] }, runtime, wor
   const entries = await sdkExamples(runtime);
   const terms = sdkTerms(question);
   const crops = new Set(entries.filter(e => e.setup).map(e => e.crop));
-  const requested = [...crops].filter(crop => terms.has(crop));
+  const requested = [...crops].filter(crop => terms.has(crop) || (crop === "maize" && terms.has("ixim")));
   const lines = [];
   let remaining = 4000;
   function add(text) {
     if (!text || text.length + 1 > remaining) return;
     lines.push(text);
     remaining -= text.length + 1;
+  }
+  if (terms.has("ixim")) {
+    add('IXIM maize: pass model="MZIXM" to simulate with MZIXM048.CUL, MZIXM048.ECO and MZIXM048.SPE. ' +
+      'Use the bundled corrected ECO. DSSAT 4.8.6.4 reads PEAR and integer CDAY from the same cell. ' +
+      'See scripts/maize_ixim.py. The default maize model is MZCER.');
+  }
+  const cropsim = /\b(?:CSCRP(?:048)?|CROPSIM|(?:BA|WH)CRP048)\b/i.test(question);
+  if (cropsim && entries.some(e => e.symbols?.includes("CSCRP048"))) {
+    add('CROPSIM wheat or barley: simulate(..., model="CSCRP048") with WHCRP048 or BACRP048 ' +
+      'for all three files (.CUL, .ECO, .SPE). Check SMODEL in the selected FileX treatment first. ' +
+      'An explicit valid FileX model takes precedence. The default for both crops is CSCER048.');
   }
   if (agent && runtime.packages?.includes("tqdm")) {
     add("IDE console progress for simulation loops and multi-stage scripts: from tqdm import tqdm " +
@@ -58,6 +69,7 @@ export async function sdkContext({ question, agent, history = [] }, runtime, wor
       if (!e.cultivars?.length || (requested.length && !requested.includes(e.crop))) continue;
       const cul = e.setup?.match(/from_cul\('([^']+)'/)?.[1];
       const eco = e.setup?.match(/from_eco\('([^']+)'/)?.[1];
+      if (["wheat", "barley"].includes(e.crop) && /(?:WH|BA)CRP048\.CUL$/.test(cul ?? "") !== cropsim) continue;
       if (!cul || !eco || catalogs.has(cul) || !workspace.isFile(cul) || !workspace.isFile(eco)) continue;
       catalogs.set(cul, e.crop + " " + cul + " " + e.cultivars.map(c => c.id).join(","));
     }

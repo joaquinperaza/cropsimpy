@@ -24,7 +24,7 @@ Fortran source: ``Soil/SoilUtilities/SoilNBalSum.for`` (``SoilNBalSum``), with t
 
 from collections.abc import Sequence
 
-from cropsimpy.core.dates import incyd, yr_doy
+from cropsimpy.core.dates import incdat, yr_doy
 from cropsimpy.core.fortran import NL, f_fmt, i_fmt, tab
 from cropsimpy.core.precision import add, soil_kernel
 from cropsimpy.core.precision import rounded as r32
@@ -55,6 +55,7 @@ class SoilNBalSum:
         self.state_init: dict[str, float] = {}
         self.torgei = self.tallni = 0.0
         self.harvrese = 0.0
+        self.litei = 0.0  # LITEi(0,N) of SoilNoPoBal, kept from run to run
 
     @staticmethod
     def _state(soilorg: SoilOrg, soilni: SoilNi, mulch: Mulch) -> dict[str, float]:
@@ -77,8 +78,11 @@ class SoilNBalSum:
         )
         # In the first season SoilNoPoBal counts surface N in its own balance
         # but passes an unset LITEi(0,N) to SoilNBalSum. Later in a rotation,
-        # LITEi contains the previous litter, excluding the new harvest input.
-        self.state_init["SN0D"] = surface if soilorg.carry else 0.0
+        # LITEi contains the previous litter, excluding the new harvest input. The first run
+        # of another replication does not set it either: it has that of the run before.
+        if soilorg.carry:
+            self.litei = surface
+        self.state_init["SN0D"] = self.litei
         self.state_init["LNTD"] = litter
         self.torgei = add(soilorg.tsome, litter, surface)
         self.tallni = self.state_init["NIAD"]
@@ -280,7 +284,7 @@ class SoilNiBal:
             self.cumbal = 0.0
             self.daybal = 0.0
             # The initial conditions are dated the day before the season starts.
-            year, doy = yr_doy(incyd(yrdoy, -1))
+            year, doy = yr_doy(incdat(yrdoy, -1))
             record: dict[str, float] = {"YEAR": year, "DOY": doy, "DAS": 0}
             record.update(
                 {
@@ -533,7 +537,7 @@ class SoilNoPoBal:
             self.cumbal = 0.0
             self.seneyest = 0.0
             # The initial conditions are dated the day before the season starts.
-            year, doy = yr_doy(incyd(yrdoy, -1))
+            year, doy = yr_doy(incdat(yrdoy, -1))
             record: dict[str, float] = {"YEAR": year, "DOY": doy, "DAS": das}
             record.update({"HUMN": soilorg.tsome, "FON": soilorg.tlite, "RESN": mulchn})
             for code in ("ARESN", "ASENN", "AIMMOBN", "RMINERP", "DBAL", "CBAL"):
@@ -710,16 +714,16 @@ class SoilPoBal:
             hresesurf = harvres_p[0]
             hresesoil = 0.0
             for layer in range(1, nlayr + 1):
-                hresesoil = hresesoil + harvres_p[layer]
-            self.harvrese = hresesurf + hresesoil
+                hresesoil = r32(hresesoil + harvres_p[layer])
+            self.harvrese = r32(hresesurf + hresesoil)
         else:
             hresesurf = 0.0
             hresesoil = 0.0
             self.harvrese = 0.0
-        self.resleftei = mulchp - hresesurf
-        self.tlitei = max(0.0, soilorg.tlite_p - hresesoil)
+        self.resleftei = r32(mulchp - hresesurf)
+        self.tlitei = max(0.0, r32(soilorg.tlite_p - hresesoil))
         self.tsomei = soilorg.tsome_p
-        self.torgei = self.tsomei + self.tlitei + self.resleftei
+        self.torgei = r32(r32(self.tsomei + self.tlitei) + self.resleftei)
         self.daily = []
         if self.daily_table:
             self.cumresey = 0.0
@@ -728,13 +732,13 @@ class SoilPoBal:
             self.cumbal = 0.0
             self.seneyest = 0.0
             # The initial conditions are dated the day before the season starts.
-            year, doy = yr_doy(incyd(yrdoy, -1))
+            year, doy = yr_doy(incdat(yrdoy, -1))
             record: dict[str, float] = {"YEAR": year, "DOY": doy, "DAS": das}
             record.update({"HUMP": soilorg.tsome_p, "FOP": soilorg.tlite_p, "RESP": mulchp})
             for code in ("ARESP", "ASENP", "AIMMOBP", "RMINERP", "DBAL", "CBAL"):
                 record[code] = 0.0
             self.daily.append(record)
-        self.torgey = self.torgei + self.harvrese
+        self.torgey = r32(self.torgei + self.harvrese)
         self.cumminer = 0.0
         self.cumimmob = 0.0
 
@@ -752,18 +756,18 @@ class SoilPoBal:
         tminer = mnr[0]
         timmob = imm[0]
         for layer in range(1, nlayr + 1):
-            tminer = tminer + mnr[layer]
-            timmob = timmob + imm[layer]
-        self.cumminer = self.cumminer + tminer
-        self.cumimmob = self.cumimmob + timmob
+            tminer = r32(tminer + mnr[layer])
+            timmob = r32(timmob + imm[layer])
+        self.cumminer = r32(self.cumminer + tminer)
+        self.cumimmob = r32(self.cumimmob + timmob)
         if self.daily_table:
-            resetoday = cumrese - self.cumresey
-            senetoday = cumsene - self.cumseney
-            torge = soilorg.tsome_p + soilorg.tlite_p + mulch.mulchp
-            addtoday = resetoday + self.seneyest + timmob
+            resetoday = r32(cumrese - self.cumresey)
+            senetoday = r32(cumsene - self.cumseney)
+            torge = r32(r32(soilorg.tsome_p + soilorg.tlite_p) + mulch.mulchp)
+            addtoday = r32(r32(resetoday + self.seneyest) + timmob)
             subtoday = tminer
-            self.daybal = torge - self.torgey - addtoday + subtoday
-            self.cumbal = self.cumbal + self.daybal
+            self.daybal = r32(r32(r32(torge - self.torgey) - addtoday) + subtoday)
+            self.cumbal = r32(self.cumbal + self.daybal)
             year, doy = yr_doy(yrdoy)
             self.daily.append(
                 {
@@ -802,13 +806,13 @@ class SoilPoBal:
         surface), which the balance takes out of the additions.
         """
         mulchp = mulch.mulchp
-        torge = soilorg.tsome_p + soilorg.tlite_p + mulchp
-        tallei = self.torgei + cumrese + cumsene + self.cumimmob + self.harvrese
+        torge = r32(r32(soilorg.tsome_p + soilorg.tlite_p) + mulchp)
+        tallei = add(self.torgei, cumrese, cumsene, self.cumimmob, self.harvrese)
         totlastsenes = 0.0
         for layer in range(NL + 1):
-            totlastsenes = totlastsenes + senesce_p[layer]
-        tallei = tallei - totlastsenes
-        talle = torge + self.cumminer
+            totlastsenes = r32(totlastsenes + senesce_p[layer])
+        tallei = r32(tallei - totlastsenes)
+        talle = r32(torge + self.cumminer)
 
         yr1, doy1 = yr_doy(yrsim)
         yr2, doy2 = yr_doy(yrdoy)
@@ -844,6 +848,6 @@ class SoilPoBal:
             final_only("P mineralized", self.cumminer),
             "",
             both("Total P balance", tallei, talle),
-            final_only("Balance", talle - tallei, 3),
+            final_only("Balance", r32(talle - tallei), 3),
         ]
         return report_text(lines)

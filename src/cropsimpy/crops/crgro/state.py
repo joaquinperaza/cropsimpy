@@ -592,6 +592,18 @@ class CanopyState:
 
 
 @dataclass
+class FreshFile:
+    """What FRESHWT keeps of ``FreshWt.OUT`` from one run of the session to the next.
+
+    ``idetl`` is the verbosity that it took when the last season started (none before the first)
+    and ``unit`` says whether the file has a unit number.
+    """
+
+    idetl: str = ""
+    unit: bool = False
+
+
+@dataclass
 class FreshWtState:
     """The variables that FRESHWT saves from one call to the next."""
 
@@ -629,7 +641,7 @@ class FreshWtState:
     page: float = 0.0
     ish_wt: float = -99.0
     # MHARVEST % ISH_date and ISH_wt, which MgmtOps reports as an in-season harvest
-    ish_date: int = -99
+    ish_date: int | None = None  # Until a season with fresh weight starts
     ish_weight: float = -99.0
     clas: list[float] = field(default_factory=lambda: [0.0] * 8)  # CLASS(7)
     dmc: list[float] = field(default_factory=lambda: [0.0] * (NCOHORTS + 1))

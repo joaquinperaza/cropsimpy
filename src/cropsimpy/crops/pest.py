@@ -34,9 +34,6 @@ the Fortran of this module can do either (a pest with a seventh coupling point, 
 pest columns in a FileT, a preference of a pest whose coefficient is zero...), the routines
 here raise ``IndexError``, ``ValueError`` or ``FloatingPointError`` with a message that says
 what stops DSSAT-CSM.
-
-Two-digit years of a FileT take their century as `cropsimpy.core.dates.expand_year` gives it,
-as in the rest of the package (``Y4K_DOY`` prefers the century of the weather file).
 """
 
 from importlib import resources
@@ -44,10 +41,10 @@ from os import PathLike
 from pathlib import Path
 from typing import Any
 
-from cropsimpy.core.dates import expand_year, timdif, yr_doy
+from cropsimpy.core.dates import timdif, y4k_doy, yr_doy
 from cropsimpy.core.fortran import nint
 from cropsimpy.core.fortran import single as f
-from cropsimpy.core.messages import warning
+from cropsimpy.core.messages import crop_season, warning
 
 MAXPEST = 500  # Maximum number of pests of a coefficient file (ModuleDefs)
 NCOHORTS = 300  # Maximum number of cohorts (ModuleDefs)
@@ -170,15 +167,19 @@ def _real_field(text: str, decimals: int, what: str) -> float:
 
 def ipparm(
     filepp: str | PathLike[str],
+    codes: list[str] | None = None,
 ) -> tuple[list[str], list[int], list[list[str]], list[list[float]]]:
     """Read a pest coefficient file: the pests, their damage type and coupling points.
+
+    ``codes`` are the pest codes of the file read before in the session. IPPARM starts the
+    other arrays, but not ``PID``: a number that this file does not use keeps its old code.
 
     Returns ``pid``, ``pctid``, ``pcpid`` and ``pdcf1``, indexed from 1 by the number of the
     pest in the file and, the last two, by the coupling point (1 to 6). A coupling point that
     the file does not give is ``'xxxxx'``.
     """
     name = Path(filepp).name
-    pid = ["     "] * (MAXPEST + 1)
+    pid = list(codes) if codes is not None else ["     "] * (MAXPEST + 1)
     pctid = [0] * (MAXPEST + 1)
     pcpid = [["xxxxx"] * 7 for _ in range(MAXPEST + 1)]
     pdcf1 = [[0.0] * 7 for _ in range(MAXPEST + 1)]
@@ -270,6 +271,7 @@ def ipprog(
     multi: int = 1,
     rnmode: str = "B",
     yrdif: int = 0,
+    first_weather_date: int = -99,
 ) -> tuple[list[list[int]], int, list[int], list[int], list[str], list[list[float]]]:
     """Read the pest observations of a treatment from the FileT of the experiment (``IPPROG``).
 
@@ -282,7 +284,8 @@ def ipprog(
     A column of the FileT is a pest column when its header is *part of* the code of a pest
     (``INDEX(PID(J),TRIM(HEAD)) > 0``): the first such pest takes it. Observations on or
     before the planting day are not read, values below zero are missing, and several values of
-    a pest on one day are averaged.
+    a pest on one day are averaged. ``first_weather_date`` gives the century of the dates
+    (`cropsimpy.core.dates.y4k_doy`).
     """
     path = Path(filet)
     # Initialize variables
@@ -396,7 +399,7 @@ def ipprog(
             raise ValueError(f"{path.name}: a pest table needs the columns TRNO and DATE")
         if tr != trtnum:
             continue
-        yrpst = expand_year(yrpst)
+        yrpst = y4k_doy(yrpst, first_weather_date)
         yr, ipst = yr_doy(yrpst)  # GH - Fix to handle
         yrpst = (yr + multi - 1) * 1000 + ipst  # GH - multiple yrs
 
@@ -443,7 +446,8 @@ def ipprog(
     # End of file, check that a pest header was found
     if pcn <= 0:
         # No Pest/disease headers found -- print warning
-        warning("IPPROG", ["No valid pest types found in T file:", path.name])
+        with crop_season():
+            warning("IPPROG", ["No valid pest types found in T file:", path.name])
     return idap, pcn, pno, pobs, psthd, ypl
 
 
@@ -478,11 +482,14 @@ class Pest:
         multi: int = 1,
         rnmode: str = "B",
         yrdif: int = 0,
+        first_weather_date: int = -99,
+        pid: list[str] | None = None,
     ) -> None:
         """Read the pest coefficient file (the ``RUNINIT`` phase: ``IPPEST`` and ``IPPARM``).
 
         ``phthrs8`` is the photothermal time from flowering to the first seed of the cultivar
-        (``FL-SD``), which ``IPPEST`` reads from the cultivar line.
+        (``FL-SD``), which ``IPPEST`` reads from the cultivar line. ``pid`` are the pest codes
+        that the session has from the file read before (`ipparm`).
         """
         if filet is None or not Path(filet).is_file():
             raise ValueError(
@@ -494,7 +501,8 @@ class Pest:
         self.yrplt = yrplt
         self.phthrs8 = f(phthrs8)
         self.multi, self.rnmode, self.yrdif = multi, rnmode, yrdif
-        self.pid, self.pctid, self.pcpid, self.pdcf1 = ipparm(filepp)
+        self.first_weather_date = first_weather_date
+        self.pid, self.pctid, self.pcpid, self.pdcf1 = ipparm(filepp, pid)
         self.pcn = 0
         # LINDM
         self.pl = [0.0] * 7
@@ -502,6 +510,9 @@ class Pest:
         # ROOTDM
         self.rtfrac = [0.0] * 21
         self.cumdep = 0.0
+        # The thickness of the layers in the RATE phase, for the crop models that run
+        # both phases of PEST together (`rate_layers`)
+        self.rate_dlayr: list[float] | None = None
 
     # ------------------------------------------------------------------------------------
     # PEST
@@ -510,8 +521,9 @@ class Pest:
         """Read the FileT and zero the damage (the ``SEASINIT`` phase)."""
         # Subroutine IPPROG reads FILET, the pest time series file.
         self.idap, self.pcn, self.pno, self.pobs, self.psthd, self.ypl = ipprog(
-            self.filet, self.pid, self.yrplt, self.trtnum, self.multi, self.rnmode, self.yrdif
-        )
+            self.filet, self.pid, self.yrplt, self.trtnum, self.multi, self.rnmode, self.yrdif,
+            self.first_weather_date,
+        )  # fmt: skip
         # Initialize whole plant factors
         self._pestcp_seasinit(a)
         # Initialize assimilate, seed, vegetative and root pest damage factors
@@ -520,6 +532,20 @@ class Pest:
         self._seeddm_seasinit(a)
         self._vegdm_seasinit(a)
         self._rootdm_seasinit(a)
+
+    def rate_layers(self, dlayr: list[float]) -> None:
+        """Take the thickness of the soil layers as the ``RATE`` phase of the day sees them.
+
+        The CERES models and NWheat call ``PEST`` in their RATE phase and again in their
+        INTEGR phase, and compute nothing else in between: cropsimpy runs both calls
+        together, in INTEGR. The crop is the same in both, but the soil is not: SOILDYN
+        changes the thickness of the layers of a tilled soil in its INTEGR phase, as the rain
+        settles it. ROOTDM adds up the root length and shares it among the layers (``TRLV``,
+        ``RTFRAC``) in RATE, with the layers of the day before, and takes it from each layer
+        in INTEGR, with those of the day. The driver gives the first ones here, in the RATE
+        phase of every day (``dlayr`` from 1).
+        """
+        self.rate_dlayr = dlayr
 
     def rate(self, a: Any) -> None:
         """Compute the damage of the day from the pest levels (the ``RATE`` phase)."""
@@ -1384,7 +1410,8 @@ class Pest:
     def _rootdm_rate(self, a: Any) -> None:
         """Calculate the root damage due to pests."""
         v = self
-        nlayr, dlayr, rlv, rtwt, cumdep = a.nlayr, a.dlayr, a.rlv, a.rtwt, v.cumdep
+        nlayr, rlv, rtwt, cumdep = a.nlayr, a.rlv, a.rtwt, v.cumdep
+        dlayr = a.dlayr if v.rate_dlayr is None else v.rate_dlayr
         v.rlvdot = 0.0
         v.rlfdot = 0.0
         a.wridot = 0.0
