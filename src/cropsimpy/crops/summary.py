@@ -351,7 +351,12 @@ class SiteData:
             self.ipwth()
         if mewth in ("M", "G"):
             if (control.rnmode not in ("F", "Q") or control.run == 1) and not weathr.unread:
-                if weathr.lastfilew is not lastfilew:
+                # WFile /= LastFileW: the file by its name, also when the season before went on
+                # into it and this one has its own copy of its records
+                opened, before = weathr.lastfilew, lastfilew
+                paths = getattr(opened, "path", None), getattr(before, "path", None)
+                same = opened is before or (paths[0] is not None and paths[0] == paths[1])
+                if not same:
                     self.read_station(weathr.weather, weathr.current)
                 self.ipwth()
         elif mewth in ("S", "W"):
