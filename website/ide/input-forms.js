@@ -1,10 +1,11 @@
 // Shared by the native and web IDEs. The caller owns file operations and the draft.
 import {
   button, check, choice, controls, date, el, frac, more, nav, note, num,
-  parseNumber, pct, row, section, text,
+  pct, row, section, text,
 } from "./form-controls.js";
 import { cultivarForm } from "./form-cultivar.js";
 import { experimentForm } from "./form-experiment.js";
+import { weatherImport } from "./form-weather-import.js";
 
 export function renderForm(host, { kind, data, onChange, files = [], path = "" }) {
   const root = el("div", "if-form");
@@ -310,60 +311,23 @@ function weatherForm(root, data, ui, onChange) {
     update();
   }
 
-  // Simple, explicit paste format for adding daily spreadsheet rows. Do not replace
-  // existing records or mutate the draft if any pasted cell fails validation.
-  function pasteDays() {
-    const input = el("textarea");
-    input.rows = 4;
-    input.placeholder = "2026-01-01,18.5,29,16,0";
-    input.setAttribute("aria-label", "Paste daily weather");
-    const error = el("span", "if-error");
-    error.setAttribute("role", "alert");
-    const add = button("Add rows", () => {
-      if (days.some((day) => !day.date)) {
-        error.textContent = "Fill the missing dates in the table before adding rows.";
-        return;
-      }
-      const rows = input.value.trim().split(/\r?\n/);
-      const existing = new Set(days.map((day) => day.date));
-      const additions = [];
-      for (const [i, line] of rows.entries()) {
-        const values = line.split(line.includes("\t") ? "\t" : ",");
-        const date = values[0].trim();
-        const parsed = new Date(date + "T00:00:00Z");
-        if (values.length !== 5 || !Number.isFinite(parsed.valueOf()) || parsed.toISOString().slice(0, 10) !== date) {
-          error.textContent = "Row " + (i + 1) + " needs an ISO date and four values.";
-          return;
-        }
-        if (existing.has(date)) {
-          error.textContent = date + " already exists. Edit that row in the table.";
-          return;
-        }
-        const day = { date };
-        daily.Daily.slice(1).forEach(({ key }, column) => { day[key] = parseNumber(values[column + 1]); });
-        const issue = checkDay(day);
-        if (issue) { error.textContent = date + " · " + issue.message; return; }
-        existing.add(date);
-        additions.push(day);
-      }
-      for (const day of additions) days.push(day);
-      days.sort((a, b) => a.date.localeCompare(b.date));
-      input.value = "";
-      error.textContent = "";
-      details.open = false;
-      jump(days.indexOf(additions[0]), "date", "Daily");
+  const importer = weatherImport({
+    getDays: () => days,
+    // The days of a new file are an example, not data of the station.
+    sample: () => data.insi === "UYDE" && days.length === 3 && days[0].date === "2026-01-01",
+    apply(next, first, replaced) {
+      days.splice(0, days.length);
+      for (const day of next) days.push(day); // Too many for the arguments of one call.
+      if (replaced) data.ends = [next.at(-1).date];
+      jump(days.findIndex((day) => day.date === first), "date", "Daily");
       onChange();
-    }, "if-add");
-    const details = more("Paste daily records",
-      note("Paste one row per day without headers. Use tabs or commas between date (YYYY-MM-DD), solar radiation (MJ/m²/day), high (°C), low (°C) and rain (mm)."),
-      input, row(add, error));
-    return details;
-  }
+    },
+  });
 
   function render() {
     root.replaceChildren(
       section("pin", "Station", ui.grid(data, station), more("Climate and sensor heights", ui.grid(data, climate))),
-      section("calendar", "Daily observations", stats, pasteDays(), editor),
+      section("calendar", "Daily observations", stats, importer, editor),
     );
     drawTable();
   }

@@ -10,7 +10,7 @@ const types = {
     glyph: "M3 7 12 3l9 4-9 4z M3 12l9 4 9-4 M3 17l9 4 9-4",
   },
   weather: {
-    title: "Weather", sample: "UYDE2601.WTH", description: "Set the station and edit or paste daily observations.",
+    title: "Weather", sample: "UYDE2601.WTH", description: "Set the station and edit or import daily observations from any CSV.",
     hint: "Sample days in January 2026",
     glyph: "M12 2v2 M4 10H2 M5 3l2 2 M19 3l-2 2 M6 12a6 6 0 0 1 11-5 M8 18a3 3 0 0 1 0-6 5 5 0 0 1 9.5-1A3.5 3.5 0 0 1 18 18z M10 20l-1 2 M15 20l-1 2",
   },

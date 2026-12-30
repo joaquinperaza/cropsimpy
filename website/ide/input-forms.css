@@ -300,3 +300,22 @@
   .if-genes:has(.if-delta) thead th:first-child { display: none; }
   .if-genes .if-control { width: 100%; }
 }
+
+/* Import of weather: the columns of a file, and the first days in DSSAT units. */
+.if-import:not(:empty) { display: flex; flex-direction: column; gap: 13px; margin-top: 12px; }
+.if-import .if-stats { margin-top: 0; }
+.if-import-options { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.if-import-result { display: flex; flex-direction: column; gap: 10px; }
+.if-import-format { display: flex; }
+.if-mapping td { padding: 4px 9px; }
+.if-mapping td:has(> :is(select, .if-import-format)) { min-width: 175px; padding: 3px; }
+.if-form .if-mapping th:first-child, .if-mapping td:first-child { max-width: 200px; overflow-wrap: anywhere; }
+.if-mapping .if-samples { color: var(--fg-muted); white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.if-mapping .if-unused td:first-child { color: var(--fg-muted); }
+.if-preview { font-variant-numeric: tabular-nums; }
+.if-preview td { padding: 6px 9px; white-space: nowrap; }
+.if-warnings { margin: 0; padding-left: 18px; font-size: 12.5px; line-height: 1.5; }
+.if-warnings:empty { display: none; }
+@container (max-width: 630px) {
+  .if-import-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

@@ -14,9 +14,8 @@ export function csvDelimiter(text) {
   return [...counts].sort((a, b) => b[1] - a[1])[0][0];
 }
 
-/** Split CSV text into rows of cells (quotes, doubled quotes, commas or semicolons). */
-export function parseCsv(text, limit = 2000) {
-  const separator = csvDelimiter(text);
+/** Split CSV text into rows of cells (quotes, doubled quotes). The first line gives the separator. */
+export function parseCsv(text, limit = 2000, separator = csvDelimiter(text)) {
   const rows = [];
   let row = [];
   let cell = "";
