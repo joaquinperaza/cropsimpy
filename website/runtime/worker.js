@@ -13,6 +13,7 @@
  *   {type: "examples", id}                       the example files, for a new workspace
  *   {type: "input", id, request}                 read or write a model input
  *   {type: "complete" | "help" | "signatures", id, code, line, column}
+ *   {type: "describe", id, code, line, column, name}   document one of the completions
  *
  * Messages it sends: status, output, figure, table, done (with the files a run changed),
  * error, reply (to examples and to the editor's questions).
@@ -56,7 +57,7 @@ async function handle(message) {
     } else if (type === "examples") {
       const files = await session.exampleFiles();
       self.postMessage({ type: "reply", id, value: files });
-    } else if (type === "input" || type === "complete" || type === "help" || type === "signatures") {
+    } else if (type === "input" || type === "complete" || type === "describe" || type === "help" || type === "signatures") {
       self.postMessage({ type: "reply", id, value: await session[type](message) });
     }
   } catch (error) {

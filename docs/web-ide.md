@@ -501,7 +501,7 @@ The file appears in the `data` folder, and the code can read it like any other.
 | ++ctrl+shift+s++ | Download the file |
 | ++alt+n++ | New file |
 | ++ctrl+b++ / ++ctrl+j++ | Show or hide the list of files / the panel |
-| ++ctrl+space++ | Suggestions. Hover over a name to read its documentation |
+| ++ctrl+space++ | Suggestions, and show or hide their documentation. Hover over a name to read its documentation |
 
 ## Browser limits
 

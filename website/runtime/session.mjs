@@ -328,16 +328,20 @@ _prepare_script`);
     return result.value;
   }
 
-  async #jedi(method, { code, line, column, filename }) {
+  async #jedi(method, { code, line, column, filename }, ...rest) {
     await this.start();
     this.jedi ??= this.pyodide.loadPackage("jedi", { messageCallback: () => {} });
     await this.jedi;
     // A JavaScript null would reach Python as jsnull, not None: leave it undefined.
-    return JSON.parse(this.webrun[method](code, line, column, filename ?? undefined));
+    return JSON.parse(this.webrun[method](code, line, column, filename ?? undefined, ...rest));
   }
 
   complete(request) {
     return this.#jedi("complete", request);
+  }
+
+  describe(request) {
+    return this.#jedi("describe", request, request.name);
   }
 
   help(request) {

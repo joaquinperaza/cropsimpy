@@ -17,7 +17,9 @@ import io
 import json
 import math
 import os
+import re
 import sys
+import tokenize
 
 # Figures are drawn with Agg into PNG images: there is no screen in a web worker.
 os.environ["MPLBACKEND"] = "module://webrun_backend"
@@ -277,20 +279,76 @@ def _script(source: str, path: str | None):
     return jedi.Script(source, path=path, environment=jedi.InterpreterEnvironment())
 
 
+def _field_comment(name, source: str) -> str:
+    """Return the comment at the end of the line that defines an attribute.
+
+    cropsimpy describes the fields of its classes this way, and the API reference reads the same
+    comments (website/griffe_comments.py). A comment on the lines above is not used: it may be
+    about a group of fields.
+    """
+    if name.line is None or name.type not in ("statement", "param"):
+        return ""
+    if name.module_path and name.module_path.is_file():
+        with tokenize.open(name.module_path) as file:
+            source = file.read()
+    lines = source.splitlines(keepends=True)[name.line - 1 :]
+    if not lines:
+        return ""
+    lines[0] = lines[0].lstrip()
+    # A class field, or an attribute that a method sets. Not a local variable or a parameter of
+    # a function, whose comment is about the code.
+    if not lines[0].startswith("self." + name.name.rstrip("=")) and (
+        (parent := name.parent()) is None or parent.type != "class"
+    ):
+        return ""
+    comment = ""
+    try:
+        for token in tokenize.generate_tokens(iter(lines).__next__):
+            if token.type == tokenize.NEWLINE:
+                break
+            comment = token.string if token.type == tokenize.COMMENT else ""
+    except (SyntaxError, tokenize.TokenError):
+        return ""
+    comment = comment.lstrip("#:").strip()
+    return "" if re.match(r"(noqa|type:|pragma:|fmt:|ruff:|pylint:)", comment) else comment
+
+
+def _documentation(name, source: str) -> str:
+    """Return the docstring of a name or, for an attribute without one, its comment."""
+    return (name.docstring() or _field_comment(name, source))[:6000]
+
+
+_completed = (None, {})  # The last completions, by name, and what they were asked for
+
+
 def complete(source: str, line: int, column: int, path: str | None = None) -> str:
     """Return the completions at a position as JSON (lines start at 1, columns at 0)."""
+    global _completed
     completions = _script(source, path).complete(line, column)[:MAX_COMPLETIONS]
+    _completed = ((source, line, column, path), {item.name: item for item in completions})
     return json.dumps(
         [{"name": item.name, "type": item.type, "detail": item.description} for item in completions]
     )
 
 
+def describe(source: str, line: int, column: int, path: str | None = None, name: str = "") -> str:
+    """Return the documentation of one of the completions at a position as JSON.
+
+    It is asked for the selected suggestion only: the documentation of all of them can take
+    seconds (numpy).
+    """
+    if _completed[0] != (source, line, column, path):
+        complete(source, line, column, path)
+    item = _completed[1].get(name)
+    return json.dumps((item and _documentation(item, source)) or None)
+
+
 def help_at(source: str, line: int, column: int, path: str | None = None) -> str:
     """Return the documentation of the name at a position as JSON."""
     for name in _script(source, path).help(line, column):
-        doc = name.docstring()
+        doc = _documentation(name, source)
         if doc:
-            return json.dumps({"name": name.full_name or name.name, "doc": doc[:6000]})
+            return json.dumps({"name": name.full_name or name.name, "doc": doc})
     return json.dumps(None)
 
 
