@@ -108,8 +108,27 @@ maize, soybean and canola. Choose a crop and file type, then click **New file**.
 In a text tab, **Form** appears when the IDE recognizes a valid soil (`.SOL`),
 weather (`.WTH`), experiment (FileX, such as `.WHX`), cultivar (`.CUL`), ecotype
 (`.ECO`) or cropsimpy JSON file.
-Edit soil layers, paste daily weather or adjust planting, irrigation and fertilizer.
+Edit soil layers, import daily weather or adjust planting, irrigation and fertilizer.
 If treatments share a level, choose **Make a copy** to change it for just one treatment.
+
+### Import weather from a CSV
+
+In the Weather Editor, open **Import CSV or pasted rows** and choose a file or paste rows
+from a spreadsheet. The file can have any columns, in any order, with notes or units above
+the records. The editor suggests a DSSAT variable for each column, and a unit or date format.
+Correct any of them, or choose **Do not import**. Pick **Other format…** to write a date
+format such as `DD.MM.YYYY`. The separator, decimal sign, row of names and first record can be
+changed too.
+
+The preview shows the first days in DSSAT units, and lists missing days, values out of range
+and units that the file does not name. A file with several readings a day becomes daily highs,
+lows, totals and means. It needs the time of each reading, in the date or in a column of its
+own. Without it, choose whether to keep the first row of each date or combine them. Mean
+radiation is left empty on days whose readings do not cover the 24 hours. If numbers such as
+`1,250` can be read in two ways, the import waits for you to choose the decimal sign. **Add and update days** keeps what the file does not have, so you can
+bring in one variable at a time. **Replace all days** starts over. Nothing is written until
+you click **Save**. Check the station code, coordinates and annual temperatures yourself:
+the import does not change them.
 
 **Save** checks the draft and updates the file. **Revert** discards unsaved edits.
 **Text** saves and returns to the source, where you can edit fields the form omits.
@@ -485,7 +504,7 @@ The file appears in the `data` folder, and the code can read it like any other.
 | ++ctrl+shift+s++ | Download the file |
 | ++alt+n++ | New file |
 | ++ctrl+b++ / ++ctrl+j++ | Show or hide the list of files / the panel |
-| ++ctrl+space++ | Suggestions. Hover over a name to read its documentation |
+| ++ctrl+space++ | Suggestions, and show or hide their documentation. Hover over a name to read its documentation |
 
 ## Browser limits
 

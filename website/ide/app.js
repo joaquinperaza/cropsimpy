@@ -1296,7 +1296,7 @@ function renderHelp() {
     ["Ctrl+Shift+S", "Download the file"],
     ["Alt+N", "New file"],
     ["Ctrl+B / Ctrl+J", "Show or hide the side bar / the panel"],
-    ["Ctrl+Space", "Suggestions; hover a name to read its documentation"],
+    ["Ctrl+Space", "Suggestions, and show or hide their documentation; hover a name to read its own"],
     ["F1", "The editor's command palette"],
   ];
   page.append(element("h1", { text: "Help" }));
@@ -1807,7 +1807,8 @@ function registerLanguages() {
   monaco.languages.registerCompletionItemProvider("python", {
     triggerCharacters: ["."],
     async provideCompletionItems(model, position) {
-      const items = await python.ask("complete", request(model, position));
+      const query = request(model, position);
+      const items = await python.ask("complete", query);
       if (!items) {
         return { suggestions: [] };
       }
@@ -1815,14 +1816,20 @@ function registerLanguages() {
       const range = new monaco.Range(position.lineNumber, word.startColumn, position.lineNumber, word.endColumn);
       return {
         suggestions: items.map((item, index) => ({
-          label: item.name,
+          // The type goes in the label: as the detail, it would open the documentation panel
+          // of a name that has none.
+          label: { label: item.name, description: item.detail },
+          query,
           kind: kindOf[item.type] ?? kinds.Text,
-          detail: item.detail,
           insertText: item.name,
           range,
           sortText: String(index).padStart(4, "0"),
         })),
       };
+    },
+    async resolveCompletionItem(item) {
+      const doc = await python.ask("describe", { ...item.query, name: item.insertText }, 4000);
+      return doc ? { ...item, documentation: { value: doc } } : item;
     },
   });
   monaco.languages.registerHoverProvider("python", {
@@ -1877,6 +1884,9 @@ function createEditor() {
     smoothScrolling: true,
     stickyScroll: { enabled: true },
   });
+  // Show the documentation of the selected suggestion. Monaco has no option for its initial state;
+  // Ctrl+Space, or the arrow of the suggestion, still hides it.
+  editor.getContribution("editor.contrib.suggestController")?.widget?.value?._setDetailsVisible?.(true);
   editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => commands.runFile());
   // On a Mac CtrlCmd is Cmd: let Ctrl+Enter run too.
   editor.addCommand(monaco.KeyMod.WinCtrl | monaco.KeyCode.Enter, () => commands.runFile());

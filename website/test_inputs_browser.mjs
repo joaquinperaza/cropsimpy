@@ -187,6 +187,81 @@ try {
   await click(".text-mode");
   await shown("#panel");
   assert.match(await get("Test.WTH"), /River station/);
+  await start("weather", "Import.WTH");
+  await click(".if-more:has(.if-import) > summary");
+  const importer = $(".if-more:has(.if-import)");
+  await importer.locator("input[type=file]").setInputFiles({
+    name: "estacion.csv", mimeType: "text/csv", buffer: Buffer.from(
+      "Notas de la estación\nFecha;Máxima;Mínima;Lluvia (in);Rad. Solar (W/m²);Lote\n"
+      + "30/01/2024;86,0;50,0;1,0;250;7\n31/01/2024;95,0;59,0;0,0;300;7\n01/02/2024;95,0;;0,5;300;7\n"),
+  });
+  const setting = label => importer.getByLabel(label, { exact: true });
+  await shown(".if-preview");
+  assert.equal(await setting("Date format of Fecha").inputValue(), "DD/MM/YYYY");
+  assert.equal(await setting("Unit of Máxima").inputValue(), "°F");
+  await setting("Variable of Lote").selectOption("rhum");
+  await setting("Unit of Lote").selectOption("fraction (0–1)");
+  await importer.getByText(/not possible in fraction/).waitFor();
+  await setting("Variable of Lote").selectOption("");
+  assert.match(await $(".if-preview tbody tr").first().innerText(), /2024-01-30\s+21\.6\s+30\s+10\s+25\.4/);
+  await screenshot("weather-import");
+  await importer.getByRole("button", { name: "Import 3 days" }).click();
+  await click(".text-mode");
+  await shown("#panel");
+  assert.match(await get("Import.WTH"), /^24030 +21\.6 +30\.0 +10\.0 +25\.4\n24031.*\n24032 +25\.92 +35\.0 +-99 +12\.7\n$/m);
+  await click(".form-mode");
+  // Pasted rows with fewer variables update the days that are there and add the rest.
+  await click(".if-more:has(.if-import) > summary");
+  await setting("Paste weather rows").fill("date\ttmin °C\n2024-02-01\t12\n2024-02-02\t13");
+  await importer.getByRole("button", { name: "Read pasted rows" }).click();
+  await importer.getByText("1 new, 1 updated", { exact: false }).waitFor();
+  await importer.getByRole("button", { name: "Import 2 days" }).click();
+  await click(".text-mode");
+  await shown("#panel");
+  assert.match(await get("Import.WTH"), /24032 +25\.92 +35\.0 +12\.0 +12\.7\n24033 +-99 +-99 +13\.0 +-99\n/);
+  // Values that could change a thousandfold or twice: each is checked in the saved file.
+  const paste = async rows => {
+    await click(".form-mode");
+    await click(".if-more:has(.if-import) > summary");
+    await setting("Paste weather rows").fill(rows);
+    await importer.getByRole("button", { name: "Read pasted rows" }).click();
+  };
+  const press = name => importer.getByRole("button", { name, exact: true }).click();
+  const saved = async expected => {
+    await press("Replace all days");
+    await importer.getByRole("button", { name: /^Import \d/ }).click();
+    await click(".text-mode");
+    await shown("#panel");
+    assert.match(await get("Import.WTH"), expected);
+  };
+  const names = "Date,Srad (MJ/m²),Tmax (°C),Tmin (°C),Rain ";
+  await paste(names + "(kg/m^2)\n2024-01-01,21,29,16,1");
+  await saved(/RAIN\n24001 +21\.0 +29\.0 +16\.0 +1\.0\n$/);
+  await paste(names + '(mm)\n2024-01-01,21,29,16,"0,125"');
+  await saved(/\n24001 +21\.0 +29\.0 +16\.0 +0\.13\n$/);
+  await paste(names + '(mm)\n2024-01-01,21,29,16,"1,250"');
+  await importer.getByText(/Choose the decimal sign/).waitFor();
+  assert.equal(await importer.getByRole("button", { name: /^Import \d/ }).count(), 0);
+  await setting("Decimal sign").selectOption(",");
+  await saved(/\n24001 +21\.0 +29\.0 +16\.0 +1\.25\n$/);
+  await paste(names + "(mm)\n2024-01-01,21,29,16,3\n2024-01-01,21,29,16,3");
+  await importer.getByText(/several rows and no time/).waitFor();
+  await screenshot("weather-import-repeated");
+  assert.equal(await importer.getByRole("button", { name: /^Import \d/ }).count(), 0);
+  await press("Keep the first row");
+  await saved(/\n24001 +21\.0 +29\.0 +16\.0 +3\.0\n$/);
+  await paste("Date,Srad (W/m²),Air temperature (°C),Rain (mm)\n2024-01-01 10:00,800,18,0\n2024-01-01 11:00,900,20,0");
+  await importer.getByText(/without readings for the 24 hours/).waitFor();
+  await saved(/\n24001 +-99 +20\.0 +18\.0 +0\.0\n$/);
+  await paste("Date;Rain (mm)\n2024_01_05;4");
+  await setting("Variable of Date").selectOption("date");
+  await setting("Date format of Date").selectOption({ label: "Other format…" });
+  const format = setting("Custom date format of Date");
+  await format.fill("YYYY_[");
+  await importer.getByText(/Choose the format of the dates/).waitFor();
+  assert.equal(await importer.getByRole("button", { name: /^Import \d/ }).count(), 0);
+  await format.fill("YYYY_MM_DD");
+  await saved(/\n24005 +-99 +-99 +-99 +4\.0\n$/);
   await home();
   await $(".input-card.experiment select").selectOption("SB");
   await click(".experiment .input-primary");

@@ -322,6 +322,59 @@ class TestRunner(unittest.TestCase):
         self.assertTrue(help_at[-1]["value"]["doc"])
         self.assertTrue(signatures[-1]["value"][0]["label"].startswith("len("))
 
+    @unittest.skipUnless(importlib.util.find_spec("jedi"), "Requires the desktop Jedi package")
+    def test_editor_field_comments(self):
+        code = """\
+from dataclasses import dataclass
+@dataclass
+class Layer:
+    # A comment about the group below
+    level: int
+    depth: float = 0.0  # base of the layer, cm
+    texture: list = (
+        None
+    )  # names, "a # b"
+    code: int = 0  # noqa: E501
+    def __init__(self):
+        self.water = 1  # water, mm
+    def base(self):
+        \"\"\"The base.\"\"\"
+        return 1  # not documentation
+local = 1  # not documentation
+layer = Layer()
+"""
+        line = code.count("\n") + 1
+
+        def ask(kind, expression, **extra):
+            return {
+                "type": kind,
+                "code": code + expression,
+                "line": line,
+                "column": len(expression),
+                **extra,
+            }
+
+        expected = {
+            "level": None,
+            "depth": "base of the layer, cm",
+            "texture": 'names, "a # b"',
+            "code": None,
+            "water": "water, mm",
+            "base": "base()\n\nThe base.",
+        }
+        replies = self.request(
+            *(ask("describe", "layer.", name=name) for name in expected),
+            ask("describe", "loc", name="local"),
+            ask("describe", "layer.", name="missing"),
+            ask("help", "layer.depth"),
+            ask("help", "layer.level"),
+        )
+        values = [events[-1]["value"] for events in replies]
+        self.assertEqual(dict(zip(expected, values, strict=False)), expected)
+        self.assertEqual(values[-4:-2], [None, None])
+        self.assertEqual(values[-2]["doc"], "base of the layer, cm")
+        self.assertIsNone(values[-1])
+
     @unittest.skipUnless(importlib.util.find_spec("matplotlib"), "Requires desktop Matplotlib")
     def test_figures_on_show_and_completion(self):
         (events,) = self.request(

@@ -38,6 +38,7 @@ packages = importlib.import_module("session_packages")
 
 EDITOR = {
     "complete": webrun.complete,
+    "describe": webrun.describe,
     "help": webrun.help_at,
     "signatures": webrun.signatures,
 }
@@ -301,7 +302,10 @@ class Session:
             try:
                 filename = message.get("filename")
                 path = str(self.root / relative(filename)) if filename else None
-                result = EDITOR[kind](message["code"], message["line"], message["column"], path)
+                rest = [message["name"]] if kind == "describe" else []
+                result = EDITOR[kind](
+                    message["code"], message["line"], message["column"], path, *rest
+                )
                 self.send("reply", id=ident, value=json.loads(result))
             except Exception as error:  # noqa: BLE001 - optional editor services
                 self.send("reply", id=ident, value=None, error=str(error))
