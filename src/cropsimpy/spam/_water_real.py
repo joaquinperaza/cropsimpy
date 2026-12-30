@@ -140,6 +140,7 @@ class Stemp(stemp.Stemp):
             tma[1] = f(f(f(1.0 - albedo) * f(tavg + change)) + f(albedo * tma[1]))
         tma[1] = f(nint(f(tma[1] * 10000.0)) / 10000.0)
         self.atot = f(self.atot + tma[1])
+        self._started(f(ww * self.cumdpt))
         wc = f(f(max(f(0.01), pesw) / f(ww * self.cumdpt)) * 10.0)
         ratio = f(f(1.0 - wc) / f(1.0 + wc))
         dd = f(expf(f(b * f(ratio * ratio))) * dp)

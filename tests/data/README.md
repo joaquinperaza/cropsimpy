@@ -520,8 +520,10 @@ every variable.
 
 ### Options that no example exercises (`crgro_options/`, `tests/test_crgro_options.py`)
 
-Seven controlled variants of the examples, run with the same unmodified executable, cover
-code of CROPGRO that the distributed files never reach. Each folder holds the experiment
+Fifteen controlled variants of the examples, run with the same unmodified executable, cover
+code of CROPGRO that the distributed files never reach (the eight of the energy balance were
+run, without the image, by the DSSAT-CSM 4.8.6.4 built with gfortran 13.3.0 on Windows that
+the option matrix of sorghum describes above). Each folder holds the experiment
 files that were run, DSSAT's `Summary.OUT` and its numeric reports (`reports.zip`); the tests
 require every field to agree at the printed precision.
 
@@ -534,6 +536,14 @@ require every field to agree at the printed precision.
 | `ozone` | UFGA7801.SBX with `DISES = O`, an ozone column in the weather and a sensitive ecotype | 2 | 98,888 |
 | `ozone_canopy` | The same with `PHOTO = C` | 2 | 94,360 |
 | `pests_phosphorus` | UFGA7802.SBX with `PHOSP = Y` and a soil analysis | 4 | 72,304 and 11,030 of the P reports |
+| `energy_balance` | CCPA8629.BNX with `EVAPO = Z` | 12 | 540,510 |
+| `energy_balance_dry` | The same with `WATER = N` | 12 | 2,100,624 |
+| `energy_balance_stop` | UFGA7801.SBX with `EVAPO = Z` | 1 (DSSAT stops) | 9,821 |
+| `energy_balance_stop_later` | UFGA8601.BNX with `EVAPO = Z` | 2 of 10 (DSSAT stops) | 67,100 |
+| `energy_balance_fpe` | OHWO8801.SBX with `EVAPO = Z` | 1 (DSSAT stops) | 936 |
+| `energy_balance_radiation` | UFMA8301.PNX with `EVAPO = Z` | 1 (DSSAT stops) | 25,032 |
+| `energy_balance_century` | UAFD0801.SUX, its second treatment alone, with `EVAPO = Z` | 1 (DSSAT stops) | 37,874 |
+| `energy_balance_frequency` | CCPA8629.BNX with `EVAPO = Z` and `FROPT = 7` | 12 | 83,400 |
 
 - `photo_r`: `IPSIM` accepts any letter as photosynthesis method, and CROPGRO takes
   assimilation only from ETPHOT (`L`) or PHOTO (`C`): with another letter the crop emerges
@@ -577,6 +587,63 @@ require every field to agree at the printed precision.
   stress reaches 0.15. Besides the numeric reports of every case, with `Pest.OUT`, the test
   compares `PlantP.OUT`, `SoilPi.OUT`, the three P balances and `SoilPBalSum.OUT`
   (`phosphorus.zip`), which DSSAT writes for the first and the third run only.
+- `energy_balance`: the hourly energy balance of ETPHOT (`ETPHR.for`: `CANOPG`, `CANPET`,
+  `ETSOLV`, `HSOILT`), which no example asks for. With `EVAPO = Z` and the leaf photosynthesis
+  (`IPSIM` stops with any other: "Impossible combination--for MEEVP='Z', MEPHO must be 'L'",
+  a `ValueError` here) every hour solves the temperatures of the sunlit and the shaded leaves
+  and of the soil surface with the transpiration and the evaporation that they allow: the
+  photosynthesis and the crop use the temperature of the canopy (`TGRO`; `TGAD` of
+  `Weather.OUT` is not the `TAVD` of the air in 1,314 of its 1,342 lines), SPAM takes the
+  transpiration and the soil evaporation of the day from the hours and does not call `STEMP`
+  (the soil temperature is `HSOILT`'s), and `ETPhot.OUT` has the temperatures of the canopy.
+  CCPA8629.BNX (bean, Palmira; it has `PHOTO = L`) ends its twelve treatments: 3,482 kg/ha in
+  the first instead of 3,171.
+- `energy_balance_dry`: without the water balance ETPHOT does not solve the energy balance and
+  leaves the temperatures of the canopy at zero, and it still ends every call by putting them in
+  the weather of the day (`WEATHER % TGRO`, `TGROAV`, `TGRODY`). The crop grows at 0 degrees:
+  it emerges and never flowers (`ADAT` and `MDAT` -99, no yield), and each treatment runs
+  until the weather files end (January 1, 1990; `TGAD` is 0.0 in the 14,688 lines of
+  `Weather.OUT`, 1,224 of each treatment). cropsimpy reproduces it.
+- `energy_balance_stop`, `energy_balance_stop_later`: the evaporation of the energy balance is
+  not limited to the water that the top layer has. In UFGA7801.SBX it leaves the first layer
+  below zero on the 26th day (July 10, 1978, from 0.069 to -0.021): WATBAL writes its balance
+  of the layer to `WARNING.OUT` and stops (`ERROR.OUT`: error 99, key `WATBAL`), the daily
+  files of the first treatment end on July 9, there is no `Summary.OUT` and the second
+  treatment is never run. cropsimpy raises `ArithmeticError` in the integration of July 10,
+  and the 14 daily reports up to July 9 agree (9,821 fields). In UFGA8601.BNX the first
+  treatment (irrigated every day) ends and the second (every fourth day) stops so on June 17,
+  1986: `Summary.OUT` has one line, and the reports of both runs agree (67,100 fields).
+- `energy_balance_fpe`: OHWO8801.SBX stops on its third day (May 3, 1988) with a floating
+  point exception (`SIGFPE`) inside the energy balance. DSSAT-CSM traps invalid operations,
+  divisions by zero and overflows (`-ffpe-trap=invalid,zero,overflow`), and the signal loses
+  what its output buffers held: run as the others, it leaves every daily file empty. The
+  reference is the same executable run with unbuffered output (`GFORTRAN_UNBUFFERED_ALL=1`
+  in its environment, a setting of the runtime library of gfortran: nothing of DSSAT
+  changes), which writes each line when it is formatted: the daily files end on May 2, the
+  day before the stop. cropsimpy raises `FloatingPointError` in the rates of May 3, and the
+  14 daily reports up to May 2 agree (936 fields).
+- `energy_balance_century`: such a stop outside ETPHOT. In the second treatment of
+  UAFD0801.SUX (sunflower, with the CENTURY organic matter of its file; the experiment file
+  kept has that treatment alone) the energy balance of May 3, 2008 leaves a soil layer
+  between -49.7 and -46 degrees, where the temperature factor of the decomposition
+  (`DECRAT_C`: `0.32*EXP(5.51 - 308.56/(ST + 46))`) is more than a `REAL` holds: the
+  exponential overflows in the rates of May 4, before the energy balance of that day. Run
+  with unbuffered output too: the daily files end on May 3. cropsimpy raises
+  `FloatingPointError` in the rates of May 4, and the 16 daily reports agree (37,874 fields).
+- `energy_balance_radiation`: with the energy balance RADABS takes the infrared radiation of
+  the hour as the solar radiation less the photosynthetically active one (`IRHR = RADHR -
+  PARHR/4.6`), and stops where it is not positive in an hour of the day with leaves. The
+  weather of UFMA8301.PNX gives 48.8 mol/m2 of `PAR` for July 3, 1983 with 3.9 MJ/m2 of `SRAD`:
+  RADABS writes "Error in RADHR or PARHR for hour  6." and "Program will stop." to
+  `WARNING.OUT` and ends the program with a `STOP` statement (the files closed, the exit status
+  0, no `ERROR.OUT` and no `Summary.OUT`; the other three treatments are never run). cropsimpy
+  writes the same warning and raises `ArithmeticError` in the rates of that day, and the daily
+  reports up to July 2 agree (25,032 fields). Without the energy balance that radiation is
+  not computed and the experiment ends.
+- `energy_balance_frequency`: the daily files every seven days. The energy balance runs every
+  day, and the line that the end of the season adds for a day that was not printed
+  (`Weather.OUT`: December 15, 1986 in the first treatment, 111 days after the start) has
+  the temperatures of the canopy, as every other line with the energy balance.
 
 To regenerate them, after the commands of the section above (for each variant, edit the copy
 of the file as said, run the same `docker run`, then
@@ -611,6 +678,21 @@ awk 'BEGIN{ORS="\r\n"} {sub(/\r$/,"")}
      opt{sub(/^ 1 OP              Y     Y     Y     N/," 1 OP              Y     Y     Y     Y"); opt=0}
      out{$0=substr($0,1,67) "Y" substr($0,69); out=0}
      /^@N OPTIONS/{opt=1} /^@N OUTPUTS/{out=1} {print}' "$DATA/Soybean/UFGA7802.SBX"
+# The energy balance: EVAPO = Z and PHOTO = L in every line of the simulation controls
+zonal='/^@N METHODS/{n;s/^\(.\{37\}\)./\1Z/;s/^\(.\{49\}\)./\1L/}'
+sed "$zonal" "$DATA/Drybean/CCPA8629.BNX"    # energy_balance
+sed "$zonal" "$DATA/Soybean/UFGA7801.SBX"    # energy_balance_stop
+sed "$zonal" "$DATA/Drybean/UFGA8601.BNX"    # energy_balance_stop_later
+sed "$zonal" "$DATA/Soybean/OHWO8801.SBX"    # energy_balance_fpe
+sed "$zonal" "$DATA/Peanut/UFMA8301.PNX"     # energy_balance_radiation
+# energy_balance_dry: and WATER = N; energy_balance_frequency: and FROPT = 7
+sed "$zonal;"'/^@N OPTIONS/{n;s/^\(.\{19\}\)./\1N/}' "$DATA/Drybean/CCPA8629.BNX"
+sed "$zonal;"'/^@N OUTPUTS/{n;s/^\(.\{37\}\)./\17/}' "$DATA/Drybean/CCPA8629.BNX"
+# energy_balance_century: and the second treatment alone
+sed "$zonal;"'/^\*TREATMENTS/,/^\*CULTIVARS/{/^ *[0-9]/{/^ 2 /!d}}' \
+    "$DATA/Sunflower/UAFD0801.SUX"
+# energy_balance_fpe, energy_balance_century (floating point exceptions): run with
+#   GFORTRAN_UNBUFFERED_ALL=1 in the environment of DSSAT-CSM
 ```
 
 ### The options of CROPGRO in every run mode (`crgro_run_modes/`, `tests/test_crgro_run_modes.py`)
@@ -639,6 +721,12 @@ switches of the line `OUTPUTS` on, `VBOSE = Y`, `FROPT = 1`):
 | `yearend` | `crgro_options/detach_year_end` (GHWA0305.PNX sown on October 1) | The stop of PODDET on January 1 |
 | `peanut` | GHWA0305.PNX (treatments 1 and 8) | The pest file of peanut (`PNGRO048.PST`), with phosphorus and CENTURY |
 | `brach` | `crgro/BR/CCQU7901.BRX` harvested on May 4, 1980 instead of 1982, its FileT mown to 1000 kg/ha instead of 5000 (treatments 1 and 4, mode `N`) | The pest file of a third crop (`BRGRO048.PST`, `MOW`) |
+| `zonal` | `crgro_options/energy_balance` (CCPA8629.BNX; its twelve treatments in `A`, 1 and 12 in `N` and `Y`, 12 alone in `C` and in the sequences) | The hourly energy balance, `EVAPO = Z` |
+| `zdry` | `crgro_options/energy_balance_dry` (modes `C` and `N`) | The same without the water balance |
+| `zstop` | `crgro_options/energy_balance_stop` (UFGA7801.SBX; modes `A`, `C`, `N` and `Y`) | The stop of WATBAL with the soil water below zero |
+| `zlater` | `crgro_options/energy_balance_stop_later` (UFGA8601.BNX, mode `A`: it stops in the second of its ten treatments) | The same stop in the second run of a session |
+| `zfpe` | `crgro_options/energy_balance_fpe` (OHWO8801.SBX, mode `A`: it stops in the first treatment) | A floating point exception in the energy balance |
+| `zrad` | `crgro_options/energy_balance_radiation` (UFMA8301.PNX, mode `A`: it stops in the first of its four treatments) | The stop of RADABS with more `PAR` than solar radiation |
 
 - **Seasonal** (`_n`): the experiment as `.SNX` with `NYERS = 3` (2 for GHWA0305, whose weather
   has 2003 and 2004), its FileA and FileT as `.SNA` and `.SNT`.
@@ -651,6 +739,18 @@ switches of the line `OUTPUTS` on, `VBOSE = Y`, `FROPT = 1`):
   (`NYERS = 1`; `GHWA0201.WTH` ends on December 29, and a sequence cannot go from 2002 into
   2003). FileT has the lines of the treatment under the number 1 (`IPPROG` looks for the
   treatment of the sequence) and FileA under the number 2 (OPHARV looks for the component).
+- **Sequences of the energy balance** (`zonal_qg`, `_qs`, `_qw`, `_qx`, `_qh`, `_qf`, `_qe`;
+  Godwin organic matter, four years). The runs of a sequence keep the evapotranspiration method of the first
+  one (`FILL_ISWITCH`), so that it is the order that decides: after the maize (`_qg`, maize
+  first as above) the beans have Priestley and Taylor's method, whatever their line says;
+  `_qs` is the treatment alone, again every year from the day after its harvest (four runs
+  with the energy balance); `_qw` adds a fallow from the harvest to March 1 (`FA`, `IB0001`;
+  its line says `EVAPO = R`, `PHOTO = C`, and both lines `MESEV = S`, with which `ET.OUT`
+  prints the potential root water uptake); `_qx` has in the place of the fallow the beans
+  again, sown on January 20, with `EVAPO = R` and `PHOTO = C` in their line, and `_qh`
+  harvests those the day after (January 21, `HARVS = R`) with the daily files every seven
+  days; `_qf` puts the beans first and the maize after them, and `_qe` is `_qf` with the soil
+  temperature of EPIC (a column `METMP` = `E` in both lines).
 - **Forecast** (`_y`): the experiment moved three years (1978 to 1981, 1979 to 1982; GHWA0305
   one year, to 2004) with `NYERS` years of ensemble before it and the forecast date on August
   15 (October 27 for `yearend`, with one year of ensemble: 2003). With pests, FileT is dated a
@@ -673,6 +773,9 @@ for folder in "$OUT"/*; do
         y*) run "$folder" Y BATCH.v48 ;;
     esac
 done
+# The cases of the energy balance (z*) were run by the Windows build of DSSAT-CSM 4.8.6.4, as
+# the variants they come from; zfpe_a, zonal_qf and zonal_qe, which end with a floating point
+# exception, again with unbuffered output (GFORTRAN_UNBUFFERED_ALL=1, see energy_balance_fpe)
 # compare every file of every folder, and store the fixtures (in the development container)
 python tests/reference/crgro_run_modes.py compare "$OUT"
 python tests/reference/crgro_run_modes.py pack "$OUT"
@@ -687,8 +790,8 @@ the precision DSSAT printed, with no tolerance; `OVERVIEW.OUT` and the comma-sep
 as text; `MgmtEvent.OUT`, `RunList.OUT` and `OUTPUT.LST`; the detailed balances (`SoilNiBal`,
 `SoilNoBal`, `SoilWatBal`, `SoilCBal`, `SoilPiBal`, `SoilPoBal`, `PlantPBal`), `SoilPBalSum.OUT`;
 and the messages of `WARNING.OUT` and `INFO.OUT` one by one, in their order (the name of the
-batch file, `FILEB`, is not an input of a session). 43 cases, 163 runs, 11,644,703 fields of
-1,453 files, with both engines:
+batch file, `FILEB`, is not an input of a session). 63 cases, 239 runs, 15,924,650 fields of
+2,007 files, with both engines:
 
 | Base | `_a` | `_c` | `_n` | `_qg` | `_qp` | `_y` | `_y0` |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -702,11 +805,20 @@ batch file, `FILEB`, is not an input of a session). 43 cases, 163 runs, 11,644,7
 | `brach` | | | 738,329 | | | | |
 | `yearend` (stops) | | 115,763 | 115,763 | 135,905 | 200,166 | 115,764 | |
 
+| Base | `_a` | `_c` | `_n` | `_qg` | `_qs` | `_qw` | `_qx` | `_qh` | `_qf`, `_qe` | `_y` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `zonal` | 564,957 | 48,063 | 281,140 | 465,616 | 443,982 | 453,166 | 458,055 | 68,305 | 47,228 and 47,229 (stop) | 280,703 |
+| `zdry` | | 191,140 | 800,673 | | | | | | | |
+| `zstop` (stops) | 10,223 | 10,220 | 10,223 | | | | | | | 2,545 |
+| `zlater` (stops) | 69,772 | | | | | | | | | |
+| `zfpe` (stops) | 982 | | | | | | | | | |
+| `zrad` (stops) | 25,725 | | | | | | | | | |
+
 With every comma-separated file that DSSAT wrote (`weather.csv`, `soilwat.csv`, `et.csv`,
 `soiltemp.csv`, `soilni.csv`, `n2o.csv`, `soilorg.csv`, `mulch.csv`, `somlitc.csv`,
 `somlitn.csv`, `plantp.csv`, `soilpi.csv`), which `compare` checks on DSSAT's folders and the
 fixtures do not keep, and with `yearend_a` (the run of `yearend_c` in mode `A`), the 44 cases
-are 13,525,602 fields of 1,559 files, all of them DSSAT's.
+of the first table are 13,525,602 fields of 1,559 files, all of them DSSAT's.
 
 What the runs show of DSSAT-CSM:
 
@@ -767,6 +879,70 @@ What the runs show of DSSAT-CSM:
   The measurements of `Evaluate.OUT` and `OVERVIEW.OUT` differ (DSSAT looks in FileA for
   component 0 of the batch line, cropsimpy for the `R` column of the treatment), and the
   messages and headers of the run that stopped were not compared. Not kept.
+- **The energy balance and the weather of the day.** ETPHOT ends every call, that of the
+  outputs too, by putting the temperatures of the canopy in the weather of the day
+  (`TGRO`, `TGROAV`, `TGRODY`), and `OpWeath` reads the weather only when it prints: the line
+  that the end of a season adds to `Weather.OUT` for a day that the frequency of the outputs
+  skipped has the temperature of the canopy in `TGAD` (IBPF8601.CBX, `FROPT = 5`). Without the
+  water balance those temperatures are zero (`zdry`): the crop never flowers.
+- **A sequence keeps the evapotranspiration method of its first run** (`FILL_ISWITCH`), and
+  the photosynthesis method of each. A fallow after the beans (`zonal_qw`) has `Z` and no
+  crop: SPAM, which leaves the evaporation and the soil temperature to ETPHOT, computes
+  neither, and the fallow has no evaporation at all and no line in `SoilTemp.OUT` (983 lines
+  for 1,207 days). Nor does anything set the potential root water uptake of LAND again:
+  `TWUPD` of `ET.OUT` is, on every day of the fallow, that of the last day of the beans.
+  Beans with the canopy photosynthesis after the beans (`zonal_qx`) keep the energy balance
+  without the leaf photosynthesis, which DSSAT-CSM refuses in a first run: ETPHOT reads the
+  canopy of the run and keeps the leaf parameters and the albedo of the last run that had
+  `PHOTO = L`; in the hours of daylight with leaves it computes the absorbed radiation alone
+  (no transpiration, no soil evaporation, the canopy at the temperature of the air), and at
+  night and over bare soil it solves the balance with the leaves closed. Those beans transpire
+  nothing by day (a tenth to a fifth of the evapotranspiration of the ones before), SPAM
+  does not call ETPHOT in the output phases (no line of `ETPhot.OUT` or of `SoilTemp.OUT`),
+  and CROPGRO prints the air temperature of noon as `TGNN` beside the mean of the canopy,
+  `TGAV` (`PlantC.OUT`). For the same reason a day that is not printed loses the temperatures
+  that ETPHOT left in the weather of the day (WEATHR puts its own back, and only OPWEATH,
+  when it prints, takes the shared ones): the line that the end of the season adds to
+  `Weather.OUT` has `TGAD` and `TGRD` of the air (`zonal_qh`, over bare soil, where the
+  printed lines have 2 to 9 degrees more in `TGRD`). A fallow whose own line says `PHOTO = L`
+  is called by SPAM at the end of its season, and ETPHOT writes then a line of soil
+  temperature with what the last crop left: with comma-separated files it is in
+  `soiltemp.csv`, and with text files in `SoilTemp.OUT` only while a crop with `PHOTO = C`,
+  which opened the file at its start and, not being called at its end, never closed it, was
+  the last to open it (after a crop with `PHOTO = L`, or another such fallow, the unit is
+  closed and the line goes to `fort.47`). It has the number of layers of the last heading of
+  that file, those of the soil of another run in a session of several soils. The
+  line of that fallow in `etphot.csv` has then zeros in the photosynthesis, which the start
+  of the crop with `PHOTO = C` set. Both are reproduced and were compared with DSSAT in runs
+  that are not kept. Maize after the beans
+  (`zonal_qf`): PLANT finds in RUNINIT that the model has no energy balance and changes `Z`
+  to `R` with a warning (`PLANTS`), after the RUNINIT of SPAM; the soil temperature (`STEMP`),
+  which starts in the first run of a sequence only and which SPAM did not call then, never
+  started, and its first rate divides by the depth of the profile, zero. DSSAT-CSM stops with
+  a floating point exception on the first day of the maize; cropsimpy raises
+  `FloatingPointError` there. So does the soil temperature of EPIC (`STEMP_EPIC`,
+  `zonal_qe`), after its warning of that day.
+- **The stop of WATBAL** (`zstop`, `zlater`; `ArithmeticError` in cropsimpy, in the
+  integration) comes on July 10, 1978 in a session, with one treatment and in the first
+  season of a seasonal run, and on June 21, 1981 in the first member of a forecast. DSSAT
+  leaves the daily files up to the day before, the two messages of WATBAL and `ERROR.OUT`,
+  which cropsimpy does not write (`compare` returns it as not compared, and the test reads the
+  error number and the key in DSSAT's).
+- **The stop of RADABS** (`zrad_a`) is a `STOP` statement after two lines in `WARNING.OUT`
+  ("Error in RADHR or PARHR for hour  6.", "Program will stop."): the files are closed and
+  whole, there is no `ERROR.OUT`, and the summaries that DSSAT had opened have their headers
+  and no line (not compared). cropsimpy writes the same warning and raises `ArithmeticError`
+  in the rates of July 3, 1983.
+- **A floating point exception** (`zfpe_a`, `zonal_qf`, `zonal_qe`) loses what DSSAT's buffers
+  held: run as the others, its files end anywhere or are empty, and the short files have
+  nothing of the runs before either. The three cases were run again with unbuffered output (see
+  `energy_balance_fpe` above), which leaves every line that DSSAT wrote before the signal:
+  the daily files end the day before the stop (May 2, 1988; December 18, 1986), the warning
+  of PLANT is in `WARNING.OUT`, and `compare` treats them as any other stop (of a stop in the
+  first run it has no run of `OVERVIEW.OUT` to compare). A field that DSSAT printed as
+  asterisks is skipped by `compare`: the soil temperature of the deep layers on the last day
+  of `zfpe_a`, which had left the format (the test of the variant `energy_balance_fpe`
+  requires that the value of cropsimpy does not fit the field either).
 
 One difference is not of CROPGRO and is compared apart: in a sequence with phosphorus the note
 of `RootSoilVol` (`RTSOLV` in `INFO.OUT`) of the maize runs comes with the initialization of

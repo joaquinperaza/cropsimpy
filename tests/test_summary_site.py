@@ -248,6 +248,40 @@ def test_a_number_changed_after_reading_is_written_in_its_shortest_form():
     assert site.cycrd == "29.6"
 
 
+def test_a_file_that_the_season_before_went_on_into_is_not_read_again():
+    """IPWTH reads the station of a file whose name is not that of the file opened last.
+
+    A season that goes past the end of the year opens the file of the next one, and does not
+    send its station to OPSUM, which has one. The next run starts in that file and does not
+    read it again: its ``Summary.OUT`` has the station of the file read before. NMCL1301.SFX
+    of DSSAT with ``EVAPO = Z`` and ``WATER = N`` does it (ACNM1301.WTH, -103.2 degrees, and
+    ACNM1401.WTH, -102.8).
+    """
+    from types import SimpleNamespace
+
+    from cropsimpy.weather.weather import WeatherSource
+
+    site = SiteData()
+    site.ipfld(Field())
+    site.read_station(Weather(insi="ACNM", lat=34.583, long=-103.2, elev=1348.0), None)
+    site.ipwth()
+    control = SimpleNamespace(rnmode="B", endyrs=1, run=5, yrsim=2014167)
+    later = Weather(insi="ACNM", lat=34.583, long=-102.8, elev=1348.0)
+    before = WeatherSource("ACNM1401.WTH", [])
+
+    def weathr(source):
+        return SimpleNamespace(
+            mewth="M", unread=False, lastfilew=source, weather=later, current=None, wsta="ACNM1401"
+        )
+
+    site.ipfld(Field())
+    site.season(weathr(WeatherSource("ACNM1401.WTH", [])), before, control, "ACNM1401")
+    assert site.cxcrd == "-103.2"
+    site.ipfld(Field())
+    site.season(weathr(WeatherSource("ACNM1501.WTH", [])), before, control, "ACNM1501")
+    assert site.cxcrd == "-102.8"
+
+
 def test_the_climate_file_is_written_f9_4():
     site = SiteData()
     site.ipfld(Field())

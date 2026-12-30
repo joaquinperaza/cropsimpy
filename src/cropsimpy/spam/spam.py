@@ -179,6 +179,7 @@ class Spam:
         self.evap = self.cevap = 0.0
         self.swdeltx = [0.0] * (NL + 1)
         self.trwu = 0.0
+        kept = self.trwup
         self.trwup = 0.0
         self.rwu = [0.0] * (NL + 1)
         self.es_lyr = [0.0] * (NL + 1)
@@ -190,6 +191,15 @@ class Spam:
         if self.et_means is not None:
             self.et_means.reset()  # OPSPAM, SEASINIT
 
+        if self.meevp == "Z":
+            # The hourly energy balance (ETPHOT) computes the soil temperature, the root water
+            # uptake and the evaporation: SPAM starts none of their routines, and the soil
+            # temperature stays that of the run before until ETPHOT sets it. Nor is the
+            # potential root water uptake set to zero, but by ETPHOT when it starts a crop
+            # with a water balance: in a fallow it stays that of the last day of the run
+            # before (TWUPD of ET.OUT).
+            self.trwup = kept
+            return
         stemp = self.stemp
         if isinstance(stemp, StempEpic):
             stemp.seasinit(

@@ -517,3 +517,57 @@ def wind_real(windrun: float, windht: float) -> float:
     if windrun <= 0:
         return single(86.4)
     return single(single(windrun) * pow_real(single(2.0 / single(windht)), single(0.2)))
+
+
+_RAD_MODULE = single(single(3.14159265) / 180.0)  # RAD of ModuleDefs
+
+
+def ta_real(tav: float, tamp: float, xlat: float, doy: int) -> float:
+    """Normal temperature of the day, deg C (``TA`` of WEATHR), from the mean of the year and
+    its amplitude: the hourly energy balance starts the soil with it."""
+    sign = copysign(1.0, xlat)  # SIGN(1.0, XLAT): -1 for a latitude of -0.0 too
+    angle = single(single(doy - 20.0) * _RAD_MODULE)
+    swing = single(single(sign * single(single(tamp) / 2.0)) * cosf(angle))
+    return single(single(tav) - swing)
+
+
+_TWO_PI = single(2.0 * _PI)
+_PI_AND_HALF = single(1.5 * _PI)
+_WNIGHT = single(0.3)
+_WDAY = single(1.0 - _WNIGHT)
+
+
+def humidity_real(tdew: float, tairhr: tuple[float, ...] | list[float]) -> list[float]:
+    """Hourly relative humidity, % (``RHUMHR`` of HMET), from the dew point of the day."""
+    vapor = vpsat_real(tdew)
+    values = [0.0] * 25
+    for h in range(1, 25):
+        values[h] = min(single(single(vapor / vpsat_real(tairhr[h])) * 100.0), 100.0)
+    return values
+
+
+def hwind_real(
+    dayl: float, sndn: float, snup: float, windsp: float, refht: float, windht: float
+) -> list[float]:
+    """Hourly wind speed, m/s (``WINDHR`` of HMET and HWIND).
+
+    ``windsp`` is the wind run at 2 m (km/d), which HMET takes to the height of the temperature
+    measurements (``REFHT``) with the height of the wind measurements (``WINDHT``). The wind of
+    the night is 30 % of the maximum of the day, and that of the day follows a sine.
+    """
+    dayl, sndn, snup = single(dayl), single(sndn), single(snup)
+    height = pow_real(single(single(refht) / single(windht)), single(0.2))
+    windav = single(single(single(windsp) / single(86.4)) * height)
+    wmax = single(windav / single(_WNIGHT + single(single(_WDAY * dayl) / 48.0)))
+    night = single(wmax * _WNIGHT)
+    half = single(single(_WDAY * wmax) / 2.0)
+    span = single(sndn - snup)
+    values = [0.0] * 25
+    for h in range(1, 25):
+        hs = float(h)
+        if snup < hs < sndn:
+            t = single(single(single(_TWO_PI * single(hs - snup)) / span) + _PI_AND_HALF)
+            values[h] = single(night + single(half * single(1.0 + sinf(t))))
+        else:
+            values[h] = night
+    return values

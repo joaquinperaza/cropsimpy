@@ -801,14 +801,21 @@ class Land:
         # Methods, with the defaults of the input module (IPSIM).
         meevp = (methods.evapo or " ").upper()
         meinf = (methods.infil or " ").upper()
-        if meevp == "Z":
-            # DSSAT-CSM refuses it too, with or without a water balance: the hourly energy
-            # balance needs the leaf-level photosynthesis (PHOTO = L), which the input module
-            # changes to C for any model but CROPGRO.
+        if meevp == "Z" and model != "CRGRO":
+            # DSSAT-CSM refuses it, with or without a water balance: the hourly energy balance
+            # needs the leaf-level photosynthesis (PHOTO = L), which the input module changes
+            # to C for any model but CROPGRO.
             raise NotImplementedError(
                 "evapotranspiration method EVAPO = Z (hourly energy balance, ETPHOT) needs the "
                 "leaf-level photosynthesis of the CROPGRO models (PHOTO = L): DSSAT-CSM refuses "
                 f"it for the crop model {model}"
+            )
+        if meevp == "Z" and (methods.photo or " ").upper() != "L":
+            # IPSIM: "Impossible combination--for MEEVP='Z', MEPHO must be 'L'"
+            raise ValueError(
+                "evapotranspiration method EVAPO = Z (hourly energy balance) needs the "
+                "leaf-level photosynthesis, PHOTO = L, and the experiment asks for PHOTO = "
+                f"{(methods.photo or '').upper()}: DSSAT-CSM stops (impossible combination)"
             )
         mesev = "S" if (methods.mesev or "R").upper() == "S" else "R"
         mesom = (methods.mesom or "").upper()
@@ -903,6 +910,7 @@ class Land:
             "mesev": mesev, "mesol": mesol, "metmp": metmp, "meghg": meghg,
             "nswit": methods.nswit, "meevp": meevp, "mehyd": (methods.hydro or "R").upper(),
         }  # fmt: skip
+        self._zonal_refused = False
         if previous is not None and self.control.rnmode in ("F", "Q"):
             self.iswitch = previous.iswitch
             first = self.iswitch
@@ -916,6 +924,14 @@ class Land:
                 first["meghg"],
                 first["meevp"],
             )
+            if meevp == "Z" and model != "CRGRO" and not fallow:
+                # PLANT's RUNINIT: the hourly energy balance of the first run is not for this
+                # crop, whose runs and those after it take Priestley-Taylor's method instead.
+                # (SPAM's own RUNINIT, which comes before, still saw Z; and STEMP, which the
+                # energy balance never called and which starts in the first run only, then
+                # divides by a depth of the profile that it never computed: see `Stemp`.)
+                meevp = first["meevp"] = "R"
+                self._zonal_refused = True  # PLANT says so in its RUNINIT (`_init_plant`)
         # The mulch intercepts rain, evaporates and holds back runoff with INFIL = R, S or M.
         # With any other value (N) DSSAT-CSM leaves those effects out and writes no Mulch.OUT.
         self.mulch_effects = meinf in ("R", "S", "M")
@@ -928,6 +944,12 @@ class Land:
         self.leaf_fallow = bool(fallow) and (methods.photo or "C").upper() == "L"
         self.leaf_fallow_line = False
         self._last_etphot = getattr(previous, "_last_etphot", None)
+        # What ETPHOT keeps from one run of the session to the next (see `EtphotMemory`)
+        self.etphot_memory = getattr(previous, "etphot_memory", None)
+        if self.etphot_memory is None:
+            from cropsimpy.spam.etphot import EtphotMemory
+
+            self.etphot_memory = EtphotMemory()
         if self.leaf_fallow:
             # The leaf-level photosynthesis stays L for a fallow, whose model is CROPGRO's
             # (IPEXP changes it to C for the other models only), and SPAM's initialization
@@ -1582,6 +1604,17 @@ class Land:
                     from cropsimpy.crops.crgro.evaluate import read_filea
 
                     self.observed = read_filea(file_a)
+        if self._zonal_refused:
+            # PLANT's RUNINIT, after those of the weather, the soil and SPAM
+            warning(
+                "PLANTS",
+                [
+                    "You have specified use of the Zonal evapotranspiration",
+                    f"option, which is not available for crop {self.control.crop:2s}.",
+                    "The Priestly-Taylor potential evapo-transpiration ",
+                    "option will be used.",
+                ],
+            )
         self.plant = Plant(
             PlantSetup(
                 model=self.model,
@@ -1670,16 +1703,24 @@ class Land:
         if pest is not None:
             self.pest_pid = pest.pid
         self.etphot = None
-        if self.plant.crgro is not None and mepho == "L":
+        # SPAM calls ETPHOT for the leaf-level photosynthesis and for the energy balance: a
+        # run of a sequence with PHOTO = C that keeps the EVAPO = Z of the first one has the
+        # second without the first.
+        zonal = self.meevp == "Z" and not self.fallow
+        if self.plant.crgro is not None and (mepho == "L" or zonal):
             from cropsimpy.crops.crgro.inputs import planting_inputs
             from cropsimpy.spam.etphot import ETPhot
 
             rows = planting_inputs(planting)
             self.etphot = ETPhot(
                 cultivar, species, rows["rowspc"], rows["azir"], self.soilprop,
-                ecotype=ecotype, iswdis=self.iswdis,
+                ecotype=ecotype, iswdis=self.iswdis, meevp=self.meevp, iswwat=self.iswwat,
+                memory=self.etphot_memory, runinit=runinit, mepho=mepho,
             )  # fmt: skip
-            self._last_etphot, self.leaf_angle = self.etphot, True
+            self.leaf_angle = True
+            # (ETPHOT sets the photosynthesis of the day to zero when a season starts, and
+            # without PHOTO = L nothing sets it again: `fallow_output`.)
+            self._last_etphot = self.etphot if self.etphot.leaf else None
         self.plant.set_yrplt(self.yrplt)
         # The crop coefficients of the species for the ASCE evapotranspiration methods.
         self.spam.petstate.skc = self.plant.skc
@@ -1718,6 +1759,9 @@ class Land:
         # ModuleData keeps MHARVEST % HARVF from the run before.
         self._prior_harvf = previous.authar.harvf
         self._mharvest = previous._in_season_harvest()
+        # LAND keeps the potential root water uptake of the last day (TRWUP), which SPAM sets
+        # to zero when a season starts but with the hourly energy balance (see `Spam.seasinit`).
+        self.spam.trwup = previous.spam.trwup
         # PETMEY keeps its temperatures of the last three days, which it sets again in the first
         # days after YRSIM: not in a season without a date of start (see `petmey`).
         new_pet, old_pet = self.spam.petstate, previous.spam.petstate
@@ -2089,6 +2133,27 @@ class Land:
         # MULCH_EVAP, which SPAM calls in its SEASINIT: no evaporation from the mulch yet. The
         # mulch of a member of a forecast is that of the member before.
         self.mulch.mulchevap = 0.0
+        if self.etphot is not None and self.meevp == "Z":
+            # The hourly energy balance: ETPHOT starts the soil at the normal temperature of
+            # the day, and gives the crop the temperatures of the canopy that it has, those of
+            # the last day of the run before, until it computes those of the first day.
+            if self.etphot.zonal:
+                self.etphot.seasinit_zonal(self.wvars.ta, self.spam.st, self.spam.rootwu)
+                self.spam.trwup = 0.0
+            self.etphot_memory.stemp_open = True  # OPSTEMP, which ETPHOT calls here
+            self.wvars.tgroav, self.wvars.tgrody = self.etphot.tcanav, self.etphot.tcandy
+        # OPSTEMP keeps the number of layers of the heading that it writes when a season
+        # starts (but in the later runs of a sequence), called by STEMP or by ETPHOT: no one
+        # calls it then in a fallow with the energy balance.
+        switches = self.switches
+        if (
+            (self.meevp != "Z" or self.etphot is not None)
+            and not (switches.idetw == "N" or switches.idetl == "0" or self.iswwat == "N")
+            and (self.control.rnmode != "Q" or self.control.run == 1)
+        ):
+            from cropsimpy.spam.stemp import opstemp_layers
+
+            self.etphot_memory.stemp_layers = opstemp_layers(self.soilprop.nlayr)
 
         # Crop: its extinction coefficient partitions the potential evapotranspiration.
         start_crop_season()
@@ -2349,12 +2414,13 @@ class Land:
             snow=watbal.snow if self.iswwat == "Y" else 0.0,
             depir=depir,
             biomas=self.biomas,
+            **self._energy_balance(),
         )
         if spam.xhlai < plant.xhlai:
             plant.limit_leaf_area(spam.xhlai)
         # The potential evaporation of the flood water, which the flood management may lower
         floodwat.ef = spam.ef
-        if self.iswwat == "Y":
+        if self.iswwat == "Y" and self.meevp != "Z":
             # SPAM resets UPFLOW and only Suleiman-Ritchie supplies a new flux.
             # Under standing water WATBAL skips UP_FLOW, so tomorrow's NFLUX
             # must see SPAM's value instead of reusing the last dry day's flow.
@@ -2362,7 +2428,7 @@ class Land:
 
         # SPAM calls ETPHOT for leaf-level photosynthesis after computing the potential
         # transpiration. The canopy is that of yesterday's integration.
-        if self.etphot is not None:
+        if self.etphot is not None and self.meevp != "Z":
             state = plant.crgro.state
             self.etphot.rate(
                 wvars, watbal.sw, self.das, plant.xlai, plant.canht, state.canwh,
@@ -2373,6 +2439,15 @@ class Land:
             if plant.xhlai > 0.0:
                 # SPAM overwrites total evaporation with that of the soil after ETPHOT.
                 spam.evap = spam.es
+        elif self.etphot is not None:
+            # The hourly energy balance: the crop grows at the temperature of the canopy, which
+            # ETPHOT puts in the weather of the day in place of that of the air (zero, as the
+            # means, without a water balance). ETPhot.OUT reports the mean of the canopy only
+            # when Weather.OUT is written, whose routine then keeps it for ETPHOT.
+            etphot = self.etphot
+            wvars.tgroav, wvars.tgrody = etphot.tcanav, etphot.tcandy
+            if self.switches.idetg == "Y" and self.switches.idetl != "0":
+                etphot.tgroav = etphot.tcanav
         self.module_data.update(EOP=spam.eop, EVAP=spam.evap)
 
         # Crop: before planting it only sets its leaf area and its roots to zero.
@@ -2381,11 +2456,40 @@ class Land:
             plant.cscer.state.fernit = self.fertdata.amtfer
         plant.rate(self._plant_day())
 
+    def _energy_balance(self) -> dict[str, Any]:
+        """Return SPAM's call of ETPHOT for the hourly energy balance (``EVAPO = Z``), if any.
+
+        SPAM calls ETPHOT every day of a season with a crop, planted or not, in place of its
+        own evapotranspiration, and takes the evapotranspiration and the root water uptake
+        from it. The canopy is that of the crop model after yesterday's integration (ETPHOT
+        reads it from ModuleData).
+        """
+        etphot = self.etphot
+        if self.meevp != "Z" or etphot is None:
+            return {}
+        spam, plant, watbal = self.spam, self.plant, self.watbal
+
+        def call() -> None:
+            state = plant.crgro.state
+            etphot.rate(
+                self.wvars, watbal.sw, self.das, plant.xlai, state.canht, state.canwh,
+                state.pltpop, state.rnitp, state.slaad, state.excess, state.nr5,
+                state.dxr57, state.xpod, spam.eop, spam.trwup, self.iswwat, state.pstres1,
+                xhlai=plant.xhlai, pdla=state.pdla, betals=state.betals, rlv=plant.rlv,
+                pormin=plant.pormin, rwumx=plant.rwumx, rootwu=spam.rootwu, st=spam.st,
+            )  # fmt: skip
+            if etphot.zonal:
+                spam.eop, spam.ep, spam.es = etphot.eop, etphot.ep, etphot.es
+                spam.rwu, spam.trwup = etphot.rwu, etphot.trwup
+
+        return {"energy_balance": call}
+
     def _plant_day(self) -> PlantDay:
         """Return what the crop is told today, as the other modules have it now."""
         watbal = self.watbal
         spam = self.spam
         soilni = self.soilni
+        zonal = self.etphot is not None and self.meevp == "Z"
         return PlantDay(
             yrdoy=self.yrdoy,
             das=self.das,
@@ -2403,7 +2507,7 @@ class Land:
             pg=self.etphot.pg if self.etphot is not None else 0.0,
             agefac=self.etphot.agefac if self.etphot is not None else 1.0,
             pcinpd=self.etphot.pcinpd if self.etphot is not None else 0.0,
-            tgro=self.wvars.tairhr,
+            tgro=self.etphot.tcan if zonal else self.wvars.tairhr,
             tgroav=self.wvars.tgroav,
             eo=spam.eo,
             eop=spam.eop,
@@ -2501,6 +2605,40 @@ class Land:
             # harvest finds no maturity on the next ones, and the season goes on.
             plant.set_mdate(-99)
 
+    def _soil_temperature_record(
+        self, das: int, season_end: bool = False
+    ) -> dict[str, float] | None:
+        """Return today's line of ``SoilTemp.OUT`` (``OPSTEMP``), if it has one.
+
+        With the hourly energy balance ETPHOT writes it, with the temperature of the soil
+        surface that it solved at noon and the mean of the day of the layers. SPAM does not
+        call ETPHOT in a fallow, nor STEMP with that method: a fallow of a sequence whose
+        first run asked for the energy balance writes no line, but for the one of the end of
+        the season (``season_end``) if its own line says ``PHOTO = L``, which SPAM calls
+        ETPHOT for whatever the crop: it has the temperatures that the last crop left. It is
+        in the comma-separated file, and in the text file only if a crop with ``PHOTO = C``
+        left it open (``EtphotMemory.stemp_open``; closed, the line goes to ``fort.47``), and
+        has the layers of the last heading of the file (``EtphotMemory.stemp_layers``).
+        """
+        if self.meevp == "Z" and (self.etphot is None or not self.etphot.leaf):
+            # (SPAM calls ETPHOT in the output phases for the leaf photosynthesis only.)
+            written = self.switches.fmopt == "C" or self.etphot_memory.stemp_open
+            if season_end and self.leaf_fallow and written:
+                from cropsimpy.spam.stemp import opstemp_record
+
+                memory = self.etphot_memory
+                return opstemp_record(
+                    self.yrdoy, das, memory.srftemp, self.spam.st, 0, memory.stemp_layers
+                )
+            return None
+        if self.etphot is not None and self.etphot.zonal:
+            from cropsimpy.spam.stemp import opstemp_record
+
+            return opstemp_record(
+                self.yrdoy, das, self.etphot.srftemp, self.spam.st, self.soilprop.nlayr
+            )
+        return self.spam.stemp.daily_output(self.yrdoy, das)
+
     def _output(self, result: SimulationResult) -> None:
         wvars = self.wvars
         # The daily files are written every FROPT days, some also on the first day (see
@@ -2510,10 +2648,15 @@ class Land:
         every = EVERY_FROP.output(das, frop)
         first = EVERY_FROP_AND_FIRST_DAY.output(das, frop)
         if first:
-            if self.etphot is not None:
+            if self.etphot is not None and self.etphot.leaf:
                 result.etphot.append(self.etphot.daily_output(self.yrdoy, das))
             result.weather.append(self.weathr.daily_output(self.yrdoy, das))
         self.weathr.output(printed=first)
+        if self.etphot is not None and self.meevp == "Z" and self.etphot.leaf:
+            # ETPHOT, which SPAM calls after WEATHR in this phase too, ends every call by
+            # putting the temperatures of the canopy back in the weather of the day: the line
+            # that the end of the season writes for a day that was not printed has them.
+            wvars.tgroav, wvars.tgrody = self.etphot.tcanav, self.etphot.tcandy
         if self.iswwat == "Y":
             soil_water = self.watbal.daily_output(self.day, das, self.mulch, every)
             if soil_water is not None:
@@ -2526,8 +2669,8 @@ class Land:
                         self.yrdoy, das, wvars.srad, wvars.tmax, wvars.tmin, self.floodwat.cef
                     )
                 )
-            if first:
-                result.soil_temperature.append(self.spam.stemp.daily_output(self.yrdoy, das))
+            if first and (record := self._soil_temperature_record(das)) is not None:
+                result.soil_temperature.append(record)
             if self.mulch_effects and every:
                 result.mulch.append(self._mulch_record(self.yrdoy, das))
         if self.soilorg is not None:
@@ -2581,6 +2724,13 @@ class Land:
         # RI_OPHARV accumulates the nursery environment before RI_OPGROW
         # starts writing daily transplant records.
         if self.planted or self.model == "RICER":
+            if self.etphot is not None and not self.etphot.leaf:
+                # The energy balance without the leaf photosynthesis (a run of a sequence):
+                # SPAM does not call ETPHOT in this phase, and the crop reads the weather as
+                # WEATHR left it, with the temperatures of the air of each hour (TGNN).
+                state = self.plant.crgro.state
+                state.tgro = list(map(single, wvars.tairhr))
+                state.tgroav = single(wvars.tgroav)
             growth, nitrogen = self.plant.output(self._plant_day(), frop)
             if growth is not None:
                 result.daily.append(growth)
@@ -2854,7 +3004,7 @@ class Land:
             # did not write it in its OUTPUT phase, and a season that ended on its first day
             # again (they write on the first day whatever the phase). ET.OUT has the means
             # since its last line: of nothing (zero) for that first day.
-            if self.etphot is not None:
+            if self.etphot is not None and self.etphot.leaf:
                 result.etphot.append(self.etphot.daily_output(self.yrdoy, das))
             elif self.leaf_fallow and self.csv and self.switches.idetc == "Y":
                 # SPAM leaves ETPHOT out of a fallow but for its first and last calls: the
@@ -2876,7 +3026,10 @@ class Land:
                             self.yrdoy, das, wvars.srad, wvars.tmax, wvars.tmin, cef
                         )
                     )
-                result.soil_temperature.append(self.spam.stemp.daily_output(self.yrdoy, das))
+                if (record := self._soil_temperature_record(das, True)) is not None:
+                    result.soil_temperature.append(record)
+        if self.meevp == "Z" and (self.leaf_fallow or (self.etphot and self.etphot.leaf)):
+            self.etphot_memory.stemp_open = False  # OPSTEMP, in ETPHOT's last call
         if EVERY_FROP_AND_LAST_DAY.season_end(das, frop) and self.iswwat == "Y":
             # OPWBAL, OPMULCH and OpFlood write the last day at the end of the season if they did
             # not write it in its OUTPUT phase.
@@ -3057,7 +3210,7 @@ class Land:
 
 def _check_water_options(meevp: str, mesom: str) -> None:
     """Refuse the options of the water balance that are not ported yet."""
-    if meevp not in PET_METHODS:
+    if meevp != "Z" and meevp not in PET_METHODS:
         # DSSAT-CSM stops on the first day: "Undefined EVAPO parameter in FileX."
         raise ValueError(
             f"evapotranspiration method EVAPO = {meevp!r} is not one of DSSAT-CSM: "

@@ -32,6 +32,7 @@ N = 1
 NONLIG = 1
 LIG = 2
 RDUMMY = -99.0
+REAL_MAX = 3.4028234663852886e38  # The largest REAL
 
 
 def _ssum(*terms: float) -> float:
@@ -56,6 +57,11 @@ def decrat_c(c: "Century", layer: int, st, sw) -> None:
     """
     s = c.soilprop
     lay = layer
+    if r32(r32(st[1 if lay < 2 else lay]) + 46.0) == 0.0:
+        raise FloatingPointError(
+            "DECRAT_C: division by zero with a soil temperature of -46 degrees C: DSSAT-CSM "
+            "stops with a floating point exception"
+        )
     if r32(lay) < 2:
         tfsom = r32(
             r32(0.32) * precision.exp(r32(r32(5.51) - r32(r32(308.56) / r32(r32(st[1]) + 46.0))))
@@ -63,6 +69,15 @@ def decrat_c(c: "Century", layer: int, st, sw) -> None:
     else:
         tfsom = r32(
             r32(0.32) * precision.exp(r32(r32(5.51) - r32(r32(308.56) / r32(r32(st[lay]) + 46.0))))
+        )
+    if tfsom > REAL_MAX:
+        # A soil between -49.7 and -46 degrees, which the hourly energy balance (EVAPO = Z) can
+        # leave when it diverges: the exponential overflows a REAL and DSSAT-CSM, compiled to
+        # trap it, stops here, before the energy balance of the day.
+        raise FloatingPointError(
+            "DECRAT_C: the temperature factor of the decomposition overflows with a soil "
+            "temperature between -49.7 and -46 degrees C: DSSAT-CSM stops with a floating "
+            "point exception"
         )
 
     tfsom = r32(max(r32(tfsom), r32(0.01)))

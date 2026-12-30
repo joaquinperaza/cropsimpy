@@ -34,6 +34,22 @@ class Stemp:
         self.hday = 200.0  # Day of the year of the hottest day
         self.tdl = 0.0
 
+    def _started(self, divisor: float) -> None:
+        """Stop where SOILT divides by a depth of the profile that STEMP never computed.
+
+        STEMP computes it when the first run of a sequence starts and never again. If that run
+        used the hourly energy balance (``EVAPO = Z``), which computes the soil temperature
+        itself, SPAM did not call STEMP then; a later run of another crop model, which goes
+        back to Priestley-Taylor's method, calls it with the depth still zero, and DSSAT-CSM,
+        compiled to trap the division by zero, stops on its first day.
+        """
+        if divisor == 0.0:
+            raise FloatingPointError(
+                "STEMP: the depth of the soil profile is zero because the soil temperature "
+                "never started (a run of a sequence after one with the hourly energy balance, "
+                "EVAPO = Z): DSSAT-CSM stops with a floating point exception (division by zero)"
+            )
+
     def continue_from(self, previous: "Stemp") -> None:
         """Carry STEMP's saved state across a change of crop arithmetic.
 
@@ -200,6 +216,7 @@ class Stemp:
         self.atot = self.atot + tma[1]
 
         # Water content of the profile
+        self._started(ww * self.cumdpt)
         wc = max(0.01, pesw) / (ww * self.cumdpt) * 10.0
 
         fx = exp(b * ((1.0 - wc) / (1.0 + wc)) ** 2)
@@ -230,14 +247,22 @@ class Stemp:
         return opstemp_record(yrdoy, das, self.srftemp, self.st, self.soilprop.nlayr)
 
 
+def opstemp_layers(nlayr: int) -> int:
+    """Return the number of layers of ``SoilTemp.OUT`` (``N_LYR``): at least 4, at most 10."""
+    return min(10, max(4, nlayr))
+
+
 def opstemp_record(
-    yrdoy: int, das: int, srftemp: float, st: Sequence[float], nlayr: int
-) -> dict[str, float]:
+    yrdoy: int, das: int, srftemp: float, st: Sequence[float], nlayr: int,
+    n_lyr: int | None = None,
+) -> dict[str, float]:  # fmt: skip
     """Return the values that ``OPSTEMP`` writes to ``SoilTemp.OUT`` for a day: the temperature
-    of the surface and of the first layers (at least 4, at most 10)."""
+    of the surface and of the first layers (``n_lyr``, which is that of the soil unless given:
+    OPSTEMP keeps the one of the last heading that it wrote)."""
     year, doy = yr_doy(yrdoy)
     record = {"YEAR": year, "DOY": doy, "DAS": das, "TS0D": srftemp}
-    n_lyr = min(10, max(4, nlayr))
+    if n_lyr is None:
+        n_lyr = opstemp_layers(nlayr)
     for layer in range(1, n_lyr + 1):
         record[f"TS{layer}D" if layer < 10 or n_lyr < 10 else "TS10"] = st[layer]
     return record
