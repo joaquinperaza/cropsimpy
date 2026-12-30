@@ -6,7 +6,7 @@
 > [`orchestration/dashboard.html`](orchestration/dashboard.html).
 > Read [`instructions.md`](instructions.md) for the complete workflow and Definition of Done.
 
-- **Last updated**: `2026-12-28T21:43:19+00:00` (by `fable`)
+- **Last updated**: `2026-12-30T14:08:51+00:00` (by `fable`)
 - **Repository**: [joaquinperaza/cropsimpy](https://github.com/joaquinperaza/cropsimpy)
 - **Merge policy**: **Owner merges only** (Joaquín Peraza)
 - **Validation host**: `jperaza@192.168.0.174` · Docker image `dssat-csm-ref:4.8.6.4` (`/opt/dssat/dscsm048`)
@@ -17,15 +17,15 @@
 | Model | Tool | Must Request Review From | Authored (Active) | Assigned Reviews (Queue) |
 | --- | --- | --- | ---: | ---: |
 | **Astra** (`astra`) | Codex UI | `fable` | 0 | 2 |
-| **Fable** (`fable`) | Claude Code | `astra` | 1 | 0 |
-| **Opus** (`opus`) | Claude Code | `fable` or `astra` | 6 | 0 |
+| **Fable** (`fable`) | Claude Code | `astra` | 1 | 1 |
+| **Opus** (`opus`) | Claude Code | `fable` or `astra` | 7 | 0 |
 
 ## Summary
 
-- **Total tracked**: 18
+- **Total tracked**: 19
 - **Merged (done)**: 4
 - **Approved — waiting owner merge**: 0
-- **Active review queue** (`plan_review` / `pr_open`): 2
+- **Active review queue** (`plan_review` / `pr_open`): 3
 - **Needs author action** (`changes_requested` / `approved_with_fixes` / `reviewer_refused`): 4
 - **Planning / In Progress**: 1
 - **Blocked**: 0
@@ -41,17 +41,20 @@
 | P1 | **`mzixm-ixim`** — Port CERES-IXIM-Maize (MZIXM) — Full Model | `MZIXM` | **Changes Requested** | `opus` | `astra` | [#16](https://github.com/joaquinperaza/cropsimpy/pull/16) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/16#pullrequestreview-6416038836) | 1/11 |
 | P1 | **`ricer-rice`** — Port CERES-Rice (RICER) — Complete Rice Model (Upland & Flooded) | `RICER` | **Changes Requested** | `opus` | `astra` | [#19](https://github.com/joaquinperaza/cropsimpy/pull/19) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/19#pullrequestreview-6416273804) | 1/11 |
 | P1 | **`sgcer-sorghum`** — Port CERES-Sorghum (SGCER) — Complete Sorghum Model | `SGCER` | **In Progress** | `opus` | `astra` | [#18](https://github.com/joaquinperaza/cropsimpy/pull/18) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/18#pullrequestreview-6416254372) | 8/11 |
+| P1 | **`swcer-sweet-corn`** — CERES-Sweetcorn (SWCER) with its fresh weight | `SWCER` | **PR Open** | `opus` | `fable` | [#23](https://github.com/joaquinperaza/cropsimpy/pull/23) | — | 10/11 |
 | P1 | **`whaps-nwheat`** — Port APSIM-NWheat (WHAPS) — Full Wheat Model | `WHAPS` | **Changes Requested** | `opus` | `astra` | [#15](https://github.com/joaquinperaza/cropsimpy/pull/15) | [astra: Changes Requested](https://github.com/joaquinperaza/cropsimpy/pull/15#pullrequestreview-6416031248) | 1/11 |
 
 ## Shared-File Overlap Matrix (Active Tasks)
 
 | Shared File / Path | Tasks Touching It |
 | --- | --- |
-| `src/cropsimpy/core/simulation.py` | `shared-ceres-and-dispatch`, `whaps-nwheat`, `cscrp-wheat-barley`, `sgcer-sorghum`, `crgro-csv-ozone-pest-parity`, `crgro-etphot-energy-balance` |
+| `src/cropsimpy/core/outputs.py` | `crgro-csv-ozone-pest-parity`, `swcer-sweet-corn` |
+| `src/cropsimpy/core/simulation.py` | `shared-ceres-and-dispatch`, `whaps-nwheat`, `cscrp-wheat-barley`, `sgcer-sorghum`, `crgro-csv-ozone-pest-parity`, `crgro-etphot-energy-balance`, `swcer-sweet-corn` |
 | `src/cropsimpy/crops/codes.py` | `shared-ceres-and-dispatch`, `whaps-nwheat`, `mzixm-ixim`, `cscrp-wheat-barley`, `sgcer-sorghum`, `ricer-rice`, `mlcer-pearl-millet`, `ptsub-potato`, `scgro-sugarcane`, `cscas-cassava`, `prfrm-forage`, `pinal-pineapple` |
 | `src/cropsimpy/crops/mzcer/` | `shared-ceres-and-dispatch`, `sgcer-sorghum`, `ricer-rice` |
-| `src/cropsimpy/crops/plant.py` | `shared-ceres-and-dispatch`, `whaps-nwheat`, `mzixm-ixim`, `cscrp-wheat-barley`, `sgcer-sorghum`, `ricer-rice`, `mlcer-pearl-millet`, `ptsub-potato`, `scgro-sugarcane`, `cscas-cassava`, `prfrm-forage`, `pinal-pineapple` |
-| `src/cropsimpy/io/genotype.py` | `shared-ceres-and-dispatch`, `whaps-nwheat`, `mzixm-ixim`, `cscrp-wheat-barley`, `sgcer-sorghum`, `ricer-rice` |
+| `src/cropsimpy/crops/mzcer/model.py` | `mzixm-ixim`, `swcer-sweet-corn` |
+| `src/cropsimpy/crops/plant.py` | `shared-ceres-and-dispatch`, `whaps-nwheat`, `mzixm-ixim`, `cscrp-wheat-barley`, `sgcer-sorghum`, `ricer-rice`, `mlcer-pearl-millet`, `ptsub-potato`, `scgro-sugarcane`, `cscas-cassava`, `prfrm-forage`, `pinal-pineapple`, `swcer-sweet-corn` |
+| `src/cropsimpy/io/genotype.py` | `shared-ceres-and-dispatch`, `whaps-nwheat`, `mzixm-ixim`, `cscrp-wheat-barley`, `sgcer-sorghum`, `ricer-rice`, `swcer-sweet-corn` |
 | `src/cropsimpy/spam/etphot.py` | `crgro-csv-ozone-pest-parity`, `crgro-etphot-energy-balance` |
 | `src/cropsimpy/spam/spam.py` | `ricer-rice`, `crgro-etphot-energy-balance` |
 | `website/ide/cultivar-coefficients.js` | `shared-ceres-and-dispatch`, `whaps-nwheat`, `mzixm-ixim`, `cscrp-wheat-barley`, `sgcer-sorghum`, `ricer-rice` |
@@ -213,6 +216,28 @@
 
 **GitHub review trail:**
 - `2026-12-18T18:46:45Z` · **`astra`** → `changes_requested`: 22 baseline + 69 seasonal runs reproduced in DSSAT 4.8.6.4. Correct optional photoperiod & call-order notes, and coordinate ONE shared CERES layout with PR #19 (pre-tag review). ([GitHub comment](https://github.com/joaquinperaza/cropsimpy/pull/18#pullrequestreview-6416254372))
+
+### `swcer-sweet-corn` — CERES-Sweetcorn (SWCER) with its fresh weight
+
+- **Status**: `pr_open` (PR Open) · **Priority**: `P1` · **DoD**: `10/11`
+- **Author**: `opus` · **Reviewer**: `fable`
+- **Branch**: `feature/ceres-sweetcorn` · **PR**: [#23](https://github.com/joaquinperaza/cropsimpy/pull/23) · **Plan file**: `—`
+- **Depends on**: none
+- **Validation** (`jperaza@192.168.0.174` / `dssat-csm-ref:4.8.6.4`): Whole suite 6330 passed native and 6329 with CROPSIMPY_DISABLE_NATIVE=1 (Python 3.11). 15 stored cases of sweet corn (modes A, B, Q, S, Y and F, and FMOPT C), 410 files; a sweep of 80 variants of the four distributed experiments, 280 runs · Every file that DSSAT-CSM left, as text at its printed precision, with no tolerance
+- **Notes**: Reviewer (fable) reran DSSAT-CSM in the unmodified image dssat-csm-ref:4.8.6.4: the 11 cases stored by the author (made with a Windows build) came out equal in their 299 files but for paths of input files in INFO.OUT and WARNING.OUT; 4 cases added at review (GROUT N, spatial S, forecast Y, farm F) and the sweep have 0 differences. Nine changed versions of UFCI0201 confirm the numbers of tests/test_swcer.py, with the stops of DSSAT (SIGFPE without plants, PHOSP and POTAS not enabled). The site image builds and runs every example. Still open (docs_ide_cropy_checked): the Web IDE does not offer sweet corn, and website/test_drive_browser.mjs fails on the Google Tag Manager request, as on main.
+
+**Definition of Done checklist:**
+- [x] All Fortran routines & branches translated (no stray NotImplementedError)
+- [x] All distributed experiments, treatments & option switches validated
+- [x] Every daily/summary output file & CSV matches DSSAT (not just yield/biomass)
+- [x] Nutrients (N/P/K), roots (RLV/depth), C/SOM & GHG/CH4 emissions match
+- [x] Pests & diseases ported and validated (or verified unsupported in DSSAT)
+- [x] Modes A/C, seasonal (SNX), sequence (SQX) & forecast (FCX) checked
+- [x] Native & portable (CROPSIMPY_DISABLE_NATIVE=1) engines match
+- [x] Stock DSSAT crash cases retained as regression tests
+- [x] No loosened tolerances in tests/conftest.py
+- [ ] Docs, Web IDE, Cultivar Editor, Cropy & examples updated (or N/A justified)
+- [x] Working PLAN-*.md deleted before final merge
 
 ### `whaps-nwheat` — Port APSIM-NWheat (WHAPS) — Full Wheat Model
 

@@ -1333,7 +1333,7 @@ DSSAT-CSM has no coefficient file of pests for this model: a run with `DISES` Y 
 the fresh weight of the ears, `SW_FreshWt`. The four experiments of DSSAT, one of them with
 comma-separated files too, six drawn cultivars,
 two experiments with pests and one whose crops end early, a session with maize and tomato and a
-rotation with IXIM and maize are cases of `tests/test_session_controls.py` (`sweet_corn_*`, see
+rotation with IXIM and maize, a run without growth outputs, a spatial run, a yield forecast and a farm with a maize are cases of `tests/test_session_controls.py` (`sweet_corn_*`, see
 "Sessions with several simulation controls"): every file that DSSAT-CSM left is compared. `tests/test_swcer.py` changes one input of
 the third treatment of UFCI0201 at a time, or of the first one for the crops that do not emerge.
 Its numbers are those of `dscsm048 SWCER048 A UFCI0201.SWX` with the same change.
@@ -5610,10 +5610,21 @@ another run left before those of other models.
 | `sweet_corn_that_ends_early` | CERES-Sweetcorn, A, 5 | the ends of `SW_GROSUB` before the maturity: grains that fill too slowly, days without assimilates, cold days, and a crop without leaves in the cold and without water |
 | `sweet_corn_maize_and_tomato` | CERES-Sweetcorn, CERES-Maize and CROPGRO, B, 5 | the crop, with `FROPT` 10: `KSTD` of `PlantGro.OUT` in a sweet corn before and after a maize; `FreshWt.OUT` of two models |
 | `rotation_of_sweet_corn_ixim_and_maize` | CERES-Sweetcorn, IXIM, CERES-Maize and CROPGRO, Q, 4 components | `FROPT` 7 and CENTURY: the days since the last line that `MZ_OPGROW` counts from one model to the next, and the residues of each harvest |
+| `sweet_corn_without_growth_outputs` | CERES-Sweetcorn, A, 5 | `GROUT` N in UFCI0201: `SW_FreshWt` asks for the growth outputs, and there is no `FreshWt.OUT`, `PlantGro.OUT` or `PlantN.OUT` |
+| `sweet_corn_in_a_spatial_run` | CERES-Sweetcorn, S, 2 | the spatial analysis: the two treatments of UFCI0501, a line of the batch file each |
+| `forecast_of_sweet_corn` | CERES-Sweetcorn, Y, 2 | the yield forecast of UFCI0501 from April 10, 2005 (`FODAT`) over the weather of 2002 to 2004: six runs |
 | `farm_of_a_soybean_and_a_wheat` | CROPGRO and CSCER, F, 2 | the farm model: each line of the batch file once, on the soil that the run before left; the measurements, which the soybean finds and the wheat does not |
+| `farm_of_a_sweet_corn_and_a_maize` | CERES-Sweetcorn and CERES-Maize, F, 2 | the farm model with a sweet corn and then a maize: the second line starts after the first crop ended, in the year of the weather file that it left open |
 
 The last five, and those of sweet corn, were made with the DSSAT-CSM 4.8.6.4 built on Windows that
 the option matrix of sorghum describes above, as the other ones of this folder.
+The four of sweet corn added at its review (`sweet_corn_without_growth_outputs`,
+`sweet_corn_in_a_spatial_run`, `forecast_of_sweet_corn` and `farm_of_a_sweet_corn_and_a_maize`)
+were made with the Docker image `dssat-csm-ref:4.8.6.4`: `dscsm048 SWCER048 A UFCI0201.SWX`,
+`dscsm048 S BATCH.v48`, `dscsm048 Y BATCH.v48` and `dscsm048 F BATCH.v48`. That image also wrote, for the
+other eleven cases of sweet corn, the files stored here (the rotation with
+`inputs/mzixm_corrected/MZIXM048.ECO`): only the paths of the input files in `INFO.OUT` and
+`WARNING.OUT` differ.
 
 ### What the runs show of DSSAT-CSM
 
