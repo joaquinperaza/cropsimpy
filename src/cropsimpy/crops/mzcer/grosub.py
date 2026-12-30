@@ -33,8 +33,8 @@ def _slow_filling(yrdoy: int) -> None:
     overview.write(message)
 
 
-def grosub_seasinit(s: State) -> None:
-    """Reset the growth variables when the season starts (the ``SEASINIT`` phase)."""
+def reset_growth(s: State) -> None:
+    """Reset the growth variables when the season starts, for maize and for sweet corn."""
     s.asgdd = 100.0  # End of ear growth (degree days)
     s.bsgdd = 250.0  # Beginning of ear growth (degree days)
 
@@ -195,6 +195,10 @@ def grosub_seasinit(s: State) -> None:
         s.ndef3 = 1.0
         s.nfac = 1.0
 
+
+def grosub_seasinit(s: State) -> None:
+    """Start the growth of the season (the ``SEASINIT`` phase)."""
+    reset_growth(s)
     nuptak(s)
     kuptak(s)
 

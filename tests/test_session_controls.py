@@ -180,9 +180,40 @@ SESSIONS = {
     # The first lines of soilpi.csv in a run after the first have the date of the last one of the
     # run before. Its first component has WATER, NITRO and MESOM in small letters
     "rotation_with_phosphorus_every_ten_days": ("UYPH6625.SQX", "", "", "Q"),
+    # The four experiments of sweet corn that DSSAT distributes, whole
+    "sweet_corn_of_2002": ("UFCI0201.SWX", "UFCI0201", "SWCER048", "A"),
+    "sweet_corn_of_2003": ("UFCI0301.SWX", "UFCI0301", "SWCER048", "A"),
+    "sweet_corn_of_2004": ("UFCI0401.SWX", "UFCI0401", "SWCER048", "A"),
+    "sweet_corn_of_2005": ("UFCI0501.SWX", "UFCI0501", "SWCER048", "A"),
+    # FMOPT C: CsvOutputs has no line for sweet corn, and there is no plantgro.csv
+    "sweet_corn_in_csv_files": ("UFCI0401.SWX", "UFCI0401", "SWCER048", "A"),
+    # GROUT N: SW_FreshWt asks for the growth outputs, and FreshWt.OUT is not written
+    "sweet_corn_without_growth_outputs": ("UFCI0201.SWX", "UFCI0201", "SWCER048", "A"),
+    # The spatial analysis (S), a line of the batch file each treatment, and the yield forecast
+    # (Y) from April 10 over the three years before: the modes that all the crops share
+    "sweet_corn_in_a_spatial_run": ("BATCH.v48", "", "", "S"),
+    "forecast_of_sweet_corn": ("UFCI0501.SWX", "UFCI0501", "SWCER048", "Y"),
+    # Drawn coefficients, over a wider range than those of SWCER048.CUL
+    "sweet_corn_of_drawn_cultivars": ("UFCI0201.SWX", "UFCI0201", "SWCER048", "A"),
+    # A damage to each part of the plant in SW_GROSUB, from before the emergence. DSSAT has no
+    # coefficients of pests for sweet corn: those of CERES-Maize, renamed, are beside the FileX
+    "sweet_corn_with_pests": ("UFCI0201.SWX", "UFCI0201", "SWCER048", "A"),
+    # The same coefficients in the grain filling: less than one plant in 100 m2 is left, and with
+    # few stems and leaves the grains take nitrogen from the roots
+    "sweet_corn_damaged_in_the_filling": ("UFCI0201.SWX", "UFCI0201", "SWCER048", "A"),
+    # The five ways in which SW_GROSUB ends the crop: grains that fill too slowly, days without
+    # assimilates, CDAY cold days, no leaves in the cold and no leaves without water
+    "sweet_corn_that_ends_early": ("UFCI0201.SWX", "UFCI0201", "SWCER048", "A"),
+    # KSTD is the one that the maize left in the module of the plant, and FreshWt.OUT has the
+    # lines of the sweet corn and those of the tomato, every ten days
+    "sweet_corn_maize_and_tomato": ("BATCH.v48", "", "", "B"),
+    # MZ_OPGROW counts the days since its last line from a sweet corn to an IXIM and a maize
+    "rotation_of_sweet_corn_ixim_and_maize": ("UYSW6625.SQX", "", "", "Q"),
     # The farm model (F): CSCER counts the days of the second run from the day before its start,
     # and does not find the measurements of its treatment, as in a rotation
     "farm_of_a_soybean_and_a_wheat": ("UYPH6620.SQX", "", "", "F"),
+    # The farm model with a sweet corn and then a maize, which starts after the sweet corn ended
+    "farm_of_a_sweet_corn_and_a_maize": ("UYSW6625.SQX", "", "", "F"),
 }
 OWN_EVALUATE = ("CSCER", "CSCRP")  # The models that write Evaluate.OUT themselves
 BALANCES = {

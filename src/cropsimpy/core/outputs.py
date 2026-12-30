@@ -248,6 +248,11 @@ def _plantn_written(land: Any) -> bool:
 def _freshwt_written(land: Any) -> bool:
     # FRESHWT opens the file when the season starts, for a species with the fresh weight switch.
     # A fallow has the switch of the last crop of CROPGRO in the session: its table is empty.
+    # SW_FreshWt has the switch of its own species file and asks for the growth outputs (GROUT),
+    # whatever VBOSE says.
+    if land.model == "SWCER":
+        ceres = land.plant.mzcer
+        return ceres is not None and ceres.state.iswfwt == "Y" and land.switches.idetg != "N"
     crgro = land._last_crgro if land.fallow else getattr(land.plant, "crgro", None)
     return (
         crgro is not None
@@ -354,7 +359,7 @@ for _name, _attribute, _rule in (
         "Pest.OUT",
         "pest",
         lambda land: (
-            land.model in ("CRGRO", "MZCER", "MZIXM", "SGCER", "WHAPS")
+            land.model in ("CRGRO", "MZCER", "MZIXM", "SWCER", "SGCER", "WHAPS")
             and land.iswdis == "Y"
             and land.switches.idetd == "Y"
         ),
@@ -865,6 +870,7 @@ CSV_LIST_OF_MODEL: dict[str, dict[str, str]] = {
         "MZCER": "MZCER",
         "SGCER": "MZCER",
         "MZIXM": "MZCER",
+        "SWCER": "MZCER",
         "RICER": "RICER",
     },
     "plantn.csv": {
@@ -873,6 +879,7 @@ CSV_LIST_OF_MODEL: dict[str, dict[str, str]] = {
         "MZCER": "MZCER",
         "SGCER": "MZCER",
         "MZIXM": "MZCER",
+        "SWCER": "MZCER",
     },
     "plantc.csv": {"CRGRO": "CRGRO"},
     "plantgr2.csv": {"CSCER": "CSCER"},
