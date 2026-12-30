@@ -4,7 +4,7 @@ Each day every module is asked for its rates, then to integrate them and then fo
 in the order in which DSSAT-CSM calls them: weather, management, soil, soil-plant-atmosphere
 and crop.
 
-The driver runs wheat and barley (CSCER), maize (MZCER or MZIXM), sorghum (SGCER), rice (RICER),
+The driver runs wheat and barley (CSCER), maize (MZCER or MZIXM), sweet corn (SWCER), sorghum (SGCER), rice (RICER),
 and the CROPGRO crops, with or without the soil water balance (simulation option ``WATER``) and, with it, with or without the
 nitrogen balance (``NITRO``). `cropsimpy.crops.plant` chooses the crop model.
 
@@ -1310,7 +1310,7 @@ class Land:
             previous._cscer_measured if previous is not None else None
         )
         self._ixim_state = previous._ixim_state if previous is not None else None
-        # The last crop that MZ_CERES simulated in the session, CERES-Maize or IXIM
+        # The last crop that MZ_CERES simulated in the session: CERES-Maize, IXIM or sweet corn
         self._mz_ceres_state = previous._mz_ceres_state if previous is not None else None
         self._last_whaps = previous._last_whaps if previous is not None else None
         self._cscrp_state = previous._cscrp_state if previous is not None else None
@@ -1855,13 +1855,14 @@ class Land:
                 first = state.lfn + 1
                 state.apk[first:] = self._ixim_state.apk[first:]
             self._ixim_state = state
-        if self.model in ("MZCER", "MZIXM") and self.plant.mzcer is not None:
-            # MZ_CERES keeps KSTRES, and only MZ_GROSUB sets it: MZ_IX_GROSUB does not return
-            # it. IXIM gives MZ_OPGROW the one that the last CERES-Maize of the session left
-            # (1.0 without the potassium model), and zero when none ran before: the KSTD of
-            # PlantGro.OUT is one over the days since the last line, or zero.
+        if self.plant.mzcer is not None:
+            # MZ_CERES keeps KSTRES, and only MZ_GROSUB sets it: MZ_IX_GROSUB and SW_GROSUB do
+            # not return it. IXIM and sweet corn give MZ_OPGROW the one that the last
+            # CERES-Maize of the session left (1.0 without the potassium model), and zero when
+            # none ran before: the KSTD of PlantGro.OUT is one over the days since the last
+            # line, or zero.
             state = self.plant.mzcer.state
-            if self.model == "MZIXM" and self._mz_ceres_state is not None:
+            if self.model != "MZCER" and self._mz_ceres_state is not None:
                 state.kstres = self._mz_ceres_state.kstres
             self._mz_ceres_state = state
         if self.plant.whaps is not None:
@@ -2742,6 +2743,7 @@ class Land:
                         )
             if self.plant.crgro is not None and self.plant.crgro.fresh_output:
                 result.fresh_weight.append(self.plant.crgro.fresh_output)
+            self._sweetcorn_fresh_weight(result)
             # CERES-Maize writes PlantN.OUT, full of zeros, without a nitrogen balance too.
             if nitrogen is not None and (
                 self.iswnit == "Y" or self.model not in ("CSCER", "CSCRP")
@@ -2757,6 +2759,7 @@ class Land:
             growth, nitrogen = self.plant.output(self._plant_day(), frop)
             if growth is not None:
                 result.daily.append(growth)
+            self._sweetcorn_fresh_weight(result)
         elif self.plant.sees_days_before_planting and not self.fallow:
             # Before the planting day: SG_OPHARV sums the environment in the phase that the
             # last season left, and OPHARV in that of a cabbage that is planted automatically
@@ -2774,6 +2777,11 @@ class Land:
             self.biomas = single(self.plant.crgro.state.topwt * 10.0)
         if self.csv:
             self._csv_output(result)
+
+    def _sweetcorn_fresh_weight(self, result: SimulationResult) -> None:
+        """Keep today's line of the ``FreshWt.OUT`` of sweet corn (``SW_FreshWt``)."""
+        if self.plant.mzcer is not None and self.plant.mzcer.fresh_output is not None:
+            result.fresh_weight.append(self.plant.mzcer.fresh_output)
 
     def _csv_output(self, result: SimulationResult) -> None:
         """Keep today's values that only the comma-separated files hold (`csv_values`)."""

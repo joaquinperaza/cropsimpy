@@ -248,6 +248,7 @@ def test_the_crop_model_follows_the_crop_or_the_experiment():
     assert crop_model("SB", None) == crop_model("SB", "CRGRO048") == "CRGRO"
     assert crop_model("PN", None) == crop_model("BR", "CRGRO048") == "CRGRO"
     assert crop_model("RI", None) == "RICER"
+    assert crop_model("SW", None) == crop_model("SW", "MZCER048") == "SWCER"
     # DSSATPRO.L48 gives bahia and brachiaria to the FORAGE model unless the experiment names one.
     with pytest.raises(NotImplementedError, match="PRFRM"):
         crop_model("BR", None)

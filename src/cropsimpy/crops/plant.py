@@ -13,6 +13,7 @@ The model selected for each crop follows DSSAT-CSM.
 | `WHAPS` | wheat         | ``WH_APSIM``                                          |
 | `MZCER` | maize         | ``MZ_CERES``                                           |
 | `MZIXM` | maize         | ``MZ_CERES`` with the IXIM routines                    |
+| `SWCER` | sweet corn    | ``MZ_CERES`` with ``SW_GROSUB``                        |
 | `RICER` | rice          | ``RICE``                                               |
 | `SGCER` | sorghum       | ``SG_CERES``                                           |
 | `CRGRO` | 25 crops        | ``CROPGRO``                                           |
@@ -564,7 +565,7 @@ class Plant:
                 self._ceres_layers(),
                 defer_seasinit=True,
             )
-        elif self.model in ("MZCER", "MZIXM", "SGCER"):
+        elif self.model in ("MZCER", "MZIXM", "SWCER", "SGCER"):
             if self.model == "SGCER":
                 from cropsimpy.crops.sgcer import Sgcer
 
@@ -651,20 +652,21 @@ class Plant:
     def pplant(self):
         """The generic plant phosphorus model of the crop model (``P_Plant``), if it runs one.
 
-        CERES-Maize, IXIM and CERES-Sorghum have it whether phosphorus is simulated or not
-        (``P_Ceres`` initializes it every season), CROPGRO when it is simulated.
+        CERES-Maize, IXIM, CERES-Sweetcorn and CERES-Sorghum have it whether phosphorus is
+        simulated or not (``P_Ceres`` initializes it every season), CROPGRO when it is
+        simulated.
         """
         if self.crgro is not None:
             phosphorus = self.crgro.phosphorus
             return phosphorus.pp if phosphorus is not None else None
-        if self.model in ("MZCER", "MZIXM", "SGCER") and self._ceres is not None:
+        if self.model in ("MZCER", "MZIXM", "SWCER", "SGCER") and self._ceres is not None:
             return self._ceres.state.pceres.pp
         return None
 
     @property
     def mzcer(self) -> mzcer.Mzcer | None:
-        """The maize model, when this is a maize season."""
-        return self.ceres if self.model in ("MZCER", "MZIXM") else None
+        """The model of ``MZ_CERES``, when this is a season of maize or of sweet corn."""
+        return self.ceres if self.model in ("MZCER", "MZIXM", "SWCER") else None
 
     def _ceres_layers(self) -> SoilLayers:
         """Return today's properties of the soil layers for CERES."""
@@ -805,7 +807,7 @@ class Plant:
             self.pormin = state.pormin
             self.rwumx = state.rwumx
             self.xlai = state.xlai
-            self.xhlai = state.xhlai if self.model in ("MZCER", "MZIXM") else state.xlai
+            self.xhlai = state.xhlai if self.mzcer is not None else state.xlai
             self.rlv = state.rlv
         elif self.crgro is not None:
             if self.crgro.phosphorus is not None:
@@ -955,7 +957,7 @@ class Plant:
             self.ceres.integrate(self._ceres_environment(day))
             state = self.ceres.state
             self.xlai = state.xlai
-            self.xhlai = state.xhlai if self.model in ("MZCER", "MZIXM") else state.xlai
+            self.xhlai = state.xhlai if self.mzcer is not None else state.xlai
             self.rlv = state.rlv
             self.unh4 = list(state.unh4)
             self.uno3 = list(state.uno3)

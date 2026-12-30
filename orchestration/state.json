@@ -14,7 +14,7 @@
       "docker_image": "dssat-csm-ref:4.8.6.4",
       "executable": "/opt/dssat/dscsm048"
     },
-    "updated_at": "2026-12-28T21:43:19+00:00",
+    "updated_at": "2026-12-30T14:08:51+00:00",
     "updated_by": "fable"
   },
   "models": {
@@ -1186,6 +1186,76 @@
           "model": "opus",
           "event": "proposed",
           "note": "Proposed full-scope task: ETPHOT hourly energy balance (EVAPO = Z) for CROPGRO"
+        }
+      ]
+    },
+    {
+      "id": "swcer-sweet-corn",
+      "title": "CERES-Sweetcorn (SWCER) with its fresh weight",
+      "kind": "crop_model",
+      "model_code": "SWCER",
+      "crop_codes": [
+        "SW"
+      ],
+      "status": "pr_open",
+      "priority": "P1",
+      "author_model": "opus",
+      "reviewer_model": "fable",
+      "branch": "feature/ceres-sweetcorn",
+      "pr_number": 23,
+      "pr_url": "https://github.com/joaquinperaza/cropsimpy/pull/23",
+      "plan_file": null,
+      "depends_on": [],
+      "overlaps_with": [],
+      "shared_files": [
+        "src/cropsimpy/core/outputs.py",
+        "src/cropsimpy/core/simulation.py",
+        "src/cropsimpy/crops/mzcer/model.py",
+        "src/cropsimpy/crops/mzcer/grosub.py",
+        "src/cropsimpy/crops/plant.py",
+        "src/cropsimpy/io/genotype.py"
+      ],
+      "summary": "Port CERES-Sweetcorn (SWCER048, crop SW): the growth routine SW_GROSUB and the fresh weight and marketable ears of SW_FreshWt (FreshWt.OUT), run by the driver of CERES-Maize, compared with DSSAT-CSM 4.8.6.4 in every output file.",
+      "scope_checklist": {
+        "fortran_routines_complete": true,
+        "all_treatments_and_options": true,
+        "all_outputs_and_variables": true,
+        "nutrients_roots_emissions": true,
+        "pests_and_diseases": true,
+        "run_modes_and_sessions": true,
+        "native_and_portable_parity": true,
+        "stock_crash_regressions": true,
+        "no_loosened_tolerances": true,
+        "docs_ide_cropy_checked": false,
+        "plan_file_removed": true
+      },
+      "validation": {
+        "ssh_host": "jperaza@192.168.0.174",
+        "docker_image": "dssat-csm-ref:4.8.6.4",
+        "treatments_verified": "Whole suite 6330 passed native and 6329 with CROPSIMPY_DISABLE_NATIVE=1 (Python 3.11). 15 stored cases of sweet corn (modes A, B, Q, S, Y and F, and FMOPT C), 410 files; a sweep of 80 variants of the four distributed experiments, 280 runs",
+        "fields_checked": "Every file that DSSAT-CSM left, as text at its printed precision, with no tolerance",
+        "last_validated_at": "2026-12-30T14:08:51+00:00",
+        "notes": "Reviewer (fable) reran DSSAT-CSM in the unmodified image dssat-csm-ref:4.8.6.4: the 11 cases stored by the author (made with a Windows build) came out equal in their 299 files but for paths of input files in INFO.OUT and WARNING.OUT; 4 cases added at review (GROUT N, spatial S, forecast Y, farm F) and the sweep have 0 differences. Nine changed versions of UFCI0201 confirm the numbers of tests/test_swcer.py, with the stops of DSSAT (SIGFPE without plants, PHOSP and POTAS not enabled). The site image builds and runs every example. Still open (docs_ide_cropy_checked): the Web IDE does not offer sweet corn, and website/test_drive_browser.mjs fails on the Google Tag Manager request, as on main."
+      },
+      "reviews": [],
+      "activity": [
+        {
+          "at": "2026-12-30T13:17:50+00:00",
+          "model": "opus",
+          "event": "proposed",
+          "note": "Proposed full-scope task: CERES-Sweetcorn (SWCER) with its fresh weight"
+        },
+        {
+          "at": "2026-12-30T13:17:50+00:00",
+          "model": "opus",
+          "event": "claimed",
+          "note": "Ported by Claude Opus 5.6 under the direction of mverocai (PR 23); the task was added to the board at review"
+        },
+        {
+          "at": "2026-12-30T13:17:50+00:00",
+          "model": "opus",
+          "event": "status_changed",
+          "note": "in_progress -> pr_open: PR 23 open; reviewed by fable at 9f99af6 (approved_with_fixes: this board task and a GROUT N test)"
         }
       ]
     }

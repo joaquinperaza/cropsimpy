@@ -9,6 +9,10 @@ values would change resource uptake and growth on subsequent days.
 CERES-Maize has no rates of its own: it computes the day's growth in the ``INTEGR`` phase,
 when the soil and the soil-plant-atmosphere modules have already integrated theirs.
 
+``MZ_CERES`` runs two other models with the same phenology, roots, pests and outputs, and so
+does `Mzcer`: IXIM maize (`cropsimpy.crops.mzixm`), with its own phenology and growth, and
+CERES-Sweetcorn (`cropsimpy.crops.swcer`), with its own growth.
+
 Fortran source: ``Plant/CERES-Maize/MZ_CERES.for`` and the end-of-season values written by
 ``MZ_OPHARV.for``. The daily values of ``MZ_OPGROW.for`` and ``MZ_OPNIT.for`` and the harvest
 residues of ``Plant/CERES-SharedFiles/HResCeres.for``, which other CERES models share, are in
@@ -65,6 +69,7 @@ class Mzcer:
         """Read the inputs and start the season (the ``RUNINIT`` and ``SEASINIT`` phases)."""
         self.state = s = State()
         init(s, inputs)
+        self._fresh_weight = None  # SW_FreshWt, in its OUTPUT phase
         if inputs.model == "MZIXM":
             from cropsimpy.crops.mzixm import grosub as ix_growth
             from cropsimpy.crops.mzixm import init_ixim
@@ -77,6 +82,20 @@ class Mzcer:
             self._growth_seasend = ix_growth.grosub_seasend
             init_stages = ix_stages.phenol_seasinit
             init_growth = ix_growth.grosub_seasinit
+        elif inputs.model == "SWCER":
+            from cropsimpy.crops.swcer import grosub as sw_growth
+            from cropsimpy.crops.swcer import init_sweetcorn
+            from cropsimpy.crops.swcer.freshwt import freshwt_output
+
+            init_sweetcorn(s, inputs)
+            self._phenol = phenol
+            self._grosub = sw_growth.grosub
+            # SW_GROSUB has the OUTPUT and SEASEND phases of MZ_GROSUB
+            self._growth_output = grosub_output
+            self._growth_seasend = grosub_seasend
+            init_stages = phenol_seasinit
+            init_growth = sw_growth.grosub_seasinit
+            self._fresh_weight = freshwt_output
         else:
             self._phenol = phenol
             self._grosub = grosub
@@ -109,6 +128,8 @@ class Mzcer:
         self.opstress = OpStress(phases=False)
         self.opview: OpView | None = None
         self.evaluation: Evaluation | None = None  # Simulated and measured, at the end
+        # Today's line of FreshWt.OUT, which only sweet corn has (SW_FreshWt)
+        self.fresh_output: dict[str, float] | None = None
 
         s.stgdoy[14] = s.yrsim
         s.mdate = -99
@@ -283,6 +304,8 @@ class Mzcer:
         if s.yrdoy >= s.yrplt:
             self._growth_output(s)
             s.pceres.output(s, frop)  # P_Ceres, at the end of MZ_GROSUB's OUTPUT
+            if self._fresh_weight is not None:
+                self.fresh_output = self._fresh_weight(s, frop)
 
         prints = s.das % frop == 0 or s.yrdoy == s.yrplt or s.yrdoy == s.mdate
         growth = opgrow(s, prints)  # MZ_OPGROW

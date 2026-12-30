@@ -152,7 +152,7 @@ EXPERIMENTS = {
     "rice_old_seedlings": ("IRPL8501.RIX", "RICER048", "RICER048", 3, 7_500),
 }
 # The models that write what was measured with the decimals of FileA (their OPHARV)
-TEXT_OBSERVED = ("MZCER048", "MZIXM048", "SGCER048", "RICER048", "WHAPS048")
+TEXT_OBSERVED = ("MZCER048", "SWCER048", "MZIXM048", "SGCER048", "RICER048", "WHAPS048")
 TEXT_REPORTS = ("OVERVIEW.OUT", "WARNING.OUT", "INFO.OUT")
 NO_GERMINATION = "Crop failure because of lack of germination within"
 TOO_LATE = "Seedlings were transplanted too late."
