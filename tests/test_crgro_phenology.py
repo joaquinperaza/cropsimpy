@@ -164,3 +164,23 @@ def test_daily_phenology_and_summary_dates_match_dssat(name):
             assert stage.yrnr7 == int(summary["MDAT"]), run
         assert next(trace, None) is None
     assert checked == days
+
+
+def test_the_time_from_first_seed_is_zero_while_the_day_is_not_after_it():
+    """PHENOL.for:335-340: ``DXR57`` is zero when ``DAS`` is not after ``NR5``.
+
+    After day 10000 of a season, which is the value of a stage that was not reached (``NVALP0``),
+    RSTAGES sets ``NR5`` to the day again every day, and ``DXR57`` goes back to zero. A cotton
+    of DSSAT with ``EVAPO = Z`` and ``WATER = N`` (AZMC8901.COX) gets there in 2016.
+    """
+    experiment = Experiment.from_filex(SOYBEAN / "UFGA7801" / "UFGA7801.SBX")
+    model = Phenology.from_experiment(experiment, 1, genotype_dir=INPUTS)
+    stage = model.stages
+    stage.rstages = stage.vstages = lambda *args, **kwargs: None
+    stage.phzacc[10] = single(0.5 * model.p.phthrs[10])
+    stage.nr5 = 10012
+    model.integrate(10013, 2016251)
+    assert model.dxr57 == 0.5
+    stage.nr5 = 10014
+    model.integrate(10014, 2016252)
+    assert model.dxr57 == 0.0

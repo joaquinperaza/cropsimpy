@@ -212,4 +212,7 @@ class Phenology:
             self.fracdn = min(1.0, single(s.phzacc[13] / p.phthrs[13]))
         if das > s.nr5:
             self.dxr57 = min(1.0, single(s.phzacc[10] / p.phthrs[10]))
+        else:
+            # After day 10000 of a season (NVALP0) RSTAGES sets NR5 again every day
+            self.dxr57 = 0.0
         s.vstages(das, yrdoy, self.dtx, p.evmodc, p.trifol, single(turfac), single(xpod))
