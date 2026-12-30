@@ -25,12 +25,13 @@ export function weatherImport({ getDays, sample, apply }) {
   const error = el("p", "if-note if-error");
   error.setAttribute("role", "alert");
   const setup = el("div", "if-import");
-  let text = "", source = "", table, columns, mode, custom, loads = 0;
+  let text = "", source = "", table, columns, mode, custom, repeats, loads = 0;
 
   function read(options) {
     table = readTable(text, options);
     columns = guessColumns(table);
     custom = new Set();
+    repeats = "";
   }
 
   function start(content, name) {
@@ -78,7 +79,7 @@ export function weatherImport({ getDays, sample, apply }) {
     const labeled = (label, options, value, select) => el("label", "", label, choice(label, options, value, select));
     return el("div", "if-grid if-import-options",
       labeled("Separator", separators, separator, (value) => reread({ separator: value, header: undefined, first: undefined, decimal: undefined })),
-      labeled("Decimal sign", [[".", "Point 12.5"], [",", "Comma 12,5"]], decimal, (value) => reread({ decimal: value })),
+      labeled("Decimal sign", [...(decimal ? [] : [["", "Choose…"]]), [".", "Point 12.5"], [",", "Comma 12,5"]], decimal, (value) => reread({ decimal: value })),
       labeled("Column names", [[-1, "No names"], ...lines], header, (value) => reread({ header: Number(value), first: undefined })),
       labeled("First record", lines, first, (value) => reread({ first: Number(value) })));
   }
@@ -128,7 +129,7 @@ export function weatherImport({ getDays, sample, apply }) {
   function mapping() {
     const head = el("tr", "", ...["Column", "First values", "DSSAT variable", "Unit or date format"]
       .map((title) => el("th", "", title)));
-    const groups = [["Date", ["date", "year", "month", "day", "doy"]], ["Weather", [...Object.keys(variables), "tair"]]];
+    const groups = [["Date", ["date", "year", "month", "day", "doy", "time"]], ["Weather", [...Object.keys(variables), "tair"]]];
     const body = el("tbody");
     table.columns.forEach(({ name, samples }, i) => {
       const { field } = columns[i];
@@ -175,7 +176,7 @@ export function weatherImport({ getDays, sample, apply }) {
   }
 
   function drawResult() {
-    const { days, fields, warnings, error: problem } = convert(table, columns);
+    const { days, fields, warnings, error: problem, repeated } = convert(table, columns, { repeats });
     const messages = el("ul", "if-warnings", ...warnings.map((warning) => el("li", "", warning)));
     const date = columns.findIndex(({ field }) => field === "date");
     if (date >= 0) {
@@ -185,10 +186,14 @@ export function weatherImport({ getDays, sample, apply }) {
       }
     }
     const cancel = button("Cancel", close);
+    const copies = repeated ? nav([["first", "Keep the first row"], ["combine", "Combine as readings"]], repeats, (value) => {
+      repeats = value;
+      drawResult();
+    }, "What to do with the rows of the same date") : null;
     if (problem) {
       const alert = el("p", "if-note if-error", problem);
       alert.setAttribute("role", "alert");
-      result.replaceChildren(alert, messages, row(cancel));
+      result.replaceChildren(alert, messages, row(copies, cancel));
       return;
     }
     const existing = getDays();
@@ -214,7 +219,7 @@ export function weatherImport({ getDays, sample, apply }) {
     }, "if-add");
     result.replaceChildren(
       el("p", "if-note", count + ", " + days[0].date + " to " + days.at(-1).date + ", in DSSAT units:"),
-      preview(days, fields), messages, row(modes, el("span", "if-note", effect)), row(add, cancel, blocked));
+      preview(days, fields), messages, ...(copies ? [row(copies)] : []), row(modes, el("span", "if-note", effect)), row(add, cancel, blocked));
   }
 
   function draw(focus) {

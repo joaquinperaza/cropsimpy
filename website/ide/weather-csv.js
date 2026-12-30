@@ -19,10 +19,10 @@ const celsius = [
   unit("0.1 °C", 0.1, /0[.,]1\s*(°|deg|c\b)|tenths/, { tenths: true, ...rate }),
 ];
 const water = [
-  unit("mm", 1, /\bmm\b|kg\s*\/?\s*m/),
+  unit("mm", 1, /\bmm\b|\b(kg|l)\s*\/?\s*m/),
   unit("cm", 10, /\bcm\b/),
   unit("in", 25.4, /\b(in|inch|inches|pulgadas?)\b/),
-  unit("m", 1000, /\bm\b/),
+  unit("m", 1000, /\bm\b/, { weak: true }),
   unit("0.1 mm", 0.1, /0[.,]1\s*mm|tenths/, { tenths: true }),
 ];
 
@@ -74,7 +74,7 @@ export const variables = {
 /** What a column can be besides a variable of the file. */
 export const roles = {
   date: "Date", year: "Year", month: "Month", day: "Day of month", doy: "Day of year",
-  tair: "Air temperature (several a day)",
+  time: "Time of day", tair: "Air temperature (several a day)",
 };
 const airTemperature = { ...variables.tmax, label: roles.tair };
 const definition = (field) => field === "tair" ? airTemperature : variables[field];
@@ -121,8 +121,9 @@ export function dateReader(format) {
     };
   }
   const parts = [];
-  const tokens = format.toUpperCase().match(/YYYY|YY|MMM|MM|M|DDD|DD|D|[^YMD]+|./g) ?? [];
-  const adjacent = !/[^YMD]/i.test(format.trim());
+  const written = format.toUpperCase().replace(/[T\s,]*HH?\b.*$/, "").trim(); // Without the time.
+  const tokens = written.match(/YYYY|YY|MMM|MM|M|DDD|DD|D|[^YMD]+|./g) ?? [];
+  const adjacent = !/[^YMD]/.test(written);
   const pattern = tokens.map((token) => {
     if (/^[YMD]+$/.test(token)) {
       if (token === "Y") return "(?!)";
@@ -132,7 +133,7 @@ export function dateReader(format) {
       if (token === "DDD") return adjacent ? "(\\d{3})" : "(\\d{1,3})";
       return adjacent && token.length === 2 ? "(\\d{2})" : "(\\d{1,2})";
     }
-    return /^[-/.,\s]+$/.test(token) ? "[-/.,\\s]+" : token.replace(/[^\p{L}\p{N}\s]/gu, "\\$&");
+    return /^[-/.,\s]+$/.test(token) ? "[-/.,\\s]+" : token.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
   }).join("");
   const kinds = parts.map((part) => part === "DDD" ? "doy" : part[0]).sort().join("");
   if (kinds !== "DMY" && kinds !== "Ydoy") return null;
@@ -153,6 +154,27 @@ export function dateReader(format) {
     });
     return doy === undefined ? calendar(year, month, day) : ordinal(year, doy);
   };
+}
+
+/**
+ * Minutes since midnight in the text of a date and time, or null if it has no time. With `alone`
+ * the text is only the time, which can also be an hour (0 to 24) or HHMM.
+ */
+export function readClock(text, alone = false) {
+  const match = (alone ? /^()(\d{1,2})[:h](\d{2})(?::(\d{2}))?/i : /(T|\s|,)(\d{1,2}):(\d{2})(?::(\d{2}))?/i).exec(text);
+  let hour, minute = 0, second = 0;
+  if (match) [hour, minute, second] = match.slice(2).map((part) => Number(part ?? 0));
+  else if (alone && /^\d{1,4}([.,]0*)?(\s*(utc|gmt|h|hs))?$/i.test(text)) {
+    const digits = text.match(/^\d+/)[0];
+    hour = digits.length > 2 ? Math.floor(digits / 100) : Number(digits);
+    minute = digits.length > 2 ? digits % 100 : 0;
+  } else {
+    const serial = !alone && /^\d{5}[.,](\d+)$/.exec(text); // A fraction of a day, from Excel.
+    return serial ? Math.round(Number("0." + serial[1]) * 86400) / 60 : null;
+  }
+  const half = /\d\s*([ap])\.?\s?m\b/i.exec(text)?.[1].toLowerCase();
+  if (half) hour = hour % 12 + (half === "p" ? 12 : 0);
+  return hour <= 24 && minute < 60 && second < 60 ? hour * 60 + minute + second / 60 : null;
 }
 
 const readers = new Map(dateFormats.map((format) => [format, dateReader(format)]));
@@ -243,17 +265,28 @@ function guessLayout(rows) {
   return { header, first };
 }
 
+// "1,234" can be a decimal or a thousand. "0,125", "12,5" and "1.234,5" can only be decimals.
+const UNSURE = /^[+-]?[1-9]\d{0,2}[.,]\d{3}$/;
+
+/** The decimal sign, or "" if the numbers can be read in both ways. */
 function guessDecimal(rows, separator) {
-  if (separator === ",") {
-    // Only quoted cells can have a comma here: "12,5" is a decimal and "1,234.5" is not.
-    const cells = rows.slice(0, 500).flat();
-    return cells.some((cell) => /^\s*[+-]?\d+,(\d{1,2}|\d{4,})\s*$/.test(cell)) ? "," : ".";
+  let commas = 0, points = 0, unsure = false;
+  for (const row of rows) {
+    for (const cell of row) {
+      const comma = cell.lastIndexOf(","), point = cell.lastIndexOf(".");
+      if (comma < 0 && point < 0) continue;
+      const text = cell.trim();
+      const both = comma >= 0 && point >= 0;
+      if (both ? !/^[+-]?\d{1,3}([.,]\d{3})+[.,]\d+$/.test(text) : !numeric(text)) {
+        // Two groups, as in 1,234,567, tell the sign that is not the decimal one.
+        if (/^[+-]?\d{1,3}(,\d{3}){2,}$/.test(text)) points++;
+        else if (/^[+-]?\d{1,3}(\.\d{3}){2,}$/.test(text)) commas++;
+      } else if (UNSURE.test(text) && (separator !== "," || comma >= 0)) unsure = true;
+      else if (comma > point) commas++;
+      else points++;
+    }
   }
-  let commas = 0, points = 0;
-  for (const cell of rows.slice(0, 500).flat()) {
-    if (/^\s*[+-]?\d*,\d+\s*$/.test(cell)) commas++;
-    else if (/^\s*[+-]?\d*\.\d+\s*$/.test(cell)) points++;
-  }
+  if (unsure && !commas === !points) return "";
   return commas > points ? "," : ".";
 }
 
@@ -275,7 +308,7 @@ export function readTable(text, options = {}) {
     hint: header < 0 ? "" : rows.slice(header, first).map((row) => row[i] ?? "").join(" "),
     samples: records.slice(0, 200).map((row) => row[i]?.trim()).filter(Boolean).slice(0, 3),
   }));
-  return { rows, separator, header, first, columns, decimal: options.decimal ?? guessDecimal(records, separator) };
+  return { rows, separator, header, first, columns, decimal: options.decimal || guessDecimal(records, separator) };
 }
 
 /* ---------- Numbers ---------- */
@@ -288,7 +321,7 @@ export function readNumber(text, decimal = ".", tenths = false) {
   // -99 is the missing value of DSSAT, but -9.9 °C in a file of tenths of a degree.
   if (!input || MISSING.test(input) || (!tenths && /^-99([.,][09]*)?$/.test(input))) return null;
   const [group, point] = decimal === "," ? [".", ","] : [",", "."];
-  const grouped = new RegExp("^[+-]?\\d{1,3}(\\" + group + "\\d{3})+(\\" + point + "\\d*)?$");
+  const grouped = new RegExp("^[+-]?[1-9]\\d{0,2}(\\" + group + "\\d{3})+(\\" + point + "\\d*)?$");
   if (grouped.test(input)) input = input.replaceAll(group, "");
   return numeric(input) ? Number(input.replace(",", ".")) : undefined;
 }
@@ -327,8 +360,10 @@ function guessField(name) {
 function guessUnit(field, hint, values) {
   const { units } = definition(field);
   const text = plain(hint);
-  // The most specific label is the last to match: "0.1 mm" is also "mm".
-  const named = units.findLast(({ match }) => match.test(text));
+  // The most specific label is the last to match: "0.1 mm" is also "mm". A lone "m" is also in
+  // "kg/m^2" or "at 1 m", so it only counts when the text has no other unit.
+  const matches = units.filter(({ match }) => match.test(text));
+  const named = matches.findLast(({ weak }) => !weak) ?? matches[0];
   if (named) return { unit: named.id };
   const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
   const middle = sorted[sorted.length >> 1];
@@ -368,6 +403,12 @@ export function guessColumns(table) {
     // The order of DSSAT, which rows pasted without names have.
     ["srad", "tmax", "tmin", "rain"].forEach((field, i) => { guess[i + 1].field = field; });
   }
+  if (date < 0 || !cells(date).some((cell) => readClock(cell.trim()) != null)) {
+    const clock = columns.findIndex(({ name }, i) => i !== date && /^(time|hour|hora|hr|hh|h)\b/.test(plain(name))
+      && cells(i).every((cell) => readClock(cell.trim(), true) != null));
+    // "HR" is also the relative humidity in Spanish, which does not stay within 24.
+    if (clock >= 0) guess[clock].field = "time";
+  }
   const read = date >= 0 ? dateReader(guess[date].unit) : null;
   const days = read && cells(date).map((cell) => read(cell.trim())).filter((time) => time != null);
   const subdaily = parts ? isSubdaily(cells(0).map((_, i) => ["year", "month", "day", "doy"]
@@ -392,13 +433,30 @@ const isSubdaily = (days) => days.length > 1.5 * new Set(days).size;
 const plural = (count, one, many = one + "s") => count + " " + (count === 1 ? one : many);
 const iso = (time) => new Date(time).toISOString().slice(0, 10);
 
+/** How many readings a full day has, from the most common time between two of them. */
+function readingsPerDay(groups) {
+  const gaps = new Map();
+  for (const group of groups.values()) {
+    const clocks = group.map(([, , clock]) => clock).filter((clock) => clock != null).sort((a, b) => a - b);
+    for (let i = 1; i < clocks.length; i++) {
+      const gap = Math.round(clocks[i] - clocks[i - 1]);
+      if (gap) gaps.set(gap, (gaps.get(gap) ?? 0) + 1);
+    }
+  }
+  const [gap] = [...gaps].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0] ?? [1440];
+  return Math.round(1440 / gap);
+}
+
 /**
  * Daily records in DSSAT units, in date order. Nothing is dropped silently: `warnings` tells
  * what was skipped, left empty or combined, and `error` why the table cannot be imported.
+ * `repeated` is set when most dates have several rows without a time: `repeats` then has to say
+ * whether to keep the "first" or "combine" them, since they can be copies or readings.
  */
-export function convert(table, columns) {
+export function convert(table, columns, { repeats = "" } = {}) {
   const warnings = [];
-  const fail = (error) => ({ days: [], fields: [], warnings, error });
+  let repeated = false;
+  const fail = (error) => ({ days: [], fields: [], warnings, error, repeated });
   const at = {};
   for (const [i, { field }] of columns.entries()) {
     if (!field) continue;
@@ -426,10 +484,18 @@ export function convert(table, columns) {
   const readings = Object.keys(at).filter(definition).map((field) => {
     const { units, range, label } = definition(field);
     const unit = units.find(({ id }) => id === columns[at[field]].unit) ?? units[0];
-    return { field, unit, range, label, bad: 0, read: 0 };
+    return { field, unit, range, label, bad: 0, read: 0, short: 0, over: 0 };
   });
   if (!readings.length) return fail("Set at least one weather variable.");
 
+  const clockOf = (row) => "time" in at ? readClock(cell(row, "time"), true)
+    : "date" in at ? readClock(cell(row, "date")) : null;
+  if (!table.decimal) {
+    for (const row of table.rows.slice(table.first)) {
+      const { field, label } = readings.find(({ field }) => UNSURE.test(cell(row, field))) ?? {};
+      if (field) return fail(label + " has numbers such as " + cell(row, field) + ", with a decimal or a thousands sign. Choose the decimal sign.");
+    }
+  }
   const groups = new Map();
   let undated = 0, example = "";
   table.rows.slice(table.first).forEach((row, i) => {
@@ -440,7 +506,7 @@ export function convert(table, columns) {
       return;
     }
     if (!groups.has(time)) groups.set(time, []);
-    groups.get(time).push([row, table.first + i + 1]);
+    groups.get(time).push([row, table.first + i + 1, clockOf(row)]);
   });
   if (!groups.size) return fail("No row has a date in this format. Check " + example);
   const assumed = readings.filter(({ field }) => columns[at[field]].assumed);
@@ -450,19 +516,43 @@ export function convert(table, columns) {
   }
   if (undated) warnings.push(plural(undated, "row") + " without a valid date will be skipped (" + example + ").");
 
-  const sizes = [...groups.values()].map((group) => group.length);
-  const total = sizes.reduce((sum, size) => sum + size, 0);
-  const subdaily = total > 1.5 * groups.size;
-  if (!subdaily && total > groups.size) {
-    const [time] = [...groups].find(([, group]) => group.length > 1);
-    warnings.push(plural(total - groups.size, "row") + " repeating a date will be skipped, keeping the first (" + iso(time) + ").");
+  const several = () => {
+    let rows = 0;
+    for (const group of groups.values()) rows += group.length;
+    return rows > 1.5 * groups.size;
+  };
+  const clocks = new Set([...groups.values()].flatMap((group) => group.map(([, , clock]) => clock)));
+  clocks.delete(null);
+  const timed = clocks.size > 1;
+  repeated = !timed && several();
+  if (repeated && !repeats) {
+    return fail("Most dates have several rows and no time of day. Choose whether to keep the first row of each date "
+      + "or combine them as readings of the day, or set the column of the time.");
+  }
+  // Rows of the same moment are copies. Adding them up would double the rain.
+  let copies = 0, copied;
+  const keepFirst = (key) => {
+    for (const [time, group] of groups) {
+      const seen = new Set();
+      const kept = group.filter((entry) => !seen.has(key(entry)) && seen.add(key(entry)));
+      if (kept.length < group.length) { copies += group.length - kept.length; copied ??= time; }
+      groups.set(time, kept);
+    }
+  };
+  if (timed) keepFirst(([, , clock]) => clock);
+  const subdaily = several() && (timed || repeats === "combine");
+  if (!subdaily) keepFirst(() => 0);
+  if (copies) {
+    warnings.push(plural(copies, "row") + " repeating a date" + (subdaily ? " and time" : "")
+      + " will be skipped, keeping the first (" + iso(copied) + ").");
   }
   if ("tair" in at && !subdaily) {
     return fail("Air temperature gives the high and low only from several readings a day. Set High temperature and Low temperature.");
   }
 
   const days = [];
-  const usual = [...sizes].sort((a, b) => a - b)[sizes.length >> 1];
+  const sizes = [...groups.values()].map((group) => group.length).sort((a, b) => a - b);
+  const usual = timed && subdaily ? readingsPerDay(groups) : sizes[sizes.length >> 1];
   let partial = 0;
   for (const [time, group] of [...groups].sort((a, b) => a[0] - b[0])) {
     const day = { date: iso(time) };
@@ -488,6 +578,11 @@ export function convert(table, columns) {
       }
       if (values.length < (subdaily ? group.length : 0)) complete = false;
       if (!values.length) continue;
+      if (subdaily && radiation && unit.rate && values.length < usual * 0.9) {
+        // The mean of some hours says nothing of the 24: at midday it is several times higher.
+        if (!reading.short++) reading.shortDate = day.date;
+        continue;
+      }
       const round = (value) => {
         const scale = 10 ** (variables[field]?.decimals ?? 2);
         return Math.round(value * scale) / scale + 0;
@@ -501,21 +596,32 @@ export function convert(table, columns) {
         day[field] = variables[field].combine === "max" ? highest() : lowest();
       } else {
         const sum = values.reduce((a, b) => a + b, 0);
-        day[field] = round(unit.rate ? sum / values.length : sum);
+        const value = round(unit.rate ? sum / values.length : sum);
+        if (value > high) {
+          if (!reading.over++) reading.overDate = day.date + ": " + value;
+          continue;
+        }
+        day[field] = value;
       }
     }
     if (!complete) partial++;
     if (Object.keys(day).length > 1) days.push(day);
   }
-  for (const { label, unit, bad, read, example } of readings) {
+  for (const { field, label, unit, bad, read, example, short, shortDate, over, overDate } of readings) {
     if (bad > read / 2) return fail(label + " has values that are not possible in " + unit.id + " (" + example + "). Check its unit.");
     if (bad) warnings.push(label + ": " + plural(bad, "value") + " out of range or not a number will be left empty (" + example + ").");
+    if (short) warnings.push(label + ": " + plural(short, "day") + " without readings for the 24 hours will be left empty (" + shortDate + ").");
+    if (over) {
+      warnings.push(label + ": " + plural(over, "daily total") + " above " + variables[field].range[1] + " " + unitsOf(field)[0]
+        + " will be left empty (" + overDate + "). Check the unit.");
+    }
   }
-  if (!days.length) return fail("The selected columns have no values.");
+  if (!days.length) return fail(["The selected columns have no values that can be imported.", ...warnings].join(" "));
   if (subdaily) {
     warnings.unshift("The file has about " + usual + " readings a day. They become daily values: highest and lowest temperature, "
       + "total rain, evaporation and energy, and the mean of the rest.");
-    if (partial) warnings.push(plural(partial, "day") + " with fewer readings than usual. Check their totals, highs and lows.");
+    if (partial) warnings.push(plural(partial, "day") + " with fewer readings than a full day. Check their totals, highs and lows.");
+    if (!timed) warnings.push("Without the time of the readings, they are taken to cover the whole day.");
   }
   const empty = groups.size - days.length;
   if (empty) warnings.push(plural(empty, "day") + " without values will be skipped.");
@@ -528,7 +634,7 @@ export function convert(table, columns) {
   if (crossed.length) {
     warnings.push(plural(crossed.length, "day") + " with a low above the high (" + crossed[0].date + "). Check the columns, or fix them before saving.");
   }
-  return { days, fields, warnings, error: "" };
+  return { days, fields, warnings, error: "", repeated };
 }
 
 /** Existing days with the imported values on top. Values that the file does not have stay. */

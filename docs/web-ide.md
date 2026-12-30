@@ -122,7 +122,10 @@ changed too.
 
 The preview shows the first days in DSSAT units, and lists missing days, values out of range
 and units that the file does not name. A file with several readings a day becomes daily highs,
-lows, totals and means. **Add and update days** keeps what the file does not have, so you can
+lows, totals and means. It needs the time of each reading, in the date or in a column of its
+own. Without it, choose whether to keep the first row of each date or combine them. Mean
+radiation is left empty on days whose readings do not cover the 24 hours. If numbers such as
+`1,250` can be read in two ways, the import waits for you to choose the decimal sign. **Add and update days** keeps what the file does not have, so you can
 bring in one variable at a time. **Replace all days** starts over. Nothing is written until
 you click **Save**. Check the station code, coordinates and annual temperatures yourself:
 the import does not change them.
