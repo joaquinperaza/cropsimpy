@@ -1720,6 +1720,8 @@ class Land:
         self._mharvest = previous._in_season_harvest()
         # PETMEY keeps its temperatures of the last three days, which it sets again in the first
         # days after YRSIM: not in a season without a date of start (see `petmey`).
+        # ... and the water content of the layers that the soil of this run does not have.
+        self.watbal.keep_sw(previous.watbal)
         new_pet, old_pet = self.spam.petstate, previous.spam.petstate
         new_pet.tavt, new_pet.tavy1, new_pet.tavy2 = old_pet.tavt, old_pet.tavy1, old_pet.tavy2
         old, new = previous.spam.stemp, self.spam.stemp
@@ -2673,6 +2675,7 @@ class Land:
         """Return the values that DSSAT writes to ``MgmtOps.OUT`` today (``OpMgmt``)."""
         tillvals = self.till.tillvals
         omadata = self.omplace.omadata
+            "SW": self.watbal.sw_left,
         return self.opmgmt.daily(
             self.yrdoy,
             self.das,

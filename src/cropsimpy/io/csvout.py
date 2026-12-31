@@ -658,7 +658,7 @@ def _soilwat(results: list) -> tuple[str, list[str]]:
                 g0(dtwt), g0(record["MWTD"]), g0(drains), g0(record["TDFC"]),
                 g0(runoff),
             ]  # fmt: skip
-            fields += [g0(record.get(f"SW{layer}D", 0.0)) for layer in range(1, n_lyr + 1)]
+            fields += [g0(record.get(f"SW{layer}D", left[layer])) for layer in range(1, n_lyr + 1)]
             lines.append(",".join(fields))
     return header, lines
 
@@ -692,6 +692,7 @@ def _et(results: list) -> tuple[str, list[str]]:
         header = _ET + _layer_codes("ES", nl)
     else:
         header = _ET + _layer_codes("ES", 9) + ",ES10D"
+        left = [*_run(result)["SW"], *[0.0] * 6]  # Below the profile (`Watbal.keep_sw`)
     lines = []
     for result in results:
         daily = result.csv_values.get("et.csv")
