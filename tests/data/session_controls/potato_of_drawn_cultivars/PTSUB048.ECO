@@ -1,0 +1,22 @@
+*POTATO ECOTYPE COEFFICIENTS: PTSUB048 MODEL
+!
+! COEFF       DEFINITIONS
+! ========    ===========
+! RUE1 - Radiation use efficiency, ISTAGE=1, g plant dry matter/MJ PAR
+! RUE2 - Radiation use efficiency, ISTAGE>1, g plant dry matter/MJ PAR
+!
+@ECO#  ECONAME..........  RUE1  RUE2
+!                            1     2
+IB0001 GENERIC POTATO      3.5   4.0
+IB0002 GENERIC POTATO+10%  3.8   4.4
+DFAULT DEFAULT             3.5   4.0
+PE3001 DRAWN ECOTYPE      6.3  5.42
+PE3002 DRAWN ECOTYPE      4.7  5.95
+PE3003 DRAWN ECOTYPE      1.0  6.82
+PE3004 DRAWN ECOTYPE      3.6  6.28
+PE3005 DRAWN ECOTYPE      3.9  4.30
+PE3006 DRAWN ECOTYPE      6.9  5.44
+PE3007 DRAWN ECOTYPE      6.9  3.74
+PE3008 DRAWN ECOTYPE      1.1  3.11
+PE3009 DRAWN ECOTYPE      2.4  5.62
+PE3010 DRAWN ECOTYPE      6.7  6.43

@@ -58,6 +58,7 @@ its Fortran source files in its docstring) and these files copied from it:
     tests/data/inputs/VBGRO048.CUL, VBGRO048.ECO, VBGRO048.SPE
     tests/data/inputs/MZCER048.CUL, MZCER048.ECO, MZCER048.SPE
     tests/data/inputs/SWCER048.CUL, SWCER048.ECO, SWCER048.SPE
+    tests/data/inputs/PTSUB048.CUL, PTSUB048.ECO, PTSUB048.SPE
     tests/data/inputs/WHAPS048.CUL, WHAPS048.ECO, WHAPS048.SPE, WHCRP048.CUL, WHCRP048.ECO, WHCRP048.SPE
     tests/data/inputs/SGCER048.CUL, SGCER048.ECO, SGCER048.SPE, RICER048.CUL, RICER048.SPE
     tests/data/inputs/MZIXM048.CUL, MZIXM048.ECO, MZIXM048.SPE, BACRP048.CUL, BACRP048.ECO, BACRP048.SPE
