@@ -1,6 +1,9 @@
-"""CERES wheat and barley (DSSAT-CSM module ``CSCER``, "CROPSIM-CERES").
+"""CERES wheat, barley and rye (DSSAT-CSM module ``CSCER``, "CROPSIM-CERES").
 
-One model simulates both crops: what differs is the cultivar, ecotype and species coefficients.
+One model simulates the three crops: what differs is the cultivar, ecotype and species
+coefficients. The model has lines of its own for wheat and for barley only (the default phase
+durations, the names of the growth stages, the light factor of barley, the yield line of the
+overview): rye, which DSSAT-CSM assigns to this model too (``RYCER048``), runs without them.
 
 Fortran source: ``Plant/CERES-Wheat_Barley/``.
 """

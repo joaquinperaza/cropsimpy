@@ -1584,7 +1584,7 @@ def _overview(
                 )
 
     lines.extend(["", _DASHES])
-    crop_name = {"WH": "WHEAT", "BA": "BARLEY"}.get(s.crop)
+    crop_name = {"WH": "WHEAT", "BA": "BARLEY"}.get(s.crop)  # Rye has no yield line
     if crop_name is not None:
         lines.extend(
             [

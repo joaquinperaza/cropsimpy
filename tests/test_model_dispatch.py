@@ -211,13 +211,13 @@ def phase(land, calculate=crop_real):
 
 
 def test_every_ported_crop_and_no_other_runs_the_soil_in_real():
-    # The crops that the hand-kept list named before the registry decided, and sweet corn
-    ported = {crop for crop in ("MZ", "SW", "WH", "BA", "SG", "RI", *CRGRO_CROPS)}
+    # The crops that the hand-kept list named before the registry decided, sweet corn and rye
+    ported = {crop for crop in ("MZ", "SW", "WH", "BA", "RY", "SG", "RI", *CRGRO_CROPS)}
     assert {crop for crops in PORTED_MODEL_CROPS.values() for crop in crops} == ported
     for crop in sorted(ported | {"FA"}):
         assert phase(SimpleNamespace(crop_code=crop)), crop
         assert not crop_real()
-    for crop in ("ML", "RY", "", "ZZ"):
+    for crop in ("ML", "PT", "", "ZZ"):
         assert not crop_is_ported(crop)
         assert not phase(SimpleNamespace(crop_code=crop)), crop
 

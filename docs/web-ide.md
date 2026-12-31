@@ -103,7 +103,7 @@ Open **Inputs** and select a file under **Workspace inputs**, or start from samp
 data. **New soil**, **New weather** and **New experiment** accept the suggested
 DSSAT extension or `.json`. For an experiment, pick a crop first. The **Cultivar
 Editor** offers cultivar (`.CUL`) and ecotype (`.ECO`) files for wheat, barley,
-maize, soybean and canola. Choose a crop and file type, then click **New file**.
+rye, maize, soybean and canola. Choose a crop and file type, then click **New file**.
 
 In a text tab, **Form** appears when the IDE recognizes a valid soil (`.SOL`),
 weather (`.WTH`), experiment (FileX, such as `.WHX`), cultivar (`.CUL`), ecotype
@@ -291,7 +291,7 @@ wheat in Kansas and **CROPSIM barley in Syria** for water and nitrogen stress. U
 model field before comparing models. A valid FileX selection takes precedence over the
 model argument.
 
-The **Examples** page has scripts for wheat, barley, maize, soybean and canola. Explore a first
+The **Examples** page has scripts for wheat, barley, rye, maize, soybean and canola. Explore a first
 simulation, treatments, sowing dates, nitrogen and irrigation, weather scenarios, 26 seasons at La
 Estanzuela (Uruguay), the calibration of a cultivar, the validation against observed data and
 plots of the crop and the soil over the season. Opening one copies it to the `examples` folder

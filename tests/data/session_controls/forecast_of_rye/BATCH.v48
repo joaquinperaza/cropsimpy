@@ -1,0 +1,7 @@
+$BATCH(FORECAST)
+!
+@FILEX                                                                                        TRTNO     RP     SQ     OP     CO
+JKBG1301.RYX                                                                                      1      1      0      1      0
+JKBG1301.RYX                                                                                      2      1      0      1      0
+JKBG1301.RYX                                                                                      3      1      0      1      0
+JKBG1301.RYX                                                                                      4      1      0      1      0

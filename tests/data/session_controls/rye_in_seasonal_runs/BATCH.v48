@@ -1,0 +1,5 @@
+$BATCH(SEASONAL)
+!
+@FILEX                                                                                        TRTNO     RP     SQ     OP     CO
+JKBG1101.RYX                                                                                      1      1      0      1      0
+JKBG1101.RYX                                                                                      2      1      0      1      0

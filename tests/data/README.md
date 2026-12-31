@@ -1063,6 +1063,8 @@ the last three were added for the methods of evapotranspiration. They are not th
 wheat, barley or maize experiment of DSSAT: experiments were moved to their year (see below).
 | `MZCER048.CUL`, `.ECO`, `.SPE`   | `dssat-csm-os/Data/Genotype`                               |
 | `SWCER048.CUL`, `.ECO`, `.SPE`   | `dssat-csm-os/Data/Genotype`, unchanged                    |
+| `RYCER048.CUL`, `.ECO`, `.SPE`   | `dssat-csm-os/Data/Genotype`, unchanged                    |
+| `JKBG1101.RYX`, `.RYA`, `.RYT`; `BSJK1001.WTH`, `BSJK1101.WTH`; `JK.SOL` | `dssat-csm-data/Rye`, `Weather` and `Soil`: winter rye under drought (Braunschweig, Germany, 2010-11), its weather and the soil file of its profile, `JKSTBG0001`. In the address of the experiment file "Kühn" is written "Kuehn", for the tools that read it as UTF-8; the copy of `session_controls/rye_of_braunschweig_in_2011` is the original. Read by `tests/test_cscer_rye.py` and by the website example |
 | `WHAPS048.CUL`, `.ECO`, `.SPE`; `WHCRP048.CUL`, `.ECO` | `dssat-csm-os/Data/Genotype`, unchanged: the cultivar and ecotype files of the two other wheat models of DSSAT-CSM (NWheat and CROPSIM). They hold the cultivar `IB0488` of the CERES file with other coefficients: `tests/test_model_dispatch.py` looks up the genotype of a run by its model |
 | `SGCER048.CUL`, `.ECO`; `RICER048.CUL`; `MZIXM048.CUL`, `.ECO`; `BACRP048.CUL`, `.ECO` | `dssat-csm-os/Data/Genotype`, unchanged: the cultivar and ecotype files of CERES-Sorghum, CERES-Rice (which has no ecotype file), IXIM and CROPSIM barley. With the wheat files of the line above, the tests open every entry and write the tables back byte for byte (see "Genotype tables read by position") |
 
@@ -1360,6 +1362,53 @@ What the runs show of DSSAT-CSM:
 - `KSTRES`, the potassium stress, is given a value by `MZ_GROSUB` alone, as with IXIM. `KSTD` of
   `PlantGro.OUT` is one over the days since the last line in a sweet corn (0.100 every ten days)
   until a CERES-Maize runs in the same session, and 0 from then on.
+
+## Rye (CERES wheat and barley model, files `RYCER048`)
+
+`inputs/RYCER048.CUL`, `.ECO` and `.SPE` are those of `dssat-csm-os/Data/Genotype`, unchanged.
+DSSAT-CSM gives rye (`RY`) to `CSCER` and to no other model (`SIMULATION.CDE`): an experiment
+that names CROPSIM runs with `CSCER` and the warning `MODELN`.
+
+The six experiments of `dssat-csm-data/Rye` (25 treatments of one cultivar, Palazzo, in four
+places of Germany, 2010 to 2014), the other two cultivars of the file, sessions with wheat and
+barley, the spatial and the seasonal modes, a yield forecast, comma-separated files, automatic
+management and two rotations are cases of `tests/test_session_controls.py` (`rye_*`,
+`forecast_of_rye` and `rotation_of_*rye*`, see "Sessions with several simulation controls"):
+every file that DSSAT-CSM left is compared. `tests/test_cscer_rye.py` has the runs that
+DSSAT-CSM stops and a run of `JKBG1101` from the files of `inputs/`.
+
+What the runs show of DSSAT-CSM:
+
+- `CSCER` has no line for rye. Where it tells wheat from barley, rye is neither:
+  - `CER_Init` gives a phase without a duration in the cultivar and ecotype files (-99) the one
+    of the original CERES, for wheat and for barley. Rye gets none. With `P1` -99 the first phase
+    never ends: the crop of `JKBG1101` reaches no anthesis or maturity and ends on 2010347, 74
+    days after sowing, with 209 kg/ha and no grain. After a wheat or a barley that was given its
+    default in the same session, the rye still has none
+    (`rye_after_a_wheat_and_a_barley_without_a_phase_duration`).
+  - A lag phase of grain filling without duration (`P4` -99) stops any crop of `CSCER`:
+    `Lag phase duration <= 0.0!`. cropsimpy raises `ValueError`.
+  - The names of the growth stages are those of wheat or of barley: the stages of rye have a
+    number and no name in `OVERVIEW.OUT` and in the other files of the model, also after a wheat
+    in the same session.
+  - `OVERVIEW.OUT` ends with `WHEAT YIELD` or `BARLEY YIELD`: a run of rye has no such line.
+  - The light factor of the tillering of barley and its date of maximum leaf number are not
+    those of rye, which grows as a wheat with its own coefficients.
+- `IPSIM` stops a run with `PHOSP` or `POTAS` Y (`Phosphorus model not enabled for this crop`),
+  as for wheat and barley. `DISES` Y is taken, and no damage is simulated: DSSAT-CSM has no
+  coefficient file of pests for `CSCER`.
+- The experiments name no window for an automatic planting (`PFRST` and `PLAST` 10001): with
+  `PLANT` A they stop in `IPSIM`, `Automatic planting date is defined prior to the start of
+  simulation`, and so does cropsimpy.
+- A run that starts at emergence (`START` E) is planted on `EDATE`, which the experiments of rye
+  leave blank: the input module then writes no planting date, and `CER_Init` stops reading it,
+  `No planting date,day,or year!`. It is so for any crop of `CSCER`; cropsimpy ran such a crop,
+  and now raises `ValueError` (`tests/test_cscer_rye.py`).
+- In a yield forecast (`Y`) of a winter crop the season goes over the turn of the year: the
+  observed weather is that of the two files of the season up to the day before `FODAT`, and from
+  then on that of the same days of each year of the ensemble (`forecast_of_rye`). `IPSIM` reads
+  `FODAT` from the `SIMDATES` line of the simulation controls of the treatment, after its
+  automatic management.
 
 ## Maize (CERES-Maize, model `MZCER048`)
 
@@ -5615,8 +5664,24 @@ another run left before those of other models.
 | `forecast_of_sweet_corn` | CERES-Sweetcorn, Y, 2 | the yield forecast of UFCI0501 from April 10, 2005 (`FODAT`) over the weather of 2002 to 2004: six runs |
 | `farm_of_a_soybean_and_a_wheat` | CROPGRO and CSCER, F, 2 | the farm model: each line of the batch file once, on the soil that the run before left; the measurements, which the soybean finds and the wheat does not |
 | `farm_of_a_sweet_corn_and_a_maize` | CERES-Sweetcorn and CERES-Maize, F, 2 | the farm model with a sweet corn and then a maize: the second line starts after the first crop ended, in the year of the weather file that it left open |
+| `rye_of_braunschweig_in_2011`, `..._2012`, `..._2013`, `rye_of_brandenburg`, `rye_of_bavaria`, `rye_of_2010` | CSCER, A, 2, 4, 4, 5, 5 and 5 | the six experiments of rye that DSSAT distributes (JKBG1101, JKBG1201, JKBG1301, BBPK1301, BYER1301 and SVTT1001): the first as it is, the others with `FROPT` 5 |
+| `rye_without_a_phase_duration` | CSCER, A, 2 | `P1` -99 in the ecotype of JKBG1101, with `FROPT` 5: rye has no default, and the crop ends without anthesis or grain |
+| `rye_after_a_wheat_and_a_barley_without_a_phase_duration` | CSCER, B, 4 | a wheat, the rye, a barley and the rye again, each with `P1` -99 and `FROPT` 10: the wheat and the barley get the duration of CERES, and the rye does not keep it |
+| `rye_of_the_other_cultivars` | CSCER, A, 2 | the cultivars `RY0001` and `DFAULT` of `RYCER048.CUL` in JKBG1101, with their ecotypes |
+| `rye_between_wheat_and_barley` | CSCER and CROPSIM, B, 6 | wheat, rye, barley, rye, a wheat of CROPSIM and rye, with `FROPT` 10 and no model in the command line: the stages of rye without names and its overview without a yield line |
+| `rye_in_a_spatial_run` | CSCER, S, 2 | the spatial analysis: the two treatments of JKBG1101 |
+| `rye_in_seasonal_runs` | CSCER, N, 2 of 3 seasons | JKBG1101 for three years, with `FROPT` 10 |
+| `forecast_of_rye` | CSCER, Y, 2 | the yield forecast of two treatments of JKBG1301 from April 10, 2013 (`FODAT`) over the weather of 2010-11 and 2011-12: four runs of a season that goes over the turn of the year |
+| `rye_in_csv_files` | CSCER, A, 2 | `FMOPT` C in JKBG1101, with `FROPT` 5 |
+| `rye_with_automatic_management` | CSCER, A, 4 | JKBG1201 sown in a window, harvested at maturity, with automatic irrigation and nitrogen |
+| `rotation_of_rye_wheat_and_barley` | CSCER, Q, 4 components | rye, wheat, rye of another cultivar and barley at La Estanzuela, with `FROPT` 5: what `CSCER` keeps from one crop to the next |
+| `rotation_of_soybean_rye_maize_and_wheat` | CROPGRO, CSCER and CERES-Maize, Q, 4 components | rye after a soybean and before a maize, with CENTURY and `FROPT` 7 |
 
-The last five, and those of sweet corn, were made with the DSSAT-CSM 4.8.6.4 built on Windows that
+The cases of rye were made with the same DSSAT-CSM 4.8.6.4 built on Windows: `dscsm048 CSCER048 A
+JKBG1101.RYX`, `dscsm048 B BATCH.v48` and the like, with the changed genotype files in the place
+of those of `Genotype`.
+
+The last five before those of rye, and those of sweet corn, were made with the DSSAT-CSM 4.8.6.4 built on Windows that
 the option matrix of sorghum describes above, as the other ones of this folder.
 The four of sweet corn added at its review (`sweet_corn_without_growth_outputs`,
 `sweet_corn_in_a_spatial_run`, `forecast_of_sweet_corn` and `farm_of_a_sweet_corn_and_a_maize`)

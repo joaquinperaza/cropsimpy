@@ -58,6 +58,7 @@ its Fortran source files in its docstring) and these files copied from it:
     tests/data/inputs/VBGRO048.CUL, VBGRO048.ECO, VBGRO048.SPE
     tests/data/inputs/MZCER048.CUL, MZCER048.ECO, MZCER048.SPE
     tests/data/inputs/SWCER048.CUL, SWCER048.ECO, SWCER048.SPE
+    tests/data/inputs/RYCER048.CUL, RYCER048.ECO, RYCER048.SPE
     tests/data/inputs/WHAPS048.CUL, WHAPS048.ECO, WHAPS048.SPE, WHCRP048.CUL, WHCRP048.ECO, WHCRP048.SPE
     tests/data/inputs/SGCER048.CUL, SGCER048.ECO, SGCER048.SPE, RICER048.CUL, RICER048.SPE
     tests/data/inputs/MZIXM048.CUL, MZIXM048.ECO, MZIXM048.SPE, BACRP048.CUL, BACRP048.ECO, BACRP048.SPE
@@ -71,6 +72,8 @@ its Fortran source files in its docstring) and these files copied from it:
     tests/data/pest_soybean/*/SBGRO048.PST and tests/data/pest_maize/*/MZCER048.PST
         (SBGRO048.PST and MZCER048.PST with pests added for the reference runs)
     tests/data/session_controls/sweet_corn_*/SWCER048.PST (MZCER048.PST with another name)
+    tests/data/session_controls/rye_*/RYCER048.ECO, WHCER048.ECO and BACER048.ECO (those of
+        DSSAT-CSM with -99 in the first phase duration of one ecotype)
     tests/data/session_controls/sweet_corn_of_drawn_cultivars/SWCER048.CUL and SWCER048.ECO
         (those of DSSAT-CSM with six drawn cultivars and their ecotypes added)
     tests/data/sgcer_matrix/*.tar.xz (SGCER048.CUL and SGCER048.ECO with

@@ -31,6 +31,7 @@ const crops = {
   CN: { name: "Canola", model: "CRGRO" },
   SG: { name: "Sorghum", model: "SGCER" },
   RI: { name: "Rice", model: "RICER" },
+  RY: { name: "Rye", model: "CSCER" },
 };
 
 // Multiple models can use the same experiment and different genotype files.

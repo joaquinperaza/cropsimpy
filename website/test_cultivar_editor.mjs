@@ -6,7 +6,7 @@ import { coefficientInfo, fileModel, genotypeModel, withoutEcotype } from "./ide
 import { candidate, genotypeOptions, newInput } from "./ide/inputs.js";
 
 test("all bundled genotype headers have model-specific descriptions and units", () => {
-  for (const model of ["WHCER", "BACER", "MZCER", "SBGRO", "CNGRO"]) {
+  for (const model of ["WHCER", "BACER", "RYCER", "MZCER", "SBGRO", "CNGRO"]) {
     for (const ext of ["CUL", "ECO"]) {
       const name = model + "048." + ext;
       assert.equal(candidate(name.toLowerCase()), "cultivar");
@@ -59,7 +59,7 @@ test("every model is known by its file name, and by codes that no other model ha
     "WHAPS048.CUL": "WHAPS", "WHAPS048.ECO": "WHAPS", "WHCER048.CUL": "CSCER", "WHCER048.ECO": "CSCER",
     "WHCRP048.CUL": "CSCRP", "WHCRP048.ECO": "CSCRP",
     "BACRP048.CUL": "CSCRP", "BACRP048.ECO": "CSCRP",
-    "BACER048.CUL": "CSCER", "SBGRO048.CUL": "CRGRO", "SBGRO048.ECO": "CRGRO", "CNGRO048.ECO": "CRGRO",
+    "BACER048.CUL": "CSCER", "RYCER048.CUL": "CSCER", "RYCER048.ECO": "CSCER", "SBGRO048.CUL": "CRGRO", "SBGRO048.ECO": "CRGRO", "CNGRO048.ECO": "CRGRO",
   };
   const info = {};
   for (const [name, model] of Object.entries(models)) {
@@ -128,7 +128,7 @@ test("a model without an ecotype file offers its cultivars only", async () => {
   const table = { SG: { name: "Sorghum", model: "SGCER" }, RI: { name: "Rice", model: "RICER" } };
   assert.deepEqual(genotypeOptions(table).map(([, value]) => value), ["SG.CUL", "SG.ECO", "RI.CUL"]);
   assert.deepEqual(genotypeOptions().map(([, value]) => value),
-    ["WH", "BA", "MZ", "SB", "CN", "SG", "RI", "WHAPS", "MZIXM", "WHCRP", "BACRP"]
+    ["WH", "BA", "MZ", "SB", "CN", "SG", "RI", "RY", "WHAPS", "MZIXM", "WHCRP", "BACRP"]
       .flatMap(crop => crop === "RI" ? ["RI.CUL"] : [crop + ".CUL", crop + ".ECO"]));
   const writes = [];
   const workspace = { freePath: name => name, exists: () => false, write: p => writes.push(p) };
