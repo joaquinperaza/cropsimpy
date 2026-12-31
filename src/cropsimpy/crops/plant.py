@@ -9,7 +9,7 @@ The model selected for each crop follows DSSAT-CSM.
 
 | Model   | Crops         | Fortran interface                                    |
 | ------- | ------------- | ---------------------------------------------------- |
-| `CSCER` | wheat, barley | ``CSCERES_Interface`` and ``CSCER``                    |
+| `CSCER` | wheat, barley, rye | ``CSCERES_Interface`` and ``CSCER``               |
 | `WHAPS` | wheat         | ``WH_APSIM``                                          |
 | `MZCER` | maize         | ``MZ_CERES``                                           |
 | `MZIXM` | maize         | ``MZ_CERES`` with the IXIM routines                    |
@@ -482,6 +482,14 @@ class Plant:
                     "frop": setup.frop,
                     "hdates": [date for date, _ in setup.harvests],
                 }
+            if self.model == "CSCER" and not automatic_planting and setup.yrplt <= 0:
+                # CER_Init reads the planting date that the input module wrote (XREADI), which
+                # is the emergence date in a run that starts at emergence (START = E): without
+                # it CSREADS stops, "No planting date,day,or year!"
+                raise ValueError(
+                    "CSCER has no planting date to read (a run that starts at emergence, START "
+                    "= E, without EDATE): DSSAT-CSM stops (No planting date,day,or year!)"
+                )
             unread = collect(HeldMessages()) if setup.cscer_kept else nullcontext()
             with unread:
                 self.cscer = factory(
