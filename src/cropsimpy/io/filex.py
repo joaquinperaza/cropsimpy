@@ -278,6 +278,8 @@ def _cells(line: str, columns: list[tuple[str, int | None]], treatment: bool) ->
             # digit (FORMAT 61), under the last character of the header: a switch of 10 cannot
             # be given in an experiment file, and a code one column to the left is not read.
             cells[name] = line[end - 1 : end].strip()
+        if name in _AFTER_A_COLUMN and end:
+            cells[name] = line[max(start, end - 5) : end].strip()
         start = max(start, end or 0)
     if "sdate" in cells:
         # FORMAT 55 ends in 1X,A25,1X,A8. Leading spaces in CRMODEL are significant
@@ -294,6 +296,11 @@ def _cells(line: str, columns: list[tuple[str, int | None]], treatment: bool) ->
                 cells[name] = field_ if field_ else cells[name]
     return cells
 
+
+# The columns of the planting details that IPPLNT_Inp reads with 1X,F5.0 (its FORMAT 60): of a
+# number that fills the six columns up to the end of its header, DSSAT reads the last five. A PLWT
+# of 1444.5 is 444.5.
+_AFTER_A_COLUMN = {"plrs", "plrd", "pldp", "plwt", "page", "penv", "plph", "sprl"}
 
 # The numbers of the line GENERAL of the simulation controls, in the fields of IPSIM's FORMAT
 # 55: name, first column (from 0) and the column after the last

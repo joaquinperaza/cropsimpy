@@ -1386,6 +1386,8 @@ What the model does not have in DSSAT-CSM:
 
 What the runs show of DSSAT-CSM:
 
+- `IPPLNT_Inp` reads `PLRS` to `SPRL` of the experiment file, for any crop, in the last five of the
+  six columns up to the end of the header (`1X,F5.0`): a `PLWT` of 1444.5 is 444.5.
 - `PT_IPGRO` and `PT_IPPHEN` read the population with `F5.1`, a column later than `OPTEMPY2K`
   writes it (`F6.1`). A population of 1000 plants/m2 or more loses its first digit: 1234 grows as
   234, and 1000 as none, which stops the run with a division by zero, as 0.04 does. With more
@@ -3666,8 +3668,8 @@ and day): given the same inputs it gives the same denitrification to seven digit
 
 - **What `STEMP_EPIC` reads from `ModuleData`, as the other modules put it.** The mass of the
   mulch, as `SoilOrg` puts it when the season starts and in its integration. CENTURY puts none
-  without the water balance: a run of it then has the mulch of the last day of the run before it in
-  the session, although it has no mulch (`potato_with_the_epic_soil_temperature`). The snow, which
+  without the water balance: a run of it then has the mulch that the last run of the session that
+  put one left, although it has no mulch (`potato_with_the_epic_soil_temperature`). The snow, which
   the water balance puts in its rates only with the water balance switched on (zero from its
   `RUNINIT` otherwise). The dry matter of the tops of the crop, which `OPVIEW` puts in the outputs
   of each day: only CERES-Maize calls `OPVIEW`, so the rates of the next day see it, also in the
@@ -5673,7 +5675,7 @@ another run left before those of other models.
 | `farm_of_a_soybean_and_a_wheat` | CROPGRO and CSCER, F, 2 | the farm model: each line of the batch file once, on the soil that the run before left; the measurements, which the soybean finds and the wheat does not |
 | `farm_of_a_sweet_corn_and_a_maize` | CERES-Sweetcorn and CERES-Maize, F, 2 | the farm model with a sweet corn and then a maize: the second line starts after the first crop ended, in the year of the weather file that it left open |
 | `potato_aucb7001`, `potato_cpsr1302`, `potato_dijy9001`, `potato_nycu8001`, `potato_osbo8801`, `potato_wabe0301`, `potato_wapa9202`, `..._9302`, `..._9402`, `..._9502` | SUBSTOR-Potato, A, 3, 3, 12, 1, 10, 2 and 6 each | nothing: the ten experiments that DSSAT distributes, as they are |
-| `potato_of_unusual_plantings` | SUBSTOR-Potato, A, 7 | the planting details of DIJY9001: a sprout that never emerges between two crops that do, a crop without the water and nitrogen balances, 1234 plants/m2, a seed piece of 0.4 kg/ha, an `SPRL` of 999, a late date of emergence |
+| `potato_of_unusual_plantings` | SUBSTOR-Potato, A, 8 | the planting details of DIJY9001: a sprout that never emerges between two crops that do, a crop without the water and nitrogen balances, 1234 plants/m2, a seed piece of 0.4 kg/ha, an `SPRL` of 999, a late date of emergence, a `PLWT` of 1444.5 and an `SPRL` of 10.625, which DSSAT-CSM reads as 444.5 and 0.625 |
 | `potato_in_unusual_weather` | SUBSTOR-Potato, A, 6 | the environment: 8 °C less and 12 °C more, short days and days of 24 hours, 1500 ppm of CO2, no rain |
 | `potato_without_sprouts` | SUBSTOR-Potato, A, 10 | an `SPRL` of 0.04, which the model reads as none: the seed waits for a warm and moist soil, for 30 days at the most; without the nitrogen balance; no growth in the cold after the emergence; a seed at 28 cm in a warm soil, whose sprout the seed piece limits |
 | `potato_harvested_in_every_way` | SUBSTOR-Potato, A, 7 | the harvest: half of the tubers and a third of the haulm, `HARVS` M, D and G, before the emergence, after the end of the simulation, before the planting; CENTURY |

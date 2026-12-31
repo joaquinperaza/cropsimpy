@@ -262,6 +262,21 @@ def test_columns_and_lines_that_a_file_lacks_are_none(tmp_path):
     assert (experiment.fields[0].id_soil, experiment.fields[0].flname) == ("IBWH980018", None)
 
 
+def test_a_planting_number_of_six_columns_loses_the_first(tmp_path):
+    """``IPPLNT_Inp`` reads PLRS to SPRL with ``1X,F5.0``: the first column is skipped.
+
+    DSSAT-CSM writes a PLWT of 444. in DSSAT48.INP for one of 1444.5, and an SPRL of 0.6 for
+    10.625 (the last treatment of ``potato_of_unusual_plantings``).
+    """
+    text = FILEX.read_text(encoding="latin-1")
+    (line,) = [line for line in text.splitlines() if line.startswith(" 1 81289   -99   162")]
+    six = "1444.5" + 3 * "   -99" + "10.625"
+    planting = edited(tmp_path, (line, line[:56] + six + line[86:])).planting(1)
+
+    assert (planting.pldp, planting.plwt, planting.sprl) == (5.5, 444.5, 0.625)
+    assert (planting.page, planting.penv, planting.plph) == (None, None, None)
+
+
 def test_treatment_number_of_two_or_three_digits(tmp_path):
     sequence = edited(tmp_path, (" 6 1 0 0 IRRIGATED 180", " 610 0 0 IRRIGATED 180"))
     large = edited(tmp_path, (" 6 1 0 0 IRRIGATED 180", "1061 0 0 IRRIGATED 180"))

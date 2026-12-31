@@ -227,7 +227,7 @@ SESSIONS = {
     "potato_wapa9402": ("WAPA9402.PTX", "WAPA9402", "PTSUB048", "A"),
     "potato_wapa9502": ("WAPA9502.PTX", "WAPA9502", "PTSUB048", "A"),
     # A crop that never emerges between two that do, one without water and nitrogen balances,
-    # and populations, seed pieces and sprouts at the limits of their columns
+    # and populations, seed pieces and sprouts at the limits of their columns and beyond
     "potato_of_unusual_plantings": ("DIJL9001.PTX", "DIJL9001", "PTSUB048", "A"),
     # Frost, heat, days of 3 and of 24 hours, 1500 ppm of CO2, and no rain
     "potato_in_unusual_weather": ("DIJL9002.PTX", "DIJL9002", "PTSUB048", "A"),
@@ -247,7 +247,7 @@ SESSIONS = {
     # No nitrogen for the roots, and roots that leave in the soil the nitrogen that it keeps
     "potato_in_a_sand_without_nitrogen": ("DIJL9012.PTX", "DIJL9012", "PTSUB048", "A"),
     "potato_in_a_spatial_run": ("DIJL9006.PTX", "DIJL9006", "PTSUB048", "S"),
-    # The last treatment gives the emergence of the season before it (PT_OPHARV)
+    # The last treatment gives the emergence of the last run that read measurements (PT_OPHARV)
     "potato_of_three_seasons": ("DIJL9007.PTX", "DIJL9007", "PTSUB048", "N"),
     "forecast_of_potato": ("DIJL9008.PTX", "DIJL9008", "PTSUB048", "Y"),
     # KSTD of PlantGro.OUT is that of the last maize or sweet corn
