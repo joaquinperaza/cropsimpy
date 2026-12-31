@@ -214,6 +214,38 @@ SESSIONS = {
     "farm_of_a_soybean_and_a_wheat": ("UYPH6620.SQX", "", "", "F"),
     # The farm model with a sweet corn and then a maize, which starts after the sweet corn ended
     "farm_of_a_sweet_corn_and_a_maize": ("UYSW6625.SQX", "", "", "F"),
+    # The six experiments of rye that DSSAT distributes, 25 treatments of one cultivar: the first
+    # as it is, the others with FROPT 5. CSCER has no lines for rye: no names of stages and no
+    # yield line in the overview
+    "rye_of_braunschweig_in_2011": ("JKBG1101.RYX", "JKBG1101", "CSCER048", "A"),
+    "rye_of_braunschweig_in_2012": ("JKBG1201.RYX", "JKBG1201", "CSCER048", "A"),
+    "rye_of_braunschweig_in_2013": ("JKBG1301.RYX", "JKBG1301", "CSCER048", "A"),
+    "rye_of_brandenburg": ("BBPK1301.RYX", "BBPK1301", "CSCER048", "A"),
+    "rye_of_bavaria": ("BYER1301.RYX", "BYER1301", "CSCER048", "A"),
+    "rye_of_2010": ("SVTT1001.RYX", "SVTT1001", "CSCER048", "A"),
+    # An ecotype without P1 (-99): CER_Init has the durations of CERES for wheat and barley only,
+    # and the first phase of rye has none
+    "rye_without_a_phase_duration": ("JKBG1101.RYX", "JKBG1101", "CSCER048", "A"),
+    # ... after a wheat and after a barley whose ecotypes have no P1 either: the rye does not keep
+    # the duration that the crop before was given
+    "rye_after_a_wheat_and_a_barley_without_a_phase_duration": ("BATCH.v48", "", "", "B"),
+    # The other two cultivars of RYCER048.CUL, RY0001 and DFAULT
+    "rye_of_the_other_cultivars": ("JKBG1101.RYX", "JKBG1101", "CSCER048", "A"),
+    # Wheat, rye, barley, rye, a wheat of CROPSIM and rye, without a model in the command line:
+    # the names of the stages of rye are blank, not those of the crop before
+    "rye_between_wheat_and_barley": ("BATCH.v48", "", "", "B"),
+    "rye_in_a_spatial_run": ("JKBG1101.RYX", "JKBG1101", "CSCER048", "S"),
+    "rye_in_seasonal_runs": ("JKBG1101.RYX", "JKBG1101", "CSCER048", "N"),
+    # The yield forecast of a winter crop: from April 10 of 2013, the weather of the two years
+    # before from the forecast date on, over the turn of the year
+    "forecast_of_rye": ("JKBG1301.RYX", "JKBG1301", "CSCER048", "Y"),
+    "rye_in_csv_files": ("JKBG1101.RYX", "JKBG1101", "CSCER048", "A"),
+    # Automatic planting in a window, harvest at maturity, automatic irrigation and nitrogen
+    "rye_with_automatic_management": ("JKBG1201.RYX", "JKBG1201", "CSCER048", "A"),
+    # Rye, wheat, rye of another cultivar and barley, all of CSCER, with FROPT 5; and rye after
+    # a soybean and before a maize and a wheat, with CENTURY and FROPT 7
+    "rotation_of_rye_wheat_and_barley": ("UYRY6613.SQX", "", "", "Q"),
+    "rotation_of_soybean_rye_maize_and_wheat": ("UYRY6614.SQX", "", "", "Q"),
 }
 OWN_EVALUATE = ("CSCER", "CSCRP")  # The models that write Evaluate.OUT themselves
 BALANCES = {

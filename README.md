@@ -22,7 +22,7 @@ python -m pip install cropsimpy
 
 ## Status
 
-**Early development.** The package supports wheat, barley, maize, sweet corn, sorghum, rice and the crops of CROPGRO:
+**Early development.** The package supports wheat, barley, rye, maize, sweet corn, sorghum, rice and the crops of CROPGRO:
 soybean, canola and 25 more (peanut, dry bean, chickpea, lentil, sunflower, cotton, tomato...).
 
 CROPGRO runs all [189 soybean treatments](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#soybean-seasons),
@@ -52,6 +52,13 @@ CROPGRO runs all [189 soybean treatments](https://github.com/joaquinperaza/crops
   phosphorus or potassium stops, and so does a crop that never emerges, by a division by zero.
   DSSAT-CSM has no pest file for this model: put a `SWCER048.PST` beside the experiment.
   The Web IDE does not offer this crop yet.
+- **Rye** (`RY`, with the files `RYCER048`) runs on the CERES wheat and barley model (`CSCER`), the
+  only model that DSSAT-CSM has for it. The 25 distributed treatments are checked file by file,
+  alone and in sessions and rotations with wheat, barley, maize and soybean. `CSCER` has lines
+  of its own for wheat and for barley only, and cropsimpy follows it: a phase of rye without a
+  duration in the ecotype file gets no default, the growth stages have no names and
+  `OVERVIEW.OUT` has no yield line. As for wheat and barley, a run that asks for phosphorus or
+  potassium stops, and the pests do no damage. The Web IDE has a first simulation of rye.
 - **Wheat, barley and maize** (the CERES models, DSSAT modules `CSCER`, `MZCER` and `MZIXM`), with the
   soil water balance and the nitrogen balance:
   - water: runoff, infiltration, drainage, soil evaporation, transpiration, root water uptake,
@@ -365,6 +372,7 @@ The coupled CERES tests run each treatment separately and in batches.
 | Rice | CERES-Rice (`RICER`) | 69 treatments and 1,560 seasonal runs |
 | Maize   | CERES-IXIM (`MZIXM`)      | Corrected ECO, 67 runs and 11 variants       |
 | Sweet corn | CERES-Sweetcorn (`SWCER`) | 14 distributed treatments, every output file |
+| Rye     | CERES (`CSCER`)           | 25 distributed treatments, every output file  |
 | Soybean | CROPGRO-Soybean (`CRGRO`) | Coupled validation on 189 treatments         |
 | Canola  | CROPGRO-Canola (`CRGRO`)  | Coupled validation on 14 treatments          |
 
