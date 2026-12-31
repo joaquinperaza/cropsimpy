@@ -1368,7 +1368,7 @@ What the runs show of DSSAT-CSM:
 
 `inputs/PTSUB048.CUL`, `.ECO` and `.SPE` are those of `dssat-csm-os/Data/Genotype`, unchanged.
 
-The ten experiments of DSSAT (55 treatments), and 17 sessions with inputs at their limits, drawn
+The ten experiments of DSSAT (55 treatments), and 18 sessions with inputs at their limits, drawn
 cultivars, another species file, comma-separated files, other crops, a spatial run, several
 seasons, a yield forecast, three rotations and a farm are cases of
 `tests/test_session_controls.py` (`potato_*` and others, see "Sessions with several simulation
@@ -1410,11 +1410,12 @@ What the runs show of DSSAT-CSM:
   measurements.
 - `PT_OPGROW` writes `PlantGro.csv` and `PlantN.csv` itself with `FMOPT` C, a line every day
   whatever `FROPT` says and a heading every season, and they stay when the last run of the session
-  has another format. `CsvOutputs` writes the `plantgro.csv` of the other crops. On Windows both names are
-  one file.
+  has another format. `CsvOutputs` writes the `plantgro.csv` of the other crops. On Windows both
+  names are one file.
 - `RLWR` counts the first time that the species file has it, and the other codes the last time.
   DSSAT-CSM goes on without a code that the file lacks, with what its memory has. cropsimpy
   stops.
+
 ## Maize (CERES-Maize, model `MZCER048`)
 
 The maize runs follow the three steps of wheat and barley, each with its own reference runs:
@@ -5672,19 +5673,20 @@ another run left before those of other models.
 | `farm_of_a_soybean_and_a_wheat` | CROPGRO and CSCER, F, 2 | the farm model: each line of the batch file once, on the soil that the run before left; the measurements, which the soybean finds and the wheat does not |
 | `farm_of_a_sweet_corn_and_a_maize` | CERES-Sweetcorn and CERES-Maize, F, 2 | the farm model with a sweet corn and then a maize: the second line starts after the first crop ended, in the year of the weather file that it left open |
 | `potato_aucb7001`, `potato_cpsr1302`, `potato_dijy9001`, `potato_nycu8001`, `potato_osbo8801`, `potato_wabe0301`, `potato_wapa9202`, `..._9302`, `..._9402`, `..._9502` | SUBSTOR-Potato, A, 3, 3, 12, 1, 10, 2 and 6 each | nothing: the ten experiments that DSSAT distributes, as they are |
-| `potato_of_unusual_plantings` | SUBSTOR-Potato, A, 7 | the planting details of DIJY9001: a sprout that never emerges between two crops that do, a crop without the water and nitrogen balances, 1234 plants/m2, a seed piece of 0.4 kg/ha, a sprout of 999 mm, a late date of emergence |
+| `potato_of_unusual_plantings` | SUBSTOR-Potato, A, 7 | the planting details of DIJY9001: a sprout that never emerges between two crops that do, a crop without the water and nitrogen balances, 1234 plants/m2, a seed piece of 0.4 kg/ha, an `SPRL` of 999, a late date of emergence |
 | `potato_in_unusual_weather` | SUBSTOR-Potato, A, 6 | the environment: 8 °C less and 12 °C more, short days and days of 24 hours, 1500 ppm of CO2, no rain |
-| `potato_without_sprouts` | SUBSTOR-Potato, A, 9 | a sprout of 0.04 mm, which the model reads as none: the seed waits for a warm and moist soil, for 30 days at the most; without the nitrogen balance; no growth in the cold after the emergence |
-| `potato_harvested_in_every_way` | SUBSTOR-Potato, A, 6 | the harvest: half of the tubers and a third of the haulm, `HARVS` M, D and G, before the emergence, after the end of the simulation; CENTURY |
+| `potato_without_sprouts` | SUBSTOR-Potato, A, 10 | an `SPRL` of 0.04, which the model reads as none: the seed waits for a warm and moist soil, for 30 days at the most; without the nitrogen balance; no growth in the cold after the emergence; a seed at 28 cm in a warm soil, whose sprout the seed piece limits |
+| `potato_harvested_in_every_way` | SUBSTOR-Potato, A, 7 | the harvest: half of the tubers and a third of the haulm, `HARVS` M, D and G, before the emergence, after the end of the simulation, before the planting; CENTURY |
 | `potato_of_drawn_cultivars` | SUBSTOR-Potato, A, 10 | the cultivar and its ecotype, drawn over a wider range than those of `PTSUB048.CUL` |
 | `potato_of_another_species_file` | SUBSTOR-Potato, A, 4 | the species file: codes that are there twice and numbers without a decimal point |
 | `potato_with_automatic_management` | SUBSTOR-Potato, A, 3 | automatic irrigation and fertilizer, the Penman-Monteith of FAO-56, a crop that starts on its emergence date without a planting date; CENTURY |
 | `potato_with_the_epic_soil_temperature` | SUBSTOR-Potato, A, 5 | `METMP` E, which reads the dry matter of the crop, with its tubers, and the mulch: with CENTURY, with CENTURY without the water balance after a run that has it, with Godwin, in another year |
+| `potato_in_a_sand_without_nitrogen` | SUBSTOR-Potato, A, 4 | the soil: a sand without organic matter or nitrogen, where the crop takes up none; the same sand with the bulk density of a peat, 60 plants/m2 and some fertilizer, whose roots take all the nitrate and the ammonium that a layer gives |
 | `potato_in_a_spatial_run` | SUBSTOR-Potato, S, 3 | the spatial analysis: three years of DIJY9001, a line of the batch file each |
-| `potato_of_three_seasons` | SUBSTOR-Potato, N, 3 | the seasonal analysis of two cultivars, 1990 to 1992, with CENTURY, and one without the summary and the overview |
+| `potato_of_three_seasons` | SUBSTOR-Potato, N, 4 | the seasonal analysis of two cultivars, 1990 to 1992, with CENTURY, one without the summary and the overview, and one with the summary (`SUMRY` D) but without the evaluation, whose date of emergence is that of an earlier season |
 | `forecast_of_potato` | SUBSTOR-Potato, Y, 2 | the yield forecast from June 8, 1992 (`FODAT`) over the weather of 1990 and 1991: four runs |
 | `potato_maize_wheat_and_sweet_corn` | SUBSTOR-Potato, CERES-Maize, CSCER and CERES-Sweetcorn, B, 7 | the crop, with `FROPT` 10: four potatoes, each after another crop |
-| `potato_and_maize_in_csv_files` | SUBSTOR-Potato and CERES-Maize, B, 5 | `FMOPT` C, C, A, C and C: `PlantGro.csv` of the potatoes and `plantgro.csv` of the maize; a soil of three layers after a deeper one, whose `SW4D` stays in `soilwat.csv` |
+| `potato_and_maize_in_csv_files` | SUBSTOR-Potato and CERES-Maize, B, 6 | `FMOPT` C, C, C, A, C and C: `PlantGro.csv` of the potatoes and `plantgro.csv` of the maize; a run that ends before its planting, which leaves only the headers; a soil of 30 cm, three layers, after a deeper one, whose `SW4D` stays in `soilwat.csv`; a run without the nitrogen balance, which writes no `PlantN.csv` |
 | `rotation_of_potatoes_and_a_maize` | SUBSTOR-Potato and CERES-Maize, Q, 3 components | two potatoes a year and a maize, with the organic matter of Godwin: the tubers and the haulm that a harvest leaves |
 | `rotation_of_a_soybean_potatoes_and_a_wheat` | CROPGRO, SUBSTOR-Potato and CSCER, Q, 4 components | the same with CENTURY and `FROPT` 7 |
 | `rotation_of_a_potato_with_the_phosphorus_of_a_soybean` | CROPGRO and SUBSTOR-Potato, Q, 3 components | the phosphorus model of the soybean, which goes on in the soil under the potato, that does not ask for it |

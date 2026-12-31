@@ -2700,7 +2700,7 @@ class Land:
         result.csv_values["run"] = run
         if self.model == "PTSUB" and not self.fallow:
             for name in POTATO_CSV_FILES:  # PT_OPGROW writes their header when the season starts
-                if self.wants(name) and (name == "PlantGro.csv" or self.iswnit == "Y"):
+                if self.wants(name):
                     result.csv_values.setdefault(name, [])
         if self.wants("summary.csv"):
             result.csv_values["summary.csv"] = dict(result.summary.values)

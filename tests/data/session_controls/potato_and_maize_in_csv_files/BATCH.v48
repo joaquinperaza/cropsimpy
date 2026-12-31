@@ -2,6 +2,7 @@ $BATCH(MIXED)
 !
 @FILEX                                                                                        TRTNO     RP     SQ     OP     CO
 NYCU8001.PTX                                                                                      1      1      0      1      0
+NYCU8002.PTX                                                                                      1      1      0      1      0
 UFGA8201.MZX                                                                                      4      1      0      1      0
 WAPA9202.PTX                                                                                      2      1      0      1      0
 WAPA9302.PTX                                                                                      1      1      0      1      0

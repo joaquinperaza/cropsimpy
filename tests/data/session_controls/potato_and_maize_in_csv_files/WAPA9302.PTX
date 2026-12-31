@@ -30,7 +30,7 @@ Agricultural Water Management 171 (2016) 120130
 
 *FIELDS
 @L ID_FIELD WSTA....  FLSA  FLOB  FLDT  FLDD  FLDS  FLST SLTX  SLDP  ID_SOIL    FLNAME
- 1 WAPA9302 WAPA       -99   -99   -99   -99   -99   -99 S      -99  CCQU790001 -99
+ 1 WAPA9302 WAPA       -99   -99   -99   -99   -99   -99 S      -99  USOT070001 -99
 @L ...........XCRD ...........YCRD .....ELEV .............AREA .SLEN .FLWR .SLAS FLHST FHDUR
  1             -99             -99       -99               -99   -99   -99   -99   -99   -99
 

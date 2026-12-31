@@ -231,9 +231,11 @@ SESSIONS = {
     "potato_of_unusual_plantings": ("DIJL9001.PTX", "DIJL9001", "PTSUB048", "A"),
     # Frost, heat, days of 3 and of 24 hours, 1500 ppm of CO2, and no rain
     "potato_in_unusual_weather": ("DIJL9002.PTX", "DIJL9002", "PTSUB048", "A"),
-    # The seed has to germinate, which it does in a warm and moist soil or not at all
+    # The seed has to germinate, which it does in a warm and moist soil or not at all; from
+    # 28 cm it emerges a day later if the seed piece limits the sprout
     "potato_without_sprouts": ("DIJL9010.PTX", "DIJL9010", "PTSUB048", "A"),
-    # HARVS R, M, D and G, part of the tubers and of the haulm, before the emergence and never
+    # HARVS R, M, D and G, part of the tubers and of the haulm, before the emergence, never, and
+    # before the planting
     "potato_harvested_in_every_way": ("DIJL9003.PTX", "DIJL9003", "PTSUB048", "A"),
     # Drawn coefficients and ecotypes, over a wider range than those of PTSUB048.CUL and .ECO
     "potato_of_drawn_cultivars": ("DIJL9004.PTX", "DIJL9004", "PTSUB048", "A"),
@@ -242,14 +244,18 @@ SESSIONS = {
     "potato_with_automatic_management": ("DIJL9009.PTX", "DIJL9009", "PTSUB048", "A"),
     # METMP E, whose third run, CENTURY without the water balance, finds the mulch of the one before
     "potato_with_the_epic_soil_temperature": ("DIJL9011.PTX", "DIJL9011", "PTSUB048", "A"),
+    # No nitrogen for the roots, and roots that leave in the soil the nitrogen that it keeps
+    "potato_in_a_sand_without_nitrogen": ("DIJL9012.PTX", "DIJL9012", "PTSUB048", "A"),
     "potato_in_a_spatial_run": ("DIJL9006.PTX", "DIJL9006", "PTSUB048", "S"),
+    # The last treatment gives the emergence of the season before it (PT_OPHARV)
     "potato_of_three_seasons": ("DIJL9007.PTX", "DIJL9007", "PTSUB048", "N"),
     "forecast_of_potato": ("DIJL9008.PTX", "DIJL9008", "PTSUB048", "Y"),
     # KSTD of PlantGro.OUT is that of the last maize or sweet corn
     "potato_maize_wheat_and_sweet_corn": ("BATCH.v48", "", "", "B"),
-    # FMOPT C, C, A, C and C: PT_OPGROW writes PlantGro.csv itself, and CsvOutputs writes the
-    # plantgro.csv of the maize. The fourth soil has three layers, and SW4D of soilwat.csv is
-    # that of the soil before it
+    # FMOPT C, C, C, A, C and C: PT_OPGROW writes PlantGro.csv itself, and CsvOutputs writes the
+    # plantgro.csv of the maize. The second run ends before its planting and leaves two headers.
+    # The fifth has a soil of 30 cm, with three layers, and SW4D of soilwat.csv is that of the soil
+    # before it. The last has no nitrogen balance and leaves nothing in PlantN.csv
     "potato_and_maize_in_csv_files": ("BATCH.v48", "", "", "B"),
     # What a potato leaves to the soil and to the next potato, with Godwin and with CENTURY
     "rotation_of_potatoes_and_a_maize": ("UYPT6613.SQX", "", "", "Q"),
@@ -575,6 +581,9 @@ def test_the_operations_and_the_balances_are_those_of_dssat(case):
         assert len(reports) == len(written), name
         for number, report in zip(written, reports):
             mine = getattr(done.runs[number - 1], BALANCES[name])
+            season = mine["season"].splitlines()
+            for line, (expected, text) in enumerate(zip(report.season, season, strict=True), 1):
+                assert text.split() == expected.split(), (number, name, line)
             assert len(mine["daily"]) == len(report.rows), (number, name)
             for expected, row in zip(report.rows, mine["daily"]):
                 for code, text in expected.items():
