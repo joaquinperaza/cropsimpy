@@ -93,8 +93,8 @@ class Reports:
         }
         ceres, crgro = plant.ceres, plant.crgro
         # OPHARV: the block that reads the measurements, which also drops the dates of the stages
-        # that were not reached after planting. RI_OPHARV and SG_OPHARV set the emergence date
-        # there, and MZ_OPHARV and WH_OPHARV nothing that the reports have.
+        # that were not reached after planting. RI_OPHARV, SG_OPHARV and PT_OPHARV set the emergence
+        # date there, and MZ_OPHARV and WH_OPHARV nothing that the reports have.
         s = land.switches
         compares_measured = (
             s.ideto in ("Y", "E")
@@ -104,7 +104,7 @@ class Reports:
         land.plant.compares_measured = compares_measured
         if crgro is not None:
             crgro.compares_measured = compares_measured
-        elif land.model in ("RICER", "SGCER") and land.plant.ceres is not None:
+        elif land.model in ("RICER", "SGCER", "PTSUB") and land.plant.ceres is not None:
             land.plant.ceres.compares_measured = compares_measured
         self.opview: OpView | None = None
         if self.wants_overview or (ceres is not None and land.wants("EnvSum.OUT")):

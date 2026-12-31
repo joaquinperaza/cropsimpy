@@ -81,6 +81,7 @@ PORTED_MODEL_CROPS = {
     "MZCER": ("MZ",),
     "MZIXM": ("MZ",),
     "SWCER": ("SW",),
+    "PTSUB": ("PT",),
     "CRGRO": CRGRO_CROPS,
 }
 

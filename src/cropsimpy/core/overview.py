@@ -721,6 +721,13 @@ def _opsoil(inputs: HeaderInputs) -> list[str]:
             f"  G3     :{f_fmt(c['G3'], 6, 2)}  THOT   :{f_fmt(c['THOT'], 6, 1)}"
             f"  TCLDP  :{f_fmt(c['TCLDP'], 6, 1)}  TCLDF  :{f_fmt(c['TCLDF'], 6, 1)}"
         )
+    elif model == "PTSUB":
+        # OPHEAD formats 905 and 1005
+        lines.append(f" G2     :{f_fmt(c['G2'], 7, 2)}  G3     :{f_fmt(c['G3'], 7, 4)}")
+        lines.append(
+            f" PD     :{f_fmt(c['PD'], 7, 2)}  P2     :{f_fmt(c['P2'], 7, 3)}"
+            f"  TC     :{f_fmt(c['TC'], 7, 3)}"
+        )
     elif model == "CRGRO" and inputs.crop != "FA":
         # OPHEAD: format 851 (SDPDVR with two decimals) for the grain legumes, 852 (one
         # decimal) for the other crops of CROPGRO; a crop in neither list has only the last

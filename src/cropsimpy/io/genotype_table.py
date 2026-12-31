@@ -126,6 +126,9 @@ MODEL_COLUMNS = {
     ("RICER", "CUL"): _columns(
         "P1 P2R P5 P2O G1 G2 G3 PHINT THOT TCLDP TCLDF FOZ1 SFOZ1 OBASE", 36, 6
     ),
+    # IPVAR, format 800, and PT_IPGRO: columns 26 to 30 and 32 to 36 (F5.0,1X,F5.0)
+    ("PTSUB", "CUL"): _columns("G2 G3 PD P2 TC", 36, 6),
+    ("PTSUB", "ECO"): _columns("RUE1 RUE2", 24, 6, 5),
     # IPVAR, format 850 (9F6.0). The header names P1 the cell that IPVAR reads into P2.
     ("WHAPS", "CUL"): _columns("VSEN PPSEN P1 P5 PHINT GRNO MXFIL STMMX SLAP1", 36, 6),
     # WH_PHENOL: (A6,1X,A16,1X,49(F6.0)), then TSEN from columns 321 to 325 (F5.0) and CDAY

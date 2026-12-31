@@ -106,7 +106,8 @@ def read_eco(path: str | PathLike[str], ecotype_id: str) -> Ecotype:
 def read_spe(path: str | PathLike[str]) -> Species:
     """Read a species file, including the growth and phenology tables of CROPGRO.
 
-    CERES-Rice reads coefficient codes from columns 10 to 13.
+    CERES-Rice reads coefficient codes from columns 10 to 13, and so does SUBSTOR-Potato, whose
+    files their names (``PTSUB048.SPE``) or their titles tell (`_read_spe_potato`).
     Other files with header lines (``@``) have the CSCER/CSCRP layout. When a code heads more than
     one table, the first table is the one that counts, as in ``SPREADR``.
 
@@ -127,6 +128,8 @@ def read_spe(path: str | PathLike[str]) -> Species:
     if _is_cropgro(path, lines):
         # The file name is the species (SBGRO048).
         species = _read_spe_cropgro(lines, Path(path).stem.upper())
+    elif model == "PTSUB":
+        species = _read_spe_potato(lines)
     elif model not in _POSITIONAL_SPE and any(
         line.upper().startswith("*RICE SPECIES") or line.startswith("RI OPT") for line in lines
     ):
@@ -165,6 +168,46 @@ def _read_spe_rice(lines: list[str]) -> Species:
     if missing:
         raise ValueError(f"missing rice species coefficients: {', '.join(missing)}")
     return Species(name="RICER048", coefficients=values)
+
+
+def _read_spe_potato(lines: list[str]) -> Species:
+    """Read the species file of SUBSTOR-Potato: ``PT_IPSPE``, ``PT_IPROOT`` and ``PT_IPGRO``.
+
+    The three routines go through the whole file. The last line of a code counts, but for that
+    of ``RLWR``, with which PT_IPROOT ends its reading.
+    """
+    values: dict[str, list[float]] = {}
+    records = _Records(lines)
+    records.at = 0
+    while section := records.ignore():
+        row = records.record
+        code = row[9:13]
+        try:
+            single_value = code in ("RWEP", "PORM", "RWMX") or (
+                code == "RLWR" and code not in values
+            )
+            if section == 1 and single_value:  # (14X,F6.0)
+                values[code] = [_real(row[14:20])]
+            for code, width, decimals, count in (
+                ("CO2X ", 5, 0, 10), ("CO2Y ", 5, 2, 10), ("SENST", 6, 0, 4), ("SENSF", 6, 0, 4),
+            ):  # fmt: skip
+                if code in row[:15]:
+                    values[code.strip()] = [
+                        _real(row[i : i + width], decimals)
+                        for i in range(15, 15 + count * width, width)
+                    ]
+        except ValueError as exc:
+            raise ValueError(
+                f"invalid {code.strip()} on line {records.at} of the potato species file"
+            ) from exc
+    missing = [
+        code
+        for code in ("CO2X", "CO2Y", "SENST", "SENSF", "RWEP", "PORM", "RWMX", "RLWR")
+        if code not in values
+    ]
+    if missing:
+        raise ValueError(f"missing potato species coefficients: {', '.join(missing)}")
+    return Species(name="PTSUB048", coefficients=values)
 
 
 def _read_spe_cropgro(lines: list[str], species_name: str) -> Species:

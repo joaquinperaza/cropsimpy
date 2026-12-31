@@ -54,6 +54,11 @@ def check_planting(planting: Any, crop: str) -> None:
         raise ValueError("invalid row direction (PLRD)")
     if not 0.0 < pldp <= 100.0:
         raise ValueError("the planting depth must be positive and at most 100 cm")
+    if crop == "PT":  # Potato grows from the seed piece and its sprout
+        if planting.sprl is None or single(planting.sprl) <= 0.0:
+            raise ValueError("potato needs the length of the sprout at planting (SPRL)")
+        if plwt <= 0.0:
+            raise ValueError("potato needs the weight of the seed piece (PLWT)")
     method = planting.plme or ""
     if len(method) != 1 or method not in "TSPNRCBHIV":
         raise ValueError(f"invalid planting method {method!r} (PLME)")
