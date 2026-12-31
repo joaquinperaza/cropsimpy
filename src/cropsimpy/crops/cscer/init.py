@@ -48,7 +48,7 @@ WHSTGNAM = [
 class Inputs:
     """What the model needs to know about the run, besides the genotype."""
 
-    crop: str  # "WH" (wheat) or "BA" (barley)
+    crop: str  # "WH" (wheat), "BA" (barley) or "RY" (rye)
     cultivar: Cultivar
     ecotype: Ecotype
     species: Species
@@ -567,7 +567,8 @@ def init(s: State, inputs: Inputs) -> None:
     if s.rtnh4 <= 0.0:
         s.rtnh4 = s.rtno3
 
-    # Phase durations based on the original CERES, when they are not given
+    # Phase durations based on the original CERES, when they are not given. Rye has none: its
+    # phases without a duration (-99) stay so, and add nothing to the thresholds below.
     if s.pd[1] <= 0.0:
         if s.crop == "WH":
             s.pd[1] = f(f(400 * s.phints) / 95)

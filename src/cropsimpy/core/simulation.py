@@ -4,7 +4,7 @@ Each day every module is asked for its rates, then to integrate them and then fo
 in the order in which DSSAT-CSM calls them: weather, management, soil, soil-plant-atmosphere
 and crop.
 
-The driver runs wheat and barley (CSCER), maize (MZCER or MZIXM), sweet corn (SWCER), sorghum (SGCER), rice (RICER),
+The driver runs wheat, barley and rye (CSCER), maize (MZCER or MZIXM), sweet corn (SWCER), sorghum (SGCER), rice (RICER),
 and the CROPGRO crops, with or without the soil water balance (simulation option ``WATER``) and, with it, with or without the
 nitrogen balance (``NITRO``). `cropsimpy.crops.plant` chooses the crop model.
 

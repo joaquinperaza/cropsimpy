@@ -243,7 +243,7 @@ def test_a_species_without_a_coefficient_of_the_model_is_refused():
 def test_the_crop_model_follows_the_crop_or_the_experiment():
     assert crop_model("MZ", None) == "MZCER"
     assert crop_model("MZ", "MZCER048") == "MZCER"
-    assert crop_model("WH", None) == crop_model("BA", "  ") == "CSCER"
+    assert crop_model("WH", None) == crop_model("BA", "  ") == crop_model("RY", None) == "CSCER"
     assert crop_model("MZ", "MZIXM048") == crop_model("MZ", None, "MZIXM") == "MZIXM"
     assert crop_model("SB", None) == crop_model("SB", "CRGRO048") == "CRGRO"
     assert crop_model("PN", None) == crop_model("BR", "CRGRO048") == "CRGRO"
@@ -272,7 +272,7 @@ def test_the_model_asked_for_counts_when_the_experiment_names_no_valid_one():
     assert model_name("MZ", "SGCER", "mzcer") == "MZCER048"
 
 
-def test_a_valid_model_that_is_not_ported_never_runs_another_model():
+def test_a_valid_model_that_is_not_ported_never_runs_another_model(monkeypatch):
     # DSSAT-CSM would run these models: cropsimpy says that it cannot yet, whether the
     # experiment or the caller names them, and also when an invalid name comes before.
     for crop, model in (("ML", "MLCER"), ("PT", "PTSUB")):
@@ -283,7 +283,10 @@ def test_a_valid_model_that_is_not_ported_never_runs_another_model():
     assert crop_model("SG", "MZCER048") == "SGCER"
     with pytest.raises(NotImplementedError, match="MLCER"):
         crop_model("ML", "MZCER048")
-    # Rye is a crop of CSCER in DSSAT-CSM that cropsimpy has not validated.
+    # Rye is a crop of CSCER and not of CSCRP: there it takes CSCER, its default (MODELN).
+    assert crop_model("RY", "CSCRP048") == crop_model("RY", "CSCER048") == "CSCER"
+    # A crop of a ported model that cropsimpy has not validated on it, as rye was
+    monkeypatch.setitem(PORTED_MODEL_CROPS, "CSCER", ("WH", "BA"))
     with pytest.raises(NotImplementedError, match="'RY'.*CSCER"):
         crop_model("RY", None)
     with pytest.raises(NotImplementedError, match="not a crop of DSSAT-CSM"):

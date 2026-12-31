@@ -76,7 +76,7 @@ PORTED_MODEL_CROPS = {
     "SGCER": ("SG",),
     "RICER": ("RI",),
     "WHAPS": ("WH",),
-    "CSCER": ("WH", "BA"),
+    "CSCER": ("WH", "BA", "RY"),
     "CSCRP": ("WH", "BA"),
     "MZCER": ("MZ",),
     "MZIXM": ("MZ",),
