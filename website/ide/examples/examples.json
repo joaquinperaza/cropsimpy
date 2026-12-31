@@ -25,6 +25,14 @@
       "description": "Run dryland barley in Syria, taking the cultivar from the treatment, and plot its growth and its water and nitrogen stress."
     },
     {
+      "file": "rye_first_simulation.py",
+      "icon": "wheat",
+      "title": "First simulation: rye",
+      "crop": "rye",
+      "topic": "basics",
+      "description": "Run winter rye in Germany under severe drought or well watered, taking the cultivar from the treatment, and plot its growth and its water and nitrogen stress."
+    },
+    {
       "file": "maize_first_simulation.py",
       "icon": "maize",
       "title": "First simulation: maize",

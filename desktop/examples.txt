@@ -64,3 +64,12 @@ tests/data/inputs/DTSP8501.WTH
 tests/data/inputs/CERES-RI.SOL
 tests/data/inputs/RICER048.CUL
 tests/data/inputs/RICER048.SPE
+tests/data/inputs/JKBG1101.RYX
+tests/data/inputs/JKBG1101.RYA
+tests/data/inputs/JKBG1101.RYT
+tests/data/inputs/BSJK1001.WTH
+tests/data/inputs/BSJK1101.WTH
+tests/data/inputs/JK.SOL
+tests/data/inputs/RYCER048.CUL
+tests/data/inputs/RYCER048.ECO
+tests/data/inputs/RYCER048.SPE
