@@ -265,16 +265,82 @@ def test_columns_and_lines_that_a_file_lacks_are_none(tmp_path):
 def test_a_planting_number_of_six_columns_loses_the_first(tmp_path):
     """``IPPLNT_Inp`` reads PLRS to SPRL with ``1X,F5.0``: the first column is skipped.
 
-    DSSAT-CSM writes a PLWT of 444. in DSSAT48.INP for one of 1444.5, and an SPRL of 0.6 for
-    10.625 (the last treatment of ``potato_of_unusual_plantings``).
+    For these eight numbers DSSAT-CSM writes in DSSAT48.INP 76., 46., 6.5, 444., 24., 12.5, 1.5
+    and 0.6, their last five columns with the decimals of its format.
     """
     text = FILEX.read_text(encoding="latin-1")
     (line,) = [line for line in text.splitlines() if line.startswith(" 1 81289   -99   162")]
-    six = "1444.5" + 3 * "   -99" + "10.625"
-    planting = edited(tmp_path, (line, line[:56] + six + line[86:])).planting(1)
+    six = "1075.51045.51006.51444.51023.51012.51001.510.625"
+    planting = edited(tmp_path, (line, line[:38] + six + line[86:])).planting(1)
 
-    assert (planting.pldp, planting.plwt, planting.sprl) == (5.5, 444.5, 0.625)
-    assert (planting.page, planting.penv, planting.plph) == (None, None, None)
+    assert (planting.plds, planting.plrs, planting.plrd) == ("R", 75.5, 45.5)
+    assert (planting.pldp, planting.plwt, planting.page) == (6.5, 444.5, 23.5)
+    assert (planting.penv, planting.plph, planting.sprl) == (12.5, 1.5, 0.625)
+
+
+def test_numbers_and_codes_of_six_columns_lose_the_first_in_every_section():
+    """The FORMATs of the input routines skip a column (1X) before most fields.
+
+    The values are those that DSSAT-CSM writes in DSSAT48.INP for the same lines. SASC takes the
+    first character of SAEA too: IPSLAN reads it with F6.0 from its second column.
+    """
+    folder = FILEX.parents[1] / "session_controls"
+    potato = Experiment.from_filex(folder / "potato_with_numbers_of_six_columns" / "DIJL9013.PTX")
+    field, soil, initial = potato.field(3), potato.soil_analyses[4], potato.initial_condition(5)
+    layer, top = soil.layers[0], initial.layers[0]
+    water, application = potato.irrigation(13), potato.fertilizer(13).applications[0]
+    residue, tillage = potato.residue(2).applications[0], potato.tillages[0].events[0]
+    harvest, controls = potato.harvest(8).events[0], potato.simulation_control(9)
+    automatic, nitrogen = controls.irrigation, controls.nitrogen
+
+    assert (field.flsa, field.flob, field.fldt, field.fldd) == (12.5, 23.5, "DR001", 100.5)
+    assert (field.flds, field.flst, field.sltx, field.sldp) == (22.5, "ST001", "S", 150.5)
+    assert (field.xcrd, field.ycrd, field.elev, field.area) == (9.13333, 54.9, 12.5, 123.5)
+    assert (field.slen, field.flwr, field.slas, field.flhst) == (45.5, 2.5, 180.5, "FH101")
+    assert (soil.smhb, soil.smpx, soil.smke) == ("SA011", "SA001", "SA002")
+    assert (layer.sadm, layer.saoc, layer.sani, layer.saphw) == (1.4, 1.9, 0.1, 6.5)
+    assert (layer.saphb, layer.sapx, layer.sake, layer.sasc) == (6.1, 10.5, 0.3, 1.51)
+    assert layer.saea == 0.7
+    assert (initial.icdat, initial.icrt, initial.icnd) == (date(1991, 4, 11), 100.5, 0.5)
+    assert (initial.icrn, initial.icre, initial.icwd, initial.icres) == (1, 0.9, 150.5, 200.5)
+    assert (initial.icren, initial.icrep, initial.icrip, initial.icrid) == (1.1, 0.2, 90.5, 15.5)
+    assert (top.sh2o, top.snh4, top.sno3) == (0.1, 0.3, 2.6)
+    assert (water.idep, water.ithr, water.iept, water.iamt) == (30.5, 50.5, 90.5, 10.5)
+    assert (water.ioff, water.iame) == ("GS000", "IR001")
+    assert (water.events[0].irop, water.events[0].irval) == ("IR005", 30.5)
+    assert (application.fmcd, application.facd, application.focd) == ("FE001", "AP001", "CODE1")
+    assert (application.fdep, application.famn, application.famp) == (6.5, 90.5, 10.5)
+    assert (application.famk, application.famc, application.famo) == (20.5, 5.5, 7.5)
+    assert (residue.rcod, residue.ramt, residue.resn, residue.resp) == ("RE001", 800.5, 1.1, 0.2)
+    assert (residue.resk, residue.rinp, residue.rdep, residue.rmet) == (0.5, 90.5, 15.5, "AP001")
+    assert (tillage.timpl, tillage.tdep) == ("TI003", 15.5)
+    assert (harvest.hstg, harvest.hcom, harvest.hsize) == ("GS006", "C0001", "A0001")
+    assert (harvest.hpc, harvest.hbpc) == (50.5, 33.5)
+    assert (automatic.imdep, automatic.ithrl, automatic.ithru) == (40.5, 60.5, 90.5)
+    assert (automatic.iroff, automatic.imeth, automatic.iramt) == ("GS000", "IR001", 10.5)
+    assert (automatic.ireff, automatic.avwat, automatic.ifreq) == (0.7, 100.5, 5.5)
+    assert (nitrogen.nmdep, nitrogen.nmthr, nitrogen.namnt) == (30.5, 50.5, 25.5)
+    assert (nitrogen.ncode, nitrogen.naoff) == ("FE001", "GS000")
+    residues = controls.residues
+    assert (residues.ripcn, residues.rtime, residues.ridep) == (95.5, 1, 20.5)
+
+
+def test_dates_of_six_digits_lose_the_first():
+    """``IPPLNT_Inp`` and ``IPSIM`` read EDATE, PFRST, PLAST and HLAST with ``1X,I5``."""
+    folder = FILEX.parents[1] / "session_controls" / "wheat_with_dates_of_six_digits"
+    wheat = Experiment.from_filex(folder / "KSAL8101.WHX")
+    controls = wheat.simulation_control(2)
+
+    assert wheat.planting(1).edate == date(1981, 10, 27)
+    assert (controls.planting.pfrst, controls.planting.plast) == (
+        date(1981, 10, 9),
+        date(1981, 11, 6),
+    )
+    assert (controls.harvest.hfrst, controls.harvest.hlast) == (0, date(1982, 7, 19))
+    assert (controls.harvest.hpcnp, controls.harvest.hpcnr) == (90.5, 10.5)
+    assert (controls.planting.ph2ol, controls.planting.ph2ou) == (10.5, 100)
+    assert (controls.planting.ph2od, controls.planting.pstmx) == (30.5, 40.5)
+    assert controls.planting.pstmn == 5.5
 
 
 def test_treatment_number_of_two_or_three_digits(tmp_path):

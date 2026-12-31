@@ -231,7 +231,7 @@ def read_filex(path: str | PathLike[str]) -> Experiment:
                 raise ValueError(f"{path}, line {number}: {error}") from None
         elif section == "TREAT" or section in _SECTIONS:
             try:
-                cells = _cells(line, columns, section == "TREAT")
+                cells = _cells(line, columns, section)
                 if section == "FIELD" and "slas" in cells:
                     # IPFLD format 80 reads the last A5,I6 even when an old header
                     # ends at SLAS. A blank duration is zero, an explicit -99 is missing.
@@ -265,11 +265,12 @@ def _columns(header: str) -> list[tuple[str, int | None]]:
     return columns
 
 
-def _cells(line: str, columns: list[tuple[str, int | None]], treatment: bool) -> dict[str, str]:
+def _cells(line: str, columns: list[tuple[str, int | None]], section: str) -> dict[str, str]:
     """Cut a data line into the text of its level number and of each column, by name."""
     if not columns:
         raise ValueError("data line without a header line")
-    start = 2 if treatment and not line[:3].isdigit() else 3
+    start = 2 if section == "TREAT" and not line[:3].isdigit() else 3
+    fields = _AFTER_A_COLUMN.get(section, {})
     cells = {"level": line[:start]}
     for name, end in columns[1:]:
         cells[name] = line[start:end].strip()
@@ -278,8 +279,9 @@ def _cells(line: str, columns: list[tuple[str, int | None]], treatment: bool) ->
             # digit (FORMAT 61), under the last character of the header: a switch of 10 cannot
             # be given in an experiment file, and a code one column to the left is not read.
             cells[name] = line[end - 1 : end].strip()
-        if name in _AFTER_A_COLUMN and end:
-            cells[name] = line[max(start, end - 5) : end].strip()
+        if name in fields and end:
+            before, after = fields[name]
+            cells[name] = line[max(start, end - before) : end + after].strip()
         start = max(start, end or 0)
     if "sdate" in cells:
         # FORMAT 55 ends in 1X,A25,1X,A8. Leading spaces in CRMODEL are significant
@@ -297,10 +299,40 @@ def _cells(line: str, columns: list[tuple[str, int | None]], treatment: bool) ->
     return cells
 
 
-# The columns of the planting details that IPPLNT_Inp reads with 1X,F5.0 (its FORMAT 60): of a
-# number that fills the six columns up to the end of its header, DSSAT reads the last five. A PLWT
-# of 1444.5 is 444.5.
-_AFTER_A_COLUMN = {"plrs", "plrd", "pldp", "plwt", "page", "penv", "plph", "sprl"}
+def _after_a_column(names: str, **others: tuple[int, int]) -> dict[str, tuple[int, int]]:
+    """Return the fields of a section: five columns up to the end of the header, and others."""
+    return dict.fromkeys(names.split(), (5, 0)) | others
+
+
+# The fields that DSSAT-CSM reads after a column that it skips (1X,F5.0, 1X,I5 or 1X,A5), by
+# section: how many columns up to the end of the header, and how many after it. Of a number that
+# fills the six columns of its header, DSSAT reads the last five: a FAMN of 1090.5 is 90.5. IPSLAN
+# reads SASC and SAEA with F6.0 from the second column of theirs, as IPSIM reads IFREQ. SLTX is
+# left-aligned: its cell ends where the next header starts. The columns of the automatic mowing
+# (HMFRQ to HMVS) are not here.
+_AFTER_A_COLUMN = {
+    "FIELD": _after_a_column(  # IPFLD, FORMAT 60 and 80
+        "flsa flob fldt fldd flds flst sldp slen flwr slas flhst",
+        sltx=(6, -1), ycrd=(15, 0), elev=(9, 0), area=(17, 0),
+    ),
+    "SOIL ": _after_a_column(  # IPSLAN, FORMAT 55 and 60
+        "smhb smpx smke sadm saoc sani saphw saphb sapx sake", sasc=(5, 1), saea=(5, 1)
+    ),
+    "INITI": _after_a_column(  # IPSLIN, FORMAT 55 and 60
+        "icdat icrt icnd icrn icre icwd icres icren icrep icrip icrid sh2o snh4 sno3"
+    ),
+    "PLANT": _after_a_column("edate plrs plrd pldp plwt page penv plph sprl"),  # IPPLNT_Inp
+    "IRRIG": _after_a_column("idep ithr iept ioff iame iamt irop irval"),  # IPIRR
+    "FERTI": _after_a_column("fmcd facd fdep famn famp famk famc famo focd"),  # IPFERT
+    "RESID": _after_a_column("rcod ramt resn resp resk rinp rdep rmet"),  # IPRES
+    "TILLA": _after_a_column("timpl tdep"),  # IPTILL
+    "HARVE": _after_a_column("hstg hcom hsize hpc hbpc"),  # IPHAR
+    "SIMUL": _after_a_column(  # IPSIM, FORMAT 66 to 69 and 71
+        "pfrst plast ph2ol ph2ou ph2od pstmx pstmn imdep ithrl ithru iroff imeth iramt ireff "
+        "avwat nmdep nmthr namnt ncode naoff ripcn rtime ridep hfrst hlast hpcnp hpcnr",
+        ifreq=(5, 1),
+    ),
+}  # fmt: skip
 
 # The numbers of the line GENERAL of the simulation controls, in the fields of IPSIM's FORMAT
 # 55: name, first column (from 0) and the column after the last

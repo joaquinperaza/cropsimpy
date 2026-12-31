@@ -229,6 +229,10 @@ SESSIONS = {
     # A crop that never emerges between two that do, one without water and nitrogen balances,
     # and populations, seed pieces and sprouts at the limits of their columns and beyond
     "potato_of_unusual_plantings": ("DIJL9001.PTX", "DIJL9001", "PTSUB048", "A"),
+    # A treatment for each section of the experiment file, with numbers and codes of six characters,
+    # of which DSSAT-CSM skips the first; and dates, of a crop that uses the year
+    "potato_with_numbers_of_six_columns": ("DIJL9013.PTX", "DIJL9013", "PTSUB048", "A"),
+    "wheat_with_dates_of_six_digits": ("KSAL8101.WHX", "KSAL8101", "CSCER048", "A"),
     # Frost, heat, days of 3 and of 24 hours, 1500 ppm of CO2, and no rain
     "potato_in_unusual_weather": ("DIJL9002.PTX", "DIJL9002", "PTSUB048", "A"),
     # The seed has to germinate, which it does in a warm and moist soil or not at all; from
