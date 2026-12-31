@@ -51,6 +51,7 @@ const examples = [
   ["barley_cropsim", 'record("CSCRPBA", result)', 1],
   ["rice_nitrogen", 'for r in results: record("RICER", r)', 6],
   ["sorghum_nitrogen", 'for r in results: record("SGCER", r)', 3],
+  ["potato_first_simulation", 'record("PTSUB", result)', 1],
 ];
 for (const [file, check] of examples) {
   const source = await readFile(join(ide, "examples", file + ".py"), "utf8");

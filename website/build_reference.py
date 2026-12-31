@@ -322,6 +322,8 @@ def example_baselines():
         for app in applications:
             when = app.fdate if app.fdate is not None else f"{app.fday} DAP"
             doses.append(f"{app.famn:g} on {when}")
+        if len(doses) > 6:  # a long list would not fit: the first doses and the last one
+            doses[3:-1] = [f"{len(doses) - 4} more"]
         total = sum(app.famn for app in applications)
         text = (
             f"Unmodified {path.name} at {site}, treatment n={t.n} "
