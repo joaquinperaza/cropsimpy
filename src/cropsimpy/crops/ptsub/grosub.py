@@ -100,6 +100,14 @@ def _senescence(s: State, tempm: float) -> float:
 
 def _reduce_haulm(s: State, carbo: float) -> None:
     """Reduce the growth of leaves, stems and roots to the assimilate that there is."""
+    if s.groplnt == 0.0:
+        # Only a plant without leaves gets here: before a date of emergence of the file, the sprout
+        # can use more than the reserve of the seed piece, and the first leaves have a weight
+        # below zero, that dies the day after
+        raise ValueError(
+            "the sprout of the potato used up the seed piece before the crop emerged, and the "
+            "growth of the plant is zero: DSSAT-CSM stops with a floating-point exception"
+        )
     grf = f(carbo / s.groplnt)
     s.grolf = f(s.grolf * grf)
     s.grostm = f(s.grostm * grf)

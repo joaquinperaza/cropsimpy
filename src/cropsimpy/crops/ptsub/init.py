@@ -12,7 +12,7 @@ Fortran sources: ``InputModule/ipexp.for`` (``IPPLNT_Inp``), ``InputModule/optem
 from dataclasses import dataclass
 
 from cropsimpy.core.dates import to_yrdoy, yr_doy
-from cropsimpy.core.fortran import as_written, nint
+from cropsimpy.core.fortran import as_written, f_fmt, nint
 from cropsimpy.core.fortran import single as f
 from cropsimpy.crops.ceres.lignin import SenLig
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
@@ -50,11 +50,20 @@ def cultivar_as_read(cultivar: Cultivar) -> dict[str, float]:
     """Return the coefficients of the cultivar as the crop model reads them.
 
     The temporary file has G2 without decimals and the other four with one: the PD of 0.536 of
-    Russet Burbank is 0.5 for the model.
+    Russet Burbank is 0.5 for the model. Each has six columns, which ``OPTEMPY2K`` fills with
+    asterisks when the number does not fit.
     """
     missing = [code for code in CULTIVAR_DECIMALS if code not in cultivar.coefficients]
     if missing:
         raise ValueError(f"PTSUB needs {', '.join(missing)} in the cultivar file")
+    for code, decimals in CULTIVAR_DECIMALS.items():
+        if "*" in f_fmt(f(cultivar.coefficients[code]), 6, decimals):
+            reader = "PT_IPPHEN" if code in ("P2", "TC") else "PT_IPGRO"
+            raise ValueError(
+                f"the {code} of the cultivar, {cultivar.coefficients[code]:g}, does not fit in the "
+                f"six columns that the input module writes it in: DSSAT-CSM stops when {reader} "
+                "reads them"
+            )
     return {
         code: f(as_written(cultivar.coefficients[code], decimals))
         for code, decimals in CULTIVAR_DECIMALS.items()
@@ -113,6 +122,11 @@ def initialize(inputs: Inputs) -> State:
         raise ValueError(
             f"PTSUB reads a population of {ppoe:g} plants/m2 at emergence as zero: DSSAT-CSM "
             "stops with a division by zero"
+        )
+    if "*" in f_fmt(value(p.sprl), 5, 1):
+        raise ValueError(
+            f"a length of the sprout (SPRL) of {p.sprl:g} does not fit in the five columns that the "
+            "input module writes it in: DSSAT-CSM stops when PT_IPPHEN reads them"
         )
     cultivar = cultivar_as_read(inputs.cultivar)
     rue1, rue2 = coefficients(inputs.ecotype, "RUE1 RUE2")

@@ -1392,6 +1392,12 @@ What the runs show of DSSAT-CSM:
   than 9999 seeds/m2 it is written without a decimal point, and 12000 grows as 1200.
 - The cultivar passes through the same file with one decimal, and `G2` with none: the `PD` of
   0.536 of Russet Burbank is 0.5 for the model.
+- The numbers that do not fit in the columns of that file are asterisks, which the crop model cannot
+  read: a sprout length (`SPRL`) of 1000 or more stops the run, and so do a `G2` that rounds to
+  100000 and a `G3`, `PD`, `P2` or `TC` of 10000 or more, or of -1000 or less. An `SPRL` below 0.05
+  is read as none; with a date of emergence the sprout can then use more than the reserve of the
+  seed piece, and the run stops with a floating-point exception when the plant emerges with no
+  growth. cropsimpy stops in all of them.
 - `BWAH` of `Summary.OUT` is the haulm of a plant (g) times 1000, whatever the population: a crop
   of 14 t/ha leaves 32 t/ha of by-product with `HBPC` 100. `OVERVIEW.OUT` and `Evaluate.OUT` give as
   the by-product at maturity the dry matter of the whole crop, tubers included, times the plants

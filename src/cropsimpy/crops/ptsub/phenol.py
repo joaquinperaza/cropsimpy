@@ -20,7 +20,11 @@ from cropsimpy.crops.utils import layer_water
 
 
 def sprout_factor(sprlap: float) -> float:
-    """Return SPGROF, the relative growth of sprouts of ``sprlap`` mm at planting."""
+    """Return SPGROF, the relative growth of sprouts with a length of ``sprlap`` at planting.
+
+    PT_PHENOL takes the SPRL of the file as it is and says nothing about its unit, which is cm in
+    the models of cassava of DSSAT-CSM.
+    """
     decay = exp_real(f(f(-0.065) * sprlap))
     return f(f(f(0.167) * f(1.0 - f(f(0.82) * decay))) / f(0.0344))
 

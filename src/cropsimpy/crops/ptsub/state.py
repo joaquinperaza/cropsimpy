@@ -51,7 +51,7 @@ class State:
     plme: str
     sdepth: float
     sdwtpl: float  # Weight of the seed, kg/ha
-    sprlap: float  # Length of the sprouts at planting, mm
+    sprlap: float  # Length of the sprouts at planting (SPRL), the number of the file
     g2: float
     g3: float
     pd: float

@@ -14,6 +14,7 @@ from conftest import INPUTS
 from test_session_controls import CASES
 from test_uncommon_options import inputs
 
+from cropsimpy.core.fortran import f_fmt, single
 from cropsimpy.core.session import Session
 from cropsimpy.crops.genotype import Cultivar, Ecotype, Species
 from cropsimpy.crops.ptsub.init import cultivar_as_read, population_as_read
@@ -58,7 +59,7 @@ def crop_of(result) -> tuple[int, int, int]:
 )
 def test_the_population_loses_its_first_column(seeds, plants, read):
     """``PT_IPGRO`` reads F5.1 from the second of the six columns that ``OPTEMPY2K`` writes."""
-    assert population_as_read(seeds, plants) == pytest.approx(read, rel=1e-6, abs=0)
+    assert population_as_read(seeds, plants) == single(read)
 
 
 # What changes in the planting details; EDAT, CWAM and HWAM of Summary.OUT
@@ -85,6 +86,7 @@ PLANTINGS = [
     ({"edate": None, "sprl": 1.0}, (1991148, 13805, 12709)),
     ({"edate": None, "sprl": 50.0}, (1991118, 6504, 6279)),
     ({"edate": None, "sprl": 999.0}, (1991118, 6510, 6284)),
+    ({"sprl": 999.9}, (1991149, 14137, 12876)),
     ({"edate": None, "pldp": 1.0}, (1991114, 5854, 5642)),
     ({"edate": None, "pldp": 50.0}, (9999999, 0, 0)),
     ({"edate": None, "pldp": 100.0}, (9999999, 0, 0)),
@@ -106,6 +108,10 @@ def test_the_planting_details_of_potato(planting, crop):
     [
         ({"sprl": 0.0}, "length of the sprout"),
         ({"sprl": None}, "length of the sprout"),
+        # Error 5010 in line 46 of DSSAT48.INP, PHENPT: the five columns have asterisks
+        ({"sprl": 1000.0}, "1000 does not fit in the five columns"),
+        # A floating-point exception in PT_GROSUB: the sprout has 48 days until the EDATE of the file
+        ({"sprl": 0.04}, "used up the seed piece before the crop emerged"),
         ({"plwt": 0.0}, "seed"),
         ({"plwt": None}, "seed"),
         ({"plwt": 10000.0}, "at most 9999 kg/ha"),
@@ -163,13 +169,39 @@ def test_the_haulm_of_the_summary_is_not_in_its_units(tubers, haulm, summary):
 def test_the_cultivar_loses_decimals():
     """``OPTEMPY2K`` writes G2 without decimals and the other coefficients with one."""
     clone = Cultivar.from_cul(INPUTS / "PTSUB048.CUL", "CI0002")  # 901.4 25.90 0.962 0.710 18.53
-    assert cultivar_as_read(clone) == pytest.approx(
-        {"G2": 901.0, "G3": 25.9, "PD": 1.0, "P2": 0.7, "TC": 18.5}, rel=1e-6
-    )
+    read = {"G2": 901.0, "G3": 25.9, "PD": 1.0, "P2": 0.7, "TC": 18.5}
+    assert cultivar_as_read(clone) == {code: single(value) for code, value in read.items()}
     kw = arguments()
     kw["cultivar"] = clone
     kw["ecotype"] = Ecotype.from_eco(INPUTS / "PTSUB048.ECO", clone.eco)
     assert crop_of(run(**kw)) == (1991149, 13363, 10664)
+
+
+@pytest.mark.parametrize(
+    "code, fits, too_wide, routine",
+    [
+        ("G2", 99999.0, 999999.0, "PT_IPGRO"),
+        ("G3", 9999.9, 99999.0, "PT_IPGRO"),
+        ("PD", 9999.9, 10000.0, "PT_IPGRO"),
+        ("P2", 9999.9, 10000.0, "PT_IPPHEN"),
+        ("TC", 9999.9, 10000.0, "PT_IPPHEN"),
+        ("TC", -99.96, -1000.0, "PT_IPPHEN"),
+        ("TC", -999.9, -1000.0, "PT_IPPHEN"),
+    ],
+)
+def test_a_coefficient_that_does_not_fit_in_its_columns_stops(code, fits, too_wide, routine):
+    """``OPTEMPY2K`` writes G2 with F6.0, whose point takes a column, and the others with F6.1.
+
+    DSSAT-CSM stops with error 5010 in line 96 of DSSAT48.INP: GROSUB is its key for G2, G3 and
+    PD, and PHENPT for P2 and TC. It runs with the values that fit.
+    """
+    assert (f_fmt(99999.0, 6, 0), f_fmt(100000.0, 6, 0)) == ("99999.", "******")
+    clone = Cultivar.from_cul(INPUTS / "PTSUB048.CUL", "CI0002")
+    clone.coefficients[code] = fits
+    assert cultivar_as_read(clone)[code] == single(float(f"{single(fits):.{int(code != 'G2')}f}"))
+    clone.coefficients[code] = too_wide
+    with pytest.raises(ValueError, match=f"the {code} of the cultivar.*{routine}"):
+        cultivar_as_read(clone)
 
 
 def species(tmp_path, *changes) -> Species:
