@@ -2945,12 +2945,17 @@ to both folders. The outputs of these runs are not kept.
 `IPSLIN`, `IPPLNT_Inp`, `IPIRR`, `IPFERT`, `IPRES`, `IPTILL`, `IPHAR` and `IPSIM` skip a column
 (`1X`) before most fields, so that DSSAT-CSM reads five of the six columns of a header: a `FAMN`
 of 1090.5 is 90.5 and an `EDATE` of 191149 is 91149. The reader does the same
-(`_AFTER_A_COLUMN` in `io/filex.py`). `SASC` and `SAEA` are read with `F6.0` from the second of
-their columns: an `SASC` of 1001.5 before an `SAEA` of 1000.7 is 1.51. Each field was given six
-characters and read by DSSAT-CSM, which writes what it read in `DSSAT48.INP`
-(`potato_of_unusual_plantings`, `potato_with_numbers_of_six_columns` and
-`wheat_with_dates_of_six_digits` in `session_controls/`). None of the experiment files that DSSAT
-distributes has such a number. The columns of the automatic mowing (`HMFRQ` to `HMVS`), of the
+(`_AFTER_A_COLUMN` in `io/filex.py`). Of `FROPT` it reads two columns (`4X,I2`): 103 is 3, and
+100 is 0, for which `IPSIM` puts 10; the writer refuses a `FROPT` of three digits. `SASC` and
+`SAEA` are read with `F6.0` from the second of their columns: an `SASC` of 1001.5 before an
+`SAEA` of 1000.7 is 1.51. The titles and codes of the treatment, the cultivar, the station, the
+soil, the crop before and the simulation controls follow a skipped column too: a character in it
+is not part of them. Each field was given a character there and read by DSSAT-CSM, which writes
+what it read in `DSSAT48.INP` (`potato_of_unusual_plantings`,
+`potato_with_numbers_of_six_columns` and `wheat_with_dates_of_six_digits` in `session_controls/`
+have most of the fields, and `tests/test_experiment.py` all). None of the experiment files that
+DSSAT distributes has such a number; in `EBAF1101.SQX` the `SNAME` of a level starts a column
+early, and is `Z component`. The columns of the automatic mowing (`HMFRQ` to `HMVS`), of the
 forages, are still read whole.
 
 ## Generated weather and the messages of the weather module (`tests/test_weather_generator.py`)
@@ -5686,7 +5691,7 @@ another run left before those of other models.
 | `farm_of_a_sweet_corn_and_a_maize` | CERES-Sweetcorn and CERES-Maize, F, 2 | the farm model with a sweet corn and then a maize: the second line starts after the first crop ended, in the year of the weather file that it left open |
 | `potato_aucb7001`, `potato_cpsr1302`, `potato_dijy9001`, `potato_nycu8001`, `potato_osbo8801`, `potato_wabe0301`, `potato_wapa9202`, `..._9302`, `..._9402`, `..._9502` | SUBSTOR-Potato, A, 3, 3, 12, 1, 10, 2 and 6 each | nothing: the ten experiments that DSSAT distributes, as they are |
 | `potato_of_unusual_plantings` | SUBSTOR-Potato, A, 8 | the planting details of DIJY9001: a sprout that never emerges between two crops that do, a crop without the water and nitrogen balances, 1234 plants/m2, a seed piece of 0.4 kg/ha, an `SPRL` of 999, a late date of emergence, a `PLWT` of 1444.5 and an `SPRL` of 10.625, which DSSAT-CSM reads as 444.5 and 0.625 |
-| `potato_with_numbers_of_six_columns` | SUBSTOR-Potato, A, 9 | a treatment for each section of the experiment file (fields, soil analysis, initial conditions, irrigation, fertilizers, residues, tillage, harvest, automatic irrigation and nitrogen), whose numbers and codes fill the six columns up to the end of their headers: DSSAT-CSM does not read the first |
+| `potato_with_numbers_of_six_columns` | SUBSTOR-Potato, A, 12 | a treatment for each section of the experiment file (fields, soil analysis, initial conditions, irrigation, fertilizers, residues, tillage, harvest, automatic irrigation and nitrogen), whose numbers and codes fill the six columns up to the end of their headers: DSSAT-CSM does not read the first; a character before the title of the treatment and before the codes of the cultivar, the station, the soil and the crop before; a `FROPT` of 103, which is 3, and one of 100, which is 0 and prints every ten days |
 | `wheat_with_dates_of_six_digits` | CSCER, A, 2 | an `EDATE` of 181300, which is 81300; an automatic planting and harvest with windows from 181282 to 181310 and to 182200 |
 | `potato_in_unusual_weather` | SUBSTOR-Potato, A, 6 | the environment: 8 °C less and 12 °C more, short days and days of 24 hours, 1500 ppm of CO2, no rain |
 | `potato_without_sprouts` | SUBSTOR-Potato, A, 10 | an `SPRL` of 0.04, which the model reads as none: the seed waits for a warm and moist soil, for 30 days at the most; without the nitrogen balance; no growth in the cold after the emergence; a seed at 28 cm in a warm soil, whose sprout the seed piece limits |

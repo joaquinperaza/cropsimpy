@@ -323,6 +323,14 @@ def test_numbers_and_codes_of_six_columns_lose_the_first_in_every_section():
     assert (nitrogen.ncode, nitrogen.naoff) == ("FE001", "GS000")
     residues = controls.residues
     assert (residues.ripcn, residues.rtime, residues.ridep) == (95.5, 1, 20.5)
+    # A character before the code, in the column that is skipped
+    assert (potato.field(4).wsta, potato.field(4).id_soil) == ("DIJY", "DIJY000002")
+    assert (potato.cultivar(10).ingeno, potato.initial_condition(6).pcr) == ("DM0004", "PT")
+    treatment = potato.treatments[9]
+    assert (treatment.o, treatment.c, treatment.tname) == (1, 0, "CODES")
+    # FROPT 5, 103 and 100: IPSIM reads two digits (4X,I2)
+    outputs = [potato.simulation_control(n).outputs for n in (10, 11, 12)]
+    assert [output.fropt for output in outputs] == [5, 3, 0]
 
 
 def test_dates_of_six_digits_lose_the_first():
@@ -341,6 +349,15 @@ def test_dates_of_six_digits_lose_the_first():
     assert (controls.planting.ph2ol, controls.planting.ph2ou) == (10.5, 100)
     assert (controls.planting.ph2od, controls.planting.pstmx) == (30.5, 40.5)
     assert controls.planting.pstmn == 5.5
+    assert controls.general.sname == "N x IR ASHLAND,KS"  # After an X in the column before it
+
+
+def test_a_frequency_of_the_outputs_of_three_digits_is_not_written(experiment):
+    """DSSAT-CSM would read its last two."""
+    changed = Experiment.from_json(experiment.to_json())
+    changed.simulation_controls[0].outputs.fropt = 100
+    with pytest.raises(ValueError, match="FROPT"):
+        changed.to_filex()
 
 
 def test_treatment_number_of_two_or_three_digits(tmp_path):

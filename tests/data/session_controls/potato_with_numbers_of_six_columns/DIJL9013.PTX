@@ -24,6 +24,9 @@ Edlefsen, O.
  7 1 1 0 TILLAGE                    7  1  2  2  7  4  4  0  0  1  0  7  7
  8 1 1 0 HARVEST                    8  1  2  2  8  4  4  0  0  0  0  8  8
  9 1 1 0 AUTOMATIC MANAGEMENT       9  1  2  2  9  0  0  0  0  0  0  9  9
+10 12130XCODES                     10  4  2  6 10  4  4  0  0  0  0 10 10
+11 1 1 0 FROPT 103                 11  1  2  2 11  4  4  0  0  0  0 11 11
+12 1 1 0 FROPT 100                 12  1  2  2 12  4  4  0  0  0  0 12 12
 
 *CULTIVARS
 @C CR INGENO CNAME
@@ -36,16 +39,21 @@ Edlefsen, O.
  7 PT DM0004 x
  8 PT DM0004 x
  9 PT DM0004 x
+10 PTXDM0004 x
+11 PT DM0004 x
+12 PT DM0004 x
 
 *FIELDS
 @L ID_FIELD WSTA....  FLSA  FLOB  FLDT  FLDD  FLDS  FLST SLTX  SLDP  ID_SOIL    FLNAME
  1 DIJY9001 DIJY       -99   -99   -99   -99   -99   -99 S      -99  DIJY000002 -99
  2 XXXXXXX2 DIJY       -99   -99   -99   -99   -99   -99 S      -99  DIJY000001 -99
  3 DIJY9001 DIJY    1012.51023.5XDR0011100.51022.5XST001 S    1150.5 DIJY000002 -99
+ 4 DIJY9001XDIJY       -99   -99   -99   -99   -99   -99 S      -99 XDIJY000002 -99
 @L ...........XCRD ...........YCRD .....ELEV .............AREA .SLEN .FLWR .SLAS FLHST FHDUR
  1        9.133333            54.9        12               -99   -99   -99   -99   -99   -99
  2        9.133333            54.9        12               -99   -99   -99   -99   -99   -99
  3         9.133337000000000054.907000012.50700000000000123.501045.51002.51180.5XFH101   -99
+ 4        9.133333            54.9        12               -99   -99   -99   -99   -99   -99
 
 *SOIL ANALYSIS
 @A SADAT  SMHB  SMPX  SMKE  SANAME
@@ -120,6 +128,13 @@ Edlefsen, O.
  5    301000.11000.31002.6
  5    601000.11000.31002.6
  5   1501000.11000.31002.6
+@C   PCR ICDAT  ICRT  ICND  ICRN  ICRE  ICWD ICRES ICREN ICREP ICRIP ICRID ICNAME
+ 6   1PT 91101   -99   -99   -99   -99   -99   -99   -99   -99   -99   -99 -99
+@C  ICBL  SH2O  SNH4  SNO3
+ 6     5   .11    .3   2.6
+ 6    30   .11    .3   2.6
+ 6    60  .098    .3   2.6
+ 6   150  .083    .3   2.6
 
 *PLANTING DETAILS
 @P PDATE EDATE  PPOP  PPOE  PLME  PLDS  PLRS  PLRD  PLDP  PLWT  PAGE  PENV  PLPH  SPRL                        PLNAME
@@ -132,6 +147,9 @@ Edlefsen, O.
  7 91101 91149     4     4     S   -99    75   -99     6   444   -99   -99   -99    .5                        -99
  8 91101 91149     4     4     S   -99    75   -99     6   444   -99   -99   -99    .5                        -99
  9 91101 91149     4     4     S   -99    75   -99     6   444   -99   -99   -99    .5                        -99
+10 91101 91149     4     4     S   -99    75   -99     6   444   -99   -99   -99    .5                        -99
+11 91101 91149     4     4     S   -99    75   -99     6   444   -99   -99   -99    .5                        -99
+12 91101 91149     4     4     S   -99    75   -99     6   444   -99   -99   -99    .5                        -99
 
 *IRRIGATION AND WATER MANAGEMENT
 @I  EFIR  IDEP  ITHR  IEPT  IOFF  IAME  IAMT IRNAME
@@ -275,6 +293,9 @@ Edlefsen, O.
  7 91273 GS000   -99   -99   -99   -99 
  8 91273XGS006XC0001XA00011050.51033.5
  9 91273 GS000   -99   -99   -99   -99 
+10 91273 GS000   -99   -99   -99   -99 
+11 91273 GS000   -99   -99   -99   -99 
+12 91273 GS000   -99   -99   -99   -99 
 
 *SIMULATION CONTROLS
 @N GENERAL     NYERS NREPS START SDATE RSEED SNAME.................... SMODEL
@@ -483,4 +504,73 @@ Edlefsen, O.
  9 RE         1095.51000011020.5
 @N HARVEST     HFRST HLAST HPCNP HPCNR
  9 HA         1000001920571090.51010.5
+
+@N GENERAL     NYERS NREPS START SDATE RSEED SNAME.................... SMODEL
+10 GE              1     1     S 91101  2150 DEFAULT SIMULATION CONTR  PTSUB
+@N OPTIONS     WATER NITRO SYMBI PHOSP POTAS DISES  CHEM  TILL   CO2
+10 OP              Y     Y     Y     N     N     N     N     Y     M
+@N METHODS     WTHER INCON LIGHT EVAPO INFIL PHOTO HYDRO NSWIT MESOM MESEV MESOL
+10 ME              M     M     E     R     S     L     R     1     P     R     2
+@N MANAGEMENT  PLANT IRRIG FERTI RESID HARVS
+10 MA              R     R     R     R     R
+@N OUTPUTS     FNAME OVVEW SUMRY FROPT GROUT CAOUT WAOUT NIOUT MIOUT DIOUT VBOSE CHOUT OPOUT FMOPT
+10 OU              N     Y     Y     5     Y     Y     Y     Y     N     N     Y     N     N     A
+
+@  AUTOMATIC MANAGEMENT
+@N PLANTING    PFRST PLAST PH2OL PH2OU PH2OD PSTMX PSTMN
+10 PL          82050 82064    40   100    30    40    10
+@N IRRIGATION  IMDEP ITHRL ITHRU IROFF IMETH IRAMT IREFF
+10 IR             30    50   100 GS000 IR001    10     1
+@N NITROGEN    NMDEP NMTHR NAMNT NCODE NAOFF
+10 NI             30    50    25 FE001 GS000
+@N RESIDUES    RIPCN RTIME RIDEP
+10 RE            100     1    20
+@N HARVEST     HFRST HLAST HPCNP HPCNR
+10 HA              0 83057   100     0
+
+@N GENERAL     NYERS NREPS START SDATE RSEED SNAME.................... SMODEL
+11 GE              1     1     S 91101  2150 DEFAULT SIMULATION CONTR  PTSUB
+@N OPTIONS     WATER NITRO SYMBI PHOSP POTAS DISES  CHEM  TILL   CO2
+11 OP              Y     Y     Y     N     N     N     N     Y     M
+@N METHODS     WTHER INCON LIGHT EVAPO INFIL PHOTO HYDRO NSWIT MESOM MESEV MESOL
+11 ME              M     M     E     R     S     L     R     1     P     R     2
+@N MANAGEMENT  PLANT IRRIG FERTI RESID HARVS
+11 MA              R     R     R     R     R
+@N OUTPUTS     FNAME OVVEW SUMRY FROPT GROUT CAOUT WAOUT NIOUT MIOUT DIOUT VBOSE CHOUT OPOUT FMOPT
+11 OU              N     Y     Y   103     Y     Y     Y     Y     N     N     Y     N     N     A
+
+@  AUTOMATIC MANAGEMENT
+@N PLANTING    PFRST PLAST PH2OL PH2OU PH2OD PSTMX PSTMN
+11 PL          82050 82064    40   100    30    40    10
+@N IRRIGATION  IMDEP ITHRL ITHRU IROFF IMETH IRAMT IREFF
+11 IR             30    50   100 GS000 IR001    10     1
+@N NITROGEN    NMDEP NMTHR NAMNT NCODE NAOFF
+11 NI             30    50    25 FE001 GS000
+@N RESIDUES    RIPCN RTIME RIDEP
+11 RE            100     1    20
+@N HARVEST     HFRST HLAST HPCNP HPCNR
+11 HA              0 83057   100     0
+
+@N GENERAL     NYERS NREPS START SDATE RSEED SNAME.................... SMODEL
+12 GE              1     1     S 91101  2150 DEFAULT SIMULATION CONTR  PTSUB
+@N OPTIONS     WATER NITRO SYMBI PHOSP POTAS DISES  CHEM  TILL   CO2
+12 OP              Y     Y     Y     N     N     N     N     Y     M
+@N METHODS     WTHER INCON LIGHT EVAPO INFIL PHOTO HYDRO NSWIT MESOM MESEV MESOL
+12 ME              M     M     E     R     S     L     R     1     P     R     2
+@N MANAGEMENT  PLANT IRRIG FERTI RESID HARVS
+12 MA              R     R     R     R     R
+@N OUTPUTS     FNAME OVVEW SUMRY FROPT GROUT CAOUT WAOUT NIOUT MIOUT DIOUT VBOSE CHOUT OPOUT FMOPT
+12 OU              N     Y     Y   100     Y     Y     Y     Y     N     N     Y     N     N     A
+
+@  AUTOMATIC MANAGEMENT
+@N PLANTING    PFRST PLAST PH2OL PH2OU PH2OD PSTMX PSTMN
+12 PL          82050 82064    40   100    30    40    10
+@N IRRIGATION  IMDEP ITHRL ITHRU IROFF IMETH IRAMT IREFF
+12 IR             30    50   100 GS000 IR001    10     1
+@N NITROGEN    NMDEP NMTHR NAMNT NCODE NAOFF
+12 NI             30    50    25 FE001 GS000
+@N RESIDUES    RIPCN RTIME RIDEP
+12 RE            100     1    20
+@N HARVEST     HFRST HLAST HPCNP HPCNR
+12 HA              0 83057   100     0
 

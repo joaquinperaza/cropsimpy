@@ -279,7 +279,7 @@ def _cells(line: str, columns: list[tuple[str, int | None]], section: str) -> di
             # digit (FORMAT 61), under the last character of the header: a switch of 10 cannot
             # be given in an experiment file, and a code one column to the left is not read.
             cells[name] = line[end - 1 : end].strip()
-        if name in fields and end:
+        if name in fields and end and (name != "pcr" or cells[name] != "-99"):
             before, after = fields[name]
             cells[name] = line[max(start, end - before) : end + after].strip()
         start = max(start, end or 0)
@@ -304,22 +304,24 @@ def _after_a_column(names: str, **others: tuple[int, int]) -> dict[str, tuple[in
     return dict.fromkeys(names.split(), (5, 0)) | others
 
 
-# The fields that DSSAT-CSM reads after a column that it skips (1X,F5.0, 1X,I5 or 1X,A5), by
-# section: how many columns up to the end of the header, and how many after it. Of a number that
-# fills the six columns of its header, DSSAT reads the last five: a FAMN of 1090.5 is 90.5. IPSLAN
-# reads SASC and SAEA with F6.0 from the second column of theirs, as IPSIM reads IFREQ. SLTX is
-# left-aligned: its cell ends where the next header starts. The columns of the automatic mowing
-# (HMFRQ to HMVS) are not here.
+# The fields that DSSAT-CSM reads after one or more columns that it skips (1X,F5.0, 1X,I5, 1X,A5),
+# by section: how many columns up to the end of the header, and how many after it. Of a number that
+# fills the six columns of its header, DSSAT reads the last five: a FAMN of 1090.5 is 90.5. Of FROPT
+# (4X,I2) it reads two: 103 is 3, and 100 is 0. IPSLAN reads SASC and SAEA with F6.0 from the second
+# column of theirs, as IPSIM reads IFREQ. SLTX and ID_SOIL are left-aligned: their cells end where
+# the next header starts. The columns of the automatic mowing (HMFRQ to HMVS) are not here.
 _AFTER_A_COLUMN = {
+    "TREAT": _after_a_column("", o=(1, 0), c=(1, 0), tname=(25, 0)),  # ipexp, FORMAT 55 and 56
+    "CULTI": _after_a_column("", ingeno=(6, 0)),  # IPCUL
     "FIELD": _after_a_column(  # IPFLD, FORMAT 60 and 80
         "flsa flob fldt fldd flds flst sldp slen flwr slas flhst",
-        sltx=(6, -1), ycrd=(15, 0), elev=(9, 0), area=(17, 0),
+        wsta=(8, 0), sltx=(6, -1), id_soil=(11, -1), ycrd=(15, 0), elev=(9, 0), area=(17, 0),
     ),
     "SOIL ": _after_a_column(  # IPSLAN, FORMAT 55 and 60
         "smhb smpx smke sadm saoc sani saphw saphb sapx sake", sasc=(5, 1), saea=(5, 1)
     ),
     "INITI": _after_a_column(  # IPSLIN, FORMAT 55 and 60
-        "icdat icrt icnd icrn icre icwd icres icren icrep icrip icrid sh2o snh4 sno3"
+        "icdat icrt icnd icrn icre icwd icres icren icrep icrip icrid sh2o snh4 sno3", pcr=(2, 0)
     ),
     "PLANT": _after_a_column("edate plrs plrd pldp plwt page penv plph sprl"),  # IPPLNT_Inp
     "IRRIG": _after_a_column("idep ithr iept ioff iame iamt irop irval"),  # IPIRR
@@ -327,10 +329,10 @@ _AFTER_A_COLUMN = {
     "RESID": _after_a_column("rcod ramt resn resp resk rinp rdep rmet"),  # IPRES
     "TILLA": _after_a_column("timpl tdep"),  # IPTILL
     "HARVE": _after_a_column("hstg hcom hsize hpc hbpc"),  # IPHAR
-    "SIMUL": _after_a_column(  # IPSIM, FORMAT 66 to 69 and 71
+    "SIMUL": _after_a_column(  # IPSIM, FORMAT 55, 65 to 69 and 71
         "pfrst plast ph2ol ph2ou ph2od pstmx pstmn imdep ithrl ithru iroff imeth iramt ireff "
         "avwat nmdep nmthr namnt ncode naoff ripcn rtime ridep hfrst hlast hpcnp hpcnr",
-        ifreq=(5, 1),
+        sname=(25, 0), fropt=(2, 0), ifreq=(5, 1),
     ),
 }  # fmt: skip
 
