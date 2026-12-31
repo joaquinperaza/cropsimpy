@@ -1330,8 +1330,21 @@ class Land:
         # which the EPIC soil temperature reads: OPVIEW puts it in the outputs of each day, and
         # CSCER and CSCRP never call OPVIEW. It goes on from one run of a session to the next.
         self.biomas = previous.biomas if previous is not None else 0.0
+        # And the mass of the mulch (ORGC MULCHMASS, kg/ha), see `mulchmass`
+        self._mulchmass_before = previous.mulchmass if previous is not None else 0.0
         self.wvars: WeatherVars = self.weathr.vars
         self._zeros1 = [0.0] * (NL + 1)
+
+    @property
+    def mulchmass(self) -> float:
+        """The mass of the mulch as ModuleData holds it, which the EPIC soil temperature reads.
+
+        MULCHLAYER puts it. CENTURY does not call it without the water balance: it stays that of
+        the run before, although the run has no mulch.
+        """
+        if self.century is not None and self.iswwat == "N":
+            return self._mulchmass_before
+        return self.mulch.mulchmass
 
     def _read_management(self, pudltime: int) -> None:
         """Read the management of the season, and keep its messages for the ``SEASINIT``.
@@ -2091,7 +2104,7 @@ class Land:
         # the season started.
         self.spam.seasinit(
             self.watbal.sw, self.wvars, yr_doy(self.yrsim)[1], carry,
-            swi=self.watbal.sw_read, mulchmass=self.mulch.mulchmass,
+            swi=self.watbal.sw_read, mulchmass=self.mulchmass,
         )  # fmt: skip
         # MULCH_EVAP, which SPAM calls in its SEASINIT: no evaporation from the mulch yet. The
         # mulch of a member of a forecast is that of the member before.
@@ -2352,10 +2365,12 @@ class Land:
             flood=floodwat.flood,
             # What the EPIC soil temperature reads from ModuleData: the snow, which WATBAL puts
             # in its rates only with the water balance (zero from its RUNINIT otherwise),
-            # yesterday's irrigation and the dry matter of the crop of yesterday's outputs.
+            # yesterday's irrigation, the dry matter of the crop of yesterday's outputs and the
+            # mass of the mulch.
             snow=watbal.snow if self.iswwat == "Y" else 0.0,
             depir=depir,
             biomas=self.biomas,
+            mulchmass=self.mulchmass,
         )
         if spam.xhlai < plant.xhlai:
             plant.limit_leaf_area(spam.xhlai)

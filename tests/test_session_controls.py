@@ -240,6 +240,8 @@ SESSIONS = {
     # Codes twice, numbers without a decimal point
     "potato_of_another_species_file": ("DIJL9005.PTX", "DIJL9005", "PTSUB048", "A"),
     "potato_with_automatic_management": ("DIJL9009.PTX", "DIJL9009", "PTSUB048", "A"),
+    # METMP E, whose third run, CENTURY without the water balance, finds the mulch of the one before
+    "potato_with_the_epic_soil_temperature": ("DIJL9011.PTX", "DIJL9011", "PTSUB048", "A"),
     "potato_in_a_spatial_run": ("DIJL9006.PTX", "DIJL9006", "PTSUB048", "S"),
     "potato_of_three_seasons": ("DIJL9007.PTX", "DIJL9007", "PTSUB048", "N"),
     "forecast_of_potato": ("DIJL9008.PTX", "DIJL9008", "PTSUB048", "Y"),

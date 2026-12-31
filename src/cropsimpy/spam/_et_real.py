@@ -740,6 +740,7 @@ class Spam(spam.Spam):
         snow: float = 0.0,
         depir: float = 0.0,
         biomas: float = 0.0,
+        mulchmass: float = 0.0,
     ) -> None:
         """Compute daily water fluxes and update SWDELTU in place for MESEV = S."""
         xhlai, xlai, flood = f(xhlai), f(xlai), f(flood)
@@ -753,7 +754,7 @@ class Spam(spam.Spam):
         if isinstance(stemp, StempEpic):
             stemp.rate(
                 sw, weather.tavg, weather.tmax, weather.tmin, weather.tav, weather.rain, depir,
-                biomas, mulch.mulchmass, snow,
+                biomas, mulchmass, snow,
             )  # fmt: skip
         else:
             stemp.rate(

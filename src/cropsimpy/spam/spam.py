@@ -229,6 +229,7 @@ class Spam:
         snow: float = 0.0,
         depir: float = 0.0,
         biomas: float = 0.0,
+        mulchmass: float = 0.0,
     ) -> None:
         """Compute today's evapotranspiration, root water uptake and soil temperature.
 
@@ -240,9 +241,9 @@ class Spam:
         of the potential evapotranspiration of the crop with its leaf area, as the crop model
         gives them: some methods of evapotranspiration use them. ``flood`` is the depth of
         the flood water (mm), which evaporates first and lowers the albedo of the surface.
-        ``snow`` (mm), ``depir`` (mm) and ``biomas`` (kg/ha) are the snow, the irrigation and
-        the dry matter of the tops of the crop as DSSAT's ``ModuleData`` holds them, which
-        the EPIC soil temperature reads with the mass of ``mulch`` (see
+        ``snow`` (mm), ``depir`` (mm), ``biomas`` and ``mulchmass`` (kg/ha) are the snow, the
+        irrigation, the dry matter of the tops of the crop and the mass of the mulch as DSSAT's
+        ``ModuleData`` holds them, which the EPIC soil temperature reads (see
         `cropsimpy.spam.stemp_epic`).
         """
         s = self.soilprop
@@ -255,7 +256,7 @@ class Spam:
         if isinstance(stemp, StempEpic):
             stemp.rate(
                 sw, weather.tavg, weather.tmax, weather.tmin, weather.tav, weather.rain, depir,
-                biomas, mulch.mulchmass, snow,
+                biomas, mulchmass, snow,
             )  # fmt: skip
         else:
             stemp.rate(

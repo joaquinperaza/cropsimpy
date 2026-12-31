@@ -1368,7 +1368,7 @@ What the runs show of DSSAT-CSM:
 
 `inputs/PTSUB048.CUL`, `.ECO` and `.SPE` are those of `dssat-csm-os/Data/Genotype`, unchanged.
 
-The ten experiments of DSSAT (55 treatments), and 16 sessions with inputs at their limits, drawn
+The ten experiments of DSSAT (55 treatments), and 17 sessions with inputs at their limits, drawn
 cultivars, another species file, comma-separated files, other crops, a spatial run, several
 seasons, a yield forecast, three rotations and a farm are cases of
 `tests/test_session_controls.py` (`potato_*` and others, see "Sessions with several simulation
@@ -3658,8 +3658,10 @@ and day): given the same inputs it gives the same denitrification to seven digit
 ### What the runs show of DSSAT-CSM
 
 - **What `STEMP_EPIC` reads from `ModuleData`, as the other modules put it.** The mass of the
-  mulch, as `SoilOrg` puts it when the season starts and in its integration. The snow, which the
-  water balance puts in its rates only with the water balance switched on (zero from its
+  mulch, as `SoilOrg` puts it when the season starts and in its integration. CENTURY puts none
+  without the water balance: a run of it then has the mulch of the last day of the run before it in
+  the session, although it has no mulch (`potato_with_the_epic_soil_temperature`). The snow, which
+  the water balance puts in its rates only with the water balance switched on (zero from its
   `RUNINIT` otherwise). The dry matter of the tops of the crop, which `OPVIEW` puts in the outputs
   of each day: only CERES-Maize calls `OPVIEW`, so the rates of the next day see it, also in the
   first day of the next season of a session; the wheat and barley model never calls it, and its
@@ -5671,6 +5673,7 @@ another run left before those of other models.
 | `potato_of_drawn_cultivars` | SUBSTOR-Potato, A, 10 | the cultivar and its ecotype, drawn over a wider range than those of `PTSUB048.CUL` |
 | `potato_of_another_species_file` | SUBSTOR-Potato, A, 4 | the species file: codes that are there twice and numbers without a decimal point |
 | `potato_with_automatic_management` | SUBSTOR-Potato, A, 3 | automatic irrigation and fertilizer, the Penman-Monteith of FAO-56, a crop that starts on its emergence date without a planting date; CENTURY |
+| `potato_with_the_epic_soil_temperature` | SUBSTOR-Potato, A, 5 | `METMP` E, which reads the dry matter of the crop, with its tubers, and the mulch: with CENTURY, with CENTURY without the water balance after a run that has it, with Godwin, in another year |
 | `potato_in_a_spatial_run` | SUBSTOR-Potato, S, 3 | the spatial analysis: three years of DIJY9001, a line of the batch file each |
 | `potato_of_three_seasons` | SUBSTOR-Potato, N, 3 | the seasonal analysis of two cultivars, 1990 to 1992, with CENTURY, and one without the summary and the overview |
 | `forecast_of_potato` | SUBSTOR-Potato, Y, 2 | the yield forecast from June 8, 1992 (`FODAT`) over the weather of 1990 and 1991: four runs |
