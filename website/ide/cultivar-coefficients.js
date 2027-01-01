@@ -168,6 +168,20 @@ const cropgroEco = {
   ...ozone,
 };
 
+const potato = {
+  G2: ["Leaf area expansion rate after tuber initiation", "cm²/m²/day"],
+  G3: ["Potential tuber growth rate", "g/m²/day"],
+  // PT_GROSUB: tuber demand is full from XSTAGE = 2 + 0.1 / PD on.
+  PD: ["Index that limits tuber growth just after tuber induction. Higher values limit it for less time", "index"],
+  P2: ["Sensitivity of tuber initiation to long photoperiods", "factor"],
+  TC: ["Upper critical temperature for tuber initiation", "°C"],
+};
+
+const potatoEco = {
+  RUE1: ["Radiation use efficiency before tuber initiation", "g/MJ PAR"],
+  RUE2: ["Radiation use efficiency after tuber initiation", "g/MJ PAR"],
+};
+
 // Tables for models that cropsimpy has not ported yet, from the headers of the DSSAT 4.8
 // files. They exist to tell the models apart: the same code means another thing in each
 // (P2 is a delay in days per hour in maize and a thermal time in sorghum; G2 is kernels per
@@ -310,6 +324,7 @@ const definitions = {
   RICER: { CUL: rice },
   WHAPS: { CUL: nwheat, ECO: nwheatEco },
   MZIXM: { CUL: ixim, ECO: iximEco },
+  PTSUB: { CUL: potato, ECO: potatoEco },
 };
 
 // Models whose cultivars have no ecotype file in DSSAT 4.8 (no .ECO in Data/Genotype).
@@ -335,9 +350,11 @@ export function fileModel(path) {
 // Codes that one model has and no other: a renamed file is known by them. A code that two
 // models share never selects (P2R is in the rice and in the sorghum cultivar file, PPSEN in
 // CROPGRO and NWheat, GDDE in the maize, sorghum and NWheat ecotype files, DJTI in maize,
-// IXIM and millet). `all` asks for every code, the others for any.
+// IXIM and millet). `all` asks for every code, `only` for every code and no other (the two of
+// the potato ecotypes are also in the NWheat file), the others for any.
 const selectors = {
   CUL: [
+    ["PTSUB", ["PD", "TC"]],
     ["SGCER", ["PANTH"]],
     ["RICER", ["TCLDP", "TCLDF"]],
     ["WHAPS", ["VSEN", "GRNO"]],
@@ -348,6 +365,7 @@ const selectors = {
     ["MZCER", ["P1", "P2", "P5", "G2", "G3", "PHINT"], "all"],
   ],
   ECO: [
+    ["PTSUB", ["RUE1", "RUE2"], "only"],
     ["SGCER", ["TILFC", "PLAM"]],
     ["WHAPS", ["TTOP", "KVAL1"]],
     ["MZIXM", ["PSTM", "PEAR"]],
@@ -368,7 +386,8 @@ export function genotypeModel(path, codes, extension) {
   const columns = new Set(codes.map(name => name.toUpperCase()));
   for (const [model, wanted, mode] of selectors[extension] ?? []) {
     const found = wanted.filter(name => columns.has(name)).length;
-    if (mode === "all" ? found === wanted.length : found > 0) return model;
+    if (mode === "only" && columns.size !== wanted.length) continue;
+    if (mode ? found === wanted.length : found > 0) return model;
   }
   return "";
 }

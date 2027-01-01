@@ -15,7 +15,8 @@ from cropsimpy.io.genotype_table import MODEL_COLUMNS, genotype_table, table_mod
 
 DECLARED = {
     "SGCER048.CUL": 57, "SGCER048.ECO": 3, "RICER048.CUL": 57, "WHAPS048.CUL": 17,
-    "WHAPS048.ECO": 11, "MZIXM048.CUL": 134, "MZIXM048.ECO": 4,
+    "WHAPS048.ECO": 11, "MZIXM048.CUL": 134, "MZIXM048.ECO": 4, "PTSUB048.CUL": 20,
+    "PTSUB048.ECO": 3,
 }  # fmt: skip
 # Read by the names of their header, as the files of the CERES and CROPSIM wheat and barley
 OTHERS = {"WHCRP048.CUL": 9, "WHCRP048.ECO": 6, "BACRP048.CUL": 6, "BACRP048.ECO": 6}
@@ -177,6 +178,15 @@ def test_rice_has_fourteen_coefficients_and_no_ecotype_file():
     # The models of DSSAT-CSM v4.8.6.4 without an .ECO in Data/Genotype
     assert MODELS_WITHOUT_ECOTYPE == ("PIALO", "RICER", "TFCER", "TNARO", "TRARO")
     assert ("RICER", "ECO") not in MODEL_COLUMNS and not (INPUTS / "RICER048.ECO").exists()
+
+
+def test_potato_has_five_cultivar_and_two_ecotype_coefficients():
+    burbank = read("PTSUB048.CUL", "IB0003")
+    assert (burbank.name, burbank.eco) == ("Russet Burbank", "IB0001")
+    assert burbank.coefficients == {
+        "G2": 1522.0, "G3": 21.59, "PD": 0.536, "P2": 0.313, "TC": 18.76,
+    }  # fmt: skip
+    assert read("PTSUB048.ECO", "IB0002").coefficients == {"RUE1": 3.8, "RUE2": 4.4}
 
 
 def test_the_model_of_a_table_comes_from_its_name_then_its_title_then_its_header():

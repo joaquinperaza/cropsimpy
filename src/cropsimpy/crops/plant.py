@@ -16,6 +16,7 @@ The model selected for each crop follows DSSAT-CSM.
 | `SWCER` | sweet corn    | ``MZ_CERES`` with ``SW_GROSUB``                        |
 | `RICER` | rice          | ``RICE``                                               |
 | `SGCER` | sorghum       | ``SG_CERES``                                           |
+| `PTSUB` | potato        | ``PT_SUBSTOR``                                         |
 | `CRGRO` | 25 crops        | ``CROPGRO``                                           |
 
 They differ in more than their equations. CSCER computes its rates in the ``RATE`` phase and
@@ -565,6 +566,28 @@ class Plant:
                 self._ceres_layers(),
                 defer_seasinit=True,
             )
+        elif self.model == "PTSUB":
+            from cropsimpy.crops.ptsub import Inputs as PotatoInputs
+            from cropsimpy.crops.ptsub import Ptsub
+
+            self._ceres = Ptsub(
+                PotatoInputs(
+                    cultivar=setup.cultivar,
+                    ecotype=setup.ecotype,
+                    species=setup.species,
+                    planting=planting,
+                    yrsim=setup.yrsim,
+                    yrplt=setup.yrplt,
+                    iswwat=setup.iswwat,
+                    iswnit=setup.iswnit,
+                    slpf=soilprop.slpf,
+                    iswpho=setup.iswpho,
+                    senlig=setup.senlig,
+                    harvfrac=setup.harvfrac,
+                    growth_report=setup.growth_report,
+                ),
+                self._ceres_layers(),
+            )
         elif self.model in ("MZCER", "MZIXM", "SWCER", "SGCER"):
             if self.model == "SGCER":
                 from cropsimpy.crops.sgcer import Sgcer
@@ -696,6 +719,11 @@ class Plant:
                 "bunded": day.bunded,
                 "floodn": day.floodn,
             }
+        elif self.model == "PTSUB":
+            from cropsimpy.crops.ptsub import Environment as PotatoEnvironment
+
+            environment = PotatoEnvironment
+            extra = {"st": day.st[1 : nlayr + 1]}
         else:
             environment = Environment
             extra = {}
@@ -800,8 +828,8 @@ class Plant:
             if self.model in ("SGCER", "RICER"):
                 self.ceres.seasinit()
             state = self.ceres.state
-            # RICER keeps the defaults from PLANT. SG_CERES and MZ_CERES set KEP.
-            if self.model != "RICER":
+            # RICER and PTSUB keep the defaults from PLANT. SG_CERES and MZ_CERES set KEP.
+            if self.model not in ("RICER", "PTSUB"):
                 self.ktrans = state.kep
                 self.ksevap = state.kep
             self.pormin = state.pormin
@@ -1122,8 +1150,8 @@ class Plant:
         assert self.ceres is not None
         summary = self.ceres.summary(yrdoy, totir, cep, cumnit, **evaluate_inputs)
         self.evaluation = self.ceres.evaluation
-        self.bwah_sent = summary["BWAH"] / 10.0
         state = self.ceres.state
+        self.bwah_sent = state.bwah if self.model == "PTSUB" else summary["BWAH"] / 10.0
         self.harvres = list(state.harvres_reswt)
         self.harvres_n = list(state.harvres_rese)
         self.harvres_lig = list(state.harvres_reslig)

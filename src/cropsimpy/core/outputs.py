@@ -217,7 +217,7 @@ def _nitrogen(land: Any) -> bool:
 
 def _plantgro_written(land: Any) -> bool:
     # CER_Output (IDETG not N, VBOSE not 0), MZ_OPGROW and those like it (IDETG not N) and
-    # RI_OPGROW (IDETG Y); none in a fallow.
+    # RI_OPGROW and PT_OPGROW (IDETG Y); none in a fallow.
     s = land.switches
     if land.fallow:
         return False
@@ -227,18 +227,18 @@ def _plantgro_written(land: Any) -> bool:
     if land.model == "CSCER":
         # CER_Output opens its files on the sowing day
         return _cscer_sown(land) and s.idetg != "N" and s.idetl != "0"
-    if land.model == "RICER":
+    if land.model in ("RICER", "PTSUB"):
         return s.idetg == "Y"
     return s.idetg != "N"
 
 
 def _plantn_written(land: Any) -> bool:
     # CER_Output with the N balance; MZ_OPNIT (IDETG and IDETN not N), with or without it;
-    # RI_OPGROW with the N balance, whatever the switch of the N outputs.
+    # RI_OPGROW and PT_OPGROW with the N balance, whatever the switch of the N outputs.
     s = land.switches
     if land.fallow:
         return False
-    if land.model in ("CSCRP", "CSCER", "RICER"):
+    if land.model in ("CSCRP", "CSCER", "RICER", "PTSUB"):
         return _plantgro_written(land) and land.iswnit == "Y"
     if land.crop_code in CRGRO_CROPS:
         return s.idetg != "N"  # OPGROW writes PlantGro, PlantC and PlantN together.
@@ -861,6 +861,12 @@ CSV_CROP_FILES = (
     "plantgrf.csv",
     "evaluate.csv",
 )
+# The comma-separated files that SUBSTOR-Potato writes by itself, day by day, and not through a
+# list: PT_OPGROW opens them when a season starts and writes a header for each one. On a file
+# system that tells capitals from small letters they are other files than the plantgro.csv and
+# the plantn.csv of CsvOutputs, which has a list for PTSUB that no routine adds a line to.
+# OUTPUT.LST does not name them, because OUTPUT.CDE does not.
+POTATO_CSV_FILES = ("PlantGro.csv", "PlantN.csv")
 # The list that the routines of a crop model add their lines to: file -> crop model -> list
 # (evaluate.csv: `csv_crop_list`)
 CSV_LIST_OF_MODEL: dict[str, dict[str, str]] = {
@@ -975,6 +981,11 @@ def _csv_rule(rule: Callable[[Any], bool]) -> Callable[[Any], bool]:
     return written
 
 
+def _csv_potato_rule(rule: Callable[[Any], bool]) -> Callable[[Any], bool]:
+    """The rule of one of `POTATO_CSV_FILES`, which PT_OPGROW writes."""
+    return _csv_rule(lambda land: land.model == "PTSUB" and rule(land))
+
+
 def _text_rule(
     rule: Callable[[Any], bool], cscer: bool = False, rice: bool = False
 ) -> Callable[[Any], bool]:
@@ -997,6 +1008,8 @@ def _text_rule(
 for _name, _attribute, _rule in (
     ("plantgro.csv", "daily", _csv_crop_rule("plantgro.csv")),
     ("plantn.csv", "plant_n", _csv_crop_rule("plantn.csv")),
+    ("PlantGro.csv", "daily", _csv_potato_rule(_plantgro_written)),
+    ("PlantN.csv", "plant_n", _csv_potato_rule(_plantn_written)),
     ("plantgr2.csv", "plant_gr2", _csv_crop_rule("plantgr2.csv")),
     ("plantgrf.csv", "plant_grf", _csv_crop_rule("plantgrf.csv")),
     ("evaluate.csv", "evaluate", _csv_crop_rule("evaluate.csv")),
@@ -1051,6 +1064,8 @@ for _name in ("PlantGro.OUT", "PlantN.OUT"):  # MZ_OPGROW and MZ_OPNIT; CER_Outp
 CSV_SOURCES = {
     "plantgro.csv": "PlantGro.OUT",
     "plantn.csv": "PlantN.OUT",
+    "PlantGro.csv": "PlantGro.OUT",
+    "PlantN.csv": "PlantN.OUT",
     "plantgr2.csv": "PlantGr2.OUT",
     "plantgrf.csv": "PlantGrf.OUT",
     "evaluate.csv": "Evaluate.OUT",

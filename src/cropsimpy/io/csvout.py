@@ -33,12 +33,15 @@ lines are those of the runs whose routines share the list of that model
 (`cropsimpy.core.outputs.CSV_LIST_OF_MODEL`): IXIM runs in the routines of CERES-Maize, so a
 session of IXIM and then CERES-Maize has the lines of both in its ``plantgro.csv``, and one
 that ends with IXIM, for which DSSAT has no list, no file of the crop. Files with no line are
-not written.
+not written. SUBSTOR-Potato writes two files of its own instead, ``PlantGro.csv`` and
+``PlantN.csv``, as the season goes on: they have the lines of the potato runs of the session,
+whatever its last run, with a header for each season.
 
 Fortran source: ``Utilities/CsvOuts/csvoutput.f90`` (the lines), ``Utilities/CsvOuts/
 csvlinklist.f90`` (the headers and the files, ``CsvOutputs`` of ``csvoutput.f90``), and the
 routines that call them: ``Plant/CERES-Wheat_Barley/CER_Output.for``,
 ``Plant/CERES-Maize/MZ_OPGROW.for``, ``MZ_OPNIT.for``, ``Plant/CROPGRO/Opgrow.for``,
+``Plant/SUBSTOR-Potato/PT_OPGROW.for``,
 ``SPAM/OPETPHOT.for``, ``Soil/SoilWater/OPWBAL.for``,
 ``SPAM/OpStemp.for``, ``SPAM/SPSUBS.for`` (``OPSPAM``), ``Soil/Inorganic_N/OPSOILNI.for``,
 ``Weather/OPWEATH.for``, ``Soil/CERES_OrganicMatter/OpSoilOrg.for``,
@@ -58,6 +61,7 @@ from cropsimpy.core.outputs import (
     CSV_CROP_FILES,
     CSV_CROP_LISTS,
     CSV_LIST_OF_MODEL,
+    POTATO_CSV_FILES,
 )
 from cropsimpy.crops.cscer.output import csopline
 
@@ -84,6 +88,7 @@ CSV_FILES = (
     "soilpi.csv",
     "plantc.csv",
     "etphot.csv",
+    *POTATO_CSV_FILES,
 )
 
 MAXSTAG = 5  # The phases of EnvSum.csv (MaxStag of ModuleDefs.for)
@@ -199,7 +204,7 @@ def write_csv(results: Any, name: str, path: str | PathLike[str] | None = None) 
     if results and name in CSV_CROP_FILES and _list_written(results, name) is None:
         return None
     header, lines = _WRITERS[name](results)
-    if not lines:
+    if not lines and not (header and name in POTATO_CSV_FILES):
         return None
     text = "\n".join([header, *lines]) + "\n"
     if path is not None:
@@ -517,6 +522,50 @@ def _plantn(results: list) -> tuple[str, list[str]]:
     return "", []
 
 
+# PT_OPGROW: the experiment comes before the run, whatever the header says, and every line ends
+# with a comma.
+_PTSUB_PLANTGRO = (
+    "RUN,EXP,TRTNUM,ROTNUM,REPNO,YEAR,DOY,DAS,DAP,GSTD,LAID,UYAD,LWAD,SWAD,UWAD,RWAD,VWAD,CWAD,"
+    "DWAD,HIAD,EWAD,E#AD,WSPD,WSGD,NSTD,LN%D,SH%D,SLAD,CHTD,CWID,EWSD,RDPD,TRLV,RL1D,RL2D,RL3D,"
+    "RL4D,RL5D,SNW0C,SNW1C"
+)
+_PTSUB_PLANTN = (
+    "RUN,EXP,TRTNUM,ROTNUM,REPNO,YEAR,DOY,DAS,DAP,TUNA,UNAD,VNAD,UN%D,VN%D, NUPC,LNAD,SNAD,LN%D,"
+    "SN%D,RN%D,SNN0C,SNN1C"
+)
+
+
+def _potato(results: list, name: str, header: str) -> tuple[str, list[str]]:
+    """Return a file of SUBSTOR-Potato: a header and the lines of every day for each season."""
+    codes = [code.strip() for code in header.split(",")[9:]]
+    text = []
+    for result in results:
+        if name not in result.csv_values:
+            continue
+        text.append(header)
+        run, experiment, *numbers = _ids(result)
+        ids = [experiment.ljust(8), run, *numbers]
+        for record in result.csv_values[name]:
+            fields = ids + _date(record) + [_i(record["DAP"])]
+            for code in codes:
+                if code == "GSTD":
+                    fields.append(_i(record[code]))
+                elif code == "VWAD":
+                    fields.append(g0(single(record["LWAD"] + record["SWAD"])))
+                else:
+                    fields.append(g0(record["RLAD" if code == "TRLV" else code]))
+            text.append(",".join(fields) + ",")
+    return (text[0], text[1:]) if text else ("", [])
+
+
+def _potato_growth(results: list) -> tuple[str, list[str]]:
+    return _potato(results, "PlantGro.csv", _PTSUB_PLANTGRO)
+
+
+def _potato_nitrogen(results: list) -> tuple[str, list[str]]:
+    return _potato(results, "PlantN.csv", _PTSUB_PLANTN)
+
+
 _PLANTGR2 = (
     "RUN,EXP,TRTNUM,ROTNUM,REPNO,SN,ON,CN,YEAR,DOY,DAS,DAP,TMEAN,GSTD,RSTD,LAIPD,LAISD,LAID,CHTD,"
     "SDWAD,SNWLD,SNWSD,H#AD,HWUD,SHRTD,PTFD,RDPD," + _layer_codes("RL", 10)
@@ -643,6 +692,7 @@ def _soilwat(results: list) -> tuple[str, list[str]]:
     lines = []
     for result in results:
         n_lyr = min(10, max(4, _run(result)["NLAYR"]))
+        left = [*_run(result)["SW"], *[0.0] * 6]  # Below the profile (`Watbal.keep_sw`)
         for record in result.soil_water:
             # CsvOutSW_crgro writes the real values: the extractable water in cm (PESW), and
             # on the line of the initial conditions a mean depth of the water table of zero
@@ -658,7 +708,7 @@ def _soilwat(results: list) -> tuple[str, list[str]]:
                 g0(dtwt), g0(record["MWTD"]), g0(drains), g0(record["TDFC"]),
                 g0(runoff),
             ]  # fmt: skip
-            fields += [g0(record.get(f"SW{layer}D", 0.0)) for layer in range(1, n_lyr + 1)]
+            fields += [g0(record.get(f"SW{layer}D", left[layer])) for layer in range(1, n_lyr + 1)]
             lines.append(",".join(fields))
     return header, lines
 
@@ -1046,6 +1096,8 @@ _ENV_PHASE = ("TMINA", "TAVGA", "TMAXA", "SRADA", "PRCP", "PETP", "ETCP", "ESCP"
 _WRITERS: dict[str, Callable[[list], tuple[str, list[str]]]] = {
     "plantgro.csv": _plantgro,
     "plantn.csv": _plantn,
+    "PlantGro.csv": _potato_growth,
+    "PlantN.csv": _potato_nitrogen,
     "plantgr2.csv": _plantgr2,
     "plantgrf.csv": _plantgrf,
     "evaluate.csv": _evaluate,

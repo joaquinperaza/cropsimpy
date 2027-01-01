@@ -275,7 +275,7 @@ def test_the_model_asked_for_counts_when_the_experiment_names_no_valid_one():
 def test_a_valid_model_that_is_not_ported_never_runs_another_model():
     # DSSAT-CSM would run these models: cropsimpy says that it cannot yet, whether the
     # experiment or the caller names them, and also when an invalid name comes before.
-    for crop, model in (("ML", "MLCER"), ("PT", "PTSUB")):
+    for crop, model in (("ML", "MLCER"), ("SC", "SCCAN")):
         for arguments in ((model + "048", None), (None, model), ("SGCER", model)):
             with pytest.raises(NotImplementedError, match=model):
                 crop_model(crop, *arguments)

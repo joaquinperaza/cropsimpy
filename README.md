@@ -22,7 +22,7 @@ python -m pip install cropsimpy
 
 ## Status
 
-**Early development.** The package supports wheat, barley, maize, sweet corn, sorghum, rice and the crops of CROPGRO:
+**Early development.** The package supports wheat, barley, maize, sweet corn, sorghum, rice, potato and the crops of CROPGRO:
 soybean, canola and 25 more (peanut, dry bean, chickpea, lentil, sunflower, cotton, tomato...).
 
 CROPGRO runs all [189 soybean treatments](https://github.com/joaquinperaza/cropsimpy/blob/main/tests/data/README.md#soybean-seasons),
@@ -52,6 +52,15 @@ CROPGRO runs all [189 soybean treatments](https://github.com/joaquinperaza/crops
   phosphorus or potassium stops, and so does a crop that never emerges, by a division by zero.
   DSSAT-CSM has no pest file for this model: put a `SWCER048.PST` beside the experiment.
   The Web IDE does not offer this crop yet.
+- **Potato** (`PTSUB`, the SUBSTOR-Potato model) simulates growth, water and nitrogen. The 55
+  distributed treatments, in ten experiments, agree with DSSAT-CSM at the printed precision.
+  The model reports no maturity date: the season ends with the harvest of the experiment (on a
+  date, on days after planting or at a growth stage). With `HARVS = M` it runs to the end of
+  the simulation.
+  As in DSSAT-CSM, a run that asks for plant phosphorus or potassium, automatic planting
+  (`PLANT = A`) or automatic harvest (`HARVS = A`) stops; forced planting (`PLANT = F`) works.
+  The model is not linked to the pest module, so `DISES` changes nothing in the plant. The IDE
+  plots the tubers of irrigated potato in Washington with the field measurements.
 - **Wheat, barley and maize** (the CERES models, DSSAT modules `CSCER`, `MZCER` and `MZIXM`), with the
   soil water balance and the nitrogen balance:
   - water: runoff, infiltration, drainage, soil evaporation, transpiration, root water uptake,
@@ -103,7 +112,9 @@ CROPGRO runs all [189 soybean treatments](https://github.com/joaquinperaza/crops
   `FROPT` days of the output switches, with the means of the interval where DSSAT prints means
   (`cropsimpy.core.outputs.OutputDays`). The comma-separated files of the output format
   `FMOPT = C` (`plantgro.csv`, `et.csv`, `summary.csv`, `somlitc.csv`...) are written as DSSAT
-  writes them (`cropsimpy.io.csvout.write_csv`). The measured values come from the
+  writes them (`cropsimpy.io.csvout.write_csv`); potato has its own `PlantGro.csv` and
+  `PlantN.csv`, with a line every day and a header every season (on Windows `PlantGro.csv` and the
+  `plantgro.csv` of the other crops are one file). The measured values come from the
   experiment's FileA and FileT (`observed`, `observed_daily`). The output switches of the
   experiment file say which files DSSAT writes (`cropsimpy.core.outputs.dssat_outputs`); a
   simulation produces the files it is asked for (`outputs=`), by default every file but the
@@ -293,7 +304,7 @@ Both the documentation and the Web IDE run the real package in the browser with 
   that anyone with the link can read. Write Python files, upload your own `.WTH`, `.SOL`,
   `.CUL` or CSV files, run, and see the console, the plots and the tables. numpy, pandas,
   matplotlib and scipy can be imported. Its home page has examples for wheat,
-  barley, maize, soybean and canola. The [soybean examples](https://cropsimpy.agronomia.uy/web-ide/#examples) show growth against
+  barley, maize, soybean, canola and potato. The [soybean examples](https://cropsimpy.agronomia.uy/web-ide/#examples) show growth against
   field observations and nitrogen fixation against soil uptake. The canola example compares
   four nitrogen rates in Ontario.
 
@@ -327,11 +338,11 @@ weather.to_wth("UFGA8201.WTH")  # legacy format
 | FileA, FileT (observed)  | list of dictionaries             | yes  | no   | no           |
 
 The `.SPE` reader handles the layouts of the CROPSIM family of models (`CSCER`, `CSCRP`),
-CERES-Maize, CERES-Sweetcorn, IXIM, CERES-Sorghum, CERES-Rice, APSIM-NWheat and CROPGRO. It reads the files of
+CERES-Maize, CERES-Sweetcorn, IXIM, CERES-Sorghum, CERES-Rice, SUBSTOR-Potato, APSIM-NWheat and CROPGRO. It reads the files of
 CERES-Maize and CERES-Sweetcorn as the model does: each coefficient from the place of its line in a section and
 from fixed columns, whatever the name of the line says; the cultivar and ecotype files of
 both are read by the columns of each cell too. The `.CUL` and `.ECO` readers take the
-cells of CROPGRO, IXIM, CERES-Sorghum, CERES-Rice and NWheat by column position, as DSSAT-CSM
+cells of CROPGRO, IXIM, CERES-Sorghum, CERES-Rice, SUBSTOR-Potato and NWheat by column position, as DSSAT-CSM
 does. Optional cells may be blank. The Cultivar Editor of the IDE opens and saves these tables
 with the same code (`cropsimpy.io.genotype_table`).
 
@@ -345,7 +356,7 @@ Each package corresponds to a part of DSSAT-CSM:
 | `cropsimpy.weather`    | `WEATHR`, with the weather generators (`WGEN`, SIMMETEO)             |
 | `cropsimpy.soil`       | `SOIL`, with the CERES and the CENTURY organic matter (`cropsimpy.soil.century`) |
 | `cropsimpy.spam`       | `SPAM`: evapotranspiration, root water uptake, soil temperature      |
-| `cropsimpy.crops`      | Crop models: CERES, CROPGRO, CROPSIM; the routines that the CERES models share (`cropsimpy.crops.ceres`); DSSAT's table of models and crops (`cropsimpy.crops.codes`) |
+| `cropsimpy.crops`      | Crop models: CERES, CROPGRO, CROPSIM, SUBSTOR; the routines that the CERES models share (`cropsimpy.crops.ceres`); DSSAT's table of models and crops (`cropsimpy.crops.codes`) |
 | `cropsimpy.management` | `MGMT`                                                               |
 | `cropsimpy.io`         | File formats: FileX, `.WTH`, `.CLI`, `.SOL`, `.CUL`, `.ECO`, `.SPE`, outputs |
 
@@ -365,6 +376,7 @@ The coupled CERES tests run each treatment separately and in batches.
 | Rice | CERES-Rice (`RICER`) | 69 treatments and 1,560 seasonal runs |
 | Maize   | CERES-IXIM (`MZIXM`)      | Corrected ECO, 67 runs and 11 variants       |
 | Sweet corn | CERES-Sweetcorn (`SWCER`) | 14 distributed treatments, every output file |
+| Potato  | SUBSTOR-Potato (`PTSUB`)  | 55 distributed treatments: growth, water and nitrogen |
 | Soybean | CROPGRO-Soybean (`CRGRO`) | Coupled validation on 189 treatments         |
 | Canola  | CROPGRO-Canola (`CRGRO`)  | Coupled validation on 14 treatments          |
 

@@ -211,8 +211,8 @@ def phase(land, calculate=crop_real):
 
 
 def test_every_ported_crop_and_no_other_runs_the_soil_in_real():
-    # The crops that the hand-kept list named before the registry decided, and sweet corn
-    ported = {crop for crop in ("MZ", "SW", "WH", "BA", "SG", "RI", *CRGRO_CROPS)}
+    # The crops that the hand-kept list named before the registry decided, sweet corn and potato
+    ported = {crop for crop in ("MZ", "SW", "WH", "BA", "SG", "RI", "PT", *CRGRO_CROPS)}
     assert {crop for crops in PORTED_MODEL_CROPS.values() for crop in crops} == ported
     for crop in sorted(ported | {"FA"}):
         assert phase(SimpleNamespace(crop_code=crop)), crop
@@ -222,7 +222,7 @@ def test_every_ported_crop_and_no_other_runs_the_soil_in_real():
         assert not phase(SimpleNamespace(crop_code=crop)), crop
 
 
-@pytest.mark.parametrize(("model", "crop"), [("MLCER", "ML"), ("PTSUB", "PT"), ("WHAPS", "WH")])
+@pytest.mark.parametrize(("model", "crop"), [("MLCER", "ML"), ("SCCAN", "SC"), ("WHAPS", "WH")])
 def test_a_crop_runs_in_real_as_soon_as_its_model_is_registered(monkeypatch, model, crop):
     monkeypatch.setitem(PORTED_MODEL_CROPS, model, (crop,))
     assert crop_is_ported(crop)

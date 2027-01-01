@@ -57,6 +57,14 @@
       "description": "Run Evans soybean in Minnesota and plot leaf area, above-ground biomass and seed growth alongside field measurements."
     },
     {
+      "file": "potato_first_simulation.py",
+      "icon": "sprout",
+      "title": "First simulation: potato",
+      "crop": "potato",
+      "topic": "basics",
+      "description": "Run irrigated potato in Washington and plot leaf area, biomass and tuber growth alongside field measurements."
+    },
+    {
       "file": "wheat_cropsim.py",
       "icon": "wheat",
       "title": "CROPSIM and CERES wheat",

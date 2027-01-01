@@ -39,7 +39,7 @@ const tools = [
     { path, destination: path }, ["path"]),
   tool("create_input", "Create an editable input from an IDE template at a new workspace path. Provide a crop for experiments and for cultivar (.CUL) or ecotype (.ECO) files of kind cultivar.",
     { kind: { type: "string", enum: ["soil", "weather", "experiment", "cultivar"] }, path,
-      crop: { type: "string", enum: ["WH", "BA", "MZ", "SB", "CN"] } }, ["kind", "path"]),
+      crop: { type: "string", enum: ["WH", "BA", "MZ", "SB", "CN", "PT"] } }, ["kind", "path"]),
   tool("open_file", "Open a workspace file as text or in its supported input form.",
     { path, mode: { type: "string", enum: ["text", "form"] } }, ["path"]),
 ];

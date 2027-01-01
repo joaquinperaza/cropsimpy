@@ -64,3 +64,11 @@ tests/data/inputs/DTSP8501.WTH
 tests/data/inputs/CERES-RI.SOL
 tests/data/inputs/RICER048.CUL
 tests/data/inputs/RICER048.SPE
+tests/data/inputs/WAPA9202.PTX
+tests/data/inputs/WAPA9202.PTA
+tests/data/inputs/WAPA9202.PTT
+tests/data/inputs/WAPA9201.WTH
+tests/data/inputs/WA.SOL
+tests/data/inputs/PTSUB048.CUL
+tests/data/inputs/PTSUB048.ECO
+tests/data/inputs/PTSUB048.SPE

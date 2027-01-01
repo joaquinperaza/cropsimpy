@@ -6,7 +6,8 @@ import { coefficientInfo, fileModel, genotypeModel, withoutEcotype } from "./ide
 import { candidate, genotypeOptions, newInput } from "./ide/inputs.js";
 
 test("all bundled genotype headers have model-specific descriptions and units", () => {
-  for (const model of ["WHCER", "BACER", "MZCER", "SBGRO", "CNGRO"]) {
+  const g2 = { MZCER: "kernels/plant", PTSUB: "cm²/m²/day" };
+  for (const model of ["WHCER", "BACER", "MZCER", "SBGRO", "CNGRO", "PTSUB"]) {
     for (const ext of ["CUL", "ECO"]) {
       const name = model + "048." + ext;
       assert.equal(candidate(name.toLowerCase()), "cultivar");
@@ -18,7 +19,7 @@ test("all bundled genotype headers have model-specific descriptions and units", 
         assert.ok(description && unit && unit !== "—", name + " " + code);
       }
       if (codes.includes("G2")) {
-        assert.equal(coefficientInfo("G2", codes, ext).unit, model === "MZCER" ? "kernels/plant" : "mg/kernel");
+        assert.equal(coefficientInfo("G2", codes, ext).unit, g2[model] ?? "mg/kernel");
       }
     }
   }
@@ -59,6 +60,7 @@ test("every model is known by its file name, and by codes that no other model ha
     "WHAPS048.CUL": "WHAPS", "WHAPS048.ECO": "WHAPS", "WHCER048.CUL": "CSCER", "WHCER048.ECO": "CSCER",
     "WHCRP048.CUL": "CSCRP", "WHCRP048.ECO": "CSCRP",
     "BACRP048.CUL": "CSCRP", "BACRP048.ECO": "CSCRP",
+    "PTSUB048.CUL": "PTSUB", "PTSUB048.ECO": "PTSUB",
     "BACER048.CUL": "CSCER", "SBGRO048.CUL": "CRGRO", "SBGRO048.ECO": "CRGRO", "CNGRO048.ECO": "CRGRO",
   };
   const info = {};
@@ -84,7 +86,9 @@ test("every model is known by its file name, and by codes that no other model ha
   // NWheat), GDDE (maize, sorghum and NWheat), DJTI (maize, IXIM and millet), P1 P2 G2.
   for (const [codes, ext] of [[["P1", "P2R", "P5", "P2O", "G1", "G2"], "CUL"], [["PPSEN", "P1", "P5"], "CUL"],
     [["P1", "P2", "G2"], "CUL"], [["TBASE", "TOPT", "ROPT", "GDDE", "RUE", "KCAN"], "ECO"],
-    [["TBASE", "TOPT", "ROPT", "DJTI", "GDDE", "RUE", "KCAN"], "ECO"]]) {
+    [["TBASE", "TOPT", "ROPT", "DJTI", "GDDE", "RUE", "KCAN"], "ECO"],
+    // RUE1 and RUE2 are the whole table of the potato ecotypes, and two cells of NWheat's.
+    [["TBASE", "RUE1", "RUE2"], "ECO"], [["RUE1"], "ECO"]]) {
     assert.equal(genotypeModel("mine." + ext, codes, ext), "", codes.join(" "));
     assert.equal(coefficientInfo(codes[0], codes, ext).unit, "—");
   }
@@ -104,8 +108,13 @@ test("every model is known by its file name, and by codes that no other model ha
   assert.match(info["WHAPS048.ECO"]("TTOP").description, /development stops/);
   assert.match(info["MZIXM048.CUL"]("AX").description, /largest leaf/);
   assert.match(info["MZIXM048.ECO"]("PSTM").description, /stem/);
-  // Every code of the cultivar files of sorghum, rice, NWheat and IXIM has its definition.
-  for (const name of ["SGCER048.CUL", "SGCER048.ECO", "RICER048.CUL", "WHAPS048.CUL", "WHAPS048.ECO", "MZIXM048.CUL"]) {
+  assert.match(info["PTSUB048.CUL"]("G2").description, /leaf area/i);
+  assert.match(info["PTSUB048.CUL"]("P2").description, /photoperiods/);
+  assert.match(info["PTSUB048.ECO"]("RUE1").description, /tuber/);
+  assert.match(info["WHAPS048.ECO"]("RUE1").description, /anthesis/);
+  // Every code of the files of sorghum, rice, NWheat, IXIM and potato has its definition.
+  for (const name of ["SGCER048.CUL", "SGCER048.ECO", "RICER048.CUL", "WHAPS048.CUL", "WHAPS048.ECO", "MZIXM048.CUL",
+    "PTSUB048.CUL", "PTSUB048.ECO"]) {
     for (const code of header(name)) assert.notEqual(info[name](code).unit, "—", name + " " + code);
   }
 
@@ -128,7 +137,7 @@ test("a model without an ecotype file offers its cultivars only", async () => {
   const table = { SG: { name: "Sorghum", model: "SGCER" }, RI: { name: "Rice", model: "RICER" } };
   assert.deepEqual(genotypeOptions(table).map(([, value]) => value), ["SG.CUL", "SG.ECO", "RI.CUL"]);
   assert.deepEqual(genotypeOptions().map(([, value]) => value),
-    ["WH", "BA", "MZ", "SB", "CN", "SG", "RI", "WHAPS", "MZIXM", "WHCRP", "BACRP"]
+    ["WH", "BA", "MZ", "SB", "CN", "SG", "RI", "PT", "WHAPS", "MZIXM", "WHCRP", "BACRP"]
       .flatMap(crop => crop === "RI" ? ["RI.CUL"] : [crop + ".CUL", crop + ".ECO"]));
   const writes = [];
   const workspace = { freePath: name => name, exists: () => false, write: p => writes.push(p) };

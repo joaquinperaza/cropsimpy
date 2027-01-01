@@ -33,14 +33,14 @@ const TOPICS = {
   plots: "Plots over the season",
   data: "Your own data",
 };
-const CROPS = { all: "All crops", wheat: "Wheat", barley: "Barley", maize: "Maize", soybean: "Soybean", canola: "Canola", rice: "Rice", sorghum: "Sorghum" };
+const CROPS = { all: "All crops", wheat: "Wheat", barley: "Barley", maize: "Maize", soybean: "Soybean", canola: "Canola", rice: "Rice", sorghum: "Sorghum", potato: "Potato" };
 const IMAGE_TYPES = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml" };
 const BINARY_EXTENSIONS = new Set(["zip", "xlsx", "xls", "pdf", "whl", "gz", "parquet", "pkl", "npy", "npz"]);
 
 const STARTER = `"""Your workspace. Press Ctrl+Enter, or Run at the top, to run this file.
 
 The example input files of DSSAT are in the data/ folder. The home page (the house on the
-left) has examples for wheat, barley, maize, soybean and canola. Explore management, weather,
+left) has examples for wheat, barley, maize, soybean, canola and potato. Explore management, weather,
 calibration, validation and plots. Upload your own files (.WTH, .SOL, .CUL, .CSV...) with File > Upload.
 """
 
@@ -1356,7 +1356,7 @@ function renderAbout() {
         "cropsimpy is a port, not a wrapper: it translates DSSAT-CSM, the Fortran crop simulation " +
         "model, into Python, and never calls the DSSAT executable. Its results are checked against " +
         "those of DSSAT-CSM v4.8.6.4, day by day and variable by variable, on the experiments " +
-        "distributed with DSSAT. The IDE includes wheat, barley, maize, soybean and canola, with " +
+        "distributed with DSSAT. The IDE includes wheat, barley, maize, soybean, canola and potato, with " +
         "their soil water and nitrogen balances.",
     }),
     element("p", {}, "Read the ", link("documentation", DOCS),

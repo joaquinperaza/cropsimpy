@@ -4,7 +4,7 @@ Each day every module is asked for its rates, then to integrate them and then fo
 in the order in which DSSAT-CSM calls them: weather, management, soil, soil-plant-atmosphere
 and crop.
 
-The driver runs wheat and barley (CSCER), maize (MZCER or MZIXM), sweet corn (SWCER), sorghum (SGCER), rice (RICER),
+The driver runs wheat and barley (CSCER), maize (MZCER or MZIXM), sweet corn (SWCER), sorghum (SGCER), rice (RICER), potato (PTSUB),
 and the CROPGRO crops, with or without the soil water balance (simulation option ``WATER``) and, with it, with or without the
 nitrogen balance (``NITRO``). `cropsimpy.crops.plant` chooses the crop model.
 
@@ -48,6 +48,7 @@ from cropsimpy.core.outputs import (
     EVERY_FROP_AND_FIRST_DAY,
     EVERY_FROP_AND_LAST_DAY,
     EVERY_FROP_FIRST_AND_LAST_DAY,
+    POTATO_CSV_FILES,
     OutputSwitches,
     selected,
     wants_csv,
@@ -797,6 +798,8 @@ class Land:
         on_planting = (controls.general.start or "").upper() in ("E", "P")
         if not fallow and iplti not in ("A", "F") and planting.pdate is None and not on_planting:
             raise ValueError("the planting date is missing")
+        if crop_code == "PT":
+            _check_potato_management(iplti, (management.harvs or "").upper())
 
         # Methods, with the defaults of the input module (IPSIM).
         meevp = (methods.evapo or " ").upper()
@@ -1327,8 +1330,21 @@ class Land:
         # which the EPIC soil temperature reads: OPVIEW puts it in the outputs of each day, and
         # CSCER and CSCRP never call OPVIEW. It goes on from one run of a session to the next.
         self.biomas = previous.biomas if previous is not None else 0.0
+        # And the mass of the mulch (ORGC MULCHMASS, kg/ha), see `mulchmass`
+        self._mulchmass_before = previous.mulchmass if previous is not None else 0.0
         self.wvars: WeatherVars = self.weathr.vars
         self._zeros1 = [0.0] * (NL + 1)
+
+    @property
+    def mulchmass(self) -> float:
+        """The mass of the mulch as ModuleData holds it, which the EPIC soil temperature reads.
+
+        MULCHLAYER puts it. CENTURY does not call it without the water balance: it stays that of
+        the run before, although the run has no mulch.
+        """
+        if self.century is not None and self.iswwat == "N":
+            return self._mulchmass_before
+        return self.mulch.mulchmass
 
     def _read_management(self, pudltime: int) -> None:
         """Read the management of the season, and keep its messages for the ``SEASINIT``.
@@ -1665,6 +1681,8 @@ class Land:
         if self.plant.ceres is not None:
             # HRes_Ceres leaves residues to the next crop only in a sequence
             self.plant.ceres.rnmode = self.control.rnmode
+            if self.model == "PTSUB":
+                self.plant.ceres.keeps_csv = any(map(self.wants, POTATO_CSV_FILES))
         self.crop = self.plant.cscer or self.plant.ceres or self.plant.crgro
         pest = self._pest()
         if pest is not None:
@@ -1715,6 +1733,8 @@ class Land:
         # the nitrification from it.
         # WATBAL keeps the runoff of the last day (see `Watbal.seasinit`).
         self.watbal.runoff = previous.watbal.runoff
+        # ... and the water content of the layers that the soil of this run does not have.
+        self.watbal.keep_sw(previous.watbal)
         # ModuleData keeps MHARVEST % HARVF from the run before.
         self._prior_harvf = previous.authar.harvf
         self._mharvest = previous._in_season_harvest()
@@ -1848,7 +1868,7 @@ class Land:
             self._last_crgro = crgro
         if crgro is not None or self.fallow:
             self._start_fresh_weight(season)
-        if self.model in ("SGCER", "RICER"):
+        if self.model in ("SGCER", "RICER", "PTSUB"):
             last = self._last_ceres.get(self.model)
             if last is not None:
                 self.plant.ceres.carry_over(last, season)
@@ -2084,7 +2104,7 @@ class Land:
         # the season started.
         self.spam.seasinit(
             self.watbal.sw, self.wvars, yr_doy(self.yrsim)[1], carry,
-            swi=self.watbal.sw_read, mulchmass=self.mulch.mulchmass,
+            swi=self.watbal.sw_read, mulchmass=self.mulchmass,
         )  # fmt: skip
         # MULCH_EVAP, which SPAM calls in its SEASINIT: no evaporation from the mulch yet. The
         # mulch of a member of a forecast is that of the member before.
@@ -2345,10 +2365,12 @@ class Land:
             flood=floodwat.flood,
             # What the EPIC soil temperature reads from ModuleData: the snow, which WATBAL puts
             # in its rates only with the water balance (zero from its RUNINIT otherwise),
-            # yesterday's irrigation and the dry matter of the crop of yesterday's outputs.
+            # yesterday's irrigation, the dry matter of the crop of yesterday's outputs and the
+            # mass of the mulch.
             snow=watbal.snow if self.iswwat == "Y" else 0.0,
             depir=depir,
             biomas=self.biomas,
+            mulchmass=self.mulchmass,
         )
         if spam.xhlai < plant.xhlai:
             plant.limit_leaf_area(spam.xhlai)
@@ -2579,8 +2601,9 @@ class Land:
                 state = self.plant.crgro.state
                 result.pest.append(state.pest.output(state, self.yrdoy, das))
         # RI_OPHARV accumulates the nursery environment before RI_OPGROW
-        # starts writing daily transplant records.
-        if self.planted or self.model == "RICER":
+        # starts writing daily transplant records. PT_SUBSTOR sets the harvest stage of a run
+        # that ends before its planting date.
+        if self.planted or self.model in ("RICER", "PTSUB"):
             growth, nitrogen = self.plant.output(self._plant_day(), frop)
             if growth is not None:
                 result.daily.append(growth)
@@ -2621,8 +2644,12 @@ class Land:
             # OPVIEW puts the dry matter of the tops (TOPWT * 10 of MZ_OPHARV and SG_OPHARV) every
             # day, also before planting (PLANT BIOMAS of ModuleData, see __init__).
             state = self.plant.ceres.state
-            rice = self.crop_code == "RI"  # RI_OPHARV passes the PBIOMS that RI_GROSUB left
-            self.biomas = state.pbioms if rice else single(state.topwt * 10.0)
+            if self.model == "RICER":
+                self.biomas = state.pbioms  # RI_OPHARV passes the PBIOMS that RI_GROSUB left
+            elif self.model == "PTSUB":
+                self.biomas = single(state.biomas * 10.0)  # The tubers too
+            else:
+                self.biomas = single(state.topwt * 10.0)
         elif self.plant.crgro is not None and not self.fallow:  # OPHARV; OPVIEW skips a fallow
             self.biomas = single(self.plant.crgro.state.topwt * 10.0)
         if self.csv:
@@ -2635,6 +2662,10 @@ class Land:
 
     def _csv_output(self, result: SimulationResult) -> None:
         """Keep today's values that only the comma-separated files hold (`csv_values`)."""
+        if self.model == "PTSUB" and not self.fallow and self.plant.ceres.csv_rows is not None:
+            for name, record in zip(POTATO_CSV_FILES, self.plant.ceres.csv_rows, strict=True):
+                if record is not None and self.wants(name):
+                    result.csv_values.setdefault(name, []).append(record)
         if self.iswwat == "Y" and self.wants("et.csv"):
             values = self.spam.csv_output(self.yrdoy, self.das)
             result.csv_values.setdefault("et.csv", []).append(values)
@@ -2659,6 +2690,7 @@ class Land:
             "TRTNUM": self.control.trtnum,
             "NLAYR": self.soilprop.nlayr,
             "FROP": self.frop,
+            "SW": self.watbal.sw_left,
         }
         cscer = self.plant.cscer
         if cscer is not None:
@@ -2666,6 +2698,10 @@ class Land:
             run |= {"EXCODE": s.excode, "TN": s.tn, "RN": s.rn, "SN": s.sn, "ON": s.on,
                     "REP": s.rep, "CN": s.cn}  # fmt: skip
         result.csv_values["run"] = run
+        if self.model == "PTSUB" and not self.fallow:
+            for name in POTATO_CSV_FILES:  # PT_OPGROW writes their header when the season starts
+                if self.wants(name):
+                    result.csv_values.setdefault(name, [])
         if self.wants("summary.csv"):
             result.csv_values["summary.csv"] = dict(result.summary.values)
 
@@ -2704,7 +2740,7 @@ class Land:
         opmgmt = self.opmgmt
         if self.plant.ceres is not None:
             stgdoy = list(self.plant.stgdoy)
-            if self.model == "RICER":
+            if self.model in ("RICER", "PTSUB"):
                 names = self.plant.ceres.state.stname
             elif self.model == "SGCER":
                 from cropsimpy.crops.sgcer.model import STNAME as names
@@ -3083,9 +3119,22 @@ _CROP_NAMES = {
     "WH": "Wheat",
     "BA": "Barley",
     "FA": "Fallow",
+    "PT": "Potato",
     "RI": "Rice",
     "SG": "Sorghum",
 }
+
+
+def _check_potato_management(iplti: str, ihari: str) -> None:
+    """Stop where DSSAT-CSM's input module stops on the management options of potato.
+
+    ``IPSIM`` takes neither automatic harvest nor automatic planting for potato (forced
+    planting, ``PLANT = F``, it takes), with a warning and an error for the first of the two.
+    """
+    for option, chosen in (("harvest", ihari), ("planting", iplti)):
+        if chosen == "A":
+            warning("IPSIM", [f"Automatic {option} option is not valid for crop type: PT"])
+            raise ValueError(f"automatic {option} is not available for potato: DSSAT-CSM stops")
 
 
 def _check_phosphorus_potassium(iswpho: str, iswpot: str, model: str, crop: str) -> None:

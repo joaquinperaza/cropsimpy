@@ -1,0 +1,57 @@
+*SOILS: of DSSAT
+
+*IBPT910006  IBSNAT      -99      65 MONTCALM MICHIGAN  McBRIDE SANDY LOAM
+@SITE        COUNTRY          LAT     LONG SCS FAMILY
+ -99         -99              -99      -99 UNKNOWN (  6)
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE
+   -99  0.14   5.0  0.60  60.0  1.00  1.00 SA001 SA001 SA001
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC
+    10   -99 0.080 0.220 0.260 0.800   -99  1.15  2.50   -99   -99   -99   -99   -99   -99   -99   -99 
+    25   -99 0.080 0.220 0.260 1.000   -99  1.20  2.00   -99   -99   -99   -99   -99   -99   -99   -99 
+    40   -99 0.080 0.220 0.260 0.500   -99  1.25  1.50   -99   -99   -99   -99   -99   -99   -99   -99 
+    65   -99 0.080 0.220 0.260 0.050   -99  1.25  1.00   -99   -99   -99   -99   -99   -99   -99   -99
+
+*IBMZ910014  Gainesville -99     180 Millhopper Fine Sand
+@SITE        COUNTRY          LAT     LONG SCS FAMILY
+ Gainesville USA           29.630  -82.370 Loamy,silic,hyperth Arenic Paleudult
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE
+   -99  0.18   2.0  0.65  60.0  1.00  0.92 IB001 IB001 IB001
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC
+     5   -99 0.026 0.096 0.230 1.000   -99  1.30  2.00   -99   -99   -99   -99   -99   -99  20.0   -99 
+    15   -99 0.025 0.086 0.230 1.000   -99  1.30  1.00   -99   -99   -99   -99   -99   -99   -99   -99 
+    30   -99 0.025 0.086 0.230 0.700   -99  1.40  1.00   -99   -99   -99   -99   -99   -99   -99   -99 
+    60   -99 0.025 0.086 0.230 0.300   -99  1.40  0.50   -99   -99   -99   -99   -99   -99   -99   -99 
+    90   -99 0.028 0.090 0.230 0.050   -99  1.45  0.10   -99   -99   -99   -99   -99   -99   -99   -99 
+   120   -99 0.028 0.090 0.230 0.030   -99  1.45  0.10   -99   -99   -99   -99   -99   -99   -99   -99 
+   150   -99 0.029 0.130 0.230 0.002   -99  1.45  0.04   -99   -99   -99   -99   -99   -99   -99   -99 
+   180   -99 0.070 0.258 0.360 0.000   -99  1.20  0.24   -99   -99   -99   -99   -99   -99   -99   -99 
+!GH For Maize Envirotron experiment (SLPF=0.72)
+
+*WAPA920016  -99         -99       60  Quincy Sand
+@SITE        COUNTRY          LAT     LONG SCS FAMILY
+ Paterson    USA            45.83  -119.87 Fine sand
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE
+    BN   .13   6.2    .8    64     1     1 IB001 IB001 IB001
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC
+    15   -99   .05   .15    .3     1    21  1.55    .5   -99   -99   -99   -99   7.6   -99   -99   -99
+    30   -99   .05   .15    .3   .64    21  1.55    .5   -99   -99   -99   -99     8   -99   -99   -99
+    60   -99   .05   .15    .3   .41    21  1.55    .5   -99   -99   -99   -99   8.3   -99   -99   -99
+
+*USOT070001  Dept. Labs  SCL      30 Sandy clay loam
+@SITE        COUNTRY          LAT     LONG SCS FAMILY
+ Onatta      Italy          39.25     9.31 Lithic Xerorthents
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE
+     G   .13     6   .25    81     1     1 IB001 IB001 IB001
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC
+    15   -99  .171  .256  .409     1   .43  1.47  1.16    23   6.4     1   .15   6.3   -99   -99   -99
+    30   -99  .165  .251  .404  .638   .43  1.49   .96    23   8.8     1   .13   6.5   -99   -99   -99
+
+*CPSR000022  UNALM       SL        90  Silty loam
+@SITE        COUNTRY          LAT     LONG SCS FAMILY
+ -99         -99              -99      -99 -99
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE
+   -99   .13     1    .5    76     1   0.7   -99   -99   -99
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC
+    30   -99  .104  .199  .408     1  2.59   1.5  .481    13    22   -99   -99   5.5   -99     8   -99
+    60   -99  .118  .203  .388  .407  2.59   1.4  .278    21    18   -99   -99   5.7   -99   9.9   -99
+    90   -99  .136  .212  .379  .223   .43   1.5   .18    17    14   -99   -99   5.5   -99   9.3   -99

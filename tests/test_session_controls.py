@@ -41,6 +41,7 @@ from cropsimpy.core.outputs import (
     CSV_CROP_FILES,
     CSV_CROP_LISTS,
     OUTPUT_FILES,
+    POTATO_CSV_FILES,
     cscer_evaluate_written,
     csv_crop_list,
     dssat_deletes,
@@ -214,6 +215,58 @@ SESSIONS = {
     "farm_of_a_soybean_and_a_wheat": ("UYPH6620.SQX", "", "", "F"),
     # The farm model with a sweet corn and then a maize, which starts after the sweet corn ended
     "farm_of_a_sweet_corn_and_a_maize": ("UYSW6625.SQX", "", "", "F"),
+    # The ten experiments of potato that DSSAT distributes, whole: 55 treatments
+    "potato_aucb7001": ("AUCB7001.PTX", "AUCB7001", "PTSUB048", "A"),
+    "potato_cpsr1302": ("CPSR1302.PTX", "CPSR1302", "PTSUB048", "A"),
+    "potato_dijy9001": ("DIJY9001.PTX", "DIJY9001", "PTSUB048", "A"),
+    "potato_nycu8001": ("NYCU8001.PTX", "NYCU8001", "PTSUB048", "A"),
+    "potato_osbo8801": ("OSBO8801.PTX", "OSBO8801", "PTSUB048", "A"),
+    "potato_wabe0301": ("WABE0301.PTX", "WABE0301", "PTSUB048", "A"),
+    "potato_wapa9202": ("WAPA9202.PTX", "WAPA9202", "PTSUB048", "A"),
+    "potato_wapa9302": ("WAPA9302.PTX", "WAPA9302", "PTSUB048", "A"),
+    "potato_wapa9402": ("WAPA9402.PTX", "WAPA9402", "PTSUB048", "A"),
+    "potato_wapa9502": ("WAPA9502.PTX", "WAPA9502", "PTSUB048", "A"),
+    # A crop that never emerges between two that do, one without water and nitrogen balances,
+    # and populations, seed pieces and sprouts at the limits of their columns and beyond
+    "potato_of_unusual_plantings": ("DIJL9001.PTX", "DIJL9001", "PTSUB048", "A"),
+    # A treatment for each section of the experiment file, with numbers and codes of six characters,
+    # of which DSSAT-CSM skips the first; and dates, of a crop that uses the year
+    "potato_with_numbers_of_six_columns": ("DIJL9013.PTX", "DIJL9013", "PTSUB048", "A"),
+    "wheat_with_dates_of_six_digits": ("KSAL8101.WHX", "KSAL8101", "CSCER048", "A"),
+    # Frost, heat, days of 3 and of 24 hours, 1500 ppm of CO2, and no rain
+    "potato_in_unusual_weather": ("DIJL9002.PTX", "DIJL9002", "PTSUB048", "A"),
+    # The seed has to germinate, which it does in a warm and moist soil or not at all; from
+    # 28 cm it emerges a day later if the seed piece limits the sprout
+    "potato_without_sprouts": ("DIJL9010.PTX", "DIJL9010", "PTSUB048", "A"),
+    # HARVS R, M, D and G, part of the tubers and of the haulm, before the emergence, never, and
+    # before the planting
+    "potato_harvested_in_every_way": ("DIJL9003.PTX", "DIJL9003", "PTSUB048", "A"),
+    # Drawn coefficients and ecotypes, over a wider range than those of PTSUB048.CUL and .ECO
+    "potato_of_drawn_cultivars": ("DIJL9004.PTX", "DIJL9004", "PTSUB048", "A"),
+    # Codes twice, numbers without a decimal point
+    "potato_of_another_species_file": ("DIJL9005.PTX", "DIJL9005", "PTSUB048", "A"),
+    "potato_with_automatic_management": ("DIJL9009.PTX", "DIJL9009", "PTSUB048", "A"),
+    # METMP E, whose third run, CENTURY without the water balance, finds the mulch of the one before
+    "potato_with_the_epic_soil_temperature": ("DIJL9011.PTX", "DIJL9011", "PTSUB048", "A"),
+    # No nitrogen for the roots, and roots that leave in the soil the nitrogen that it keeps
+    "potato_in_a_sand_without_nitrogen": ("DIJL9012.PTX", "DIJL9012", "PTSUB048", "A"),
+    "potato_in_a_spatial_run": ("DIJL9006.PTX", "DIJL9006", "PTSUB048", "S"),
+    # The last treatment gives the emergence of the last run that read measurements (PT_OPHARV)
+    "potato_of_three_seasons": ("DIJL9007.PTX", "DIJL9007", "PTSUB048", "N"),
+    "forecast_of_potato": ("DIJL9008.PTX", "DIJL9008", "PTSUB048", "Y"),
+    # KSTD of PlantGro.OUT is that of the last maize or sweet corn
+    "potato_maize_wheat_and_sweet_corn": ("BATCH.v48", "", "", "B"),
+    # FMOPT C, C, C, A, C and C: PT_OPGROW writes PlantGro.csv itself, and CsvOutputs writes the
+    # plantgro.csv of the maize. The second run ends before its planting and leaves two headers.
+    # The fifth has a soil of 30 cm, with three layers, and SW4D of soilwat.csv is that of the soil
+    # before it. The last has no nitrogen balance and leaves nothing in PlantN.csv
+    "potato_and_maize_in_csv_files": ("BATCH.v48", "", "", "B"),
+    # What a potato leaves to the soil and to the next potato, with Godwin and with CENTURY
+    "rotation_of_potatoes_and_a_maize": ("UYPT6613.SQX", "", "", "Q"),
+    "rotation_of_a_soybean_potatoes_and_a_wheat": ("UYPT6614.SQX", "", "", "Q"),
+    # The potato does not ask for the phosphorus model that the soybean before it started
+    "rotation_of_a_potato_with_the_phosphorus_of_a_soybean": ("UYPT6901.SQX", "", "", "Q"),
+    "farm_of_a_potato_and_a_maize": ("UYPT6615.SQX", "", "", "F"),
 }
 OWN_EVALUATE = ("CSCER", "CSCRP")  # The models that write Evaluate.OUT themselves
 BALANCES = {
@@ -397,7 +450,7 @@ def test_the_session_leaves_the_files_of_dssat(case):
     last = done.rules[-1]
     left = done.left - {"RunList.OUT", "OUTPUT.LST"}
     if last.format != "C":  # The comma-separated files are written when the session ends
-        left = {name for name in left if not name.endswith(".csv")}
+        left -= {name for name in left if name.endswith(".csv") and name not in POTATO_CSV_FILES}
     if last.verbosity not in ("0", "N"):
         left |= {"RunList.OUT", "OUTPUT.LST"}
     else:
@@ -532,6 +585,9 @@ def test_the_operations_and_the_balances_are_those_of_dssat(case):
         assert len(reports) == len(written), name
         for number, report in zip(written, reports):
             mine = getattr(done.runs[number - 1], BALANCES[name])
+            season = mine["season"].splitlines()
+            for line, (expected, text) in enumerate(zip(report.season, season, strict=True), 1):
+                assert text.split() == expected.split(), (number, name, line)
             assert len(mine["daily"]) == len(report.rows), (number, name)
             for expected, row in zip(report.rows, mine["daily"]):
                 for code, text in expected.items():
@@ -542,10 +598,15 @@ def test_the_operations_and_the_balances_are_those_of_dssat(case):
 @pytest.mark.parametrize("case", SESSIONS, scope="module")
 def test_the_comma_separated_files_are_those_of_dssat(case):
     done = session(case)
-    names = {name.lower(): name for name in CSV_FILES}
-    files = {names[name.lower()]: name for name in done.texts if name.lower() in names}
-    if done.rules[-1].format != "C":
-        assert not files
+    names = {name.lower(): name for name in CSV_FILES if name not in POTATO_CSV_FILES}
+    names |= {name: name for name in POTATO_CSV_FILES}  # Not the plantgro.csv of other crops
+    files = {
+        names.get(name, names.get(name.lower())): name
+        for name in done.texts
+        if name in names or name.lower() in names
+    }
+    if done.rules[-1].format != "C":  # Those of potato do not wait for the end of the session
+        assert not set(files) - set(POTATO_CSV_FILES)
     of_the_crop = CSV_CROP_LISTS.get(done.rules[-1].model, {})  # Of the model of the last run
     for name, file in files.items():
         kept = {
@@ -562,7 +623,12 @@ def test_the_comma_separated_files_are_those_of_dssat(case):
             silent = {"evaluate": {}, "evaluate_opsum": {}}
             runs = [run if run.run in kept else replace(run, **silent) for run in runs]
         heading, *mine = write_csv(runs, name).splitlines()
-        mine = [line for line in mine if int(re.match(r"\s*(\d+)", line)[1]) in kept]
+        if name in POTATO_CSV_FILES:  # A heading for each season, and no line if never sown
+            written = [run for run in runs if run.run in kept]
+            assert all(name in run.csv_values for run in written)
+            heading, *mine = write_csv(written, name).splitlines()
+        else:
+            mine = [line for line in mine if int(re.match(r"\s*(\d+)", line)[1]) in kept]
         assert [heading, *mine] == done.texts[file].splitlines(), name
 
 

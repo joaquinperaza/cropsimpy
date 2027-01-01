@@ -1,0 +1,12 @@
+*SOILS: from SOIL.SOL of DSSAT
+
+*IBPT910002  IBSNAT      -99      65 Sandy Clay (AUST.1970 P1, SALE)
+@SITE        COUNTRY          LAT     LONG SCS FAMILY
+ -99         -99              -99      -99 UNKNOWN
+@ SCOM  SALB  SLU1  SLDR  SLRO  SLNF  SLPF  SMHB  SMPX  SMKE
+   -99  0.14   5.0  0.60  60.0  1.00  1.00 SA001 SA001 SA001
+@  SLB  SLMH  SLLL  SDUL  SSAT  SRGF  SSKS  SBDM  SLOC  SLCL  SLSI  SLCF  SLNI  SLHW  SLHB  SCEC  SADC
+    10   -99 0.180 0.300 0.380 0.750   -99  1.20  2.50   -99   -99   -99   -99   -99   -99   -99   -99 
+    25   -99 0.180 0.300 0.380 1.000   -99  1.20  2.00   -99   -99   -99   -99   -99   -99   -99   -99 
+    40   -99 0.180 0.300 0.380 0.500   -99  1.20  1.50   -99   -99   -99   -99   -99   -99   -99   -99 
+    65   -99 0.180 0.300 0.380 0.150   -99  1.20  1.00   -99   -99   -99   -99   -99   -99   -99   -99

@@ -100,6 +100,7 @@ class Watbal:
         # The initial water content as IPWBAL reads it: not limited to saturation, as SOILDYN
         # limits that of the first season (`reread`)
         self.sw_read: list[float] = list(getattr(soilprop, "sw_read", sw))
+        self.sw_left: list[float] = [0.0] * 5  # Of the layers 1 to 4: see `keep_sw`
         self.snow = 0.0  # Snow on the ground, mm
         self.watavl = 0.0  # Water available for infiltration or runoff, mm
         self.mulchwater = MulchWater(meinf)
@@ -141,6 +142,17 @@ class Watbal:
         self.navwb = 0
         self.avwtd = 0.0
         self.avmwtd = 0.0
+
+    def keep_sw(self, old: "Watbal") -> None:
+        """Take the water content that the run before left in the layers below the profile.
+
+        ``IPWBAL`` sets ``SW`` in the layers of the soil only, and ``soilwat.csv`` prints four
+        at least: the fourth of a soil of three layers is that of the last run of the session
+        with a deeper soil.
+        """
+        last = old.sw if old.iswwat == "Y" else old.sw_read
+        nlayr = old.soilprop.nlayr
+        self.sw_left = [last[i] if i <= nlayr else old.sw_left[i] for i in range(5)]
 
     def runinit_sequence(self, iswwat: str, meinf: str, mesev: str, meevp: str) -> None:
         """Start a run of a sequence after the first (``RUNINIT``, run mode ``Q`` or ``F``).

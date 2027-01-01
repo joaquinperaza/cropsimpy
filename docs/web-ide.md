@@ -103,13 +103,15 @@ Open **Inputs** and select a file under **Workspace inputs**, or start from samp
 data. **New soil**, **New weather** and **New experiment** accept the suggested
 DSSAT extension or `.json`. For an experiment, pick a crop first. The **Cultivar
 Editor** offers cultivar (`.CUL`) and ecotype (`.ECO`) files for wheat, barley,
-maize, soybean and canola. Choose a crop and file type, then click **New file**.
+maize, soybean, canola and potato. Choose a crop and file type, then click **New file**.
 
 In a text tab, **Form** appears when the IDE recognizes a valid soil (`.SOL`),
 weather (`.WTH`), experiment (FileX, such as `.WHX`), cultivar (`.CUL`), ecotype
 (`.ECO`) or cropsimpy JSON file.
 Edit soil layers, paste daily weather or adjust planting, irrigation and fertilizer.
 If treatments share a level, choose **Make a copy** to change it for just one treatment.
+Potato needs the weight of the planting material and the sprout length: both are under
+**Additional settings** in **Planting**.
 
 **Save** checks the draft and updates the file. **Revert** discards unsaved edits.
 **Text** saves and returns to the source, where you can edit fields the form omits.
@@ -140,8 +142,8 @@ Open a catalog such as `data/WHCER048.CUL`. Select a cultivar, then use
 shows the selected cultivar’s coefficients. The **Δ** column shows its value
 minus the comparison value. Descriptions and units are those of the model that
 reads the file: the same code can mean different things in two models (`G2` is
-kernels per plant in maize and a grain weight in rice). Coefficients without a
-description for that model keep their original codes.
+kernels per plant in maize, a grain weight in rice and a leaf expansion rate in
+potato). Coefficients without a description for that model keep their original codes.
 
 **Duplicate** creates an independent copy in the same catalog and selects it
 for editing. The original stays visible for comparison. Give the copy a unique
@@ -291,7 +293,7 @@ wheat in Kansas and **CROPSIM barley in Syria** for water and nitrogen stress. U
 model field before comparing models. A valid FileX selection takes precedence over the
 model argument.
 
-The **Examples** page has scripts for wheat, barley, maize, soybean and canola. Explore a first
+The **Examples** page has scripts for wheat, barley, maize, soybean, canola and potato. Explore a first
 simulation, treatments, sowing dates, nitrogen and irrigation, weather scenarios, 26 seasons at La
 Estanzuela (Uruguay), the calibration of a cultivar, the validation against observed data and
 plots of the crop and the soil over the season. Opening one copies it to the `examples` folder
@@ -308,6 +310,12 @@ Select **Canola** and open **Canola response to nitrogen** to compare seed yield
 above-ground biomass at maturity for four treatments in West Nipissing, Ontario, in 2012
 (NOTH1201). The plot includes the starter fertilizer of 4 kg N/ha, so the four totals are
 4, 54, 104 and 154 kg N/ha.
+
+Select **Potato** and open **First simulation: potato** to run irrigated potato at Paterson,
+Washington, in 1992 (WAPA9202). Change `TREATMENT` to compare Russet Burbank (`1`, `3`, `5`) and
+Hilite Russet (`2`, `4`, `6`) under three tillage systems. The plots show leaf area, biomass and
+tubers with the field measurements. Potato has no simulated maturity: the season ends on the
+harvest date of the experiment.
 
 Examples in the API reference have a **Run on the Web IDE** button. It opens the code
 in the Web IDE, as a file in the `docs` folder, and runs it there.

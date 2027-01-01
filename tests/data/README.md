@@ -1063,6 +1063,9 @@ the last three were added for the methods of evapotranspiration. They are not th
 wheat, barley or maize experiment of DSSAT: experiments were moved to their year (see below).
 | `MZCER048.CUL`, `.ECO`, `.SPE`   | `dssat-csm-os/Data/Genotype`                               |
 | `SWCER048.CUL`, `.ECO`, `.SPE`   | `dssat-csm-os/Data/Genotype`, unchanged                    |
+| `PTSUB048.CUL`, `.ECO`, `.SPE`   | `dssat-csm-os/Data/Genotype`, unchanged                    |
+| `WAPA9202.PTX`, `.PTA`, `.PTT`; `WAPA9201.WTH`; `WA.SOL` | `dssat-csm-data/Potato`, `Weather` and `Soil`, unchanged: irrigated potato at Paterson, Washington, in 1992, the example of the Web IDE |
+| `WAPA9301.WTH`, `WAPA9401.WTH`, `WAPA9501.WTH`; `DIJY9001.WTH` to `DIJY9301.WTH` | `dssat-csm-data/Weather`, unchanged: the weather of the potato experiments of Paterson (1993 to 1995) and Jyndevad, Denmark (1990 to 1993) |
 | `WHAPS048.CUL`, `.ECO`, `.SPE`; `WHCRP048.CUL`, `.ECO` | `dssat-csm-os/Data/Genotype`, unchanged: the cultivar and ecotype files of the two other wheat models of DSSAT-CSM (NWheat and CROPSIM). They hold the cultivar `IB0488` of the CERES file with other coefficients: `tests/test_model_dispatch.py` looks up the genotype of a run by its model |
 | `SGCER048.CUL`, `.ECO`; `RICER048.CUL`; `MZIXM048.CUL`, `.ECO`; `BACRP048.CUL`, `.ECO` | `dssat-csm-os/Data/Genotype`, unchanged: the cultivar and ecotype files of CERES-Sorghum, CERES-Rice (which has no ecotype file), IXIM and CROPSIM barley. With the wheat files of the line above, the tests open every entry and write the tables back byte for byte (see "Genotype tables read by position") |
 
@@ -1360,6 +1363,58 @@ What the runs show of DSSAT-CSM:
 - `KSTRES`, the potassium stress, is given a value by `MZ_GROSUB` alone, as with IXIM. `KSTD` of
   `PlantGro.OUT` is one over the days since the last line in a sweet corn (0.100 every ten days)
   until a CERES-Maize runs in the same session, and 0 from then on.
+
+## Potato (SUBSTOR-Potato, model `PTSUB048`)
+
+`inputs/PTSUB048.CUL`, `.ECO` and `.SPE` are those of `dssat-csm-os/Data/Genotype`, unchanged.
+
+The ten experiments of DSSAT (55 treatments), and 19 sessions with inputs at their limits, drawn
+cultivars, another species file, comma-separated files, other crops, a spatial run, several
+seasons, a yield forecast, three rotations and a farm are cases of
+`tests/test_session_controls.py` (`potato_*` and others, see "Sessions with several simulation
+controls"): every file that DSSAT-CSM left is compared. `tests/test_ptsub.py` changes one input of
+the first treatment of `potato_of_unusual_plantings` (DIJY9001, planted in 1991) at a time. Its
+numbers are those of `dscsm048 PTSUB048 A` with the same change.
+
+What the model does not have in DSSAT-CSM:
+
+- a date of maturity: `MDAT` is -99, the season ends with the harvest of the experiment, and with
+  `HARVS` M it goes on until the simulation ends;
+- plant phosphorus and potassium, automatic planting (`PLANT` A) and automatic harvest (`HARVS`
+  A): the input module stops;
+- pests: `PT_SUBSTOR` does not call the pest module, and `DISES` Y changes nothing in the crop.
+
+What the runs show of DSSAT-CSM:
+
+- `PT_IPGRO` and `PT_IPPHEN` read the population with `F5.1`, a column later than `OPTEMPY2K`
+  writes it (`F6.1`). A population of 1000 plants/m2 or more loses its first digit: 1234 grows as
+  234, and 1000 as none, which stops the run with a division by zero, as 0.04 does. With more
+  than 9999 seeds/m2 it is written without a decimal point, and 12000 grows as 1200.
+- The cultivar passes through the same file with one decimal, and `G2` with none: the `PD` of
+  0.536 of Russet Burbank is 0.5 for the model.
+- The numbers that do not fit in the columns of that file are asterisks, which the crop model cannot
+  read: a sprout length (`SPRL`) of 1000 or more stops the run, and so do a `G2` that rounds to
+  100000 and a `G3`, `PD`, `P2` or `TC` of 10000 or more, or of -1000 or less. An `SPRL` below 0.05
+  is read as none; with a date of emergence the sprout can then use more than the reserve of the
+  seed piece, and the run stops with a floating-point exception when the plant emerges with no
+  growth. cropsimpy stops in all of them.
+- `BWAH` of `Summary.OUT` is the haulm of a plant (g) times 1000, whatever the population: a crop
+  of 14 t/ha leaves 32 t/ha of by-product with `HBPC` 100. `OVERVIEW.OUT` and `Evaluate.OUT` give as
+  the by-product at maturity the dry matter of the whole crop, tubers included, times the plants
+  per m2.
+- `PT_SUBSTOR` gives `HRes_Ceres` the tubers in kg/ha, which it takes in g/plant: those that a
+  harvest leaves in the field add more residues to the soil than they weigh.
+- `PT_ROOTGR` never clears the root length: until a crop has roots, or in the whole season of a
+  crop without the water balance, `RL1D`... of `PlantGro.OUT` are those of the last potato of the
+  session. `PT_OPHARV` keeps the date of the emergence in the same way when it does not read the
+  measurements.
+- `PT_OPGROW` writes `PlantGro.csv` and `PlantN.csv` itself with `FMOPT` C, a line every day
+  whatever `FROPT` says and a heading every season, and they stay when the last run of the session
+  has another format. `CsvOutputs` writes the `plantgro.csv` of the other crops. On Windows both
+  names are one file.
+- `RLWR` counts the first time that the species file has it, and the other codes the last time.
+  DSSAT-CSM goes on without a code that the file lacks, with what its memory has. cropsimpy
+  stops.
 
 ## Maize (CERES-Maize, model `MZCER048`)
 
@@ -2886,6 +2941,23 @@ files have, since changed: a missing `SNAME` is blank (a `-99` reached `DSSAT48.
 (`ITHY7501.SQX`). The forages first stopped for lack of their `.MOW` file, which was then copied
 to both folders. The outputs of these runs are not kept.
 
+**Numbers that fill the six columns of their header.** The `FORMAT`s of `IPFLD`, `IPSLAN`,
+`IPSLIN`, `IPPLNT_Inp`, `IPIRR`, `IPFERT`, `IPRES`, `IPTILL`, `IPHAR` and `IPSIM` skip a column
+(`1X`) before most fields, so that DSSAT-CSM reads five of the six columns of a header: a `FAMN`
+of 1090.5 is 90.5 and an `EDATE` of 191149 is 91149. The reader does the same
+(`_AFTER_A_COLUMN` in `io/filex.py`). Of `FROPT` it reads two columns (`4X,I2`): 103 is 3, and
+100 is 0, for which `IPSIM` puts 10; the writer refuses a `FROPT` of three digits. `SASC` and
+`SAEA` are read with `F6.0` from the second of their columns: an `SASC` of 1001.5 before an
+`SAEA` of 1000.7 is 1.51. The titles and codes of the treatment, the cultivar, the station, the
+soil, the crop before and the simulation controls follow a skipped column too: a character in it
+is not part of them. Each field was given a character there and read by DSSAT-CSM, which writes
+what it read in `DSSAT48.INP` (`potato_of_unusual_plantings`,
+`potato_with_numbers_of_six_columns` and `wheat_with_dates_of_six_digits` in `session_controls/`
+have most of the fields, and `tests/test_experiment.py` all). None of the experiment files that
+DSSAT distributes has such a number; in `EBAF1101.SQX` the `SNAME` of a level starts a column
+early, and is `Z component`. The columns of the automatic mowing (`HMFRQ` to `HMVS`), of the
+forages, are still read whole.
+
 ## Generated weather and the messages of the weather module (`tests/test_weather_generator.py`)
 
 The simulation option `WTHER` says where the weather comes from: `M` reads a weather file
@@ -3610,8 +3682,10 @@ and day): given the same inputs it gives the same denitrification to seven digit
 ### What the runs show of DSSAT-CSM
 
 - **What `STEMP_EPIC` reads from `ModuleData`, as the other modules put it.** The mass of the
-  mulch, as `SoilOrg` puts it when the season starts and in its integration. The snow, which the
-  water balance puts in its rates only with the water balance switched on (zero from its
+  mulch, as `SoilOrg` puts it when the season starts and in its integration. CENTURY puts none
+  without the water balance: a run of it then has the mulch that the last run of the session that
+  put one left, although it has no mulch (`potato_with_the_epic_soil_temperature`). The snow, which
+  the water balance puts in its rates only with the water balance switched on (zero from its
   `RUNINIT` otherwise). The dry matter of the tops of the crop, which `OPVIEW` puts in the outputs
   of each day: only CERES-Maize calls `OPVIEW`, so the rates of the next day see it, also in the
   first day of the next season of a session; the wheat and barley model never calls it, and its
@@ -5615,6 +5689,27 @@ another run left before those of other models.
 | `forecast_of_sweet_corn` | CERES-Sweetcorn, Y, 2 | the yield forecast of UFCI0501 from April 10, 2005 (`FODAT`) over the weather of 2002 to 2004: six runs |
 | `farm_of_a_soybean_and_a_wheat` | CROPGRO and CSCER, F, 2 | the farm model: each line of the batch file once, on the soil that the run before left; the measurements, which the soybean finds and the wheat does not |
 | `farm_of_a_sweet_corn_and_a_maize` | CERES-Sweetcorn and CERES-Maize, F, 2 | the farm model with a sweet corn and then a maize: the second line starts after the first crop ended, in the year of the weather file that it left open |
+| `potato_aucb7001`, `potato_cpsr1302`, `potato_dijy9001`, `potato_nycu8001`, `potato_osbo8801`, `potato_wabe0301`, `potato_wapa9202`, `..._9302`, `..._9402`, `..._9502` | SUBSTOR-Potato, A, 3, 3, 12, 1, 10, 2 and 6 each | nothing: the ten experiments that DSSAT distributes, as they are |
+| `potato_of_unusual_plantings` | SUBSTOR-Potato, A, 8 | the planting details of DIJY9001: a sprout that never emerges between two crops that do, a crop without the water and nitrogen balances, 1234 plants/m2, a seed piece of 0.4 kg/ha, an `SPRL` of 999, a late date of emergence, a `PLWT` of 1444.5 and an `SPRL` of 10.625, which DSSAT-CSM reads as 444.5 and 0.625 |
+| `potato_with_numbers_of_six_columns` | SUBSTOR-Potato, A, 12 | a treatment for each section of the experiment file (fields, soil analysis, initial conditions, irrigation, fertilizers, residues, tillage, harvest, automatic irrigation and nitrogen), whose numbers and codes fill the six columns up to the end of their headers: DSSAT-CSM does not read the first; a character before the title of the treatment and before the codes of the cultivar, the station, the soil and the crop before; a `FROPT` of 103, which is 3, and one of 100, which is 0 and prints every ten days |
+| `wheat_with_dates_of_six_digits` | CSCER, A, 2 | an `EDATE` of 181300, which is 81300; an automatic planting and harvest with windows from 181282 to 181310 and to 182200 |
+| `potato_in_unusual_weather` | SUBSTOR-Potato, A, 6 | the environment: 8 °C less and 12 °C more, short days and days of 24 hours, 1500 ppm of CO2, no rain |
+| `potato_without_sprouts` | SUBSTOR-Potato, A, 10 | an `SPRL` of 0.04, which the model reads as none: the seed waits for a warm and moist soil, for 30 days at the most; without the nitrogen balance; no growth in the cold after the emergence; a seed at 28 cm in a warm soil, whose sprout the seed piece limits |
+| `potato_harvested_in_every_way` | SUBSTOR-Potato, A, 7 | the harvest: half of the tubers and a third of the haulm, `HARVS` M, D and G, before the emergence, after the end of the simulation, before the planting; CENTURY |
+| `potato_of_drawn_cultivars` | SUBSTOR-Potato, A, 10 | the cultivar and its ecotype, drawn over a wider range than those of `PTSUB048.CUL` |
+| `potato_of_another_species_file` | SUBSTOR-Potato, A, 4 | the species file: codes that are there twice and numbers without a decimal point |
+| `potato_with_automatic_management` | SUBSTOR-Potato, A, 3 | automatic irrigation and fertilizer, the Penman-Monteith of FAO-56, a crop that starts on its emergence date without a planting date; CENTURY |
+| `potato_with_the_epic_soil_temperature` | SUBSTOR-Potato, A, 5 | `METMP` E, which reads the dry matter of the crop, with its tubers, and the mulch: with CENTURY, with CENTURY without the water balance after a run that has it, with Godwin, in another year |
+| `potato_in_a_sand_without_nitrogen` | SUBSTOR-Potato, A, 4 | the soil: a sand without organic matter or nitrogen, where the crop takes up none; the same sand with the bulk density of a peat, 60 plants/m2 and some fertilizer, whose roots take all the nitrate and the ammonium that a layer gives |
+| `potato_in_a_spatial_run` | SUBSTOR-Potato, S, 3 | the spatial analysis: three years of DIJY9001, a line of the batch file each |
+| `potato_of_three_seasons` | SUBSTOR-Potato, N, 4 | the seasonal analysis of two cultivars, 1990 to 1992, with CENTURY, one without the summary and the overview, and one with the summary (`SUMRY` D) but without the evaluation, whose date of emergence is that of an earlier season |
+| `forecast_of_potato` | SUBSTOR-Potato, Y, 2 | the yield forecast from June 8, 1992 (`FODAT`) over the weather of 1990 and 1991: four runs |
+| `potato_maize_wheat_and_sweet_corn` | SUBSTOR-Potato, CERES-Maize, CSCER and CERES-Sweetcorn, B, 7 | the crop, with `FROPT` 10: four potatoes, each after another crop |
+| `potato_and_maize_in_csv_files` | SUBSTOR-Potato and CERES-Maize, B, 6 | `FMOPT` C, C, C, A, C and C: `PlantGro.csv` of the potatoes and `plantgro.csv` of the maize; a run that ends before its planting, which leaves only the headers; a soil of 30 cm, three layers, after a deeper one, whose `SW4D` stays in `soilwat.csv`; a run without the nitrogen balance, which writes no `PlantN.csv` |
+| `rotation_of_potatoes_and_a_maize` | SUBSTOR-Potato and CERES-Maize, Q, 3 components | two potatoes a year and a maize, with the organic matter of Godwin: the tubers and the haulm that a harvest leaves |
+| `rotation_of_a_soybean_potatoes_and_a_wheat` | CROPGRO, SUBSTOR-Potato and CSCER, Q, 4 components | the same with CENTURY and `FROPT` 7 |
+| `rotation_of_a_potato_with_the_phosphorus_of_a_soybean` | CROPGRO and SUBSTOR-Potato, Q, 3 components | the phosphorus model of the soybean, which goes on in the soil under the potato, that does not ask for it |
+| `farm_of_a_potato_and_a_maize` | SUBSTOR-Potato and CERES-Maize, F, 3 | the farm model with two potatoes and a maize, each on the soil that the crop before left |
 
 The last five, and those of sweet corn, were made with the DSSAT-CSM 4.8.6.4 built on Windows that
 the option matrix of sorghum describes above, as the other ones of this folder.
@@ -5625,6 +5720,9 @@ were made with the Docker image `dssat-csm-ref:4.8.6.4`: `dscsm048 SWCER048 A UF
 other eleven cases of sweet corn, the files stored here (the rotation with
 `inputs/mzixm_corrected/MZIXM048.ECO`): only the paths of the input files in `INFO.OUT` and
 `WARNING.OUT` differ.
+Those of potato were made with the DSSAT-CSM 4.8.6.4 built on Windows. The experiments whose name
+starts with `DIJL` are DIJY9001 with other treatments; `rotation_of_*` and `farm_of_a_potato_and_a_maize` are
+at La Estanzuela, Uruguay, and the measurements of the farm are invented.
 
 ### What the runs show of DSSAT-CSM
 
